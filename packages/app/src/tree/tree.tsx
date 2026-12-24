@@ -56,7 +56,7 @@ export function Tree({ node }: { node: Entry }) {
   const address = useAddress();
   const device = useDevice();
   const { drivers } = useSetup();
-  const { leadOf, coverOf } = useKinds();
+  const { leadOf, coverOf, shut } = useKinds();
   const me = useMe();
   const { online, moving } = useGoing();
   const phone = useWidth() === 'phone';
@@ -88,7 +88,7 @@ export function Tree({ node }: { node: Entry }) {
 
   const shown = useMemo(() => [...things, ...insides.flatMap((one) => one.data?.items ?? [])], [things, insides]);
   const now = useNow(shown);
-  const liveOf = useCallback((one: Entry): Live | undefined => (one.level === null ? { tone: 'quiet', text: 'No access' } : (going.find((each) => each.node.ref === one.ref)?.live ?? now.get(one.ref))), [now, going]);
+  const liveOf = useCallback((one: Entry): Live | undefined => (shut(one) ? { tone: 'quiet', text: 'No access' } : (going.find((each) => each.node.ref === one.ref)?.live ?? now.get(one.ref))), [now, going, shut]);
   const round = device.round();
   const draw = useCallback((one: Entry): Thing => {
     const sync = one.level === null ? undefined : device.of(one.ref);
@@ -96,9 +96,9 @@ export function Tree({ node }: { node: Entry }) {
     return {
       id: one.ref, name: one.name, ...leadOf(one), cover: coverOf(one), live: liveOf(one), sync, holds: opens(one) && one.level !== null,
       note: `${one.changed_by?.user?.name ?? ''}${one.changed ? `, ${ago(one.changed)}` : ''}${bytes ? ` · ${size(bytes)}` : one.holds_nodes ? ' · Empty' : ''}`,
-      dim: one.level === null || (!online && sync === 'online'),
+      dim: shut(one) || (!online && sync === 'online'),
     };
-  }, [leadOf, coverOf, liveOf, device, round, online, ago]);
+  }, [leadOf, coverOf, liveOf, shut, device, round, online, ago]);
   const columns = useMemo((): Column<Entry>[] => [
     { id: 'now', name: 'Right now', size: 'long', matters: 9, of: (one) => { const live = liveOf(one); return live && <Status live={live} />; } },
     { id: 'at', name: 'Changed', sorts: true, matters: 5, of: (one) => (one.changed ? `${one.changed_by?.user?.name ?? 'Somebody'}, ${ago(one.changed)}` : '') },
@@ -165,12 +165,12 @@ export function Tree({ node }: { node: Entry }) {
         panel={loading || missing ? null : { name: 'Preview', narrow: 'gone', children: <NodeLook key={(one ?? node).ref} node={one ?? node} isPlace={!one} /> }}
       >
         {missing ? <NotHere name={node.name} /> : loading ? <Loading /> : things.length === 0 ? (
-          <Nothing title={`Nothing in ${node.name} yet`} {...(canWrite && { act: { label: `Files from ${device.name}`, icon: Plus, does: pick } })}>{canWrite ? 'Drop files anywhere in this window, or pick some.' : 'What people add here shows up by itself.'}</Nothing>
+          <Nothing title={`Nothing in ${node.name} yet`} {...(canWrite && { act: { label: `Files from ${device.name}`, icon: Plus, does: pick } })}>{canWrite ? (phone ? 'Pick some to start.' : 'Drop files anywhere in this window, or pick some.') : 'What people add here shows up by itself.'}</Nothing>
         ) : (
           <Browse
             label="Contents" things={things} draw={draw} columns={columns} as={pictures ? 'pictures' : 'rows'} looks
             acts={nodeActs} many={[{ id: 'nodes.trash', label: 'Move to trash', keys: 'Backspace', does: (all) => { const its = all.map((each) => client.do('trash', { ref: each.ref })); say(`${all.length} things are in the trash`, () => { for (const it of its) it.undo(); }); } }]}
-            chosen={chosen} onChoose={(each) => set({ chosen: each.ref })} onOpen={(each) => each.level !== null && go(address(each), each.ref)}
+            chosen={chosen} onChoose={(each) => set({ chosen: each.ref })} onOpen={(each) => go(address(each), each.ref)}
             inside={inside} open={open} onOpenInside={(each, to) => { const next = new Set(open); if (to) next.add(each.ref); else next.delete(each.ref); set({ open: next }); }}
             {...(!more && { sort })} onSort={(to) => set({ sort: to })} onEnd={bringMore} swipe={{ left: 'node.trash', right: 'node.share' }}
           />

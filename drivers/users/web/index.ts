@@ -7,6 +7,7 @@ export default driver({
   kinds: {
     user: {
       icon: UserRound,
+      open: true,
       lead: (node) => ({ face: nodeOf(node.ref) }),
       look: () => import('./src/look.tsx'),
     },

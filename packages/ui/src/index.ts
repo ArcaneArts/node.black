@@ -4,7 +4,7 @@
 
 // Around the app
 export { Ui, type Theme } from './ui.tsx';
-export type { Host } from './host.tsx';
+export type { Host, WritingProps } from './host.tsx';
 export { usePerson, useWords } from './host.tsx';
 export { Shell, type Place, type PlaceGroup } from './shell.tsx';
 export { travel } from './travel.ts';

@@ -13,7 +13,7 @@ import { load, SetupProvider, useAddress, useDevice, useKinds, useMe, useSetup }
 import { Sharing } from './sharing/sharing.tsx';
 import { Tree } from './tree/tree.tsx';
 
-export interface AppProps {
+export interface AppProps extends Pick<Host, 'Writing' | 'Said'> {
   /** The line to the server. */
   wire: Wire;
   /** The ID of whoever is signed in. */
@@ -31,8 +31,13 @@ export interface AppProps {
   hour12?: boolean;
 }
 
-export function App({ wire, me, drivers, only, keep, device, theme = 'system', titlebar = 'browser', now = Date.now, timeZone, hour12 }: AppProps) {
+export function App({ wire, me, drivers, only, keep, device, theme = 'system', titlebar = 'browser', now = Date.now, timeZone, hour12, Writing, Said }: AppProps) {
   const [here] = useState(() => device ?? browserTab());
+  // The looks are small and wanted at the first press, so they come early.
+  useEffect(() => {
+    const timer = setTimeout(() => { for (const one of drivers.flatMap((each) => Object.values(each.kinds))) void one.look?.().catch(() => {}); }, 300);
+    return () => clearTimeout(timer);
+  }, [drivers]);
   const client = useMemo(() => new Client({
     wire, me, now, keep: keep ?? browserKeep(me),
     onProblem: (e) => say(e instanceof Problem || e instanceof Unreachable ? e.message : `This did not work: ${e.message}`),
@@ -44,20 +49,20 @@ export function App({ wire, me, drivers, only, keep, device, theme = 'system', t
   return (
     <ClientProvider client={client}>
       <SetupProvider drivers={drivers} device={here} only={only}>
-        <Hosted theme={theme} now={now} timeZone={timeZone} hour12={hour12} titlebar={titlebar} />
+        <Hosted theme={theme} now={now} timeZone={timeZone} hour12={hour12} titlebar={titlebar} Writing={Writing} Said={Said} />
       </SetupProvider>
     </ClientProvider>
   );
 }
 
-function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now: () => number; timeZone: string | undefined; hour12: boolean | undefined; titlebar: 'browser' | 'mac' }) {
+function Hosted({ theme, now, timeZone, hour12, titlebar, Writing, Said }: Pick<Host, 'Writing' | 'Said'> & { theme: Theme; now: () => number; timeZone: string | undefined; hour12: boolean | undefined; titlebar: 'browser' | 'mac' }) {
   const client = useClient();
   const device = useDevice();
   const { items: users } = useList('users', {});
   const host = useMemo((): Host => {
     const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}` }) : undefined }]));
-    return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, person: (id) => people.get(id) ?? { id, name: id || 'Somebody', is: 'person' } };
-  }, [client, users, now, timeZone, hour12, device.name]);
+    return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, Writing, Said, person: (id) => people.get(id) ?? { id, name: id || 'Somebody', is: 'person' } };
+  }, [client, users, now, timeZone, hour12, device.name, Writing, Said]);
   return <Ui host={host} theme={theme}><Window titlebar={titlebar} /></Ui>;
 }
 
@@ -184,7 +189,7 @@ function Frame({ title, children }: { title: string; children: ReactNode }) {
 
 /** The screen of a kind, or what everything without one gets. */
 function NodePage({ node }: { node: Entry }) {
-  const { web, appOf, nameOf: called } = useKinds();
+  const { web, appOf, nameOf: called, shut } = useKinds();
   const address = useAddress();
   const route = useRoute();
   const app = appOf(node.kind);
@@ -195,7 +200,7 @@ function NodePage({ node }: { node: Entry }) {
   }, [away, node, address]);
   if (away) return <Frame title={node.name}><Loading /></Frame>;
   // A user is an account and also a folder. `?files` is the folder.
-  if (own && node.level !== null && !route.query.has('files')) {
+  if (own && !shut(node) && !route.query.has('files')) {
     const Own = load(own);
     return <Own node={node} />;
   }

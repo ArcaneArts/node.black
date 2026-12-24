@@ -21,6 +21,7 @@
 .nb-prose :is(ul, ol) { margin: 0; padding-left: 1.5em; } .nb-prose li::marker { color: var(--muted); } .nb-prose li + li { margin-top: 0.2em; }
 .nb-prose pre { margin: 0; padding: 0.7em 0.9em; border-radius: 10px; background: var(--fill-1); font: 0.9em/1.55 var(--mono); white-space: pre-wrap; }
 .nb-prose blockquote { margin: 0; padding-left: 0.9em; color: var(--muted); box-shadow: inset 2px 0 0 var(--fill-3); }
+.nb-only-signs { font-size: 30px; line-height: 1.25; }
 .nb-copy { display: flex; align-items: center; gap: 8px; padding: 5px 5px 5px 12px; border-radius: 12px; background: var(--fill-1); }
 .nb-copy code { flex: 1; min-width: 0; font: 13px/1.45 var(--mono); overflow-wrap: anywhere; }
 .nb-canvas { position: relative; min-width: 0; }

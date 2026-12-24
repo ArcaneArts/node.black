@@ -3,7 +3,7 @@
 import { ArrowRight, Check, Copy as CopyIcon } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import './text.css';
-import { useLink } from './host.tsx';
+import { useHost, useLink } from './host.tsx';
 
 /** A paragraph. */
 export function Text({ children, quiet = false, small = false }: {
@@ -108,6 +108,16 @@ export function Prose({ text, special }: {
     blocks.push(<p key={start}>{line(lines.slice(start, i + 1).join('\n'))}</p>);
   }
   return <div className="nb-prose">{blocks}</div>;
+}
+
+const ONLY_SIGNS = /^(?:\p{Extended_Pictographic}(?:\p{EMod}|\uFE0F|\u200D\p{Extended_Pictographic})*\s*){1,3}$/u;
+
+/** What somebody wrote, wherever it is shown: Markdown, by the editor if there
+ * is one. One to three emoji by themselves are larger. */
+export function SaidText({ text }: { text: string }) {
+  const { Said } = useHost();
+  if (ONLY_SIGNS.test(text)) return <span className="nb-only-signs">{text}</span>;
+  return Said ? <Said text={text} /> : <Prose text={text} />;
 }
 
 /** Goes to another page in the app. For doing something, use `Act`. */

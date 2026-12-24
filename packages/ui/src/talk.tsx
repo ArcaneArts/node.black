@@ -9,6 +9,7 @@ import { useHost, useWords } from './host.tsx';
 import { Ago, FaceAt, Faces, Status } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { pickSign } from './sign.tsx';
+import { SaidText } from './text.tsx';
 import { useHeld } from './hold.ts';
 import { count } from './words.ts';
 
@@ -90,7 +91,7 @@ function TalkView({ talk, on, can, onChoose, onReply, onDone }: {
           <FaceAt who={one.who} px={24} />
           <p className="nb-remark-head"><b>{person(one.who).name}</b><Ago at={one.at} /></p>
           {one === first && talk.quote && <q>{talk.quote}</q>}
-          <p>{one.text}</p>
+          <div><SaidText text={one.text} /></div>
           {one.waiting && <Status live={{ tone: 'attention', text: 'Waiting to send' }} />}
           {one === first && talk.note && <small>{talk.note}</small>}
         </div>
@@ -254,7 +255,7 @@ function Said<M extends Message>({ message, joined, marked, acts: given, quick, 
       {joined ? <time className="nb-said-time" title={weekday(message.at)}>{clock(message.at)}</time> : <FaceAt who={message.who} px={32} />}
       <div className="nb-said-in">
         {!joined && <p className="nb-said-head"><b>{name}</b>{is === 'avatar' && <i>AI</i>}<time title={weekday(message.at)}>{clock(message.at)}</time></p>}
-        <div className="nb-said-body">{message.body}{message.edited && <small> (edited)</small>}</div>
+        <div className="nb-said-body">{typeof message.body === 'string' ? <SaidText text={message.body} /> : message.body}{message.edited && <small> (edited)</small>}</div>
         {message.state && <Status live={STATE[message.state]} />}
         {message.reactions && message.reactions.length > 0 && (
           <div className="nb-reactions">
@@ -296,7 +297,7 @@ function Letter<M extends Message>({ message, acts, quick, open, onOpen, fixed }
         {open && quick.map((one) => <Act key={one.id} do={one as Action<unknown>} on={message as unknown} quiet />)}
         {open && <ActMenu acts={acts} on={message} about={`${name}, ${moment(message.at)}`} />}
       </header>
-      {open && <div className="nb-letter-body">{message.body}{message.state && <Status live={STATE[message.state]} />}</div>}
+      {open && <div className="nb-letter-body">{typeof message.body === 'string' ? <SaidText text={message.body} /> : message.body}{message.state && <Status live={STATE[message.state]} />}</div>}
     </article>
   );
 }

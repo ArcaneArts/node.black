@@ -51,6 +51,8 @@ export interface Kinds {
   coverOf: (node: Entry) => string | undefined;
   /** What is going on with it, from what its driver reports. */
   nowOf: (node: Entry, status: Status | undefined) => Live | undefined;
+  /** There is nothing to see for this person. */
+  shut: (node: Pick<Entry, 'kind' | 'level'>) => boolean;
   /** The app that shows this kind. */
   appOf: (kind: string) => AppWeb | undefined;
   apps: readonly AppWeb[];
@@ -76,13 +78,14 @@ export function useKinds(): Kinds {
       kind,
       apps,
       web: (id) => webs.get(id),
+      shut: (node) => node.level === null && !webs.get(node.kind)?.open,
       nameOf: (node) => {
         const said = kind(node.kind)?.name ?? node.kind;
         return node.kind === 'file' ? (ENDINGS[endingOf(node.name)] ?? 'File') : said.slice(0, 1).toUpperCase() + said.slice(1);
       },
       leadOf: (node) => {
-        if (node.level === null) return { icon: FolderLock };
         const web = webs.get(node.kind);
+        if (node.level === null && !web?.open) return { icon: FolderLock };
         const lead = web?.lead?.(node, ({ rev } = {}) => client.wire.address({ ref: node.ref, rev }));
         if (lead) return lead;
         return { icon: web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File) };

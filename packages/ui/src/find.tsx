@@ -6,6 +6,7 @@ import { type Action, type Acts, keySigns, offered, type Once, openMenu, pressed
 import { useHost } from './host.tsx';
 import { type Lead, LeadMark } from './marks.tsx';
 import { held } from './store.ts';
+import type { Icon } from './types.ts';
 
 /** One thing a search can be narrowed by. */
 export interface Filter {
@@ -17,7 +18,7 @@ export interface Filter {
 
 /** A search field over a list, with what narrows it. Keep the text and the
  * filters with the list, so coming back finds it as it was. */
-export function Find({ label, value, onFind, filters = [], on = {}, onFilter, children }: {
+export function Find({ label, value, onFind, filters = [], on = {}, onFilter, children, icon: Shape = Search }: {
   /** `Find by name`, `Search mail` */
   label: string;
   value: string;
@@ -28,6 +29,8 @@ export function Find({ label, value, onFind, filters = [], on = {}, onFilter, ch
   onFilter?: (on: Record<string, string>) => void;
   /** At the end, such as how many were found. */
   children?: ReactNode;
+  /** For a field that also adds something, instead of the glass. */
+  icon?: Icon;
 }) {
   const chosen = filters.flatMap((filter) => {
     const option = filter.options.find((one) => one.id === on[filter.id]);
@@ -38,8 +41,8 @@ export function Find({ label, value, onFind, filters = [], on = {}, onFilter, ch
   const free = filters.filter((one) => !on[one.id]);
   return (
     <div className="nb-finds" role="search">
-      <label className="nb-find">
-        <Search size={16} aria-hidden />
+      <label className="nb-find" data-first>
+        <Shape size={16} aria-hidden />
         <input type="search" value={value} placeholder={label} aria-label={label} spellCheck={false} autoComplete="off" enterKeyHint="search" onChange={(e) => onFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && value) { e.stopPropagation(); onFind(''); } }} />
         {value && <button type="button" className="nb-act" data-kind="icon" aria-label="Clear" onClick={() => onFind('')}><X size={14} /></button>}
       </label>

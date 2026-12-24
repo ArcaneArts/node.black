@@ -66,13 +66,21 @@ function Panel({ node, access, me, admin, onDid }: { node: Entry; access: Access
 
   const rowOf = (one: Has, from?: string): Row & { has: Has } => ({
     id: one.user.id, face: one.user.id, name: one.user.name, aside: one.user.id === me ? 'You' : undefined, has: one,
-    note: one.owner ? `This is ${one.user.id === me ? 'your' : 'their'} own folder` : one.here?.until ? `Ends ${ago(one.here.until)}` : one.here?.only_here ? 'Only this folder' : from,
+    note: one.owner ? `This is ${one.user.id === me ? 'your' : 'their'} own folder` : [
+      one.here?.until ? `Ends ${ago(one.here.until)}` : one.here?.only_here ? 'Only this folder' : from,
+      one.connects.length > 0 && `${listed(one.connects.map((each) => each.name), { most: 2 })} can connect AIs`,
+    ].filter(Boolean).join(' · ') || undefined,
     end: LEVEL[one.level],
   });
-  const shown = access.users.filter((one) => fits(one.user.name));
+  // Admins first, then whatever is unusual, because a long list only shows its
+  // first few.
+  const weigh = (one: Has) => (one.owner ? 9 : one.level === 'admin' ? 8 : RANK[one.level] + (one.here?.until || one.here?.only_here || one.user.avatar ? 4 : 0));
+  const shown = access.users.filter((one) => fits(one.user.name)).toSorted((a, b) => weigh(b) - weigh(a) || a.user.name.localeCompare(b.user.name));
   const here = shown.filter((one) => one.owner || (one.here && (!one.above || RANK[one.here.level] >= RANK[one.above.share.level])));
   const above = shown.filter((one) => !here.includes(one));
-  const folders = [...new Map(above.map((one) => [one.above?.from?.ref ?? '', one.above?.from?.name ?? 'a folder above'])).entries()];
+  // The nearest folder first.
+  const far = (ref: string) => node.above.findIndex((one) => one.ref === ref);
+  const folders = [...new Map(above.map((one) => [one.above?.from?.ref ?? '', one.above?.from?.name ?? 'a folder above'])).entries()].toSorted(([a], [b]) => far(b) - far(a));
   const others = like ? users.filter((one) => !open.has(one.id) && fits(one.name)) : [];
   const card = (row: Row & { has: Has }) => (
     <Card node={node} has={row.has} me={me} admins={access.users.filter((one) => one.level === 'admin').length} open={open} onGive={(share) => give(row.id, share)} />
@@ -82,7 +90,7 @@ function Panel({ node, access, me, admin, onDid }: { node: Entry; access: Access
   return (
     <>
       {!online && <Strip title="No connection.">{admin ? 'Who has access can only be changed while you are connected.' : 'It may have changed since.'}</Strip>}
-      {edits ? <Find label="Add or find someone" value={text} onFind={setText} /> : online && !admin && <Asking node={node} access={access} me={me} />}
+      {edits ? <Find label="Add or find someone" icon={UserRoundPlus} value={text} onFind={setText} /> : online && !admin && <Asking node={node} access={access} me={me} />}
       {edits && access.asked.length > 0 && !like && (
         <Section title="Asked for access" quiet>
           <List
@@ -135,14 +143,16 @@ function Asking({ node, access, me }: { node: Entry; access: Access; me: string 
 }
 
 /** Whoever can connect an AI to an avatar sees what it sees. */
-function Connects({ has, node, open }: { has: Pick<Has, 'user' | 'connects'>; node: Entry; open: ReadonlySet<string> }) {
+function Connects({ has, node, open }: { has: Pick<Has, 'user'> & { connects: Has['connects'] | undefined }; node: Entry; open: ReadonlySet<string> }) {
   if (!has.user.avatar) return null;
+  // Not being told who is no reason to say that nobody can.
+  if (!has.connects) return <Strip tone="attention">Whoever is Admin of {has.user.name} can connect AIs to it, and see whatever it sees.</Strip>;
   const all = has.connects.map((one) => one.name);
   const fresh = letIn(has as Has, open);
   return (
-    <Strip tone={fresh.length > 0 ? 'attention' : 'quiet'}>
+    <Strip tone={fresh.length > 0 ? 'attention' : 'quiet'} who={has.connects.map((one) => one.id)}>
       {all.length > 0 ? `${listed(all, { most: 3 })} can connect AIs to ${has.user.name}, and see whatever it sees.` : `Nobody can connect an AI to ${has.user.name} yet.`}
-      {fresh.length > 0 && ` ${listed(fresh, { most: 3 })} cannot open ${called(node)} without it.`}
+      {fresh.length > 0 && <em> {listed(fresh, { most: 3 })} cannot open {called(node)} without it.</em>}
     </Strip>
   );
 }
@@ -185,7 +195,7 @@ function Card({ node, has, me, admins, open, onGive }: { node: Entry; has: Has; 
       {has.here && (
         <>
           <Command node={node} user={has.user.id} share={share} />
-          <ActRow><Act do={{ label: from ? `Back to ${LEVEL[from.share.level]} from ${from.from?.name ?? 'above'}` : has.user.id === me ? 'Leave' : 'Remove', not: () => (last ? 'Nobody else is Admin here' : undefined), does: () => onGive(null) }} /></ActRow>
+          <ActRow><Go quiet to={`/node/${has.user.id}`}>{has.user.avatar ? `See what ${has.user.name} can reach` : `Open ${has.user.name}'s page`}</Go><Act do={{ label: from ? `Back to ${LEVEL[from.share.level]} from ${from.from?.name ?? 'above'}` : has.user.id === me ? 'Leave' : 'Remove', not: () => (last ? 'Nobody else is Admin here' : undefined), does: () => onGive(null) }} /></ActRow>
         </>
       )}
     </>
@@ -204,7 +214,7 @@ function Adding({ node, user, start, open, onCancel, onShare }: {
   const [share, setShare] = useState<Share>({ level: start, only_here: false, until: null });
   // Who can connect an AI to an avatar is on the avatar's own list.
   const { data } = useAsk('get_access', user.avatar ? { ref: `node:${user.id}` } : null);
-  const has = { user, connects: (data?.users ?? []).filter((one) => one.level === 'admin').map((one) => one.user) };
+  const has = { user, connects: data?.users.filter((one) => one.level === 'admin').map((one) => one.user) };
   return (
     <>
       <Heading lead={{ face: user.id }} name={user.name}>Cannot open {called(node)} yet</Heading>
