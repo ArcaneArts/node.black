@@ -1,0 +1,91 @@
+// What can be done to every node, whatever its kind, because the core does it.
+
+import { type Entry, pathOf, useClient } from '@node-black/client';
+import { type Acts, acts, quoted, rename, say } from '@node-black/ui';
+import { ArrowRight, CloudOff, FolderInput, KeyRound, Link2, Pencil, RefreshCw, Trash2, UserRoundPlus } from 'lucide-react';
+import { useMemo } from 'react';
+import { go, toRef, useRoute, withQuery } from './route.ts';
+import { useCallActs } from './call-acts.tsx';
+import { pickFolder } from './places.tsx';
+import { useAddress, useDevice, useKinds, useMe, useSetup } from './setup.tsx';
+
+const mayWrite = (node: Entry): string | undefined => (node.level === 'read' ? 'Needs Write' : undefined);
+/** The organization and people's accounts stay where they are. */
+const moves = (node: Entry): boolean => node.level !== null && node.above.length > 0 && node.kind !== 'user' && node.trashed === null;
+
+/** `<ActMenu acts={useNodeActs()} on={node} … />` */
+export function useNodeActs(): Acts<Entry> {
+  const client = useClient();
+  const device = useDevice();
+  const address = useAddress();
+  const { leadOf } = useKinds();
+  const { drivers } = useSetup();
+  const calls = useCallActs();
+  const me = useMe();
+  const route = useRoute();
+  return useMemo(() => {
+    const all = acts<Entry>()('node', {
+      open: { label: 'Open', icon: ArrowRight, keys: 'Enter', fits: (on) => on.level !== null, command: (on) => `nbk open ${quoted(pathOf(on))}`, does: (on) => go(address(on), on.ref) },
+      share: { label: 'Share', icon: UserRoundPlus, fits: (on) => on.level !== null, command: (on) => `nbk share ${quoted(pathOf(on))}`, does: (on) => go(withQuery(route.query, { share: on.ref })) },
+      ask: {
+        label: 'Ask for access', icon: KeyRound, fits: (on) => on.level === null, command: (on) => `nbk ask ${quoted(pathOf(on))}`,
+        does: (on) => {
+          client.do('ask_access', { ref: on.ref });
+          say(`Asked. Whoever decides gets one notice about ${on.name}.`);
+        },
+      },
+      always: {
+        label: 'Always sync', icon: RefreshCw, fits: (on) => device.keep !== undefined && on.level !== null, on: (on) => device.of(on.ref) === 'always',
+        command: (on) => `nbk sync ${quoted(pathOf(on))} ${device.of(on.ref) === 'always' ? '--as-used' : '--always'}`,
+        does: (on) => {
+          const was = device.of(on.ref) ?? 'online';
+          device.keep?.(on.ref, was === 'always' ? 'here' : 'always');
+          say(was === 'always' ? `${on.name} may be cleared to make room` : `${on.name} is kept on ${device.name}`, () => device.keep?.(on.ref, was));
+        },
+      },
+      clear: {
+        label: `Remove from ${device.name}`, icon: CloudOff, fits: (on) => device.keep !== undefined && on.level !== null && device.of(on.ref) !== 'online', command: (on) => `nbk sync ${quoted(pathOf(on))} --online`,
+        does: (on) => {
+          const was = device.of(on.ref) ?? 'online';
+          device.keep?.(on.ref, 'online');
+          say(`${on.name} is still there, and opening it brings it back`, () => device.keep?.(on.ref, was));
+        },
+      },
+      copy: {
+        label: 'Copy link', icon: Link2, command: (on) => `nbk link ${quoted(pathOf(on))}`,
+        does: (on) => {
+          navigator.clipboard?.writeText(`${location.origin}${toRef(on.ref)}`).catch(() => {});
+          say('Link copied. It keeps working if this is moved or renamed.');
+        },
+      },
+      rename: {
+        label: 'Rename', icon: Pencil, keys: 'F2', fits: moves, not: mayWrite, command: (on) => `nbk move ${quoted(pathOf(on))} …`,
+        does: (on) => rename(on.ref, (name) => {
+          const it = client.do('move', { ref: on.ref, name });
+          it.done.then(() => say(`Renamed to ${name}`, it.undo), () => {});
+        }),
+      },
+      move: {
+        label: 'Move', icon: FolderInput, fits: moves, not: mayWrite, command: (on) => `nbk move ${quoted(pathOf(on))} …`,
+        does: (on) => pickFolder({
+          client, node: on, lead: leadOf(on), leadOf, top: me?.top.ref,
+          onPick: (to) => {
+            const it = client.do('move', { ref: on.ref, to: to.ref });
+            say(`${on.name} is now in ${to.name}`, it.undo);
+          },
+        }),
+      },
+      trash: {
+        label: 'Move to trash', icon: Trash2, keys: 'Backspace', fits: moves, not: mayWrite, command: (on) => `nbk delete ${quoted(pathOf(on))}`,
+        does: (on) => {
+          const it = client.do('trash', { ref: on.ref });
+          say(`${on.name} is in the trash`, it.undo);
+        },
+      },
+    });
+    // What a driver adds stands between using a node and moving it.
+    const own = drivers.flatMap((one) => Object.entries(one.kinds)).flatMap(([kind, { acts: more = [] }]) =>
+      more.map((one) => (one === '-' ? one : { ...one, fits: (on: Entry) => on.kind === kind && on.level !== null && (one.fits?.(on) ?? true) })));
+    return [all.open, all.share, all.ask, '-', all.always, all.clear, '-', ...own, ...calls, '-', all.copy, all.rename, all.move, '-', all.trash];
+  }, [client, device, device.round(), address, drivers, calls, leadOf, me?.top.ref, route]);
+}

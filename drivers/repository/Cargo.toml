@@ -1,0 +1,33 @@
+[package]
+name = "nbk-repository"
+description = "Repositories for node.black: we are the Git host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+flate2 = "1.1.9"
+# Reading objects and refs without starting a program for each. The parts of
+# gitoxide that do this, and not `gix` itself, which brings a good deal more.
+gix-hash = { version = "0.28.1", features = ["sha1"] }
+gix-object = "0.66.1"
+gix-odb = "0.87.0"
+gix-ref = "0.69.1"
+gix-validate = "0.13.2"
+imara-diff = "0.2.0"
+serde.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+unicode-normalization.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["event", "fs", "process"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
