@@ -1,4 +1,4 @@
-use nbk_driver::{Error, Result, Server, Tls, Wire, async_trait};
+use nbk_driver::{Error, Result, Server, Tls, Wire, async_trait, secret};
 use std::collections::BTreeMap;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -29,50 +29,17 @@ pub(crate) async fn open(
     }))
 }
 
-fn replace(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
-    let mut out = Vec::new();
-    let mut at = 0;
-    while at < bytes.len() {
-        if bytes[at..].starts_with(from) {
-            out.extend(to);
-            at += from.len();
-        } else {
-            out.push(bytes[at]);
-            at += 1;
-        }
-    }
-    out
-}
-
-fn base64(bytes: &[u8]) -> Vec<u8> {
-    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = Vec::new();
-    for three in bytes.chunks(3) {
-        let n = three.iter().fold(0, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - three.len()));
-        for i in 0..4 {
-            let digit = DIGITS[(n >> (18 - 6 * i)) as usize & 63];
-            out.push(if i <= three.len() { digit } else { b'=' });
-        }
-    }
-    out
-}
-
 impl Plain {
     fn filled(&self, bytes: &[u8]) -> std::io::Result<Vec<u8>> {
         let mut out = bytes.to_vec();
         for (name, real) in &self.secrets {
             let fake = crate::rig::stand_in(name);
-            let pairs = [
-                (fake.clone().into_bytes(), real.clone().into_bytes()),
-                (base64(fake.as_bytes()), base64(real.as_bytes())),
-            ];
-            for (fake, real) in pairs {
-                let next = replace(&out, &fake, &real);
-                if next != out && !self.safe {
+            if let Some(filled) = secret::reveal(&out, &fake, real) {
+                if !self.safe {
                     let why = "a secret would go out before the connection is protected";
                     return Err(std::io::Error::other(why));
                 }
-                out = next;
+                out = filled;
             }
         }
         Ok(out)
@@ -160,9 +127,8 @@ mod tests {
         wire.write_all(b"hello ").await.unwrap();
         assert!(wire.write_all(fake.as_bytes()).await.is_err());
         wire.protect().await.unwrap();
-        wire.write_all(format!("{fake} ").as_bytes()).await.unwrap();
-        wire.write_all(&base64(fake.as_bytes())).await.unwrap();
+        wire.write_all(fake.as_bytes()).await.unwrap();
         drop(wire);
-        assert_eq!(heard.await.unwrap(), "hello hunter2 aHVudGVyMg==");
+        assert_eq!(heard.await.unwrap(), "hello hunter2");
     }
 }

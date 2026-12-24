@@ -1,0 +1,31 @@
+import type { Comment, Problem } from '../src/index.ts';
+import { book, BRIEF, CODE, long, OLD_CODE, THINGS, WRAPPED } from './texts.ts';
+
+export type Case = { id: string; name: string } & (
+  | { is: 'page'; text: string; locked?: boolean }
+  | { is: 'code' | 'plain'; file: string; text: string; was?: string; comments?: Comment[]; problems?: Problem[] }
+  | { is: 'compare'; file: string; before: string; after: string; columns: 1 | 2 }
+);
+
+const beside = {
+  was: OLD_CODE,
+  comments: [{ id: 'one', line: 17, who: 'Dana' }],
+  problems: [
+    { line: 4, column: 7, length: 8, text: 'HALF_DAY is never used.', how: 'maybe' as const },
+    { line: 32, column: 23, length: 9, text: 'Property "price" does not exist on "Boat".', how: 'wrong' as const },
+  ],
+};
+
+export const CASES: Case[] = [
+  { id: 'brief', name: 'A page', is: 'page', text: BRIEF },
+  { id: 'wrapped', name: 'Written in another program', is: 'page', text: WRAPPED },
+  { id: 'things', name: 'Pictures, cards and links', is: 'page', text: THINGS },
+  { id: 'empty', name: 'Nothing yet', is: 'page', text: '' },
+  { id: 'locked', name: 'Only to read', is: 'page', text: BRIEF, locked: true },
+  { id: 'book', name: 'A page of 1 MB', is: 'page', text: book(1_000_000) },
+  { id: 'code', name: 'Code, with marks beside it', is: 'code', file: 'harbor.ts', text: CODE, ...beside },
+  { id: 'long', name: 'Code of 50,000 lines', is: 'code', file: 'long.ts', text: long(50_000) },
+  { id: 'plain', name: 'Plain text', is: 'plain', file: 'notes.txt', text: 'Ring the harbor office.\n\nAsk about:\n  the key\n  the engine\n' },
+  { id: 'sides', name: 'Two versions beside each other', is: 'compare', file: 'harbor.ts', before: OLD_CODE, after: CODE, columns: 2 },
+  { id: 'column', name: 'Two versions in one column', is: 'compare', file: 'harbor.ts', before: OLD_CODE, after: CODE, columns: 1 },
+];

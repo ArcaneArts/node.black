@@ -2,6 +2,7 @@
 //! central database about what changed.
 
 mod files;
+mod history;
 mod layout;
 mod read;
 mod save;
@@ -40,7 +41,8 @@ impl NodeFile {
     }
 
     /// Saves a change and the note about it, in one write.
-    pub fn save(&self, save: Save, floor: Floor) -> Result<Saved> {
+    /// Also returns whether there is a new revision.
+    pub fn save(&self, save: Save, floor: Floor) -> Result<(Saved, bool)> {
         let heard = *hold(&self.heard);
         let (saved, note) = self.db.write(move |conn| {
             // Notes that were heard have no use any more. This goes along with
@@ -49,13 +51,14 @@ impl NodeFile {
             conn.prepare_cached(sql)?.execute([heard])?;
             save::save(conn, save, floor)
         })?;
+        let changed = note.as_ref().is_some_and(|n| n.before != n.after);
         if broken!("saves records and their note separately")
             && let Some(note) = note
         {
             passed!("a change is saved without its note");
             self.db.write(move |conn| leave_note(conn, &note))?;
         }
-        Ok(saved)
+        Ok((saved, changed))
     }
 
     /// Whether nothing was ever saved in here.
@@ -110,8 +113,12 @@ impl NodeFile {
         })
     }
 
+    pub fn changed_in(&self, rev: Rev) -> Result<Vec<(String, String, Was)>> {
+        self.db.read(|conn| history::changed_in(conn, rev))
+    }
+
     pub fn history(&self, kind: &str, id: &str) -> Result<Vec<Was>> {
-        self.db.read(|conn| read::history(conn, kind, id))
+        self.db.read(|conn| history::history(conn, kind, id))
     }
 
     pub fn memo(&self, runner: &str) -> Result<Value> {

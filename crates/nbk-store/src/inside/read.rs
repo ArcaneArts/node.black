@@ -1,10 +1,10 @@
 //! Questions to a node's own file.
 
 use super::revision;
+use crate::Result;
 use crate::central::read_json;
-use crate::types::{By, Did, Seen, Usage, Was};
-use crate::{Error, Result};
-use nbk_driver::{Fields, Is, Only, Place, Query, Record, Tally, Value};
+use crate::types::{Seen, Usage};
+use nbk_driver::{Fields, ID, Is, Only, Place, Query, Record, Tally, Test, Value};
 use rusqlite::types::Value as Sql;
 use rusqlite::{Connection, OptionalExtension, params_from_iter};
 use std::collections::BTreeMap;
@@ -42,7 +42,18 @@ fn path(field: &str) -> String {
 /// The value of a field, as SQLite sees it. Yes and no become 1 and 0, and a
 /// list becomes its text, which is how the contract orders them.
 fn value(field: &str) -> String {
+    if field == ID {
+        return "id".into();
+    }
     format!("json_extract(fields, {})", path(field))
+}
+
+/// The JSON type of a field.
+fn kind_of(field: &str) -> String {
+    if field == ID {
+        return "'text'".into();
+    }
+    format!("json_type(fields, {})", path(field))
 }
 
 /// The statement that makes the index for a field. Records of every type share
@@ -81,11 +92,31 @@ impl Question {
         let mut out = Self::default();
         out.values.push(query.kind.clone().into());
         out.tests.push("kind = ?".into());
-        for only in &query.only {
-            let test = out.test(only);
+        for test in &query.only {
+            let test = out.test(test);
             out.tests.push(test);
         }
         out
+    }
+
+    fn test(&mut self, test: &Test) -> String {
+        let mut several = |tests: &[Test], how: &str, none: &str| {
+            let tests: Vec<_> = tests.iter().map(|t| self.test(t)).collect();
+            // A test on a missing value may be unknown to SQLite. Here it is no.
+            let sure = tests.iter().map(|t| format!("ifnull({t}, 0)"));
+            let all = sure.collect::<Vec<_>>().join(how);
+            if all.is_empty() {
+                none.to_owned()
+            } else {
+                format!("({all})")
+            }
+        };
+        match test {
+            Test::Only(only) => self.only(only),
+            Test::All { all } => several(all, " AND ", "1"),
+            Test::Any { any } => several(any, " OR ", "0"),
+            Test::None { none } => format!("NOT {}", several(none, " OR ", "0")),
+        }
     }
 
     fn bind(&mut self, value: &Value) -> &'static str {
@@ -110,10 +141,16 @@ impl Question {
         format!("({v} = {a} COLLATE NOCASE AND {v} = {b} AND {t} IN ({types}))")
     }
 
-    fn test(&mut self, only: &Only) -> String {
-        let (v, path) = (value(&only.field), path(&only.field));
-        let t = format!("json_type(fields, {path})");
+    fn only(&mut self, only: &Only) -> String {
+        let (v, t) = (value(&only.field), kind_of(&only.field));
+        let path = path(&only.field);
         match only.is {
+            // Many IDs at once is how a driver looks up what it has.
+            Is::OneOf if only.field == ID => {
+                let all = only.value.as_array().into_iter().flatten();
+                let ids: Vec<_> = all.map(|id| self.bind(id)).collect();
+                format!("id IN ({})", ids.join(", "))
+            }
             Is::Missing => format!("{v} IS NULL"),
             Is::There => format!("{v} IS NOT NULL"),
             Is::Equal => self.equal(&v, &t, &only.value),
@@ -167,13 +204,15 @@ impl Question {
         for (i, sort) in query.sort.iter().enumerate() {
             let (v, p) = (value(&sort.field), first + i);
             let missing = place.values.get(i).is_none_or(Value::is_null);
+            let last = sort.down || sort.empty_last;
             let further = match (sort.down, missing) {
-                (false, true) => format!("{v} IS NOT NULL"),
-                (false, false) => format!("{v} > ?{p} COLLATE NOCASE"),
-                (true, true) => "0".into(),
-                (true, false) => format!("({v} < ?{p} COLLATE NOCASE OR {v} IS NULL)"),
+                (_, true) if last => "0".into(),
+                (_, true) => format!("{v} IS NOT NULL"),
+                (false, _) if last => format!("({v} > ?{p} COLLATE NOCASE OR {v} IS NULL)"),
+                (false, _) => format!("{v} > ?{p} COLLATE NOCASE"),
+                (true, _) => format!("({v} < ?{p} COLLATE NOCASE OR {v} IS NULL)"),
             };
-            if i == 0 && !sort.down && !missing {
+            if i == 0 && !last && !missing {
                 // Says the same once more, in a way that lets SQLite start
                 // reading the index at the right place.
                 self.tests.push(format!("{v} >= ?{p} COLLATE NOCASE"));
@@ -196,8 +235,12 @@ pub(super) fn question(query: &Query) -> (String, Vec<Sql>) {
         .sort
         .iter()
         .map(|s| {
-            let down = if s.down { " DESC" } else { "" };
-            format!("{} COLLATE NOCASE{down}", value(&s.field))
+            let v = value(&s.field);
+            match (s.down, s.empty_last) {
+                (true, _) => format!("{v} COLLATE NOCASE DESC"),
+                (false, true) => format!("{v} IS NULL, {v} COLLATE NOCASE"),
+                (false, false) => format!("{v} COLLATE NOCASE"),
+            }
         })
         .collect();
     order.push("id".into());
@@ -223,8 +266,8 @@ pub(super) fn tally(
     let group = by.map(|by| format!("nullif(fields -> {}, 'null')", path(by)));
     let mut sql = format!("SELECT {}, count(*)", group.as_deref().unwrap_or("NULL"));
     for field in sums {
-        let (v, path) = (value(field), path(field));
-        let number = format!("json_type(fields, {path}) IN ('integer', 'real')");
+        let (v, t) = (value(field), kind_of(field));
+        let number = format!("{t} IN ('integer', 'real')");
         sql += &format!(", total(CASE WHEN {number} THEN {v} END)");
     }
     sql += &format!(" FROM records WHERE {}", q.tests.join(" AND "));
@@ -262,47 +305,6 @@ pub(super) fn records(conn: &Connection, query: &Query) -> Result<Seen<Vec<Recor
     }
     let rev = revision(conn)?;
     Ok(Seen { rev, it })
-}
-
-pub(super) fn did_name(did: Did) -> &'static str {
-    match did {
-        Did::Added => "added",
-        Did::Changed => "changed",
-        Did::Removed => "removed",
-    }
-}
-
-pub(super) fn history(conn: &Connection, kind: &str, id: &str) -> Result<Vec<Was>> {
-    let sql = "SELECT rev, did, before, at, user, through, really
-               FROM changes JOIN saves USING (rev)
-               WHERE kind = ?1 AND id = ?2 ORDER BY rev DESC";
-    let mut find = conn.prepare_cached(sql)?;
-    let mut found = find.query([kind, id])?;
-    let mut out = Vec::new();
-    while let Some(r) = found.next()? {
-        let did = match r.get::<_, String>(1)?.as_str() {
-            "added" => Did::Added,
-            "changed" => Did::Changed,
-            "removed" => Did::Removed,
-            other => {
-                let (file, why) = (String::new(), format!("a change says {other}"));
-                return Err(Error::Damaged { file, why });
-            }
-        };
-        out.push(Was {
-            rev: r.get(0)?,
-            by: By {
-                at: r.get(3)?,
-                user: r.get(4)?,
-                through: r.get(5)?,
-                really: r.get(6)?,
-                request: None,
-            },
-            did,
-            before: read_json(&r.get::<_, String>(2)?)?,
-        });
-    }
-    Ok(out)
 }
 
 pub(super) fn memo(conn: &Connection, runner: &str) -> Result<Value> {

@@ -14,7 +14,7 @@ pub struct Query {
     /// The type of record.
     pub kind: String,
     /// All of these must hold.
-    pub only: Vec<Only>,
+    pub only: Vec<Test>,
     /// Sorted by the first, then the next, and by ID in the end.
     pub sort: Vec<Sort>,
     /// Skip everything up to and including this place. For the next page, use
@@ -24,10 +24,36 @@ pub struct Query {
     pub limit: usize,
 }
 
+/// Something that holds for a record or not.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum Test {
+    /// A test on one field.
+    Only(Only),
+    /// All of these hold. Always does if there are none.
+    All {
+        /// The tests.
+        all: Vec<Test>,
+    },
+    /// At least one of these holds. Never does if there are none.
+    Any {
+        /// The tests.
+        any: Vec<Test>,
+    },
+    /// None of these holds.
+    None {
+        /// The tests.
+        none: Vec<Test>,
+    },
+}
+
+/// The name to test or sort by a record's ID instead of a field.
+pub const ID: &str = "@id";
+
 /// One test on a field.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Only {
-    /// The field.
+    /// The field, or [`ID`].
     pub field: String,
     /// How to compare.
     pub is: Is,
@@ -65,9 +91,13 @@ pub enum Is {
 pub struct Sort {
     /// The field.
     pub field: String,
-    /// Highest or newest first.
+    /// Highest or newest first. What has no value comes last then.
     #[serde(default)]
     pub down: bool,
+    /// What has no value comes last, also when sorting upward. Otherwise it
+    /// comes first there.
+    #[serde(default)]
+    pub empty_last: bool,
 }
 
 /// Where a record stood in sorted results. It stays valid when that record is
@@ -113,13 +143,13 @@ impl Query {
             ..Self::default()
         }
     }
-    /// Adds a test.
-    pub fn only(mut self, field: &str, is: Is, value: impl Into<Value>) -> Self {
-        self.only.push(Only {
-            field: field.into(),
-            is,
-            value: value.into(),
-        });
+    /// Adds a test on a field.
+    pub fn only(self, field: &str, is: Is, value: impl Into<Value>) -> Self {
+        self.test(Test::only(field, is, value))
+    }
+    /// Adds any test.
+    pub fn test(mut self, test: Test) -> Self {
+        self.only.push(test);
         self
     }
     /// Adds a field to sort by, lowest first.
@@ -127,6 +157,7 @@ impl Query {
         self.sort.push(Sort {
             field: field.into(),
             down: false,
+            empty_last: false,
         });
         self
     }
@@ -135,13 +166,24 @@ impl Query {
         self.sort.push(Sort {
             field: field.into(),
             down: true,
+            empty_last: true,
         });
+        self
+    }
+    /// Whatever has no value comes last for the field that was added last.
+    pub fn empty_last(mut self) -> Self {
+        if let Some(sort) = self.sort.last_mut() {
+            sort.empty_last = true;
+        }
         self
     }
 
     /// Where a record stands in the results of this query.
     pub fn place(&self, record: &Record) -> Place {
-        let value = |s: &Sort| record.fields.get(&s.field).cloned().unwrap_or_default();
+        let value = |s: &Sort| match s.field.as_str() {
+            ID => record.id.clone().into(),
+            field => record.fields.get(field).cloned().unwrap_or_default(),
+        };
         Place {
             values: self.sort.iter().map(value).collect(),
             id: record.id.clone(),
@@ -153,7 +195,11 @@ impl Query {
         let null = Value::Null;
         for (i, sort) in self.sort.iter().enumerate() {
             let (x, y) = (a.values.get(i), b.values.get(i));
-            let found = compare(x.unwrap_or(&null), y.unwrap_or(&null));
+            let (x, y) = (x.unwrap_or(&null), y.unwrap_or(&null));
+            if x.is_null() != y.is_null() && sort.empty_last {
+                return x.is_null().cmp(&y.is_null());
+            }
+            let found = compare(x, y);
             if found != Ordering::Equal {
                 return if sort.down { found.reverse() } else { found };
             }
@@ -167,10 +213,38 @@ impl Query {
     }
 }
 
+impl Test {
+    /// A test on one field.
+    pub fn only(field: &str, is: Is, value: impl Into<Value>) -> Self {
+        Self::Only(Only {
+            field: field.into(),
+            is,
+            value: value.into(),
+        })
+    }
+    /// At least one of these.
+    pub fn any(any: Vec<Test>) -> Self {
+        Self::Any { any }
+    }
+    /// Whether it holds for a record.
+    pub fn holds(&self, record: &Record) -> bool {
+        match self {
+            Self::Only(only) => only.holds(record),
+            Self::All { all } => all.iter().all(|t| t.holds(record)),
+            Self::Any { any } => any.iter().any(|t| t.holds(record)),
+            Self::None { none } => !none.iter().any(|t| t.holds(record)),
+        }
+    }
+}
+
 impl Only {
     /// Whether a record passes this test.
     pub fn holds(&self, record: &Record) -> bool {
-        let found = record.fields.get(&self.field).filter(|v| !v.is_null());
+        let id = Value::from(record.id.as_str());
+        let found = match self.field.as_str() {
+            ID => Some(&id),
+            field => record.fields.get(field).filter(|v| !v.is_null()),
+        };
         let same = |v: &Value| compare_exact(v, &self.value);
         match self.is {
             Is::Missing => found.is_none(),

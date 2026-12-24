@@ -61,6 +61,7 @@ async fn a_calendar_fits() {
             outcome,
             blobs: vec![],
             tell: vec![],
+            only_for: None,
         };
         store.save(save).unwrap().reply
     };
@@ -125,10 +126,7 @@ async fn a_note_fits() {
             .unwrap()
             .unwrap();
         let held = store.put_blob("text", &mut &bytes[..]).unwrap();
-        let said = Activity {
-            id: "appended".into(),
-            values: input.as_object().cloned().unwrap(),
-        };
+        let said = Activity::new("appended", input.as_object().cloned().unwrap());
         let save = Save {
             node: "shopping".into(),
             kind: kind.clone(),
@@ -143,6 +141,7 @@ async fn a_note_fits() {
             },
             blobs: vec![held],
             tell: vec![],
+            only_for: None,
         };
         store.save(save).unwrap();
     }

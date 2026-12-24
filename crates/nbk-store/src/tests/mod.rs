@@ -15,3 +15,4 @@ mod saving;
 pub(crate) mod settings;
 mod shapes;
 mod steps;
+mod tree;

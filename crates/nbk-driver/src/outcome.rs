@@ -65,11 +65,24 @@ pub struct Activity {
     pub id: String,
     /// The values that go in its text.
     pub values: Fields,
+    /// Who did it, if that was not the caller. Only [`Driver::settle`] may say
+    /// so, because it finds out later what happened in a folder.
+    ///
+    /// [`Driver::settle`]: crate::Driver::settle
+    #[serde(default)]
+    pub by: Option<String>,
 }
 
 /// Tells somebody that something happened. The core shows it, keeps it until it
-/// was seen, sends it to their devices, and leaves it out for people who
-/// silenced this node, cannot open it, or did the thing themselves.
+/// was seen, and sends it to their devices. Before that, the driver is asked
+/// whether they [want](crate::Driver::wants) it.
+///
+/// Not told are people who silenced this node, whoever did the thing, and people
+/// who cannot open the node unless the notice
+/// [`reaches`](crate::NoticeDef::reaches) them. What an AI does on your account
+/// was not you, and neither was what a runner does. If one outcome has several
+/// notices about the same thing, each person gets the first that is for them. So
+/// put "mentioned you" before "somebody wrote".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Notice {
     /// Who.
@@ -78,17 +91,13 @@ pub struct Notice {
     pub id: String,
     /// The values that go in its text.
     pub values: Fields,
-    /// The record it is about, so pressing it leads there.
-    pub about: Option<About>,
-}
-
-/// A record, by type and ID.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct About {
-    /// The type of record.
-    pub kind: String,
-    /// Its ID.
-    pub id: String,
+    /// What it is about, so pressing it leads there: the rest of a ref, after
+    /// the node. `#event/ev1` is a record, `/main/src/lib.rs` something the
+    /// driver lists.
+    pub about: Option<String>,
+    /// A file to go with it, such as an invitation to put in a calendar.
+    #[serde(default)]
+    pub file: Option<Blob>,
 }
 
 /// Who gets a [`Notice`].
@@ -99,19 +108,41 @@ pub enum To {
     User(String),
     /// Everyone who can open the node.
     Everyone,
+    /// Everyone who can open the node and is using node.black right now. The
+    /// core knows who that is.
+    Here,
     /// Whoever has Admin on the node.
     Admins,
 }
 
 /// Asks for a runner to run at a moment. If the runner was already going to run
 /// sooner, that stays. When it runs, the wake is used up, so a runner with more
-/// to do asks again.
+/// to do asks again. Each person has wakes of their own, next to those of the
+/// node.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Wake {
     /// The runner's ID from the manifest.
     pub runner: String,
     /// When. A moment that has passed means as soon as possible.
     pub at: Time,
+    /// Whether to run as whoever asks now, with their personal records and the
+    /// level they have by then. That is how something can wait without anybody
+    /// else seeing it, such as a message to send tomorrow. Nothing runs if they
+    /// cannot open the node any more.
+    #[serde(default)]
+    pub mine: bool,
+}
+
+impl Activity {
+    /// A line about what the caller did.
+    pub fn new(id: &str, values: Fields) -> Self {
+        let id = id.into();
+        Self {
+            id,
+            values,
+            by: None,
+        }
+    }
 }
 
 impl Outcome {
@@ -137,10 +168,7 @@ impl Outcome {
     }
     /// Adds a line to the activity list, with values from a record.
     pub fn say(mut self, id: &str, about: &Record) -> Self {
-        self.activity.push(Activity {
-            id: id.into(),
-            values: about.fields.clone(),
-        });
+        self.activity.push(Activity::new(id, about.fields.clone()));
         self
     }
     /// Tells somebody, with values from a record.
@@ -149,18 +177,33 @@ impl Outcome {
             to,
             id: id.into(),
             values: about.fields.clone(),
-            about: Some(About {
-                kind: about.kind.clone(),
-                id: about.id.clone(),
-            }),
+            about: Some(format!("#{}/{}", about.kind, about.id)),
+            file: None,
         });
         self
     }
-    /// Asks for a runner to run at a moment.
+    /// Adds a file to the last notice.
+    pub fn with_file(mut self, file: Blob) -> Self {
+        if let Some(last) = self.notices.last_mut() {
+            last.file = Some(file);
+        }
+        self
+    }
+    /// Asks for a runner to run at a moment, by itself.
     pub fn wake(mut self, runner: &str, at: Time) -> Self {
         self.wakes.push(Wake {
             runner: runner.into(),
             at,
+            mine: false,
+        });
+        self
+    }
+    /// Asks for a runner to run at a moment as the caller, see [`Wake::mine`].
+    pub fn wake_me(mut self, runner: &str, at: Time) -> Self {
+        self.wakes.push(Wake {
+            runner: runner.into(),
+            at,
+            mine: true,
         });
         self
     }

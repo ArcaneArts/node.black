@@ -29,26 +29,41 @@ pub(super) fn row(conn: &Connection, node: &str) -> Result<Row> {
         .ok_or_else(|| Error::not_found(format!("node {node}")))
 }
 
-/// The answer this request got when it was first saved, if it was.
-pub(crate) fn first_answer(conn: &Connection, by: &By) -> Result<Option<Saved>> {
+/// The answer this request got when it was first saved, if it was. More than one
+/// if it changed several nodes.
+pub(super) fn first_answers(conn: &Connection, by: &By) -> Result<Option<Vec<Saved>>> {
     let Some(request) = &by.request else {
         return Ok(None);
     };
-    let sql = "SELECT node, rev, reply FROM requests WHERE id = ?1";
+    let sql = "SELECT node, rev, reply, others FROM requests WHERE id = ?1";
     let mut find = conn.prepare_cached(sql)?;
     let found = find.query_row([request], |r| {
-        Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?))
+        let (reply, others): (String, Option<String>) = (r.get(2)?, r.get(3)?);
+        Ok((r.get::<_, String>(0)?, r.get::<_, Rev>(1)?, reply, others))
     });
-    let Some((node, rev, reply)) = found.optional()? else {
+    let Some((node, rev, reply, others)) = found.optional()? else {
         return Ok(None);
     };
-    Ok(Some(Saved {
+    let saved = |node: String, rev, change, reply| Saved {
         node,
         rev,
-        reply: read_json(&reply)?,
+        change,
+        reply,
         repeated: true,
         shown: true,
-    }))
+    };
+    if let Some(others) = others {
+        let others: Vec<(String, Rev, Option<i64>)> = read_json(&others)?;
+        let each = |(node, rev, change)| saved(node, rev, change, Value::Null);
+        return Ok(Some(others.into_iter().map(each).collect()));
+    }
+    let change = changed_by_request(conn, request)?.pop();
+    let reply = read_json(&reply)?;
+    Ok(Some(vec![saved(node, rev, change, reply)]))
+}
+
+pub(crate) fn first_answer(conn: &Connection, by: &By) -> Result<Option<Saved>> {
+    Ok(first_answers(conn, by)?.and_then(|mut all| all.pop()))
 }
 
 /// The answer to give, kept for if the request comes again.
@@ -56,47 +71,70 @@ pub(super) fn answer(
     conn: &Connection,
     by: &By,
     node: &str,
-    rev: Rev,
+    (rev, change): (Rev, Option<i64>),
     reply: Value,
 ) -> Result<Saved> {
     if let Some(request) = &by.request {
-        let sql = "INSERT INTO requests VALUES (?1, ?2, ?3, ?4)";
+        let sql = "INSERT INTO requests VALUES (?1, ?2, ?3, ?4, NULL)";
         let mut add = conn.prepare_cached(sql)?;
         add.execute(params![request, node, rev, reply.to_string()])?;
     }
     Ok(Saved {
         node: node.to_owned(),
         rev,
+        change,
         reply,
         repeated: false,
         shown: true,
     })
 }
 
-/// Adds an entry to the list of changes.
-pub(super) fn list(
-    conn: &Connection,
-    node: &str,
-    by: &By,
-    what: &str,
-    (before, after): (Rev, Rev),
-    was: &Value,
-) -> Result<()> {
-    let sql = "INSERT INTO changes
-                 (node, at, user, through, what, rev_before, rev_after, was, really)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)";
-    let mut add = conn.prepare_cached(sql)?;
-    add.execute(params![
-        node,
-        by.at,
-        by.user,
-        by.through,
-        what,
-        before,
-        after,
-        was.to_string(),
-        by.really
+/// The numbers of the changes a request made.
+pub(crate) fn changed_by_request(conn: &Connection, request: &str) -> Result<Vec<i64>> {
+    let sql = "SELECT number FROM changes WHERE request = ?1 ORDER BY number";
+    let mut find = conn.prepare_cached(sql)?;
+    let found = find.query_map([request], |r| r.get(0))?;
+    Ok(found.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Something that happened to a node.
+pub(super) struct Happened<'a> {
+    pub node: &'a str,
+    pub by: &'a By,
+    pub what: &'a str,
+    /// The revision before and after.
+    pub revs: (Rev, Rev),
+    pub was: &'a Value,
+    pub only_for: Option<&'a str>,
+}
+
+/// Adds an entry to the list of changes, and returns its number.
+pub(super) fn list(conn: &Connection, it: &Happened<'_>) -> Result<i64> {
+    let sql = "INSERT INTO changes (node, at, user, through, what, rev_before, rev_after, was,
+                 really, only_for, request)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
+    conn.prepare_cached(sql)?.execute(params![
+        it.node,
+        it.by.at,
+        it.by.user,
+        it.by.through,
+        it.what,
+        it.revs.0,
+        it.revs.1,
+        it.was.to_string(),
+        it.by.really,
+        it.only_for,
+        it.by.request
     ])?;
+    Ok(conn.last_insert_rowid())
+}
+
+/// Remembers who last changed a node.
+pub(super) fn changed_by(conn: &Connection, node: &str, by: &By) -> Result<()> {
+    let sql = "UPDATE nodes SET changed_at = ?2, changed_user = ?3, changed_through = ?4,
+                 changed_really = ?5 WHERE id = ?1";
+    conn.prepare_cached(sql)?
+        .execute(params![node, by.at, by.user, by.through, by.really])?;
     Ok(())
 }
 
