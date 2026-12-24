@@ -1,14 +1,14 @@
 // The app: who is signed in, the window, and which screen an address opens. The
 // main app and every app for one job are this, with other drivers in it.
 
-import { browserKeep, Client, ClientProvider, type Entry, type Keep, pathOf, Problem, Unreachable, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
+import { browserKeep, Client, ClientProvider, type Entry, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, Unreachable, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
 import { CommandBar, type Hit, type Host, List, Loading, NotHere, Nothing, type Person, type Place, type PlaceGroup, say, Screen, Shell, type Theme, Ui } from '@node-black/ui';
 import { LayoutGrid, Share2, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { browserTab, type Device } from './device.ts';
 import type { DriverWeb } from './driver.ts';
 import { Closed, NodeScreen, useOfflineStrip } from './node-screen.tsx';
-import { go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
+import { below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
 import { load, SetupProvider, useAddress, useDevice, useKinds, useMe, useSetup } from './setup.tsx';
 import { Sharing } from './sharing/sharing.tsx';
 import { Tree } from './tree/tree.tsx';
@@ -137,9 +137,14 @@ function Page() {
   if (route.is === 'tree') {
     // An app for one job begins with its job.
     if (only && route.path === '/') return <AppPage id={only} at="" open={undefined} />;
-    return <At target={route.path} />;
+    // `?on=event/ev1` is a record in it.
+    const [type, ...id] = (route.query.get('on') ?? '').split('/');
+    return <At target={route.path} on={type && id.length > 0 ? { kind: 'record', type, id: id.join('/') } : WHOLE} />;
   }
-  if (route.is === 'node') return <At target={route.ref} />;
+  if (route.is === 'node') {
+    const part = partOf(route.ref);
+    return part.kind === 'record' ? <At target={refOf(nodeOf(route.ref))} on={part} /> : <At target={route.ref} on={WHOLE} />;
+  }
   if (route.is === 'app') return <AppPage key={route.app} id={route.app} at={route.at} open={route.query.get('open') ?? undefined} />;
   if (route.page === 'shared') return <Shared />;
   if (route.page === 'apps') return <Screen title="Apps"><List label="Apps" rows={apps.map((one) => ({ id: one.id, name: one.name, icon: one.icon, to: toApp(one.id) }))} /></Screen>;
@@ -154,20 +159,36 @@ function AppPage({ id, at, open }: { id: string; at: string; open: string | unde
   return <Own at={at} open={open} />;
 }
 
+const WHOLE: Part = { kind: 'node' };
+
 /** Something in the tree, by path or ref. It stays on screen while it is
- * renamed or moved, and the address follows. */
-function At({ target }: { target: string }) {
+ * renamed or moved, and the address follows. What a driver lists in a node,
+ * such as a file in a repository, is shown by the screen of that node. */
+function At({ target, on }: { target: string; on: Part }) {
   const client = useClient();
   const route = useRoute();
   const me = useMe();
   const address = useAddress();
-  const { data: found, error } = useNode(target);
+  const { web } = useKinds();
+  /** The node that is open and shows its own parts. */
+  const home = useRef<{ ref: string; path: string } | null>(null);
+  const inHome = home.current && below(target, home.current);
+  const asked = home.current && inHome !== null ? home.current.ref : target;
+  const { data: found, error } = useNode(asked);
   const last = useRef<{ target: string; ref: string } | null>(null);
   if (found) last.current = { target, ref: found.ref };
   const known = found ? null : last.current?.target === target ? last.current.ref : null;
   const { data: again } = useNode(known);
-  const node = found ?? again ?? (known ? client.entry(known) : undefined);
-  const to = node && address(node, route.query.toString().replace(/=(?=&|$)/g, ''));
+  const entry = found ?? again ?? (known ? client.entry(known) : undefined);
+  const into = entry ? partOf(entry.ref) : WHOLE;
+  const { data: holder, loading: asking } = useNode(entry && into.kind === 'path' ? refOf(nodeOf(entry.ref)) : null);
+  const shows = holder && web(holder.kind)?.screen ? holder : undefined;
+  const node = asking ? undefined : (shows ?? entry);
+  const at: Part = inHome !== null ? { kind: 'path', path: inHome } : shows ? into : on;
+  home.current = node && web(node.kind)?.screen ? { ref: node.ref, path: pathOf(node) } : null;
+  const rest = new URLSearchParams(route.query);
+  rest.delete('on');
+  const to = node && address(node, { at, query: rest.toString().replace(/=(?=&|$)/g, '') });
   useEffect(() => {
     if (!node || !to || !me || to === `${location.pathname}${location.search}` || readRoute(to).is === 'app') return;
     // Only the path. What else is in the address stays as somebody wrote it.
@@ -176,7 +197,7 @@ function At({ target }: { target: string }) {
     last.current = { target: next.is === 'tree' ? next.path : next.is === 'node' ? next.ref : target, ref: node.ref };
     replace(to);
   }, [node, to, me]);
-  if (node) return <NodePage key={node.ref} node={node} />;
+  if (node) return <NodePage key={node.ref} node={node} at={at} />;
   if (error instanceof Unreachable) return <Frame title={nameOf(target)}><NotHere name={nameOf(target)} /></Frame>;
   if (error) return <Lost what={target} />;
   return <Frame title={nameOf(target)}><Loading /></Frame>;
@@ -188,7 +209,7 @@ function Frame({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** The screen of a kind, or what everything without one gets. */
-function NodePage({ node }: { node: Entry }) {
+function NodePage({ node, at }: { node: Entry; at: Part }) {
   const { web, appOf, nameOf: called, shut } = useKinds();
   const address = useAddress();
   const route = useRoute();
@@ -196,13 +217,13 @@ function NodePage({ node }: { node: Entry }) {
   const own = web(node.kind)?.screen;
   const away = !own && app && node.level !== null && !route.query.has('files');
   useEffect(() => {
-    if (away) replace(address(node));
-  }, [away, node, address]);
+    if (away) replace(address(node, { at }));
+  }, [away, node, at, address]);
   if (away) return <Frame title={node.name}><Loading /></Frame>;
   // A user is an account and also a folder. `?files` is the folder.
   if (own && !shut(node) && !route.query.has('files')) {
     const Own = load(own);
-    return <Own node={node} />;
+    return <Own node={node} at={at} />;
   }
   if (node.level === null) return <NodeScreen node={node} panel={null}><Closed node={node} /></NodeScreen>;
   if (node.holds_nodes) return <Tree node={node} />;

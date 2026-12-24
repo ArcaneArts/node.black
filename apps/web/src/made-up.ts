@@ -7,7 +7,7 @@ import { CalendarDays, GitBranch } from 'lucide-react';
 export const madeUp = driver({
   id: 'made-up',
   kinds: {
-    repository: { icon: GitBranch },
+    repository: { icon: GitBranch, screen: () => import('./made-up-repository.tsx') },
     calendar: { icon: CalendarDays },
   },
 });

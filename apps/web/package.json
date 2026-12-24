@@ -18,7 +18,7 @@
     "@node-black/files-web": "workspace:*",
     "@node-black/mail-web": "workspace:*",
     "@node-black/ui": "workspace:*",
-    "@node-black/users-web": "workspace:*",
+    "@node-black/users": "workspace:*",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"

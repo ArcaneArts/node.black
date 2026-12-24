@@ -24,7 +24,8 @@ pub(crate) use point::{Found, point, pointing_at};
 pub(crate) use read::*;
 pub(crate) use save::{held, named, ran, save};
 pub(crate) use take::{
-    Floor, change_of, clear_marks, logged, mark, marks, mentions, take, waiting, with_file,
+    Floor, change_of, clear_marks, is_marked, logged, mark, marks, mentions, take, waiting,
+    with_file,
 };
 pub(crate) use tell::{
     blobs_are_known, count_unseen, due, next_wake, nobody_is_forgotten, notices, see, tell,

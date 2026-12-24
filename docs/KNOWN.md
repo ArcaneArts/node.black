@@ -7,6 +7,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Notices that were seen are never removed. One row each, so it takes years to matter.
 - A file that only a notice still needs is in nobody's storage total.
 - Changing contents and records of one node takes two saves.
+- If a flush itself fails and the program then dies, the change that was refused can still turn up. Sending the same request again is safe.
+- Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
 
 ## Mail

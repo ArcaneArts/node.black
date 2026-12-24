@@ -71,9 +71,9 @@ importers:
       '@node-black/ui':
         specifier: workspace:*
         version: link:../../packages/ui
-      '@node-black/users-web':
+      '@node-black/users':
         specifier: workspace:*
-        version: link:../../drivers/users/web
+        version: link:../../packages/users
       lucide-react:
         specifier: 'catalog:'
         version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
@@ -206,37 +206,6 @@ importers:
         version: 8.4.5(@types/node@26.6.12)
 
   drivers/mail/web:
-    dependencies:
-      '@node-black/app':
-        specifier: workspace:*
-        version: link:../../../packages/app
-      '@node-black/client':
-        specifier: workspace:*
-        version: link:../../../packages/client
-      '@node-black/ui':
-        specifier: workspace:*
-        version: link:../../../packages/ui
-      lucide-react:
-        specifier: 'catalog:'
-        version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.12
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.3.4
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-      vite:
-        specifier: 'catalog:'
-        version: 8.4.5(@types/node@26.6.12)
-
-  drivers/users/web:
     dependencies:
       '@node-black/app':
         specifier: workspace:*
@@ -419,6 +388,37 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.5(@types/node@26.6.12)
+
+  packages/users:
+    dependencies:
+      '@node-black/app':
+        specifier: workspace:*
+        version: link:../app
+      '@node-black/client':
+        specifier: workspace:*
+        version: link:../client
+      '@node-black/ui':
+        specifier: workspace:*
+        version: link:../ui
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.4
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
