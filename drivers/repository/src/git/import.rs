@@ -111,28 +111,31 @@ fn fill(repo: &Repo, from: &Path) -> Result<()> {
     }
     let kept = KEPT.map(|k| format!("+{k}*:{k}*"));
     let fetch = ask("fetch").args(["--quiet", "--no-tags", "--no-write-fetch-head", "--"]);
-    fetch.arg(from).args(kept).output()?;
+    let fetched = fetch.arg(from).args(kept).output();
 
-    // Two things make Git leave something out and say nothing: a source without
-    // its whole history, and two names that are one file on this disk.
+    // Two things can keep a name from coming along: a source without its whole
+    // history, and two names that are one file on this disk. Depending on its
+    // version, Git says nothing, or something about a lock.
     for (name, id) in &there {
         if repo.pointer(name)?.map(|id| id.to_string()).as_ref() == Some(id) {
             continue;
         }
         let mut others = super::refs::Known::default();
-        there
-            .keys()
-            .filter(|other| *other != name)
-            .for_each(|other| others.add(other));
+        let rest = there.keys().filter(|other| *other != name);
+        rest.for_each(|other| others.add(other));
         let why = match others.alike(name) {
             Some(other) => format!("this disk cannot keep {name} and {other} apart"),
-            None => format!("{name} did not come along. Is the history there complete?"),
+            None => {
+                fetched?;
+                format!("{name} did not come along. Is the history there complete?")
+            }
         };
         return Err(Error::Git {
             what: "the import".into(),
             why,
         });
     }
+    fetched?;
     let branch = |name: &str| there.get(&format!("refs/heads/{name}"));
     let main = head.or_else(|| {
         // Nothing says which branch is the main one. Look for one that is at
