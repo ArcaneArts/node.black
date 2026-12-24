@@ -12,6 +12,8 @@ export type Choice =
       does: () => void;
       keys?: string;
       checked?: boolean;
+      /** Why this person cannot do it. It stays in the list, dimmed. */
+      not?: string;
     }
   | '-';
 
@@ -67,16 +69,16 @@ export function Menu({ at, choices, label, path, onClose }: {
             <div className="menu-about">{label}</div>
             {choices.map((one, i) => {
               if (one === '-') return <DropdownMenu.Separator key={`gap${i}`} className="gap" />;
-              const { id, label, icon: Icon, does, keys, checked } = one;
+              const { id, label, icon: Icon, does, keys, checked, not } = one;
               const inner = (
                 <>
                   <Icon size={16} strokeWidth={1.7} aria-hidden />
                   <span>{label}</span>
-                  {keys && <kbd>{keys}</kbd>}
+                  {(not ?? keys) && <kbd>{not ?? keys}</kbd>}
                 </>
               );
               return checked === undefined ? (
-                <DropdownMenu.Item key={id} onSelect={() => { chosen.current = does; }} onFocus={() => setOver(id)}>{inner}</DropdownMenu.Item>
+                <DropdownMenu.Item key={id} disabled={not !== undefined} onSelect={() => { chosen.current = does; }} onFocus={() => setOver(id)}>{inner}</DropdownMenu.Item>
               ) : (
                 <DropdownMenu.CheckboxItem key={id} checked={checked} onSelect={does} onFocus={() => setOver(id)}>
                   {inner}

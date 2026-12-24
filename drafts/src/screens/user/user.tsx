@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { eyes, user } from '../../data/people.ts';
 import { ago, count, day, NOW, size } from '../../data/time.ts';
 import type { Item, Level } from '../../data/types.ts';
-import { PathBar } from '../tree/path-bar.tsx';
+import { PathBar } from '../../shared/path-bar.tsx';
 import { Faces } from '../../shared/marks.tsx';
 import { type At, type Choice, Menu } from '../../shared/menu.tsx';
 import { go, href as link, replace, usePlace } from '../../shared/router.ts';

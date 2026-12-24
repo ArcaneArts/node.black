@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
-import type { Item } from '../../data/types.ts';
-import { above, atPath, inside, opensAsFolder, pathOf } from '../../shared/store.ts';
-import { go, grows, href } from '../../shared/router.ts';
+import type { Item } from '../data/types.ts';
+import { above, atPath, inside, opensAsFolder, pathOf } from './store.ts';
+import { go, grows, href } from './router.ts';
 
 /** The path is the title. Every part can be clicked, and clicking beside it,
  * or pressing "/", lets you type one. */

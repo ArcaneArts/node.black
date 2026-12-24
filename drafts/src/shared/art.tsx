@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { type CSSProperties, useId } from 'react';
 
 function numbers(seed: number) {
   let n = (seed + 1) * 0x9e3779b1;
@@ -21,7 +21,7 @@ const SKIES = [
 
 /** A drawn harbor that stands in for a photograph. The same seed always gives
  * the same picture. */
-export function Art({ seed = 1, className }: { seed?: number; className?: string }) {
+export function Art({ seed = 1, className, style }: { seed?: number; className?: string; style?: CSSProperties | undefined }) {
   const id = useId();
   const next = numbers(seed);
   const [top, middle, low] = SKIES[Math.floor(next() * SKIES.length)] ?? SKIES[0];
@@ -40,7 +40,7 @@ export function Art({ seed = 1, className }: { seed?: number; className?: string
   });
   const masts = Array.from({ length: 5 }, () => ({ x: 30 + next() * 340, h: 18 + next() * 34 }));
   return (
-    <svg className={className} viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden>
+    <svg className={className} style={style} viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden>
       <defs>
         <linearGradient id={`${id}s`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor={top} />

@@ -1,9 +1,9 @@
 import { Ellipsis } from 'lucide-react';
-import { type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Art } from '../../shared/art.tsx';
 import { KindIcon, Where } from '../../shared/marks.tsx';
 import { useHold } from '../../shared/menu.tsx';
-import { grows } from '../../shared/router.ts';
+import { grows, growsPicture } from '../../shared/router.ts';
 import type { ListProps } from './list.tsx';
 import type { Row } from './rows.ts';
 import { showLine, useLines } from './view.ts';
@@ -29,6 +29,10 @@ export function Grid(props: ListProps) {
   const line = tile.h + GAP;
   const view = useLines(scroller, box, line);
   const at = rows.findIndex((row) => row.item.id === picked);
+  const ready = width > 0;
+  useEffect(() => {
+    if (ready && at >= 0) showLine(scroller.current, box.current, Math.floor(at / across), line);
+  }, [ready]);
 
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
@@ -102,7 +106,7 @@ function Tile({ row: { item }, index, place, rows, picked, menuOn, offline, onPi
       onDoubleClick={() => onOpen(item)}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onMenu(item, { x: e.clientX, y: e.clientY }); }}
     >
-      {item.kind === 'picture' ? <Art seed={item.seed} /> : <span className="blank"><KindIcon item={item} size={36} /></span>}
+      {item.kind === 'picture' ? <Art seed={item.seed} style={growsPicture(item.id)} /> : <span className="blank"><KindIcon item={item} size={36} /></span>}
       <span className="caption"><b style={grows(item.id)}>{item.name}</b><Where sync={item.sync} /></span>
       <button
         type="button"

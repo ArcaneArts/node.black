@@ -45,6 +45,7 @@ Breaking apart needs several screens at once. One screen cannot show which parts
 | Screen | State |
 | --- | --- |
 | The tree | Drafted, waiting for the owner |
+| A file | Drafted, waiting for the owner |
 | Sharing | Drafted, waiting for the owner |
 | A user | Drafted, waiting for the owner |
 
