@@ -89,6 +89,9 @@ answers! {
         pub inside: Option<Rev>,
         /// The size of its contents, if it has any.
         pub bytes: Option<u64>,
+        /// Its size with everything in it. Null if there is something in it that
+        /// you may not open, because the number would tell.
+        pub total: Option<u64>,
         /// When it was made.
         pub made: Option<Time>,
         /// When it, or something in it, last changed.

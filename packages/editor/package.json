@@ -5,7 +5,8 @@
   "type": "module",
   "license": "AGPL-3.0-only",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./small": "./src/small.tsx"
   },
   "scripts": {
     "dev": "vite --port 5190",
@@ -35,6 +36,7 @@
     "react-dom": "catalog:"
   },
   "devDependencies": {
+    "@node-black/ui": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
