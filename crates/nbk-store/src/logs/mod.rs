@@ -39,6 +39,7 @@ struct Visitor {
     item: String,
     user: Option<String>,
     through: Option<String>,
+    really: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -109,13 +110,18 @@ impl Logs {
     /// Notes that something was opened. Not in a file yet.
     pub fn opened(&self, opened: Opened) {
         let By {
-            user, through, at, ..
+            user,
+            through,
+            really,
+            at,
+            ..
         } = opened.by;
         let visitor = Visitor {
             node: opened.node,
             item: opened.item.unwrap_or_default(),
             user,
             through,
+            really,
         };
         let mut visits = hold(&self.visits);
         let visits = visits.entry(visitor).or_default();
@@ -197,7 +203,8 @@ impl Logs {
         self.look(ask, |conn, limit| {
             let (ending, values) = ending(ask, "first", limit);
             let sql = format!(
-                "SELECT number, node, item, user, through, first, last, times FROM opens {ending}"
+                "SELECT number, node, item, user, through, first, last, times, really
+                 FROM opens {ending}"
             );
             let mut find = conn.prepare(&sql)?;
             let found = find.query_map(params_from_iter(values), |r| {
@@ -211,6 +218,7 @@ impl Logs {
                     first: r.get(5)?,
                     last: r.get(6)?,
                     times: r.get(7)?,
+                    really: r.get(8)?,
                 })
             })?;
             Ok(found.collect::<rusqlite::Result<_>>()?)
@@ -259,10 +267,11 @@ fn add(conn: &Connection, lines: &[Numbered]) -> Result<()> {
 /// Adds one visit to its month, or makes the last one longer.
 fn visit(conn: &Connection, who: &Visitor, visit: &Visit) -> Result<()> {
     let sql = "SELECT number, first, last, times FROM opens
-               WHERE node = ?1 AND item = ?2 AND user IS ?3 AND through IS ?4
+               WHERE node = ?1 AND item = ?2 AND user IS ?3 AND through IS ?4 AND really IS ?5
                ORDER BY first DESC LIMIT 1";
     let mut find = conn.prepare_cached(sql)?;
-    let known = find.query_row(params![who.node, who.item, who.user, who.through], |r| {
+    let key = params![who.node, who.item, who.user, who.through, who.really];
+    let known = find.query_row(key, |r| {
         let visit = Visit {
             first: r.get(1)?,
             last: r.get(2)?,
@@ -279,8 +288,8 @@ fn visit(conn: &Connection, who: &Visitor, visit: &Visit) -> Result<()> {
             .execute(params![number, known.first, known.last, known.times])?;
         return Ok(());
     }
-    let sql = "INSERT INTO opens (node, item, user, through, first, last, times)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
+    let sql = "INSERT INTO opens (node, item, user, through, first, last, times, really)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
     conn.prepare_cached(sql)?.execute(params![
         who.node,
         who.item,
@@ -288,7 +297,8 @@ fn visit(conn: &Connection, who: &Visitor, visit: &Visit) -> Result<()> {
         who.through,
         visit.first,
         visit.last,
-        visit.times
+        visit.times,
+        who.really
     ])?;
     Ok(())
 }

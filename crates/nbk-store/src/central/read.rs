@@ -93,7 +93,7 @@ pub(crate) fn accounts(conn: &Connection) -> Result<BTreeMap<String, Account>> {
 }
 
 pub(crate) fn changes(conn: &Connection, after: i64, limit: usize) -> Result<Vec<Changed>> {
-    let sql = "SELECT number, node, user, through, at, what, rev_before, rev_after, was
+    let sql = "SELECT number, node, user, through, at, what, rev_before, rev_after, was, really
                FROM changes WHERE number > ?1 ORDER BY number LIMIT ?2";
     let mut find = conn.prepare_cached(sql)?;
     let limit = i64::try_from(limit).unwrap_or(i64::MAX);
@@ -106,6 +106,7 @@ pub(crate) fn changes(conn: &Connection, after: i64, limit: usize) -> Result<Vec
             by: By {
                 user: r.get(2)?,
                 through: r.get(3)?,
+                really: r.get(9)?,
                 at: r.get(4)?,
                 request: None,
             },
@@ -150,9 +151,34 @@ pub(crate) fn versions(conn: &Connection, node: &str) -> Result<Vec<Version>> {
     Ok(found.collect::<rusqlite::Result<_>>()?)
 }
 
-pub(crate) fn memo(conn: &Connection, node: &str, runner: &str) -> Result<Value> {
+pub(crate) fn memo(conn: &Connection, node: &str, runner: &str) -> Result<Option<Value>> {
     let sql = "SELECT memo FROM memos WHERE node = ?1 AND runner = ?2";
     let mut find = conn.prepare_cached(sql)?;
     let found: Option<String> = find.query_row([node, runner], |r| r.get(0)).optional()?;
-    found.map_or(Ok(Value::Null), |text| read_json(&text))
+    found.map(|text| read_json(&text)).transpose()
+}
+
+/// A sealed secret.
+pub(crate) fn sealed(conn: &Connection, node: &str, name: &str) -> Result<Option<Vec<u8>>> {
+    let sql = "SELECT sealed FROM secrets WHERE node = ?1 AND name = ?2";
+    let mut find = conn.prepare_cached(sql)?;
+    Ok(find.query_row([node, name], |r| r.get(0)).optional()?)
+}
+
+/// What the secrets of a node are called.
+pub(crate) fn secrets(conn: &Connection, node: &str) -> Result<Vec<String>> {
+    let sql = "SELECT name FROM secrets WHERE node = ?1 ORDER BY name";
+    let mut find = conn.prepare_cached(sql)?;
+    let found = find.query_map([node], |r| r.get(0))?;
+    Ok(found.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Remembers how big the folder of a node was.
+pub(crate) fn measured(conn: &Connection, node: &str, bytes: u64) -> Result<()> {
+    entry(conn, node)?;
+    let sql = "INSERT INTO folders VALUES (?1, ?2)
+               ON CONFLICT DO UPDATE SET bytes = excluded.bytes";
+    conn.prepare_cached(sql)?
+        .execute(params![node, bytes as i64])?;
+    Ok(())
 }

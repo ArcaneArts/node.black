@@ -2,11 +2,11 @@
 //! memo, history, totals and the note about it, in one write.
 
 use super::{leave_note, read};
-use crate::central::{Floor, held, named, read_json, write_json};
-use crate::note::Note;
+use crate::central::{Floor, held, named, nobody_is_forgotten, ran, read_json, write_json};
+use crate::note::{Note, Wakes};
 use crate::types::{Base, By, Did, Line, Rev, Save, Saved, Usage};
 use crate::{Error, Hash, Held, Result};
-use nbk_driver::{Change, Fields, Kind, Value};
+use nbk_driver::{Change, Fields, Kind, SyncWay, Value};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -38,33 +38,50 @@ pub(super) fn save(conn: &Connection, save: Save, floor: Floor) -> Result<(Saved
     if matches!(save.base, Base::Whole(base) if base != current) {
         return Err(saving.stale(format!("node {}", save.node)));
     }
+    nobody_is_forgotten(&save.outcome)?;
+    let ran = ran(&save);
     let outcome = save.outcome;
+    let asked = outcome.wakes;
+    let wakes = Wakes { ran, asked };
     for change in outcome.changes {
         saving.apply(change)?;
     }
     let changed = saving.write(&save.by)?;
     let after = current + Rev::from(changed);
 
-    if let Some(runner) = &save.runner {
-        let sql = "INSERT INTO memos VALUES (?1, ?2)
-                   ON CONFLICT DO UPDATE SET memo = excluded.memo";
-        let memo = write_json(&outcome.memo)?;
-        conn.prepare_cached(sql)?.execute([runner, &memo])?;
+    let mut memo = None;
+    if let Some(runner) = save.runner {
+        if save.kind.sync == SyncWay::File {
+            memo = Some((runner, outcome.memo));
+        } else {
+            let sql = "INSERT INTO memos VALUES (?1, ?2)
+                       ON CONFLICT DO UPDATE SET memo = excluded.memo";
+            let memo = write_json(&outcome.memo)?;
+            conn.prepare_cached(sql)?.execute([runner, memo])?;
+        }
     }
     let lines = outcome.activity.into_iter();
     let lines = lines.map(|said| Line::from_driver(&save.kind, said));
     let lines = lines.collect::<Result<Vec<_>>>()?;
 
     // A runner that only updates its memo, perhaps every minute, leaves no
-    // revision, no history and no note.
-    let note = (changed || !lines.is_empty()).then(|| Note {
+    // revision, no history and no note. The first save always leaves one, so the
+    // central database knows there is a file.
+    let worth_a_note = changed
+        || !(lines.is_empty() && save.tell.is_empty() && wakes.is_empty())
+        || memo.is_some()
+        || noted == 0;
+    let note = worth_a_note.then(|| Note {
         number: noted + 1,
         by: save.by.clone(),
         before: current,
         after,
         usage: saving.usage,
         blobs: saving.new_blobs,
+        memo,
         lines,
+        tell: save.tell,
+        wakes,
     });
     if let Some(note) = &note {
         let sql = "UPDATE about SET rev = ?1, noted = ?2";
@@ -151,7 +168,7 @@ impl Saving<'_> {
                 gone.ok_or_else(|| Error::not_found(format!("{kind} {id}")))?;
             }
             Change::Contents(_) => {
-                let why = format!("{} keeps records and has no contents", self.kind.id);
+                let why = "contents and records cannot be changed in one go";
                 return Err(Error::refused(why));
             }
         }
@@ -197,10 +214,10 @@ impl Saving<'_> {
         for ((kind, id), record) in touched {
             self.write_record(&kind, &id, rev, record)?;
         }
-        let sql = "INSERT INTO saves VALUES (?1, ?2, ?3, ?4)";
+        let sql = "INSERT INTO saves VALUES (?1, ?2, ?3, ?4, ?5)";
         self.conn
             .prepare_cached(sql)?
-            .execute(params![rev, by.at, by.user, by.through])?;
+            .execute(params![rev, by.at, by.user, by.through, by.really])?;
 
         self.usage.retain(|_, usage| *usage != Usage::default());
         self.conn.execute("DELETE FROM usage", [])?;

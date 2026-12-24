@@ -1,0 +1,156 @@
+// What an answer will look like once a change went through. Screens show this
+// right away, and the server's own answer takes its place.
+
+import type { Access, Answer, Entry, Has, Input, Notice, OpId, Thread } from './generated.ts';
+import { nodeOf } from './refs.ts';
+
+/** Turns one answer into what it will be. Returns the same object if the change
+ * has nothing to do with it. */
+export type Guess = <O extends OpId>(op: O, input: Input<O>, answer: Answer<O>) => Answer<O>;
+
+/** What a guess may look up. */
+export interface Known {
+  /** Turns a path into a ref, if it was seen before. */
+  ref: (target: string) => string;
+  entry: (target: string) => Entry | undefined;
+  me: string;
+  now: () => number;
+}
+
+type Page<T> = { items: T[]; next: string | null };
+const isEntry = (one: unknown): one is Entry => typeof one === 'object' && one !== null && 'holds_nodes' in one && 'ref' in one;
+
+/** The entries in an answer, wherever they are, changed by `change`. */
+function entries(answer: unknown, change: (entry: Entry) => Entry | null): unknown {
+  if (isEntry(answer)) return change(answer) ?? answer;
+  if (typeof answer !== 'object' || answer === null) return answer;
+  if ('items' in answer && Array.isArray(answer.items) && answer.items.some(isEntry)) {
+    let same = true;
+    const items = answer.items.flatMap((one: unknown) => {
+      if (!isEntry(one)) return [one];
+      const next = change(one);
+      if (next !== one) same = false;
+      return next ? [next] : [];
+    });
+    return same ? answer : { ...answer, items };
+  }
+  if ('entry' in answer && isEntry(answer.entry)) {
+    const next = change(answer.entry);
+    return next && next !== answer.entry ? { ...answer, entry: next } : answer;
+  }
+  return answer;
+}
+
+const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
+/** What we can tell without asking, for the operations of the core itself. For
+ * an action of a driver, the screen brings its own guess. */
+export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known): Guess | undefined {
+  const all = { op: change, input: sent } as { [O in OpId]: { op: O; input: Input<O> } }[OpId];
+  const at = (target: string) => nodeOf(known.ref(target));
+  /** For a guess that looks at one or two operations and leaves the rest. */
+  const only = (does: (op: OpId, input: Record<string, unknown>, answer: unknown) => unknown): Guess =>
+    ((op: OpId, input: Record<string, unknown>, answer: unknown) => does(op, input, answer)) as unknown as Guess;
+
+  switch (all.op) {
+    case 'move': {
+      const { ref, to, name } = all.input;
+      const id = at(ref);
+      const into = to ? at(to) : undefined;
+      const moved = known.entry(ref);
+      const folder = to ? known.entry(to) : undefined;
+      const from = moved?.above.at(-1);
+      const leaves = into !== undefined && from !== undefined && nodeOf(from.ref) !== into;
+      return only((op, input, answer) => {
+        const next = entries(answer, (entry) => {
+          if (nodeOf(entry.ref) === id && entry.ref === `node:${id}`) {
+            if (leaves && op === 'list' && at(String(input.ref)) === nodeOf(from.ref)) return null;
+            return { ...entry, name: name ?? entry.name, above: leaves && folder ? [...folder.above, { ref: folder.ref, name: folder.name }] : entry.above };
+          }
+          // The names on the way to what is inside it.
+          return name && entry.above.some((one) => nodeOf(one.ref) === id) ? { ...entry, above: entry.above.map((one) => (nodeOf(one.ref) === id ? { ...one, name } : one)) } : entry;
+        });
+        if (!(leaves && moved && op === 'list' && at(String(input.ref)) === into)) return next;
+        const page = next as Page<Entry>;
+        if (page.items.some((one) => one.ref === moved.ref)) return next;
+        const arrived = { ...moved, name: name ?? moved.name, above: folder ? [...folder.above, { ref: folder.ref, name: folder.name }] : moved.above };
+        return { ...page, items: [...page.items, arrived].sort((a, b) => byName.compare(a.name, b.name)) };
+      });
+    }
+    case 'trash': {
+      const id = at(all.input.ref);
+      return only((op, _, answer) => (op === 'list' || op === 'find' || op === 'search' || op === 'shared' ? entries(answer, (entry) => (nodeOf(entry.ref) === id || entry.above.some((one) => nodeOf(one.ref) === id) ? null : entry)) : answer));
+    }
+    case 'restore':
+    case 'delete': {
+      const id = at(all.input.ref);
+      return only((op, _, answer) => (op === 'list_trash' ? entries(answer, (entry) => (nodeOf(entry.ref) === id ? null : entry)) : answer));
+    }
+    case 'write': {
+      const { ref, text } = all.input;
+      if (text === undefined || text === null) return undefined;
+      return only((op, input, answer) => (op === 'read' && !input.rev && known.ref(String(input.ref)) === known.ref(ref) ? { ...(answer as Answer<'read'>), text } : answer));
+    }
+    case 'share':
+    case 'unshare': {
+      const { ref, user } = all.input;
+      const given = all.op === 'share' ? { level: all.input.level, only_here: all.input.only_here ?? false, until: all.input.until ?? null } : null;
+      const rank = { read: 0, write: 1, admin: 2 };
+      return only((op, input, answer) => {
+        if (op !== 'get_access' || at(String(input.ref)) !== at(ref)) return answer;
+        const access = answer as Access;
+        const had = access.users.find((one) => one.user.id === user);
+        const above = had?.above ?? access.kept_out.find((one) => one.user.id === user)?.above ?? null;
+        const rest = access.users.filter((one) => one.user.id !== user);
+        const best = given && (!had?.above || rank[given.level] >= rank[had.above.share.level]) ? given.level : had?.above?.share.level;
+        if (!given && !had?.above) return { ...access, users: rest };
+        const name = had?.user ?? access.kept_out.find((one) => one.user.id === user)?.user ?? access.asked.find((one) => one.user.id === user)?.user ?? { id: user, name: known.entry(user)?.name ?? user, avatar: false };
+        const now: Has = { user: name, level: best ?? 'read', owner: had?.owner ?? false, here: given, above, connects: had?.connects ?? [] };
+        return {
+          ...access,
+          users: had ? access.users.map((one) => (one === had ? now : one)) : [...rest, now],
+          kept_out: access.kept_out.filter((one) => one.user.id !== user),
+          asked: access.asked.filter((one) => one.user.id !== user),
+        };
+      });
+    }
+    case 'limit': {
+      const { ref, on } = all.input;
+      return only((op, input, answer) => {
+        if (op !== 'get_access' || at(String(input.ref)) !== at(ref)) return answer;
+        const access = answer as Access;
+        if (access.limited === on) return answer;
+        if (!on) return { ...access, limited: false, users: [...access.users, ...access.kept_out], kept_out: [] };
+        const out = access.users.filter((one) => !one.here && !one.owner && one.level !== 'admin');
+        return { ...access, limited: true, users: access.users.filter((one) => !out.includes(one)), kept_out: out };
+      });
+    }
+    case 'refuse_access': {
+      const { ref, user } = all.input;
+      return only((op, input, answer) => (op === 'get_access' && at(String(input.ref)) === at(ref) ? { ...(answer as Access), asked: (answer as Access).asked.filter((one) => one.user.id !== user) } : answer));
+    }
+    case 'comment': {
+      const { ref, text, thread, place } = all.input;
+      const remark = { id: 'new', who: { user: { id: known.me, name: known.entry(known.me)?.name ?? '', avatar: false }, through: null, really: null }, at: known.now(), edited: null, text };
+      return only((op, input, answer) => {
+        if (op !== 'comments' || at(String(input.ref)) !== at(ref)) return answer;
+        const page = answer as Page<Thread>;
+        if (thread) return { ...page, items: page.items.map((one) => (one.id === thread ? { ...one, remarks: [...one.remarks, remark] } : one)) };
+        const fresh: Thread = { id: 'new', ref: known.ref(ref) as Thread['ref'], place: place ?? null, rev: null, remarks: [remark], resolved: null };
+        return { ...page, items: [...page.items, fresh] };
+      });
+    }
+    case 'resolve': {
+      const { thread, on } = all.input;
+      if (!on) return undefined;
+      return only((op, input, answer) => (op === 'comments' && !input.resolved ? { ...(answer as Page<Thread>), items: (answer as Page<Thread>).items.filter((one) => one.id !== thread) } : answer));
+    }
+    case 'see_notices': {
+      const { ids } = all.input;
+      const seen = (one: Notice) => (!ids || ids.includes(one.id) ? { ...one, seen: true } : one);
+      return only((op, _, answer) => (op === 'notices' ? { ...(answer as Page<Notice>), items: (answer as Page<Notice>).items.map(seen) } : op === 'me' && !ids ? { ...(answer as Answer<'me'>), unseen: 0 } : answer));
+    }
+    default:
+      return undefined;
+  }
+}

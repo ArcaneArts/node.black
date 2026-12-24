@@ -3,8 +3,8 @@
 //! on in order, so passing one on twice does nothing.
 
 use crate::Hash;
-use crate::types::{By, Line, Rev, Usage};
-use nbk_driver::{Activity, Fields, Kind};
+use crate::types::{By, Line, Rev, Tell, Usage};
+use nbk_driver::{Activity, Fields, Kind, Value, Wake};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -24,7 +24,29 @@ pub(crate) struct Note {
     pub usage: BTreeMap<String, Usage>,
     /// Blobs that nothing in this node mentioned before.
     pub blobs: Vec<Hash>,
+    /// A runner and its memo, if those are kept in the central database. They
+    /// are for nodes with contents, because such a node may have no file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memo: Option<(String, Value)>,
     pub lines: Vec<Line>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tell: Vec<Tell>,
+    #[serde(default, skip_serializing_if = "Wakes::is_empty")]
+    pub wakes: Wakes,
+}
+
+/// What a save does to the times that runners are asked for.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub(crate) struct Wakes {
+    /// The runner that just ran, and the wake it ran for.
+    pub ran: Option<(String, i64)>,
+    pub asked: Vec<Wake>,
+}
+
+impl Wakes {
+    pub fn is_empty(&self) -> bool {
+        self.ran.is_none() && self.asked.is_empty()
+    }
 }
 
 /// From the central database to the logs.

@@ -1,0 +1,346 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+import { Client, type ClientOptions, keyOf } from '../src/client.ts';
+import type { Input, OpId } from '../src/generated.ts';
+import { type Keep, memoryKeep } from '../src/keep.ts';
+import { pathOf } from '../src/refs.ts';
+import { standIn } from '../src/stand-in/index.ts';
+import { Problem, Unreachable, type Wire } from '../src/wire.ts';
+
+const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Long enough for an event to arrive and an answer to be asked for again. */
+const calm = () => settle(130);
+
+function open(t: TestContext, { wire = standIn() as Wire & Partial<ReturnType<typeof standIn>>, keep = memoryKeep(), ...more }: Partial<ClientOptions> & { wire?: Wire } = {}) {
+  const problems: Error[] = [];
+  const client = new Client({ wire, me: 'sam', keep, onProblem: (e) => problems.push(e), ...more });
+  const stop = client.start();
+  t.after(stop);
+  return { client, problems, keep, stop };
+}
+/** Looks at something the way a screen does, and gives what is on screen. */
+async function look<O extends OpId>(t: TestContext, client: Client, op: O, input: Input<O>) {
+  let drawn = 0;
+  t.after(client.subscribe(op, input, () => { drawn += 1; }));
+  await calm();
+  return { now: () => client.state(op, input), drawn: () => drawn };
+}
+const names = (state: { data: unknown }) => (state.data as { items: { name: string }[] } | undefined)?.items.map((one) => one.name);
+
+test('the same question is asked once, however it is written', async (t) => {
+  const wire = standIn();
+  const { client } = open(t, { wire });
+  await Promise.all([look(t, client, 'list', { ref: 'node:api', limit: 100 }), look(t, client, 'list', { limit: 100, ref: 'node:api' })]);
+  assert.equal(wire.asked.get('list'), 1);
+  assert.equal(keyOf('list', { b: 1, a: { d: 2, c: undefined } }), keyOf('list', { a: { d: 2 }, b: 1 }));
+});
+
+test('an unchanged answer stays the same object, so nothing is drawn for no reason', async (t) => {
+  const { client } = open(t);
+  const list = await look(t, client, 'list', { ref: 'node:api' });
+  const before = list.now();
+  client.do('trash', { ref: 'node:roof' });
+  assert.equal(list.now(), before, 'something elsewhere was put in the trash');
+});
+
+test('a change shows before the server has answered', async (t) => {
+  const wire = standIn({ wait: 30 });
+  const { client } = open(t, { wire });
+  const list = await look(t, client, 'list', { ref: 'node:api' });
+  assert.ok(names(list.now())?.includes('README.md'));
+  const { done } = client.do('trash', { ref: 'node:readme' });
+  assert.ok(!names(list.now())?.includes('README.md'), 'still there');
+  await done;
+  assert.ok(!names(list.now())?.includes('README.md'), 'back after the answer');
+  await calm();
+  assert.ok(!names(list.now())?.includes('README.md'), 'back after asking again');
+});
+
+test('a refused change is taken back, and somebody is told', async (t) => {
+  const { client, problems } = open(t, { wire: standIn({ wait: 10 }) });
+  const list = await look(t, client, 'list', { ref: 'node:api' });
+  const { done } = client.do('move', { ref: 'node:readme', name: 'launch brief.md' });
+  assert.equal(names(list.now())?.filter((one) => one === 'launch brief.md').length, 2, 'the guess');
+  await assert.rejects(done, (e) => e instanceof Problem && e.wrong.error === 'taken');
+  assert.equal(names(list.now())?.filter((one) => one === 'launch brief.md').length, 1);
+  assert.deepEqual(problems.map((one) => one.message), ['There is something called launch brief.md here already']);
+});
+
+test('something that moves leaves one list and arrives in the other', async (t) => {
+  const { client } = open(t, { wire: standIn({ wait: 20 }) });
+  const from = await look(t, client, 'list', { ref: 'node:api' });
+  const to = await look(t, client, 'list', { ref: 'node:boathouse' });
+  await look(t, client, 'get', { ref: 'node:boathouse' });
+  const path = await look(t, client, 'get', { ref: 'node:readme' });
+  const { done } = client.do('move', { ref: 'node:readme', to: 'node:boathouse' });
+  const check = (when: string) => {
+    assert.ok(!names(from.now())?.includes('README.md'), `${when}: still in the first`);
+    assert.ok(names(to.now())?.includes('README.md'), `${when}: not in the second`);
+    assert.equal(path.now().data && pathOf(path.now().data as never), '/projects/boathouse/README.md', when);
+  };
+  check('at once');
+  await done;
+  await calm();
+  check('after');
+});
+
+test('what somebody else changes appears by itself', async (t) => {
+  const wire = standIn();
+  const { client } = open(t, { wire });
+  const list = await look(t, client, 'list', { ref: 'node:api' });
+  const above = await look(t, client, 'list', { ref: '/projects' });
+  const changed = () => (above.now().data as { items: { name: string; changed_by: { user: { id: string } } }[] }).items.find((one) => one.name === 'api')?.changed_by.user.id;
+  assert.equal(changed(), 'claude');
+  await wire.other('dana', 'create', { in: 'node:api', name: 'tide table.md', text: 'low, high, low' });
+  await calm();
+  assert.ok(names(list.now())?.includes('tide table.md'));
+  assert.equal(changed(), 'dana', 'the folder above says who changed something in it');
+});
+
+test('only what a change touches is asked for again', async (t) => {
+  const wire = standIn();
+  const { client } = open(t, { wire });
+  await look(t, client, 'list', { ref: 'node:photos' });
+  await look(t, client, 'list', { ref: 'node:api' });
+  const before = wire.asked.get('list') ?? 0;
+  await wire.other('dana', 'write', { ref: 'node:readme', text: 'new' });
+  await calm();
+  assert.equal(wire.asked.get('list'), before + 1);
+});
+
+test('an answer from before a change does not win over it', async (t) => {
+  const inner = standIn();
+  let release: (() => void) | undefined;
+  let hold = false;
+  // The second time, the list is read at once and arrives late.
+  const wire: Wire = {
+    ...inner,
+    run: async (op, input, options) => {
+      const answer = await inner.run(op, input, options);
+      if (op === 'list' && hold) {
+        hold = false;
+        await new Promise<void>((resolve) => { release = resolve; });
+      }
+      return answer;
+    },
+  };
+  const { client } = open(t, { wire });
+  const list = await look(t, client, 'list', { ref: 'node:api' });
+  hold = true;
+  await inner.other('dana', 'write', { ref: 'node:readme', text: 'x' });
+  await calm();
+  assert.ok(release, 'the slow answer is on its way');
+  await client.do('trash', { ref: 'node:readme' }).done;
+  release();
+  await settle(1);
+  assert.ok(!names(list.now())?.includes('README.md'), 'the old answer brought it back');
+  await calm();
+  assert.ok(!names(list.now())?.includes('README.md'));
+});
+
+test('without a connection it shows what it had, and says that it is old', async (t) => {
+  const wire = standIn();
+  const { client } = open(t, { wire });
+  const list = await look(t, client, 'list', { ref: 'node:api' });
+  wire.plug(false);
+  const other = await look(t, client, 'list', { ref: 'node:summer' });
+  assert.ok(names(list.now())?.includes('README.md'));
+  assert.equal(other.now().data, undefined);
+  assert.ok(other.now().error instanceof Unreachable);
+  wire.plug(true);
+  await calm();
+  assert.equal(names(other.now())?.length, 5, 'it comes once there is a connection');
+  assert.equal(other.now().error, undefined);
+});
+
+test('changes made without a connection arrive later, in order and once', async (t) => {
+  const wire = standIn();
+  const { client, problems } = open(t, { wire });
+  const list = await look(t, client, 'list', { ref: 'node:api' });
+  wire.plug(false);
+  client.do('move', { ref: 'node:readme', name: 'one.md' });
+  client.do('move', { ref: 'node:readme', name: 'two.md' });
+  client.do('move', { ref: 'node:readme', name: 'three.md' });
+  await calm();
+  assert.ok(names(list.now())?.includes('three.md'), 'it shows meanwhile');
+  assert.deepEqual(client.onTheWay().map((one) => one.waiting), [true, true, true]);
+  wire.plug(true);
+  await calm();
+  assert.equal(client.onTheWay().length, 0);
+  assert.ok(names(list.now())?.includes('three.md'));
+  const { items } = await wire.run('history', { ref: 'node:readme' });
+  assert.deepEqual(items.slice(0, 3).map((one) => one.said[0]?.values.name), ['three.md', 'two.md', 'one.md']);
+  assert.deepEqual(problems, []);
+});
+
+test('waiting changes survive closing the app', async (t) => {
+  const wire = standIn();
+  const keep = memoryKeep();
+  const first = open(t, { wire, keep });
+  await look(t, first.client, 'list', { ref: 'node:api' });
+  wire.plug(false);
+  first.client.do('trash', { ref: 'node:readme' });
+  first.client.do('create', { in: 'node:api', name: 'written at sea.md', text: 'calm' });
+  await calm();
+  first.stop();
+  const second = open(t, { wire, keep });
+  const list = await look(t, second.client, 'list', { ref: 'node:api' });
+  assert.equal(list.now().old, true);
+  assert.ok(!names(list.now())?.includes('README.md'), 'it still shows as it was left');
+  assert.equal(second.client.onTheWay().length, 2);
+  wire.plug(true);
+  await calm();
+  const now = (await wire.run('list', { ref: 'node:api' })).items.map((one) => one.name);
+  assert.ok(now.includes('written at sea.md') && !now.includes('README.md'));
+  assert.deepEqual(await keep.all('change:'), []);
+});
+
+test('if the answer gets lost, the change is still made only once', async (t) => {
+  const inner = standIn();
+  let lose = 1;
+  const wire: Wire = {
+    ...inner,
+    run: async (op, input, options) => {
+      const answer = await inner.run(op, input, options);
+      if (op === 'comment' && lose-- > 0) throw new Unreachable();
+      return answer;
+    },
+  };
+  const { client } = open(t, { wire });
+  await client.do('comment', { ref: 'node:readme', text: 'Is this still true?' }).done;
+  assert.equal((await inner.run('comments', { ref: 'node:readme' })).items.length, 1);
+});
+
+test('who has access is not changed later behind anybody\'s back', async (t) => {
+  const wire = standIn();
+  const { client, problems } = open(t, { wire });
+  const access = await look(t, client, 'get_access', { ref: 'node:api' });
+  wire.plug(false);
+  const { done } = client.do('share', { ref: 'node:api', user: 'lee', level: 'admin' });
+  await assert.rejects(done, Unreachable);
+  assert.equal(client.onTheWay().length, 0);
+  assert.equal(problems.length, 1);
+  wire.plug(true);
+  await calm();
+  const lee = access.now().data?.users.find((one) => one.user.id === 'lee');
+  assert.equal(lee?.level, 'write');
+});
+
+test('a change that cannot be kept does not look as if it was', async (t) => {
+  const wire = standIn();
+  const keep: Keep = { ...memoryKeep(), set: async (key) => { if (key.startsWith('change:')) throw new Error('The disk is full'); } };
+  const { client, problems } = open(t, { wire, keep });
+  const list = await look(t, client, 'list', { ref: 'node:api' });
+  wire.plug(false);
+  client.do('trash', { ref: 'node:readme' });
+  await calm();
+  assert.ok(names(list.now())?.includes('README.md'));
+  assert.deepEqual(problems.map((one) => one.message), ['The disk is full']);
+});
+
+test('undo puts it back, also while it waits', async (t) => {
+  const wire = standIn();
+  const { client } = open(t, { wire });
+  const list = await look(t, client, 'list', { ref: 'node:api' });
+  const sent = client.do('trash', { ref: 'node:readme' });
+  await sent.done;
+  sent.undo();
+  await calm();
+  assert.ok(names(list.now())?.includes('README.md'), 'after it was sent');
+  wire.plug(false);
+  const waiting = client.do('trash', { ref: 'node:readme' });
+  await calm();
+  waiting.undo();
+  assert.ok(names(list.now())?.includes('README.md'), 'while it waits');
+  wire.plug(true);
+  await calm();
+  assert.ok(names(list.now())?.includes('README.md'), 'and it was never sent');
+});
+
+test('undo leaves alone what somebody else changed since, and says so', async (t) => {
+  const wire = standIn();
+  const undone: unknown[] = [];
+  const { client } = open(t, { wire, onUndone: (one) => undone.push(...one.skipped.map((each) => each.why.why)) });
+  const { done, undo } = client.do('write', { ref: 'node:readme', text: 'mine' });
+  await done;
+  await wire.other('dana', 'write', { ref: 'node:readme', text: 'hers' });
+  undo();
+  await calm();
+  assert.deepEqual(undone, ['changed_since']);
+  assert.equal((await wire.run('read', { ref: 'node:readme' })).text, 'hers');
+});
+
+test('a long list comes in parts, and stays as long as it was', async (t) => {
+  const wire = standIn();
+  const { client } = open(t, { wire });
+  const list = await look(t, client, 'list', { ref: 'node:archive' });
+  assert.equal(names(list.now())?.length, 1000);
+  client.more('list', { ref: 'node:archive' });
+  await calm();
+  assert.equal(names(list.now())?.length, 2000);
+  assert.equal(new Set(names(list.now())).size, 2000, 'nothing twice');
+  await client.do('trash', { ref: 'node:archive-3' }).done;
+  await calm();
+  assert.ok((names(list.now())?.length ?? 0) >= 1999);
+  assert.ok(!names(list.now())?.includes('IMG_00004.jpg'));
+});
+
+test('losing access takes it off the screen and off the device', async (t) => {
+  const wire = standIn({ me: 'claude' });
+  const { client, keep } = open(t, { wire, me: 'claude' });
+  const brief = await look(t, client, 'read', { ref: 'node:brief' });
+  assert.match(brief.now().data?.text ?? '', /Launch brief/);
+  await wire.other('dana', 'unshare', { ref: 'node:api', user: 'claude' });
+  client.state('read', { ref: 'node:brief' });
+  wire.plug(false);
+  wire.plug(true);
+  await calm();
+  assert.equal(brief.now().data, undefined);
+  assert.ok(brief.now().error instanceof Problem);
+  assert.equal(await keep.get(`answer:${keyOf('read', { ref: 'node:brief' })}`), undefined);
+});
+
+test('changes to one thing go out one after the other', async (t) => {
+  const inner = standIn();
+  const order: unknown[] = [];
+  let slow = true;
+  const wire: Wire = {
+    ...inner,
+    run: async (op, input, options) => {
+      if (op === 'write' && slow) {
+        slow = false;
+        await settle(40);
+      }
+      if (op === 'write') order.push((input as { text: string }).text);
+      return inner.run(op, input, options);
+    },
+  };
+  const { client } = open(t, { wire });
+  const first = client.do('write', { ref: 'node:readme', text: 'first' });
+  const second = client.do('write', { ref: 'node:readme', text: 'second' });
+  await Promise.all([first.done, second.done]);
+  assert.deepEqual(order, ['first', 'second']);
+});
+
+test('an upload says how far it is', async (t) => {
+  const { client } = open(t, { wire: standIn({ wait: 4 }) });
+  const seen: (number | undefined)[] = [];
+  client.onStatus(() => seen.push(client.onTheWay()[0]?.progress));
+  await client.do('create', { in: 'node:api', name: 'map.txt' }, { bytes: new Blob(['x'.repeat(2000)]) }).done;
+  assert.deepEqual([...new Set(seen)], [0, 0.2, 0.4, 0.6, 0.8, 1, undefined]);
+});
+
+test('the action of a driver shows at once with a guess of its own', async (t) => {
+  const wire = standIn({ wait: 20 });
+  const { client } = open(t, { wire });
+  const query = { ref: 'node:launch', query: { kind: 'event', sort: [{ field: 'start' }] } };
+  const events = await look(t, client, 'query', query);
+  const { done } = client.do('call', { ref: 'node:launch', action: 'remove', on: 'ev1' }, {
+    guess: (op, _, answer) => (op === 'query' ? { ...answer, items: (answer as { items: { id: string }[] }).items.filter((one) => one.id !== 'ev1') } : answer),
+  });
+  const ids = () => events.now().data?.items.map((one) => one.id);
+  assert.deepEqual(ids(), ['ev2', 'ev3']);
+  await done;
+  await calm();
+  assert.deepEqual(ids(), ['ev2', 'ev3']);
+});

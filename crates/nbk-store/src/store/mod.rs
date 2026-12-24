@@ -1,5 +1,6 @@
 //! The store: every file together.
 
+mod folders;
 mod handoff;
 mod nodes;
 mod upkeep;
@@ -10,14 +11,15 @@ use crate::db::Db;
 use crate::disk::{Disk, ThisDisk, flush_folder};
 use crate::inside::{Files, NodeFile};
 use crate::logs::Logs;
+use crate::seal::Seal;
 use crate::types::*;
-use crate::{Error, Held, Result, Storage, hold};
-use nbk_driver::{Blob, Kind, Query, Record, SyncWay, Tally, Value};
+use crate::{Error, Held, Result, Secret, Storage, hold};
+use nbk_driver::{Blob, Change, Kind, Query, Record, SyncWay, Tally, Time, Value};
 use nodes::let_go;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{File, TryLockError};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -26,7 +28,10 @@ use std::time::{Duration, Instant};
 pub struct Store {
     central: Db,
     files: Files,
+    /// Where nodes that sync in their own way have their folders.
+    folders: PathBuf,
     blobs: Blobs,
+    seal: Arc<Seal>,
     logs: Logs,
     /// Whoever takes lines to the logs holds this.
     logging: Mutex<()>,
@@ -66,12 +71,23 @@ impl Store {
 
     /// Opens the store with other limits.
     pub fn open_with(folder: &Path, limits: Limits) -> Result<Self> {
+        Self::open_with_key(folder, limits, &folder.join("key"))
+    }
+
+    /// Opens the store with the key for secrets somewhere else than in the same
+    /// folder. The key is made there when the first secret is kept.
+    ///
+    /// A backup that includes the key has the secrets in the open. So leave the
+    /// key out, and keep a copy of it somewhere else: without it the secrets are
+    /// gone.
+    pub fn open_with_key(folder: &Path, limits: Limits, key: &Path) -> Result<Self> {
         let folder = &std::path::absolute(folder).map_err(|e| Error::io(folder, &e))?;
         std::fs::create_dir_all(folder).map_err(|e| Error::io(folder, &e))?;
         let lock = lock(folder)?;
         let central = central::open(&folder.join("org.db"))?;
         let (nodes, logs) = (folder.join("nodes"), folder.join("logs"));
-        for one in [&nodes, &logs] {
+        let folders = folder.join("folders");
+        for one in [&nodes, &logs, &folders] {
             let made = ThisDisk.make_folder(one);
             made.map_err(|e| Error::io(one, &e))?;
         }
@@ -79,12 +95,15 @@ impl Store {
         // died last time between making a folder and flushing it.
         step!("flush the folder of the store");
         flush_folder(folder)?;
+        flush_folder(&folders)?;
         if let Some(above) = folder.parent() {
             flush_folder(above)?;
         }
         let store = Self {
             central,
             files: Files::new(nodes, limits.node_files),
+            folders,
+            seal: Arc::new(Seal::new(key.to_owned())),
             blobs: Blobs::open(Arc::new(ThisDisk), &folder.join("blobs"))?,
             logs: Logs::new(logs),
             logging: Mutex::default(),
@@ -111,8 +130,13 @@ impl Store {
         self.inside(node, |file| file.plan(query))
     }
 
-    /// Asks a node's own file. Explains what is wrong if there is none.
-    fn inside<T>(&self, node: &str, ask: impl FnOnce(&NodeFile) -> Result<T>) -> Result<T> {
+    /// Asks a node's own file. If there is none, nothing was ever put in this
+    /// node, so the answer is nothing.
+    fn inside<T: Default>(
+        &self,
+        node: &str,
+        ask: impl FnOnce(&NodeFile) -> Result<T>,
+    ) -> Result<T> {
         if check_id(node).is_err() {
             // It would be the path of some other file.
             return Err(Error::not_found(format!("node {node}")));
@@ -121,11 +145,10 @@ impl Store {
         match answer {
             Err(Error::Missing { file }) => {
                 let entry = self.entry(node)?;
-                if entry.inside.is_none() {
-                    let why = format!("node {node} keeps no records");
-                    return Err(Error::refused(why));
+                match entry.inside {
+                    None => Ok(T::default()),
+                    Some(_) => Err(Error::Missing { file }),
                 }
-                Err(Error::Missing { file })
             }
             answer => answer,
         }
@@ -224,7 +247,8 @@ impl Storage for Store {
     }
 
     fn save(&self, save: Save) -> Result<Saved> {
-        let saved = if has_file(&save.kind) {
+        let records = |c: &Change| !matches!(c, Change::Contents(_));
+        let saved = if has_file(&save.kind) || save.outcome.changes.iter().any(records) {
             self.save_inside(save)
         } else {
             let held = save.blobs.clone();
@@ -237,7 +261,10 @@ impl Storage for Store {
     }
 
     fn edit(&self, edit: Edit) -> Result<Saved> {
-        let saved = self.central.write(move |conn| central::edit(conn, edit))?;
+        let seal = self.seal.clone();
+        let saved = self
+            .central
+            .write(move |conn| central::edit(conn, edit, &seal))?;
         self.after_a_change();
         Ok(saved)
     }
@@ -247,12 +274,8 @@ impl Storage for Store {
         if let Some(before) = self.central.read(|conn| central::first_answer(conn, &by))? {
             return Ok(before);
         }
-        let saved = if self.entry(&delete.node)?.inside.is_some() {
-            self.delete_with_file(delete)
-        } else {
-            self.central
-                .write(move |conn| central::delete(conn, delete))
-        }?;
+        self.entry(&delete.node)?;
+        let saved = self.delete_all(delete)?;
         self.after_a_change();
         Ok(saved)
     }
@@ -263,6 +286,10 @@ impl Storage for Store {
 
     fn read_blob(&self, id: &str) -> Result<Box<dyn Read + Send>> {
         self.blobs.read(central::named(id)?)
+    }
+
+    fn read_blob_from(&self, id: &str, from: u64) -> Result<Box<dyn Read + Send>> {
+        self.blobs.read_from(central::named(id)?, from)
     }
 
     fn entry(&self, node: &str) -> Result<Entry> {
@@ -304,10 +331,14 @@ impl Storage for Store {
     }
 
     fn memo(&self, node: &str, runner: &str) -> Result<Value> {
-        if self.entry(node)?.inside.is_some() {
-            self.inside(node, |file| file.memo(runner))
-        } else {
-            self.central.read(|conn| central::memo(conn, node, runner))
+        // Kinds that are made of records keep it with them, and the others in
+        // the central database. A runner is of one kind, so it is in one place.
+        let here = self
+            .central
+            .read(|conn| central::memo(conn, node, runner))?;
+        match here {
+            Some(memo) => Ok(memo),
+            None => self.inside(node, |file| file.memo(runner)),
         }
     }
 
@@ -354,5 +385,63 @@ impl Storage for Store {
 
     fn clean_up(&self) -> Result<Cleaned> {
         self.remove_unused_blobs()
+    }
+
+    fn secret(&self, node: &str, name: &str) -> Result<Option<Secret>> {
+        let sealed = self
+            .central
+            .read(|conn| central::sealed(conn, node, name))?;
+        sealed
+            .map(|sealed| self.seal.open(node, name, &sealed))
+            .transpose()
+    }
+
+    fn secrets(&self, node: &str) -> Result<Vec<String>> {
+        self.central.read(|conn| central::secrets(conn, node))
+    }
+
+    fn folder(&self, node: &str) -> Result<PathBuf> {
+        self.make_folder(node)
+    }
+
+    fn measure(&self, node: &str) -> Result<u64> {
+        self.measure_folder(node)
+    }
+
+    fn tell(&self, node: &str, by: By, tell: Vec<Tell>) -> Result<()> {
+        let node = node.to_owned();
+        self.central.write(move |conn| {
+            central::entry(conn, &node)?;
+            central::tell(conn, &node, &by, &tell)
+        })
+    }
+
+    fn notices(
+        &self,
+        user: &str,
+        unseen: bool,
+        before: Option<i64>,
+        limit: usize,
+    ) -> Result<Vec<Notice>> {
+        self.central
+            .read(|conn| central::notices(conn, user, unseen, before, limit))
+    }
+
+    fn count_unseen(&self, user: &str) -> Result<u64> {
+        self.central.read(|conn| central::count_unseen(conn, user))
+    }
+
+    fn see(&self, user: &str, which: Which, at: Time) -> Result<()> {
+        let user = user.to_owned();
+        self.central
+            .write(move |conn| central::see(conn, &user, &which, at))
+    }
+
+    fn due(&self, by: Time, limit: usize) -> Result<Vec<Due>> {
+        self.central.read(|conn| central::due(conn, by, limit))
+    }
+
+    fn next_wake(&self) -> Result<Option<Time>> {
+        self.central.read(central::next_wake)
     }
 }
