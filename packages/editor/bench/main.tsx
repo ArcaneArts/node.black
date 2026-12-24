@@ -3,6 +3,7 @@ import './bench.css';
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Compare, type Editor, EditorBar, TextEditor } from '../src/index.ts';
+import { writing, type WritingHandle } from '../src/small.tsx';
 import { type Case, CASES } from './cases.ts';
 import { add, find, NODES, opened, picture } from './world.ts';
 
@@ -55,8 +56,58 @@ function Two({ one }: { one: Extract<Case, { is: 'compare' }> }) {
   return <div className="bench-code" ref={parent} />;
 }
 
+const { Writing, Said } = writing({ find, picture, Card, open: (to) => void opened.push(to) });
+const COMMANDS = ['remind', 'poll', 'away'].map((name) => ({ id: name, name, note: 'Command' }));
+const SIGNS = [['\u{1F44D}', 'yes good thumbs'], ['\u{1F602}', 'laugh tears'], ['\u{26F5}', 'boat sail']].map(([sign = '', words = '']) => ({ sign, words }));
+const suggest = {
+  '@': (typed: string) => NODES.filter((one) => one.person && one.name.toLowerCase().startsWith(typed.toLowerCase())).map(({ address, name, about }) => ({ id: address, name, address, note: about })),
+  '/': (typed: string) => COMMANDS.filter((one) => one.name.startsWith(typed)),
+  ':': (typed: string) => SIGNS.filter((one) => one.words.split(' ').some((word) => word.startsWith(typed))).map(({ sign, words }) => ({ id: sign, name: `${sign} ${words}`, text: sign })),
+};
+
+/** Stands in for the bar of the component library, which draws the frame. */
+function Bar({ label, enter, onSay }: { label: string; enter: 'sends' | 'breaks'; onSay: (text: string) => void }) {
+  const text = useRef('');
+  const place = useRef<WritingHandle>(null);
+  return (
+    <div className="bench-bar">
+      <Writing
+        ref={place}
+        label={label}
+        start=""
+        enter={enter}
+        suggest={suggest}
+        onText={(now) => {
+          text.current = now;
+          Object.assign(window, { written: now });
+        }}
+        onSend={() => {
+          if (!text.current.trim()) return;
+          onSay(text.current.trim());
+          place.current?.clear();
+        }}
+        onUp={() => void said.push('up')}
+        onFiles={(files) => void said.push(...files.map((file) => file.name))}
+      />
+    </div>
+  );
+}
+
+function Small({ one }: { one: Extract<Case, { is: 'small' }> }) {
+  const [all, setAll] = useState(one.said);
+  const say = (text: string) => setAll((now) => [...now, { who: 'Sam', text }]);
+  return (
+    <div className="bench-chat">
+      {all.map(({ who, text }, i) => <article key={i}><b>{who}</b><Said text={text} /></article>)}
+      <Bar label="Message #harbor" enter="sends" onSay={say} />
+      <Bar label="Write a longer comment" enter="breaks" onSay={say} />
+    </div>
+  );
+}
+
 function Shown({ one }: { one: Case }) {
   if (one.is === 'page') return <Page one={one} />;
+  if (one.is === 'small') return <Small one={one} />;
   if (one.is === 'compare') return <Two one={one} />;
   return <CodeFile one={one} />;
 }
