@@ -7,6 +7,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Notices that were seen are never removed. One row each, so it takes years to matter.
 - A file that only a notice still needs is in nobody's storage total.
 - Changing contents and records of one node takes two saves.
+- If a flush itself fails and the program then dies, the change that was refused can still turn up. Sending the same request again is safe.
+- Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
 
 ## Drafts
@@ -50,6 +52,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Answers that are kept on a device stay there until the browser clears them. Nothing removes old ones yet.
 - Without a connection, search and the lists that were never opened are empty.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
+
+## The tree
+
+- Not built yet, and says so: trash, undo, history, activity and the access log, comments, notices, runners, quotas and totals, secrets, asking for access, finding nodes by kind, "Shared with me", removing a user, protocols of a node's own, and connecting to other servers.
 
 ## Editor
 

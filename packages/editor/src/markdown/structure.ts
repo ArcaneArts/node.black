@@ -7,7 +7,7 @@ import { syntaxTree } from '@codemirror/language';
 import { type EditorState, type Extension, type Range, StateField, type Transaction } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view';
 import type { SyntaxNode, Tree } from '@lezer/common';
-import { describe, frontOpen, isOpenBreak, toggleFront } from './lines.ts';
+import { breaking, describe, frontOpen, isOpenBreak, toggleFront } from './lines.ts';
 import { FrontMatter } from './front.ts';
 import { TableWidget } from './table.ts';
 
@@ -28,12 +28,7 @@ class Space extends WidgetType {
 
 const space = Decoration.replace({ widget: new Space() });
 
-/** Whether every line break in the file is one on the page, as in a chat. */
-export interface Shape {
-  breaks: boolean;
-}
-
-function between(state: EditorState, tree: Tree, from: number, to: number, { breaks }: Shape): Range<Decoration>[] {
+function between(state: EditorState, tree: Tree, from: number, to: number): Range<Decoration>[] {
   const out: Range<Decoration>[] = [];
   const { doc } = state;
   tree.iterate({
@@ -51,7 +46,7 @@ function between(state: EditorState, tree: Tree, from: number, to: number, { bre
         return false;
       }
       if (name !== 'Paragraph' && name !== 'Task' && !name.startsWith('Setext')) return !/^(ATXHeading|FencedCode|CodeBlock|HTMLBlock|HorizontalRule|LinkReference)/.test(name);
-      if (breaks) return false;
+      if (state.facet(breaking)) return false;
       const first = doc.lineAt(node.from).number;
       const last = doc.lineAt(node.to).number;
       for (let number = first; number < last; number++) {
@@ -78,7 +73,7 @@ const blockAt = (tree: Tree, at: number): SyntaxNode | null => {
   return topNode.childBefore(at + 1) ?? topNode.firstChild;
 };
 
-function update(shape: Shape, { tree: old, decorations }: Structure, tr: Transaction): Structure {
+function update({ tree: old, decorations }: Structure, tr: Transaction): Structure {
   const { state } = tr;
   const tree = syntaxTree(state);
   const front = tr.effects.some((effect) => effect.is(toggleFront));
@@ -86,7 +81,7 @@ function update(shape: Shape, { tree: old, decorations }: Structure, tr: Transac
     if (tree === old) return { tree, decorations };
     // The parser got further down the file.
     const from = blockAt(old, old.length)?.from ?? 0;
-    return { tree, decorations: patched(state, tree, decorations, from, tree.length, shape) };
+    return { tree, decorations: patched(state, tree, decorations, from, tree.length) };
   }
   let from = front ? 0 : state.doc.length;
   let to = 0;
@@ -108,23 +103,21 @@ function update(shape: Shape, { tree: old, decorations }: Structure, tr: Transac
       break;
     }
   }
-  return { tree, decorations: patched(state, tree, decorations.map(tr.changes), from, Math.min(end, state.doc.length), shape) };
+  return { tree, decorations: patched(state, tree, decorations.map(tr.changes), from, Math.min(end, state.doc.length)) };
 }
 
-const patched = (state: EditorState, tree: Tree, decorations: DecorationSet, from: number, to: number, shape: Shape) =>
-  decorations.update({ filterFrom: from, filterTo: to, filter: () => false, add: between(state, tree, from, to, shape), sort: true });
+const patched = (state: EditorState, tree: Tree, decorations: DecorationSet, from: number, to: number) =>
+  decorations.update({ filterFrom: from, filterTo: to, filter: () => false, add: between(state, tree, from, to), sort: true });
 
-export function structure(shape: Shape): Extension {
-  const field = StateField.define<Structure>({
-    create(state) {
-      const tree = syntaxTree(state);
-      return { tree, decorations: Decoration.set(between(state, tree, 0, tree.length, shape), true) };
-    },
-    update: (value, tr) => update(shape, value, tr),
-    provide: (self) => [
-      EditorView.decorations.from(self, (value) => value.decorations),
-      EditorView.atomicRanges.of((view) => view.state.field(self).decorations),
-    ],
-  });
-  return [frontOpen, field];
-}
+const field: StateField<Structure> = StateField.define<Structure>({
+  create(state) {
+    const tree = syntaxTree(state);
+    return { tree, decorations: Decoration.set(between(state, tree, 0, tree.length), true) };
+  },
+  update,
+  provide: (self) => [
+    EditorView.decorations.from(self, (value) => value.decorations),
+    EditorView.atomicRanges.of((view) => view.state.field(self).decorations),
+  ],
+});
+export const structure: Extension = [frontOpen, field];

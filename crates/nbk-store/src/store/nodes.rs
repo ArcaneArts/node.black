@@ -9,6 +9,29 @@ use crate::types::*;
 use crate::{Error, Held, Result, Storage, hold};
 
 impl Store {
+    /// Removes what an earlier node with this ID left on disk, if that could not
+    /// be done when it was deleted. A new one would take it over.
+    ///
+    /// Only with a mark to say that it may go. See [`Self::pick_up`].
+    pub(super) fn clear_leftovers(&self, node: &str) -> Result<()> {
+        let folder = self.folders.join(node);
+        let has_folder = folder.try_exists();
+        let has_folder = has_folder.map_err(|e| Error::io(&folder, &e))?;
+        if !has_folder && !self.files.is_there(node)? {
+            return Ok(());
+        }
+        let mut alone = self.files.alone(node);
+        let (marked, in_the_tree) = self.central.read(|conn| central::is_marked(conn, node))?;
+        if in_the_tree {
+            return Ok(()); // Whoever makes the node will say so.
+        }
+        if !marked {
+            let why = format!("node {node} has a file or folder already, and nothing says why");
+            return Err(Error::refused(why));
+        }
+        alone.remove()?;
+        self.remove_folder(node)
+    }
     pub(super) fn create_with_file(&self, create: Create) -> Result<Saved> {
         let mut alone = self.files.alone(&create.id);
         let there = alone.is_there()?;
@@ -70,11 +93,19 @@ impl Store {
             }
             file => file?,
         };
-        let request = save.by.request.clone();
-        let saved = file.save(save, floor);
-        let (saved, changed) = saved.inspect_err(|e| let_go(held.clone(), Some(e)))?;
-        passed!("a change is in its node file");
-        Ok(self.show(&file, &held, saved, changed, request))
+        let (node, request) = (save.node.clone(), save.by.request.clone());
+        match file.save(save, floor) {
+            Ok((saved, changed)) => {
+                passed!("a change is in its node file");
+                Ok(self.show(&file, &held, saved, changed, request))
+            }
+            Err(e) => {
+                let_go(held, Some(&e));
+                drop(file);
+                self.remove_if_unused(&node);
+                Err(e)
+            }
+        }
     }
 
     /// Passes on the note about a change that is safe in its node file. If that
@@ -103,12 +134,16 @@ impl Store {
         let mut alone = self.files.alone(&save.node);
         // Nobody can make or remove it from here on, so ask again.
         let expected = self.entry(&save.node)?.inside.is_some();
-        let new = !expected && !alone.is_there()?;
-        if new {
-            alone.make()?;
+        if !expected
+            && !alone.is_there()?
+            && let Err(e) = alone.make().map(drop)
+        {
+            drop(alone);
+            self.remove_if_unused(&save.node);
+            return Err(e);
         }
         let held = save.blobs.clone();
-        let request = save.by.request.clone();
+        let (node, request) = (save.node.clone(), save.by.request.clone());
         let saved = alone.open()?.save(save, floor);
         match saved {
             Ok((saved, changed)) => {
@@ -117,11 +152,8 @@ impl Store {
             }
             Err(e) => {
                 let_go(held, Some(&e));
-                // Not after an error from the disk, because then the change may
-                // still turn up after a crash.
-                if new && e.is_refusal() {
-                    let _ = alone.remove();
-                }
+                drop(alone);
+                self.remove_if_unused(&node);
                 Err(e)
             }
         }

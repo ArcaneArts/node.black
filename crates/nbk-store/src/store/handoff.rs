@@ -2,7 +2,7 @@
 
 use super::Store;
 use crate::central::{self, Floor};
-use crate::inside::NodeFile;
+use crate::inside::{Alone, NodeFile};
 use crate::{Held, Result, Storage, hold};
 
 impl Store {
@@ -41,13 +41,28 @@ impl Store {
             // It was marked, and then the program died before making it.
             return Ok(());
         }
-        let file = alone.open()?;
-        self.pass_on(file, &[])?;
-        if file.is_empty()? && self.entry(node)?.inside.is_none() {
-            // It was made for a first change that never came.
+        self.pass_on(alone.open()?, &[])?;
+        self.remove_unused(&mut alone, node)
+    }
+
+    /// Removes a node file that was made for a first change that never came.
+    fn remove_unused(&self, alone: &mut Alone<'_>, node: &str) -> Result<()> {
+        if alone.is_there()? && self.entry(node)?.inside.is_none() && alone.open()?.is_empty()? {
             alone.remove()?;
         }
         Ok(())
+    }
+
+    /// The same after a save that did not work out. If it cannot be done now, the
+    /// mark has to outlive this program, so that the next start does it.
+    pub(super) fn remove_if_unused(&self, node: &str) {
+        let removed = self.entry(node).and_then(|entry| match entry.inside {
+            Some(_) => Ok(()),
+            None => self.remove_unused(&mut self.files.alone(node), node),
+        });
+        if removed.is_err() {
+            hold(&self.marked).remove(node);
+        }
     }
 
     /// Makes sure a node file is marked before it changes.

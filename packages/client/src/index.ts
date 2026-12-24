@@ -5,5 +5,5 @@ export { Client, type ClientOptions, type Doing, type DoOptions, keyOf, type Mov
 export { type Guess } from './guess.ts';
 export { ClientProvider, type Going, type Listing, useAsk, useAskAll, useClient, useDo, useGoing, useHere, useInside, useList, useNode, useRecords, useSignals } from './hooks.tsx';
 export { browserKeep, type Keep, memoryKeep } from './keep.ts';
-export { isRef, nodeOf, type Part, partOf, pathOf, refInto, refOf, refToRecord } from './refs.ts';
+export { isRef, nodeOf, type Part, partOf, pathOf, refInto, refOf, refToRecord, refWith } from './refs.ts';
 export { inWords, Problem, type RunOptions, Unreachable, type Wire } from './wire.ts';

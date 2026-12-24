@@ -1,6 +1,6 @@
 # node.black design
 
-Status: draft 5. The [driver contract](DRIVERS.md) is written and tested, and [storage](#storage) is being built. [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
+Status: draft 5. The [driver contract](DRIVERS.md) is written and tested, and so is [storage](#storage). [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
 
 This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
 
@@ -232,12 +232,29 @@ The fine print, which is code in [`access.rs`](../crates/nbk-core/src/access.rs)
 - A share that ends is simply over at that moment. Nothing has to run for it.
 - What a folder gives is worked out once and kept, for each user. It says how long each level lasts and not what applies now, so time passing never makes it wrong.
 
-Two more rules belong to the tree, which is being built next:
+Two more rules belong to the tree:
 
 - Asking for a path that leads through a folder you cannot see says "no access", whether or not there is something. Otherwise the answer would tell.
 - Only someone with Admin on the folder above can set a quota, so nobody lifts their own.
 
 Search results are filtered by access before they are counted. A count is a leak.
+
+### One gate for everything
+
+[`nbk-tree`](../crates/nbk-tree/src/tree.rs) does the operations. Every one passes the same gate first, which goes by the list of operations and the level each one needs. So an operation that is added to the list is checked from the start. A test tries all of them as people with every level, and fails if one has no row in its table.
+
+- **Moving** a folder with something limited in it needs Admin of that. Admins from above can open what is limited, so otherwise anybody with Write could move it under themselves and look.
+- **A blob** in the input of an action has to be one you uploaded, or a file you can open. Knowing the hash of a file is not having it.
+- **Nobody can be locked out.** The last person who is Admin of everything cannot step down, and neither can the last one of an avatar. Avatars do not count, because they cannot let anybody in again.
+- **Acting as somebody** gives what they have, and not both. It is checked again at every call, so it ends when your own rights do.
+- **Watching** is checked for each thing that happens, at that moment. If something moves where you cannot follow, you hear that it is gone, and not its new name.
+- **What was remembered** about a folder is forgotten before whoever changed access hears that it is done.
+
+### When a driver does something wrong
+
+It is asked on the thread of the one call it is for. If it panics, that call fails. If it takes too long, the call fails and whatever it returns later is not saved. Everything it returns is checked before anything is saved: the types of all fields, blobs that nobody stored, refs that are none, sentences without their values, and changes to what others see by somebody who only has Read.
+
+If two people change the same node at once, the second one is worked out again from what the first one left. After the first try they take turns, so nobody waits forever.
 
 ### Two ways to connect an AI
 
@@ -384,6 +401,8 @@ Killing a program does not imitate losing power, because the operating system st
 | Secrets are in no file in the open | Proven by searching every file, with the store open and closed |
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
 | Cleaning up never takes a blob that is needed | Proven while several writers store, mention and let go of the same few blobs |
+| A full disk confirms nothing and breaks nothing. Once there is room, the same request works. | Proven twice. Every step that can fail is made to fail, and everything after it, until somebody makes room. And the same story is told on small disks that really are full, with 0 to 720 KB to spare. The second part ran on macOS only. |
+| Thousands of node files work in a program that may have 256 files open | Proven with 2,000 |
 | Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
 | A blob that was confirmed survives losing power, and none ever has the wrong bytes | Proven for the order of our own steps, on a stand-in disk that keeps or loses each unflushed name in every mix, and cuts short or blanks unflushed bytes. Leaving out any one of the flushes is caught. |
 | The folder is flushed before the first change to a new file | Proven for the order of our own steps |
@@ -598,8 +617,8 @@ crates/
   nbk-driver      The driver contract. Exists.
   nbk-driver-test Plays the core, to test a driver. Exists.
   nbk-core        Refs, operations, access rules, errors. No I/O. Exists.
-  nbk-store       The central database, node files, blobs, logs. Being built.
-  nbk-tree        The tree, accounts, access checks, logs, storage use
+  nbk-store       The central database, node files, blobs, logs. Exists.
+  nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-sync        What a device holds, and the three ways to sync
   nbk-server      Doors
   nbk-cli         The nbk program, including the server
@@ -609,6 +628,7 @@ packages/
   client          Generated TypeScript client
   ui              Components. See UI.md.
   app             The window, addresses, the tree and sharing, for every app
+  users           The screens for people and avatars, which are part of the core
   editor          Edits Markdown, code and plain text
 apps/
   web             The main app, in React and Vite

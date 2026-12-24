@@ -4,6 +4,7 @@
 import { type Chunk, getChunks, goToNextChunk, goToPreviousChunk, MergeView, unifiedMergeView } from '@codemirror/merge';
 import { Compartment, EditorState, type Extension, Text } from '@codemirror/state';
 import { EditorView, lineNumbers } from '@codemirror/view';
+import './words.css';
 import './editor.css';
 import { openText } from './bytes.ts';
 import { beside, type BesideOptions, type Comment, withComments } from './code/beside.ts';
