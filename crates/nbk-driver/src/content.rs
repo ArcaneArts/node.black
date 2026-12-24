@@ -101,6 +101,37 @@ pub enum What {
     Other(String),
 }
 
+/// One record that is about to change, for [`Driver::check`] and
+/// [`Driver::follow`].
+///
+/// [`Driver::check`]: crate::Driver::check
+/// [`Driver::follow`]: crate::Driver::follow
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Edit {
+    /// What it is now, or `None` if it is new.
+    pub before: Option<Record>,
+    /// What it will be, or `None` if it is being removed.
+    pub after: Option<Record>,
+}
+
+impl Edit {
+    /// The record as it will be, or as it was if it is being removed.
+    pub fn record(&self) -> Option<&Record> {
+        self.after.as_ref().or(self.before.as_ref())
+    }
+}
+
+/// That a record changed, see [`Cx::changed`](crate::Cx::changed).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Moved {
+    /// The record's ID.
+    pub id: String,
+    /// The revision of the node that changed it last.
+    pub rev: i64,
+    /// Whether it is gone.
+    pub removed: bool,
+}
+
 /// Bytes that arrive bit by bit.
 pub type Stream = Box<dyn AsyncRead + Send + Unpin>;
 
@@ -145,7 +176,8 @@ pub struct Ask {
     pub path: String,
     /// What comes after the `?`.
     pub query: String,
-    /// Names in lowercase.
+    /// Names in lowercase. Over SSH, what the client set in `GIT_PROTOCOL` is
+    /// `git-protocol`, as it is over HTTP.
     pub headers: Vec<(String, String)>,
     /// What was sent. Over SSH it keeps coming while the answer goes out.
     pub body: Body,

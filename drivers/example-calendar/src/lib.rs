@@ -123,35 +123,11 @@ impl Driver for Calendars {
         }
     }
 
-    async fn check(&self, _cx: &Cx, kind: &str, after: Option<&Record>) -> Result<()> {
-        let Some(event) = after.filter(|_| kind == "event") else {
-            return Ok(());
-        };
-        let (start, end) = (
-            event.number("start").unwrap_or_default(),
-            event.number("end").unwrap_or_default(),
-        );
-        if end < start {
-            return Err(Error::bad_input("end", "is before the start"));
-        }
-        for field in ["title", "place"] {
-            if event
-                .text(field)
-                .chars()
-                .any(|c| c.is_control() && c != '\n')
-            {
-                return Err(Error::bad_input(field, "has invisible characters in it"));
-            }
-        }
-        for (field, time) in [("start", start), ("end", end)] {
-            if ics::stamp(time).is_none() || time % 1000 != 0 {
-                return Err(Error::bad_input(
-                    field,
-                    "must be a whole second in a year up to 9999",
-                ));
-            }
-        }
-        Ok(())
+    async fn check(&self, _cx: &Cx, edits: &[Edit]) -> Result<()> {
+        let after = edits.iter().filter_map(|e| e.after.as_ref());
+        after
+            .filter(|r| r.kind == "event")
+            .try_for_each(check_event)
     }
 
     async fn run(&self, cx: &Cx, runner: &str, memo: Value) -> Result<Outcome> {
@@ -227,4 +203,32 @@ impl Driver for Calendars {
             count,
         }])
     }
+}
+
+fn check_event(event: &Record) -> Result<()> {
+    let (start, end) = (
+        event.number("start").unwrap_or_default(),
+        event.number("end").unwrap_or_default(),
+    );
+    if end < start {
+        return Err(Error::bad_input("end", "is before the start"));
+    }
+    for field in ["title", "place"] {
+        if event
+            .text(field)
+            .chars()
+            .any(|c| c.is_control() && c != '\n')
+        {
+            return Err(Error::bad_input(field, "has invisible characters in it"));
+        }
+    }
+    for (field, time) in [("start", start), ("end", end)] {
+        if ics::stamp(time).is_none() || time % 1000 != 0 {
+            return Err(Error::bad_input(
+                field,
+                "must be a whole second in a year up to 9999",
+            ));
+        }
+    }
+    Ok(())
 }

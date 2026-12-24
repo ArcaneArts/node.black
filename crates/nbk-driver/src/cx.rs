@@ -1,11 +1,14 @@
-use crate::{Answer, Ask, Blob, Error, Level, Query, Record, Result, Tally, Time};
+use crate::{
+    Answer, Ask, Blob, Body, Error, ID, Is, Level, Moved, Outcome, Query, Record, Result, Tally,
+    Time,
+};
 use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 
 /// Where a call is happening and who is behind it. The only way a driver can
 /// reach anything, and it reaches one node.
@@ -35,12 +38,48 @@ pub struct Node {
 pub struct Caller {
     /// The user's ID, or `None` when a runner is working by itself.
     pub user: Option<String>,
+    /// What people call them.
+    pub name: String,
+    /// A mail address for them, such as for the author of a commit. If they gave
+    /// none, one that is made up and leads nowhere.
+    pub email: String,
+    /// Their time zone, such as `Europe/Berlin`, for "today" and "at nine". For a
+    /// runner it is `UTC`.
+    pub zone: String,
     /// The app or AI they are using, if it has a name.
     pub through: Option<String>,
     /// Whether an AI is doing this, on somebody's account or on its own.
     pub ai: bool,
     /// Their level on this node.
     pub level: Level,
+}
+
+impl Caller {
+    /// Nobody, for a runner that works by itself.
+    pub fn nobody() -> Self {
+        Self {
+            user: None,
+            name: String::new(),
+            email: String::new(),
+            zone: "UTC".into(),
+            through: None,
+            ai: false,
+            level: Level::Write,
+        }
+    }
+}
+
+/// A user of the organization, as everyone here may know them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Person {
+    /// Their ID.
+    pub id: String,
+    /// What people call them.
+    pub name: String,
+    /// See [`Caller::email`].
+    pub email: String,
+    /// Whether it is an avatar, the account of an AI.
+    pub ai: bool,
 }
 
 /// Another server, for [`Cx::connect`].
@@ -69,8 +108,9 @@ pub enum Tls {
 /// A connection to another server.
 ///
 /// A stand-in from [`Cx::secret`] that is written to it is replaced with the
-/// real secret on the way out, also when it was put in Base64 by itself. Until
-/// the connection is protected, that is an error.
+/// real secret on the way out, also anywhere inside Base64, as `AUTH PLAIN` wants
+/// it. Write the line it is in all at once. Until the connection is protected,
+/// it is an error.
 #[async_trait]
 pub trait Wire: AsyncRead + AsyncWrite + Send + Unpin {
     /// Turns on TLS, for protocols that ask for it halfway.
@@ -84,6 +124,8 @@ pub trait Host: Send + Sync {
     async fn record(&self, node: &str, kind: &str, id: &str) -> Result<Option<Record>>;
     /// Several records.
     async fn records(&self, node: &str, query: &Query) -> Result<Vec<Record>>;
+    /// Everybody's personal records, with whose they are.
+    async fn everyones(&self, node: &str, query: &Query) -> Result<Vec<(String, Record)>>;
     /// Counts records and adds up some of their fields.
     async fn tally(
         &self,
@@ -92,12 +134,21 @@ pub trait Host: Send + Sync {
         by: Option<&str>,
         sums: &[&str],
     ) -> Result<Vec<Tally>>;
+    /// Another node of the same driver, for a caller who can open it.
+    async fn other(&self, node: &str) -> Result<(Node, Level, Arc<dyn Host>)>;
+    /// Users with this ID, or with this in their name or address.
+    async fn people(&self, text: &str) -> Result<Vec<Person>>;
+    /// Which records changed after a revision.
+    async fn changed(&self, node: &str, kind: &str, after: i64, limit: usize)
+    -> Result<Vec<Moved>>;
+    /// Saves something in the middle of a run.
+    async fn save(&self, node: &str, outcome: Outcome) -> Result<()>;
     /// The node's contents, or `None` if it has none yet.
-    async fn contents(&self, node: &str) -> Result<Option<Vec<u8>>>;
+    async fn contents(&self, node: &str) -> Result<Option<Body>>;
     /// Saves bytes under a label that storage use is broken down by.
-    async fn put_blob(&self, node: &str, label: &str, bytes: Vec<u8>) -> Result<Blob>;
+    async fn put_blob(&self, node: &str, label: &str, bytes: Body) -> Result<Blob>;
     /// Saved bytes.
-    async fn blob(&self, node: &str, id: &str) -> Result<Vec<u8>>;
+    async fn blob(&self, node: &str, id: &str) -> Result<Body>;
     /// The node's settings.
     async fn settings(&self, node: &str) -> Result<Value>;
     /// The folder of a node that syncs in its own way.
@@ -106,10 +157,18 @@ pub trait Host: Send + Sync {
     async fn secret(&self, node: &str, name: &str) -> Result<Option<String>>;
     /// Opens a connection to another server.
     async fn connect(&self, node: &str, to: &Server) -> Result<Box<dyn Wire>>;
-    /// Asks another server something over HTTP.
-    async fn fetch(&self, node: &str, ask: Ask) -> Result<Answer>;
+    /// Asks another server something over HTTP. With `most`, only on the public
+    /// internet, and at most that many bytes.
+    async fn fetch(&self, node: &str, ask: Ask, most: Option<u64>) -> Result<Answer>;
     /// A new unique ID.
     fn new_id(&self) -> String;
+}
+
+async fn all_of(mut body: Body) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let read = body.from.read_to_end(&mut bytes).await;
+    read.map_err(|e| Error::broken(format!("the bytes could not be read: {e}")))?;
+    Ok(bytes)
 }
 
 impl Cx {
@@ -150,6 +209,66 @@ impl Cx {
             }
         }
     }
+    /// Everybody's records of a [`personal`](crate::RecordDef::personal) type,
+    /// with whose they are. Only for a runner, such as one that sends reminders
+    /// or a message somebody wrote for later. Sorted by user after what the
+    /// query sorts by, and without [`Query::after`].
+    pub async fn everyones(&self, query: &Query) -> Result<Vec<(String, Record)>> {
+        if self.caller.user.is_some() {
+            return Err(Error::broken("only a runner may see what is personal"));
+        }
+        self.host.everyones(&self.node.id, query).await
+    }
+    /// The records with these IDs, in one question, as far as they exist and in
+    /// no particular order. For looking up about a thousand at a time.
+    pub async fn find_all(&self, kind: &str, ids: &[&str]) -> Result<Vec<Record>> {
+        let ids: Vec<Value> = ids.iter().map(|id| Value::from(*id)).collect();
+        let query = Query::of(kind, ids.len()).only(ID, Is::OneOf, ids);
+        self.records(&query).await
+    }
+    /// Another node with a kind of the same driver, to read from and nothing
+    /// else, such as the table that a field leads to. Takes its ID or a ref.
+    /// [`Error::NoAccess`] if the caller cannot open it, and always for a runner
+    /// that is nobody.
+    pub async fn other(&self, node: &str) -> Result<Self> {
+        let id = node.strip_prefix("node:").unwrap_or(node);
+        let id = id.split(['#', '/']).next().unwrap_or(id);
+        if self.caller.user.is_none() {
+            let needs = Level::Read;
+            return Err(Error::NoAccess { needs });
+        }
+        let (node, level, host) = self.host.other(id).await?;
+        let caller = Caller {
+            level,
+            ..self.caller.clone()
+        };
+        Ok(Self::new(node, caller, self.now, host))
+    }
+    /// A user by ID.
+    pub async fn person(&self, id: &str) -> Result<Option<Person>> {
+        let found = self.host.people(id).await?;
+        Ok(found.into_iter().find(|p| p.id == id))
+    }
+    /// Users with this in their name or address, in any letter case. For a CSV or
+    /// a mail that says "Dana".
+    pub async fn people(&self, text: &str) -> Result<Vec<Person>> {
+        self.host.people(text).await
+    }
+    /// Which records of a type changed after a revision, the earliest first, each
+    /// once with its last change. Also what an undo or an offline device changed,
+    /// which is how a driver finds out what it still has to pass on. Start with 0
+    /// and go on from the last [`Moved::rev`].
+    pub async fn changed(&self, kind: &str, after: i64, limit: usize) -> Result<Vec<Moved>> {
+        let node = &self.node.id;
+        self.host.changed(node, kind, after, limit).await
+    }
+    /// Saves something in the middle of a run, only for runners. When it returns,
+    /// the changes are safely on disk, and reading shows them. So a runner can
+    /// say "sending" before it sends, and know after a crash that it was
+    /// interrupted. [`Outcome::memo`] is saved with it.
+    pub async fn save(&self, outcome: Outcome) -> Result<()> {
+        self.host.save(&self.node.id, outcome).await
+    }
     /// How many records a query finds, whatever its limit.
     pub async fn count(&self, query: &Query) -> Result<u64> {
         let all = self.tally(query, None, &[]).await?;
@@ -167,16 +286,31 @@ impl Cx {
     }
     /// The node's contents, or `None` if it has none yet.
     pub async fn contents(&self) -> Result<Option<Vec<u8>>> {
+        match self.open_contents().await? {
+            Some(body) => all_of(body).await.map(Some),
+            None => Ok(None),
+        }
+    }
+    /// The node's contents, to read bit by bit.
+    pub async fn open_contents(&self) -> Result<Option<Body>> {
         self.host.contents(&self.node.id).await
     }
     /// Saves bytes, to be named in a [`Change`](crate::Change) or a field.
     /// Bytes that end up in neither are cleaned up. The label is what people
     /// see when they ask what is using the space, such as `attachments`.
     pub async fn put_blob(&self, label: &str, bytes: Vec<u8>) -> Result<Blob> {
+        self.put_blob_from(label, Body::of(bytes)).await
+    }
+    /// The same, with bytes that arrive bit by bit and are never all in memory.
+    pub async fn put_blob_from(&self, label: &str, bytes: Body) -> Result<Blob> {
         self.host.put_blob(&self.node.id, label, bytes).await
     }
     /// Bytes saved earlier by this node.
     pub async fn blob(&self, id: &str) -> Result<Vec<u8>> {
+        all_of(self.open_blob(id).await?).await
+    }
+    /// The same, to read bit by bit.
+    pub async fn open_blob(&self, id: &str) -> Result<Body> {
         self.host.blob(&self.node.id, id).await
     }
     /// What someone chose in this node's settings.
@@ -203,9 +337,17 @@ impl Cx {
         self.host.connect(&self.node.id, to).await
     }
     /// Asks another server something over HTTP, following redirects.
-    /// [`Ask::path`] is the whole address.
+    /// [`Ask::path`] is the whole address. A stand-in for a secret may be in the
+    /// address, a header or the body. Only for addresses that somebody with Admin
+    /// on the node chose.
     pub async fn fetch(&self, ask: Ask) -> Result<Answer> {
-        self.host.fetch(&self.node.id, ask).await
+        self.host.fetch(&self.node.id, ask, None).await
+    }
+    /// The same for an address that a stranger wrote, such as a picture in a
+    /// mail. It only reaches the public internet and never this network, also
+    /// after a redirect, and ends in an error after `most` bytes.
+    pub async fn fetch_public(&self, ask: Ask, most: u64) -> Result<Answer> {
+        self.host.fetch(&self.node.id, ask, Some(most)).await
     }
     /// A new unique ID for a record.
     pub fn new_id(&self) -> String {
