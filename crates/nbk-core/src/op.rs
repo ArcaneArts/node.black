@@ -8,8 +8,8 @@
 
 use crate::answers::*;
 use crate::list::{Body, Does, Needs, Operation, read_input};
-use crate::{Error, Level, Result, Rev, Target, Time};
-use nbk_driver::{Blob, Change, Fields, Manifest, Query, Value};
+use crate::{Error, Hidden, Level, Result, Rev, Target, Time};
+use nbk_driver::{Blob, Change, Fields, Manifest, Query, Tally, Value};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize, Serializer};
@@ -302,6 +302,17 @@ operations! {
         bytes: Option<u64>,
     }
 
+    /// Keeps a password or key that a node uses for another server. Nobody can
+    /// read it again, and neither can the node's driver.
+    SetSecret "set_secret" (Changes, Needs::Level(Level::Admin), of r#ref) -> Done {
+        /// The node.
+        r#ref: Target,
+        /// Which one, by the field that asks for it.
+        name: String,
+        /// The secret, or null to forget it.
+        secret: Option<Hidden>,
+    }
+
     // What is in a node.
 
     /// The contents of a node. Also of a record, as the file it would be on
@@ -354,6 +365,20 @@ operations! {
         query: Query,
     }
 
+    /// Counts records, for each value of a field or all together, and adds up
+    /// other fields.
+    CountRecords "tally" (Looks, Needs::Level(Level::Read), of r#ref) -> Vec<Tally> {
+        /// The node.
+        r#ref: Target,
+        /// Which ones. Sorting and the limit do not matter.
+        query: Query,
+        /// The field to count each value of. Left out, all together.
+        by: Option<String>,
+        /// Fields to add up.
+        #[serde(default)]
+        sums: Vec<String>,
+    }
+
     /// Uses an action of a node. Which ones there are is in `describe`.
     Call "call" (Changes, Needs::Action, of r#ref) -> Called {
         /// The node, or something its driver lists.
@@ -370,8 +395,9 @@ operations! {
     }
 
     /// Saves changes to records that were made on a device, perhaps a while ago.
-    /// They are merged field by field, and the later value stays.
-    Merge "merge" (Changes, Needs::Level(Level::Write), of r#ref) -> Merged {
+    /// They are merged field by field, and the later value stays. Records that
+    /// are yours alone, such as how far you have read, need no more than Read.
+    Merge "merge" (Changes, Needs::Action, of r#ref) -> Merged {
         /// The node.
         r#ref: Target,
         /// The revision the device had when it made them.
@@ -724,6 +750,25 @@ operations! {
     SeeNotices "see_notices" (Changes, Needs::SignIn) -> Done {
         /// Which ones. Left out, all of them.
         ids: Option<Vec<String>>,
+    }
+
+    /// What you are told about: your quiet hours, and the nodes you silenced.
+    GetNoticeSettings "get_notice_settings" (Looks, Needs::SignIn) -> NoticeSettings {}
+
+    /// Sets when your devices stay quiet. Notices still arrive, without a sound.
+    SetQuiet "set_quiet" (Changes, Needs::SignIn) -> NoticeSettings {
+        /// The same hours every day, or null for none.
+        hours: Option<QuietHours>,
+        /// Quiet from now until this time, in milliseconds since 1970.
+        until: Option<Time>,
+    }
+
+    /// Chooses what you are told about a node and everything in it.
+    Silence "silence" (Changes, Needs::Level(Level::Read), of r#ref) -> NoticeSettings {
+        /// The node.
+        r#ref: Target,
+        /// What still gets through. Null goes back to what applies above.
+        tell: Option<Tell>,
     }
 
     // Right now.

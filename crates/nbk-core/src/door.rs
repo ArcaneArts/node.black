@@ -1,6 +1,7 @@
 //! What a door talks to. `nbk-tree` is the real thing behind these, and a test
 //! may bring its own.
 
+use crate::Target;
 use crate::op::{Answer, Ask, Read, Watch};
 use crate::{Connection, ConnectionKind, Contents, Error, Event, Limits, Request, Result};
 use crate::{Time, User, UserId};
@@ -40,6 +41,17 @@ pub trait Core: Send + Sync {
     /// Opens contents to read them bit by bit. If they turn out to be damaged,
     /// reading ends in an error.
     async fn open(&self, caller: &Caller, read: Read) -> Result<(Contents, Bytes)>;
+
+    /// Passes on a request in a protocol of the node's own, such as cloning over
+    /// HTTP or SSH. The driver says which level it needs. An error is about the
+    /// request as a whole. Anything the protocol itself has to say is in the
+    /// answer.
+    async fn answer(
+        &self,
+        caller: &Caller,
+        node: &Target,
+        ask: nbk_driver::Ask,
+    ) -> Result<nbk_driver::Answer>;
 
     /// Starts watching.
     async fn watch(&self, caller: &Caller, watch: Watch) -> Result<Box<dyn Events>>;

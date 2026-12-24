@@ -71,7 +71,8 @@ answers! {
         pub r#ref: Ref,
         /// Its name.
         pub name: String,
-        /// Its kind, from a driver's manifest.
+        /// Its kind, from a driver's manifest. For something a driver lists,
+        /// `folder`, `file` or a word of the driver's own.
         pub kind: String,
         /// Whether other nodes can be in it.
         pub holds_nodes: bool,
@@ -100,6 +101,9 @@ answers! {
         pub link: Option<Ref>,
         /// Set if it is in the trash.
         pub trashed: Option<Trashed>,
+        /// What else its driver says about it. Only for something a driver
+        /// lists.
+        pub facts: Fields,
     }
 
     /// How something got into the trash.
@@ -620,6 +624,46 @@ answers! {
         pub times: u32,
         /// Whether you have seen it.
         pub seen: bool,
+    }
+
+    /// What someone is told about, and when.
+    struct NoticeSettings {
+        /// The hours that are quiet every day.
+        pub hours: Option<QuietHours>,
+        /// Quiet until then.
+        pub until: Option<Time>,
+        /// Nodes with a choice of their own.
+        pub nodes: Vec<Silenced>,
+    }
+
+    /// Hours that are quiet every day, by the clock of whichever device would
+    /// make the noise.
+    #[derive(Copy, Eq)]
+    struct QuietHours {
+        /// When they start, in minutes after midnight.
+        pub from: u16,
+        /// When they end. Earlier than `from` means the next morning.
+        pub to: u16,
+    }
+
+    /// A choice about one node and everything in it.
+    struct Silenced {
+        /// The node.
+        pub node: Crumb,
+        /// What still gets through.
+        pub tell: Tell,
+    }
+
+    /// What someone is told about a node.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    enum Tell {
+        /// Everything it has to say.
+        All,
+        /// Only what is for them in person, such as being mentioned.
+        Mine,
+        /// Nothing.
+        Nothing,
     }
 
     /// What a notice is about.

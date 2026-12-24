@@ -147,14 +147,11 @@ fn a_mistake_names_the_field() {
     let (field, why) = wrong("get", json!({ "ref": "projects" }));
     assert_eq!(field, "ref");
     assert!(why.contains("starts with a slash"), "{why}");
-    let query = |query| json!({ "ref": "/", "query": query });
-    let (field, _) = wrong("query", query(json!({ "kind": 1, "limit": 1 })));
+    let (field, _) = wrong("query", json!({ "ref": "/", "query": { "kind": 1 } }));
     assert_eq!(field, "query.kind");
-    let (field, why) = wrong("query", query(json!({ "limit": 1 })));
-    assert_eq!(
-        (field.as_str(), why.as_str()),
-        ("query.kind", "is required")
-    );
+    let hours = json!({ "hours": { "from": 1 } });
+    let (field, why) = wrong("set_quiet", hours);
+    assert_eq!((field.as_str(), why.as_str()), ("hours.to", "is required"));
     let input = json!({ "name": "x", "kind": "ai", "level": "read", "only": ["/", "api"] });
     let (field, _) = wrong("connect", input);
     assert_eq!(field, "only[1]");
@@ -213,6 +210,17 @@ fn every_field_of_an_answer_is_there() {
     let entry = &all["$defs"]["Entry"];
     let fields = entry["properties"].as_object().unwrap().len();
     assert_eq!(entry["required"].as_array().unwrap().len(), fields);
+}
+
+#[test]
+fn a_secret_is_not_printed() {
+    let input = json!({ "ref": "/", "name": "password", "secret": "swordfish" });
+    let op = Op::parse("set_secret", input).unwrap();
+    assert!(!format!("{op:?}").contains("swordfish"));
+    let Op::SetSecret(op::SetSecret { secret, .. }) = op else {
+        panic!("another operation");
+    };
+    assert_eq!(secret.unwrap().reveal(), "swordfish");
 }
 
 /// A client reads one error list, whoever the error came from.

@@ -180,14 +180,15 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | --- | --- |
 | `get`, `describe`, `list`, `find`, `search`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. |
 | `create`, `link`, `move`, `trash`, `restore`, `delete` | Change the tree. `delete` is for good, and only works on what is in the trash. |
-| `read`, `write`, `upload`, `query`, `get_record`, `merge`, `call` | Use what is in a node. `merge` takes changes that were made offline, and `call` uses an action. |
+| `read`, `write`, `upload`, `query`, `tally`, `get_record`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, and `call` uses an action. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
 | `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `get_usage`, `changes` | See what happened, and take it back |
-| `comments`, `comment`, `resolve`, `notices`, `see_notices` | Talk about it |
+| `comments`, `comment`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
 
 - An operation is about a ref or a path. Both work everywhere.
+- A request in a protocol of a node's own, such as cloning a repository, is not an operation. Doors pass it on through `Core::answer`, behind the same access check.
 - Input that does not fit is refused with the name of the field, so that an AI can correct itself.
 - Writes carry the revision they were based on. A stale write is rejected with the current revision, and [the way that node syncs](#three-ways-to-sync) decides what happens next.
 - Writes accept a request ID, so a retry cannot create two of something.

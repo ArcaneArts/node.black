@@ -49,7 +49,8 @@ pub enum Needs {
     SignIn,
     /// This level on the node it is about.
     Level(Level),
-    /// The level that the action or message asks for in its manifest.
+    /// The level that the action, message or record asks for in its manifest.
+    /// Read at least.
     Action,
     /// Admin on the folder that the node is in, so that nobody lifts the limit
     /// of their own folder.
