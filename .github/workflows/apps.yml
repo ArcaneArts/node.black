@@ -1,0 +1,106 @@
+# Builds the desktop and phone apps where nobody here can: Windows and Linux too.
+# Only when something in the shell changes, because these are slow.
+name: Apps
+
+on:
+  pull_request:
+    paths: &paths
+      - apps/Cargo.*
+      - apps/shell/**
+      - apps/*/Cargo.toml
+      - apps/*/tauri.conf.json
+      - apps/*/icon.svg
+      - .github/workflows/apps.yml
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  app:
+    name: ${{ matrix.platform }} on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, platform: desktop, targets: '' }
+          - { os: windows-latest, platform: desktop, targets: '' }
+          - { os: ubuntu-24.04, platform: desktop, targets: '' }
+          - { os: macos-latest, platform: iphone, targets: '--target aarch64-apple-ios-sim' }
+          - { os: ubuntu-24.04, platform: android, targets: '--target aarch64-linux-android' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.93.0 --profile minimal --component clippy,rustfmt ${{ matrix.targets }} && rustup default 1.93.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/target
+          key: apps-${{ matrix.os }}-${{ matrix.platform }}-1.93.0-${{ hashFiles('apps/Cargo.lock') }}
+          restore-keys: apps-${{ matrix.os }}-${{ matrix.platform }}-1.93.0-
+      - if: matrix.platform == 'desktop' && runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils \
+            xvfb dbus-x11 imagemagick
+      - if: matrix.platform == 'android'
+        run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - run: pnpm install --frozen-lockfile --filter @node-black/shell
+      - run: node apps/shell/app.ts main ${{ matrix.platform }} --release
+      - if: matrix.platform == 'iphone'
+        name: Build for a real phone, unsigned
+        run: rustup target add aarch64-apple-ios && node apps/shell/app.ts main iphone --device --release
+      - name: Sizes
+        run: |
+          cd apps
+          du -sh target/release/bundle/*/* target/xcode/main/Build/Products/*/*.app 2>/dev/null || true
+          ls -l target/release/nbk-main* main/gen/android/app/build/outputs/apk/*/*/*.apk 2>/dev/null || true
+      - if: matrix.platform == 'desktop'
+        name: Start it and take a picture
+        run: |
+          app=target/release/nbk-main
+          cd apps && mkdir -p picture
+          case "$RUNNER_OS" in
+            macOS) "$app" & sleep 15; screencapture -x picture/mac.png; kill $! ;;
+            Linux) xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session bash -c "$app & sleep 15; import -window root picture/linux.png; kill \$!" ;;
+            Windows)
+              "$app.exe" & sleep 15
+              powershell -Command 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $s=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object System.Drawing.Bitmap $s.Width,$s.Height; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save("picture\windows.png")'
+              kill $! ;;
+          esac
+      - if: matrix.platform == 'desktop'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ runner.os }}
+          retention-days: 7
+          path: |
+            apps/picture
+            apps/target/release/bundle/dmg/*.dmg
+            apps/target/release/bundle/nsis/*.exe
+            apps/target/release/bundle/deb/*.deb
+            apps/target/release/bundle/appimage/*.AppImage
+      - if: matrix.platform == 'desktop'
+        name: Format and lint
+        working-directory: apps
+        run: cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
