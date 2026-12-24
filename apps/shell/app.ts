@@ -30,7 +30,8 @@ function run(command: string, args: string[]) {
   if (done.status !== 0) process.exit(done.status ?? 1);
 }
 
-const tauri = (...args: string[]) => run('node', [join(shell, 'node_modules', '@tauri-apps', 'cli', 'tauri.js'), ...args]);
+const cli = join(shell, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
+const tauri = (...args: string[]) => run('node', [cli, ...args]);
 const shared = ['--ci', '--config', join('..', 'shell', 'shell.json')];
 
 // Every size of the icon, made from one picture. A new phone project starts with Tauri's logo, and
@@ -78,9 +79,20 @@ function android(): string {
   env['ANDROID_HOME'] ??= join(homedir(), 'Library', 'Android', 'sdk');
   env['NDK_HOME'] ??= newest(join(env['ANDROID_HOME'], 'ndk'));
   tauri('android', 'init', '--skip-targets-install', ...shared);
+  callTauri(join(app, 'gen', 'android', 'buildSrc'));
   icons();
   tauri('android', 'build', '--apk', '--target', 'aarch64', ...shared, ...(release ? [] : ['--debug']));
   return newestFile(join(app, 'gen', 'android', 'app', 'build', 'outputs', 'apk'), '.apk');
+}
+
+// Gradle calls Tauri back to build the Rust half. What Tauri writes there only works when a package
+// manager started it, so this puts in the path of the tool itself.
+function callTauri(folder: string) {
+  const file = newestFile(folder, 'BuildTask.kt');
+  const before = readFileSync(file, 'utf8');
+  const after = before.replace('listOf("tauri", ', () => `listOf(${JSON.stringify(cli)}, `);
+  if (after === before) throw new Error(`Tauri changed ${file}, so app.ts has to change with it`);
+  writeFileSync(file, after);
 }
 
 const newest = (folder: string) =>
