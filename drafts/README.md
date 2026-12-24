@@ -22,6 +22,6 @@ Both picture and check commands use a browser nobody sees. If it is missing, `pn
 ## Adding a screen
 
 - One folder in `src/screens/`, with its own `cases.ts` and `check.ts`. Add those two to `src/cases.ts` and `tools/check.ts`, and the screen itself to `src/app.tsx`.
-- The address is the path of the thing in the tree, and the thing decides which screen opens. `?case=` pretends something, such as `?case=offline`.
+- The address is the path of the thing in the tree, and the thing decides which screen opens. `?case=` pretends something, such as `?case=offline`, and `?as=dana` looks through someone else's eyes.
 - `src/shared/` has the window, the marks, the menu, the dialog and the made-up store. This is not a component library. That comes later, out of the screens the owner approves.
 - Color means something is happening. Nothing else has any.

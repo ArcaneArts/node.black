@@ -20,7 +20,7 @@ export function App() {
   return (
     <>
       <Frame>
-        {path === '/_/soon' ? <Soon what={shows.get('what') ?? 'This'} /> : item ? <Screen key={item.id} item={item} /> : <Soon what={`Nothing at ${path}`} />}
+        {path === '/_/soon' ? <Soon what={shows.get('what') ?? 'This'} /> : item ? <Screen key={item.id} item={item} files={shows.has('files')} /> : <Soon what={`Nothing at ${path}`} />}
       </Frame>
       {shared && <Sharing item={shared} onClose={() => replace(href(path, without(shows, 'share')))} />}
       <Toasts />
@@ -29,8 +29,9 @@ export function App() {
 }
 
 /** The address says which thing, and the thing says which screen. */
-function Screen({ item }: { item: Item }) {
-  if (opensAsFolder(item)) return <Tree item={item} />;
+function Screen({ item, files }: { item: Item; files: boolean }) {
+  // A user is an account and also a folder. `?files` is the folder.
+  if (opensAsFolder(item) || files) return <Tree item={item} />;
   if (item.kind === 'person' || item.kind === 'avatar') return <User item={item} />;
   return <File item={item} />;
 }

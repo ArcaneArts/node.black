@@ -11,6 +11,8 @@ export const SHARES: Share[] = [
   { on: 'contracts', who: 'claude', level: 'read', onlyThis: true },
   { on: 'support', who: 'lee', level: 'write' },
   { on: 'photos', who: 'lee', level: 'write' },
+  { on: 'u-claude', who: 'dana', level: 'admin' },
+  { on: 'u-claude', who: 'sam', level: 'admin' },
 ];
 
 export const ACTIVITY: Happened[] = [
