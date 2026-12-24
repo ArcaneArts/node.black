@@ -17,6 +17,8 @@ pub(crate) const OWNER: &str = "_owner";
 pub(crate) const WROTE: &str = "_wrote";
 /// What the core says when a device changed records while it was away.
 pub(crate) const EDITED: &str = "_edited";
+/// What the core says when changes were taken back.
+pub(crate) const UNDID: &str = "_undid";
 /// The kind of a node that only leads to another one.
 pub(crate) const LINK: &str = "link";
 
@@ -115,6 +117,20 @@ impl Drivers {
         Some(kind)
     }
 
+    /// The kinds with this ID, and with this shape as far as that is known before
+    /// people define anything.
+    pub fn fitting(&self, id: Option<&str>, shape: Option<&str>) -> Vec<String> {
+        let fits = |known: &&Known| {
+            let kind = &known.kind;
+            id.is_none_or(|id| kind.id == id)
+                && shape.is_none_or(|shape| {
+                    kind.defined_by.is_some() || kind.provides.iter().any(|p| p.shape == shape)
+                })
+        };
+        let found = self.kinds.values().filter(fits);
+        found.map(|known| known.kind.id.clone()).collect()
+    }
+
     /// Whether other nodes can be in one of these.
     pub fn holds_nodes(&self, kind: &str) -> bool {
         let known = self.kinds.get(kind);
@@ -129,9 +145,13 @@ pub(crate) fn stored(kind: &Kind) -> Kind {
         let owner = FieldDef::new(OWNER, "Owner", Holds::User);
         record.fields.push(owner.required().indexed());
     }
-    for ours in [WROTE, EDITED] {
+    for (ours, text) in [
+        (WROTE, "changed it"),
+        (EDITED, "changed it"),
+        (UNDID, "took a change back"),
+    ] {
         if kind.activity.iter().all(|def| def.id != ours) {
-            kind.activity.push(ActivityDef::new(ours, "changed it"));
+            kind.activity.push(ActivityDef::new(ours, text));
         }
     }
     kind

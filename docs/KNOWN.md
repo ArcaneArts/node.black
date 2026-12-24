@@ -61,7 +61,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
-- Not built yet, and says so: trash, undo, history, activity and the access log, comments, notices, runners, quotas and totals, secrets, asking for access, finding nodes by kind, "Shared with me", removing a user, protocols of a node's own, and connecting to other servers.
+- Not built yet, and says so: search, what points at a node, comments, notices, runners, secrets, asking for access, removing a user, protocols of a node's own, and connecting to other servers.
+- Undo in a node that syncs its own way, such as a repository, is not built yet.
+- What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
+- Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.
 
 ## Editor
 
