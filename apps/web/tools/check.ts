@@ -206,6 +206,30 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'places: a file in a repository opens in its screen, and Back goes back', at: '/at/projects/api/code/main/src', on: desktop,
+    async run(page) {
+      await page.locator(row('main.rs')).waitFor();
+      // Whatever belongs to the screen stays when only the place changes.
+      await page.evaluate(() => document.querySelector('.nb-screen')?.setAttribute('data-same', ''));
+      await page.locator(row('main.rs')).dblclick();
+      await heading(page, 'main.rs');
+      await page.getByText('let boats = harbor::boats()').waitFor();
+      same(new URL(page.url()).pathname, '/at/projects/api/code/main/src/main.rs', 'address');
+      same(await page.locator('.nb-screen[data-same]').count(), 1, 'the same screen');
+      await page.goBack();
+      await page.locator(row('harbor')).waitFor();
+      await page.goto(new URL('/node/code/main/docs/tide%20table%2C%202027%20%26%20later.md?line=3', page.url()).href);
+      await heading(page, 'tide table, 2027 & later.md');
+      await page.getByText('Line 3').waitFor();
+      await page.waitForFunction(() => location.pathname.startsWith('/at/projects/api/code/main/docs/') && location.search === '?line=3');
+      await page.goto(new URL('/node/code%23pull/12', page.url()).href);
+      await page.getByText('The pull').waitFor();
+      await page.waitForFunction(() => location.pathname === '/at/projects/api/code' && location.search === '?on=pull/12');
+      await page.reload();
+      await page.getByText('The pull').waitFor();
+    },
+  },
+  {
     name: 'sharing: adding, changing and removing somebody, and one undo for all', at: '/at/projects/boathouse?share=node:boathouse', on: desktop,
     async run(page) {
       await page.getByRole('searchbox', { name: 'Add or find someone' }).fill('cl');

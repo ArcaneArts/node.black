@@ -7,7 +7,7 @@ mod layout;
 mod read;
 mod save;
 
-pub(crate) use files::Files;
+pub(crate) use files::{Alone, Files};
 
 use crate::central::{Floor, read_json, write_json};
 use crate::db::{Db, IfMissing};

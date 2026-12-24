@@ -386,7 +386,14 @@ export const CHECKS: Check[] = [
       await page.mouse.wheel(0, 2400);
       await said(2);
       const all = await read();
-      must(all.length >= 2 && all.every((one, i) => i === 0 || one > (all[i - 1] ?? 0)), `it said ${all.join(', ')}`);
+      must(all.every((one, i) => i === 0 || one > (all[i - 1] ?? 0)), `it said ${all.join(', ')}`);
+      // How many fit depends on the fonts of the machine, so it is compared
+      // with what is really in view.
+      const inView = () => page.evaluate(() => {
+        const end = document.querySelector('.nb-thread')?.closest('.nb-scroll')?.getBoundingClientRect().bottom ?? 0;
+        return Number([...document.querySelectorAll<HTMLElement>('[data-message]')].findLast((one) => one.getBoundingClientRect().bottom <= end + 4)?.dataset.message?.slice(1));
+      });
+      same(all.at(-1), await inView(), 'the last one it said, and the last one in view');
     },
   },
   {
