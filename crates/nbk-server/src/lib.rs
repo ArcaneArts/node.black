@@ -3,7 +3,7 @@
 //! A door translates and decides nothing. Who may do what is the core's
 //! business, behind [`Core`](nbk_core::Core) and
 //! [`Accounts`](nbk_core::Accounts). What a door does decide is who is calling,
-//! and it finds that out in one place, [`door`].
+//! and it finds that out in one place, `door`.
 //!
 //! - `operations` is every operation over HTTP, made from the one list.
 //! - `contents` sends files, in a way that they cannot act as the app.
