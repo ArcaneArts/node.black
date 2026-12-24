@@ -1,6 +1,6 @@
 use crate::types::*;
 use crate::{Held, Result};
-use nbk_driver::{Blob, Query, Record, Value};
+use nbk_driver::{Blob, Query, Record, Tally, Value};
 use std::collections::BTreeMap;
 use std::io::Read;
 
@@ -52,9 +52,18 @@ pub trait Storage: Send + Sync {
     fn memo(&self, node: &str, runner: &str) -> Result<Value>;
     /// One record inside a node.
     fn record(&self, node: &str, kind: &str, id: &str) -> Result<Seen<Option<Record>>>;
-    /// Several records inside a node. Fast if the field in
-    /// [`Query::by`] is indexed.
+    /// Several records inside a node. Fast if a field it tests or sorts by is
+    /// indexed.
     fn records(&self, node: &str, query: &Query) -> Result<Seen<Vec<Record>>>;
+    /// Counts the records a query finds, whatever its limit, for each value of
+    /// a field or all together, and adds up other fields.
+    fn tally(
+        &self,
+        node: &str,
+        query: &Query,
+        by: Option<&str>,
+        sums: &[&str],
+    ) -> Result<Seen<Vec<Tally>>>;
     /// Everything that happened to a record, newest first. Following it back
     /// from the record as it is now gives every earlier state, and the revision
     /// that set each field.

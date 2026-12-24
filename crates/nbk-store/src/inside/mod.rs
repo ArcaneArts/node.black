@@ -13,7 +13,7 @@ use crate::db::{Db, IfMissing};
 use crate::note::Note;
 use crate::types::{Rev, Save, Saved, Seen, Was};
 use crate::{Result, hold};
-use nbk_driver::{Query, Record, Value};
+use nbk_driver::{Query, Record, Tally, Value};
 use rusqlite::params;
 use std::path::Path;
 use std::sync::Mutex;
@@ -80,6 +80,15 @@ impl NodeFile {
 
     pub fn records(&self, query: &Query) -> Result<Seen<Vec<Record>>> {
         self.db.read(|conn| read::records(conn, query))
+    }
+
+    pub fn tally(
+        &self,
+        query: &Query,
+        by: Option<&str>,
+        sums: &[&str],
+    ) -> Result<Seen<Vec<Tally>>> {
+        self.db.read(|conn| read::tally(conn, query, by, sums))
     }
 
     /// How SQLite goes about answering a query.

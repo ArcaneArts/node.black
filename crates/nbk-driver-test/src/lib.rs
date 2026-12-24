@@ -5,6 +5,7 @@
 
 mod conformance;
 mod rig;
+mod wire;
 
 pub use conformance::{Sample, problems};
 pub use rig::Rig;

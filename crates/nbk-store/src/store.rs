@@ -7,7 +7,7 @@ use crate::disk::{Disk, ThisDisk, flush_folder};
 use crate::inside::{Files, NodeFile};
 use crate::types::*;
 use crate::{Error, Held, Result, Storage, hold};
-use nbk_driver::{Blob, Kind, Query, Record, SyncWay, Value};
+use nbk_driver::{Blob, Kind, Query, Record, SyncWay, Tally, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{File, TryLockError};
 use std::io::Read;
@@ -472,6 +472,16 @@ impl Storage for Store {
 
     fn records(&self, node: &str, query: &Query) -> Result<Seen<Vec<Record>>> {
         self.inside(node, |file| file.records(query))
+    }
+
+    fn tally(
+        &self,
+        node: &str,
+        query: &Query,
+        by: Option<&str>,
+        sums: &[&str],
+    ) -> Result<Seen<Vec<Tally>>> {
+        self.inside(node, |file| file.tally(query, by, sums))
     }
 
     fn history(&self, node: &str, kind: &str, id: &str) -> Result<Vec<Was>> {

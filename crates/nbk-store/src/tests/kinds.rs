@@ -2,42 +2,32 @@
 
 use crate::types::*;
 use nbk_driver::{
-    ActivityDef, Backing, Change, FieldDef, Fields, Holds, Kind, Outcome, Record, RecordDef,
-    SyncWay, Value,
+    ActivityDef, Change, FieldDef, Fields, Holds, Kind, Outcome, Record, RecordDef, SyncWay, Value,
 };
 use std::sync::Arc;
 
 fn kind(id: &str, sync: SyncWay, records: Vec<RecordDef>) -> Arc<Kind> {
     Arc::new(Kind {
-        id: id.into(),
-        name: id.into(),
-        backing: Backing::Owned,
-        sync,
-        extensions: vec![],
         records,
-        actions: vec![],
-        activity: vec![ActivityDef {
-            id: "said".into(),
-            text: "said {what} about {title}".into(),
-        }],
-        runners: vec![],
-        provides: vec![],
+        activity: vec![ActivityDef::new("said", "said {what} about {title}")],
+        ..Kind::new(id, id, sync)
     })
 }
 
 pub fn thing_def() -> RecordDef {
     let many = Holds::Many(Box::new(Holds::Blob));
-    RecordDef {
-        id: "thing".into(),
-        fields: vec![
+    RecordDef::new(
+        "thing",
+        vec![
             FieldDef::new("title", "Title", Holds::Text),
             FieldDef::new("rank", "Rank", Holds::Time).indexed(),
             FieldDef::new("score", "Score", Holds::Number).indexed(),
             FieldDef::new("done", "Done", Holds::Bool).indexed(),
             FieldDef::new("cover", "Cover", Holds::Blob),
             FieldDef::new("files", "Files", many),
+            FieldDef::new("tags", "Tags", Holds::Many(Box::new(Holds::Text))),
         ],
-    }
+    )
 }
 
 pub fn things() -> Arc<Kind> {
