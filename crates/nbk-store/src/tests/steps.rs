@@ -47,8 +47,11 @@ fn write(store: &Store, by: By, bytes: &[u8]) -> Result<Saved> {
     store.save(save)
 }
 fn wake(runner: &str, at: i64) -> Wake {
-    let runner = runner.into();
-    Wake { runner, at }
+    Wake {
+        runner: runner.into(),
+        at,
+        mine: false,
+    }
 }
 fn tell(user: &str, group: Option<&str>) -> Tell {
     Tell {
@@ -59,10 +62,7 @@ fn tell(user: &str, group: Option<&str>) -> Tell {
 }
 fn said(what: &str) -> Activity {
     let values = fields(json!({ "what": what, "title": "Tea", "secret": "not in the line" }));
-    Activity {
-        id: "said".into(),
-        values,
-    }
+    Activity::new("said", values)
 }
 
 const STEPS: &[Step] = &[

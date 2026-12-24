@@ -14,8 +14,8 @@ schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-# For the traits of streams only.
-tokio.workspace = true
+# For streams.
+tokio = { workspace = true, features = ["io-util"] }
 
 [lints]
 workspace = true
