@@ -6,7 +6,8 @@
 //! {"join":"a","node":"brief","client":"c1"}      the connection "a" opens a file
 //! {"ask":"a","say":{"type":"push",…}}            and says something
 //! {"leave":"a"}
-//! {"write":"brief","text":"…","by":"claude"}     another program saves the file
+//! {"write":"brief","text":"…","by":"claude","base":3}   another program saves the
+//!                                                file it read as version 3
 //! {"settle":"brief"}                             save now, then print the file
 //! {"stop":true}
 //! ```
@@ -103,6 +104,7 @@ enum Line {
         write: String,
         text: String,
         by: String,
+        base: i64,
     },
     Settle {
         settle: String,
@@ -168,9 +170,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             Line::Leave { leave } => drop(seats.remove(&leave)),
-            Line::Write { write, text, by } => {
+            Line::Write {
+                write,
+                text,
+                by,
+                base,
+            } => {
                 live.settle(&write);
-                let base = files.latest(&write).unwrap_or(0);
                 let request = format!("{by}-{base}");
                 let save = Save {
                     bytes: text.into_bytes(),

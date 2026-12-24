@@ -83,6 +83,13 @@ fn what_is_between_two_texts() {
     );
     assert_eq!(json("one two three", "one three"), r#"[4,[4],5]"#);
     assert!(Change::between("same", "same").is_nothing());
+    // Between words and not inside of them, though both would give the same text.
+    assert_eq!(json("a <b><c>", "a <b><x><c>"), r#"[5,[0,"<x>"],3]"#);
+    assert_eq!(json("<Kim><Sam>", "<Sam>"), "[[5],5]");
+    assert_eq!(
+        json("one\n\ntwo", "one\n\nnew\n\ntwo"),
+        r#"[5,[0,"new","",""],3]"#
+    );
 }
 
 #[test]

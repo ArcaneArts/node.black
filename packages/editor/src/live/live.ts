@@ -20,6 +20,8 @@ export interface LiveOptions {
   /** Keeps what is not confirmed yet on this device, for when the page closes
    * without a connection. */
   store?: { read: () => Promise<string | null>; write: (text: string | null) => Promise<void> };
+  /** How long to wait before connecting again, longer each time. */
+  waits?: readonly number[];
   /** Something in `now` is different. */
   onNow?: (now: LiveNow) => void;
 }
@@ -70,9 +72,8 @@ export class Live {
   }
 
   /** The text to open the page with: the one from this device if something in it
-   * never reached the server, and otherwise `text`. */
-  async start(text: string): Promise<{ text: string; extension: Extension }> {
-    const kept = await this.options.store?.read();
+   * never reached the server, and otherwise `text`. `kept` is what the store has. */
+  start(text: string, kept: string | null = null): { text: string; extension: Extension } {
     const found = kept ? unkeep(JSON.parse(kept) as Kept) : { state: fresh(text), text };
     return { text: found.text, extension: this.extension(found.state) };
   }
@@ -154,7 +155,8 @@ export class Live {
     if (this.ended || this.now.how === 'over') return;
     this.page?.dispatch({ effects: setGuests.of([]) });
     this.tell({ how: 'away', others: [] });
-    const wait = WAITS[Math.min(this.tries++, WAITS.length - 1)] ?? 30_000;
+    const waits = this.options.waits ?? WAITS;
+    const wait = waits[Math.min(this.tries++, waits.length - 1)] ?? 30_000;
     this.again = setTimeout(() => this.connect(), wait * (0.7 + Math.random() * 0.6));
   }
 

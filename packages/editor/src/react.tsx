@@ -1,6 +1,8 @@
 import { type ComponentType, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { openText, open } from './bytes.ts';
 import { Editor, type EditorOptions, type Kind } from './editor.ts';
+import { Live, type LiveNow, type LiveOptions } from './live/live.ts';
 
 export interface TextEditorProps extends Pick<EditorOptions, 'file' | 'locked' | 'onSave'> {
   show: Kind extends infer One ? (One extends { kind: 'page' } ? Omit<One, 'card'> : One) : never;
@@ -13,6 +15,10 @@ export interface TextEditorProps extends Pick<EditorOptions, 'file' | 'locked' |
   /** The editor, once it is there. For a toolbar beside it. */
   onReady?: (editor: Editor | null) => void;
   focus?: boolean;
+  /** Works on the file with others. The server saves it, so `file` is only what
+   * to show until the server answers, and nobody has to save. */
+  live?: Pick<LiveOptions, 'connect' | 'store'>;
+  onLive?: (now: LiveNow) => void;
 }
 
 interface Drawn {
@@ -24,13 +30,15 @@ interface Drawn {
 
 let next = 0;
 
-export function TextEditor({ file, id, show, locked = false, onChange, onSave, Card, ref, onReady, focus = false }: TextEditorProps) {
+export function TextEditor({ file, id, show, locked = false, onChange, onSave, Card, ref, onReady, focus = false, live, onLive }: TextEditorProps) {
   const parent = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [cards, setCards] = useState<Drawn[]>([]);
   // The editor is made once for a file, so it asks for these when it needs them.
-  const latest = useRef({ show, onChange, onSave });
-  latest.current = { show, onChange, onSave };
+  const latest = useRef({ show, onChange, onSave, onLive });
+  latest.current = { show, onChange, onSave, onLive };
+  /** What the server says about writing. */
+  const [barred, setBarred] = useState(false);
 
   useLayoutEffect(() => {
     if (!parent.current) return;
@@ -38,27 +46,50 @@ export function TextEditor({ file, id, show, locked = false, onChange, onSave, C
     if (latest.current.show.kind !== 'page') host.style.height = '100%';
     parent.current.append(host);
     const options = latest.current.show;
-    const start = performance.now();
-    const made: Editor = new Editor({
-      parent: host,
-      file,
-      locked,
-      show: options.kind !== 'page' || !Card ? options : {
-        ...options,
-        card: ({ address, words }, dom) => {
-          const key = next++;
-          setCards((all) => [...all, { key, address, words, dom }]);
-          return () => setCards((all) => all.filter((one) => one.key !== key));
+    let made: Editor | null = null;
+    let shared: Live | null = null;
+    let here = true;
+    const make = (kept: string | null) => {
+      if (!here) return;
+      const start = performance.now();
+      const text = typeof file === 'string' ? openText(file).text : open(file).text;
+      shared = live ? new Live({
+        ...live,
+        onNow: (now) => {
+          setBarred(!now.canWrite || now.how === 'over');
+          latest.current.onLive?.(now);
         },
-      },
-      onChange: () => latest.current.onChange?.(made),
-      onSave: () => latest.current.onSave?.(),
-    });
-    performance.measure('opened', { start });
-    setEditor(made);
-    if (focus) made.focus();
+      }) : null;
+      const begun = shared?.start(text, kept);
+      const editor: Editor = new Editor({
+        parent: host,
+        file: begun ? begun.text : file,
+        locked,
+        show: options.kind !== 'page' || !Card ? options : {
+          ...options,
+          card: ({ address, words }, dom) => {
+            const key = next++;
+            setCards((all) => [...all, { key, address, words, dom }]);
+            return () => setCards((all) => all.filter((one) => one.key !== key));
+          },
+        },
+        onChange: () => latest.current.onChange?.(editor),
+        onSave: () => latest.current.onSave?.(),
+        ...(begun ? { extra: begun.extension } : {}),
+      });
+      made = editor;
+      performance.measure('opened', { start });
+      setEditor(editor);
+      shared?.attach(editor.view);
+      if (focus) editor.focus();
+    };
+    // Something typed here may never have reached the server.
+    if (live?.store) void live.store.read().then(make, () => make(null));
+    else make(null);
     return () => {
-      made.destroy();
+      here = false;
+      shared?.end();
+      made?.destroy();
       host.remove();
       setCards([]);
       setEditor(null);
@@ -66,10 +97,12 @@ export function TextEditor({ file, id, show, locked = false, onChange, onSave, C
     // Only another file makes another editor.
   }, [id]);
 
-  useEffect(() => editor?.replace(file), [editor, file]);
   useEffect(() => {
-    if (editor) editor.locked = locked;
-  }, [editor, locked]);
+    if (!live) editor?.replace(file);
+  }, [editor, file, live === undefined]);
+  useEffect(() => {
+    if (editor) editor.locked = locked || barred;
+  }, [editor, locked, barred]);
   useEffect(() => onReady?.(editor), [editor]);
   useImperativeHandle<Editor | null, Editor | null>(ref, () => editor, [editor]);
 

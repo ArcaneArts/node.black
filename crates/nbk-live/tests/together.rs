@@ -6,7 +6,10 @@
 //! The editors here follow the same steps as the one in the browser, and the
 //! server is a real process that is really killed.
 
-use nbk_live::{Change, Update, length};
+mod editor;
+
+use editor::Editor;
+use nbk_live::{Change, length};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -77,108 +80,6 @@ impl Server {
     }
 }
 
-/// One editor.
-struct Editor {
-    client: String,
-    /// Its connection, or none while it is away.
-    connection: Option<String>,
-    session: Option<String>,
-    version: u64,
-    /// The text everybody has at this version.
-    known: String,
-    /// What was typed since.
-    mine: Vec<Change>,
-    waiting: bool,
-    /// How many of its changes were confirmed.
-    confirmed: u64,
-    ready: bool,
-}
-
-impl Editor {
-    fn text(&self) -> String {
-        let text = self.known.clone();
-        self.mine
-            .iter()
-            .fold(text, |text, change| change.apply(&text).unwrap())
-    }
-
-    /// Somebody else's change, or one of its own coming back.
-    fn take(&mut self, update: &Update) {
-        self.version += 1;
-        self.known = update.change.apply(&self.known).unwrap();
-        if update.client == self.client && !self.mine.is_empty() {
-            self.mine.remove(0);
-            self.confirmed += 1;
-            return;
-        }
-        self.move_over(update.change.clone());
-    }
-
-    fn move_over(&mut self, mut other: Change) {
-        for change in &mut self.mine {
-            let next = change.over(&other, false).unwrap();
-            other = other.over(change, true).unwrap();
-            *change = next;
-        }
-    }
-
-    fn hear(&mut self, say: &Value) {
-        let updates = || serde_json::from_value::<Vec<Update>>(say["updates"].clone()).unwrap();
-        match say["type"].as_str().unwrap() {
-            "welcome" => {
-                self.session = say["session"].as_str().map(str::to_owned);
-                if let Some(text) = say["text"].as_str() {
-                    // Some of its changes may have arrived without an answer.
-                    let accepted = say["accepted"].as_u64().unwrap();
-                    while self.confirmed < accepted {
-                        let change = self.mine.remove(0);
-                        self.known = change.apply(&self.known).unwrap();
-                        self.confirmed += 1;
-                    }
-                    self.move_over(Change::between(&self.known, text));
-                    text.clone_into(&mut self.known);
-                    self.version = say["version"].as_u64().unwrap();
-                } else {
-                    updates().iter().for_each(|update| self.take(update));
-                    assert_eq!(self.version, say["version"].as_u64().unwrap());
-                }
-                (self.waiting, self.ready) = (false, true);
-            }
-            "updates" => {
-                assert_eq!(
-                    say["version"].as_u64().unwrap(),
-                    self.version,
-                    "{} missed something",
-                    self.client
-                );
-                let updates = updates();
-                if updates.iter().any(|update| update.client == self.client) {
-                    self.waiting = false;
-                }
-                updates.iter().for_each(|update| self.take(update));
-            }
-            "closed" => {
-                self.connection = None;
-                self.ready = false;
-            }
-            "saved" | "here" => {}
-            other => panic!("{other}: {say}"),
-        }
-    }
-
-    /// Sends what was typed, one batch at a time.
-    fn push(&mut self, server: &mut Server) {
-        let Some(connection) = self.connection.as_ref().filter(|_| self.ready) else {
-            return;
-        };
-        if !self.waiting && !self.mine.is_empty() {
-            let say = json!({ "type": "push", "version": self.version, "changes": self.mine });
-            server.say(&json!({ "ask": connection, "say": say }));
-            self.waiting = true;
-        }
-    }
-}
-
 struct World {
     folder: PathBuf,
     server: Server,
@@ -194,14 +95,7 @@ impl World {
         std::fs::write(folder.join("page@1"), "# A page\r\n\r\nwith some words\r\n").unwrap();
         let editor = |i| Editor {
             client: format!("editor{i}"),
-            connection: None,
-            session: None,
-            version: 0,
-            known: String::new(),
-            mine: vec![],
-            waiting: false,
-            confirmed: 0,
-            ready: false,
+            ..Editor::default()
         };
         Self {
             folder: folder.to_owned(),
@@ -249,7 +143,9 @@ impl World {
         let end = Instant::now() + time;
         loop {
             for editor in &mut self.editors {
-                editor.push(&mut self.server);
+                if let (Some(to), Some(say)) = (editor.connection.clone(), editor.next()) {
+                    self.server.say(&json!({ "ask": to, "say": say }));
+                }
             }
             let left = end.saturating_duration_since(Instant::now());
             let Ok(message) = self.server.from.recv_timeout(left) else {
@@ -315,17 +211,19 @@ impl World {
     /// An AI reads the file, adds a word and saves it.
     fn rewrite(&mut self) {
         self.server.say(&json!({ "settle": "page" }));
-        let text = self.wait_for("file")["text"].as_str().unwrap().to_owned();
+        let file = self.wait_for("file");
+        let text = file["text"].as_str().unwrap().to_owned();
         let word = format!("<ai.{}>", self.words.len());
         let text = match self.dice.roll(3) {
             0 => format!("{word}\r\n{text}"),
-            1 => text.replacen("\r\n", &format!(" {word}\r\n"), 1),
+            1 if text.contains("\r\n") => text.replacen("\r\n", &format!(" {word}\r\n"), 1),
             _ => text + &word,
         };
-        self.server
-            .say(&json!({ "write": "page", "text": text, "by": "claude" }));
+        self.server.say(
+            &json!({ "write": "page", "text": text, "by": "claude", "base": file["revision"] }),
+        );
         // It is refused if somebody typed in that moment, as for any program.
-        if text_has(&text, &word) && self.wait_for("wrote")["revision"].is_i64() {
+        if self.wait_for("wrote")["revision"].is_i64() {
             self.words.push(word);
         }
     }
@@ -379,10 +277,6 @@ impl World {
         assert_eq!(logs.count(), 0, "a journal is left");
         self.server.kill();
     }
-}
-
-fn text_has(text: &str, word: &str) -> bool {
-    text.contains(word)
 }
 
 /// `ROUNDS=2000 SEED=9 cargo test -p nbk-live --test together` looks further.

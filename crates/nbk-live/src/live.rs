@@ -1,7 +1,7 @@
 //! Every text that is open, and everybody in them. Each has a thread of its own
 //! that may wait for the disk.
 
-use crate::journal::{self, Journal, Unsure};
+use crate::journal::{self, Journal, Steps, Unsure};
 use crate::room::{Refused, Room, State};
 use crate::say::{Ask, Join, Tell, Update, Who, Why};
 use std::collections::{BTreeMap, HashMap};
@@ -111,6 +111,7 @@ enum Note {
 
 struct Inner {
     folder: PathBuf,
+    steps: Steps,
     files: Arc<dyn Files>,
     pace: Pace,
     rooms: Mutex<Rooms>,
@@ -136,6 +137,15 @@ impl Live {
     /// Starts, and saves whatever was not saved when the server stopped.
     /// `folder` is where changes are kept until they are in their file.
     pub fn open(folder: impl Into<PathBuf>, files: Arc<dyn Files>, pace: Pace) -> io::Result<Self> {
+        Self::with(folder, files, pace, Steps::default())
+    }
+
+    pub(crate) fn with(
+        folder: impl Into<PathBuf>,
+        files: Arc<dyn Files>,
+        pace: Pace,
+        steps: Steps,
+    ) -> io::Result<Self> {
         let folder = folder.into();
         std::fs::create_dir_all(&folder)?;
         let mut left = Vec::new();
@@ -151,6 +161,7 @@ impl Live {
         }
         let live = Self(Arc::new(Inner {
             folder,
+            steps,
             files,
             pace,
             rooms: Mutex::default(),
@@ -325,6 +336,8 @@ struct Clock {
     /// again, just as it was, before anything else is saved. Otherwise our own
     /// words would come back as somebody else's.
     unsure: Option<Unsure>,
+    /// Somebody else saved the file while that was open.
+    newer: bool,
     first: Option<Instant>,
     last: Instant,
     /// After a save that did not work.
@@ -401,7 +414,8 @@ impl Keeper {
                 }
             }
             self.catch_up(&mut room).map_err(gone)?;
-            let journal = Journal::start(path, &room.state).map_err(stopped)?;
+            let steps = self.inner.steps.clone();
+            let journal = Journal::start(path, &room.state, steps).map_err(stopped)?;
             return Ok((room, journal));
         }
         let file = self.inner.files.read(&self.node).map_err(gone)?;
@@ -410,7 +424,8 @@ impl Keeper {
         }
         let accepted = journal::past(&path).map_err(stopped)?;
         let state = State::new(new_session(), &file.bytes, file.revision, accepted);
-        let journal = Journal::start(path, &state).map_err(stopped)?;
+        let steps = self.inner.steps.clone();
+        let journal = Journal::start(path, &state, steps).map_err(stopped)?;
         Ok((Room::new(state, Vec::new()), journal))
     }
 
@@ -432,6 +447,7 @@ impl Keeper {
             not_before: None,
             empty: Some(now),
             unsure: None,
+            newer: false,
         };
         loop {
             let wait = self.wait(&clock);
@@ -539,7 +555,9 @@ impl Keeper {
         // written down in one step. Between two steps the server could die, and
         // would take the same version in twice.
         let mut whole = false;
-        if newer && clock.unsure.is_none() {
+        clock.newer |= newer;
+        if clock.newer && clock.unsure.is_none() {
+            clock.newer = false;
             match self.catch_up(room) {
                 Ok(updates) => {
                     fresh.extend(updates);
@@ -590,6 +608,7 @@ impl Keeper {
         if stop
             || !settle.is_empty()
             || due(clock)
+            || (clock.newer && clock.not_before.is_none())
             || (room.is_empty() && clock.not_before.is_none())
         {
             self.save(room, journal, clock)?;
@@ -597,7 +616,8 @@ impl Keeper {
         // Whoever waited for this may go on.
         drop(settle);
         let over = clock.empty.is_some_and(|empty| now >= empty + pace.linger);
-        Ok((stop || over) && room.state.is_saved()).and_then(|closed| {
+        let saved = clock.unsure.is_none() && room.state.is_saved();
+        Ok((stop || over) && saved).and_then(|closed| {
             if stop && !closed {
                 Err(Why::Stopped)
             } else {
@@ -645,7 +665,7 @@ impl Keeper {
     /// Puts the text into its file.
     fn save(&self, room: &mut Room, journal: &mut Journal, clock: &mut Clock) -> Result<(), Why> {
         for _ in 0..5 {
-            if room.state.is_saved() {
+            if clock.unsure.is_none() && room.state.is_saved() {
                 clock.first = None;
                 clock.not_before = None;
                 return Ok(());

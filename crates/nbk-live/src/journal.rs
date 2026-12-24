@@ -50,6 +50,42 @@ pub struct Found {
 pub struct Journal {
     path: PathBuf,
     file: File,
+    steps: Steps,
+}
+
+/// Everything that is done to the disk goes through here, so that a test can
+/// stop it at any point, as if the server had died.
+#[derive(Clone, Default)]
+pub struct Steps {
+    #[cfg(test)]
+    pub left: std::sync::Arc<std::sync::Mutex<Option<Left>>>,
+}
+
+/// What a test allows.
+#[cfg(test)]
+#[derive(Clone, Copy)]
+pub struct Left {
+    pub steps: usize,
+    /// Whether the last one is still done, and only its answer gets lost.
+    pub done: bool,
+}
+
+impl Steps {
+    /// Does something, unless the server is dead by now.
+    pub fn take<T>(&self, what: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        #[cfg(test)]
+        if let Some(left) = &mut *self.left.lock().unwrap() {
+            let dead = || io::Error::other("the server is dead");
+            if left.steps == 0 {
+                if std::mem::take(&mut left.done) {
+                    what()?;
+                }
+                return Err(dead());
+            }
+            left.steps -= 1;
+        }
+        what()
+    }
 }
 
 /// Writes a file and its name so that they survive losing power.
@@ -79,10 +115,13 @@ fn line(line: &Line) -> io::Result<Vec<u8>> {
 
 impl Journal {
     /// Starts a new one, in place of an old one with the same name.
-    pub fn start(path: PathBuf, state: &State) -> io::Result<Self> {
-        put(&path, &line(&Line::Start(Box::new(state.clone())))?)?;
-        let file = OpenOptions::new().append(true).open(&path)?;
-        Ok(Self { path, file })
+    pub fn start(path: PathBuf, state: &State, steps: Steps) -> io::Result<Self> {
+        let bytes = line(&Line::Start(Box::new(state.clone())))?;
+        let file = steps.take(|| {
+            put(&path, &bytes)?;
+            OpenOptions::new().append(true).open(&path)
+        })?;
+        Ok(Self { path, file, steps })
     }
 
     /// Adds changes. When this returns, they are safe.
@@ -104,28 +143,30 @@ impl Journal {
     }
 
     fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.file.write_all(bytes)?;
-        self.file.sync_all()
+        let file = &mut self.file;
+        self.steps.take(|| {
+            file.write_all(bytes)?;
+            file.sync_all()
+        })
     }
 
     /// Begins again from this state, once the file has what came before.
     pub fn again(&mut self, state: &State) -> io::Result<()> {
-        *self = Self::start(self.path.clone(), state)?;
+        *self = Self::start(self.path.clone(), state, self.steps.clone())?;
         Ok(())
     }
 
     /// Everything is in the file, so the journal goes. What stays is which
     /// changes were taken, for editors that come back later.
     pub fn end(self, state: &State) -> io::Result<()> {
-        let past = Past {
-            accepted: state.accepted.clone(),
-        };
-        put(
-            &self.path.with_extension("past"),
-            &serde_json::to_vec(&past)?,
-        )?;
-        fs::remove_file(&self.path)?;
-        flush_folder(&self.path)
+        let accepted = state.accepted.clone();
+        let bytes = serde_json::to_vec(&Past { accepted })?;
+        let past = self.path.with_extension("past");
+        self.steps.take(|| put(&past, &bytes))?;
+        self.steps.take(|| {
+            fs::remove_file(&self.path)?;
+            flush_folder(&self.path)
+        })
     }
 }
 

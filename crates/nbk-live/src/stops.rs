@@ -112,6 +112,9 @@ impl Person {
     fn talk(&mut self) -> bool {
         let end = Instant::now() + Duration::from_secs(20);
         while !self.editor.ready || !self.editor.mine.is_empty() {
+            if self.seat.is_none() {
+                return false;
+            }
             if let (Some(seat), Some(say)) = (&self.seat, self.editor.next()) {
                 seat.ask(&say.to_string()).unwrap();
             }

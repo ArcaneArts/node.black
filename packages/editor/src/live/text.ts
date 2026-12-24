@@ -2,8 +2,8 @@
 // server puts all changes in one order. What was typed here moves over the
 // changes that came first, with the same steps as in crates/nbk-live/src/room.rs.
 
-import { diff } from '@codemirror/merge';
 import { Annotation, ChangeSet, EditorState, type Extension, StateField, Text, Transaction, type TransactionSpec } from '@codemirror/state';
+import { between } from '../between.ts';
 import type { ChangeJson, Update } from './say.ts';
 
 /** A change made here that the server has not confirmed yet. */
@@ -118,17 +118,6 @@ export function restart(state: Shared, { session, version, text, accepted }: { s
 export function toSend(state: Shared): { changes: ChangeJson[]; spec: TransactionSpec } {
   const mine = state.mine.map(({ change }) => ({ change, sent: true }));
   return { changes: mine.map(({ change }) => change.toJSON() as ChangeJson), spec: step({ ...state, mine }, null) };
-}
-
-/** What is different between two texts, never cutting an emoji in two. */
-export function between(old: string, now: string): ChangeSet {
-  const half = (text: string, at: number) => at > 0 && at < text.length && /[\uDC00-\uDFFF]/.test(text.charAt(at)) && /[\uD800-\uDBFF]/.test(text.charAt(at - 1));
-  const changes = diff(old, now, { scanLimit: 1000, timeout: 500 }).map(({ fromA, toA, fromB, toB }) => {
-    const start = half(old, fromA) || half(now, fromB) ? 1 : 0;
-    const end = half(old, toA) || half(now, toB) ? 1 : 0;
-    return { from: fromA - start, to: toA + end, insert: now.slice(fromB - start, toB + end) };
-  });
-  return ChangeSet.of(changes, old.length, '\n');
 }
 
 /** What survives closing the page, or losing the connection for a week. */

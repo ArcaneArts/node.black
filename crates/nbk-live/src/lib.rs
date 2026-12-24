@@ -23,3 +23,11 @@ mod say;
 pub use change::{Change, Wrong, length};
 pub use live::{File, Files, Live, Pace, Reply, Save, Seat, Trouble};
 pub use say::{Ask, Guest, Join, Tell, Update, Who, Why};
+
+#[cfg(test)]
+extern crate self as nbk_live;
+#[cfg(test)]
+#[path = "../tests/editor/mod.rs"]
+mod editor;
+#[cfg(test)]
+mod stops;

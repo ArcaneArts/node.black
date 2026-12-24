@@ -10,6 +10,7 @@
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
+use std::ops::Range;
 
 /// Why a change cannot be used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -205,80 +206,162 @@ impl Change {
         })
     }
 
-    /// The smallest change we find that makes one text out of another. Whole
-    /// lines first, then what is different inside them.
+    /// The smallest change we find that makes one text out of another. Something
+    /// new goes between two lines or two words where it can, so that a change
+    /// from somebody else does not end up inside a word.
     pub fn between(old: &str, new: &str) -> Self {
+        let (a, b): (Vec<char>, Vec<char>) = (old.chars().collect(), new.chars().collect());
+        let units = |chars: &[char]| chars.iter().copied().map(char::len_utf16).sum();
         let mut out = Self::default();
-        let a: Vec<&str> = old.split_inclusive('\n').collect();
-        let b: Vec<&str> = new.split_inclusive('\n').collect();
-        let (mut i, mut j) = (0, 0);
-        for (x, y) in common(&a, &b).into_iter().chain([(a.len(), b.len())]) {
-            out.refine(&a[i..x].concat(), &b[j..y].concat());
-            if x < a.len() {
-                out.add(length(a[x]), None);
-            }
-            (i, j) = (x + 1, y + 1);
+        let mut at = 0;
+        for Hunk { gone, put } in hunks(&a, &b) {
+            out.add(units(&a[at..gone.start]), None);
+            let text: String = b[put].iter().collect();
+            out.add(units(&a[gone.clone()]), Some(&text));
+            at = gone.end;
         }
+        out.add(units(&a[at..]), None);
         out
-    }
-
-    /// What is the same at both ends of a few lines stays. Of the middle, words
-    /// that are still there stay too.
-    fn refine(&mut self, old: &str, new: &str) {
-        if old == new {
-            return self.add(length(old), None);
-        }
-        let a: Vec<&str> = words(old);
-        let b: Vec<&str> = words(new);
-        let (mut i, mut j) = (0, 0);
-        for (x, y) in common(&a, &b).into_iter().chain([(a.len(), b.len())]) {
-            let (gone, put) = (a[i..x].concat(), b[j..y].concat());
-            // Letters at both ends of a word.
-            let same =
-                |a: &str, b: &str| a.chars().zip(b.chars()).take_while(|(a, b)| a == b).count();
-            let start: usize = gone
-                .chars()
-                .take(same(&gone, &put))
-                .map(char::len_utf8)
-                .sum();
-            let (gone, put) = (&gone[start..], &put[start..]);
-            self.add(length(&a[i..x].concat()[..start]), None);
-            let back = gone
-                .chars()
-                .rev()
-                .zip(put.chars().rev())
-                .take_while(|(a, b)| a == b);
-            let end: usize = back.map(|(a, _)| a.len_utf8()).sum();
-            self.add(
-                length(&gone[..gone.len() - end]),
-                Some(&put[..put.len() - end]),
-            );
-            self.add(length(&gone[gone.len() - end..]), None);
-            if x < a.len() {
-                self.add(length(a[x]), None);
-            }
-            (i, j) = (x + 1, y + 1);
-        }
     }
 }
 
-/// Words, and what is between them.
-fn words(text: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    let mut last = None;
-    for (at, char) in text.char_indices() {
-        let kind = char.is_alphanumeric();
-        if last.is_some_and(|last| last != kind || !kind) {
-            out.push(&text[start..at]);
-            start = at;
+/// Letters of the old text, and those of the new one that stand there now.
+#[derive(Debug, Clone)]
+struct Hunk {
+    gone: Range<usize>,
+    put: Range<usize>,
+}
+
+/// What is different between two texts: whole lines first, then words, then the
+/// letters at both ends of what is left.
+fn hunks(a: &[char], b: &[char]) -> Vec<Hunk> {
+    let mut out: Vec<Hunk> = Vec::new();
+    let lines = |text: &[char]| ends(text, |before, _| before == '\n');
+    for gap in gaps(a, b, 0..a.len(), 0..b.len(), lines) {
+        for Hunk { gone, put } in gaps(a, b, gap.gone, gap.put, |text| {
+            ends(text, |x, y| !(x.is_alphanumeric() && y.is_alphanumeric()))
+        }) {
+            let same = a[gone.clone()]
+                .iter()
+                .zip(&b[put.clone()])
+                .take_while(|(a, b)| a == b)
+                .count();
+            let (gone, put) = (gone.start + same..gone.end, put.start + same..put.end);
+            let back = a[gone.clone()]
+                .iter()
+                .rev()
+                .zip(b[put.clone()].iter().rev());
+            let same = back.take_while(|(a, b)| a == b).count();
+            let (gone, put) = (gone.start..gone.end - same, put.start..put.end - same);
+            if !gone.is_empty() || !put.is_empty() {
+                out.push(Hunk { gone, put });
+            }
         }
-        last = Some(kind);
     }
-    if start < text.len() {
-        out.push(&text[start..]);
+    for i in 0..out.len() {
+        let before = i.checked_sub(1).map_or(0, |i| out[i].gone.end);
+        let after = out.get(i + 1).map_or(a.len(), |next| next.gone.start);
+        let Hunk { gone, put } = out[i].clone();
+        let (left, right) = (gone.start - before, after - gone.end);
+        let by = if gone.is_empty() {
+            slide(b, &put, left, right)
+        } else if put.is_empty() {
+            slide(a, &gone, left, right)
+        } else {
+            0
+        };
+        let moved = |range: Range<usize>| {
+            let to = |at: usize| at.checked_add_signed(by).unwrap_or(at);
+            to(range.start)..to(range.end)
+        };
+        out[i] = Hunk {
+            gone: moved(gone),
+            put: moved(put),
+        };
     }
     out
+}
+
+/// Cuts a text after every place where `cut` says so.
+fn ends(text: &[char], cut: impl Fn(char, char) -> bool) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (i, pair) in text.windows(2).enumerate() {
+        if cut(pair[0], pair[1]) {
+            out.push(start..i + 1);
+            start = i + 1;
+        }
+    }
+    if start < text.len() {
+        out.push(start..text.len());
+    }
+    out
+}
+
+/// Where two stretches differ, when both are cut into pieces.
+fn gaps(
+    a: &[char],
+    b: &[char],
+    old: Range<usize>,
+    new: Range<usize>,
+    cut: impl Fn(&[char]) -> Vec<Range<usize>>,
+) -> Vec<Hunk> {
+    let (x, y) = (cut(&a[old.clone()]), cut(&b[new.clone()]));
+    let text = |all: &[char], from: usize, piece: &Range<usize>| {
+        all[from + piece.start..from + piece.end].to_vec()
+    };
+    let xs: Vec<Vec<char>> = x.iter().map(|piece| text(a, old.start, piece)).collect();
+    let ys: Vec<Vec<char>> = y.iter().map(|piece| text(b, new.start, piece)).collect();
+    let mut out = Vec::new();
+    let (mut i, mut j) = (old.start, new.start);
+    let place = |pieces: &[Range<usize>], n: usize, whole: &Range<usize>| {
+        pieces
+            .get(n)
+            .map_or(whole.end, |piece| whole.start + piece.start)
+    };
+    for (m, n) in common(&xs, &ys).into_iter().chain([(x.len(), y.len())]) {
+        let (gone, put) = (i..place(&x, m, &old), j..place(&y, n, &new));
+        if !gone.is_empty() || !put.is_empty() {
+            out.push(Hunk { gone, put });
+        }
+        (i, j) = (place(&x, m + 1, &old), place(&y, n + 1, &new));
+    }
+    out
+}
+
+/// How far to move something that was put in or taken out, when the letters
+/// beside it are the same as its own: "a <b> <c>" is "a " and "<b> ", and not
+/// "a <" and "b> <".
+fn slide(text: &[char], range: &Range<usize>, left: usize, right: usize) -> isize {
+    const FAR: usize = 400;
+    let back = (1..=left.min(FAR))
+        .take_while(|k| text[range.start - k] == text[range.end - k])
+        .count();
+    let on = (0..right.min(FAR))
+        .take_while(|k| text[range.start + k] == text[range.end + k])
+        .count();
+    let good = |start: usize| {
+        let end = start + range.len();
+        let edge = |at: usize| edge(at.checked_sub(1).map(|at| text[at]), text.get(at).copied());
+        edge(start) + edge(end)
+    };
+    let places = range.start - back..=range.start + on;
+    let best = places
+        .max_by_key(|start| good(*start))
+        .unwrap_or(range.start);
+    best as isize - range.start as isize
+}
+
+/// How good a place between two letters is to put something.
+fn edge(before: Option<char>, after: Option<char>) -> u32 {
+    match (before, after) {
+        (None | Some('\n'), _) | (_, None) => 6,
+        (Some(x), Some(y)) if x.is_whitespace() || y.is_whitespace() => 4,
+        (Some(x), Some(y)) if x.is_alphanumeric() && y.is_alphanumeric() => 0,
+        (Some('<' | '(' | '[' | '{' | '*' | '_' | '`' | '"'), _) => 1,
+        (_, Some('>' | ')' | ']' | '}' | '*' | '_' | '`' | '"')) => 1,
+        _ => 2,
+    }
 }
 
 /// The most steps to look for what two lists have in common. Two texts that
@@ -286,7 +369,7 @@ fn words(text: &str) -> Vec<&str> {
 const STEPS: usize = 2000;
 
 /// The longest list both have in common, as pairs of places (Myers).
-fn common(a: &[&str], b: &[&str]) -> Vec<(usize, usize)> {
+fn common<T: PartialEq>(a: &[T], b: &[T]) -> Vec<(usize, usize)> {
     let start = a.iter().zip(b).take_while(|(a, b)| a == b).count();
     let (rest_a, rest_b) = (&a[start..], &b[start..]);
     let back = rest_a.iter().rev().zip(rest_b.iter().rev());
@@ -302,7 +385,7 @@ fn common(a: &[&str], b: &[&str]) -> Vec<(usize, usize)> {
     out
 }
 
-fn middle(a: &[&str], b: &[&str]) -> Vec<(usize, usize)> {
+fn middle<T: PartialEq>(a: &[T], b: &[T]) -> Vec<(usize, usize)> {
     if a.is_empty() || b.is_empty() {
         return Vec::new();
     }
