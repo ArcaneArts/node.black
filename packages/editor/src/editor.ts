@@ -7,6 +7,7 @@ import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { type Kept, open, openText, save } from './bytes.ts';
 import { keepEnds, oddEndsOf } from './ends.ts';
+import './words.css';
 import './editor.css';
 import { type Comment, commentLines, compareWith, type Problem, withComments, withProblems } from './code/beside.ts';
 import { code, type CodeOptions, speak } from './code/code.ts';

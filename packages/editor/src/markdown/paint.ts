@@ -2,7 +2,9 @@
 
 import type { EditorView } from '@codemirror/view';
 import type { Atom, Wrap } from './inline.ts';
-import { LOOKS, pictureOf } from './marks.ts';
+import { namesIn } from './lines.ts';
+import { LOOKS } from './marks.ts';
+import { pictureOf } from './outline.ts';
 import { Named, Note, Picture, Quiet } from './widgets.ts';
 
 export function paint(atoms: readonly Atom[], view: EditorView): DocumentFragment {
@@ -43,7 +45,7 @@ export function paint(atoms: readonly Atom[], view: EditorView): DocumentFragmen
 
 function object(src: string, view: EditorView): HTMLElement {
   if (src.startsWith('![')) {
-    const { address, words } = pictureOf(view.state, src);
+    const { address, words } = pictureOf(src, namesIn(view.state));
     return new Picture(address, words, false).toDOM(view);
   }
   if (src.startsWith('[^')) return new Note(src.slice(2, -1)).toDOM(view);

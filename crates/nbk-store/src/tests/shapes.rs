@@ -167,6 +167,8 @@ fn nothing_in_the_core_names_a_kind() {
     let mut names: Vec<_> = on_disk
         .filter_map(|e| e.unwrap().file_name().into_string().ok())
         .flat_map(|name| [name.replace("example-", ""), name])
+        // Accounts and files are the core's own as well.
+        .filter(|name| name != "users" && name != "files")
         .collect();
     assert!(names.contains(&"calendar".to_owned()), "{names:?}");
     let examples: [&dyn Driver; 2] = [&Calendars, &Notes];
@@ -176,10 +178,9 @@ fn nothing_in_the_core_names_a_kind() {
     }
 
     let mut looked_at = 0;
-    // The crates that must work for kinds nobody has thought of yet.
-    let core = ["nbk-core", "nbk-store", "nbk-tree", "nbk-driver"];
-    let mut folders: Vec<_> = core.iter().map(|c| crates.join(c)).collect();
-    folders.retain(|folder| folder.exists());
+    // `nbk-core` has a test like this for itself and for the tree.
+    let ours = ["nbk-store", "nbk-driver"];
+    let mut folders: Vec<_> = ours.iter().map(|c| crates.join(c)).collect();
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();

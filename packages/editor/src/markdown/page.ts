@@ -8,7 +8,7 @@ import { drawSelection, dropCursor, EditorView, keymap, placeholder } from '@cod
 import { classHighlighter } from '@lezer/highlight';
 import { finding } from '../code/find.ts';
 import { clip } from './clip.ts';
-import { markdownLanguage } from './grammar.ts';
+import { markdownLanguage } from './language.ts';
 import { type Hosts, hosts } from './hosts.ts';
 import { pageKeys } from './keys.ts';
 import { links } from './links.ts';
@@ -25,14 +25,12 @@ const language = markdownLanguage(languages);
 
 export interface PageOptions extends Omit<Hosts, 'languages'> {
   hint?: string;
-  /** Every line break in the file is one on the page, as in a chat. */
-  breaks?: boolean;
   /** How much of the top and bottom is covered, by a bar for example. The cursor
    * stays out from under it. */
   covered?: { top?: number; bottom?: number };
 }
 
-export function page({ hint, breaks = false, covered = {}, ...all }: PageOptions): Extension {
+export function page({ hint, covered = {}, ...all }: PageOptions): Extension {
   const fine = typeof matchMedia === 'undefined' || matchMedia('(pointer: fine)').matches;
   return [
     hosts.of({ ...all, languages: COMMON }),
@@ -40,7 +38,7 @@ export function page({ hint, breaks = false, covered = {}, ...all }: PageOptions
     history(),
     names,
     settled,
-    structure({ breaks }),
+    structure,
     marks,
     offers,
     pageKeys,

@@ -232,7 +232,15 @@ export const CHECKS: Check[] = [
       must(await page.getByRole('option', { name: 'Never' }).isDisabled(), 'Never can be picked');
       await page.getByRole('combobox', { name: 'Find status' }).fill('harbor');
       await page.keyboard.press('Enter');
-      same(await field.innerText(), 'Waiting for the harbor', 'picked');
+      await field.filter({ hasText: 'Waiting for the harbor' }).waitFor();
+      // Typed and entered in one go, faster than anybody types.
+      await field.click();
+      await page.getByRole('combobox', { name: 'Find status' }).evaluate((el: HTMLInputElement) => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, 'done');
+        el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      await field.filter({ hasText: 'Done' }).waitFor();
     },
   },
   {
@@ -243,7 +251,7 @@ export const CHECKS: Check[] = [
       await page.getByRole('dialog').getByRole('button', { name: 'Thu 31 Dec' }).click();
       await page.getByRole('textbox', { name: 'Time' }).fill('3:30pm');
       await page.keyboard.press('Enter');
-      same(await field.innerText(), 'Thu 31 Dec, 15:30', 'picked');
+      await field.filter({ hasText: 'Thu 31 Dec, 15:30' }).waitFor();
     },
   },
   {
