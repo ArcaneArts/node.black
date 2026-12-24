@@ -166,6 +166,9 @@ fn nothing_in_the_core_names_a_kind() {
     let on_disk = std::fs::read_dir(crates.parent().unwrap().join("drivers")).unwrap();
     let mut names: Vec<_> = on_disk
         .filter_map(|e| e.unwrap().file_name().into_string().ok())
+        // Users are the core's own. It keeps the accounts, because access needs
+        // them, and that driver only shows them.
+        .filter(|name| name != "users")
         .flat_map(|name| [name.replace("example-", ""), name])
         .collect();
     assert!(names.contains(&"calendar".to_owned()), "{names:?}");
