@@ -492,6 +492,8 @@ export interface Edit {
   insert: string;
   /** Typed by hand, so Markdown in it is meant as Markdown. */
   typed: boolean;
+  /** An empty line is worth keeping, as in a message. */
+  lines?: boolean;
   /** Looks chosen for what comes next. Otherwise those of the place. */
   wraps?: readonly Wrap[] | undefined;
 }
@@ -502,7 +504,7 @@ export const literalAtoms = (text: string, wraps: readonly Wrap[]): Atom[] =>
 /** Whether an atom is in this part of the text, even if only partly. */
 const within = (atom: Atom, from: number, to: number) => atom.at < to && atom.at + atom.src.length > from;
 
-export function edit(flat: string, { from, to, insert, typed, wraps }: Edit, defined: Defined): Edited {
+export function edit(flat: string, { from, to, insert, typed, wraps, lines = false }: Edit, defined: Defined): Edited {
   const atoms = read(flat, defined);
   if (typed && !wraps) {
     const plain = asTyped(flat, atoms, { from, to, insert }, defined);
@@ -512,7 +514,7 @@ export function edit(flat: string, { from, to, insert, typed, wraps }: Edit, def
   const start = first >= 0 ? first : atoms.filter((atom) => atom.at + atom.src.length <= from).length;
   const kept = atoms.filter((atom) => !within(atom, from, to));
   // A line in the file that lost all its words goes, with its break.
-  if (!insert && to > from) while (kept.length > 0 && kept.at(-1)?.kind === 'soft') kept.pop();
+  if (!insert && to > from && !lines) while (kept.length > 0 && kept.at(-1)?.kind === 'soft') kept.pop();
   // Replacing words gives the new ones the look of the first old one.
   const place = [atoms.slice(0, start).findLast((atom) => !isSpace(atom)), atoms[start]];
   const look = wraps ? wraps.map((wrap) => sameNear(wrap, place)) : first >= 0 && insert ? (atoms[first]?.wraps ?? []) : wrapsAt(atoms, from);

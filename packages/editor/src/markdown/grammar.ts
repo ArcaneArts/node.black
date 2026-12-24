@@ -1,10 +1,10 @@
 // The Markdown we read: CommonMark, what GitHub added to it, footnotes, front
-// matter, and [[links by name]].
+// matter, and [[links by name]]. Nothing here needs an editor, because messages
+// are read on every screen.
 
-import { defineLanguageFacet, Language, LanguageDescription, ParseContext } from '@codemirror/language';
-import type { Input, Parser } from '@lezer/common';
+import type { Input } from '@lezer/common';
 import { tags } from '@lezer/highlight';
-import { GFM, type MarkdownConfig, type MarkdownParser, parseCode, parser } from '@lezer/markdown';
+import { GFM, type MarkdownConfig, type MarkdownParser, parser } from '@lezer/markdown';
 
 /** The first lines of a file, if they are front matter: "---", anything, "---". */
 export function frontMatterEnd(start: string): number | null {
@@ -116,27 +116,9 @@ const BLOCKS = ['LinkReference', 'IndentedCode', 'FencedCode', 'Blockquote', 'Ho
 /** Reads one paragraph, heading or table cell. A "#" at the start is a "#". */
 export const inlineParser: MarkdownParser = parser.configure([GFM, ...inlineOnly, { remove: BLOCKS }]);
 
-const whole = parser.configure([GFM, FrontMatter, Footnotes, NamedLinks]);
+/** Reads a whole file. */
+export const fileParser: MarkdownParser = parser.configure([GFM, FrontMatter, Footnotes, NamedLinks]);
 
-/** The language of a whole file. Code blocks are highlighted in theirs. */
-export function markdownLanguage(languages: readonly LanguageDescription[]): Language {
-  const codeParser = (info: string): Parser | null => {
-    const name = /^[^\s{,]+/.exec(info)?.[0];
-    const found = name ? LanguageDescription.matchLanguageName(languages, name, false) : null;
-    if (!found) return null;
-    return found.support ? found.support.language.parser : ParseContext.getSkippingParser(found.load());
-  };
-  const withCode = whole.configure(parseCode({ codeParser }));
-  // Closing the front matter changes what the lines above it mean, and the
-  // parser would keep what it had for those.
-  const fresh: MarkdownConfig = {
-    wrap(inner, input, fragments, ranges) {
-      const first = fragments[0];
-      if (!first || first.from > 0) return inner;
-      const was = first.tree.topNode.firstChild?.name === 'FrontMatter';
-      const is = frontMatterEnd(input.read(0, Math.min(input.length, FRONT_LIMIT))) !== null;
-      return was === is ? inner : withCode.startParse(input, [], ranges);
-    },
-  };
-  return new Language(defineLanguageFacet({ commentTokens: { block: { open: '<!--', close: '-->' } } }), withCode.configure(fresh), [], 'markdown');
-}
+/** A chat message or a comment. Every new line is one, and four spaces, a line of
+ * dashes under words or a "<div>" mean nothing special there. */
+export const messageParser: MarkdownParser = parser.configure([GFM, NamedLinks, { remove: ['LinkReference', 'IndentedCode', 'HTMLBlock', 'SetextHeading'] }]);

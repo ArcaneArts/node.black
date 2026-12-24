@@ -1,9 +1,10 @@
 import type { Comment, Problem } from '../src/index.ts';
-import { book, BRIEF, CODE, long, OLD_CODE, THINGS, WRAPPED } from './texts.ts';
+import { book, BRIEF, CHAT, CODE, long, OLD_CODE, THINGS, WRAPPED } from './texts.ts';
 
 export type Case = { id: string; name: string } & (
   | { is: 'page'; text: string; locked?: boolean }
   | { is: 'code' | 'plain'; file: string; text: string; was?: string; comments?: Comment[]; problems?: Problem[] }
+  | { is: 'small'; said: { who: string; text: string }[] }
   | { is: 'compare'; file: string; before: string; after: string; columns: 1 | 2 }
 );
 
@@ -25,6 +26,7 @@ export const CASES: Case[] = [
   { id: 'book', name: 'A page of 1 MB', is: 'page', text: book(1_000_000) },
   { id: 'code', name: 'Code, with marks beside it', is: 'code', file: 'harbor.ts', text: CODE, ...beside },
   { id: 'long', name: 'Code of 50,000 lines', is: 'code', file: 'long.ts', text: long(50_000) },
+  { id: 'small', name: 'A chat, and a comment', is: 'small', said: CHAT },
   { id: 'plain', name: 'Plain text', is: 'plain', file: 'notes.txt', text: 'Ring the harbor office.\n\nAsk about:\n  the key\n  the engine\n' },
   { id: 'sides', name: 'Two versions beside each other', is: 'compare', file: 'harbor.ts', before: OLD_CODE, after: CODE, columns: 2 },
   { id: 'column', name: 'Two versions in one column', is: 'compare', file: 'harbor.ts', before: OLD_CODE, after: CODE, columns: 1 },
