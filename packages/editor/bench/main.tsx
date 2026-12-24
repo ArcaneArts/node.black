@@ -111,9 +111,10 @@ function Together() {
       setTimeout(hears.open);
       return { send: (text: string) => bridge.liveSend(text), close: () => bridge.liveLeave() };
     },
-    store: {
-      read: () => Promise.resolve(localStorage.getItem('kept')),
-      write: (text: string | null) => Promise.resolve(text === null ? localStorage.removeItem('kept') : localStorage.setItem('kept', text)),
+    keep: {
+      get: async (key: string) => localStorage.getItem(key),
+      set: async (key: string, value: unknown) => localStorage.setItem(key, String(value)),
+      remove: async (key: string) => localStorage.removeItem(key),
     },
   }), []);
   if (editor) Object.assign(window, { editor });

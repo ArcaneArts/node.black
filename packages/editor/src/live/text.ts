@@ -141,4 +141,6 @@ export function unkeep({ known, mine, ...rest }: Kept): { state: Shared; text: s
 /** For a text nobody has been in yet. The server compares it with its own. */
 export const fresh = (text: string): Shared => ({ client: name(), session: null, version: 0, known: Text.of(text.split('\n')), mine: [], confirmed: 0 });
 
-const name = () => crypto.randomUUID();
+/** `randomUUID` is missing on plain HTTP, which is how a server at home is often
+ * reached. */
+const name = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('');

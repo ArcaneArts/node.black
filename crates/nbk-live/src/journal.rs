@@ -4,7 +4,7 @@
 //! One file for each text that is open. Its first line is the state of the text
 //! at some moment, and each line after it is one change.
 
-use crate::room::State;
+use crate::room::{State, Taken};
 use crate::say::Update;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -212,11 +212,11 @@ pub fn read(path: &Path) -> io::Result<Option<Found>> {
 
 #[derive(Default, Serialize, Deserialize)]
 struct Past {
-    accepted: BTreeMap<String, u64>,
+    accepted: BTreeMap<String, Taken>,
 }
 
 /// Which changes were taken the last times this text was open.
-pub fn past(path: &Path) -> io::Result<BTreeMap<String, u64>> {
+pub fn past(path: &Path) -> io::Result<BTreeMap<String, Taken>> {
     match fs::read(path.with_extension("past")) {
         Ok(bytes) => Ok(serde_json::from_slice::<Past>(&bytes)?.accepted),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(BTreeMap::new()),

@@ -3,6 +3,7 @@
 
 import type { EditorState, Extension, TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import type { Store } from './alone.ts';
 import { guests, setGuests } from './guests.ts';
 import type { Ask, Guest, Join, Place, Tell, Why } from './say.ts';
 import { fresh, type Kept, keep, restart, shared, type Shared, sharing, take, toSend, unkeep } from './text.ts';
@@ -19,9 +20,12 @@ export interface LiveOptions {
   connect: (hears: { open: () => void; message: (text: string) => void; close: () => void }) => Wire;
   /** Keeps what is not confirmed yet on this device, for when the page closes
    * without a connection. */
-  store?: { read: () => Promise<string | null>; write: (text: string | null) => Promise<void> };
+  store?: Pick<Store, 'read' | 'write'>;
   /** How long to wait before connecting again, longer each time. */
   waits?: readonly number[];
+  /** How long the server may take to answer before the connection counts as
+   * dead. Twice as long after every time it did not. */
+  patience?: number;
   /** Something in `now` is different. */
   onNow?: (now: LiveNow) => void;
 }
@@ -55,15 +59,21 @@ export class Live {
   private readonly options: LiveOptions;
   private page: Page | null = null;
   private wire: Wire | null = null;
+  /** Closes the connection, or the attempt to make one, and listens no more. */
+  private drop = () => {};
   /** Welcomed on this connection. */
   private ready = false;
   private waiting = false;
+  private answer: ReturnType<typeof setTimeout> | undefined;
+  private unanswered = 0;
   private tries = 0;
   private savedTo = 0;
   private again: ReturnType<typeof setTimeout> | undefined;
   private pushing: ReturnType<typeof setTimeout> | undefined;
   private moving: ReturnType<typeof setTimeout> | undefined;
   private storing: ReturnType<typeof setTimeout> | undefined;
+  /** Whether this device keeps what the server does not have yet. */
+  private keeps = false;
   private told = '';
   private ended = false;
 
@@ -95,6 +105,7 @@ export class Live {
     if (typeof addEventListener === 'function') {
       addEventListener('online', this.hurry);
       addEventListener('pagehide', this.storeNow);
+      addEventListener('beforeunload', this.leaving);
     }
     this.changed();
     this.connect();
@@ -107,9 +118,10 @@ export class Live {
     if (typeof removeEventListener === 'function') {
       removeEventListener('online', this.hurry);
       removeEventListener('pagehide', this.storeNow);
+      removeEventListener('beforeunload', this.leaving);
     }
-    for (const timer of [this.again, this.pushing, this.moving, this.storing]) clearTimeout(timer);
-    this.wire?.close();
+    for (const timer of [this.again, this.pushing, this.moving, this.storing, this.answer]) clearTimeout(timer);
+    this.drop();
     this.wire = null;
     this.page = null;
   }
@@ -127,6 +139,9 @@ export class Live {
 
   private connect(): void {
     if (this.ended) return;
+    // Never two at once. The server would take them for two people.
+    clearTimeout(this.again);
+    this.drop();
     let here = true;
     const wire = this.options.connect({
       open: () => {
@@ -145,13 +160,34 @@ export class Live {
       },
     });
     this.wire = wire;
+    this.drop = () => {
+      if (!here) return;
+      here = false;
+      wire.close();
+    };
+    this.expect();
+  }
+
+  /** Some connections die without a word, such as when a laptop sleeps. */
+  private expect(): void {
+    clearTimeout(this.answer);
+    this.answer = setTimeout(() => {
+      this.unanswered += 1;
+      this.drop();
+      this.gone();
+    }, (this.options.patience ?? 20_000) * 2 ** Math.min(this.unanswered, 6));
+  }
+
+  private answered(): void {
+    clearTimeout(this.answer);
+    this.waiting = false;
   }
 
   /** The connection is gone. Tries again, less often the longer it takes. */
   private gone(): void {
     this.wire = null;
     this.ready = false;
-    this.waiting = false;
+    this.answered();
     if (this.ended || this.now.how === 'over') return;
     this.page?.dispatch({ effects: setGuests.of([]) });
     this.tell({ how: 'away', others: [] });
@@ -166,20 +202,23 @@ export class Live {
     switch (tell.type) {
       case 'welcome':
         this.tries = 0;
+        this.answered();
         page.dispatch(tell.text === null ? take(state, tell.updates) : restart(state, { ...tell, text: tell.text }));
         this.ready = true;
-        this.waiting = false;
         this.savedTo = 0;
         this.tell({ how: 'live', canWrite: tell.can_write });
         this.show(tell.here);
         this.push();
         this.moved();
-        return;
+        break;
       case 'updates':
         // Something is missing in between, so start again from the text.
         if (tell.version !== state.version) return wire.close();
         page.dispatch(take(state, tell.updates));
-        if (tell.updates.some(({ client }) => client === state.client)) this.waiting = false;
+        if (tell.updates.some(({ client }) => client === state.client)) {
+          this.unanswered = 0;
+          this.answered();
+        }
         this.push();
         break;
       case 'saved':
@@ -191,7 +230,7 @@ export class Live {
         this.show(tell.here);
         break;
       case 'access':
-        this.waiting = false;
+        this.answered();
         this.tell({ canWrite: tell.can_write });
         break;
       case 'trouble':
@@ -236,6 +275,7 @@ export class Live {
     const { changes, spec } = toSend(state);
     page.dispatch(spec);
     this.waiting = true;
+    this.expect();
     this.say({ type: 'push', version: state.version, changes });
   }
 
@@ -259,7 +299,14 @@ export class Live {
     clearTimeout(this.storing);
     this.storing = undefined;
     const { state } = this;
-    if (state) void this.options.store?.write(state.mine.length > 0 ? JSON.stringify(keep(state)) : null);
+    if (!state) return;
+    this.options.store?.write(state.mine.length > 0 ? JSON.stringify(keep(state)) : null).then(() => (this.keeps = true), () => (this.keeps = false));
+  };
+
+  /** Closing the page would lose words that are nowhere else. The only time a
+   * question is right, because nothing could bring them back. */
+  private readonly leaving = (event: BeforeUnloadEvent) => {
+    if (this.state && this.state.mine.length > 0 && !this.keeps) event.preventDefault();
   };
 
   private tell(news: Partial<LiveNow>): void {

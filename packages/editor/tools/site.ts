@@ -1,13 +1,16 @@
-import { type Browser, type BrowserContextOptions, type BrowserType, chromium, type Page, webkit } from 'playwright';
+import { type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, chromium, type Page, webkit } from 'playwright';
 import { preview } from 'vite';
 
 export const BROWSERS: Record<string, BrowserType> = { chromium, webkit };
-export const DESKTOP: BrowserContextOptions = { viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 };
-export const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
+// Without motion: what is checked is what the editor does, and a moving, blurred
+// menu takes seconds to draw on a machine without a graphics card.
+export const DESKTOP: BrowserContextOptions = { reducedMotion: 'reduce', viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 };
+export const PHONE: BrowserContextOptions = { reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
 
 export interface Site {
-  /** Opens a case of the workbench. Whatever goes wrong on it is written down. */
-  open: (browser: string, id: string, options: BrowserContextOptions, wrong: string[], slow?: RegExp, before?: (page: Page) => Promise<void>) => Promise<Page>;
+  /** Opens a case of the workbench. Whatever goes wrong on it is written down.
+   * A context in place of options opens one more page in it. */
+  open: (browser: string, id: string, options: BrowserContextOptions | BrowserContext, wrong: string[], slow?: RegExp, before?: (page: Page) => Promise<void>) => Promise<Page>;
   close: () => Promise<void>;
 }
 
@@ -26,7 +29,7 @@ export async function start(names: readonly string[]): Promise<Site> {
     async open(name, id, options, wrong, slow, before) {
       const browser = browsers.get(name);
       if (!browser) throw new Error(`${name} was not started`);
-      const context = await browser.newContext(options);
+      const context = 'newPage' in options ? options : await browser.newContext(options);
       const page = await context.newPage();
       page.on('console', (m) => ['error', 'warning'].includes(m.type()) && wrong.push(`console: ${m.text()}`));
       page.on('pageerror', (e) => wrong.push(e.message));

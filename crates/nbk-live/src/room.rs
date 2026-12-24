@@ -10,6 +10,20 @@ use std::collections::{BTreeMap, VecDeque};
 /// How many changes are kept for editors that were away for a moment. Others get
 /// the whole text.
 const KEPT: usize = 5000;
+/// How many editors a file remembers after everybody left. One that comes back
+/// after so many others may send again what it sent before.
+const EDITORS: usize = 2000;
+/// The most letters a text may grow to while people are in it.
+const LONGEST: usize = 16 * 1024 * 1024;
+
+/// What has been taken from one editor.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Taken {
+    /// How many changes, ever.
+    pub count: u64,
+    /// Higher than that of every editor whose last change was before its own.
+    pub turn: u64,
+}
 
 /// Everything about a text that has to survive the server.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -28,8 +42,8 @@ pub struct State {
     pub saved: u64,
     /// The rest of the file.
     pub form: Form,
-    /// How many changes of each editor have been taken.
-    pub accepted: BTreeMap<String, u64>,
+    /// What has been taken from each editor.
+    pub accepted: BTreeMap<String, Taken>,
     /// Who changed something since it was saved, the last one last.
     pub by: Vec<String>,
 }
@@ -40,9 +54,15 @@ impl State {
         session: String,
         bytes: &[u8],
         revision: i64,
-        accepted: BTreeMap<String, u64>,
+        mut accepted: BTreeMap<String, Taken>,
     ) -> Self {
         let (text, form) = open(bytes);
+        if accepted.len() > EDITORS {
+            let mut turns: Vec<u64> = accepted.values().map(|taken| taken.turn).collect();
+            turns.sort_unstable();
+            let first = turns[turns.len() - EDITORS];
+            accepted.retain(|_, taken| taken.turn >= first);
+        }
         Self {
             session,
             version: 0,
@@ -62,7 +82,10 @@ impl State {
         self.form.follow(&update.change);
         self.version += 1;
         if !update.client.is_empty() {
-            *self.accepted.entry(update.client.clone()).or_default() += 1;
+            let last = self.accepted.values().map(|taken| taken.turn).max();
+            let taken = self.accepted.entry(update.client.clone()).or_default();
+            taken.count += 1;
+            taken.turn = last.unwrap_or(0) + 1;
         }
         // An AI or a program has saved its own change already.
         if !update.client.is_empty() {
@@ -90,6 +113,8 @@ pub enum Refused {
     Access,
     /// It does not fit the text. The editor has to start from the text again.
     Lost,
+    /// The text would be too long.
+    Long,
 }
 
 struct Seat {
@@ -141,7 +166,11 @@ impl Room {
             updates: missed.unwrap_or_default(),
             here: self.here(),
             can_write: *can_write,
-            accepted: self.state.accepted.get(&guest.client).copied().unwrap_or(0),
+            accepted: self
+                .state
+                .accepted
+                .get(&guest.client)
+                .map_or(0, |taken| taken.count),
         })
     }
 
@@ -221,6 +250,9 @@ impl Room {
         let mut next = self.state.clone();
         for update in &updates {
             next.add(update).map_err(|_| Refused::Lost)?;
+        }
+        if next.text.len() > LONGEST.max(self.state.text.len()) {
+            return Err(Refused::Long);
         }
         self.state = next;
         for update in &updates {
@@ -303,5 +335,44 @@ impl Room {
         if self.state.version == was.version {
             self.state.by.clear();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn who() -> Who {
+        let (id, name) = ("sam".to_owned(), "Sam".to_owned());
+        Who { id, name }
+    }
+
+    #[test]
+    fn a_file_remembers_the_latest_editors() {
+        let mut state = State::new("one".to_owned(), b"", 1, BTreeMap::new());
+        for editor in 0..EDITORS + 5 {
+            let turn = editor as u64 + 1;
+            let taken = Taken { count: 3, turn };
+            state.accepted.insert(format!("editor {editor}"), taken);
+        }
+        let state = State::new("two".to_owned(), b"", 1, state.accepted);
+        assert_eq!(state.accepted.len(), EDITORS);
+        assert!(!state.accepted.contains_key("editor 4"));
+        assert_eq!(state.accepted["editor 5"].count, 3);
+    }
+
+    #[test]
+    fn a_text_does_not_grow_without_end() {
+        let mut room = Room::new(
+            State::new("one".to_owned(), b"", 1, BTreeMap::new()),
+            vec![],
+        );
+        room.join(1, "a".to_owned(), who(), true);
+        let much = Change::between("", &"x".repeat(LONGEST + 1));
+        assert_eq!(room.push(1, 0, vec![much]), Err(Refused::Long));
+        assert_eq!(room.state.version, 0);
+        let word = Change::between("", "word");
+        assert_eq!(room.push(1, 0, vec![word]).map(|taken| taken.len()), Ok(1));
+        assert_eq!(room.state.accepted["a"], Taken { count: 1, turn: 1 });
     }
 }

@@ -525,6 +525,15 @@ impl Keeper {
                     match room.push(seat, version, changes) {
                         Ok(updates) => fresh.extend(updates),
                         Err(Refused::Lost) => lost.push(seat),
+                        // It is over for them alone. Their words are still in
+                        // their editor.
+                        Err(Refused::Long) => {
+                            room.leave(seat);
+                            if let Some(send) = self.sends.remove(&seat) {
+                                say(&send, &Tell::Closed { why: Why::Large });
+                            }
+                            moved = true;
+                        }
                         Err(Refused::Access) => {
                             if let Some(send) = self.sends.get(&seat) {
                                 say(send, &Tell::Access { can_write: false });
@@ -556,7 +565,9 @@ impl Keeper {
         // would take the same version in twice.
         let mut whole = false;
         clock.newer |= newer;
-        if clock.newer && clock.unsure.is_none() {
+        let now = Instant::now();
+        let may = clock.not_before.is_none_or(|not_before| now >= not_before);
+        if clock.newer && clock.unsure.is_none() && may {
             clock.newer = false;
             match self.catch_up(room) {
                 Ok(updates) => {
@@ -564,9 +575,12 @@ impl Keeper {
                     whole = true;
                 }
                 Err(Trouble::Gone) => return Err(Why::Gone),
-                Err(trouble) => self.all(&Tell::Trouble {
-                    why: trouble.to_string(),
-                }),
+                Err(trouble) => {
+                    // Tried again later, also if nobody types.
+                    clock.newer = true;
+                    clock.first = clock.first.or(Some(now));
+                    self.later(clock, &trouble);
+                }
             }
         }
         let now = Instant::now();

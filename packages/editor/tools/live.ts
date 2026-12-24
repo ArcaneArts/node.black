@@ -7,12 +7,12 @@ import { mkdir } from 'node:fs/promises';
 import { history } from '@codemirror/commands';
 import { EditorState, type Extension, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import type { Page } from 'playwright';
+import type { BrowserContext, Page } from 'playwright';
 import { Live, type LiveNow, type Page as Place, type Wire } from '../src/live/live.ts';
 import { dice } from '../test/dice.ts';
 import { Server } from './live-server.ts';
-import { DESKTOP, start } from './site.ts';
-import { type Bench, goTo, must, press, same } from './try.ts';
+import { DESKTOP, type Site, start } from './site.ts';
+import { type Bench, goTo, must, press, same, text } from './try.ts';
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -178,39 +178,97 @@ async function storms(part: number): Promise<string> {
 
 type Shown = Bench & { live: LiveNow; liveHears: { message: (text: string) => void; close: () => void } };
 
+/** One page in a browser, connected to the server through this program. */
+async function seat(site: Site, server: Server, name: string, who: string, wrong: string[], context: BrowserContext | null = null, away = { yes: false }) {
+  let wire: (Wire & { cut: () => void }) | null = null;
+  const page = await site.open(name, 'live', context ?? DESKTOP, wrong, undefined, async (made) => {
+    const hears = {
+      open: () => {},
+      message: (said: string) => void made.evaluate((words) => (window as unknown as Shown).liveHears.message(words), said).catch(() => {}),
+      close: () => void made.evaluate(() => (window as unknown as Shown).liveHears.close()).catch(() => {}),
+    };
+    await made.exposeFunction('liveSend', (said: string) => {
+      if (away.yes) return hears.close();
+      if ('client' in (JSON.parse(said) as object)) wire = server.connect(who, hears);
+      wire?.send(said);
+    });
+    await made.exposeFunction('liveLeave', () => wire?.close());
+  });
+  const how = (want: LiveNow['how']) => page.waitForFunction((one) => (window as unknown as Shown).live?.how === one, want);
+  await how(away.yes ? 'away' : 'live');
+  return {
+    page,
+    how,
+    cut: async () => {
+      away.yes = true;
+      wire?.cut();
+      await how('away');
+    },
+    back: async () => {
+      away.yes = false;
+      // Browsers say it more than once.
+      await page.evaluate(() => [1, 2].forEach(() => dispatchEvent(new Event('online'))));
+      await how('live');
+    },
+  };
+}
+
+/** One person with the same file in two tabs, and no connection. */
+async function tabs(name: string): Promise<string> {
+  const server = new Server('Boats');
+  const site = await start([name]);
+  const wrong: string[] = [];
+  const type = async (page: Page, words: string) => {
+    await page.locator('.cm-content').click();
+    await press(page, 'ControlOrMeta+End');
+    await page.keyboard.type(words);
+  };
+  const first = await seat(site, server, name, 'Dana', wrong);
+  const context = first.page.context();
+  await first.cut();
+  await type(first.page, ' first');
+  await pause(600);
+  // This one cannot have the words of the other, and says so before it closes.
+  const second = await seat(site, server, name, 'Dana', wrong, context, { yes: true });
+  same(await text(second.page), '');
+  await type(second.page, 'second');
+  await pause(600);
+  const asked = second.page.waitForEvent('dialog');
+  await second.page.close({ runBeforeUnload: true });
+  const dialog = await asked;
+  same(dialog.type(), 'beforeunload');
+  await dialog.dismiss();
+  // The first one asks nothing: its words are on the device.
+  first.page.on('dialog', () => wrong.push('a question for nothing'));
+  const closed = first.page.waitForEvent('close');
+  await first.page.close({ runBeforeUnload: true });
+  await closed;
+  const third = await seat(site, server, name, 'Dana', wrong, context, { yes: true });
+  same(await text(third.page), 'Boats first');
+  await Promise.all([second.back(), third.back()]);
+  for (const { page } of [second, third]) await page.waitForFunction(() => {
+    const { live, editor } = window as unknown as Shown;
+    return live.safe && live.saved && editor.text.includes('first') && editor.text.includes('second');
+  });
+  const { text: file } = await server.read();
+  for (const { page } of [second, third]) same(await text(page), file);
+  for (const word of ['Boats', 'first', 'second']) same(file.split(word).length, 2, word);
+  same(wrong, []);
+  await site.close();
+  server.stop();
+  return 'two tabs without a connection keep their own words';
+}
+
 async function browsers(name: string): Promise<string> {
   const server = new Server('# Plan\n\nThe wind is calm.\n\n| Boat | People |\n| ---- | ------ |\n| Raft | 2      |\n');
   const site = await start([name]);
   const wrong: string[] = [];
-  const text = (page: Page) => page.evaluate(() => (window as unknown as Bench).editor.text);
-  const open = async (who: string) => {
-    let wire: (Wire & { cut: () => void }) | null = null;
-    const away = { yes: false };
-    const page = await site.open(name, 'live', DESKTOP, wrong, undefined, async (made) => {
-      const hears = {
-        open: () => {},
-        message: (said: string) => void made.evaluate((words) => (window as unknown as Shown).liveHears.message(words), said).catch(() => {}),
-        close: () => void made.evaluate(() => (window as unknown as Shown).liveHears.close()).catch(() => {}),
-      };
-      await made.exposeFunction('liveSend', (said: string) => {
-        if (away.yes) return hears.close();
-        if ('client' in (JSON.parse(said) as object)) wire = server.connect(who, hears);
-        wire?.send(said);
-      });
-      await made.exposeFunction('liveLeave', () => wire?.close());
-    });
-    await page.waitForFunction(() => (window as unknown as Shown).live?.how === 'live');
-    return { page, cut: () => {
-      away.yes = true;
-      wire?.cut();
-    }, back: () => {
-      away.yes = false;
-      return page.evaluate(() => dispatchEvent(new Event('online')));
-    } };
-  };
-  const [dana, sam] = await Promise.all([open('Dana'), open('Sam')]);
+  const [dana, sam] = await Promise.all([seat(site, server, name, 'Dana', wrong), seat(site, server, name, 'Sam', wrong)]);
   const agree = async (want: string) => {
-    for (const { page } of [dana, sam]) await page.waitForFunction((words) => (window as unknown as Bench).editor.text.includes(words), want, { timeout: 5000 }).catch(async () => must(false, `no ${JSON.stringify(want)} in ${JSON.stringify(await text(page))}`));
+    for (const { page } of [dana, sam]) await page.waitForFunction((words) => (window as unknown as Bench).editor.text.includes(words), want, { timeout: 5000 }).catch(async () => {
+      const now = await page.evaluate(() => (window as unknown as Shown).live);
+      must(false, `no ${JSON.stringify(want)} in ${JSON.stringify(await text(page))}, which knows ${JSON.stringify(now)}, with ${JSON.stringify(await server.read())} on the disk`);
+    });
   };
   await goTo(dana.page, 'The wind is ');
   await dana.page.keyboard.type('very ');
@@ -224,13 +282,12 @@ async function browsers(name: string): Promise<string> {
   await agree('The wind is very very **calm**.');
   await agree('# Plan for Friday');
   // One in a table, the other without a connection.
-  dana.cut();
+  await dana.cut();
   await sam.page.locator('td').first().click();
   await press(sam.page, 'End');
   await sam.page.keyboard.type(' two');
   await goTo(dana.page, '**calm**.');
   await dana.page.keyboard.type(' Bring a coat.');
-  same(await dana.page.evaluate(() => (window as unknown as Shown).live.how), 'away');
   await dana.back();
   await agree('| Raft two | 2      |');
   await agree('**calm**. Bring a coat.');
@@ -245,8 +302,7 @@ async function browsers(name: string): Promise<string> {
   await agree('for Friday');
   await server.kill();
   await sam.page.locator('.cm-content').first().press('End');
-  await dana.page.waitForFunction(() => (window as unknown as Shown).live.how === 'live');
-  await sam.page.waitForFunction(() => (window as unknown as Shown).live.how === 'live');
+  await Promise.all([dana.how('live'), sam.how('live')]);
   await goTo(sam.page, 'Written by Claude.');
   await sam.page.keyboard.type(' Read by Sam.');
   await agree('Read by Sam.');
@@ -267,6 +323,7 @@ async function browsers(name: string): Promise<string> {
 const jobs: [string, () => Promise<string>][] = [
   ['storm 1', () => storms(1)], ['storm 2', () => storms(2)], ['storm 3', () => storms(3)],
   ['chromium', () => browsers('chromium')], ['webkit', () => browsers('webkit')],
+  ['tabs in chromium', () => tabs('chromium')], ['tabs in webkit', () => tabs('webkit')],
 ];
 const only = process.argv.slice(2);
 let failed = 0;

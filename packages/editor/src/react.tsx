@@ -2,6 +2,7 @@ import { type ComponentType, type Ref, useEffect, useImperativeHandle, useLayout
 import { createPortal } from 'react-dom';
 import { openText, open } from './bytes.ts';
 import { Editor, type EditorOptions, type Kind } from './editor.ts';
+import { alone, type Keep } from './live/alone.ts';
 import { Live, type LiveNow, type LiveOptions } from './live/live.ts';
 
 export interface TextEditorProps extends Pick<EditorOptions, 'file' | 'locked' | 'onSave'> {
@@ -16,8 +17,9 @@ export interface TextEditorProps extends Pick<EditorOptions, 'file' | 'locked' |
   onReady?: (editor: Editor | null) => void;
   focus?: boolean;
   /** Works on the file with others. The server saves it, so `file` is only what
-   * to show until the server answers, and nobody has to save. */
-  live?: Pick<LiveOptions, 'connect' | 'store'>;
+   * to show until the server answers, and nobody has to save. `keep` holds what
+   * was typed without a connection, for when the page is closed meanwhile. */
+  live?: Pick<LiveOptions, 'connect'> & { keep?: Keep };
   onLive?: (now: LiveNow) => void;
 }
 
@@ -49,12 +51,14 @@ export function TextEditor({ file, id, show, locked = false, onChange, onSave, C
     let made: Editor | null = null;
     let shared: Live | null = null;
     let here = true;
+    const store = live?.keep && alone(live.keep, id);
     const make = (kept: string | null) => {
       if (!here) return;
       const start = performance.now();
       const text = typeof file === 'string' ? openText(file).text : open(file).text;
       shared = live ? new Live({
-        ...live,
+        connect: live.connect,
+        ...(store ? { store } : {}),
         onNow: (now) => {
           setBarred(!now.canWrite || now.how === 'over');
           latest.current.onLive?.(now);
@@ -84,11 +88,12 @@ export function TextEditor({ file, id, show, locked = false, onChange, onSave, C
       if (focus) editor.focus();
     };
     // Something typed here may never have reached the server.
-    if (live?.store) void live.store.read().then(make, () => make(null));
+    if (store) void store.read().then(make, () => make(null));
     else make(null);
     return () => {
       here = false;
       shared?.end();
+      store?.close();
       made?.destroy();
       host.remove();
       setCards([]);
