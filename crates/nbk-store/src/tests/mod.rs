@@ -10,6 +10,7 @@ pub(crate) mod faults;
 mod kill;
 mod kinds;
 mod logs;
+mod many;
 mod more;
 mod saving;
 pub(crate) mod settings;

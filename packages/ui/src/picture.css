@@ -3,7 +3,7 @@
 .nb-picture-frame { position: absolute; inset: 0; overflow: hidden; border-radius: 14px; background: var(--fill-1); }
 .nb-picture-frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .nb-picture[data-waiting] .nb-picture-frame { animation: nb-breathe 1.4s ease-in-out infinite alternate; }
-.nb-picture[data-waiting] .nb-picture-frame img { opacity: 0; }
+.nb-picture:is([data-waiting], [data-broken]) .nb-picture-frame img { opacity: 0; }
 .nb-picture-frame[data-side='before'] { translate: calc(-100cqw - 16px) 0; }
 .nb-picture-frame[data-side='after'] { translate: calc(100cqw + 16px) 0; }
 

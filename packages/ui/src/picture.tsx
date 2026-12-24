@@ -210,6 +210,7 @@ export function Picture({ src, name, grow, pins = [], chosen = null, onChoose, p
       data-zoomed={inside || undefined}
       data-smooth={zoom.smooth || undefined}
       data-waiting={(!shape && !broken) || undefined}
+      data-broken={broken || undefined}
       onDoubleClick={(e) => {
         // Two taps are counted above, since not every browser reports them.
         if (!finger.current && shape && !placing && !onPin(e.target)) inOrOut({ x: e.clientX, y: e.clientY });
