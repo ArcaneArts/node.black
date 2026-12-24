@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "drivers/*"]
+# These have screens and no Rust yet. Without this, cargo looks for a crate in
+# them and nothing builds. Take one out when it gets its Cargo.toml.
+exclude = ["drivers/files", "drivers/users"]
 
 [workspace.package]
 version = "0.0.0"
