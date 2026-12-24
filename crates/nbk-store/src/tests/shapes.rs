@@ -40,7 +40,15 @@ async fn a_calendar_fits() {
         let input = input.as_object().cloned().unwrap_or_default();
         let action = action.to_owned();
         let outcome = Calendars
-            .act(&cx, &Call { action, on, input })
+            .act(
+                &cx,
+                &Call {
+                    action,
+                    on,
+                    input,
+                    at: None,
+                },
+            )
             .await
             .unwrap();
         let save = Save {
@@ -70,14 +78,10 @@ async fn a_calendar_fits() {
     let third = store.record("launch", "event", &ids[2]).unwrap().it;
     act("remove", third, Value::Null).await;
 
-    let week = Query {
-        kind: "event".into(),
-        by: Some("start".into()),
-        from: Some(MONDAY),
-        to: Some(MONDAY + 7 * 24 * HOUR),
-        limit: 100,
-        ..Query::default()
-    };
+    let week = Query::of("event", 100)
+        .only("start", Is::AtLeast, MONDAY)
+        .only("start", Is::Below, MONDAY + 7 * 24 * HOUR)
+        .up("start");
     let seen = store.records("launch", &week).unwrap();
     let titles: Vec<_> = seen.it.iter().map(|e| e.text("title")).collect();
     assert_eq!(
@@ -155,40 +159,29 @@ async fn a_note_fits() {
 
 #[test]
 fn nothing_in_the_core_names_a_kind() {
-    let mut names = Vec::new();
-    let mut drivers: Vec<Box<dyn Driver>> = vec![Box::new(Calendars), Box::new(Notes)];
-    for driver in &mut drivers {
-        for kind in driver.manifest().kinds {
-            names.push(kind.id.clone());
-            names.push(kind.id.replace("example_", ""));
-            names.extend(kind.records.into_iter().map(|r| r.id));
-        }
-    }
-    assert_eq!(
-        names,
-        [
-            "example_calendar",
-            "calendar",
-            "event",
-            "example_note",
-            "note"
-        ]
-    );
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let on_disk = std::fs::read_dir(crates.parent().unwrap().join("drivers")).unwrap();
-    assert_eq!(
-        on_disk.count(),
-        drivers.len(),
-        "add the new driver to this test"
-    );
+    let mut names: Vec<_> = on_disk
+        .filter_map(|e| e.unwrap().file_name().into_string().ok())
+        .flat_map(|name| [name.replace("example-", ""), name])
+        .collect();
+    assert!(names.contains(&"calendar".to_owned()), "{names:?}");
+    let examples: [&dyn Driver; 2] = [&Calendars, &Notes];
+    for kind in examples.iter().flat_map(|d| d.manifest().kinds) {
+        names.push(kind.id);
+        names.extend(kind.records.into_iter().map(|r| r.id));
+    }
 
     let mut looked_at = 0;
-    let mut folders = vec![crates.to_owned()];
+    // The crates that must work for kinds nobody has thought of yet.
+    let core = ["nbk-core", "nbk-store", "nbk-tree", "nbk-driver"];
+    let mut folders: Vec<_> = core.iter().map(|c| crates.join(c)).collect();
+    folders.retain(|folder| folder.exists());
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
-            // The test kit plays with kinds, and so do tests.
-            if path.is_dir() && !path.ends_with("tests") && !path.ends_with("nbk-driver-test") {
+            // Tests play with kinds.
+            if path.is_dir() && !path.ends_with("tests") {
                 folders.push(path);
             } else if path.extension().is_some_and(|e| e == "rs") {
                 looked_at += 1;

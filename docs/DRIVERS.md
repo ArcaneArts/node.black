@@ -1,6 +1,6 @@
 # The driver contract
 
-Status: version 0, written and tested. The code is [`crates/nbk-driver`](../crates/nbk-driver/src/lib.rs). Read [DESIGN.md](DESIGN.md) first for how drivers fit in.
+Status: version 0, written and tested. It grew on 2026-12-24 for repositories, mail, chat, tables and calendars, which are being built on it now. The code is [`crates/nbk-driver`](../crates/nbk-driver/src/lib.rs). Read [DESIGN.md](DESIGN.md) first for how drivers fit in.
 
 A driver adds a kind of node: a calendar, an inbox, a repository. This is the agreement between a driver and the core. It exists so that many people and agents can write drivers at the same time without touching the core or each other.
 
@@ -32,6 +32,8 @@ First, a manifest. It is plain data, and the API, CLI, MCP tools, menus and logs
 | Lines for the activity list | "moved {title} to {start}" |
 | Runners | "remind", every minute |
 | Shapes it fits | Its events are `events`, so the Calendar app finds them |
+| Notices | "{title} starts soon" |
+| Live messages | "typing", which nobody saves |
 
 Then it answers questions. Only the manifest is required.
 
@@ -45,10 +47,41 @@ Then it answers questions. Only the manifest is required.
 | `scrape` | The search index needs the text of one item |
 | `stats` | Someone looks at the node's numbers |
 | `health` | Monitoring asks whether it is working |
+| `kind` | People define the fields themselves, as in a table |
+| `list`, `read` | Someone looks below the node at things that are not stored, such as branches and files in a repository |
+| `answers`, `answer` | A request arrives in a protocol of its own, such as Git |
+| `settle` | A folder of its own may have changed, and the records have not heard |
 
 To read a long list page by page, a driver passes the place of the last record it saw, which is that record's sort value and ID. The next page starts there, even if the record has been moved or removed since.
 
 A small calendar takes under 400 lines, a third of them for reading and writing `.ics` files. [`drivers/example-calendar`](../drivers/example-calendar/src/lib.rs) is the one to copy, and [`drivers/example-note`](../drivers/example-note/src/lib.rs) shows the smallest useful driver, for a kind that is one file.
+
+## What some kinds need
+
+Most drivers use none of these.
+
+**Records that belong to one person.** How far you have read, a draft, a star, your own view of a table. A type of record marked `personal` is only ever given to its owner. Changing one needs no more than Read, and never shows up in the activity list.
+
+**Fields that people define.** A table's columns are records in the table itself. `kind` turns them into the kind of that one table, and everything else is checked by it. So adding a column has undo, history and sync like any other change.
+
+**Telling people, and waking up later.** An outcome can carry notices for one person, for the Admins or for everyone who can open the node. It can also ask for a runner to run at a moment. That is how a message is sent tomorrow at nine, or a reminder arrives ten minutes before. Both are saved with the change or not at all.
+
+**A folder of its own.** A repository is a real folder on the server that Git works on. That folder and the records cannot be saved in one step, so the driver has `settle`: look at the folder, and return what the records have not heard. It runs after a push, at every start and after a restore, and doing it twice changes nothing.
+
+**Other servers.** The core opens every connection. When someone types a password, the core keeps it and gives the driver a stand-in, a text that means nothing. Sent through the connection, it turns into the real one on the way out, and only once the connection is protected. A driver can use a password and never see it.
+
+## Asking for records
+
+A query has tests that must all hold, fields to sort by, and a limit. A test on an indexed field is fast. `tally` counts instead, for each value of a field, and can add up others.
+
+| Test | Holds when the field is |
+| --- | --- |
+| `Equal`, `Not`, `OneOf` | The same, anything else, one of several |
+| `Below`, `AtLeast` | A lower or higher number, time or text |
+| `Has` | A text with this in it, or a list with this in it |
+| `Missing`, `There` | Empty, or not |
+
+Text is sorted without looking at the letter case of A to Z, and a missing value counts as lowest. The store and the test kit are compared on hundreds of random queries, so a driver gets the same answer from both.
 
 ## Stats, logs and search
 
@@ -76,23 +109,19 @@ These were asked for on every kind of node. Two of the three do not need the dri
 - damaged and half-written files give an error and never a crash
 - looking at something changes nothing
 - search can find something in it
+- what belongs to one person is not told to everyone, and Read changes nothing else
+- everything it lists can be read, page by page too, and a path cannot climb out
+- settling twice changes nothing the second time
 
-The test is tested too. It is run against nine drivers that are each broken in one way, and it has to catch all nine.
+The test is tested too. It is run against sixteen drivers that are each broken in one way, and it has to catch them all.
 
 It is a stand-in. The same checks have to pass on the real core once that exists, which is [step 2 of the foundation](FOUNDATION.md#the-steps).
 
 ## What is not in version 0
 
-These need a real driver to design against, so they are left out and not guessed at.
+Running outside the program, in a sandbox. That waits for the first driver we did not write.
 
-| Missing | Will be designed with |
-| --- | --- |
-| A driver's own way of syncing, and a real folder to work in | Repositories |
-| Things that are listed but not stored, such as branches and commits | Repositories |
-| Network access and passwords for outside services | Mail |
-| Running outside the program, in a sandbox | The first driver we did not write |
-
-The contract stays at version 0 until files, a records driver and repositories all work on it. Then it becomes version 1, and changes after that must not break existing drivers.
+The contract stays at version 0 until files, a records driver, repositories and tables all work on it. Then it becomes version 1, and changes after that must not break existing drivers.
 
 ## Working on drivers in parallel
 

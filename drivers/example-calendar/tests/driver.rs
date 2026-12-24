@@ -27,6 +27,8 @@ async fn keeps_the_contract() {
             json!({ "title": awkward, "start": NOON, "end": NOON + HOUR, "place": "Kitchen: upstairs" }),
         ),
         ("move", json!({ "start": NOON + HOUR })),
+        ("star", Value::Null),
+        ("star", Value::Null),
         ("add", event("Standup", NOON)),
         ("remove", Value::Null),
     ];
@@ -115,7 +117,25 @@ async fn reminds_once() {
         rig.run("remind").await.unwrap();
         rig.wait(60_000);
     }
-    assert_eq!(rig.activity(), ["added Standup", "Standup starts soon"]);
+    let told = (To::Everyone, "Standup starts soon".to_owned());
+    assert_eq!(rig.notices(), [told]);
+}
+
+#[tokio::test]
+async fn a_star_is_only_yours() {
+    let rig = calendar().await;
+    let added = rig.act(Level::Write, "add", None, event("Standup", NOON));
+    let id = added.await.unwrap()["id"].clone();
+    let star = |user| rig.act_as(user, Level::Read, "star", id.as_str(), Value::Null);
+    star("lee").await.unwrap();
+    let sees = async |user| {
+        let cx = rig.cx(user, Level::Read);
+        cx.all(Query::of("star", 0)).await.unwrap().len()
+    };
+    assert_eq!((sees("lee").await, sees("sam").await), (1, 0));
+    star("lee").await.unwrap();
+    assert_eq!(sees("lee").await, 0);
+    assert_eq!(rig.activity(), ["added Standup"]);
 }
 
 #[tokio::test]

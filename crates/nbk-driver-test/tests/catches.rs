@@ -25,39 +25,73 @@ impl Driver for List {
             version: "0".into(),
             contract: CONTRACT,
             kinds: vec![Kind {
-                id: "list".into(),
-                name: "List".into(),
-                backing: Backing::Owned,
-                sync: SyncWay::Records,
                 extensions: vec!["txt".into()],
-                records: vec![RecordDef {
-                    id: "item".into(),
-                    fields: vec![name.clone()],
-                }],
-                actions: vec![ActionDef {
-                    id: "add".into(),
-                    name: "Add".into(),
-                    needs: Level::Write,
-                    on: None,
-                    input: vec![name],
-                    undo: Undo::Automatic,
-                    can_wait: true,
-                }],
-                activity: vec![ActivityDef {
-                    id: "added".into(),
-                    text: "added {name}".into(),
-                }],
-                runners: vec![],
+                records: vec![
+                    RecordDef::new("item", vec![name.clone()]).file("txt"),
+                    RecordDef::new("seen", vec![]).personal(),
+                ],
+                actions: vec![
+                    ActionDef::new("add", "Add").input(vec![name]),
+                    ActionDef::new("see", "Mark as seen")
+                        .on("item")
+                        .needs(Level::Read),
+                ],
+                activity: vec![ActivityDef::new("added", "added {name}")],
                 provides: vec![Provides {
-                    shape: "names".into(),
+                    shape: if self.0 == "invents a shape" {
+                        "names"
+                    } else {
+                        "people"
+                    }
+                    .into(),
                     record: "item".into(),
                     fields: [("name".into(), field.into())].into(),
                 }],
+                ..Kind::records("list", "List")
             }],
         }
     }
 
+    async fn list(
+        &self,
+        _cx: &Cx,
+        at: &str,
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Thing>> {
+        if !at.is_empty() {
+            return Err(Error::not_found(at));
+        }
+        let all = ["a.txt", "b.txt", "c.txt"].map(|path| Thing {
+            path: path.into(),
+            what: What::File,
+            bytes: None,
+            changed: None,
+            facts: Fields::new(),
+        });
+        let after = after.filter(|_| self.0 != "forgets the page");
+        let rest = all.into_iter().filter(|t| Some(t.path.as_str()) > after);
+        Ok(rest.take(limit).collect())
+    }
+
+    async fn read(&self, _cx: &Cx, at: &str) -> Result<Body> {
+        if !at.ends_with(".txt") && self.0 != "reads anything" {
+            return Err(Error::not_found(at));
+        }
+        Ok(Body::of(at))
+    }
+
     async fn act(&self, cx: &Cx, call: &Call) -> Result<Outcome> {
+        if let Some(item) = &call.on {
+            let seen = Outcome::default().put(Record::new("seen", &item.id));
+            return Ok(match self.0 {
+                "tells everyone what you saw" => seen.say("added", item),
+                "changes with Read" => seen.remove(item).say("added", item),
+                "wakes nobody" => seen.wake("nope", 0),
+                "tells something unknown" => seen.tell(To::Admins, "nope", item),
+                _ => seen,
+            });
+        }
         let mut item = Record {
             kind: "item".into(),
             id: cx.new_id(),
@@ -122,7 +156,7 @@ async fn found(flaw: &'static str) -> String {
     let steps = if flaw == "is not tried" {
         vec![]
     } else {
-        vec![("add", json!({ "name": " Lee " }))]
+        vec![("add", json!({ "name": " Lee " })), ("see", Value::Null)]
     };
     let sample = Sample {
         kind: "list",
@@ -154,7 +188,20 @@ async fn catches_each_flaw() {
         ("makes up a field", "extra: there is no such field"),
         (
             "provides a missing field",
-            "provides names from item.nope, which does not exist",
+            "provides people from item.nope, which does not exist",
+        ),
+        ("invents a shape", "not a shape anybody knows"),
+        ("forgets the page", "is different when listed page by page"),
+        ("reads anything", "read something at"),
+        (
+            "tells everyone what you saw",
+            "tells everyone about something personal",
+        ),
+        ("changes with Read", "no access: this needs Write"),
+        ("wakes nobody", "runner nope is not in the manifest"),
+        (
+            "tells something unknown",
+            "notice nope is not in the manifest",
         ),
         ("loses spaces on disk", "different after export and import"),
         ("panics on a damaged file", "the driver panicked"),

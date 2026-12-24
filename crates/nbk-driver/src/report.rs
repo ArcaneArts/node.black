@@ -14,6 +14,7 @@ pub enum Item {
 /// Text worth finding. The core splits long text, indexes it, and applies the
 /// node's access to every result, so a driver never has to.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Piece {
     /// What to show as the result's title.
     pub title: String,
@@ -23,6 +24,9 @@ pub struct Piece {
     pub when: Option<Time>,
     /// Extra facts to filter by, such as who an email is from.
     pub facts: Fields,
+    /// Refs to nodes the text mentions. Fields that hold a node are found
+    /// without this.
+    pub links: Vec<String>,
 }
 
 /// A number only the driver knows.

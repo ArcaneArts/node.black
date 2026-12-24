@@ -1,0 +1,77 @@
+//! The shapes that several kinds can fit, which is how an app finds what it
+//! shows. The Calendar app looks for `events` and never for a particular
+//! driver, so a table whose tasks have a date appears in it.
+//!
+//! A kind says in [`Kind::provides`](crate::Kind::provides) which of its fields
+//! is which.
+
+/// One shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shape {
+    /// Its name.
+    pub id: &'static str,
+    /// Its fields, and whether a kind must have them.
+    pub fields: &'static [(&'static str, bool)],
+}
+
+/// Every shape there is.
+pub const SHAPES: &[Shape] = &[
+    // Something at a time. `start` and `end` hold a Time, or a Date for whole
+    // days. `repeats` is an RRULE. `who` are the people it is about.
+    Shape {
+        id: "events",
+        fields: &[
+            ("title", true),
+            ("start", true),
+            ("end", false),
+            ("repeats", false),
+            ("place", false),
+            ("who", false),
+        ],
+    },
+    // Something to do. `done` holds a Bool. `due` a Time or a Date.
+    Shape {
+        id: "tasks",
+        fields: &[
+            ("title", true),
+            ("done", true),
+            ("due", false),
+            ("who", false),
+        ],
+    },
+    // Something said to others. `from` holds a user or an address.
+    Shape {
+        id: "messages",
+        fields: &[
+            ("text", true),
+            ("from", true),
+            ("at", true),
+            ("title", false),
+        ],
+    },
+    // A person who may have no account here.
+    Shape {
+        id: "people",
+        fields: &[
+            ("name", true),
+            ("email", false),
+            ("phone", false),
+            ("user", false),
+        ],
+    },
+    // A proposed change to code. `state` is `open`, `merged` or `closed`.
+    Shape {
+        id: "changes",
+        fields: &[
+            ("title", true),
+            ("state", true),
+            ("from", false),
+            ("at", false),
+        ],
+    },
+];
+
+/// Finds a shape.
+pub fn shape(id: &str) -> Option<&'static Shape> {
+    SHAPES.iter().find(|s| s.id == id)
+}
