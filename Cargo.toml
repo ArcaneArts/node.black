@@ -14,6 +14,7 @@ publish = false
 nbk-core = { path = "crates/nbk-core" }
 nbk-driver = { path = "crates/nbk-driver" }
 nbk-driver-test = { path = "crates/nbk-driver-test" }
+nbk-search = { path = "crates/nbk-search" }
 nbk-store = { path = "crates/nbk-store" }
 async-trait = "0.1.92"
 chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
@@ -43,4 +44,6 @@ opt-level = 3
 [profile.dev.package.sha2]
 opt-level = 3
 [profile.dev.package.nbk-driver-test]
+opt-level = 1
+[profile.dev.package.nbk-search]
 opt-level = 1

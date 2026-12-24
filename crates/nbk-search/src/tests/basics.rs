@@ -1,0 +1,635 @@
+//! One thing at a time.
+
+use super::world::*;
+use crate::source::Opened;
+use crate::{Ask, Index, Suggest};
+use nbk_core::{Level, Share};
+use nbk_driver::{Piece, json};
+
+/// A few things that Dana can open, and Sam not.
+fn office() -> World {
+    let world = World::new();
+    world.user("dana", "Dana Reyes", false);
+    world.user("sam", "Sam Okafor", false);
+    world.share("top", "dana", Some(share(Level::Admin)));
+    world.node("projects", Some("top"), "Projects", "folder");
+    world.node("plan", Some("projects"), "Harbor plan.md", "file");
+    world.write(
+        "plan",
+        "Harbor plan.md",
+        "The crew paints the pier in summer.\nMüller brings the rope.",
+    );
+    world.node("talk", Some("projects"), "talk", "channel");
+    world.say(
+        "talk",
+        "#message/m1",
+        "sam",
+        "Did anybody see the invoice for the crane?",
+    );
+    world
+}
+
+#[test]
+fn it_finds_names_texts_and_records() {
+    let world = office();
+    let (_folder, index) = empty();
+    let progress = world.index(&index);
+    assert!(
+        !progress.looking_around && progress.nodes == 7,
+        "{progress:?}"
+    );
+    let find = |text: &str| world.find(&index, "dana", text);
+    assert_eq!(
+        find("harbor"),
+        ["node:top", "node:plan"],
+        "called just that comes first"
+    );
+    assert_eq!(find("plan harb"), ["node:plan"]);
+    assert_eq!(find("pier crew"), ["node:plan"]);
+    assert_eq!(find("mueller"), ["node:plan"]);
+    assert_eq!(find("muller rope"), ["node:plan"]);
+    assert_eq!(find("\"paints the pier\""), ["node:plan"]);
+    assert!(find("\"pier the paints\"").is_empty());
+    assert_eq!(find("invoice"), ["node:talk#message/m1"]);
+    assert_eq!(find("crane from:sam"), ["node:talk#message/m1"]);
+    assert_eq!(
+        find("sam crane"),
+        ["node:talk#message/m1"],
+        "whoever wrote it counts as a word"
+    );
+    assert!(find("crane from:dana").is_empty());
+    assert!(world.find(&index, "sam", "harbor").is_empty());
+    let page = world.page(
+        &index,
+        "dana",
+        &Ask {
+            text: "crane".into(),
+            limit: 5,
+            ..Ask::default()
+        },
+    );
+    let found = &page.items[0];
+    assert_eq!(&found.text[found.marks[0].0..found.marks[0].1], "crane");
+    assert_eq!((found.at, page.next), (Some(0), None));
+}
+
+#[test]
+fn guesses_are_made_when_there_is_nothing_else() {
+    let world = office();
+    let (_folder, index) = empty();
+    world.node("de", Some("projects"), "Hafenplan", "file");
+    world.node("both", Some("projects"), "crane schedule", "file");
+    world.index(&index);
+    let find = |text: &str| world.find(&index, "dana", text);
+    assert_eq!(find("harbro plan")[0], "node:plan", "two letters swapped");
+    assert_eq!(find("invocie"), ["node:talk#message/m1"]);
+    assert!(
+        find("plan").contains(&"node:de".into()),
+        "the second half of a compound"
+    );
+    assert_eq!(
+        find("craneschedule")[0],
+        "node:both",
+        "two words written as one"
+    );
+    assert_eq!(
+        find("crane schedule yesterdays")[0],
+        "node:both",
+        "one word too many"
+    );
+}
+
+#[test]
+fn a_change_of_access_counts_at_once() {
+    let world = office();
+    let (_folder, index) = empty();
+    world.index(&index);
+    let sam = |text: &str| world.find(&index, "sam", text);
+    assert!(sam("crane").is_empty());
+    // From here on the index never gets to work.
+    world.share("projects", "sam", Some(share(Level::Read)));
+    assert_eq!(sam("crane"), ["node:talk#message/m1"]);
+    assert_eq!(sam("harbor"), ["node:plan"]);
+    world.edit("talk", |node| node.spot.gate = crate::Gate::Limited);
+    assert!(sam("crane").is_empty());
+    world.edit("plan", |node| node.spot.trashed = true);
+    assert!(sam("harbor").is_empty());
+    world.edit("plan", |node| node.spot.trashed = false);
+    world.edit("plan", |node| node.spot.parent = Some(id("sam")));
+    world.share("projects", "sam", None);
+    assert_eq!(
+        sam("harbor"),
+        ["node:plan"],
+        "it was moved into Sam's own folder"
+    );
+    assert!(
+        world.find(&index, "dana", "harbor") == ["node:top"],
+        "and out of what Dana sees"
+    );
+    let until = Share {
+        until: Some(world.viewer("sam").now + MINUTE),
+        ..share(Level::Read)
+    };
+    world.share("top", "sam", Some(until));
+    assert_eq!(sam("projects"), ["node:projects"]);
+    world.wait(MINUTE);
+    assert!(sam("projects").is_empty(), "it ended by itself");
+}
+
+#[test]
+fn personal_records_are_found_by_their_owner() {
+    let world = office();
+    world.share("talk", "sam", Some(share(Level::Admin)));
+    let draft = Piece {
+        text: "a raise for everybody".into(),
+        ..Piece::default()
+    };
+    world.put("talk", "#draft/d1", Some("sam"), draft.clone());
+    let (_folder, index) = empty();
+    world.index(&index);
+    assert_eq!(world.find(&index, "sam", "raise"), ["node:talk#draft/d1"]);
+    assert!(world.find(&index, "dana", "raise").is_empty());
+    // Two people can have a draft with the same ID.
+    world.put("talk", "#draft/d1", Some("dana"), draft);
+    world.index(&index);
+    assert_eq!(world.find(&index, "dana", "raise"), ["node:talk#draft/d1"]);
+    world.take("talk", "#draft/d1", Some("sam"));
+    world.index(&index);
+    assert!(world.find(&index, "sam", "raise").is_empty());
+    assert_eq!(world.find(&index, "dana", "raise").len(), 1);
+    // Without the channel, their own things in it are gone too.
+    world.share("top", "dana", None);
+    assert!(world.find(&index, "dana", "raise").is_empty());
+}
+
+#[test]
+fn the_last_word_is_that_of_the_tree() {
+    let world = office();
+    let (_folder, index) = empty();
+    world.index(&index);
+    world.with(|state| state.refuses = true);
+    let page = world.page(
+        &index,
+        "dana",
+        &Ask {
+            text: "harbor".into(),
+            limit: 1,
+            ..Ask::default()
+        },
+    );
+    assert!(page.items.is_empty() && page.next.is_none());
+}
+
+#[test]
+fn a_link_is_found_if_it_leads_somewhere_they_can_go() {
+    let world = office();
+    world.node("link", Some("sam"), "numbers for the harbor", "link");
+    world.edit("link", |node| node.link = Some(id("plan")));
+    let (_folder, index) = empty();
+    world.index(&index);
+    assert!(world.find(&index, "sam", "numbers").is_empty());
+    world.share("plan", "sam", Some(share(Level::Read)));
+    assert_eq!(world.find(&index, "sam", "numbers"), ["node:link"]);
+}
+
+#[test]
+fn folders_kinds_people_and_times_narrow_it_down() {
+    let world = office();
+    world.node("old", Some("top"), "Old projects", "folder");
+    world.node("api", Some("projects"), "api", "folder");
+    world.node("deep", Some("api"), "harbor notes", "file");
+    world.node("gone", Some("old"), "harbor list", "file");
+    world.edit("gone", |node| node.spot.people = vec![id("sam")]);
+    world.edit("gone", |node| node.spot.changed = NOW - 1000 * DAY);
+    let (_folder, index) = empty();
+    world.index(&index);
+    let find = |text: &str| {
+        let mut all = world.find(&index, "dana", text);
+        all.sort();
+        all
+    };
+    assert_eq!(find("harbor in:old"), ["node:gone"]);
+    assert_eq!(find("harbor in:projects/api"), ["node:deep"]);
+    assert_eq!(find("harbor in:api"), ["node:deep"]);
+    assert_eq!(find("harbor kind:folder"), ["node:top"]);
+    assert_eq!(find("harbor from:sam"), ["node:gone"]);
+    assert_eq!(find("harbor before:2025-01-01"), ["node:gone"]);
+    assert_eq!(
+        find("harbor -notes -kind:folder in:projects"),
+        ["node:plan"]
+    );
+    assert_eq!(find("in:api kind:file"), ["node:deep"], "without any words");
+    assert!(find("harbor in:nowhere").is_empty());
+    let mut ask = Ask {
+        text: "harbor in:projects".into(),
+        under: Some(id("api")),
+        limit: 9,
+        ..Ask::default()
+    };
+    let refs = |ask: &Ask| -> Vec<String> {
+        world
+            .page(&index, "dana", ask)
+            .items
+            .iter()
+            .map(|f| f.r#ref.to_string())
+            .collect()
+    };
+    assert_eq!(refs(&ask), ["node:deep"]);
+    ask.text = "crane".into();
+    ask.under = Some(id("talk"));
+    assert_eq!(
+        refs(&ask),
+        ["node:talk#message/m1"],
+        "a record is in its node"
+    );
+    // Somebody who cannot see the folder is not told its name either.
+    world.share("deep", "sam", Some(share(Level::Read)));
+    assert_eq!(world.find(&index, "sam", "harbor"), ["node:deep"]);
+    assert!(world.find(&index, "sam", "harbor in:api").is_empty());
+}
+
+#[test]
+fn what_you_open_comes_first_for_you_only() {
+    let world = World::new();
+    for user in ["dana", "sam"] {
+        world.user(user, user, false);
+        world.share("top", user, Some(share(Level::Read)));
+    }
+    for nr in 0..400 {
+        world.node(
+            &format!("n{nr}"),
+            Some("top"),
+            &format!("report {nr}"),
+            "file",
+        );
+        world.wait(MINUTE);
+    }
+    let (folder, index) = empty();
+    world.index(&index);
+    let first = |index: &Index, user: &str| world.find(index, user, "report")[0].clone();
+    assert_eq!(first(&index, "dana"), "node:n399");
+    for _ in 0..3 {
+        index.opened(&id("dana"), &"node:n7".parse().unwrap(), NOW - 300 * DAY);
+    }
+    assert_eq!(first(&index, "dana"), "node:n7");
+    assert_eq!(first(&index, "sam"), "node:n399");
+    let top = |index: &Index, user: &str| {
+        let ask = Suggest {
+            text: "rep".into(),
+            nodes: true,
+            limit: 8,
+            ..Suggest::default()
+        };
+        index.suggest(&world, &world.viewer(user), &ask).unwrap()[0]
+            .r#ref
+            .to_string()
+    };
+    assert_eq!(top(&index, "dana"), "node:n7");
+    assert_eq!(top(&index, "sam"), "node:n399");
+    world.index(&index);
+    drop(index);
+    let index = Index::open(&folder.path().join("search.db")).unwrap();
+    assert_eq!(first(&index, "dana"), "node:n7", "it is remembered");
+    // An index that is made again learns it from the log.
+    let at = NOW - 300 * DAY;
+    let opened = Opened {
+        user: id("sam"),
+        node: id("n9"),
+        part: None,
+        at,
+        times: 4,
+    };
+    world.with(|state| state.openings.push(opened));
+    let (_other, index) = empty();
+    world.index(&index);
+    assert_eq!(first(&index, "sam"), "node:n9");
+}
+
+#[test]
+fn names_while_typing() {
+    let world = office();
+    world.node("api", Some("projects"), "api", "folder");
+    world.node("readme", Some("api"), "README.md", "file");
+    world.node("other", Some("top"), "README.md", "file");
+    let (_folder, index) = empty();
+    world.index(&index);
+    let ask = |user: &str, text: &str| -> Vec<String> {
+        let ask = Suggest {
+            text: text.into(),
+            nodes: true,
+            people: true,
+            limit: 8,
+            ..Suggest::default()
+        };
+        let all = index.suggest(&world, &world.viewer(user), &ask).unwrap();
+        all.into_iter().map(|it| it.name).collect()
+    };
+    assert_eq!(ask("dana", "h"), ["Harbor", "Harbor plan.md"]);
+    assert_eq!(ask("dana", "pl"), ["Harbor plan.md"]);
+    assert_eq!(ask("dana", "sam"), ["Sam Okafor"]);
+    assert_eq!(ask("sam", "da"), ["Dana Reyes"], "people know each other");
+    assert!(ask("sam", "har").is_empty());
+    assert_eq!(ask("dana", "projects/api/rea"), ["README.md"]);
+    assert_eq!(ask("dana", "projects/read").len(), 1);
+    assert_eq!(ask("dana", "read").len(), 2);
+    assert_eq!(ask("dana", "api/"), ["README.md"]);
+    assert!(ask("dana", "").is_empty(), "nothing was used yet");
+    index.opened(&id("dana"), &"node:readme".parse().unwrap(), NOW);
+    assert_eq!(ask("dana", ""), ["README.md"]);
+    // Whoever cannot open the folder does not learn what it is called.
+    world.share("readme", "sam", Some(share(Level::Read)));
+    assert_eq!(ask("sam", "read"), ["README.md"]);
+    assert!(ask("sam", "api/read").is_empty());
+}
+
+#[test]
+fn small_changes_cost_little() {
+    let world = office();
+    for nr in 0..600 {
+        world.say(
+            "talk",
+            &format!("#message/x{nr}"),
+            "sam",
+            &format!("message {nr}"),
+        );
+    }
+    let (_folder, index) = empty();
+    world.index(&index);
+    let before = world.with(|state| std::mem::take(&mut state.asked));
+    assert!(before >= 600);
+    world.say("talk", "#message/x7", "sam", "something else entirely");
+    world.index(&index);
+    assert_eq!(
+        world.with(|state| state.asked),
+        1,
+        "only that one was read again"
+    );
+    assert_eq!(
+        world.find(&index, "dana", "entirely"),
+        ["node:talk#message/x7"]
+    );
+    assert!(world.find(&index, "dana", "\"message 7\"").is_empty());
+}
+
+#[test]
+fn many_things_in_one_minute() {
+    let world = office();
+    let now = world.with(|state| state.now);
+    let piece = |nr: usize| Piece {
+        title: format!("row {nr}"),
+        when: Some(now),
+        ..Piece::default()
+    };
+    for nr in 0..1700 {
+        world.put("talk", &format!("#row/r{nr}"), None, piece(nr));
+    }
+    let (_folder, index) = empty();
+    world.index(&index);
+    assert_eq!(
+        world.find(&index, "dana", "\"row 1699\""),
+        ["node:talk#row/r1699"]
+    );
+    // Their time is still right, even if there was no room for them in it.
+    let count = |from, to| {
+        let mut ask = Ask {
+            text: "row".into(),
+            from,
+            to,
+            limit: 200,
+            ..Ask::default()
+        };
+        let mut count = 0;
+        loop {
+            let page = world.page(&index, "dana", &ask);
+            count += page.items.len();
+            ask.after = page.next;
+            if ask.after.is_none() {
+                return count;
+            }
+        }
+    };
+    assert_eq!(count(None, None), 1700);
+    assert_eq!(count(Some(now), Some(now + 1)), 1700);
+    assert_eq!(count(Some(now + 1), None), 0);
+    assert_eq!(count(None, Some(now)), 0);
+}
+
+#[test]
+fn long_texts_lead_to_the_right_place() {
+    let world = office();
+    let line = "Nothing of interest happens in this line of the log.\n";
+    let text = line.repeat(2000) + "Then the lighthouse went dark.\n" + &line.repeat(2000);
+    world.node("log", Some("projects"), "log.txt", "file");
+    world.write("log", "log.txt", &text);
+    let (_folder, index) = empty();
+    world.index(&index);
+    let ask = Ask {
+        text: "lighthouse".into(),
+        limit: 9,
+        ..Ask::default()
+    };
+    let page = world.page(&index, "dana", &ask);
+    assert_eq!(page.items.len(), 1);
+    let at = page.items[0].at.unwrap() as usize;
+    assert!(
+        text[at..].starts_with("Then the lighthouse"),
+        "{:?}",
+        &text[at..at + 40]
+    );
+    // Renaming it reads nothing again.
+    world.with(|state| state.asked = 0);
+    world.edit("log", |node| node.spot.name = "diary.txt".into());
+    world.index(&index);
+    assert_eq!(world.find(&index, "dana", "diary lighthouse"), ["node:log"]);
+    assert!(world.find(&index, "dana", "\"log.txt\"").is_empty());
+    assert_eq!(world.with(|state| state.asked), 0);
+}
+
+#[test]
+fn a_driver_that_fails_is_asked_again_later() {
+    let world = office();
+    world.with(|state| state.broken.extend([id("plan"), id("talk")]));
+    let (folder, index) = empty();
+    world.index(&index);
+    assert_eq!(
+        world.find(&index, "dana", "harbor"),
+        ["node:top", "node:plan"],
+        "names still work"
+    );
+    assert!(world.find(&index, "dana", "crane").is_empty());
+    drop(index);
+    world.with(|state| state.broken.clear());
+    let index = Index::open(&folder.path().join("search.db")).unwrap();
+    world.index(&index);
+    assert_eq!(
+        world.find(&index, "dana", "crane"),
+        ["node:talk#message/m1"]
+    );
+    assert_eq!(world.find(&index, "dana", "pier"), ["node:plan"]);
+}
+
+#[test]
+fn things_that_are_gone_are_gone() {
+    let world = office();
+    let (_folder, index) = empty();
+    world.index(&index);
+    world.take("talk", "#message/m1", None);
+    world.index(&index);
+    assert!(world.find(&index, "dana", "crane").is_empty());
+    world.delete("plan");
+    assert!(
+        world.find(&index, "dana", "pier").is_empty(),
+        "even before the index has worked"
+    );
+    world.index(&index);
+    assert!(world.find(&index, "dana", "pier").is_empty());
+}
+
+#[test]
+fn an_index_that_cannot_be_used_is_made_again() {
+    let world = office();
+    let (folder, index) = empty();
+    world.index(&index);
+    drop(index);
+    let path = folder.path().join("search.db");
+    let check = |index: &Index, why: &str| {
+        world.index(index);
+        assert_eq!(world.find(index, "dana", "pier"), ["node:plan"], "{why}");
+    };
+    std::fs::write(
+        &path,
+        b"this is not a database at all, and it is long enough to be read",
+    )
+    .unwrap();
+    check(&Index::open(&path).unwrap(), "not a database");
+    std::fs::write(&path, b"").unwrap();
+    check(&Index::open(&path).unwrap(), "empty");
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.pragma_update(None, "user_version", 999).unwrap();
+    drop(conn);
+    check(&Index::open(&path).unwrap(), "from another version");
+    // The tree was put back to how it was, and other things happened since.
+    let other = office();
+    for tree in [&world, &other] {
+        tree.wait(DAY);
+        tree.node("last", Some("top"), "the last thing", "file");
+        tree.wait(if std::ptr::eq(tree, &other) {
+            MINUTE
+        } else {
+            0
+        });
+        tree.node("later", Some("top"), "something later", "file");
+    }
+    let index = Index::open(&path).unwrap();
+    world.index(&index);
+    drop(index);
+    other.node("new", Some("top"), "a lighthouse", "file");
+    for nr in 0..20 {
+        other.node(&format!("more{nr}"), Some("top"), "more", "file");
+    }
+    let index = Index::open(&path).unwrap();
+    assert!(index.follow(&other).is_err());
+    other.index(&index);
+    assert_eq!(other.find(&index, "dana", "lighthouse"), ["node:new"]);
+}
+
+#[test]
+fn damage_in_the_middle_is_noticed() {
+    let world = office();
+    for nr in 0..500 {
+        world.node(
+            &format!("n{nr}"),
+            Some("projects"),
+            &format!("paper {nr}"),
+            "file",
+        );
+        world.write(
+            &format!("n{nr}"),
+            "",
+            &format!("pages and pages about {nr}"),
+        );
+    }
+    let (folder, index) = empty();
+    world.index(&index);
+    drop(index);
+    let path = folder.path().join("search.db");
+    let mut bytes = std::fs::read(&path).unwrap();
+    let from = 4096 * 3;
+    bytes[from..].fill(0x5a);
+    std::fs::write(&path, bytes).unwrap();
+    // It may be noticed when it is opened, or by the first who asks.
+    let index = Index::open(&path).unwrap();
+    let ask = Ask {
+        text: "paper".into(),
+        limit: 5,
+        ..Ask::default()
+    };
+    let _ = index.search(&world, &world.viewer("dana"), &ask);
+    for _ in 0..3 {
+        let _ = index.work(&world);
+    }
+    world.index(&index);
+    assert_eq!(world.find(&index, "dana", "\"paper 77\"")[0], "node:n77");
+    assert_eq!(world.find(&index, "dana", "pages").len(), 50);
+}
+
+#[test]
+fn pages_follow_each_other() {
+    let world = office();
+    let (_folder, index) = empty();
+    world.index(&index);
+    let ask = Ask {
+        text: "harbor".into(),
+        limit: 1,
+        ..Ask::default()
+    };
+    let first = world.page(&index, "dana", &ask);
+    assert_eq!(first.items.len(), 1);
+    let second = world.page(
+        &index,
+        "dana",
+        &Ask {
+            after: first.next,
+            ..ask.clone()
+        },
+    );
+    assert_ne!(first.items[0].r#ref, second.items[0].r#ref);
+    assert_eq!(second.next, None, "nobody is sent to an empty page");
+    let wrong = Ask {
+        after: Some("no".into()),
+        ..ask
+    };
+    assert!(index.search(&world, &world.viewer("dana"), &wrong).is_err());
+}
+
+#[test]
+fn facts_with_numbers_and_flags() {
+    let world = office();
+    let mut piece = Piece {
+        title: "Paint the pier".into(),
+        ..Piece::default()
+    };
+    let facts = json!({"status": "In progress", "done": false, "stars": 3, "who": "sam"});
+    piece.facts = facts.as_object().unwrap().clone();
+    world.put("talk", "#row/r1", None, piece);
+    let (_folder, index) = empty();
+    world.index(&index);
+    let find = |text: &str| {
+        world
+            .find(&index, "dana", text)
+            .contains(&"node:talk#row/r1".to_owned())
+    };
+    for yes in [
+        "status:progress",
+        "stars:3",
+        "who:sam",
+        "has:star",
+        "paint -is:done",
+        "done:false",
+    ] {
+        assert!(find(yes), "{yes}");
+    }
+    for no in ["status:done", "stars:4", "who:dana", "is:done"] {
+        assert!(!find(no), "{no}");
+    }
+}
