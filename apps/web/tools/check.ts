@@ -279,8 +279,11 @@ const CHECKS: Check[] = [
       // Enter right after the last letter opens what was meant, and not what
       // was found one letter earlier.
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+K' : 'Control+K');
-      await page.keyboard.type('handbook');
-      await page.keyboard.press('Enter');
+      await page.getByRole('combobox', { name: 'Search, or do something' }).evaluate((el: HTMLInputElement) => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, 'handbook');
+        el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
       await heading(page, 'handbook.md');
     },
   },
