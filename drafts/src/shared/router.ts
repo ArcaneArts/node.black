@@ -30,6 +30,10 @@ export const href = (path: string, shows = ''): string =>
 /** The thing that is growing into a page, or shrinking back into its row. */
 let growing: string | null = null;
 export const grows = (id: string) => (growing === id ? { viewTransitionName: 'grows' } : undefined);
+/** The same, for its picture. */
+export const growsPicture = (id: string) => (growing === id ? { viewTransitionName: 'grows-picture' } : undefined);
+/** Says which thing Back should shrink into, after moving on without leaving. */
+export const nowGrown = (id: string) => { growing = id; };
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 

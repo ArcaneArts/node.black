@@ -1,10 +1,10 @@
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import type { Item } from '../../data/types.ts';
-import { above, get, inside, move, opensAsFolder, pathOf } from '../../shared/store.ts';
-import { KindIcon } from '../../shared/marks.tsx';
-import { Overlay } from '../../shared/overlay.tsx';
-import { say } from '../../shared/toast.tsx';
+import type { Item } from '../data/types.ts';
+import { above, get, inside, move, opensAsFolder, pathOf } from './store.ts';
+import { KindIcon } from './marks.tsx';
+import { Overlay } from './overlay.tsx';
+import { say } from './toast.tsx';
 
 /** Why something cannot go here, or null if it can. */
 function why(item: Item, to: Item): string | null {

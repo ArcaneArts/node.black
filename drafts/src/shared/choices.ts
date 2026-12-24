@@ -1,12 +1,12 @@
 import {
   ArrowRight, CloudOff, FilePlus2, FolderInput, FolderPlus, KeyRound, Link2, Pencil, RefreshCw, Trash2, Upload, UserRoundPlus,
 } from 'lucide-react';
-import type { Choice } from '../../shared/menu.tsx';
-import { device } from '../../shared/marks.tsx';
-import type { Item } from '../../data/types.ts';
-import { get, pathOf, setSync, trash } from '../../shared/store.ts';
-import { href } from '../../shared/router.ts';
-import { say } from '../../shared/toast.tsx';
+import type { Choice } from './menu.tsx';
+import { device } from './marks.tsx';
+import type { Item } from '../data/types.ts';
+import { get, pathOf, setSync, trash } from './store.ts';
+import { href } from './router.ts';
+import { say } from './toast.tsx';
 
 export interface Doing {
   open: (item: Item) => void;

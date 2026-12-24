@@ -1,10 +1,11 @@
 import {
-  BookOpenText, CalendarDays, FileText, Folder, FolderLock, GitBranch, Inbox, Mail, NotebookText, Ticket,
+  BookOpenText, CalendarDays, CircleAlert, Diamond, FileText, Folder, FolderLock, GitBranch, Inbox, Mail, NotebookText, Ticket,
 } from 'lucide-react';
 import type { CSSProperties } from 'react';
-import type { Item, Kind, Sync } from '../data/types.ts';
+import type { Item, Kind, Live, Sync } from '../data/types.ts';
 import { user } from '../data/people.ts';
 import { Art } from './art.tsx';
+import { growsPicture } from './router.ts';
 
 export const device = () => (innerWidth < 700 ? 'this phone' : 'this Mac');
 
@@ -40,20 +41,25 @@ export function Where({ sync, progress }: { sync: Sync; progress?: number }) {
 }
 
 /** A person is round. An avatar, which is an account for an AI, is not. */
-export function Face({ id, size = 24, ring = false }: { id: string; size?: number; ring?: boolean }) {
+export function Face({ id, size = 24, ring = false, here = false }: { id: string; size?: number; ring?: boolean; here?: boolean }) {
   const { name, is } = user(id);
   const style: CSSProperties = { width: size, height: size, fontSize: size * 0.42 };
   return (
-    <span className={`face ${is}${ring ? ' ring' : ''}`} style={style} title={name}>
+    <span className={`face ${is}${ring ? ' ring' : ''}${here ? ' here' : ''}`} style={style} title={here ? `${name}, here now` : name}>
       {name.slice(0, 1)}
     </span>
   );
 }
 
-export function Faces({ ids, size = 24 }: { ids: string[]; size?: number }) {
+export function Faces({ ids, size = 24, here = [] }: {
+  ids: string[];
+  size?: number;
+  /** Who is looking at it right now. */
+  here?: string[];
+}) {
   return (
     <span className="faces">
-      {ids.slice(0, 4).map((id) => <Face key={id} id={id} size={size} />)}
+      {ids.slice(0, 4).map((id) => <Face key={id} id={id} size={size} here={here.includes(id)} />)}
       {ids.length > 4 && <span className="more">+{ids.length - 4}</span>}
     </span>
   );
@@ -74,7 +80,7 @@ const ICONS = {
 
 export function KindIcon({ item, size = 18 }: { item: Item; size?: number }) {
   if (item.kind === 'person' || item.kind === 'avatar') return <Face id={item.id.replace(/^u-/, '')} size={size + 4} />;
-  if (item.kind === 'picture') return <span className="thumb" style={{ width: size + 4, height: size + 4 }}><Art seed={item.seed} /></span>;
+  if (item.kind === 'picture') return <span className="thumb" style={{ width: size + 4, height: size + 4, ...growsPicture(item.id) }}><Art seed={item.seed} /></span>;
   const Icon = item.closed ? FolderLock : ICONS[item.kind];
   return <Icon size={size} strokeWidth={1.6} aria-hidden />;
 }
@@ -93,3 +99,21 @@ export const KIND: Record<Kind, string> = {
   person: 'Person',
   avatar: 'Avatar',
 };
+
+/** What is happening, in words, with a shape as well as a color. */
+export function LiveText({ live, from }: { live: Live; from?: Item | undefined }) {
+  return (
+    <span className={`live ${live.tone}`}>
+      {live.tone === 'trouble' && <CircleAlert size={14} aria-hidden />}
+      {live.tone === 'attention' && <Diamond size={12} aria-hidden />}
+      <span>{from ? `${from.name}: ${live.text}` : live.text}</span>
+    </span>
+  );
+}
+
+/** Without a connection, nobody knows what others are doing. */
+export function offlineLive(live: Live, offline: boolean): Live | undefined {
+  if (!offline) return live;
+  if (live.tone === 'moving') return { tone: 'attention', text: 'Waiting to send' };
+  return live.person ? undefined : live;
+}

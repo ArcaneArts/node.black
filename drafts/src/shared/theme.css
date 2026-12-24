@@ -18,6 +18,7 @@
   --moving: light-dark(#1769d2, #6cb0ff);
   --trouble: light-dark(#c62d2d, #ff8080);
   --attention: light-dark(#8f5b00, #efb343);
+  --someone: light-dark(#0b7a5c, #4fd3a8);
 
   --round: 10px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -120,6 +121,7 @@ main { min-width: 0; min-height: 0; position: relative; }
 .where .track { fill: none; stroke: var(--fill-3); stroke-width: 2.4; }
 .where .done { fill: none; stroke: var(--moving); stroke-width: 2.4; stroke-linecap: round; transition: stroke-dasharray 200ms linear; }
 .face { display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: light-dark(#dedee0, #3a3a3e); color: var(--text); font-weight: 600; line-height: 1; }
+.face.here { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--someone) !important; }
 .face.avatar { border-radius: 30%; background: var(--ground); outline: 1.5px solid var(--text); outline-offset: -1.5px; }
 .faces { display: inline-flex; align-items: center; }
 .faces .face { box-shadow: 0 0 0 2px var(--ground); }
@@ -142,6 +144,7 @@ main { min-width: 0; min-height: 0; position: relative; }
 .menu [role^='menuitem'] > span:not(.switch) { flex: 1; }
 .menu [role^='menuitem'] > svg { color: var(--muted); }
 .menu [data-highlighted] { background: var(--fill-2); }
+.menu [data-disabled] > :not(kbd) { opacity: 0.45; }
 .menu kbd { font: inherit; font-size: 12px; color: var(--muted); }
 .menu .switch { scale: 0.82; margin-right: -4px; }
 .menu .gap { height: 7px; }
@@ -212,6 +215,7 @@ main { min-width: 0; min-height: 0; position: relative; }
 
 /* Something growing out of its row into a page, and back. */
 ::view-transition-group(*) { animation-duration: 380ms; animation-timing-function: var(--ease); }
+::view-transition-old(grows-picture), ::view-transition-new(grows-picture) { height: 100%; width: 100%; object-fit: cover; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 240ms; animation-timing-function: var(--ease); }
 ::view-transition-old(grows), ::view-transition-new(grows) { height: 100%; width: auto; object-fit: contain; object-position: left center; }
 

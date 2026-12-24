@@ -1,26 +1,15 @@
-import { ArrowDown, ArrowUp, ChevronRight, CircleAlert, Diamond, Ellipsis } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, Ellipsis } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import type { Item, Live } from '../../data/types.ts';
 import { ago, size } from '../../data/time.ts';
 import { user } from '../../data/people.ts';
 import { bytesOf, edit, inside, opensAsFolder } from '../../shared/store.ts';
-import { KindIcon, Where } from '../../shared/marks.tsx';
+import { KindIcon, LiveText, offlineLive, Where } from '../../shared/marks.tsx';
 import { type At, useHold } from '../../shared/menu.tsx';
 import { useMedia } from '../../shared/media.ts';
 import { grows } from '../../shared/router.ts';
 import { news, type Row, type Sort, type SortBy } from './rows.ts';
 import { showLine, useLines } from './view.ts';
-
-/** What is happening, in words, with a shape as well as a color. */
-export function LiveText({ live, from }: { live: Live; from?: Item | undefined }) {
-  return (
-    <span className={`live ${live.tone}`}>
-      {live.tone === 'trouble' && <CircleAlert size={14} aria-hidden />}
-      {live.tone === 'attention' && <Diamond size={12} aria-hidden />}
-      <span>{from ? `${from.name}: ${live.text}` : live.text}</span>
-    </span>
-  );
-}
 
 export interface ListProps {
   rows: Row[];
@@ -53,6 +42,9 @@ export function List(props: ListProps) {
   const typed = useRef({ text: '', at: 0 });
 
   const at = rows.findIndex((row) => row.item.id === picked);
+  useEffect(() => {
+    if (at >= 0) showLine(scroller.current, box.current, at, height);
+  }, []);
 
   const pickAt = (index: number) => {
     const to = Math.max(0, Math.min(rows.length - 1, index));
@@ -232,14 +224,8 @@ function sizeOf(item: Item): string {
   return item.kind === 'folder' && bytes === 0 ? 'Empty' : size(bytes);
 }
 
-/** Without a connection, nobody knows what others are doing. */
-export function offlineLive(live: Live, offline: boolean): Live | undefined {
-  if (!offline) return live;
-  if (live.tone === 'moving') return { tone: 'attention', text: 'Waiting to send' };
-  return live.person ? undefined : live;
-}
-
-function Naming({ item, onDone }: { item: Item; onDone: (name: string | null) => void }) {
+/** A name being typed, with the reason when it cannot be used. */
+export function Naming({ item, onDone }: { item: Item; onDone: (name: string | null) => void }) {
   const [name, setName] = useState(item.name);
   const input = useRef<HTMLInputElement>(null);
   const taken = inside(item.parent ?? 'root').some((one) => one.id !== item.id && one.name === name.trim());

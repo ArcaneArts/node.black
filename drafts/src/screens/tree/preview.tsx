@@ -4,10 +4,10 @@ import { user } from '../../data/people.ts';
 import { ago, count, size } from '../../data/time.ts';
 import type { Item } from '../../data/types.ts';
 import { Art } from '../../shared/art.tsx';
-import { Face, Faces, KIND, KindIcon, Where, whereLong } from '../../shared/marks.tsx';
-import { bytesOf, inside, opensAsFolder, pathOf, setSync, sharesOn } from '../../shared/store.ts';
-import { ask } from './choices.ts';
-import { LiveText, offlineLive } from './list.tsx';
+import { Face, KIND, KindIcon, LiveText, offlineLive } from '../../shared/marks.tsx';
+import { bytesOf, inside, opensAsFolder, pathOf } from '../../shared/store.ts';
+import { Keep, Who } from '../../shared/about.tsx';
+import { ask } from '../../shared/choices.ts';
 import { news } from './rows.ts';
 
 /** The chosen thing, beside the list. Every kind has the same parts in the
@@ -33,12 +33,8 @@ export function Preview({ item, isPlace, offline, onOpen, onShare }: {
   }
   const said = news(item);
   const live = said && offlineLive(said.live, offline);
-  const shares = sharesOn(item.id);
   const happened = ACTIVITY.filter((one) => one.on === item.id && !(offline && one.did.includes('now'))).toSorted((a, b) => b.at - a.at);
   const things = inside(item.id).length;
-  const always = item.sync === 'always';
-  const all = shares.map((one) => user(one.who).name);
-  const names = all.length > 6 ? [...all.slice(0, 4), `${all.length - 4} others`] : all;
 
   return (
     <aside className="preview" aria-label="Preview" key={item.id}>
@@ -55,26 +51,8 @@ export function Preview({ item, isPlace, offline, onOpen, onShare }: {
         <button type="button" className="button" onClick={() => onShare(item)}><UserRoundPlus size={16} />Share</button>
       </div>
 
-      <section>
-        <label className="keep">
-          <b>Always sync</b>
-          <input
-            type="checkbox"
-            role="switch"
-            className="switch"
-            checked={always}
-            onChange={() => setSync(item.id, always ? 'here' : 'always')}
-          />
-          <small><Where sync={item.sync} />{whereLong(item.sync)}</small>
-        </label>
-      </section>
-
-      <section>
-        <button type="button" className="who" onClick={() => onShare(item)}>
-          <Faces ids={shares.map((one) => one.who)} size={26} />
-          <span>{names.length > 0 ? new Intl.ListFormat('en').format(names) : 'Only its owner'}</span>
-        </button>
-      </section>
+      <section><Keep item={item} /></section>
+      <section><Who item={item} onShare={onShare} /></section>
 
       {happened.length > 0 && (
         <section className="lately">

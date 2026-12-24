@@ -9,11 +9,11 @@ import { useMedia } from '../../shared/media.ts';
 import { type At, type Choice, Menu } from '../../shared/menu.tsx';
 import { go, href, usePlace } from '../../shared/router.ts';
 import { say } from '../../shared/toast.tsx';
-import { addingTo, ask, choicesFor, type Doing, remove } from './choices.ts';
+import { addingTo, ask, choicesFor, type Doing, remove } from '../../shared/choices.ts';
 import { Grid } from './grid.tsx';
 import { List, type ListProps } from './list.tsx';
-import { Move } from './move.tsx';
-import { PathBar } from './path-bar.tsx';
+import { Move } from '../../shared/move.tsx';
+import { PathBar } from '../../shared/path-bar.tsx';
 import { Preview } from './preview.tsx';
 import { rowsOf, type Sort } from './rows.ts';
 
@@ -21,12 +21,16 @@ import { rowsOf, type Sort } from './rows.ts';
 interface Left {
   picked: string | null;
   open: ReadonlySet<string>;
-  scroll: number;
+  /** Null to scroll to whatever is chosen. */
+  scroll: number | null;
 }
 const left = new Map<string, Left>([
   ['root', { picked: null, open: new Set(['projects', 'api', 'users']), scroll: 0 }],
 ]);
 const leftIn = (id: string): Left => left.get(id) ?? { picked: null, open: new Set(), scroll: 0 };
+
+/** Makes a folder open at one of its things, after moving through its files. */
+export const returnTo = (folder: string, id: string) => left.set(folder, { ...leftIn(folder), picked: id, scroll: null });
 
 const NONE: ReadonlySet<string> = new Set();
 let made = 0;
@@ -62,7 +66,8 @@ export function Tree({ item }: { item: Item }) {
   const chosen = picked ? find(picked) : undefined;
 
   useEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = leftIn(item.id).scroll;
+    const { scroll } = leftIn(item.id);
+    if (scroller.current && scroll !== null) scroller.current.scrollTop = scroll;
   }, [item.id]);
   useEffect(() => {
     if (pretend !== 'menu' || !chosen) return;
