@@ -349,7 +349,11 @@ Making a node with its own file goes mark, file, node. Removing one goes node an
 
 **Totals.** Every record counts the full size of its own blobs, even if another record has the same one. What only older versions still have is counted once, on its own line. It is what clearing the history would free.
 
-**Logs.** A line for the activity list is written with the change it describes, into the central database, and moves on to the file of its month in groups. It is removed here only once it is safe there. Reading the list takes the last lines along first, so nothing is ever missing from it. The month is that of the line's own time, in UTC.
+Each node also has the total of everything below it. A change adds its difference to every node above, in the same write. So checking a quota is reading one number, and moving a folder takes its whole total along.
+
+**What points at what.** Fields that hold a node, and links, are followed by the store. The core adds refs it finds in text. So a node can always say what points at it, before somebody deletes it.
+
+**Logs.** A line for the activity list is written with the change it describes, into the central database, and moves on to the file of its month in groups. It is removed here only once it is safe there. Reading the list takes the last lines along first, so nothing is ever missing from it. Each line remembers every folder it was in at the time. So a folder can be asked what happened in it, and moving something later does not show its past to the Admins of its new folder. The month is that of the line's own time, in UTC.
 
 The access log is not that safe. Who opened what is kept in memory and written down every minute or so, and what was not written yet is lost if the program dies. Opening something is not a change, and waiting for the disk each time would make reading slow.
 

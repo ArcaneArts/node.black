@@ -96,5 +96,11 @@ ALTER TABLE saves ADD COLUMN really TEXT;
 CREATE INDEX changes_by_rev ON changes (rev);
 ",
         ),
+        Step::Sql(
+            "
+-- For the records of one type that changed since a revision, in order.
+CREATE INDEX changes_by_kind ON changes (kind, rev, id);
+",
+        ),
     ],
 };

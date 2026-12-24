@@ -38,6 +38,19 @@ pub(crate) struct Note {
     pub tell: Vec<Tell>,
     #[serde(default, skip_serializing_if = "Wakes::is_empty")]
     pub wakes: Wakes,
+    /// Records that point somewhere else now.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<Points>,
+}
+
+/// Where a record points now, from its fields. All of it and not the
+/// difference, so hearing it twice does nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Points {
+    /// The record, as a ref.
+    pub source: String,
+    /// What its fields hold, or `None` if the record is gone.
+    pub to: Option<Vec<String>>,
 }
 
 /// What a save does to the times that runners are asked for.
@@ -60,6 +73,9 @@ pub(crate) struct Entry {
     pub node: String,
     pub by: By,
     pub line: Line,
+    /// The node and everything above it, when this happened.
+    #[serde(default)]
+    pub above: Vec<String>,
 }
 
 impl Line {
@@ -83,6 +99,7 @@ impl Line {
             id: said.id,
             text: def.text.clone(),
             values,
+            by: said.by,
         })
     }
 }

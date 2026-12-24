@@ -138,16 +138,40 @@ pub(super) fn changed_by(conn: &Connection, node: &str, by: &By) -> Result<()> {
     Ok(())
 }
 
+/// A node and everything above it.
+pub(crate) fn above(conn: &Connection, node: &str) -> Result<Vec<String>> {
+    let sql = "WITH RECURSIVE above (id) AS (
+                 SELECT ?1 UNION SELECT parent FROM nodes JOIN above USING (id)
+                 WHERE parent IS NOT NULL
+               ) SELECT id FROM above";
+    let mut find = conn.prepare_cached(sql)?;
+    let found = find.query_map([node], |r| r.get(0))?;
+    Ok(found.collect::<rusqlite::Result<_>>()?)
+}
+
 /// Sends lines on their way to the logs.
 pub(super) fn say(conn: &Connection, node: &str, by: &By, lines: Vec<Line>) -> Result<()> {
+    if lines.is_empty() {
+        return Ok(());
+    }
+    let above = above(conn, node)?;
     let mut add = conn.prepare_cached("INSERT INTO outbox (at, entry) VALUES (?1, ?2)")?;
-    for line in lines {
+    for mut line in lines {
+        let by = match line.by.take() {
+            Some(user) => By {
+                user: Some(user),
+                at: by.at,
+                ..By::default()
+            },
+            None => by.clone(),
+        };
         let entry = Entry {
             node: node.to_owned(),
-            by: by.clone(),
+            by,
             line,
+            above: above.clone(),
         };
-        add.execute(params![by.at, write_json(&entry)?])?;
+        add.execute(params![entry.by.at, write_json(&entry)?])?;
     }
     Ok(())
 }
