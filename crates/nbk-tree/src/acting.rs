@@ -220,7 +220,7 @@ impl Inner {
     }
 
     /// Remembers that a change cannot be taken back, because it was also made
-    /// somewhere else: a mail that was sent stays sent.
+    /// somewhere else. What was sent stays sent.
     fn keep_for_good(&self, saved: &Saved) -> Result<()> {
         let kept = self.storage.keep(vec![nbk_store::Keep {
             kind: LASTS.into(),
