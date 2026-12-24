@@ -16,11 +16,11 @@ It is not free. We write one phone plugin of our own, and we replace two pieces 
 
 | | Mac | Windows | Linux | iPhone | Android |
 | --- | --- | --- | --- | --- | --- |
-| The main app starts, and its page gets an answer from Rust and SQLite | Yes | Yes | Yes | IOS_MAIN | ANDROID_MAIN |
+| The main app starts, and its page gets an answer from Rust and SQLite | Yes | Yes | Yes | Yes | ANDROID_MAIN |
 | Two apps side by side from one workspace | Not tried | Not tried | Not tried | Yes | Not tried |
 | Rust goes on with no window | Yes | Not tried | Not tried | See [background](#syncing-in-the-background) | Yes, as a job |
 
-GitHub's machines built all five, and started the three desktop apps and photographed them.
+GitHub's machines build all five for every change to the shell. They also start the three desktop apps and the iPhone app, take a picture, and fail if the page gets no answer from Rust. Android is only built there.
 
 ### Speed between Rust and the page
 
@@ -234,5 +234,6 @@ The last row is what we give up. If Tauri fails on phones later, the pages, the 
 
 - `tauri ios init` installs `libimobiledevice` with Homebrew if it is missing, and upgrades other packages on the way. `app.ts` prevents this. Do not run Tauri's command by hand on a Mac without it.
 - A new phone project has Tauri's logo until the icons are made again, which `app.ts` does.
+- Tauri applies `--config` only in what its own command builds. `shell/build` applies `shell.json` for Xcode and plain Cargo. Without it an iPhone app builds, starts and waits for Rust forever.
 - Tauri tells a build script only about plugins an app uses directly. `shell/build` passes them on. Without it every app would repeat the list.
 - macOS does not draw a window that is fully covered, so pictures and frame rates of a hidden window are worthless.
