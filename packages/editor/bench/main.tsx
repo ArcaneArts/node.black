@@ -1,5 +1,4 @@
-import '../../../drafts/src/shared/theme.css';
-import '../src/editor.css';
+import '../../ui/src/base.css';
 import './bench.css';
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';

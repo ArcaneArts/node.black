@@ -13,7 +13,7 @@ import { FrontTop } from './front.ts';
 import { Box, CodeTop, Letter, Named, Note, Picture, Point, Quiet, Rule } from './widgets.ts';
 
 const hide = Decoration.replace({});
-export const LOOKS: Record<Format, string> = { strong: 'nb-strong', em: 'nb-em', strike: 'nb-strike', code: 'nb-inline-code', link: 'nb-link', html: 'nb-html' };
+export const LOOKS: Record<Format, string> = { strong: 'ed-strong', em: 'ed-em', strike: 'ed-strike', code: 'ed-inline-code', link: 'ed-link', html: 'ed-html' };
 
 class Drawing {
   readonly marks: Range<Decoration>[] = [];
@@ -52,17 +52,17 @@ class Drawing {
     if (this.drawn.has(line.from) || kind === 'table' || (kind === 'front' && !this.state.field(frontOpen, false))) return;
     this.drawn.add(line.from);
     const raw = this.state.field(rawLine, false) === line.from;
-    const classes = ['nb-line'];
+    const classes = ['ed-line'];
     const inside = info.items.length;
-    if (kind === 'blank') classes.push(isEmptyParagraph(this.state, info) ? 'nb-words' : 'nb-gap');
-    else if (kind === 'heading') classes.push('nb-heading', `nb-h${info.level}`);
-    else if (kind === 'code' || kind === 'fence') classes.push('nb-code', ...this.edges(info, raw));
-    else if (kind === 'under' || (kind === 'rule' && !raw)) classes.push(kind === 'under' ? 'nb-under' : 'nb-rule-line');
-    else if (kind === 'raw' || kind === 'front') classes.push('nb-raw', ...(kind === 'front' ? ['nb-front-open'] : []));
-    else classes.push('nb-words');
-    if (info.items.some((item) => item.starts)) classes.push('nb-item');
-    if (info.footnote) classes.push('nb-footnote');
-    if (info.task?.done) classes.push('nb-done');
+    if (kind === 'blank') classes.push(isEmptyParagraph(this.state, info) ? 'ed-words' : 'ed-gap');
+    else if (kind === 'heading') classes.push('ed-heading', `ed-h${info.level}`);
+    else if (kind === 'code' || kind === 'fence') classes.push('ed-code', ...this.edges(info, raw));
+    else if (kind === 'under' || (kind === 'rule' && !raw)) classes.push(kind === 'under' ? 'ed-under' : 'ed-rule-line');
+    else if (kind === 'raw' || kind === 'front') classes.push('ed-raw', ...(kind === 'front' ? ['ed-front-open'] : []));
+    else classes.push('ed-words');
+    if (info.items.some((item) => item.starts)) classes.push('ed-item');
+    if (info.footnote) classes.push('ed-footnote');
+    if (info.task?.done) classes.push('ed-done');
     const style = `--in:${inside + (info.footnote ? 1 : 0)};--quotes:${info.quotes}`;
     this.marks.push(Decoration.line({ class: classes.join(' '), attributes: inside > 0 || info.quotes > 0 || info.footnote ? { style } : {} }).range(line.from));
 
@@ -214,8 +214,8 @@ class Drawing {
     const { leaf, line, kind } = info;
     if (!leaf) return [];
     const last = this.state.doc.lineAt(leaf.to).number === line.number;
-    if (kind === 'fence') return raw ? ['nb-code-raw', 'nb-first'] : info.first ? ['nb-fence', 'nb-first'] : ['nb-fence-end', 'nb-last'];
-    return [...(info.first ? ['nb-first'] : []), ...(last ? ['nb-last'] : [])];
+    if (kind === 'fence') return raw ? ['ed-code-raw', 'ed-first'] : info.first ? ['ed-fence', 'ed-first'] : ['ed-fence-end', 'ed-last'];
+    return [...(info.first ? ['ed-first'] : []), ...(last ? ['ed-last'] : [])];
   }
 }
 

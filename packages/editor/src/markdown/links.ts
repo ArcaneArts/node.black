@@ -34,11 +34,11 @@ function bubble(state: EditorState): Tooltip | null {
     above: false,
     create(view) {
       const dom = document.createElement('div');
-      dom.className = 'nb-bubble';
+      dom.className = 'ed-bubble';
       if (typing) dom.append(entry(view, address));
       else {
         const open = button(address.startsWith('node:') ? 'Open' : short(address).slice(0, 40) || 'Open', () => view.state.facet(hosts).open?.({ address }));
-        open.classList.add('nb-bubble-open');
+        open.classList.add('ed-bubble-open');
         open.title = address;
         dom.append(open);
         if (!view.state.readOnly) dom.append(button('Change', () => view.dispatch({ effects: ask.of(true) })), button('Remove', () => {
@@ -95,7 +95,7 @@ export const askForLink = (view: EditorView): boolean => {
 const follow = EditorView.domEventHandlers({
   click(event, view) {
     if (!(event.target instanceof Element) || !(view.state.readOnly || event.metaKey || event.ctrlKey)) return false;
-    const dom = event.target.closest<HTMLElement>('.nb-link[data-address]');
+    const dom = event.target.closest<HTMLElement>('.ed-link[data-address]');
     if (!dom) return false;
     const { address = '', label = '' } = dom.dataset;
     const to = address || pictureOf(view.state, `![${dom.textContent}]${label ? `[${label}]` : ''}`).address;

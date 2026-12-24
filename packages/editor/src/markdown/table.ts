@@ -58,7 +58,7 @@ export class TableWidget extends WidgetType {
 
 /** Puts the cursor into a table that starts or ends here. */
 export function focusTable(view: EditorView, at: number, where: 'first' | 'last'): boolean {
-  for (const dom of view.contentDOM.querySelectorAll<HTMLElement>('.nb-table')) {
+  for (const dom of view.contentDOM.querySelectorAll<HTMLElement>('.ed-table')) {
     const table = tables.get(dom);
     if (!table || !table.holds(at)) continue;
     table.enter(where === 'first' ? 0 : table.grid.rows.length - 1, 0, 'start');
@@ -88,16 +88,16 @@ class Table {
     this.widget = widget;
     this.grid = gridOf(widget.source) ?? { source: widget.source, rows: [], rule: { from: 0, to: 0, lead: '', cells: [] }, align: [], columns: 0 };
     this.dom = document.createElement('div');
-    this.dom.className = 'nb-table';
+    this.dom.className = 'ed-table';
     this.dom.style.cssText = widget.style;
     const scroll = document.createElement('div');
-    scroll.className = 'nb-table-scroll';
+    scroll.className = 'ed-table-scroll';
     this.table = document.createElement('table');
     scroll.append(this.table);
     this.dom.append(scroll);
     this.more = document.createElement('button');
     this.more.type = 'button';
-    this.more.className = 'nb-table-more';
+    this.more.className = 'ed-table-more';
     this.more.ariaLabel = 'Rows and columns';
     this.more.ariaHasPopup = 'menu';
     this.more.hidden = true;
@@ -105,14 +105,14 @@ class Table {
     this.more.addEventListener('mousedown', (event) => event.preventDefault());
     this.more.addEventListener('click', () => this.menu());
     if (!view.state.readOnly) {
-      this.dom.append(this.more, this.adder('nb-add-row', 'Add a row', () => this.addRow(this.grid.rows.length - 1)), this.adder('nb-add-column', 'Add a column', () => this.addColumn(this.grid.columns)));
+      this.dom.append(this.more, this.adder('ed-add-row', 'Add a row', () => this.addRow(this.grid.rows.length - 1)), this.adder('ed-add-column', 'Add a column', () => this.addColumn(this.grid.columns)));
     }
     this.table.addEventListener('mousedown', (event) => this.press(event));
     this.table.addEventListener('click', (event) => this.press(event));
     this.dom.addEventListener('paste', (event) => this.paste(event), true);
     this.dom.addEventListener('focusout', (event) => {
       if (this.drawing) return;
-      if (!(event.relatedTarget instanceof Node && this.dom.contains(event.relatedTarget)) && !document.querySelector('.nb-menu')) this.leave();
+      if (!(event.relatedTarget instanceof Node && this.dom.contains(event.relatedTarget)) && !document.querySelector('.ed-menu')) this.leave();
     });
     this.draw();
   }
@@ -183,7 +183,7 @@ class Table {
     for (let y = 0; y < rows.length; y++) for (let x = 0; x < columns; x++) this.fill(y, x);
     if (kept) {
       const cell = this.cell(kept.row, kept.column);
-      cell?.classList.add('nb-cell-on');
+      cell?.classList.add('ed-cell-on');
       cell?.replaceChildren(kept.editor.dom);
       if (focused) kept.editor.focus();
       this.place();
@@ -244,7 +244,7 @@ class Table {
     });
     this.active = { row, column, editor };
     editing.set(this.view, editor);
-    parent.classList.add('nb-cell-on');
+    parent.classList.add('ed-cell-on');
     editor.focus();
     this.place();
   }
@@ -256,7 +256,7 @@ class Table {
     if (editing.get(this.view) === active.editor) editing.delete(this.view);
     this.more.hidden = true;
     const cell = this.cell(active.row, active.column);
-    cell?.classList.remove('nb-cell-on');
+    cell?.classList.remove('ed-cell-on');
     active.editor.destroy();
     this.fill(active.row, active.column);
   }

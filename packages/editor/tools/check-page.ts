@@ -57,7 +57,7 @@ export const PAGE_CHECKS: Check[] = [
       await page.keyboard.type('```js\nconst a = 1;');
       same(await text(page), '# Title\n\nSome **bold**, *thin* and `code`.\n\n- one\n- two\n\n1. first\n2. second\n\n> quoted\n\n[ ] not a box\n\n```js\nconst a = 1;\n```');
       must(!/[*#`]/.test(await seen(page)), 'a mark is showing');
-      same(await page.locator('.nb-pick').inputValue(), 'js');
+      same(await page.locator('.ed-pick').inputValue(), 'js');
     },
   },
   {
@@ -149,8 +149,8 @@ export const PAGE_CHECKS: Check[] = [
       await page.locator('td').first().click();
       await page.keyboard.type('x');
       same(await text(page), before);
-      same(await page.locator('.nb-bar').count(), 0, 'bars');
-      await page.locator('.nb-link', { hasText: 'the handbook' }).click();
+      same(await page.locator('.ed-bar').count(), 0, 'bars');
+      await page.locator('.ed-link', { hasText: 'the handbook' }).click();
       same(await page.evaluate(() => (window as unknown as Bench).opened), [{ address: 'node:h4ndb' }]);
     },
   },
@@ -206,7 +206,7 @@ export const PAGE_CHECKS: Check[] = [
     async run(page) {
       await page.locator('td').nth(3).click();
       await paste(page, { 'text/plain': 'Raft\t2\nCanoe\t3\n' });
-      const all = await page.locator('.nb-table tr').evaluateAll((rows) => rows.map((row) => [...row.children].map((cell) => cell.textContent)));
+      const all = await page.locator('.ed-table tr').evaluateAll((rows) => rows.map((row) => [...row.children].map((cell) => cell.textContent)));
       same(all, [['Boat', 'People', 'Half a day'], ['Small', '4', '120'], ['Raft', '2', '210'], ['Canoe', '3', '']]);
     },
   },
@@ -218,15 +218,15 @@ export const PAGE_CHECKS: Check[] = [
       // Too fast for any menu to open.
       await page.keyboard.type('/tit\n');
       await page.keyboard.type('Plan\nAsk @da');
-      await page.locator('.nb-offers li', { hasText: 'Dana' }).waitFor();
+      await page.locator('.ed-offers li', { hasText: 'Dana' }).waitFor();
       await press(page, 'Enter');
       // Going on before the search has answered.
       await page.keyboard.type('about [[hand\ntoday.');
       await page.waitForFunction(() => (window as unknown as Bench).editor.text.includes('h4ndb'));
       await page.keyboard.type('\n/tab');
-      await page.locator('.nb-offers li', { hasText: 'Table' }).waitFor();
+      await page.locator('.ed-offers li', { hasText: 'Table' }).waitFor();
       await press(page, 'Enter');
-      await page.locator('.nb-cell-on').waitFor();
+      await page.locator('.ed-cell-on').waitFor();
       await page.keyboard.type('Who');
       same((await text(page)).split('\n').slice(0, 5), ['# Plan', '', 'Ask [@Dana](node:dana) about [Handbook](node:h4ndb) today.', '', '| Who |     |     |']);
       must(!/node:|\]\(/.test(await seen(page)), 'an address is showing');
@@ -255,8 +255,8 @@ export const PAGE_CHECKS: Check[] = [
     at: 'things',
     async run(page) {
       same(await page.locator('.bench-card b').innerText(), 'Harbor calendar');
-      must(await page.locator('.nb-picture img').count() >= 2, 'no pictures');
-      same(await page.locator('.nb-missing').innerText(), 'Old map');
+      must(await page.locator('.ed-picture img').count() >= 2, 'no pictures');
+      same(await page.locator('.ed-missing').innerText(), 'Old map');
       await goTo(page, 'A picture on its own:');
       await page.evaluate(() => {
         const data = new DataTransfer();

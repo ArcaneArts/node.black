@@ -22,7 +22,7 @@ export interface CodeOptions extends BesideOptions {
 
 function fold(open: boolean): HTMLElement {
   const dom = document.createElement('span');
-  dom.className = open ? 'nb-fold' : 'nb-fold nb-folded';
+  dom.className = open ? 'ed-fold' : 'ed-fold ed-folded';
   dom.title = open ? 'Fold' : 'Unfold';
   return dom;
 }
@@ -81,6 +81,6 @@ export function code({ name, wrap = false, bare = false, ...rest }: CodeOptions,
     crosshairCursor(),
     finding,
     keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...foldKeymap, indentWithTab]),
-    EditorView.editorAttributes.of({ class: bare ? 'nb-source nb-plain' : 'nb-source' }),
+    EditorView.editorAttributes.of({ class: bare ? 'ed-source ed-plain' : 'ed-source' }),
   ];
 }

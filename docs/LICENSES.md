@@ -29,6 +29,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 
 | Library | License | For |
 | --- | --- | --- |
+| [CodeMirror](https://codemirror.net), with its parsers ([Lezer](https://lezer.codemirror.net)) and languages | MIT | The text editor, and the colors in code |
 | [Lucide](https://lucide.dev) | ISC | Icons |
 | [Radix](https://www.radix-ui.com/primitives) | MIT | Focus, menus and dialogs under our components |
 | [React](https://react.dev) | MIT | Screens |
@@ -37,6 +38,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 
 | Tool | License |
 | --- | --- |
+| [CommonMark's test suite](https://github.com/commonmark/commonmark-spec), read by a test and not copied here | CC-BY-SA-4.0 |
 | [Playwright](https://playwright.dev) | Apache-2.0 |
 | [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |
 | [Vite](https://vite.dev) and its React plugin | MIT |

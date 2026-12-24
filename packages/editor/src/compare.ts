@@ -4,6 +4,7 @@
 import { type Chunk, getChunks, goToNextChunk, goToPreviousChunk, MergeView, unifiedMergeView } from '@codemirror/merge';
 import { Compartment, EditorState, type Extension, Text } from '@codemirror/state';
 import { EditorView, lineNumbers } from '@codemirror/view';
+import './editor.css';
 import { openText } from './bytes.ts';
 import { beside, type BesideOptions, type Comment, withComments } from './code/beside.ts';
 import { codeLook, speak } from './code/code.ts';
@@ -33,7 +34,7 @@ export class Compare {
   private readonly was: Text;
 
   constructor({ parent, name, before, after, columns, brief = true, onComment, onNewComment }: CompareOptions) {
-    parent.classList.add('nb-editor', 'nb-compare');
+    parent.classList.add('ed-editor', 'ed-compare');
     const a = openText(before).text;
     const b = openText(after).text;
     this.was = Text.of(a.split('\n'));
@@ -51,7 +52,7 @@ export class Compare {
       lineNumbers(),
       beside(talk(which)),
       finding,
-      EditorView.editorAttributes.of({ class: 'nb-source' }),
+      EditorView.editorAttributes.of({ class: 'ed-source' }),
     ];
     if (columns === 2) {
       this.merge = new MergeView({

@@ -15,7 +15,7 @@ let shut: (() => void) | null = null;
 export function openMenu(anchor: HTMLElement, label: string, choices: readonly Choice[], done: () => void): void {
   shut?.();
   const menu = document.createElement('div');
-  menu.className = 'nb-menu';
+  menu.className = 'ed-menu';
   menu.role = 'menu';
   menu.ariaLabel = label;
   menu.tabIndex = -1;
@@ -37,7 +37,7 @@ export function openMenu(anchor: HTMLElement, label: string, choices: readonly C
     item.tabIndex = -1;
     item.textContent = choice.label;
     item.disabled = choice.off ?? false;
-    if (choice.apart) item.classList.add('nb-apart');
+    if (choice.apart) item.classList.add('ed-apart');
     item.addEventListener('click', () => {
       close();
       choice.run();

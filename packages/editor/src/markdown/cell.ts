@@ -99,7 +99,7 @@ export function cellEditor({ parent, text, page, onText, onLeave, at }: CellOpti
         keymap.of(standardKeymap),
         matchMedia('(pointer: fine)').matches ? drawSelection() : [],
         EditorView.lineWrapping,
-        EditorView.editorAttributes.of({ class: 'nb-page nb-cell-editor' }),
+        EditorView.editorAttributes.of({ class: 'ed-page ed-cell-editor' }),
         EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged && !update.transactions.some((tr) => tr.annotation(fromPage))) onText(update.state.doc.toString());

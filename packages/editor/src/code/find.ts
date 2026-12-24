@@ -33,13 +33,13 @@ function panel(view: EditorView): Panel {
   const start = getSearchQuery(view.state);
   const how = { caseSensitive: start.caseSensitive, wholeWord: start.wholeWord, regexp: start.regexp };
   const dom = document.createElement('div');
-  dom.className = 'nb-find';
+  dom.className = 'ed-find';
   dom.role = 'search';
   const words = field('Find', start.search);
   words.setAttribute('main-field', 'true');
   const other = field('Replace with', start.replace);
   const count = document.createElement('span');
-  count.className = 'nb-find-count';
+  count.className = 'ed-find-count';
   count.role = 'status';
 
   const query = () => new SearchQuery({ search: words.value, replace: other.value, ...how, literal: !how.regexp });
@@ -54,7 +54,7 @@ function panel(view: EditorView): Panel {
     clearTimeout(waiting);
     waiting = setTimeout(() => {
       const now = query();
-      dom.classList.toggle('nb-find-bad', Boolean(words.value) && !now.valid);
+      dom.classList.toggle('ed-find-bad', Boolean(words.value) && !now.valid);
       if (!words.value || !now.valid) return void (count.textContent = '');
       let all = 0;
       let at = 0;

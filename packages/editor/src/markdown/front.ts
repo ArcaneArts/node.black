@@ -11,7 +11,7 @@ export class FrontTop extends WidgetType {
   }
   override toDOM(view: EditorView): HTMLElement {
     const dom = document.createElement('span');
-    dom.className = 'nb-front';
+    dom.className = 'ed-front';
     const close = document.createElement('button');
     close.type = 'button';
     const title = document.createElement('b');
@@ -38,7 +38,7 @@ export class FrontMatter extends WidgetType {
   }
   override toDOM(view: EditorView): HTMLElement {
     const dom = document.createElement('div');
-    dom.className = 'nb-front';
+    dom.className = 'ed-front';
     const open = document.createElement('button');
     open.type = 'button';
     const names = this.source.split('\n').flatMap((line) => /^([^\s:#-][^:]*):/.exec(line)?.[1] ?? []);

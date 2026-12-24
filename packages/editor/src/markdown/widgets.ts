@@ -25,7 +25,7 @@ export class Point extends WidgetType {
     return other.number === this.number;
   }
   override toDOM(): HTMLElement {
-    const dom = element('span', this.number === null ? 'nb-point nb-bullet' : 'nb-point', this.number ?? '');
+    const dom = element('span', this.number === null ? 'ed-point ed-bullet' : 'ed-point', this.number ?? '');
     dom.ariaHidden = 'true';
     return dom;
   }
@@ -45,7 +45,7 @@ export class Box extends WidgetType {
     return other.done === this.done;
   }
   override toDOM(view: EditorView): HTMLElement {
-    const dom = element('span', 'nb-point nb-box');
+    const dom = element('span', 'ed-point ed-box');
     dom.role = 'checkbox';
     dom.ariaLabel = 'Done';
     this.show(dom, view);
@@ -78,7 +78,7 @@ export class Rule extends WidgetType {
     return true;
   }
   override toDOM(): HTMLElement {
-    const dom = element('span', 'nb-rule');
+    const dom = element('span', 'ed-rule');
     dom.role = 'separator';
     return dom;
   }
@@ -98,7 +98,7 @@ export class Letter extends WidgetType {
     return other.show === this.show;
   }
   override toDOM(): HTMLElement {
-    return element('span', 'nb-letter', this.show);
+    return element('span', 'ed-letter', this.show);
   }
   override ignoreEvent(): boolean {
     return false;
@@ -116,7 +116,7 @@ export class Quiet extends WidgetType {
     return other.source === this.source;
   }
   override toDOM(): HTMLElement {
-    const dom = element('span', 'nb-quiet', this.source.startsWith('<!--') ? '\u2026' : this.source);
+    const dom = element('span', 'ed-quiet', this.source.startsWith('<!--') ? '\u2026' : this.source);
     dom.title = this.source;
     return dom;
   }
@@ -136,7 +136,7 @@ export class Note extends WidgetType {
     return other.label === this.label;
   }
   override toDOM(view: EditorView): HTMLElement {
-    const dom = element('sup', 'nb-note', this.label);
+    const dom = element('sup', 'ed-note', this.label);
     dom.title = 'Footnote';
     dom.addEventListener('click', () => {
       const { doc } = view.state;
@@ -167,7 +167,7 @@ export class Named extends WidgetType {
     return other.name === this.name && other.words === this.words;
   }
   override toDOM(view: EditorView): HTMLElement {
-    const dom = element('span', 'nb-link', this.words);
+    const dom = element('span', 'ed-link', this.words);
     dom.role = 'link';
     dom.addEventListener('click', () => view.state.facet(hosts).open?.({ name: this.name }));
     return dom;
@@ -197,14 +197,14 @@ export class Picture extends WidgetType {
   }
   override toDOM(view: EditorView): HTMLElement {
     const all = view.state.facet(hosts);
-    const dom = element('span', this.wide ? 'nb-picture nb-wide' : 'nb-picture');
+    const dom = element('span', this.wide ? 'ed-picture ed-wide' : 'ed-picture');
     dom.addEventListener('click', () => {
       const at = view.posAtDOM(dom);
       const to = /^!\[[^\]]*\](?:\((?:<[^>]*>|[^)])*\)|\[[^\]]*\])?/.exec(view.state.sliceDoc(at, at + 4000))?.[0].length ?? 0;
       view.dispatch({ selection: { anchor: at, head: at + to }, userEvent: 'select.pointer' });
     });
     if (NODE.test(this.address) && all.card) {
-      dom.classList.add('nb-card');
+      dom.classList.add('ed-card');
       this.gone = all.card({ address: this.address, words: this.words }, dom) ?? null;
       return dom;
     }
@@ -219,7 +219,7 @@ export class Picture extends WidgetType {
     image.alt = this.words;
     image.draggable = false;
     const missing = () => {
-      dom.classList.add('nb-missing');
+      dom.classList.add('ed-missing');
       dom.replaceChildren(this.words || 'Picture');
       dom.title = this.address;
       view.requestMeasure();
@@ -247,8 +247,8 @@ export class CodeTop extends WidgetType {
   }
   override toDOM(view: EditorView): HTMLElement {
     const all = view.state.facet(hosts);
-    const dom = element('span', 'nb-code-top');
-    const pick = element('select', 'nb-pick');
+    const dom = element('span', 'ed-code-top');
+    const pick = element('select', 'ed-pick');
     pick.ariaLabel = 'Language';
     pick.disabled = this.locked;
     const names = [...new Set(['', ...(this.language ? [this.language] : []), ...all.languages])];
@@ -261,7 +261,7 @@ export class CodeTop extends WidgetType {
       view.dispatch({ changes: { from, to: line.from + fence[0].length, insert: pick.value }, userEvent: 'input.format', annotations: exact.of(true) });
       view.focus();
     });
-    const copy = element('button', 'nb-copy', 'Copy');
+    const copy = element('button', 'ed-copy', 'Copy');
     copy.type = 'button';
     copy.addEventListener('click', () => {
       const code: string[] = [];

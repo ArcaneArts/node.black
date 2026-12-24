@@ -55,7 +55,7 @@ export function page({ hint, breaks = false, covered = {}, ...all }: PageOptions
     hint ? placeholder(hint) : [],
     EditorView.lineWrapping,
     EditorView.scrollMargins.of(() => ({ top: (covered.top ?? 0) + 12, bottom: (covered.bottom ?? 0) + 24 })),
-    EditorView.editorAttributes.of({ class: 'nb-page' }),
+    EditorView.editorAttributes.of({ class: 'ed-page' }),
     EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }),
   ];
 }

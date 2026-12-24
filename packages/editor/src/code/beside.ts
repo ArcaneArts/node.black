@@ -67,7 +67,7 @@ class Bar extends GutterMarker {
   }
   override toDOM(): Node {
     const dom = document.createElement('i');
-    dom.className = `nb-bar-${this.how}`;
+    dom.className = `ed-bar-${this.how}`;
     dom.title = { added: 'New', changed: 'Changed', removed: 'Something was removed here' }[this.how];
     return dom;
   }
@@ -112,7 +112,7 @@ class Face extends GutterMarker {
   override toDOM(): Node {
     const dom = document.createElement('button');
     dom.type = 'button';
-    dom.className = 'nb-face';
+    dom.className = 'ed-face';
     dom.textContent = this.who.slice(0, 1).toUpperCase();
     dom.ariaLabel = `Read the comment by ${this.who}`;
     return dom;
@@ -150,7 +150,7 @@ class Dot extends GutterMarker {
   }
   override toDOM(): Node {
     const dom = document.createElement('i');
-    dom.className = `nb-dot nb-${this.how}`;
+    dom.className = `ed-dot ed-${this.how}`;
     dom.title = this.text;
     return dom;
   }
@@ -169,7 +169,7 @@ const troubles = StateField.define<Trouble>({
         return { problem, line, from: from === to ? Math.max(line.from, from - 1) : from, to };
       });
       return {
-        marks: Decoration.set(spans.filter(({ from, to }) => from < to).map(({ problem, from, to }) => Decoration.mark({ class: `nb-trouble nb-${problem.how}`, problem }).range(from, to)), true),
+        marks: Decoration.set(spans.filter(({ from, to }) => from < to).map(({ problem, from, to }) => Decoration.mark({ class: `ed-trouble ed-${problem.how}`, problem }).range(from, to)), true),
         dots: RangeSet.of(spans.map(({ problem, line }) => new Dot(problem.how, problem.text).range(line.from)), true),
       };
     }
@@ -191,7 +191,7 @@ const about = hoverTooltip((view, pos) => {
     end: first.to,
     create() {
       const dom = document.createElement('div');
-      dom.className = 'nb-about';
+      dom.className = 'ed-about';
       dom.append(...said.map(({ text }) => Object.assign(document.createElement('p'), { textContent: text })));
       return { dom };
     },
@@ -202,7 +202,7 @@ class Offer extends GutterMarker {
   override toDOM(): Node {
     const dom = document.createElement('button');
     dom.type = 'button';
-    dom.className = 'nb-face nb-offer';
+    dom.className = 'ed-face ed-offer';
     dom.textContent = '+';
     dom.ariaLabel = 'Comment on this line';
     dom.tabIndex = -1;
@@ -216,7 +216,7 @@ export function beside({ onComment, onNewComment }: BesideOptions): Extension {
   return [
     changed, bars, faces, troubles, about,
     talks ? gutter({
-      class: 'nb-talk',
+      class: 'ed-talk',
       markers: (view) => view.state.field(faces),
       lineMarker: (_view, _line, others) => (onNewComment && others.length === 0 ? offer : null),
       domEventHandlers: {
@@ -233,8 +233,8 @@ export function beside({ onComment, onNewComment }: BesideOptions): Extension {
         },
       },
     }) : [],
-    gutter({ class: 'nb-dots', markers: (view) => view.state.field(troubles).dots }),
-    gutter({ class: 'nb-bars', markers: (view) => view.state.field(bars) }),
+    gutter({ class: 'ed-dots', markers: (view) => view.state.field(troubles).dots }),
+    gutter({ class: 'ed-bars', markers: (view) => view.state.field(bars) }),
   ];
 }
 

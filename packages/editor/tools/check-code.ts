@@ -37,15 +37,15 @@ export const CODE_CHECKS: Check[] = [
       await press(page, `${MOD}+f`);
       await page.keyboard.type('Boat');
       const many = (words: RegExp, all: string) => all.match(words)?.length ?? 0;
-      await page.locator('.nb-find-count', { hasText: `of ${many(/boat/gi, await text(page))}` }).waitFor();
+      await page.locator('.ed-find-count', { hasText: `of ${many(/boat/gi, await text(page))}` }).waitFor();
       await page.getByRole('button', { name: 'Match capitals' }).click();
-      await page.locator('.nb-find-count', { hasText: `of ${many(/Boat/g, await text(page))}` }).waitFor();
+      await page.locator('.ed-find-count', { hasText: `of ${many(/Boat/g, await text(page))}` }).waitFor();
       await page.getByRole('textbox', { name: 'Replace with' }).fill('Ship');
       await page.getByRole('button', { name: 'Replace all of them' }).click();
       const now = await text(page);
       must(!/\bBoat\b/.test(now) && now.includes('boat: Ship') && now.includes("'./boat.ts'"), now);
       await press(page, 'Escape');
-      same(await page.locator('.nb-find').count(), 0, 'find is still open');
+      same(await page.locator('.ed-find').count(), 0, 'find is still open');
     },
   },
   {
@@ -62,7 +62,7 @@ export const CODE_CHECKS: Check[] = [
       }), 23);
       const lines = () => page.locator('.cm-line').count();
       const before = await lines();
-      await page.locator('.nb-fold:not(.nb-folded)').first().click({ force: true });
+      await page.locator('.ed-fold:not(.ed-folded)').first().click({ force: true });
       must(await lines() < before, 'nothing folded');
       await page.locator('.cm-foldPlaceholder').click();
       await page.locator('.cm-foldPlaceholder').waitFor({ state: 'detached' });
@@ -73,16 +73,16 @@ export const CODE_CHECKS: Check[] = [
     name: 'code: comments, problems and changes beside the lines',
     at: 'code',
     async run(page) {
-      await page.locator('.nb-face:not(.nb-offer)').click();
+      await page.locator('.ed-face:not(.ed-offer)').click();
       same(await page.evaluate(() => (window as unknown as Bench).said), ['one']);
       const third = await page.locator('.cm-line').nth(2).boundingBox();
-      const talk = await page.locator('.nb-talk').boundingBox();
+      const talk = await page.locator('.ed-talk').boundingBox();
       await page.mouse.click((talk?.x ?? 0) + 14, (third?.y ?? 0) + 10);
       same(await page.evaluate(() => (window as unknown as Bench).said), ['one', 3]);
-      same(await page.locator('.nb-trouble.nb-wrong').innerText(), 'boat.pric');
-      await page.locator('.nb-trouble.nb-wrong').hover();
-      await page.locator('.nb-about', { hasText: 'does not exist' }).waitFor();
-      const count = () => page.locator('.nb-bars i').count();
+      same(await page.locator('.ed-trouble.ed-wrong').innerText(), 'boat.pric');
+      await page.locator('.ed-trouble.ed-wrong').hover();
+      await page.locator('.ed-about', { hasText: 'does not exist' }).waitFor();
+      const count = () => page.locator('.ed-bars i').count();
       const before = await count();
       must(before > 0, bars);
       await goTo(page, "from './boat.ts';");
@@ -111,7 +111,7 @@ export const CODE_CHECKS: Check[] = [
       same(await count(), { added: 6, removed: 5 });
       same(await page.locator('.cm-merge-a, .cm-merge-b').count(), 2);
       must(await page.locator('.cm-merge-b .cm-changedText', { hasText: 'open' }).count() > 0, 'no part of a line is marked');
-      await page.locator('.cm-merge-b .nb-offer').first().click({ force: true });
+      await page.locator('.cm-merge-b .ed-offer').first().click({ force: true });
       same(await page.evaluate(() => (window as unknown as Bench).said), [['after', 1]]);
       await page.locator('.cm-merge-b .cm-content').click();
       await page.keyboard.type('x');

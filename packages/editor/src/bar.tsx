@@ -41,10 +41,10 @@ export function EditorBar({ editor }: { editor: Editor }) {
   ));
   const style = STYLES.find(([, , level]) => level === now.heading)?.[1] ?? 'Heading';
   return (
-    <div className="nb-bar" role="toolbar" aria-label="Formatting">
+    <div className="ed-bar" role="toolbar" aria-label="Formatting">
       <button
         type="button"
-        className="nb-bar-style"
+        className="ed-bar-style"
         aria-haspopup="menu"
         disabled={now.cell}
         onMouseDown={(e) => e.preventDefault()}
@@ -70,7 +70,7 @@ export function EditorBar({ editor }: { editor: Editor }) {
       >
         <Plus size={18} />
       </button>
-      <span className="nb-bar-end">{tools(STEPS)}</span>
+      <span className="ed-bar-end">{tools(STEPS)}</span>
     </div>
   );
 }

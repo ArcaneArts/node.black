@@ -172,5 +172,5 @@ export const offers: Extension = [Prec.highest(keymap.of([{ key: 'Enter', run: e
   activateOnTypingDelay: 0,
   interactionDelay: 0,
   maxRenderedOptions: 20,
-  tooltipClass: () => 'nb-offers',
+  tooltipClass: () => 'ed-offers',
 })];

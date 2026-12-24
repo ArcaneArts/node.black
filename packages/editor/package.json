@@ -5,8 +5,7 @@
   "type": "module",
   "license": "AGPL-3.0-only",
   "exports": {
-    ".": "./src/index.ts",
-    "./editor.css": "./src/editor.css"
+    ".": "./src/index.ts"
   },
   "scripts": {
     "dev": "vite --port 5190",
