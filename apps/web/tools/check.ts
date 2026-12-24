@@ -276,6 +276,12 @@ const CHECKS: Check[] = [
       await page.getByRole('option', { name: /budget\.md/ }).waitFor();
       await page.keyboard.press('Enter');
       await heading(page, 'budget.md');
+      // Enter right after the last letter opens what was meant, and not what
+      // was found one letter earlier.
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+K' : 'Control+K');
+      await page.keyboard.type('handbook');
+      await page.keyboard.press('Enter');
+      await heading(page, 'handbook.md');
     },
   },
   {
