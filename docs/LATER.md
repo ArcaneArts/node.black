@@ -1,6 +1,8 @@
 # Later
 
-Design work for things we are not building yet, kept so it does not have to be worked out twice. Nothing here is scheduled. [DESIGN.md](DESIGN.md) covers what comes first.
+Design work for things that wait, kept so it does not have to be worked out twice. [DESIGN.md](DESIGN.md) covers what comes first.
+
+**Being built now**, since [round 5](DECISIONS.md#2026-12-24-round-5-answers): [objects people define](#objects-people-define) as tables, [calendar](#calendar), [mail](#mail), [chat](#chat), and one phone app per job. Their notes stay here until each has its own page.
 
 Each entry is a [driver](DESIGN.md#drivers) unless it says otherwise, so adding one should not change the core.
 
@@ -166,4 +168,4 @@ Ideas to read, not code to depend on. None has been checked for this use.
 
 ## Also parked
 
-Renting capacity to others, a driver marketplace, linking separate servers together, native phone apps.
+Renting capacity to others, a driver marketplace, linking separate servers together.

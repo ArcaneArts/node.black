@@ -528,12 +528,15 @@ crates/
   nbk-server      Doors
   nbk-cli         The nbk program, including the server
 drivers/          One folder per driver, screens included. Two examples exist.
+  nbk-formats     Reads and writes file formats, in a process of its own
 packages/
   client          Generated TypeScript client
-  ui              Components, once they exist. See UI.md.
+  ui              Components. See UI.md.
+  editor          Edits Markdown, code and plain text
 apps/
-  web             React and Vite
-  desktop         Tray, Finder, right-click menu
+  web             The main app, in React and Vite
+  shell           What the desktop and phone apps share
+  ...             One folder per separate app
 drafts/           Throwaway screens. See UI.md.
 ```
 
@@ -558,7 +561,7 @@ Each stage ends with a test we can fail.
 **Stage 4: documents.** The editor for Markdown, RTF and plain text, live editing, and Google import.
 *Done when* twenty real RTF files from different programs survive an edit, checked in the program that made them.
 
-**After that,** more drivers. Calendar is a good first one, because it is small and proves the app idea. [LATER.md](LATER.md) has notes on each.
+**Side by side with these, since [round 5](DECISIONS.md#2026-12-24-round-5-answers):** calendar, mail, chat, tables, and one app per job on phones, desktop and web. The stages above still say when each part can be trusted with real work.
 
 ## Biggest risks
 
