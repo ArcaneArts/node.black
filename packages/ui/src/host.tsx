@@ -1,10 +1,44 @@
 // What components need from the app around them. A screen never sees this.
 
-import { createContext, type MouseEvent, type ReactNode, useContext, useMemo } from 'react';
-import type { Person } from './types.ts';
+import { type ComponentType, createContext, type MouseEvent, type ReactNode, type Ref, useContext, useMemo } from 'react';
+import type { Lead } from './marks.tsx';
+import type { Person, Who } from './types.ts';
 import { type Clock, type Words, wordsFor } from './words.ts';
 
+/** Something offered while a word is being typed: a person, a command. */
+export interface Offer extends Lead {
+  id: string;
+  name: string;
+  note?: string | undefined;
+  /** What goes into the text. The name if left out. */
+  text?: string | undefined;
+  /** With one, it becomes a link, `[@Dana](node:dana)`, which survives a
+   * rename. */
+  address?: string | undefined;
+}
+
+/** The place to write in, inside the bar that `Compose` draws. */
+export interface WritingProps {
+  label: string;
+  /** Read only when it appears. Another `key` for another text. */
+  start: string;
+  enter: 'sends' | 'breaks';
+  suggest?: Readonly<Record<string, (typed: string) => readonly Offer[]>> | undefined;
+  /** Markdown, after every change. */
+  onText: (text: string) => void;
+  /** Enter, or Command+Enter with `breaks`. */
+  onSend: () => void;
+  onUp?: (() => void) | undefined;
+  /** Pasted or dropped into the text. Missing when files are not wanted. */
+  onFiles?: ((files: readonly File[]) => void) | undefined;
+  ref?: Ref<{ focus: () => void; clear: () => void; put: (text: string) => void }>;
+}
+
 export interface Host extends Clock {
+  /** The place to write in, from the editor. A plain field without it. */
+  Writing?: ComponentType<WritingProps> | undefined;
+  /** Draws what somebody wrote. `Prose` without it. */
+  Said?: ComponentType<{ text: string }> | undefined;
   /** Goes to an address in the app. `from` is the ID of the thing to grow out
    * of, or to shrink back into. */
   go: (to: string, from?: string) => void;
@@ -35,7 +69,15 @@ export function useWords(): Words {
   return useMemo(() => wordsFor({ now, timeZone, hour12 }), [now, timeZone, hour12]);
 }
 
-export const usePerson = (id: string): Person => useHost().person(id);
+/** Whoever it is. A stranger is never looked up, so somebody who calls
+ * themselves `sam` does not get Sam's face. */
+export function useWho(): (who: Who) => Person {
+  const { person } = useHost();
+  return (who) => (typeof who === 'string' ? person(who) : { id: '', name: who.name || who.address || 'Somebody', is: 'stranger', address: who.address });
+}
+export const usePerson = (who: Who): Person => useWho()(who);
+/** The same for two that are the same, also when they were made twice. */
+export const keyOf = (who: Who): string => (typeof who === 'string' ? who : `${who.address ?? ''} ${who.name}`);
 
 /** What a link needs: a real address to copy or open in a new tab, and a click
  * that stays in the app. */

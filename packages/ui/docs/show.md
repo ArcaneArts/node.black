@@ -149,6 +149,8 @@ A number that matters by itself. Up to four, in a `Beside`. Do not fill a page w
 
 One person or avatar. A person is round, and an avatar, an account for an AI, is not. `here` while they are looking at the same thing.
 
+Whoever has no account, such as the sender of a mail, is `{ name, address }` and is drawn as an empty ring. **Never pass a name where an ID goes.** A stranger who calls themselves `sam` would get Sam's face.
+
 ```tsx
 <Face who="dana" here />
 ```

@@ -27,6 +27,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
 
+## Web app
+
+- There is no server behind it yet. `apps/web` runs on made-up data in memory.
+- A file and a user have no page of their own yet, only a look beside the list.
+- Trouble, such as a failing pull request, shows on its own row and beside the list of the folder it is in. It does not show on a closed folder, or further up.
+- Someone who shares with an avatar and cannot open its page is told that its Admins can connect AIs to it, without their names. The core does not say who they are.
+- Above 300 things in a folder, rows do not say what is going on with them.
+- Sorting by date or size brings the whole folder first.
+
 ## Client
 
 - Answers that are kept on a device stay there until the browser clears them. Nothing removes old ones yet.
@@ -45,8 +54,20 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Comments beside lines of code cannot be reached by a screen reader, because CodeMirror hides that column from it. The list of comments has to offer them too.
 - The time a letter takes grows with the size of a page, to about 11 ms at the end of 1 MB. A phone will be slower.
 
+## Repositories
+
+- Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
+- A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
+- Someone who can read a repository and knows the ID of a commit can fetch it, even if no branch they can see leads to it. Git works this way. What nobody else may see belongs in a repository of its own.
+- A repository that already has two branches with almost the same name, such as `fix` and `Fix`, cannot be imported on a Mac. The import names them.
+- Searching code without minding capital letters works for English. For other alphabets it depends on how the server's Git was built.
+- Repositories with SHA-256 IDs cannot be imported. The import says so.
+- Files kept with Git LFS show up as the small text files that stand for them.
+
 ## Server
 
 - A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
 - Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
+- There can be as many connections as the system lets a program open files, which is only 256 on some Macs. After that, new ones are turned away. `nbk serve` has to raise that limit.
+- Whoever starts a download and never reads it keeps that connection until they leave.

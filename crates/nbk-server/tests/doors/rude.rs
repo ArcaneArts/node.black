@@ -118,26 +118,43 @@ async fn someone_who_never_says_what_they_want_is_let_go() {
     );
 }
 
-#[tokio::test]
-async fn slow_readers_hold_up_nobody() {
-    let server = Server::start().await;
-    let key = server.core.key("sam", nbk_core::ConnectionKind::Key);
-    server
-        .core
-        .file("projects", "large.mp4", &vec![1; 8_000_000]);
-    let ask = format!(
-        "GET /v1/read?ref=/projects/large.mp4 HTTP/1.1\r\nHost: a\r\n\
-         Authorization: Bearer {key}\r\n\r\n"
-    );
-    // More of them than there are threads that wait for the disk.
-    let mut slow = Vec::new();
-    for _ in 0..600 {
-        slow.push(say(&server, &ask).await);
-    }
-    let sam = server.program("sam");
-    let quick = sam.get("/v1/read?ref=/projects/README.md");
-    let got = tokio::time::timeout(Duration::from_secs(15), quick).await;
-    got.expect("nobody waits for them").ok();
+/// The server gets four threads that may wait for the disk, and three times as
+/// many downloads that nobody reads. If one of those kept a thread, nothing
+/// else could be read.
+#[test]
+fn slow_readers_hold_up_nobody() {
+    let few = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .max_blocking_threads(4)
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    few.block_on(async {
+        let server = Server::start().await;
+        let key = server.core.key("sam", nbk_core::ConnectionKind::Key);
+        // Far more than the system keeps for a connection by itself.
+        server
+            .core
+            .file("projects", "large.mp4", &vec![1; 32 << 20]);
+        let ask = format!(
+            "GET /v1/read?ref=/projects/large.mp4 HTTP/1.1\r\nHost: a\r\n\
+             Authorization: Bearer {key}\r\n\r\n"
+        );
+        let mut slow = Vec::new();
+        for _ in 0..12 {
+            let mut one = say(&server, &ask).await;
+            // It has begun to answer, and is stuck soon after.
+            let mut start = [0; 15];
+            one.read_exact(&mut start).await.expect("an answer");
+            assert_eq!(&start, b"HTTP/1.1 200 OK");
+            slow.push(one);
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let sam = server.program("sam");
+        let quick = sam.get("/v1/read?ref=/projects/README.md");
+        let got = tokio::time::timeout(Duration::from_secs(10), quick).await;
+        got.expect("nobody waits for them").ok();
+    });
 }
 
 #[tokio::test]
