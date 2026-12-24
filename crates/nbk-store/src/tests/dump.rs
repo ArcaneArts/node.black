@@ -31,9 +31,9 @@ fn one<T: rusqlite::types::FromSql>(conn: &Connection, sql: &str) -> T {
     conn.query_row(sql, [], |r| r.get(0)).unwrap()
 }
 
-/// Node files by node.
-fn node_files(folder: &Path) -> BTreeMap<String, PathBuf> {
-    let files = std::fs::read_dir(folder.join("nodes")).unwrap();
+/// Databases in a folder, by name.
+fn databases(folder: &Path) -> BTreeMap<String, PathBuf> {
+    let files = std::fs::read_dir(folder).unwrap();
     files
         .filter_map(|file| {
             let path = file.unwrap().path();
@@ -49,8 +49,23 @@ fn node_files(folder: &Path) -> BTreeMap<String, PathBuf> {
 pub fn everything(folder: &Path) -> Vec<String> {
     let mut out = Vec::new();
     let central = open(&folder.join("org.db"));
-    rows("org", &central, &["marks"], &mut out);
-    for (node, path) in node_files(folder) {
+    rows("org", &central, &["marks", "outbox"], &mut out);
+    // A line is the same line on its way to the logs and in them.
+    let sql = "SELECT number, entry FROM outbox";
+    let mut lines = all(&central, sql, |r| {
+        Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+    });
+    for (_, path) in databases(&folder.join("logs")) {
+        let sql = "SELECT number, entry FROM activity";
+        lines.extend(all(&open(&path), sql, |r| Ok((r.get(0)?, r.get(1)?))));
+    }
+    lines.sort();
+    out.extend(
+        lines
+            .iter()
+            .map(|(number, line)| format!("line {number}: {line}")),
+    );
+    for (node, path) in databases(&folder.join("nodes")) {
         let inside = open(&path);
         rows(&node, &inside, &["outbox"], &mut out);
         let told = format!("SELECT coalesce(max(told), 0) FROM nodes WHERE id = '{node}'");
@@ -141,7 +156,7 @@ pub fn recount(folder: &Path) -> Vec<String> {
             r.get::<_, i64>(3)?,
         ))
     });
-    let files = node_files(folder);
+    let files = databases(&folder.join("nodes"));
     let with_file: BTreeSet<_> = nodes.iter().filter(|n| n.1).map(|n| &n.0).collect();
     let on_disk: BTreeSet<_> = files.keys().collect();
     expect(
@@ -210,6 +225,38 @@ pub fn recount(folder: &Path) -> Vec<String> {
             );
         }
     }
+    // Every line went to the logs once, and to the right month.
+    let mut lines = BTreeSet::new();
+    let waiting: i64 = one(&central, "SELECT count(*) FROM outbox");
+    for (month, path) in databases(&folder.join("logs")) {
+        let conn = open(&path);
+        let whole: String = one(&conn, "PRAGMA integrity_check");
+        expect(
+            whole == "ok",
+            format!("the log of {month} is damaged: {whole}"),
+        );
+        let sql = "SELECT number, strftime('%Y-%m', at / 1000, 'unixepoch') FROM activity";
+        for (number, its) in all(&conn, sql, |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+        }) {
+            expect(
+                lines.insert(number),
+                format!("line {number} is there twice"),
+            );
+            expect(
+                its == month,
+                format!("line {number} of {its} is in {month}"),
+            );
+        }
+    }
+    let last = "SELECT coalesce(max(seq), 0) FROM sqlite_sequence WHERE name = 'outbox'";
+    let last: i64 = one(&central, last);
+    let logged = lines.len() as i64 + waiting;
+    expect(
+        logged == last,
+        format!("{last} lines were said, {logged} are there"),
+    );
+
     for (blob, bytes) in mentioned {
         let path = folder.join("blobs").join(&blob[..2]).join(&blob[2..]);
         match std::fs::read(&path) {

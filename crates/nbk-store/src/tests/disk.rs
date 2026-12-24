@@ -309,6 +309,12 @@ impl Disk for Forgetful {
         Ok(names.map(str::to_owned).collect())
     }
 
+    fn size(&self, file: &Path) -> io::Result<u64> {
+        let state = self.0.lock().unwrap();
+        let number = state.files.get(&text(file)).ok_or_else(missing)?;
+        Ok(state.bytes[*number].len() as u64)
+    }
+
     fn flush_folder(&self, folder: &Path) -> io::Result<()> {
         let mut state = self.0.lock().unwrap();
         state.did.push(Did::FlushFolder(text(folder)));

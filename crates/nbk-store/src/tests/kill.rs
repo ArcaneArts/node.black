@@ -140,7 +140,8 @@ pub fn die_at(place: &str, scenario: &str, folder: &Path, extra: &[(&str, &str)]
 /// Kills the child at a moment nobody chose, once it has got something done.
 pub fn kill_after_a_while(mut child: Child, journal: &Path) {
     let lines = || std::fs::read(journal).map_or(0, |j| j.iter().filter(|b| **b == b'\n').count());
-    let enough = lines() + 1 + chance(60);
+    // Two lines for each change, and the last ones may still be on their way.
+    let enough = lines() + 20 + chance(60);
     while lines() < enough && child.try_wait().unwrap().is_none() {
         std::thread::sleep(Duration::from_millis(1));
     }

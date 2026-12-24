@@ -68,4 +68,20 @@ pub trait Storage: Send + Sync {
     /// from the record as it is now gives every earlier state, and the revision
     /// that set each field.
     fn history(&self, node: &str, kind: &str, id: &str) -> Result<Vec<Was>>;
+
+    /// Notes that something was opened. This is not a change, and it is not as
+    /// safe as one: it is written down with the next [`tidy`](Storage::tidy) at
+    /// the latest, and lost if the program dies before that.
+    fn opened(&self, opened: Opened);
+    /// The activity list. Everything that was saved is in it.
+    fn activity(&self, ask: &Ask) -> Result<Vec<Logged>>;
+    /// The access log.
+    fn openings(&self, ask: &Ask) -> Result<Vec<Opening>>;
+
+    /// Small upkeep, for every minute or so: writes down who opened what, tries
+    /// again what did not work before, and closes files nobody uses.
+    fn tidy(&self) -> Result<()>;
+    /// Removes blobs that nothing mentions, in no node and no version. Takes a
+    /// while with many blobs, so once a day is enough. Everybody else can go on.
+    fn clean_up(&self) -> Result<Cleaned>;
 }

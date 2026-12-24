@@ -6,19 +6,21 @@
 //! request IDs, and has to end the same.
 
 use super::dump::{everything, recount};
-use super::faults::QUICK;
+use super::faults::{QUICK, TRACE};
 use super::kill::{Journal, die_at, journal, places, run, side_by_side};
 use super::kinds::*;
 use crate::types::*;
 use crate::{Held, Result, Storage, Store};
-use nbk_driver::{Activity, Change, Level, json};
+use nbk_driver::{Activity, Change, Level, Value, json};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
-use std::path::Path;
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 /// Where a child finds what a clean run gave.
 const CLEAN: &str = "NBK_CLEAN";
+/// Which chapter a child tells, by the step it starts at.
+const CHAPTER: &str = "NBK_CHAPTER";
 
 type Step = fn(&Store, By) -> Result<Saved>;
 
@@ -107,11 +109,19 @@ const STEPS: &[Step] = &[
         save.blobs = vec![one, two, cover];
         s.save(save)
     },
-    // Changes a field, clears one, and lets go of a blob.
+    // Changes a field, clears one, and lets go of a blob. Cleans up while the
+    // new blob is stored and not mentioned yet, and while another never will be.
     |s, by| {
-        let patch = json!({ "title": "Rye", "rank": null, "files": [] });
+        drop(blob(s, "files", b"never mentioned"));
+        let new = blob(s, "covers", b"a new cover");
+        s.clean_up().unwrap();
+        s.tidy().unwrap();
+        let cover = new.blob().id.clone();
+        let patch = json!({ "title": "Rye", "rank": null, "files": [], "cover": cover });
         let changes = vec![Change::Patch(thing("b", patch))];
-        s.save(save("list", things(), by, inside(s, "list"), changes))
+        let mut save = save("list", things(), by, inside(s, "list"), changes);
+        save.blobs = vec![new];
+        s.save(save)
     },
     // Removes one and brings an old blob back in another.
     |s, by| {
@@ -177,7 +187,11 @@ const STEPS: &[Step] = &[
         s.save(save("brief", things(), by, Base::Whole(0), changes))
     },
     |s, by| delete(s, "brief", by),
-    |s, by| delete(s, "readme", by),
+    |s, by| {
+        let gone = delete(s, "readme", by);
+        s.clean_up().unwrap();
+        gone
+    },
     // The same place and the same ID again.
     |s, by| s.create(create("brief", Some("top"), things(), by)),
     // Four that are refused.
@@ -224,25 +238,22 @@ fn delete(store: &Store, node: &str, by: By) -> Result<Saved> {
     })
 }
 
-/// The store is closed and opened again before these, so the first change to a
-/// file after a start is in the story too.
-const OPEN_AGAIN: &[usize] = &[5, 9, 11, 17, 19];
+/// Where chapters start. The store is closed before each and opened again, so
+/// the first change to a file after a start is in the story too.
+const CHAPTERS: &[usize] = &[0, 5, 9, 11, 17, 19];
 
-/// Does every step from a number on.
-fn tell(folder: &Path, mut store: Store, from: usize, mut each: impl FnMut(&Store, usize)) {
-    for i in from..STEPS.len() {
-        if OPEN_AGAIN.contains(&i) {
-            drop(store);
-            store = Store::open(folder).unwrap();
-        }
-        each(&store, i);
-    }
+/// The steps of the chapter that starts here.
+fn chapter(start: usize) -> std::ops::Range<usize> {
+    let next = CHAPTERS.iter().find(|next| **next > start);
+    start..next.copied().unwrap_or(STEPS.len())
 }
 
 /// Does one step. Returns the answer as text, without whether it was repeated,
 /// because that is the one thing a retry may change.
 fn take(store: &Store, i: usize) -> String {
-    let by = by(1_798_000_000_000 + i as i64 * 1000, &format!("step {i}"));
+    // From a day before the end of 2026, half a day at a time.
+    let at = 1_798_675_200_000 + i as i64 * 43_200_000;
+    let by = by(at, &format!("step {i}"));
     let answer = STEPS[i](store, by).map(|mut saved| {
         assert!(saved.shown, "at step {i}");
         saved.repeated = false;
@@ -251,12 +262,46 @@ fn take(store: &Store, i: usize) -> String {
     format!("{answer:?}")
 }
 
-/// What a clean run gives: the answers, and the files before the first step and
-/// after each.
+/// What a clean run gives: the answers, and what is in the files before the
+/// first step and after each.
 #[derive(Serialize, Deserialize)]
 struct Clean {
     answers: Vec<String>,
     files: Vec<Vec<String>>,
+    /// The files themselves at the start of each chapter, to start from there.
+    #[serde(skip)]
+    starts: BTreeMap<usize, Files>,
+}
+
+/// Everything in a folder, by path. A folder has no bytes.
+type Files = BTreeMap<PathBuf, Option<Vec<u8>>>;
+
+fn pack(top: &Path) -> Files {
+    let mut files = Files::new();
+    let mut folders = vec![top.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.strip_prefix(top).unwrap().to_owned();
+            if path.is_dir() {
+                files.insert(name, None);
+                folders.push(path);
+            } else {
+                files.insert(name, Some(std::fs::read(path).unwrap()));
+            }
+        }
+    }
+    files
+}
+
+fn unpack(files: &Files, top: &Path) {
+    std::fs::create_dir_all(top).unwrap();
+    for (name, bytes) in files {
+        match bytes {
+            None => std::fs::create_dir(top.join(name)).unwrap(),
+            Some(bytes) => std::fs::write(top.join(name), bytes).unwrap(),
+        }
+    }
 }
 
 fn clean() -> &'static Clean {
@@ -266,28 +311,42 @@ fn clean() -> &'static Clean {
 
 fn run_clean() -> Clean {
     let home = tempfile::tempdir().unwrap();
-    let store = Store::open(home.path()).unwrap();
-    let (mut answers, mut files) = (vec![], vec![everything(home.path())]);
-    tell(home.path(), store, 0, |store, i| {
-        answers.push(take(store, i));
-        files.push(everything(home.path()));
-        assert_eq!(recount(home.path()), Vec::<String>::new(), "after step {i}");
-    });
-    Clean { answers, files }
+    let mut clean = Clean {
+        answers: vec![],
+        files: vec![],
+        starts: BTreeMap::new(),
+    };
+    for start in CHAPTERS {
+        clean.starts.insert(*start, pack(home.path()));
+        let store = Store::open(home.path()).unwrap();
+        if *start == 0 {
+            clean.files.push(everything(home.path()));
+        }
+        for i in chapter(*start) {
+            clean.answers.push(take(&store, i));
+            clean.files.push(everything(home.path()));
+            assert_eq!(recount(home.path()), Vec::<String>::new(), "after step {i}");
+        }
+    }
+    clean
 }
 
-/// In the child: goes on from the last step that was confirmed.
+/// The step this chapter starts at, and how many after it were confirmed.
+fn progress(folder: &Path) -> (usize, Vec<(Value, bool)>) {
+    let start = std::env::var(CHAPTER).unwrap().parse().unwrap();
+    (start, journal(&folder.join("journal")))
+}
+
+/// In the child: tells one chapter.
 pub fn scenario(folder: &Path) {
-    let path = folder.join("journal");
-    let next = journal(&path).iter().filter(|(_, done)| *done).count();
-    let journal = Journal::open(&path);
-    let folder = folder.join("store");
-    let store = Store::open(&folder).unwrap();
-    tell(&folder, store, next, |store, i| {
+    let (start, _) = progress(folder);
+    let journal = Journal::open(&folder.join("journal"));
+    let store = Store::open(&folder.join("store")).unwrap();
+    for i in chapter(start) {
         journal.trying(&json!(i));
-        take(store, i);
+        take(&store, i);
         journal.confirmed(&json!(i));
-    });
+    }
 }
 
 /// In the child: only opens the store and closes it again.
@@ -295,20 +354,19 @@ pub fn just_open(folder: &Path) {
     drop(Store::open(&folder.join("store")).unwrap());
 }
 
-/// In the child: whether what is there is right, and whether the story can go on
-/// from there.
+/// In the child: whether what is there is right, and whether the chapter can go
+/// on from there. If it ends in the same files, so would the rest of the story.
 pub fn check(folder: &Path) {
     let clean = std::fs::read(std::env::var(CLEAN).unwrap()).unwrap();
     let clean: Clean = serde_json::from_slice(&clean).unwrap();
-    let store_folder = folder.join("store");
-    let steps = journal(&folder.join("journal"));
-    let done = steps.iter().filter(|(_, confirmed)| *confirmed).count();
-    let store = Store::open(&store_folder).unwrap();
-    let wrong = recount(&store_folder);
-    assert_eq!(wrong, Vec::<String>::new());
-    let found = everything(&store_folder);
-    let fine = found == clean.files[done] || steps.len() > done && found == clean.files[done + 1];
-    if !fine {
+    let (start, steps) = progress(folder);
+    let done = start + steps.iter().filter(|(_, confirmed)| *confirmed).count();
+    let tried = start + steps.len();
+    let folder = folder.join("store");
+    let store = Store::open(&folder).unwrap();
+    assert_eq!(recount(&folder), Vec::<String>::new());
+    let found = everything(&folder);
+    if found != clean.files[done] && found != clean.files[tried] {
         let differs = |a: &[String], b: &[String]| -> Vec<String> {
             a.iter().filter(|row| !b.contains(row)).cloned().collect()
         };
@@ -316,24 +374,14 @@ pub fn check(folder: &Path) {
         let (more, less) = (differs(&found, expected), differs(expected, &found));
         panic!("after step {done} there is too much: {more:#?} and too little: {less:#?}");
     }
-    tell(&store_folder, store, done, |store, i| {
-        assert_eq!(take(store, i), clean.answers[i], "step {i}");
-    });
-    assert_eq!(everything(&store_folder), clean.files[STEPS.len()]);
-    assert_eq!(recount(&store_folder), Vec::<String>::new());
-}
-
-fn copy(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let to = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy(&entry.path(), &to);
-        } else {
-            std::fs::copy(entry.path(), to).unwrap();
-        }
+    let rest = done..chapter(start).end;
+    let end = rest.end;
+    for i in rest {
+        assert_eq!(take(&store, i), clean.answers[i], "step {i}");
     }
+    assert_eq!(everything(&folder), clean.files[end]);
+    drop(store);
+    assert_eq!(recount(&folder), Vec::<String>::new());
 }
 
 /// Leaves out the 2nd to 256th time of the step that makes 256 folders.
@@ -365,20 +413,43 @@ fn kill_everywhere(flaw: Option<Flaw>) -> Vec<String> {
     let path = home.path().join("clean");
     std::fs::write(&path, serde_json::to_vec(clean()).unwrap()).unwrap();
     let how = format!("{},{}", QUICK.1, flaw.as_ref().map_or("", |f| f.how));
-    let how = [(QUICK.0, how.as_str()), (CLEAN, path.to_str().unwrap())];
+    let numbers: Vec<String> = (0..STEPS.len()).map(|n| n.to_string()).collect();
+    // What a child has to know to tell the chapter that starts here.
+    let about = |start: usize| -> Vec<(&str, &str)> {
+        let (broken, clean) = ((QUICK.0, how.as_str()), (CLEAN, path.to_str().unwrap()));
+        vec![broken, clean, (CHAPTER, &numbers[start])]
+    };
+    let begin = |start: usize| {
+        let folder = tempfile::tempdir_in(home.path()).unwrap();
+        unpack(&clean().starts[&start], &folder.path().join("store"));
+        folder
+    };
     let wrong = Mutex::new(Vec::new());
-    let check = |folder: &Path, context: &str| {
-        if let Err(said) = run("store: check", folder, &how) {
+    // Checks a folder, and says which places it passed while picking up.
+    let check = |start: usize, folder: &Path, context: &str| -> Vec<String> {
+        let trace = folder.join("trace");
+        let traced = [about(start), vec![(TRACE, trace.to_str().unwrap())]].concat();
+        if let Err(said) = run("store: check", folder, &traced) {
             wrong.lock().unwrap().push(format!("{context}: {said}"));
         }
+        let passed = std::fs::read_to_string(trace).unwrap_or_default();
+        let passed = passed.lines().map(str::to_owned);
+        let picking_up = passed.take_while(|p| !p.starts_with("the store is open"));
+        no_repeats(picking_up.collect())
     };
-    let whole = home.path().join("whole");
-    std::fs::create_dir(&whole).unwrap();
-    let mut all = no_repeats(places("store", &whole, &how));
+
+    let mut all: Vec<(usize, String)> = Vec::new();
+    for start in CHAPTERS {
+        let whole = begin(*start);
+        let passed = no_repeats(places("store", whole.path(), &about(*start)));
+        all.extend(passed.into_iter().map(|place| (*start, place)));
+        if flaw.is_none() {
+            check(*start, whole.path(), "without dying");
+        }
+    }
     assert!(all.len() > 200, "{}", all.len());
-    match &flaw {
-        Some(flaw) => all.sort_by_key(|place| !place.starts_with(flaw.where_)),
-        None => check(&whole, "without dying"),
+    if let Some(flaw) = &flaw {
+        all.sort_by_key(|(_, place)| !place.starts_with(flaw.where_));
     }
     let found = || match &flaw {
         Some(flaw) => wrong
@@ -392,27 +463,30 @@ fn kill_everywhere(flaw: Option<Flaw>) -> Vec<String> {
     // Dying again while picking up what was left. Many places leave the same
     // work behind, so each way that goes is tried once.
     let ways = Mutex::new(HashSet::new());
-    side_by_side(&all, |place| {
+    side_by_side(&all, |(start, place)| {
         if found() {
             return;
         }
-        let folder = tempfile::tempdir_in(home.path()).unwrap();
-        let died = folder.path().join("died");
-        std::fs::create_dir(&died).unwrap();
-        die_at(place, "store", &died, &how);
-
-        let again = folder.path().join("again");
-        copy(&died, &again);
-        let picking_up = no_repeats(places("store: open", &again, &how));
+        // Everything happens the same way each time, so what a death leaves
+        // behind can be had again.
+        let died = || {
+            let folder = begin(*start);
+            die_at(place, "store", folder.path(), &about(*start));
+            folder
+        };
+        let context = format!("in chapter {start} at {place}");
+        let picking_up = check(*start, died().path(), &context);
         if flaw.is_none() && ways.lock().unwrap().insert(names(&picking_up)) {
-            for (i, second) in picking_up.iter().enumerate() {
-                let again = folder.path().join(format!("again {i}"));
-                copy(&died, &again);
-                die_at(second, "store: open", &again, &how);
-                check(&again, &format!("at {place} and then at {second}"));
+            for second in &picking_up {
+                let twice = died();
+                die_at(second, "store: open", twice.path(), &about(*start));
+                check(
+                    *start,
+                    twice.path(),
+                    &format!("{context} and then at {second}"),
+                );
             }
         }
-        check(&died, &format!("at {place}"));
     });
     let ways = ways.into_inner().unwrap();
     assert!(flaw.is_some() || ways.len() > 3, "{ways:#?}");
@@ -479,6 +553,18 @@ fn catches_a_store_that_removes_a_file_before_its_node() {
         "nodes with a file are",
         "a file is gone before its node",
     );
+}
+
+#[test]
+fn catches_a_store_that_logs_a_repeated_line_twice() {
+    let how = "logs a repeated line twice";
+    catches(how, "is there twice", "lines are in a log");
+}
+
+#[test]
+fn catches_a_store_that_cleans_up_blobs_that_are_held() {
+    let how = "cleans up blobs that are held";
+    catches(how, "is mentioned and not there", "a blob is removed");
 }
 
 #[test]
