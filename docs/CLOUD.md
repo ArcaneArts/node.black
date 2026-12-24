@@ -1,6 +1,6 @@
 # node.black cloud
 
-Status: draft 1. Read [DESIGN.md](DESIGN.md) first. This is phase 4 of the build order, written down early because it affects the node model.
+Status: parked. The owner has not decided what they want from cloud, so nothing here is planned or scheduled. It is kept because the research was done. If it happens, it arrives as a [driver](DESIGN.md#drivers).
 
 ## What we rent and what we build
 
@@ -17,7 +17,7 @@ Moving providers then means renting a machine somewhere else and draining the ol
 
 ## Machines
 
-A machine is a node. Each runs `nbk` in edge mode and dials out to the server, the same as the box at home.
+A machine is a node. Each runs `nbk` in [edge mode](LATER.md#the-edge) and dials out to the server, the same as a box at home.
 
 A provider driver is small on purpose:
 
@@ -84,7 +84,7 @@ It would bring a second API, a second permission system and a second database fo
 
 A pool volume keeps each block on more than one machine, in different places where possible.
 
-[Garage](https://github.com/deuxfleurs-org/garage) comes first. It is an S3-compatible store in Rust built for a few machines in different locations, under AGPL-3.0. It sits behind the same volume interface as any bucket, so we can replace it. It ignores "only if absent" writes, which is why [cell ownership](DESIGN.md#cells-in-object-storage) does not depend on the bucket. MinIO is not a candidate, since its repository [was archived in 2026](https://wz-it.com/en/blog/minio-successor-s3-storage-comparison/).
+[Garage](https://github.com/deuxfleurs-org/garage) comes first. It is an S3-compatible store in Rust built for a few machines in different locations, under AGPL-3.0. It sits behind the same volume interface as any bucket, so we can replace it. It ignores "only if absent" writes, which is why [cell ownership](LATER.md#more-than-one-server) does not depend on the bucket. MinIO is not a candidate, since its repository [was archived in 2026](https://wz-it.com/en/blog/minio-successor-s3-storage-comparison/).
 
 ### Disks for running workloads
 

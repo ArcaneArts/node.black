@@ -5,8 +5,27 @@ The running memory of this project. If you are picking up the work, read this fi
 - **Settled** means the owner said so. Changing one needs the owner.
 - **Assumed** means nobody objected to a default. Change it if you find a reason, and note it here.
 - When a question is answered, move it up to Settled in the same change that updates the design.
+- Other ArcaneArts projects are sources of ideas, not foundations. Several are untested prototypes. Do not plan around one without asking.
 
 ## Settled
+
+### 2026-12-24, round 2 answers
+
+| # | Topic | Decision |
+| --- | --- | --- |
+| S15 | Magic Mirror | Keep its ideas, above all right-clicking a folder to start. It stays a separate project and its code is not reused blindly, because it is a prototype the owner has not tested. |
+| S16 | Identity for AIs | An AI's identity is an MCP connection with a name, called an avatar. A person can name several. Any AI connected to an avatar's address gets that avatar's access. |
+| S17 | Sharing | Like Google Drive. An avatar is added to a folder the same way a person is, with the same access levels. |
+| S18 | Scope | Start with files, maybe repository hosting. Everything after that is added as drivers to the file system. |
+| S19 | Cloud | Undecided and not a worry yet. Parked. |
+| S20 | Synced folders | A person can designate a folder as a synced folder and share it. It does what Resilio Sync does, and its contents are actual files. |
+| S21 | Server copy | A folder can live on devices, and it is also synced to the server. There are no device-only folders. |
+| S22 | Repositories in sync | Sync should work with repositories as well. The owner is unsure how. The method in [DESIGN.md](DESIGN.md#repositories-in-sync) is a proposal. |
+| S23 | Documents | New documents use our own format. Our editor also reads and writes `.docx`. |
+| S24 | Google Docs | Support linking and converting. Suggest converting. |
+| S25 | Tasks and classes | Tasks like ClickUp's are objects of a class, as described. That is another driver, dealt with later. |
+| S26 | How the UI is made | Start with basic screens and get them close. Then break them into components, and rebuild the screens from only those components. |
+| S27 | Order | After files and repositories: sync and documents. |
 
 ### 2026-12-24, round 1 answers
 
@@ -15,79 +34,55 @@ The running memory of this project. If you are picking up the work, read this fi
 | S1 | First use | Drive, then code. |
 | S2 | Who | The owner, plus invited people they know, hosted by the owner. No public signup. |
 | S3 | Projects | A project is an enclosing folder. The repo and its services, databases and docs are separate nodes inside it. |
-| S4 | Cloud | Our own cloud. Rent only CPU, memory, disk and network from any provider, and possibly colocate. Do not depend on their higher-level features. |
+| S4 | Cloud | If we do it: our own cloud. Rent only CPU, memory, disk and network from any provider, and possibly colocate. *Parked by S19.* |
 | S5 | Outside software | Using existing Git and mail servers is fine. |
-| S6 | Encryption | Encrypted at rest. Folders can be unlocked, shallow or deep, for tools such as AI agents. It must not become a stream of "are you sure" prompts. |
+| S6 | Encryption | Encrypted at rest. Folders can be opened, shallow or deep, for tools such as AI agents, without a stream of "are you sure" prompts. *S16 and S17 say how: by sharing with an avatar.* |
 | S7 | Plain layout | Edits made directly on disk are real edits, both directions. |
-| S8 | Offline | Supported eventually. Each folder is hosted where the owner chooses. Each device can seed it like Resilio Sync or use placeholders like iCloud Drive. |
-| S9 | Office files | Edit them directly, including Pages and Google formats, as far as possible. Import and export is the fallback. |
-| S10 | Mail | Both: existing inboxes and addresses on our own domain. |
-| S11 | Data | People define a class with fields, and its records are real nodes. Visual automation on top, roughly ClickUp plus n8n. Future work, but the model must allow it. |
+| S8 | Offline | Supported eventually. Each device can keep a full copy like Resilio Sync or use placeholders like iCloud Drive. |
+| S9 | Office files | Edit them directly, including Pages and Google formats, as far as possible. Import and export is the fallback. *S23 narrows Word to our own editor.* |
+| S10 | Mail | Both: existing inboxes and addresses on our own domain. *Later.* |
+| S11 | Data | People define a class with fields, and its records are real nodes. Visual automation on top, roughly ClickUp plus n8n. *Later, by S25.* |
 | S12 | UI tooling | For us first. Components should express intents, not shapes like "button". Applets are a later idea and may be made by agents. |
 | S13 | UI style | The existing `$ux` style is right. The problem is that agents do not reproduce it consistently, so it becomes a rigid shared system. |
-| S14 | License | No strong preference, and the switch was approved. The server is AGPL-3.0 as of this change. |
+| S14 | License | No strong preference, and the switch was approved. AGPL-3.0. |
 
-### What those answers changed
+### What round 2 changed
 
-- S4 replaced "control resources you rent elsewhere" with a real cloud. See [CLOUD.md](CLOUD.md).
-- S6 replaced the rule that agents must always ask before destroy, spend and send. An unlock is one decision up front, and undo, budgets and a send delay do the protecting.
-- S9 dropped "Office editing is not planned".
-- S11 put user-defined types into phase 0, as data and with no editor.
-- S12 and S13 replaced the component library plan with intents over Arcane.
+- S16 and S17 removed "unlocks" as a separate idea. Opening a folder to an AI is sharing it. "Only this folder" and "until" are now options on any share.
+- S15 dropped the plan to move Magic Mirror's engine here.
+- S18 and S19 cut the first version down to files, repositories, sync and documents. The rest moved to [LATER.md](LATER.md), and the design now centers on drivers.
+- S21 removed device-only folders and the setting for how many copies must exist.
+- S23 replaced the embedded Office editor for Word files. That editor may still be used for spreadsheets and slides later.
+- S26 replaced "design the component system first". Arcane is not the base.
 
 ## Assumed
 
 | # | Assumption |
 | --- | --- |
-| A1 | One SQLite file per structured node. No PGlite. Postgres is something we host, not something we need. |
+| A1 | One SQLite file per structured node. No PGlite. |
 | A2 | The command is `nbk`. |
-| A3 | The client and provider kits get a permissive license, so other people's code can use them. |
-| A4 | Content is named by SHA-256, matching Magic Mirror. |
-| A5 | Unlocks can include destroy, spend and send. A passkey is needed to open such an unlock and not to use it. |
-| A6 | Destroyed machines keep their disk for 7 days. Mail from agents waits 60 seconds. |
-| A7 | Invited people's code runs in small virtual machines, the operator's own in containers. |
-| A8 | Kubernetes is not used. |
-| A9 | Directory failover is manual until the last phase. |
-| A10 | A record can live in any folder, not only inside its table. |
-| A11 | App code cannot use raw HTML or class names. `Canvas` is the counted exception. |
-| A12 | Actions are never queued while offline. Edits are. |
+| A3 | The client and driver kits get a permissive license, so other people's code can use them. |
+| A4 | Content is named by SHA-256. |
+| A5 | Roles are Viewer, Commenter, Editor and Owner, as in Google Drive. |
+| A6 | An avatar starts with nothing, never has more than its owner, and cannot share, invite or make avatars. |
+| A7 | Sharing with someone's avatar counts as sharing with that person, and the dialog says so. |
+| A8 | The operator can read what friends store, and every invite says so. Sealed folders come later. |
+| A9 | Repositories sync with Git's own transfer. Unfinished work goes only between one person's own computers. |
+| A10 | A document of ours is one real file, `.nbdoc`, including its history. |
+| A11 | Excel, PowerPoint and Apple's formats are previewed here and edited in their own apps for now. |
+| A12 | The first version is one server. The multi-server design is kept in LATER.md. |
+| A13 | Radix sits underneath the components, decided at the break-apart step. |
 
-## Open questions, round 2
+## Open questions, round 3
 
 Each has a default that stands if unanswered.
 
-**What already exists**
-
-1. Should [Magic Mirror](https://github.com/ArcaneArts/MagicMirror) become the sync part of this, with its engine and Finder extension moving here and the standalone app retiring later? *Default: yes.*
-2. Is the React library on Arcane's `work/tome-prism-style-redesign` branch the right base? It is 53 commits ahead of `main` with no pull request. *Default: yes. Merge it, publish it, build the kit on top, and use Tome as the workbench.*
-3. Which one to three existing screens look exactly right? They become the reference pictures that agents are measured against. *Default: Tome's shell and its Inbox.*
-
-**Unlocks and privacy**
-
-4. Do agents start with nothing, or are some folders always open to them? *Default: nothing, and a folder can have a permanent unlock.*
-5. With destroy, spend and send included in an unlock, is undo plus a budget enough protection with no further questions? *Default: yes.*
-6. Friends' files will sit on a server the operator can read. Is that acceptable if we say so plainly, with sealed folders later, or are sealed folders needed before inviting anyone? *Default: say so, sealed folders later.*
-
-**Cloud**
-
-7. What runs on it first? Websites and APIs, databases, game servers, virtual machines with a login, GPU work, CI and agent sandboxes. *Default: services from a repo, Postgres and CI.*
-8. Will invited people run their own code, or only store files? *Default: run code too, isolated and with quotas.*
-9. What is the first real hardware? A box at home, a rented server or colocation, and roughly what monthly budget? *Default: one rented dedicated server that can run virtual machines, plus a box at home as an edge.*
-10. If a machine dies, is it fine for a service to be down for a minute or two and lose its last few seconds of writes? *Default: yes.*
-
-**Files**
-
-11. Can a folder live only on devices, with the server keeping names and no contents? *Default: allowed, and clearly marked as having no server copy.*
-12. Word files would open in an embedded editor that looks like Word and not like node.black. Is that fine? And does "New document" make our own format or a `.docx`? *Default: fine, and our own format, with `.docx` as a choice.*
-13. For Google Docs, connect the account and keep editing there, or convert once and leave Google? *Default: both work, and converting is the suggested path.*
-
-**Data**
-
-14. Check on classes: define "Task" with a due date, and tasks can sit in any folder, link to a server or a repo, and show up in Calendar by themselves. Is that the idea? *Default: yes.*
-
-**Order**
-
-15. After Drive and code, which comes next: sync, cloud or documents? *Default: sync, since Magic Mirror already did the hard part, then cloud.*
+1. A friend shares a folder with you. Can you add your own AI to it without asking them? *Default: yes. They see it in the list and can turn this off per folder.*
+2. To sync a folder with someone, do they need an account on your server, or is a link enough, as in Resilio? *Default: an account, by invite. A link can open and download in a browser.*
+3. You leave code unfinished on one computer and open another. Does it appear by itself, or wait for a click? *Default: a click, so nothing changes under an open editor.*
+4. What do you need from the Git host on day one: pull requests, issues, CI? *Default: push, pull, browsing and pull requests. CI keeps running on GitHub through a mirror, since running code needs the parked cloud.*
+5. Which computers do you and your friends use? *Default: Mac first, then Windows, then Linux.*
+6. Where does the first server live, and roughly how much data goes on it? *Default: one rented server, with encrypted backups in a bucket from another company.*
 
 ## Facts checked
 
@@ -95,24 +90,28 @@ Checked December 2026. Recheck before building on one.
 
 | Fact | Source |
 | --- | --- |
+| Git warns against using a syncing service on any part of a repository, and says a working copy is only safe to share between one person's machines | [Git FAQ](https://git-scm.com/docs/gitfaq) |
+| Git 2.51 can export and import stashes, which its FAQ suggests for moving unfinished work | [Git FAQ](https://git-scm.com/docs/gitfaq) |
+| An MCP server's address may include a path, and a token is only valid for the server it was issued for | [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) |
+| MCP dropped sessions and added "input required" results | [2026-07-28 changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog) |
+| In Google Drive, a limited folder is greyed out for people who only have the parent | [Google](https://support.google.com/drive/answer/14254362?hl=en&co=GENIE.Platform%3DDesktop) |
+| SuperDoc's editor is AGPL-3.0 but needs `@superdoc/docx-engine`, which is proprietary | [Engine license](https://docs.superdoc.dev/resources/docx-engine-license) |
+| EigenPal docx-editor is Apache-2.0 except four paid packages | [License](https://github.com/eigenpal/docx-editor/blob/main/LICENSE) |
+| A Loro document can be exported whole with its history, and changes from another copy imported | [Loro](https://docs.rs/loro/latest/loro/enum.ExportMode.html) |
+| Google limits Docs exports to 10 MB | [Google](https://developers.google.com/workspace/drive/api/guides/manage-downloads) |
+| Gitoxide has no server side | [Crate status](https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md) |
 | PGlite allows one connection | [Electric](https://electric.ax/blog/2026/06/25/pglite-reaches-10-million-weekly-downloads) |
 | Garage ignores conditional writes and will not add them | [Garage known issues](https://garagehq.deuxfleurs.fr/documentation/reference-manual/known-issues/) |
-| Gitoxide has no server side | [Crate status](https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md) |
 | Litestream's write buffer race is still open | [Issue 1018](https://github.com/benbjohnson/litestream/issues/1018) |
 | iroh core is stable at 1.7.0. iroh-blobs 0.105 says it is not production quality. | [iroh](https://github.com/n0-computer/iroh), [iroh-blobs](https://docs.rs/iroh-blobs/latest/iroh_blobs/) |
-| AWS allows virtual machines inside ordinary instances on listed Intel types | [AWS, June 2026](https://aws.amazon.com/about-aws/whats-new/2026/06/nested-virtualization-intel-us-gov-cloud/) |
-| DigitalOcean blocks ports 25, 465 and 587. Google Cloud blocks 25 for most projects. | [DigitalOcean](https://docs.digitalocean.com/support/why-is-smtp-blocked/), [Google Cloud](https://docs.cloud.google.com/compute/docs/tutorials/sending-mail) |
 | Euro-Office's server has WOPI support in its source | [Euro-Office server](https://github.com/Euro-Office/server) |
-| MCP dropped sessions and added "input required" results | [2026-07-28 changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog) |
 
-Weaker evidence, from one third-party report: virtual machine support on [DigitalOcean and Hetzner](https://plori.ai/blog/firecracker-host-cost-comparison).
+Cloud and mail facts are in [CLOUD.md](CLOUD.md) and [LATER.md](LATER.md#mail).
 
-Not checked: Stalwart's license terms, how iwork-rs does on real Pages files, whether Loro is fast enough on very long documents.
+Weaker evidence: [one comparison](https://benchmarks.law/editors-trial/round-trip) of Word editors, on a single unedited document, by a site whose independence we could not confirm.
+
+Not checked: which review features EigenPal charges for, whether Loro is fast enough on very long documents, how iwork-rs does on real Pages files, Stalwart's license terms.
 
 ## Ideas parked
 
-- Applets that agents make out of intents.
-- A canvas editor for automations.
-- Renting capacity to others.
-- A Codex or Claude workspace inside project folders, along the lines of [Cantrip](https://github.com/ArcaneArts/Cantrip).
-- WTFPL was suggested for the license. It remains the funniest option for the example files.
+[LATER.md](LATER.md) has them. One more: WTFPL was suggested for the license. It remains the funniest option for the example files.
