@@ -435,6 +435,37 @@ async fn private_means_busy_for_others() {
         assert!(!reach.contains(word), "{word} leaks: {reach}");
     }
 
+    // Nor in what is saved beside a sentence, where nobody would look.
+    let sam = rig.cx("sam", Level::Write);
+    let event = rig.records("event").into_iter().find(|r| r.id == id);
+    for (action, input) in [
+        ("change", json!({ "title": "Third interview" })),
+        (
+            "move",
+            json!({ "key": "20270111", "start": "2027-01-12T14:00" }),
+        ),
+        ("remove", json!({ "key": "20270111", "which": "later" })),
+        ("remove", json!({})),
+    ] {
+        let input = input.as_object().unwrap().clone();
+        let call = Call {
+            action: action.into(),
+            on: event.clone(),
+            at: None,
+            input,
+        };
+        let mut out = driver.act(&sam, &call).await.unwrap();
+        let hers =
+            |c: &Change| matches!(c, Change::Put(r) | Change::Patch(r) if r.kind == "detail");
+        out.changes.retain(|c| !hers(c));
+        out.reply = Value::Null;
+        assert!(!out.activity.is_empty(), "{action}");
+        let text = serde_json::to_string(&out).unwrap();
+        for word in words {
+            assert!(!text.contains(word), "{action} tells {word}: {text}");
+        }
+    }
+
     // Dana may move it, and may not say what it is.
     let refused = rig
         .act_as(

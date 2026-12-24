@@ -2,7 +2,7 @@
 //!
 //! An event is a record with what the clock says at the place it belongs to. A
 //! repeating event also has a rule, and each time of it that somebody changed is
-//! a record of its own. [`series`] explains how that keeps two people from
+//! a record of its own. `series.rs` explains how that keeps two people from
 //! losing each other's work.
 //!
 //! On disk a calendar is a folder of `.ics` files, one for each event.
