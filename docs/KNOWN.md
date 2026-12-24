@@ -18,3 +18,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - `Thread` keeps every message it was given in the page. It skips drawing the ones out of sight, and was only tried with a handful.
 - `Board` draws all its cards, and was never measured with many.
 - A finger that holds a card on a `Board` lifts it, so on a phone its menu is only on the page of the card.
+
+## Client
+
+- Answers that are kept on a device stay there until the browser clears them. Nothing removes old ones yet.
+- Without a connection, search and the lists that were never opened are empty.
+- `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.

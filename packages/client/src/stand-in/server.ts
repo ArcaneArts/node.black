@@ -1,0 +1,744 @@
+// Plays the server in memory, for tests and until there is one to talk to. It
+// follows the same rules for access, names and revisions as `nbk-core`. What it
+// leaves out says so with "unsupported".
+
+import type { Access, Answer, Change, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
+import { nodeOf, partOf, refOf, refToRecord } from '../refs.ts';
+import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
+import { find, tally } from './query.ts';
+
+const RANK: Record<Level, number> = { read: 1, write: 2, admin: 3 };
+
+export interface Seed {
+  id: string;
+  name: string;
+  kind: string;
+  parent: string | null;
+  by?: string | undefined;
+  at?: number | undefined;
+  bytes?: number | undefined;
+  text?: string | undefined;
+  /** Where a browser finds its contents. */
+  picture?: string | undefined;
+  shares?: Record<string, Share> | undefined;
+  limited?: boolean | undefined;
+  avatar?: boolean | undefined;
+  /** What people call a user. The name of the node is their handle. */
+  called?: string | undefined;
+  status?: Answer<'get_status'> | undefined;
+  records?: readonly NodeRecord[] | undefined;
+  settings?: unknown;
+  quota?: number | undefined;
+  /** Every earlier version, oldest first. The last is what it is now. */
+  versions?: readonly { by: string; at: number; said: string; text?: string; picture?: string; bytes?: number }[] | undefined;
+}
+
+/** What the action of a driver gets to work with. */
+export interface Acting {
+  node: string;
+  me: string;
+  now: number;
+  records: readonly NodeRecord[];
+  newId: () => string;
+}
+/** A driver, played by a few lines of TypeScript. */
+export interface PlayedDriver {
+  manifest: Manifest;
+  /** Returns what should change, like a real one. */
+  act?: (does: { action: string; on: NodeRecord | undefined; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[]; said?: string; values?: Record<string, unknown>; reply?: unknown };
+}
+
+export interface World {
+  nodes: readonly Seed[];
+  drivers: readonly PlayedDriver[];
+  /** More lines for the activity list. */
+  happened?: readonly { on: string; who: string; through?: string; at: number; said: string }[];
+  threads?: readonly { on: string; id: string; place?: unknown; rev?: number; remarks: readonly { who: string; at: number; text: string }[] }[];
+  here?: readonly { on: string; who: string; place?: unknown }[];
+  /** Makes what is in a node when somebody first looks, for very large ones. */
+  inside?: (id: string) => readonly Seed[] | undefined;
+}
+
+interface Version {
+  rev: number;
+  by: string;
+  at: number;
+  text: string | undefined;
+  picture: string | undefined;
+  bytes: number | undefined;
+}
+interface Node {
+  id: string;
+  name: string;
+  kind: string;
+  parent: string | null;
+  made: number;
+  changed: number;
+  by: string;
+  rev: number;
+  inside: number;
+  shares: Map<string, Share>;
+  limited: boolean;
+  avatar: boolean;
+  called: string | undefined;
+  link: string | undefined;
+  trashed: { by: string; at: number } | undefined;
+  records: Map<string, NodeRecord>;
+  versions: Version[];
+  settings: unknown;
+  quota: number | null;
+  status: Answer<'get_status'>;
+}
+
+export interface StandIn extends Wire {
+  /** Pulls the plug, or puts it back. */
+  plug(on: boolean): void;
+  /** Looks through somebody else's eyes from now on. */
+  as(user: string): void;
+  /** Does something as somebody else, as if from another computer. */
+  other<O extends OpId>(user: string, op: O, input: Input<O>): Promise<Answer<O>>;
+  /** How many times each operation was asked for. */
+  readonly asked: ReadonlyMap<OpId, number>;
+}
+
+const fail = (wrong: Wrong): never => {
+  throw new Problem(wrong);
+};
+const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+const nameKey = (name: string) => name.normalize('NFC').toLowerCase().replace(/ς/g, 'σ').normalize('NFC');
+const PAGE = 1000;
+
+export function play(world: World, options: { me: string; now?: () => number; wait?: number } ): StandIn {
+  const now = options.now ?? Date.now;
+  let me = options.me;
+  let plugged = true;
+  const nodes = new Map<string, Node>();
+  const children = new Map<string, string[]>();
+  const kinds = new Map<string, { kind: Kind; driver: PlayedDriver }>();
+  for (const driver of world.drivers) for (const kind of driver.manifest.kinds) kinds.set(kind.id, { kind, driver });
+  const threads = new Map<string, Thread[]>();
+  const log: { it: Happened; request: string | undefined; undo: (() => void) | undefined; touches: string; who: string }[] = [];
+  const answered = new Map<string, unknown>();
+  const notices: (Notice & { to: string })[] = [];
+  const present = new Map<string, Present[]>();
+  const watchers = new Set<{ who: () => string; on: readonly string[]; hear: (event: Event) => void }>();
+  const onlineTells = new Set<() => void>();
+  const askedAccess = new Map<string, Access['asked']>();
+  const asked = new Map<OpId, number>();
+  let change = 0;
+  let made = 0;
+  let caller = me;
+
+  const add = (seed: Seed): Node => {
+    const at = seed.at ?? now();
+    const versions = seed.versions?.map((one, i): Version => ({ rev: i + 1, by: one.by, at: one.at, text: one.text, picture: one.picture, bytes: one.bytes ?? seed.bytes }))
+      ?? [{ rev: 1, by: seed.by ?? me, at, text: seed.text, picture: seed.picture, bytes: seed.bytes ?? (seed.text === undefined ? undefined : new TextEncoder().encode(seed.text).length) }];
+    const node: Node = {
+      id: seed.id, name: seed.name, kind: seed.kind, parent: seed.parent, made: versions[0]?.at ?? at, changed: at, by: seed.by ?? me, rev: versions.length, inside: seed.records ? 1 : 0,
+      shares: new Map(Object.entries(seed.shares ?? {})), limited: seed.limited ?? false, avatar: seed.avatar ?? false, called: seed.called, link: undefined, trashed: undefined,
+      records: new Map((seed.records ?? []).map((one) => [`${one.kind}/${one.id}`, one])), versions, settings: seed.settings ?? {}, quota: seed.quota ?? null, status: seed.status ?? { health: 'fine', stats: [] },
+    };
+    nodes.set(node.id, node);
+    if (node.parent !== null) children.set(node.parent, [...(children.get(node.parent) ?? []), node.id]);
+    seed.versions?.forEach((one, i) => {
+      change += 1;
+      log.push({ it: { change, ref: refOf(node.id), name: node.name, who: whoIs(one.by), at: one.at, what: i === 0 ? 'made' : 'contents', rev: i + 1, said: [{ id: 'seed', text: one.said, values: {}, holds: {} }], can_undo: false }, request: undefined, undo: undefined, touches: node.id, who: one.by });
+    });
+    return node;
+  };
+  const listOf = (id: string): string[] => {
+    if (!children.has(id)) {
+      children.set(id, []);
+      // Straight in, since one list for each of 50,000 would take a while.
+      const all = world.inside?.(id) ?? [];
+      const ids: string[] = [];
+      for (const one of all) {
+        add({ ...one, parent: null });
+        const node = nodes.get(one.id);
+        if (node) node.parent = id;
+        ids.push(one.id);
+      }
+      children.set(id, ids);
+      sums.clear();
+    }
+    return children.get(id) ?? [];
+  };
+
+  // Who may do what, as in `Reach`.
+  interface Reach { here: number; below: number; beside: number }
+  const live = (share: Share | undefined) => (share && (share.until === null || now() < share.until) ? RANK[share.level] : 0);
+  const chain = (id: string): Node[] => {
+    const out: Node[] = [];
+    for (let at = nodes.get(id); at; at = at.parent === null ? undefined : nodes.get(at.parent)) out.unshift(at);
+    return out;
+  };
+  const holds = (node: Node) => node.kind === 'folder' || node.kind === 'user';
+  const reach = (id: string, user: string): number => {
+    let above: Reach = { here: 0, below: 0, beside: 0 };
+    for (const node of chain(id)) {
+      let from = Math.max(above.below, holds(node) ? 0 : above.beside);
+      if (node.kind === 'user') from = node.id === user ? (node.avatar ? 2 : 3) : 0;
+      else if (node.limited) from = from === 3 ? 3 : 0;
+      const share = node.shares.get(user);
+      const given = live(share);
+      const beside = share?.only_here ? given : 0;
+      const below = share?.only_here ? from : Math.max(from, given);
+      above = { below, beside, here: Math.max(below, beside) };
+    }
+    return above.here;
+  };
+  const levelOf = (id: string, user = caller): Level | null => ([null, 'read', 'write', 'admin'] as const)[reach(id, user)] ?? null;
+  /** Its name can be seen by whoever can open the folder it is in. */
+  const seen = (node: Node, user = caller): boolean => levelOf(node.id, user) !== null || (node.parent !== null && levelOf(node.parent, user) !== null);
+
+  const find1 = (target: string): Node => {
+    let node: Node | undefined;
+    if (target.startsWith('/')) {
+      node = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder');
+      for (const name of target.split('/').filter(Boolean)) {
+        const key = nameKey(name);
+        node = node && listOf(node.id).map((id) => nodes.get(id)).find((one) => one && !one.trashed && nameKey(one.name) === key);
+      }
+    } else node = nodes.get(nodeOf(target));
+    if (!node || !seen(node)) return fail({ error: 'not_found', what: target });
+    return node;
+  };
+  const need = (target: string, level: Level): Node => {
+    const node = find1(target);
+    if (reach(node.id, caller) < RANK[level]) fail({ error: 'no_access', needs: level });
+    return node;
+  };
+
+  const userName = (id: string) => {
+    const node = nodes.get(id);
+    return { id, name: node?.called ?? node?.name ?? id, avatar: node?.avatar ?? false };
+  };
+  function whoIs(id: string, through?: string): Who {
+    return { user: userName(id), through: through ? { id: through, name: through } : null, really: null };
+  }
+  const crumb = (node: Node) => ({ ref: refOf(node.id), name: node.name });
+  // Both are thrown away with every change.
+  const sums = new Map<string, number>();
+  const orders = new Map<string, Node[]>();
+  const totals = (node: Node): number => {
+    const had = sums.get(node.id);
+    if (had !== undefined) return had;
+    const sum = (node.versions.at(-1)?.bytes ?? 0) + (children.get(node.id) ?? []).reduce((all, id) => all + (nodes.has(id) ? totals(nodes.get(id) as Node) : 0), 0);
+    sums.set(node.id, sum);
+    return sum;
+  };
+  const inOrder = (id: string): Node[] => {
+    const all = orders.get(id) ?? sorted(listOf(id).flatMap((one) => nodes.get(one) ?? []).filter((one) => !one.trashed));
+    orders.set(id, all);
+    return all;
+  };
+  const entryOf = (node: Node, user = caller): Entry & { total: number | null } => {
+    const level = levelOf(node.id, user);
+    const way = chain(node.id).slice(0, -1);
+    const from = way.findIndex((one) => levelOf(one.id, user) !== null);
+    const empty = { rev: null, inside: null, bytes: null, made: null, changed: null, changed_by: null, link: null, trashed: null, total: null };
+    const base = { ref: refOf(node.id), name: node.name, kind: node.kind, holds_nodes: holds(node), level, above: from < 0 ? [] : way.slice(from).map(crumb), limited: node.limited, facts: {} };
+    if (level === null) return { ...base, ...empty };
+    return {
+      ...base, rev: node.rev, inside: node.records.size > 0 || node.inside > 0 ? node.inside : null, bytes: holds(node) ? null : (node.versions.at(-1)?.bytes ?? null), total: totals(node),
+      made: node.made, changed: node.changed, changed_by: whoIs(node.by), link: node.link ? refOf(node.link) : null, trashed: node.trashed ? { by: whoIs(node.trashed.by), at: node.trashed.at } : null,
+    };
+  };
+
+  const tellAll = (event: Event, about: string) => {
+    for (const watcher of watchers) {
+      const before = caller;
+      caller = watcher.who();
+      const node = nodes.get(about);
+      const may = node ? levelOf(about) !== null || node.trashed !== undefined : true;
+      const named = watcher.on.length === 0 || chain(about).some((one) => watcher.on.includes(one.id));
+      caller = before;
+      if (may && named && !(watcher.on.length === 0 && (event.type === 'here' || event.type === 'live'))) queueMicrotask(() => plugged && watcher.hear(event));
+    }
+  };
+  let request: string | undefined;
+  /** Writes down what was done, and tells whoever is watching. */
+  const did = (node: Node, what: What, text: string, values: Record<string, unknown> = {}, undo?: () => void, ref: string = refOf(node.id)) => {
+    change += 1;
+    sums.clear();
+    orders.clear();
+    if (what !== 'records') node.rev += 1;
+    const at = now();
+    for (const one of chain(node.id)) {
+      one.changed = at;
+      one.by = caller;
+    }
+    const said: Said = { id: what, text, values, holds: {} };
+    const it: Happened = { change, ref: ref as Happened['ref'], name: node.name, who: whoIs(caller), at, what, rev: what === 'contents' || what === 'made' ? node.versions.length : null, said: [said], can_undo: undo !== undefined };
+    log.push({ it, request, undo, touches: node.id, who: caller });
+    tellAll({ type: 'changed', it, parent: node.parent }, node.id);
+    return change;
+  };
+  const tellSomebody = (to: string, what: Notice['what'], text: string, node: Node | undefined, times = 1) => {
+    const had = notices.find((one) => !one.seen && one.to === to && one.what === what && one.ref === (node ? refOf(node.id) : null) && one.who?.user?.id === caller);
+    if (had) {
+      had.times += times;
+      had.at = now();
+      return;
+    }
+    const notice = { to, id: `n${(made += 1)}`, who: whoIs(caller), ref: node ? refOf(node.id) : null, name: node?.name ?? null, what, said: { id: what, text, values: {}, holds: {} }, at: now(), times, seen: false };
+    notices.unshift(notice);
+    for (const watcher of watchers) if (watcher.who() === to && watcher.on.length === 0) queueMicrotask(() => plugged && watcher.hear({ type: 'notice', it: notice }));
+  };
+
+  const checkName = (name: string) => {
+    if (!name.trim()) fail({ error: 'bad_input', field: 'name', why: 'cannot be empty' });
+    if (name.includes('/')) fail({ error: 'bad_input', field: 'name', why: 'cannot have a slash in it' });
+    if (new TextEncoder().encode(name).length > 255) fail({ error: 'bad_input', field: 'name', why: 'is too long' });
+  };
+  const freeName = (folder: string, name: string, rename: boolean, except?: string): string => {
+    const taken = (wish: string) => listOf(folder).some((id) => id !== except && !nodes.get(id)?.trashed && nameKey(nodes.get(id)?.name ?? '') === nameKey(wish));
+    if (!taken(name)) return name;
+    if (!rename) return fail({ error: 'taken', name });
+    const dot = name.lastIndexOf('.');
+    const [stem, end] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+    for (let n = 2; ; n++) if (!taken(`${stem} ${n}${end}`)) return `${stem} ${n}${end}`;
+  };
+  const place = (node: Node, to: string | null) => {
+    if (node.parent !== null) children.set(node.parent, listOf(node.parent).filter((id) => id !== node.id));
+    node.parent = to;
+    if (to !== null) children.set(to, [...listOf(to), node.id]);
+  };
+
+  const page = <T,>(all: readonly T[], after: string | null | undefined, limit: number | null | undefined) => {
+    const from = after ? Number(after) : 0;
+    const to = from + Math.min(limit ?? PAGE, PAGE);
+    return { items: all.slice(from, to), next: to < all.length ? String(to) : null };
+  };
+  const readable = (under?: string | null) => {
+    const top = under ? find1(under).id : undefined;
+    return [...nodes.values()].filter((one) => !one.trashed && levelOf(one.id) !== null && (!top || chain(one.id).some((up) => up.id === top)));
+  };
+  const sorted = (all: Node[]) => all.sort((a, b) => names.compare(a.name, b.name));
+  const accessOf = (node: Node): Access => {
+    const way = chain(node.id);
+    const users = [...nodes.values()].filter((one) => one.kind === 'user');
+    const share = (user: string, at: Node) => at.shares.get(user) ?? null;
+    const out: Has[] = [];
+    const keptOut: Has[] = [];
+    for (const user of users) {
+      const here = share(user.id, node);
+      let above: Has['above'] = null;
+      const personal = way.findLastIndex((one) => one.kind === 'user');
+      for (const up of way.slice(Math.max(personal, 0), -1)) {
+        const found = share(user.id, up);
+        if (found && !(found.only_here && holds(node)) && (!above || RANK[found.level] >= RANK[above.share.level])) above = { share: found, from: levelOf(up.id) ? crumb(up) : null };
+      }
+      const connects = user.avatar ? [...user.shares].filter(([, one]) => one.level === 'admin').map(([id]) => userName(id)) : [];
+      const has = { user: userName(user.id), owner: way.some((one) => one.id === user.id), here, above, connects };
+      const level = levelOf(node.id, user.id);
+      if (level) out.push({ ...has, level });
+      else if (above && node.limited) keptOut.push({ ...has, level: above.share.level });
+    }
+    out.sort((a, b) => RANK[b.level] - RANK[a.level]);
+    return { ref: refOf(node.id), rev: node.rev, users: out, limited: node.limited, kept_out: keptOut, asked: levelOf(node.id) === 'admin' ? (askedAccess.get(node.id) ?? []) : [] };
+  };
+  const userOf = (node: Node): Answer<'me'>['user'] => ({ id: node.id, handle: node.name, name: node.called ?? node.name, avatar: node.avatar, state: 'on', picture: null, made: node.made });
+  const top = () => [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
+
+  const apply = (node: Node, changes: readonly Change[]): (() => void) => {
+    const before = new Map(node.records);
+    for (const one of changes) {
+      if ('put' in one) node.records.set(`${one.put.kind}/${one.put.id}`, one.put);
+      else if ('patch' in one) {
+        const key = `${one.patch.kind}/${one.patch.id}`;
+        const had = node.records.get(key) ?? fail({ error: 'not_found', what: one.patch.id });
+        node.records.set(key, { ...had, fields: Object.fromEntries(Object.entries({ ...had.fields, ...one.patch.fields }).filter(([, value]) => value !== null)) });
+      } else if ('remove' in one) node.records.delete(`${one.remove.kind}/${one.remove.id}`);
+    }
+    node.inside += 1;
+    return () => {
+      node.records = before;
+      node.inside += 1;
+    };
+  };
+  const undoAll = (picked: typeof log, preview: boolean): Answer<'undo'> => {
+    const out: Answer<'undo'> = { changes: [], by: [], skipped: [] };
+    for (const one of picked.toSorted((a, b) => (b.it.change ?? 0) - (a.it.change ?? 0))) {
+      const number = one.it.change ?? 0;
+      const since = log.find((later) => (later.it.change ?? 0) > number && later.touches === one.touches && later.who !== one.who && later.it.what === one.it.what);
+      const skip = (why: Answer<'undo'>['skipped'][number]['why']) => out.skipped.push({ change: number, ref: one.it.ref, name: one.it.name, why });
+      if (since) skip({ why: 'changed_since', who: since.it.who, at: since.it.at });
+      else if (!one.undo) skip({ why: 'cannot_be_undone' });
+      else {
+        out.changes.push(number);
+        if (preview) continue;
+        one.undo();
+        one.undo = undefined;
+        one.it.can_undo = false;
+        const node = nodes.get(one.touches);
+        if (node) out.by.push(did(node, one.it.what, 'undid a change'));
+      }
+    }
+    return out;
+  };
+
+  /** Every operation it knows, by name. */
+  const does: { [O in OpId]?: (input: Input<O>, options: RunOptions, bytes: { text: string; size: number; picture: string | undefined } | undefined) => Answer<O> } = {
+    get: ({ ref }) => entryOf(find1(ref)),
+    describe: ({ ref }) => {
+      const node = need(ref, 'read');
+      const kind = kinds.get(node.kind)?.kind ?? null;
+      const level = RANK[levelOf(node.id) ?? 'read'];
+      return { entry: entryOf(node), kind, operations: [], actions: (kind?.actions ?? []).filter((one) => RANK[one.needs] <= level).map((one) => one.id) };
+    },
+    list: ({ ref, after, limit }) => {
+      const { items, next } = page(inOrder(need(ref, 'read').id), after, limit);
+      return { items: items.map((one) => entryOf(one)), next };
+    },
+    find: ({ kind, shape, under, after, limit }) => page(sorted(readable(under).filter((one) => (!kind || one.kind === kind) && (!shape || kinds.get(one.kind)?.kind.provides.some((each) => each.shape === shape)))).map((one) => entryOf(one)), after, limit),
+    search: ({ text, under, kind, after, limit }) => {
+      const like = text.trim().toLowerCase();
+      if (!like) return { items: [], next: null };
+      const hits = readable(under).filter((one) => !kind || one.kind === kind).flatMap((one): Answer<'search'>['items'] => {
+        const title = one.name.toLowerCase().indexOf(like);
+        const words = one.versions.at(-1)?.text ?? '';
+        const at = words.toLowerCase().indexOf(like);
+        if (title < 0 && at < 0) return [];
+        const from = Math.max(0, at - 40);
+        const around = at < 0 ? '' : words.slice(from, at + like.length + 60).replace(/\s+/g, ' ');
+        return [{ ref: refOf(one.id), entry: entryOf(one), title: one.name, text: around, marks: at < 0 ? [] : [[at - from, at - from + like.length]], when: one.changed }];
+      });
+      return page(hits.sort((a, b) => a.title.toLowerCase().indexOf(like) - b.title.toLowerCase().indexOf(like) || names.compare(a.title, b.title)), after, limit);
+    },
+    kinds: () => world.drivers.map((one) => one.manifest),
+    create: ({ in: into, name, kind, text, rename }, _, bytes) => {
+      const folder = need(into, 'write');
+      if (!holds(folder)) fail({ error: 'unsupported', what: `putting something in a ${folder.kind}` });
+      checkName(name);
+      const free = freeName(folder.id, name, rename ?? false);
+      const ending = free.slice(free.lastIndexOf('.') + 1).toLowerCase();
+      const node = add({ id: `made${(made += 1)}`, name: free, kind: kind ?? [...kinds.values()].find((one) => one.kind.extensions.includes(ending))?.kind.id ?? 'file', parent: folder.id, by: caller, at: now(), text: bytes?.text ?? text ?? undefined, bytes: bytes?.size, picture: bytes?.picture });
+      node.rev = 0;
+      did(node, 'made', 'added {name}', { name: free }, () => { node.trashed = { by: caller, at: now() }; });
+      return { entry: entryOf(node), reply: null };
+    },
+    link: ({ to, in: into, name, rename }) => {
+      const target = need(to, 'read');
+      const folder = need(into, 'write');
+      const node = add({ id: `made${(made += 1)}`, name: freeName(folder.id, name ?? target.name, rename ?? false), kind: target.kind, parent: folder.id, by: caller, at: now() });
+      node.link = target.id;
+      did(node, 'made', 'linked {name}', { name: node.name });
+      return entryOf(node);
+    },
+    move: ({ ref, to, name, base, rename }) => {
+      const node = need(ref, 'write');
+      if (node.parent === null || node.kind === 'user') fail({ error: 'refused', why: 'this cannot be moved or renamed here' });
+      if (base !== undefined && base !== null && base !== node.rev) fail({ error: 'conflict', what: node.name, current: node.rev });
+      const folder = to ? need(to, 'write') : (nodes.get(node.parent ?? '') as Node);
+      if (chain(folder.id).some((one) => one.id === node.id)) fail({ error: 'refused', why: 'a folder cannot go inside itself' });
+      if (!holds(folder)) fail({ error: 'refused', why: `${folder.name} is not a folder` });
+      if (name) checkName(name);
+      const next = freeName(folder.id, name ?? node.name, rename ?? false, node.id);
+      const was = { name: node.name, parent: node.parent };
+      node.name = next;
+      if (folder.id !== node.parent) place(node, folder.id);
+      did(node, 'place', folder.id === was.parent ? 'renamed {was} to {name}' : 'moved {name} to {to}', { was: was.name, name: next, to: folder.name }, () => {
+        node.name = was.name;
+        if (was.parent !== node.parent) place(node, was.parent);
+      });
+      return entryOf(node);
+    },
+    trash: ({ ref }) => {
+      const node = need(ref, 'write');
+      if (node.parent === null || node.kind === 'user') fail({ error: 'refused', why: 'this cannot go in the trash' });
+      node.trashed = { by: caller, at: now() };
+      did(node, 'trashed', 'put {name} in the trash', { name: node.name }, () => { node.trashed = undefined; });
+      return {};
+    },
+    list_trash: ({ after, limit }) => page([...nodes.values()].filter((one) => one.trashed && reach(one.id, caller) >= 2).sort((a, b) => (b.trashed?.at ?? 0) - (a.trashed?.at ?? 0)).map((one) => entryOf(one)), after, limit),
+    restore: ({ ref, to }) => {
+      const node = need(ref, 'write');
+      if (to) place(node, need(to, 'write').id);
+      node.name = freeName(node.parent ?? '', node.name, true, node.id);
+      node.trashed = undefined;
+      did(node, 'restored', 'put {name} back', { name: node.name }, () => { node.trashed = { by: caller, at: now() }; });
+      return entryOf(node);
+    },
+    delete: ({ ref }) => {
+      const node = need(ref, 'admin');
+      if (!node.trashed) fail({ error: 'refused', why: 'only what is in the trash can be deleted' });
+      did(node, 'deleted', 'deleted {name}', { name: node.name });
+      place(node, null);
+      nodes.delete(node.id);
+      return {};
+    },
+    get_settings: ({ ref }) => {
+      const node = need(ref, 'read');
+      return { rev: node.rev, quota: node.quota, own: node.settings };
+    },
+    set_settings: ({ ref, own }) => {
+      const node = need(ref, 'admin');
+      const was = node.settings;
+      node.settings = own;
+      did(node, 'settings', 'changed the settings', {}, () => { node.settings = was; });
+      return { rev: node.rev, quota: node.quota, own };
+    },
+    read: ({ ref, rev, from, to }) => {
+      const node = need(ref, 'read');
+      if (partOf(ref).kind !== 'node') fail({ error: 'unsupported', what: 'reading a part of something here' });
+      const version = rev ? node.versions.find((one) => one.rev === rev) : node.versions.at(-1);
+      if (!version) return fail({ error: 'not_found', what: `revision ${rev} of ${node.name}` });
+      const part = version.text?.slice(from ?? 0, to ?? undefined);
+      return { name: node.name, rev: version.rev, blob: { id: `${node.id}-${version.rev}`, bytes: version.bytes ?? 0 }, bytes: version.bytes ?? null, text: part ?? null };
+    },
+    write: ({ ref, text, base }, _, bytes) => {
+      const node = need(ref, 'write');
+      if (base !== undefined && base !== null && base !== node.versions.length) fail({ error: 'conflict', what: node.name, current: node.versions.length });
+      const next = bytes?.text ?? text ?? undefined;
+      node.versions.push({ rev: node.versions.length + 1, by: caller, at: now(), text: next, picture: bytes?.picture, bytes: bytes?.size ?? new TextEncoder().encode(next ?? '').length });
+      const mine = node.versions.length;
+      did(node, 'contents', 'changed {name}', { name: node.name }, () => {
+        const before = node.versions[mine - 2];
+        if (before) node.versions.push({ ...before, rev: node.versions.length + 1, by: caller, at: now() });
+      });
+      return entryOf(node);
+    },
+    upload: (_, __, bytes) => ({ id: `blob${(made += 1)}`, bytes: bytes?.size ?? 0 }),
+    get_record: ({ ref }) => {
+      const node = need(ref, 'read');
+      const part = partOf(ref);
+      const record = part.kind === 'record' ? node.records.get(`${part.type}/${part.id}`) : undefined;
+      return record ? { record, rev: node.inside } : fail({ error: 'not_found', what: ref });
+    },
+    query: ({ ref, query }) => {
+      const node = need(ref, 'read');
+      return { ...find(query, node.records.values()), rev: node.inside };
+    },
+    tally: ({ ref, query, by, sums }) => tally(query, need(ref, 'read').records.values(), by, sums ?? []),
+    call: ({ ref, action, on, input, base }) => {
+      const node = need(ref, 'read');
+      const played = kinds.get(node.kind);
+      const def = played?.kind.actions.find((one) => one.id === action);
+      if (!played || !def) return fail({ error: 'not_found', what: `action ${action}` });
+      if (reach(node.id, caller) < RANK[def.needs]) fail({ error: 'no_access', needs: def.needs });
+      if (base !== undefined && base !== null && base !== node.inside) fail({ error: 'conflict', what: node.name, current: node.inside });
+      const missing = def.input.find((one) => one.required && (input?.[one.id] ?? null) === null);
+      if (missing) fail({ error: 'bad_input', field: missing.id, why: 'is required' });
+      const record = on ? node.records.get(`${def.on}/${on}`) : undefined;
+      if (on && !record) fail({ error: 'not_found', what: on });
+      const out = played.driver.act?.({ action, on: record, input: input ?? {} }, { node: refOf(node.id), me: caller, now: now(), records: [...node.records.values()], newId: () => `r${(made += 1)}` }) ?? {};
+      if (!out.changes?.length) return { reply: out.reply ?? null, rev: node.inside, change: null };
+      const undo = apply(node, out.changes);
+      const number = did(node, 'records', out.said ?? def.name.toLowerCase(), out.values, def.undo === 'automatic' ? undo : undefined, on && def.on ? refToRecord(node.id, def.on, on) : refOf(node.id));
+      return { reply: out.reply ?? null, rev: node.inside, change: number };
+    },
+    merge: ({ ref, changes }) => {
+      const node = need(ref, 'write');
+      did(node, 'records', 'changed {name}', { name: node.name }, apply(node, changes));
+      return { rev: node.inside, replaced: [] };
+    },
+    get_status: ({ ref }) => need(ref, 'read').status,
+    get_access: ({ ref }) => accessOf(need(ref, 'read')),
+    share: ({ ref, user, level, only_here, until }) => {
+      const node = need(ref, 'admin');
+      const who = nodes.get(user) ?? [...nodes.values()].find((one) => one.kind === 'user' && one.name === user);
+      if (!who || who.kind !== 'user') return fail({ error: 'not_found', what: user });
+      const was = node.shares.get(who.id);
+      node.shares.set(who.id, { level, only_here: only_here ?? false, until: until ?? null });
+      if (reach(node.id, caller) < 3 && who.id === caller) {
+        if (was) node.shares.set(who.id, was);
+        fail({ error: 'refused', why: 'the last Admin of something cannot step down' });
+      }
+      askedAccess.set(node.id, (askedAccess.get(node.id) ?? []).filter((one) => one.user.id !== who.id));
+      did(node, 'access', 'gave {user} access', { user: who.called ?? who.name }, () => (was ? node.shares.set(who.id, was) : node.shares.delete(who.id)));
+      if (!was) tellSomebody(who.id, 'shared', 'shared {name} with you'.replace('{name}', node.name), node);
+      return accessOf(node);
+    },
+    unshare: ({ ref, user }) => {
+      const node = need(ref, 'admin');
+      const was = node.shares.get(user);
+      if (!was) return accessOf(node);
+      node.shares.delete(user);
+      did(node, 'access', 'took back the access of {user}', { user: userName(user).name }, () => node.shares.set(user, was));
+      return accessOf(node);
+    },
+    limit: ({ ref, on }) => {
+      const node = need(ref, 'admin');
+      if (!holds(node)) fail({ error: 'unsupported', what: `limiting a ${node.kind}` });
+      node.limited = on;
+      did(node, 'access', on ? 'limited {name} to its own list' : 'opened {name} to people from above', { name: node.name }, () => { node.limited = !on; });
+      return accessOf(node);
+    },
+    ask_access: ({ ref, level, message }) => {
+      const node = find1(ref);
+      const all = askedAccess.get(node.id) ?? [];
+      const had = all.find((one) => one.user.id === caller);
+      askedAccess.set(node.id, had ? all.map((one) => (one === had ? { ...one, times: one.times + 1, at: now() } : one)) : [...all, { user: userName(caller), through: null, level: level ?? 'read', message: message ?? '', at: now(), times: 1 }]);
+      for (const user of nodes.values()) if (user.kind === 'user' && user.id !== caller && reach(node.id, user.id) === 3) tellSomebody(user.id, 'asked', `wants access to ${node.name}`, node);
+      return {};
+    },
+    refuse_access: ({ ref, user }) => {
+      const node = need(ref, 'admin');
+      askedAccess.set(node.id, (askedAccess.get(node.id) ?? []).filter((one) => one.user.id !== user));
+      return accessOf(node);
+    },
+    shared: ({ after, limit }) => page(sorted([...nodes.values()].filter((one) => !one.trashed && one.kind !== 'user' && one.shares.has(caller) && levelOf(one.id) !== null && (one.parent === null || levelOf(one.parent) === null))).map((one) => entryOf(one)), after, limit),
+    me: () => {
+      const users = [...nodes.values()].find((one) => one.kind === 'folder' && listOf(one.id).some((id) => nodes.get(id)?.kind === 'user'));
+      return { user: userOf(nodes.get(caller) as Node), through: null, really: null, top: crumb(top()), level: levelOf(top().id), users: refOf(users?.id ?? 'users'), unseen: notices.filter((one) => one.to === caller && !one.seen).length };
+    },
+    users: ({ text, after, limit }) => page(sorted([...nodes.values()].filter((one) => one.kind === 'user' && (!text || (one.called ?? one.name).toLowerCase().includes(text.toLowerCase())))).map(userOf), after, limit),
+    history: ({ ref, after, limit }) => {
+      const node = need(ref, 'read');
+      return page(log.filter((one) => one.touches === node.id && (partOf(ref).kind === 'node' || one.it.ref === ref)).map((one) => one.it).toReversed(), after, limit);
+    },
+    activity: ({ under, user, after, limit }) => {
+      const id = under ? find1(under).id : undefined;
+      return page(log.filter((one) => levelOf(one.touches) !== null && (!user || one.who === user) && (!id || chain(one.touches).some((up) => up.id === id))).map((one) => one.it).sort((a, b) => b.at - a.at), after, limit);
+    },
+    undo: (input) => {
+      const { changes, preview } = input;
+      const { requests = [] } = input as { requests?: string[] };
+      return undoAll(log.filter((one) => changes.includes(one.it.change ?? -1) || (one.request !== undefined && requests.includes(one.request))), preview ?? false);
+    },
+    undo_since: ({ since, user, under, preview }) => {
+      const id = under ? find1(under).id : undefined;
+      return undoAll(log.filter((one) => one.it.at >= since && one.who === (user ?? caller) && one.undo && (!id || chain(one.touches).some((up) => up.id === id))), preview ?? false);
+    },
+    get_usage: ({ ref }) => {
+      const node = need(ref, 'admin');
+      const old = (one: Node): number => one.versions.slice(0, -1).reduce((sum, each) => sum + (each.bytes ?? 0), 0) + listOf(one.id).reduce((sum, id) => sum + old(nodes.get(id) as Node), 0);
+      return { ref: refOf(node.id), now: totals(node), old: old(node), trash: 0, labels: [], quota: node.quota, inside: listOf(node.id).map((id) => nodes.get(id) as Node).map((one) => ({ ref: refOf(one.id), name: one.name, bytes: totals(one) })).sort((a, b) => b.bytes - a.bytes) };
+    },
+    comments: ({ ref, resolved, after, limit }) => page((threads.get(need(ref, 'read').id) ?? []).filter((one) => (resolved || !one.resolved) && (partOf(ref).kind === 'node' || one.ref === ref)), after, limit),
+    comment: ({ ref, text, thread, place: where }) => {
+      const node = need(ref, 'write');
+      const remark = { id: `c${(made += 1)}`, who: whoIs(caller), at: now(), edited: null, text };
+      const all = threads.get(node.id) ?? [];
+      const had = all.find((one) => one.id === thread);
+      if (thread && !had) fail({ error: 'not_found', what: 'this conversation' });
+      const next: Thread = had ? { ...had, remarks: [...had.remarks, remark] } : { id: `t${(made += 1)}`, ref: ref.startsWith('node:') ? (ref as Thread['ref']) : refOf(node.id), place: where ?? null, rev: node.versions.length, remarks: [remark], resolved: null };
+      threads.set(node.id, had ? all.map((one) => (one === had ? next : one)) : [...all, next]);
+      did(node, 'nothing', 'commented on {name}', { name: node.name }, () => threads.set(node.id, all));
+      return next;
+    },
+    set_comment: ({ ref, id, text }) => {
+      const node = need(ref, 'write');
+      threads.set(node.id, (threads.get(node.id) ?? []).flatMap((one) => {
+        const remarks = one.remarks.flatMap((each) => (each.id !== id ? [each] : text === null || text === undefined ? [] : [{ ...each, text, edited: now() }]));
+        return remarks.length > 0 ? [{ ...one, remarks }] : [];
+      }));
+      did(node, 'nothing', 'changed a comment');
+      return {};
+    },
+    resolve: ({ ref, thread, on }) => {
+      const node = need(ref, 'write');
+      const all = threads.get(node.id) ?? [];
+      const had = all.find((one) => one.id === thread) ?? fail({ error: 'not_found', what: 'this conversation' });
+      const next: Thread = { ...had, resolved: on ? { who: whoIs(caller), at: now() } : null };
+      threads.set(node.id, all.map((one) => (one === had ? next : one)));
+      did(node, 'nothing', on ? 'marked a comment as done' : 'opened a comment again', {}, () => threads.set(node.id, all));
+      return next;
+    },
+    notices: ({ unseen, after, limit }) => page(notices.filter((one) => one.to === caller && !(unseen && one.seen)).map(({ to: _, ...one }) => one), after, limit),
+    see_notices: ({ ids }) => {
+      for (const one of notices) if (one.to === caller && (!ids || ids.includes(one.id))) one.seen = true;
+      return {};
+    },
+    get_notice_settings: () => ({ hours: null, until: null, nodes: [] }),
+    here: ({ ref }) => present.get(need(ref, 'read').id) ?? [],
+    arrive: ({ ref, screen, place: where }) => {
+      const node = need(ref, 'read');
+      const all = (present.get(node.id) ?? []).filter((one) => one.screen !== screen);
+      const next = [...all, { user: userName(caller), through: null, screen, place: where ?? null, since: now() }];
+      present.set(node.id, next);
+      tellAll({ type: 'here', ref: refOf(node.id), who: next }, node.id);
+      return next;
+    },
+    leave: ({ ref, screen }) => {
+      const node = find1(ref);
+      const next = (present.get(node.id) ?? []).filter((one) => one.screen !== screen);
+      present.set(node.id, next);
+      tellAll({ type: 'here', ref: refOf(node.id), who: next }, node.id);
+      return {};
+    },
+    signal: ({ ref, message, values }) => {
+      const node = need(ref, 'read');
+      tellAll({ type: 'live', ref: refOf(node.id), who: whoIs(caller), message, values: values ?? {} }, node.id);
+      return {};
+    },
+  };
+
+  for (const one of world.nodes) add(one);
+  for (const one of world.happened ?? []) log.push({ it: { change: null, ref: refOf(one.on), name: nodes.get(one.on)?.name ?? one.on, who: whoIs(one.who, one.through), at: one.at, what: 'nothing', rev: null, said: [{ id: 'seed', text: one.said, values: {}, holds: {} }], can_undo: false }, request: undefined, undo: undefined, touches: one.on, who: one.who });
+  for (const one of world.threads ?? []) {
+    threads.set(one.on, [...(threads.get(one.on) ?? []), { id: one.id, ref: refOf(one.on), place: one.place ?? null, rev: one.rev ?? null, remarks: one.remarks.map((each, i) => ({ id: `${one.id}-${i}`, who: whoIs(each.who), at: each.at, edited: null, text: each.text })), resolved: null }]);
+  }
+  for (const one of world.here ?? []) present.set(one.on, [...(present.get(one.on) ?? []), { user: userName(one.who), through: null, screen: `seed-${one.who}`, place: one.place ?? null, since: now() }]);
+
+  const answer = <O extends OpId>(who: string, op: O, input: Input<O>, sent: RunOptions, bytes: { text: string; size: number; picture: string | undefined } | undefined): Answer<O> => {
+    const run = does[op];
+    if (!run) return fail({ error: 'unsupported', what: `${op} in the stand-in` });
+    if (sent.request && answered.has(sent.request)) return answered.get(sent.request) as Answer<O>;
+    const before = caller;
+    caller = who;
+    request = sent.request;
+    try {
+      const out = structuredClone(run(input, sent, bytes));
+      if (sent.request) answered.set(sent.request, out);
+      return out;
+    } finally {
+      caller = before;
+      request = undefined;
+    }
+  };
+  const wait = () => new Promise<void>((resolve) => (options.wait ? setTimeout(resolve, options.wait) : queueMicrotask(resolve)));
+
+  return {
+    asked,
+    async run(op, input, sent = {}) {
+      asked.set(op, (asked.get(op) ?? 0) + 1);
+      const who = me;
+      await wait();
+      if (!plugged) throw new Unreachable();
+      let bytes: { text: string; size: number; picture: string | undefined } | undefined;
+      if (sent.bytes) {
+        const { size, type } = sent.bytes;
+        for (let part = 1; part <= 5; part++) {
+          sent.onProgress?.((size * part) / 5, size);
+          await wait();
+          if (!plugged) throw new Unreachable();
+        }
+        bytes = { size, text: type.startsWith('image/') ? '' : await sent.bytes.text(), picture: type.startsWith('image/') && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(sent.bytes) : undefined };
+      }
+      return answer(who, op, input, sent, bytes);
+    },
+    async other(user, op, input) {
+      await wait();
+      return answer(user, op, input, {}, undefined);
+    },
+    address({ ref, rev }) {
+      const node = nodes.get(nodeOf(ref));
+      const version = rev ? node?.versions.find((one) => one.rev === rev) : node?.versions.at(-1);
+      return version?.picture ?? `data:text/plain;charset=utf-8,${encodeURIComponent(version?.text ?? '')}`;
+    },
+    watch(input, hear) {
+      const watcher = { who: () => me, on: (input.on ?? []).map((one) => nodeOf(one)), hear };
+      watchers.add(watcher);
+      return () => watchers.delete(watcher);
+    },
+    online: {
+      get: () => plugged,
+      subscribe(tell) {
+        onlineTells.add(tell);
+        return () => onlineTells.delete(tell);
+      },
+    },
+    plug(on) {
+      plugged = on;
+      for (const tell of onlineTells) tell();
+      if (on) for (const watcher of watchers) queueMicrotask(() => watcher.hear({ type: 'behind' }));
+    },
+    as(user) {
+      me = user;
+      caller = user;
+      for (const watcher of watchers) queueMicrotask(() => watcher.hear({ type: 'behind' }));
+    },
+  };
+}
