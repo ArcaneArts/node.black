@@ -122,6 +122,8 @@ The running memory of this project. If you are picking up the work, read this fi
 | A20 | Transferred things arrive as one folder, "From Sam", in the new person's folder. |
 | A21 | The desktop shell is Tauri. |
 | A22 | The contract is version 0 until files, records and repositories have all been built on it. |
+| A23 | SQLite comes in through `rusqlite`, compiled into our program, so nothing has to be installed. It is MIT and SQLite is public domain. |
+| A24 | Storage is plain Rust that waits for the disk, with no async and no threads of its own. The server calls it from threads that are allowed to wait. |
 
 ## Open questions
 
@@ -145,6 +147,8 @@ Checked December 2026. Recheck before building on one.
 | Safari deletes a site's stored data after 7 days without use, except for web apps on the home screen | [WebKit](https://webkit.org/tracking-prevention/) |
 | Gitoxide has no server side | [Crate status](https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md) |
 | SQLite allows one writer at a time, and cannot save to two files in one step in write-ahead mode | [When to use](https://www.sqlite.org/whentouse.html), [ATTACH](https://www.sqlite.org/lang_attach.html) |
+| On Apple systems SQLite flushes the folder of a new log with an ordinary `fsync`, even with `fullfsync` on, and ignores errors | `unixSync` in SQLite 3.55.0's `os_unix.c` |
+| Rust's `File::sync_all` asks for a full flush (`F_FULLFSYNC`) on Apple systems, for folders too | [Rust 1.93 source](https://github.com/rust-lang/rust/blob/1.93.0/library/std/src/sys/fs/unix.rs) |
 | `sqlite-vec`, for searching embeddings inside SQLite, exists and calls itself pre-v1 | [sqlite-vec](https://github.com/asg017/sqlite-vec) |
 | Tauri has a system tray, from Rust and JavaScript | [Tauri](https://v2.tauri.app/learn/system-tray/) |
 | PGlite allows one connection | [Electric](https://electric.ax/blog/2026/06/25/pglite-reaches-10-million-weekly-downloads) |

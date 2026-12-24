@@ -1,0 +1,53 @@
+use super::IfMissing;
+use crate::{Error, Result};
+use rusqlite::config::DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE;
+use rusqlite::{Connection, OpenFlags};
+use std::path::Path;
+use std::time::Duration;
+
+/// The only place that opens a SQLite file. Changes nothing in it yet, not
+/// even by closing it again.
+pub(super) fn open(path: &Path, missing: IfMissing) -> Result<Connection> {
+    let mut flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    if missing == IfMissing::Make {
+        flags |= OpenFlags::SQLITE_OPEN_CREATE;
+    }
+    let conn = Connection::open_with_flags(path, flags).map_err(|e| {
+        let cannot = e.sqlite_error_code() == Some(rusqlite::ErrorCode::CannotOpen);
+        if cannot && !path.exists() {
+            let file = path.display().to_string();
+            return Error::Missing { file };
+        }
+        Error::from(e).about(path)
+    })?;
+    conn.set_db_config(SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
+    Ok(conn)
+}
+
+/// Settings every connection needs, readers included: whichever is closed last
+/// moves the log into the file, and that has to be flushed too.
+///
+/// An ordinary flush on macOS stops at the disk's own cache, so SQLite is told
+/// to ask for a full one. The two settings do nothing on other systems.
+/// <https://www.sqlite.org/pragma.html#pragma_fullfsync>
+pub(super) fn prepare(conn: &Connection) -> Result<()> {
+    conn.busy_timeout(Duration::from_secs(10))?;
+    // Before the mode, because changing the mode writes to a new file.
+    conn.pragma_update(None, "synchronous", "full")?;
+    conn.pragma_update(None, "fullfsync", true)?;
+    conn.pragma_update(None, "checkpoint_fullfsync", true)?;
+    let mode: String =
+        conn.pragma_update_and_check(None, "journal_mode", "wal", |row| row.get(0))?;
+    if mode != "wal" {
+        let why = format!("SQLite chose {mode} mode, which is not safe here");
+        let file = String::new();
+        return Err(Error::Disk { file, why });
+    }
+    conn.pragma_update(None, "foreign_keys", true)?;
+    conn.pragma_update(None, "trusted_schema", false)?;
+    conn.set_prepared_statement_cache_capacity(64);
+    conn.set_db_config(SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)?;
+    #[cfg(test)]
+    crate::tests::settings::remember(conn);
+    Ok(())
+}

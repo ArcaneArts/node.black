@@ -1,6 +1,6 @@
 # node.black design
 
-Status: draft 5. The [driver contract](DRIVERS.md) is written and tested, and nothing else is built yet. [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
+Status: draft 5. The [driver contract](DRIVERS.md) is written and tested, and [storage](#storage) is being built. [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
 
 This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
 
@@ -289,9 +289,28 @@ These come from a throwaway test on a fast laptop, so they compare the two desig
 
 **Saving safely.** Forcing each change to disk by itself allowed about 230 changes a second, against about 26,000 without. So changes that arrive together share one trip to the disk, and none is confirmed before that trip is done.
 
+Whoever wants to save joins a queue for that file. If nobody is saving, they take the whole queue, save it as one group and tell the others. While they wait for the disk, the next group forms. The busier it gets, the more changes share a flush.
+
+**What an error means.** If a disk error comes back, the change was not confirmed. It is almost certainly not saved, but it can still turn up if the very last flush failed and the program then died, because the change was already in SQLite's log. This is why a save has a request ID. Sending it again is safe either way.
+
 **What about PGlite and Postgres?** PGlite allows one connection and would mean running WebAssembly inside a Rust server, so it is out. Postgres could replace the central file if we ever run [several servers](LATER.md#more-than-one-server). The core talks to storage through one Rust interface, which leaves that open.
 
 Each file records its version and upgrades when it is next opened. Everything is copied to a backup volume as it changes, node files before the central file, so a restored central database never mentions something that was not saved.
+
+### What is proven and what is trusted
+
+Killing a program does not imitate losing power, because the operating system still finishes its writes. So these are separate claims.
+
+| Claim | How we know |
+| --- | --- |
+| Killing the program loses no confirmed change and leaves no half of one | Proven. A test starts a real process and kills it at every step, and at random moments with several writers. |
+| That test would notice a loss | Proven. It is run on a store that confirms too early, and catches it. |
+| Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
+| The folder is flushed before the first change to a new file | Proven for the order of our own steps |
+| SQLite flushes when it is told to, and its log survives losing power | Trusted. [Write-ahead log](https://www.sqlite.org/wal.html), [settings](https://www.sqlite.org/pragma.html#pragma_fullfsync), [how SQLite tests this](https://www.sqlite.org/testing.html) |
+| The disk really saves what it is asked to flush | Trusted. No program can check this. |
+
+On macOS an ordinary flush stops at the disk's own cache. SQLite has two settings for a full one, and we use both. Reading its source showed a gap: it flushes the folder of a new log only the ordinary way. Without the folder the file's name could be lost, so we flush the folder ourselves before the first change.
 
 ### Volumes
 
@@ -469,7 +488,7 @@ crates/
   nbk-driver      The driver contract. Exists.
   nbk-driver-test Plays the core, to test a driver. Exists.
   nbk-core        Nodes, refs, operations, access rules. No I/O.
-  nbk-store       The central database, node files, blobs, backup
+  nbk-store       The central database, node files, blobs, logs. Being built.
   nbk-tree        The tree, accounts, access checks, logs, storage use
   nbk-sync        What a device holds, and the three ways to sync
   nbk-server      Doors
