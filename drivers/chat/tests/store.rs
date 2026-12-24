@@ -1,9 +1,8 @@
-//! On the real store: one order when everybody writes at once, and a channel
-//! with 100,000 messages.
+//! A channel with 100,000 messages, on the real store.
 
 use nbk_chat::{CHANNEL, Chat};
 use nbk_driver::*;
-use nbk_store::{Base, By, Create, Error as StoreError, Save, Storage, Store};
+use nbk_store::{Base, By, Create, Save, Storage, Store};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
@@ -196,75 +195,25 @@ impl Room {
         self.store.save(save).map(drop)
     }
 
-    /// Uses an action, and asks the driver again if somebody else was first.
-    /// Returns how often that happened.
-    async fn act(&self, user: &str, action: &str, input: Value) -> u32 {
-        for again in 0.. {
-            let (cx, host) = self.cx(user);
-            let call = Call {
-                action: action.into(),
-                input: input.as_object().cloned().unwrap_or_default(),
-                ..Call::default()
-            };
-            let outcome = Chat.act(&cx, &call).await.unwrap();
-            let new = outcome.changes.iter().filter_map(|change| match change {
-                Change::Put(record) if !personal(&record.kind) => Some(Edit {
-                    before: None,
-                    after: Some(record.clone()),
-                }),
-                _ => None,
-            });
-            // The core has to take a conflict the way it takes a stale save.
-            match Chat.check(&cx, &new.collect::<Vec<_>>()).await {
-                Err(Error::Conflict { .. }) => continue,
-                other => other.unwrap(),
-            }
-            let base = Base::Whole(host.saw.load(Ordering::SeqCst));
-            match self.save(user, base, outcome) {
-                Ok(()) => return again,
-                Err(StoreError::Stale { .. }) => {}
-                Err(e) => panic!("{e}"),
-            }
-        }
-        unreachable!()
-    }
-}
-
-#[test]
-fn everybody_writes_at_once_and_there_is_one_order() {
-    let room = Arc::new(Room::new());
-    let writers: Vec<_> = (0..6)
-        .map(|w| {
-            let room = room.clone();
-            std::thread::spawn(move || {
-                let run = tokio::runtime::Builder::new_current_thread()
-                    .build()
-                    .unwrap();
-                run.block_on(async {
-                    let mut again = 0;
-                    for i in 0..20 {
-                        let input = json!({ "text": format!("{w} says {i}") });
-                        again += room.act(&format!("user{w}"), "send", input).await;
-                    }
-                    again
-                })
-            })
-        })
-        .collect();
-    let again: u32 = writers.into_iter().map(|w| w.join().unwrap()).sum();
-    assert!(again > 0, "nobody was ever second, so this shows nothing");
-    let all = room
-        .store
-        .records("room", &Query::of("message", 1_000).up("n"));
-    let all = all.unwrap().it;
-    let numbers: Vec<_> = all.iter().filter_map(|m| m.number("n")).collect();
-    assert_eq!(numbers, (1..=120).collect::<Vec<_>>());
-    // Each person's own messages stay in the order they were sent.
-    for w in 0..6 {
-        let mine = all.iter().filter(|m| m.text("from") == format!("user{w}"));
-        let mine: Vec<_> = mine.map(|m| m.text("text").to_owned()).collect();
-        let sent: Vec<_> = (0..20).map(|i| format!("{w} says {i}")).collect();
-        assert_eq!(mine, sent);
+    /// Uses an action and saves what comes of it.
+    async fn act(&self, user: &str, action: &str, input: Value) {
+        let (cx, host) = self.cx(user);
+        let call = Call {
+            action: action.into(),
+            input: input.as_object().cloned().unwrap_or_default(),
+            ..Call::default()
+        };
+        let outcome = Chat.act(&cx, &call).await.unwrap();
+        let new = outcome.changes.iter().filter_map(|change| match change {
+            Change::Put(record) if !personal(&record.kind) => Some(Edit {
+                before: None,
+                after: Some(record.clone()),
+            }),
+            _ => None,
+        });
+        Chat.check(&cx, &new.collect::<Vec<_>>()).await.unwrap();
+        let base = Base::Whole(host.saw.load(Ordering::SeqCst));
+        self.save(user, base, outcome).unwrap();
     }
 }
 

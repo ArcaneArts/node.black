@@ -324,8 +324,19 @@ impl<'a> Sender<'a> {
         }
     }
 
-    /// What follows from messages that a device saved by itself.
+    /// What follows from messages that a device saved by itself. Refuses one
+    /// whose number is taken, because then the device has not seen the end.
     pub async fn follow(&mut self, message: &Record) -> Result<()> {
+        let last = match self.last {
+            Some(last) => last,
+            None => last(self.cx).await?,
+        };
+        let n = message.number("n").unwrap_or_default();
+        if n <= last {
+            let what = "the end of the channel".into();
+            return Err(Error::Conflict { what });
+        }
+        self.last = Some(n);
         let mut root = match message.text("thread") {
             "" => None,
             thread => Some(self.root(thread).await?),

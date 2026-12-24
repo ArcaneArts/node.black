@@ -2,9 +2,14 @@
 //!
 //! The one that matters most: nobody can say something in somebody else's name,
 //! or change what somebody else said.
+//!
+//! Whether the number of a new message is free is not looked at here. Somebody
+//! else can be saved between choosing one and this. For an action the core then
+//! refuses to save and asks again, and an error from here would reach a person
+//! instead. The number that a device brings is looked at in `Sender::follow`.
 
 use crate::act::{CONTENT, good_emoji, good_vote, picks, reaction_id, vote_id};
-use crate::send::{attached_names, good_name, last, spot};
+use crate::send::{attached_names, good_name, spot};
 use crate::text;
 use nbk_driver::*;
 use std::collections::BTreeSet;
@@ -61,8 +66,6 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
         user: cx.caller.user.as_deref(),
         admin: cx.caller.level >= Level::Admin,
     };
-    // Several messages can arrive in one step, each after the one before.
-    let mut end = None;
     for edit in edits {
         let kind = edit.record().map_or("", |r| r.kind.as_str());
         match (kind, &edit.before, &edit.after) {
@@ -70,7 +73,7 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
                 valid(after)?;
                 match before {
                     Some(before) => change(&asking, before, after)?,
-                    None if asking.user.is_some() => new(cx, &asking, after, &mut end).await?,
+                    None if asking.user.is_some() => new(cx, &asking, after).await?,
                     None => {}
                 }
             }
@@ -201,7 +204,7 @@ fn change(asking: &Asking<'_>, before: &Record, after: &Record) -> Result<()> {
     wrong("message", "was written by somebody else")
 }
 
-async fn new(cx: &Cx, asking: &Asking<'_>, after: &Record, end: &mut Option<i64>) -> Result<()> {
+async fn new(cx: &Cx, asking: &Asking<'_>, after: &Record) -> Result<()> {
     if !asking.is(after.text("from")) {
         return wrong("from", "must be you");
     }
@@ -215,17 +218,6 @@ async fn new(cx: &Cx, asking: &Asking<'_>, after: &Record, end: &mut Option<i64>
     if after.number("at").is_none_or(|at| at > cx.now) {
         return wrong("at", "has not come yet");
     }
-    let n = after.number("n").unwrap_or_default();
-    let last = match end {
-        Some(end) => *end,
-        None => last(cx).await?,
-    };
-    if n <= last {
-        // Somebody was first, so whoever asked has to ask again.
-        let what = "the end of the channel".into();
-        return Err(Error::Conflict { what });
-    }
-    *end = Some(n);
     if !after.text("thread").is_empty() {
         let root = cx.record("message", after.text("thread")).await?;
         if root.fields.contains_key("thread") {
