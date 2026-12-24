@@ -1,0 +1,204 @@
+//! Mailboxes, `.mbox`: many messages in one file, as Thunderbird, Apple Mail
+//! and Google's export write them. They can be many gigabytes, so they are read
+//! from front to back and never held in memory.
+
+use crate::{Error, Result, mail};
+use serde::{Deserialize, Serialize};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+
+/// One message from a mailbox.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Message {
+    /// Where it starts in the file, for [`one`].
+    pub at: u64,
+    /// How long it is.
+    pub length: u64,
+    /// The message itself, for [`mail::read`]. If it is longer than allowed,
+    /// only the first part of it.
+    pub bytes: Vec<u8>,
+    /// Whether `bytes` is only the first part.
+    pub cut: bool,
+}
+
+/// Every message in a mailbox, in order. `most` is the most bytes to keep of
+/// one message.
+pub fn messages<R: BufRead>(from: R, most: usize) -> Messages<R> {
+    Messages {
+        from,
+        at: 0,
+        most,
+        next: None,
+        done: false,
+    }
+}
+
+/// See [`messages`].
+pub struct Messages<R> {
+    from: R,
+    at: u64,
+    most: usize,
+    next: Option<u64>,
+    done: bool,
+}
+
+/// Longer lines are taken in pieces, so that a file without any line breaks
+/// does not end up in memory whole.
+const PIECE: u64 = 64 * 1024;
+
+impl<R: BufRead> Messages<R> {
+    fn piece(&mut self, into: &mut Vec<u8>) -> Result<bool> {
+        into.clear();
+        let read = (&mut self.from).take(PIECE).read_until(b'\n', into)?;
+        self.at += read as u64;
+        Ok(read > 0)
+    }
+
+    /// Moves to the first message.
+    fn first(&mut self, line: &mut Vec<u8>) -> Result<Option<u64>> {
+        loop {
+            let at = self.at;
+            if !self.piece(line)? {
+                return Ok(None);
+            }
+            if starts_message(line) {
+                return Ok(Some(at));
+            }
+            if !line.trim_ascii().is_empty() {
+                return Err(Error::not_that("a mailbox"));
+            }
+        }
+    }
+
+    fn message(&mut self) -> Result<Option<Message>> {
+        let mut line = Vec::new();
+        let at = match self.next.take() {
+            Some(at) => at,
+            None => match self.first(&mut line)? {
+                Some(at) => at,
+                None => return Ok(None),
+            },
+        };
+        let mut out = Message {
+            at,
+            length: 0,
+            bytes: Vec::new(),
+            cut: false,
+        };
+        let (mut fresh, mut blank) = (true, false);
+        // A blank line before the next message belongs to neither, so it waits.
+        let mut waiting: Vec<u8> = Vec::new();
+        loop {
+            let start = self.at;
+            if !self.piece(&mut line)? {
+                self.done = true;
+                break;
+            }
+            if fresh && (blank || out.length == 0) && starts_message(&line) {
+                self.next = Some(start);
+                break;
+            }
+            out.add(&std::mem::take(&mut waiting), self.most);
+            blank = fresh && matches!(line.as_slice(), b"\n" | b"\r\n");
+            let quoted = fresh && line.starts_with(b">") && {
+                let bare = line.iter().position(|b| *b != b'>').unwrap_or_default();
+                line[bare..].starts_with(b"From ")
+            };
+            fresh = line.ends_with(b"\n");
+            match blank {
+                true => waiting.clone_from(&line),
+                false => out.add(&line[usize::from(quoted)..], self.most),
+            }
+        }
+        if self.done {
+            out.add(&waiting, self.most);
+        }
+        Ok(Some(out))
+    }
+}
+
+impl Message {
+    fn add(&mut self, bytes: &[u8], most: usize) {
+        self.length += bytes.len() as u64;
+        let room = most.saturating_sub(self.bytes.len()).min(bytes.len());
+        self.bytes.extend_from_slice(&bytes[..room]);
+        self.cut |= room < bytes.len();
+    }
+}
+
+impl<R: BufRead> Iterator for Messages<R> {
+    type Item = Result<Message>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.done {
+            return None;
+        }
+        let next = self.message().transpose();
+        self.done |= !matches!(next, Some(Ok(_)));
+        next
+    }
+}
+
+/// `From dana@example.org Thu Dec 24 12:00:00 2026`. Plenty of letters have a
+/// line that starts with "From", so there has to be a time in it. Newer
+/// versions of Thunderbird write nothing at all after the word.
+fn starts_message(line: &[u8]) -> bool {
+    let Some(rest) = line.strip_prefix(b"From ") else {
+        return false;
+    };
+    let digit = |b: Option<&u8>| b.is_some_and(u8::is_ascii_digit);
+    let clock = |w: &[u8]| {
+        digit(w.first()) && digit(w.get(1)) && w[2] == b':' && digit(w.get(3)) && digit(w.get(4))
+    };
+    rest.trim_ascii().is_empty() || rest.windows(5).any(clock)
+}
+
+/// A few messages of a mailbox, for a list.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Page {
+    /// The messages, in the order of the file.
+    pub messages: Vec<Entry>,
+    /// Where the next page starts, or `None` if this was the last.
+    pub next: Option<u64>,
+}
+
+/// One message in a list.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Entry {
+    /// Where it starts in the file, for [`one`].
+    pub at: u64,
+    /// How long it is.
+    pub length: u64,
+    /// Its headers. The text and the parts are empty.
+    pub head: mail::Mail,
+}
+
+/// Headers longer than this are cut.
+const HEAD: usize = 256 * 1024;
+
+/// Lists some messages, starting at a place: 0, or [`Page::next`].
+pub fn list(mut file: impl Read + Seek, from: u64, most: usize) -> Result<Page> {
+    file.seek(SeekFrom::Start(from))?;
+    let mut all = messages(BufReader::new(file), HEAD);
+    all.at = from;
+    let mut page = Page::default();
+    for message in all.by_ref().take(most) {
+        let message = message?;
+        page.messages.push(Entry {
+            at: message.at,
+            length: message.length,
+            head: mail::head(&message.bytes).unwrap_or_default(),
+        });
+    }
+    page.next = all.next;
+    Ok(page)
+}
+
+/// One message, from the place a list gave.
+pub fn one(mut file: impl Read + Seek, at: u64, most: usize) -> Result<Vec<u8>> {
+    file.seek(SeekFrom::Start(at))?;
+    let found = messages(BufReader::new(file), most).next();
+    match found.ok_or_else(|| Error::missing("message at that place"))?? {
+        whole if !whole.cut => Ok(whole.bytes),
+        _ => Err(Error::too_much(crate::Limit::Output)),
+    }
+}

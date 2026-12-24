@@ -1,0 +1,120 @@
+//! The readers in a process of their own, with the real program.
+
+use nbk_formats::apart::{Apart, Limits};
+use nbk_formats::{Error, Limit, mail};
+use std::io::Write;
+use std::time::Duration;
+
+fn apart() -> Apart {
+    // Tests run on busy computers.
+    Apart::program(env!("CARGO_BIN_EXE_nbk-formats")).with(Limits {
+        time: Duration::from_secs(60),
+        ..Limits::default()
+    })
+}
+
+const LETTER: &str = "From: dana@example.org\r\nSubject: Lunch\r\nContent-Type: multipart/mixed; boundary=x\r\n\r\n\
+--x\r\n\r\nFriday?\r\n--x\r\nContent-Type: application/pdf; name=menu.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\nAAEC/w==\r\n--x--\r\n";
+
+#[tokio::test]
+async fn gives_the_same_answers_as_a_direct_call() {
+    let apart = apart();
+    let there = apart.mail(LETTER).await.unwrap();
+    assert_eq!(there, mail::read(LETTER.as_bytes()).unwrap());
+    let menu = there.attachments().next().unwrap();
+    assert_eq!(
+        apart.mail_part(LETTER, menu.index).await.unwrap().0,
+        [0, 1, 2, 255]
+    );
+    let missing = apart.mail_part(LETTER, 99).await.err();
+    assert_eq!(missing, Some(Error::missing("part 99")));
+    assert_eq!(
+        apart.calendar(LETTER).await,
+        Err(Error::not_that("a calendar file"))
+    );
+}
+
+#[tokio::test]
+async fn reads_parts_of_a_file_far_larger_than_its_memory() {
+    let mut file = tempfile::tempfile().unwrap();
+    let one = "From dana@example.org Thu Dec 24 12:00:00 2026\nSubject: Lunch\n\nFriday?\n\n";
+    file.write_all(one.as_bytes()).unwrap();
+    // A gigabyte that takes no room on the disk, and then one more message.
+    let end = 1 << 30;
+    std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(end)).unwrap();
+    file.write_all(one.as_bytes()).unwrap();
+    let apart = apart().with(Limits {
+        memory: 64 << 20,
+        ..apart().limits()
+    });
+    let page = apart
+        .mbox(file.try_clone().unwrap(), end, 10)
+        .await
+        .unwrap();
+    assert_eq!((page.messages.len(), page.messages[0].at), (1, end));
+    let whole = apart.mbox_one(file.try_clone().unwrap(), 0).await.err();
+    assert_eq!(whole, Some(Error::too_much(Limit::Output)));
+    // Read whole, it is refused before it fills the memory.
+    assert_eq!(apart.mail(file).await, Err(Error::too_much(Limit::Input)));
+}
+
+#[tokio::test]
+async fn the_limits_hold() {
+    let small = apart().with(Limits {
+        input: 100,
+        ..apart().limits()
+    });
+    assert_eq!(small.mail(LETTER).await, Err(Error::too_much(Limit::Input)));
+    let small = apart().with(Limits {
+        output: 100,
+        ..apart().limits()
+    });
+    assert_eq!(
+        small.mail(LETTER).await,
+        Err(Error::too_much(Limit::Output))
+    );
+}
+
+/// A calendar of three bytes a line becomes far larger in memory.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_small_file_that_grows_in_memory_is_stopped() {
+    let file = format!("BEGIN:VEVENT\n{}", "A:\n".repeat(10_000_000));
+    let small = apart().with(Limits {
+        memory: 100 << 20,
+        ..apart().limits()
+    });
+    assert_eq!(
+        small.calendar(file).await,
+        Err(Error::too_much(Limit::Memory))
+    );
+}
+
+/// What the parent uses must not count for the child.
+#[tokio::test]
+async fn a_large_parent_does_not_use_up_the_childs_memory() {
+    let mine = vec![7_u8; 700 << 20];
+    let small = apart().with(Limits {
+        memory: 64 << 20,
+        ..apart().limits()
+    });
+    assert!(small.mail(LETTER).await.is_ok());
+    std::hint::black_box(mine);
+}
+
+#[tokio::test]
+async fn many_at_once_all_get_their_own_answer() {
+    let apart = apart();
+    let all: Vec<_> = (0..40)
+        .map(|n| {
+            let apart = apart.clone();
+            tokio::spawn(async move {
+                let letter = format!("Subject: Number {n}\r\n\r\nHi");
+                apart.mail(letter.as_str()).await.unwrap().subject
+            })
+        })
+        .collect();
+    for (n, one) in all.into_iter().enumerate() {
+        assert_eq!(one.await.unwrap(), format!("Number {n}"));
+    }
+}

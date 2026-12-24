@@ -19,6 +19,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - `Board` draws all its cards, and was never measured with many.
 - A finger that holds a card on a `Board` lifts it, so on a phone its menu is only on the page of the card.
 
+## File formats
+
+- On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
+- Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
+- An attachment that Outlook packed into `winmail.dat` is shown as that one file.
+
 ## Client
 
 - Answers that are kept on a device stay there until the browser clears them. Nothing removes old ones yet.
