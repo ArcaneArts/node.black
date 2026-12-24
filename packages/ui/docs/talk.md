@@ -48,6 +48,28 @@ A bar for writing. In the `foot` of a `Screen`, or under a letter. `suggest` off
 />
 ```
 
+## Letter
+
+Writing a mail. It holds nothing itself: keep what it gives in `onChange`, and closing it loses nothing. Put it at the end of the page, or under the letters it answers.
+
+- `as` is `under` what it answers, in a `corner` while somebody reads on, or the whole `page`. The app keeps the size and changes it in `onSize`. On a phone it is always the page.
+- Command+Enter sends and Escape puts it away. Send says why it cannot yet.
+- `files` are shown with how far they are. Adding them is up to you: start the upload in `onFiles`.
+- `more` stands beside Send: send later, throw away.
+- `state` says `Saved`, or what went wrong.
+
+```tsx
+const [letter, setLetter] = useState<LetterText>({ to: [], cc: [], bcc: [], subject: '', text: '' });
+const [as, setAs] = useState<LetterSize>('corner');
+return (
+  <Letter
+    value={letter} onChange={setLetter} as={as} onSize={setAs}
+    onSend={() => { say('Goes out in 10 seconds', () => {}); }} onClose={() => {}}
+    more={[{ id: 'letter.drop', label: 'Throw away', icon: Trash2, does: () => {} }]}
+  />
+);
+```
+
 ## pickSign
 
 Opens the choice of emoji at a place on the screen, such as from an action of your own. `Thread` brings it already.
