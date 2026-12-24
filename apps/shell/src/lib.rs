@@ -25,7 +25,10 @@ fn about(app: tauri::AppHandle) -> Result<About, String> {
         sqlite,
     };
     // Proof that a page came up and reached Rust. The checks on GitHub look for this line.
-    println!("{} {} has a page, and SQLite {}", about.name, about.version, about.sqlite);
+    println!(
+        "{} {} has a page, and SQLite {}",
+        about.name, about.version, about.sqlite
+    );
     Ok(about)
 }
 
