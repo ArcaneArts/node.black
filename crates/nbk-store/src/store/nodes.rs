@@ -98,7 +98,7 @@ impl Store {
         match file.save(save, floor) {
             Ok((saved, changed)) => {
                 passed!("a change is in its node file");
-                Ok(self.show(&file, &held, saved, changed, request))
+                self.show(&file, &held, saved, changed, request)
             }
             Err(e) => {
                 let_go(held, Some(&e));
@@ -119,15 +119,22 @@ impl Store {
         mut saved: Saved,
         changed: bool,
         request: Option<String>,
-    ) -> Saved {
-        saved.shown = self.pass_on(file, held).is_ok();
+    ) -> Result<Saved> {
+        let passed_on = self.pass_on(file, held);
+        saved.shown = passed_on.is_ok();
+        let mut in_doubt = hold(&self.in_doubt);
+        if in_doubt.contains(&saved.node) {
+            passed_on?;
+            in_doubt.remove(&saved.node);
+        }
+        drop(in_doubt);
         let number = self.central.read(|conn| match &request {
             Some(request) => Ok(central::changed_by_request(conn, request)?.pop()),
             None if changed => central::change_of(conn, &saved.node, saved.rev),
             None => Ok(None),
         });
         saved.change = number.unwrap_or_default();
-        saved
+        Ok(saved)
     }
 
     /// The answer a request got, without doing anything.
@@ -170,7 +177,7 @@ impl Store {
         match saved {
             Ok((saved, changed)) => {
                 passed!("a first change is in its new file");
-                Ok(self.show(alone.open()?, &held, saved, changed, request))
+                self.show(alone.open()?, &held, saved, changed, request)
             }
             Err(e) => {
                 let_go(held, Some(&e));
@@ -197,7 +204,12 @@ impl Store {
         }
         let saved = self
             .central
-            .write(move |conn| central::delete(conn, delete, on_disk))?;
+            .write(move |conn| central::delete(conn, delete, on_disk));
+        let saved = saved.inspect_err(|e| {
+            if !e.is_refusal() {
+                hold(&self.in_doubt).insert(node.clone());
+            }
+        })?;
         passed!("a node is removed from the tree");
         // The node is gone, which is what was asked. If the rest cannot be
         // removed now, the mark has that done at the next start.
