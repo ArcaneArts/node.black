@@ -96,3 +96,62 @@ One that is gone: ![Old map](maps/old.png) and a link by name, [[Handbook]].
 
 Ask [@Dana](node:dana) or look at https://example.org/tides before you go.
 `;
+
+export const CODE = `import { Boat, type Slot } from './boat.ts';
+
+/** How long a slot is, in hours. */
+const HALF_DAY = 12;
+
+export interface Booking {
+  boat: Boat;
+  slot: Slot;
+  who: string;
+}
+
+export class Harbor {
+  private readonly bookings = new Map<string, Booking>();
+  open = true;
+
+  /** Books a boat, unless somebody was faster. */
+  book({ boat, slot, who }: Booking): boolean {
+    if (!this.open || this.taken(boat, slot)) return false;
+    this.bookings.set(\`\${boat.name}/\${slot.from}\`, { boat, slot, who });
+    return true;
+  }
+
+  taken(boat: Boat, slot: Slot): boolean {
+    for (const one of this.bookings.values()) {
+      if (one.boat.name === boat.name && one.slot.from < slot.to && slot.from < one.slot.to) return true;
+    }
+    return false;
+  }
+
+  price(boat: Boat, hours: number): number {
+    const days = Math.max(0.5, hours / 24);
+    return Math.round(boat.price * days * 100) / 100;
+  }
+}
+`;
+
+export const OLD_CODE = CODE.replace("  open = true;\n", '').replace('!this.open || ', '').replace("const HALF_DAY = 12;\n", "const HALF_DAY = 6;\nconst FULL_DAY = 12;\n").replace("  /** Books a boat, unless somebody was faster. */\n", '').replace('Math.round(boat.price * days * 100) / 100', 'boat.price * days');
+
+/** A long file, the same every time. */
+export function long(lines: number): string {
+  const out = ["import { step } from './step.ts';", ''];
+  for (let i = 0; out.length < lines; i++) {
+    out.push(`/** Step ${i} of the way across. */`, `export function step${i}(from: number, wind = ${i % 9}): number {`, `  const speed = Math.max(${i % 7}, wind * 1.5); // knots`, `  if (from > ${i * 3}) return step(from - speed, 'back');`, `  return from + speed * ${(i % 5) + 1};`, '}', '');
+  }
+  return `${out.slice(0, lines).join('\n')}\n`;
+}
+
+/** A long page of a given size in letters. */
+export function book(letters: number): string {
+  const parts = ['# The long book\n'];
+  let size = 0;
+  for (let i = 1; size < letters; i++) {
+    const part = `\n## Chapter ${i}\n\nThe boat left at ${i % 24}:00 with **${i % 9} people** and *no wind*. Nobody had asked why, and [the log](node:log${i}) says nothing about it. They rowed for an hour, then somebody remembered the engine.\n\n- One thing they forgot\n- Another thing, with \`code ${i}\`\n  - and a smaller one\n\n1. First\n2. Then\n\n> It was written down afterwards.\n${i % 10 === 0 ? '\n| Day | Wind |\n| --- | ---: |\n| Mon | 4 |\n| Tue | 6 |\n' : ''}${i % 7 === 0 ? '\n```js\nconst wind = 4;\n```\n' : ''}`;
+    parts.push(part);
+    size += part.length;
+  }
+  return parts.join('');
+}

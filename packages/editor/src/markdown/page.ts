@@ -6,6 +6,7 @@ import { languages } from '@codemirror/language-data';
 import type { Extension } from '@codemirror/state';
 import { drawSelection, dropCursor, EditorView, keymap, placeholder } from '@codemirror/view';
 import { classHighlighter } from '@lezer/highlight';
+import { finding } from '../code/find.ts';
 import { clip } from './clip.ts';
 import { markdownLanguage } from './grammar.ts';
 import { type Hosts, hosts } from './hosts.ts';
@@ -45,6 +46,7 @@ export function page({ hint, breaks = false, covered = {}, ...all }: PageOptions
     pageKeys,
     links,
     clip,
+    finding,
     keymap.of(standardKeymap),
     syntaxHighlighting(classHighlighter),
     // On a phone the system draws the selection, with its handles.

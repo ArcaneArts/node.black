@@ -7,6 +7,9 @@ import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { type Kept, open, openText, save } from './bytes.ts';
 import { keepEnds, oddEndsOf } from './ends.ts';
+import { type Comment, commentLines, compareWith, type Problem, withComments, withProblems } from './code/beside.ts';
+import { code, type CodeOptions, speak } from './code/code.ts';
+import { gotoLine, openSearchPanel } from './code/find.ts';
 import { blockAt } from './markdown/blocks.ts';
 import { type CommandName, COMMANDS, type ListKind } from './markdown/commands.ts';
 import { hosts } from './markdown/hosts.ts';
@@ -17,7 +20,8 @@ import { looksAt } from './markdown/settle.ts';
 import { cellIn } from './markdown/table.ts';
 import { page, type PageOptions } from './markdown/page.ts';
 
-export type Kind = { kind: 'page' } & PageOptions;
+/** A Markdown page, code, or plain text. */
+export type Kind = ({ kind: 'page' } & PageOptions) | ({ kind: 'code' | 'plain' } & Omit<CodeOptions, 'bare'>);
 
 export interface EditorOptions {
   parent: HTMLElement;
@@ -49,7 +53,7 @@ export interface Now {
 
 const same = (a: Now, b: Now) => (Object.keys(a) as (keyof Now)[]).every((key) => (key === 'looks' ? a.looks.size === b.looks.size && [...a.looks].every((one) => b.looks.has(one)) : a[key] === b[key]));
 
-export type Action = CommandName | 'link' | 'picture' | 'undo' | 'redo';
+export type Action = CommandName | 'link' | 'picture' | 'undo' | 'redo' | 'find' | 'line';
 
 export class Editor {
   readonly view: EditorView;
@@ -57,12 +61,14 @@ export class Editor {
   private last: Now | null = null;
   private readonly kept: Omit<Kept, 'odd'>;
   private readonly lock = new Compartment();
+  private readonly language = new Compartment();
+  private readonly kind: Kind['kind'];
 
   constructor({ parent, file, show, locked = false, onChange, onUpdate, onSave, extra = [] }: EditorOptions) {
     const { text, odd, ...kept } = typeof file === 'string' ? openText(file) : open(file);
     this.kept = kept;
     parent.classList.add('nb-editor');
-    const { kind: _kind, ...options } = show;
+    this.kind = show.kind;
     this.view = new EditorView({
       parent,
       state: EditorState.create({
@@ -72,7 +78,7 @@ export class Editor {
           EditorState.lineSeparator.of('\n'),
           keepEnds(odd),
           this.lock.of(this.locks(locked)),
-          page(options),
+          show.kind === 'page' ? page(show) : code({ ...show, bare: show.kind === 'plain' }, text, this.language),
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !update.transactions.every((tr) => tr.annotation(Transaction.remote))) onChange?.();
             if (update.docChanged || update.selectionSet || update.focusChanged || update.transactions.some((tr) => tr.effects.length > 0)) {
@@ -92,6 +98,7 @@ export class Editor {
         ],
       }),
     });
+    if (show.kind === 'code') speak(this.view, this.language, show.name);
   }
 
   private locks = (locked: boolean) => [EditorState.readOnly.of(locked), EditorView.editable.of(!locked)];
@@ -129,9 +136,10 @@ export class Editor {
   now = (): Now => {
     const { state } = this.view;
     const cell = cellIn(this.view);
+    const isPage = this.kind === 'page';
     const next: Now = {
-      looks: looksAt((cell ?? this.view).state),
-      ...blockAt(state),
+      looks: isPage ? looksAt((cell ?? this.view).state) : new Set(),
+      ...(isPage ? blockAt(state) : { heading: 0, list: null, quote: false, code: true }),
       ...(cell ? { heading: 0, list: null, quote: false, code: false } : {}),
       cell: cell !== null,
       locked: state.readOnly,
@@ -149,6 +157,9 @@ export class Editor {
     if (action === 'undo') undo(this.view);
     else if (action === 'redo') redo(this.view);
     else if (action === 'picture') return pickPicture(this.view);
+    else if (action === 'find') return void openSearchPanel(this.view);
+    else if (action === 'line') return void gotoLine(this.view);
+    else if (this.kind !== 'page') return;
     else if (action === 'link') return void askForLink(view);
     else {
       const spec = COMMANDS[action](view.state);
@@ -157,6 +168,33 @@ export class Editor {
     }
     view.focus();
     for (const tell of this.watching) tell();
+  }
+
+  /** Marks the lines that differ from this text, such as the last commit. Null stops. */
+  compareWith(text: string | null): void {
+    this.view.dispatch({ effects: compareWith(text === null ? null : openText(text).text) });
+  }
+
+  /** Comments beside their lines. They move along with them. */
+  set comments(all: readonly Comment[]) {
+    this.view.dispatch({ effects: withComments(all) });
+  }
+
+  /** The line each comment is at now. */
+  get commentLines(): { id: string; line: number }[] {
+    return commentLines(this.view.state);
+  }
+
+  set problems(all: readonly Problem[]) {
+    this.view.dispatch({ effects: withProblems(all) });
+  }
+
+  /** Puts the cursor on a line, counted from 1, and shows it. */
+  goTo(line: number): void {
+    const { doc } = this.view.state;
+    const { from } = doc.line(Math.max(1, Math.min(doc.lines, line)));
+    this.view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'center' }) });
+    this.view.focus();
   }
 
   /** Whether the program around the editor can keep pictures. */
