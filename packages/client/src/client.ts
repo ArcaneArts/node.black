@@ -1,0 +1,688 @@
+// What a screen talks to. It keeps answers up to date while somebody looks at
+// them, shows a change at once, and takes it back if the server says no.
+
+import { type Answer, type Entry, type Event, type Input, type OpId, OPERATIONS, type Undone } from './generated.ts';
+import { type Guess, guessFor, type Known } from './guess.ts';
+import type { Keep } from './keep.ts';
+import { nodeOf, pathOf, refOf } from './refs.ts';
+import { Problem, Unreachable, type Wire } from './wire.ts';
+
+/** What is known of an answer right now. */
+export interface State<T> {
+  data: T | undefined;
+  /** Why there is no answer, or no newer one. */
+  error: Error | undefined;
+  /** Nothing to show yet, and it is on its way. */
+  loading: boolean;
+  /** It is from an earlier time, because the server cannot be reached. */
+  old: boolean;
+}
+
+export interface Doing<O extends OpId> {
+  /** What the server knows this change by. */
+  request: string;
+  /** The answer. There is no need to wait for it: if it goes wrong, the change
+   * is taken back on screen and `onProblem` is told. */
+  done: Promise<Answer<O>>;
+  /** Takes it back, also while it waits for a connection. */
+  undo: () => void;
+}
+
+export interface DoOptions<O extends OpId> {
+  /** What answers will look like, for the action of a driver. For the operations
+   * of the core this is known. */
+  guess?: Guess | undefined;
+  bytes?: Blob | undefined;
+  /** Whether it may wait for a connection. For an action, take `can_wait` from
+   * its definition. */
+  waits?: boolean | undefined;
+  /** The screen deals with a refusal itself, such as a form that shows it next
+   * to a field. */
+  quiet?: boolean | undefined;
+  onDone?: ((answer: Answer<O>) => void) | undefined;
+}
+
+/** A change on its way. */
+export interface Moving {
+  request: string;
+  op: OpId;
+  input: Record<string, unknown>;
+  at: number;
+  /** Waiting for a connection. */
+  waiting: boolean;
+  /** From 0 to 1, for something with contents. */
+  progress: number | undefined;
+  bytes: number | undefined;
+}
+
+export interface ClientOptions {
+  wire: Wire;
+  /** The ID of whoever is signed in. */
+  me: string;
+  keep: Keep;
+  /** A change was refused after the screen had shown it. */
+  onProblem?: (problem: Error, change: { op: OpId; input: Record<string, unknown> }) => void;
+  /** Something was undone, perhaps not all of it. */
+  onUndone?: (undone: Undone) => void;
+  now?: () => number;
+}
+
+/** What may be made without a connection and sent later. Who has access is not
+ * among them: a change that arrives hours late is worse than an error. */
+const WAITS: ReadonlySet<OpId> = new Set<OpId>(['create', 'link', 'move', 'trash', 'restore', 'write', 'merge', 'comment', 'set_comment', 'resolve', 'see_notices']);
+/** These look at everything, so any change may matter to them. */
+const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'backlinks', 'activity', 'changes', 'shared', 'list_trash', 'opened', 'opened_by', 'get_usage', 'users', 'connections', 'undo_since']);
+/** Not worth keeping on the device, or wrong as soon as it is old. */
+const FLEETING: ReadonlySet<OpId> = new Set<OpId>(['here', 'search', 'opened', 'opened_by', 'changes', 'connections']);
+const FAST = 40;
+const SLOW = 400;
+const FRESH = 30_000;
+const FORGET = 5 * 60_000;
+
+type AnyInput = Record<string, unknown>;
+interface Page {
+  items: unknown[];
+  next: string | null;
+}
+const isPage = (answer: unknown): answer is Page => typeof answer === 'object' && answer !== null && 'items' in answer && 'next' in answer;
+const isEntry = (one: unknown): one is Entry => typeof one === 'object' && one !== null && 'holds_nodes' in one && 'ref' in one;
+
+/** One question that was asked, and what is known of the answer. */
+class Held {
+  readonly op: OpId;
+  readonly input: AnyInput;
+  readonly key: string;
+  base: unknown = undefined;
+  error: Error | undefined = undefined;
+  old = false;
+  stale = true;
+  at = 0;
+  /** How many items of a long list are wanted. */
+  want = 1;
+  users = 0;
+  readonly tell = new Set<() => void>();
+  fetching: Promise<void> | null = null;
+  /** Goes up when an answer that is still on its way must not be used. */
+  turn = 0;
+  /** Nodes it shows, and nodes on the way to them. */
+  shows: ReadonlySet<string> = new Set();
+  above: ReadonlySet<string> = new Set();
+  timer: ReturnType<typeof setTimeout> | undefined = undefined;
+  seen: { base: unknown; error: unknown; old: boolean; loading: boolean; round: number; state: State<unknown> } | null = null;
+  constructor(op: OpId, input: AnyInput) {
+    this.op = op;
+    this.input = input;
+    this.key = keyOf(op, input);
+  }
+}
+
+interface Pending {
+  request: string;
+  op: OpId;
+  input: AnyInput;
+  bytes: Blob | undefined;
+  guess: Guess | undefined;
+  waits: boolean;
+  quiet: boolean;
+  waiting: boolean;
+  at: number;
+  progress: number | undefined;
+  resolve: (answer: unknown) => void;
+  reject: (e: Error) => void;
+}
+
+/** The same question always has the same key, however it was written. */
+export function keyOf(op: OpId, input: AnyInput): string {
+  const tidy = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(tidy);
+    if (typeof value !== 'object' || value === null) return value;
+    return Object.fromEntries(Object.entries(value).filter(([, one]) => one !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, one]) => [name, tidy(one)]));
+  };
+  return `${op} ${JSON.stringify(tidy(input))}`;
+}
+
+/** An ID nobody else has. `randomUUID` is missing on plain HTTP, which is how a
+ * server at home is often reached. */
+export const newId = (): string => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+
+export class Client {
+  readonly me: string;
+  readonly wire: Wire;
+  readonly now: () => number;
+  private readonly keep: Keep;
+  private readonly options: ClientOptions;
+  private readonly held = new Map<string, Held>();
+  private pending: Pending[] = [];
+  /** Goes up whenever a guess comes or goes. */
+  private round = 0;
+  private readonly entries = new Map<string, Entry>();
+  private readonly paths = new Map<string, string>();
+  /** Changes to the same thing go one after the other. */
+  private readonly tails = new Map<string, Promise<unknown>>();
+  private flushing = false;
+  private last: number | undefined;
+  private seen = 0;
+  private readonly listeners = new Set<() => void>();
+  private moving: readonly Moving[] = [];
+  private readonly named = new Map<string, number>();
+  private readonly hears = new Set<(event: Extract<Event, { type: 'live' }>) => void>();
+  private stopNamed: (() => void) | undefined;
+  private readonly known: Known;
+
+  constructor(options: ClientOptions) {
+    this.options = options;
+    this.wire = options.wire;
+    this.me = options.me;
+    this.keep = options.keep;
+    this.now = options.now ?? Date.now;
+    this.known = {
+      ref: (target) => (target.startsWith('node:') ? target : (this.paths.get(target) ?? target)),
+      entry: (target) => this.entries.get(nodeOf(this.known.ref(target))),
+      me: options.me,
+      now: this.now,
+    };
+  }
+
+  /** Begins to listen, and sends what is still waiting from last time. */
+  start(): () => void {
+    const stopWatching = this.wire.watch({ on: [], after: null }, (event) => this.happened(event));
+    const stopOnline = this.wire.online.subscribe(() => {
+      if (this.wire.online.get()) {
+        void this.flush();
+        for (const one of this.held.values()) if (one.old || one.error instanceof Unreachable) this.refresh(one, 0);
+      }
+      this.tellAll();
+    });
+    void this.wake();
+    return () => {
+      stopWatching();
+      stopOnline();
+      this.stopNamed?.();
+    };
+  }
+
+  // Looking.
+
+  /** One answer, kept up to date for as long as somebody subscribes to it. */
+  subscribe<O extends OpId>(op: O, input: Input<O>, tell: () => void): () => void {
+    const held = this.hold(op, input);
+    held.users += 1;
+    held.tell.add(tell);
+    clearTimeout(held.timer);
+    held.timer = undefined;
+    if (held.stale || this.now() - held.at > FRESH) void this.fetch(held);
+    return () => {
+      held.users -= 1;
+      held.tell.delete(tell);
+      if (held.users > 0) return;
+      clearTimeout(held.timer);
+      held.timer = setTimeout(() => this.held.delete(held.key), FORGET);
+      (held.timer as { unref?: () => void }).unref?.();
+    };
+  }
+
+  /** What is known right now. The same object until something changes. */
+  state<O extends OpId>(op: O, input: Input<O>): State<Answer<O>> {
+    const held = this.hold(op, input);
+    const { base, error, old } = held;
+    const loading = base === undefined && error === undefined;
+    const { seen } = held;
+    if (seen && seen.base === base && seen.error === error && seen.old === old && seen.loading === loading && seen.round === this.round) return seen.state as State<Answer<O>>;
+    const data = this.guessed(held);
+    // A guess about something else leaves this as it was.
+    const state = seen && seen.state.data === data && seen.error === error && seen.old === old && seen.loading === loading ? seen.state : { data, error, loading, old };
+    held.seen = { base, error, old, loading, round: this.round, state };
+    return state as State<Answer<O>>;
+  }
+
+  /** Brings more of a long list. */
+  more<O extends OpId>(op: O, input: Input<O>): void {
+    const held = this.hold(op, input);
+    if (!isPage(held.base) || held.base.next === null || held.fetching) return;
+    held.want = held.base.items.length + 1;
+    void this.fetch(held, true);
+  }
+
+  /** Asks once. Without a connection it answers with what this device has. */
+  async ask<O extends OpId>(op: O, input: Input<O>): Promise<Answer<O>> {
+    try {
+      const answer = await this.wire.run(op, input);
+      this.learn(input, answer);
+      return answer;
+    } catch (e) {
+      if (!(e instanceof Unreachable)) throw e;
+      const kept = this.held.get(keyOf(op, input))?.base ?? (await this.kept(keyOf(op, input)))?.base;
+      if (kept === undefined) throw e;
+      return kept as Answer<O>;
+    }
+  }
+
+  /** What is known about a node without asking, for a title while it loads. */
+  entry = (target: string): Entry | undefined => this.known.entry(target);
+
+  // Changing.
+
+  /** Does something. It shows at once, and `undo` takes it back. */
+  do<O extends OpId>(op: O, input: Input<O>, options: DoOptions<O> = {}): Doing<O> {
+    const request = newId();
+    const sent = input as AnyInput;
+    let resolve: (answer: unknown) => void = () => {};
+    let reject: (e: Error) => void = () => {};
+    const done = new Promise<unknown>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    }) as Promise<Answer<O>>;
+    // Whoever does not wait for it has been told in another way.
+    done.catch(() => {});
+    if (options.onDone) done.then(options.onDone, () => {});
+    const pending: Pending = {
+      request, op, input: sent, bytes: options.bytes, guess: options.guess ?? guessFor(op, input, this.known),
+      waits: options.waits ?? WAITS.has(op), quiet: options.quiet ?? false, waiting: false, at: this.now(), progress: options.bytes ? 0 : undefined, resolve, reject,
+    };
+    this.pending = [...this.pending, pending];
+    this.changed();
+    void this.send(pending);
+    return { request, done, undo: () => this.undo(pending, done) };
+  }
+
+  private undo(pending: Pending, done: Promise<unknown>): void {
+    if (pending.waiting) {
+      // Nobody has heard of it yet.
+      void this.keep.remove(`change:${pending.at}:${pending.request}`);
+      this.drop(pending);
+      pending.reject(new Error('Undone before it was sent'));
+      return;
+    }
+    done.then(() => {
+      const input = { changes: [], requests: [pending.request] } as Input<'undo'>;
+      this.do('undo', input, { onDone: (undone) => this.options.onUndone?.(undone) });
+    }, () => {});
+  }
+
+  private async send(pending: Pending): Promise<void> {
+    if (pending.waits && (!this.wire.online.get() || this.pending.some((one) => one.waiting && one !== pending))) return this.wait(pending);
+    const target = String(pending.input.ref ?? pending.input.in ?? pending.op);
+    const before = this.tails.get(target) ?? Promise.resolve();
+    const run = before.then(() => this.attempt(pending));
+    this.tails.set(target, run);
+    await run;
+    if (this.tails.get(target) === run) this.tails.delete(target);
+  }
+
+  /** Sends it once. False if nobody answered. */
+  private async attempt(pending: Pending): Promise<boolean> {
+    try {
+      const answer = await this.wire.run(pending.op, pending.input as Input<OpId>, {
+        request: pending.request,
+        bytes: pending.bytes,
+        onProgress: (sent, all) => {
+          pending.progress = all > 0 ? sent / all : 1;
+          this.told();
+        },
+      });
+      this.arrived(pending, answer);
+      return true;
+    } catch (thrown) {
+      const e = thrown instanceof Error ? thrown : new Error(String(thrown));
+      if (e instanceof Unreachable && pending.waits) {
+        if (!pending.waiting) await this.wait(pending);
+        return false;
+      }
+      this.drop(pending);
+      void this.keep.remove(`change:${pending.at}:${pending.request}`);
+      pending.reject(e);
+      if (!pending.quiet) this.options.onProblem?.(e, { op: pending.op, input: pending.input });
+      return true;
+    }
+  }
+
+  /** It went through. What was a guess is taken as true until the answers are
+   * asked for again, so nothing flickers. */
+  private arrived(pending: Pending, answer: unknown): void {
+    const nodes = new Set<string>();
+    this.collect(pending.input, nodes);
+    this.collect(answer, nodes);
+    for (const held of this.held.values()) {
+      const next = pending.guess && held.base !== undefined ? pending.guess(held.op, held.input as Input<OpId>, held.base as Answer<OpId>) : held.base;
+      const touched = next !== held.base || this.matters(held, nodes, OPERATIONS[pending.op].does === 'changes');
+      if (next !== held.base) held.base = next;
+      if (touched) {
+        // An answer that is on its way may be from before.
+        held.turn += 1;
+        this.refresh(held, FAST);
+      }
+    }
+    this.learn(pending.input, answer);
+    this.drop(pending);
+    void this.keep.remove(`change:${pending.at}:${pending.request}`);
+    pending.resolve(answer);
+  }
+
+  private drop(pending: Pending): void {
+    this.pending = this.pending.filter((one) => one !== pending);
+    this.changed();
+  }
+
+  /** Keeps a change on this device until there is a connection. */
+  private async wait(pending: Pending): Promise<void> {
+    pending.waiting = true;
+    pending.progress = undefined;
+    this.told();
+    const { op, input, bytes, at, request } = pending;
+    try {
+      await this.keep.set(`change:${at}:${request}`, { op, input, bytes, at, request });
+    } catch (e) {
+      // If it cannot be kept it must not look as if it was.
+      this.drop(pending);
+      const error = e instanceof Error ? e : new Error(String(e));
+      pending.reject(error);
+      this.options.onProblem?.(error, { op, input });
+      return;
+    }
+    if (this.wire.online.get()) void this.flush();
+  }
+
+  /** Sends what waited, in the order it was made. */
+  private async flush(): Promise<void> {
+    if (this.flushing) return;
+    this.flushing = true;
+    try {
+      for (let next = this.pending.find((one) => one.waiting); next && this.wire.online.get(); next = this.pending.find((one) => one.waiting)) {
+        if (!(await this.attempt(next))) break;
+      }
+    } finally {
+      this.flushing = false;
+    }
+  }
+
+  /** Changes that were still waiting when the app was closed. */
+  private async wake(): Promise<void> {
+    const seen = await this.keep.get('seen').catch(() => undefined);
+    if (typeof seen === 'number') this.seen = Math.max(this.seen, seen);
+    const kept = await this.keep.all('change:').catch(() => []);
+    const woken = kept.flatMap(([, value]): Pending[] => {
+      const { op, input, bytes, at, request } = value as Pick<Pending, 'op' | 'input' | 'bytes' | 'at' | 'request'>;
+      if (this.pending.some((one) => one.request === request)) return [];
+      return [{ op, input, bytes, at, request, guess: guessFor(op, input as Input<OpId>, this.known), waits: true, quiet: false, waiting: true, progress: undefined, resolve: () => {}, reject: () => {} }];
+    });
+    if (woken.length > 0) {
+      this.pending = [...woken, ...this.pending];
+      this.changed();
+    }
+    if (this.wire.online.get()) await this.flush();
+  }
+
+  // Hearing.
+
+  private happened(event: Event): void {
+    this.heard();
+    switch (event.type) {
+      case 'changed': {
+        if (event.it.change !== null) {
+          if (this.last !== undefined && event.it.change <= this.last) return;
+          this.last = event.it.change;
+        }
+        const node = nodeOf(event.it.ref);
+        const nodes = new Set([node]);
+        if (event.parent) nodes.add(event.parent);
+        // Every folder on the way says when something in it last changed.
+        for (const one of this.entries.get(node)?.above ?? this.entries.get(event.parent ?? '')?.above ?? []) nodes.add(nodeOf(one.ref));
+        const { what } = event.it;
+        const moves = what !== 'contents' && what !== 'records' && what !== 'nothing';
+        for (const held of this.held.values()) if (this.matters(held, nodes, true, moves ? node : undefined)) this.refresh(held, LOOSE.has(held.op) ? SLOW : FAST);
+        return;
+      }
+      case 'here': {
+        const held = this.hold('here', { ref: event.ref });
+        held.base = event.who;
+        held.stale = false;
+        this.notify(held);
+        return;
+      }
+      case 'live':
+        for (const hear of this.hears) hear(event);
+        return;
+      case 'notice':
+        for (const held of this.held.values()) if (held.op === 'notices' || held.op === 'me') this.refresh(held, FAST);
+        return;
+      case 'access':
+      case 'behind':
+        for (const held of this.held.values()) this.refresh(held, FAST);
+        return;
+      default: {
+        const never: never = event;
+        return never;
+      }
+    }
+  }
+
+  /** Hears messages that are not kept, such as that somebody is typing, and
+   * who is at a node. */
+  listen(node: string, hear?: (event: Extract<Event, { type: 'live' }>) => void): () => void {
+    const ref = refOf(nodeOf(this.known.ref(node)));
+    const heard = hear && ((event: Extract<Event, { type: 'live' }>) => event.ref === ref && hear(event));
+    if (heard) this.hears.add(heard);
+    this.named.set(ref, (this.named.get(ref) ?? 0) + 1);
+    if (this.named.get(ref) === 1) this.watchNamed();
+    return () => {
+      if (heard) this.hears.delete(heard);
+      const left = (this.named.get(ref) ?? 1) - 1;
+      if (left > 0) this.named.set(ref, left);
+      else {
+        this.named.delete(ref);
+        this.watchNamed();
+      }
+    };
+  }
+
+  private watchNamed(): void {
+    this.stopNamed?.();
+    this.stopNamed = undefined;
+    const on = [...this.named.keys()];
+    // The first watch already tells about changes.
+    if (on.length > 0) this.stopNamed = this.wire.watch({ on, after: null }, (event) => (event.type === 'here' || event.type === 'live') && this.happened(event));
+  }
+
+  // How things are going.
+
+  /** Tells whenever the connection, or what is on its way, changes. */
+  onStatus = (tell: () => void): (() => void) => {
+    this.listeners.add(tell);
+    return () => this.listeners.delete(tell);
+  };
+  /** Changes that did not arrive yet, oldest first. */
+  onTheWay = (): readonly Moving[] => this.moving;
+  /** When the server last said anything. */
+  lastSeen = (): number => this.seen;
+
+  // Inside.
+
+  private hold(op: OpId, input: AnyInput): Held {
+    const { after: _, ...rest } = input;
+    const key = keyOf(op, rest);
+    let held = this.held.get(key);
+    if (!held) {
+      held = new Held(op, rest);
+      this.held.set(key, held);
+    }
+    return held;
+  }
+
+  private guessed(held: Held): unknown {
+    if (held.base === undefined) return undefined;
+    return this.pending.reduce((answer, one) => (one.guess ? one.guess(held.op, held.input as Input<OpId>, answer as Answer<OpId>) : answer), held.base);
+  }
+
+  private fetch(held: Held, onlyMore = false): Promise<void> {
+    if (held.fetching) return held.fetching;
+    let more = onlyMore;
+    const run = async () => {
+      if (held.base === undefined && !FLEETING.has(held.op)) {
+        const kept = await this.kept(held.key);
+        if (kept && held.base === undefined) {
+          held.base = kept.base;
+          held.at = kept.at;
+          this.mark(held);
+          this.notify(held);
+        }
+      }
+      for (;;) {
+        const turn = held.turn;
+        held.stale = false;
+        try {
+          const answer = await this.load(held, more);
+          if (held.turn !== turn) {
+            // Something changed meanwhile, so all of it is asked for again.
+            more = false;
+            continue;
+          }
+          held.base = answer;
+          held.error = undefined;
+          held.old = false;
+          held.at = this.now();
+          this.learn(held.input, answer);
+          this.mark(held);
+          if (!FLEETING.has(held.op)) void this.keep.set(`answer:${held.key}`, { base: answer, at: held.at }).catch(() => {});
+        } catch (thrown) {
+          const e = thrown instanceof Error ? thrown : new Error(String(thrown));
+          held.error = e;
+          held.old = held.base !== undefined;
+          held.stale = true;
+          // It is not theirs to see any more, or it is gone.
+          if (e instanceof Problem && ['not_found', 'no_access', 'signed_out'].includes(e.wrong.error)) {
+            held.base = undefined;
+            held.old = false;
+            void this.keep.remove(`answer:${held.key}`).catch(() => {});
+          }
+        }
+        return;
+      }
+    };
+    held.fetching = run().finally(() => {
+      held.fetching = null;
+      this.notify(held);
+    });
+    return held.fetching;
+  }
+
+  /** Asks the server. A long list is asked for in parts, as far as it was
+   * shown before. */
+  private async load(held: Held, onlyMore: boolean): Promise<unknown> {
+    const had = held.base;
+    let all: Page | undefined = onlyMore && isPage(had) ? had : undefined;
+    let after = all?.next ?? undefined;
+    for (;;) {
+      const answer: unknown = await this.wire.run(held.op, { ...held.input, ...(after !== undefined && { after }) } as Input<OpId>);
+      this.heard();
+      if (!isPage(answer)) return answer;
+      all = { items: all ? [...all.items, ...answer.items] : answer.items, next: answer.next };
+      if (answer.next === null || all.items.length >= held.want) {
+        held.want = Math.max(held.want, all.items.length);
+        return all;
+      }
+      after = answer.next;
+    }
+  }
+
+  private refresh(held: Held, wait: number): void {
+    held.stale = true;
+    // Nobody looks at it. It is asked for again when somebody does.
+    if (held.users === 0 || held.timer !== undefined) return;
+    const go = () => {
+      held.timer = undefined;
+      if (held.fetching) {
+        held.turn += 1;
+        return;
+      }
+      void this.fetch(held);
+    };
+    if (wait === 0) go();
+    else held.timer = setTimeout(go, wait);
+  }
+
+  private async kept(key: string): Promise<{ base: unknown; at: number } | undefined> {
+    return (await this.keep.get(`answer:${key}`).catch(() => undefined)) as { base: unknown; at: number } | undefined;
+  }
+
+  /** Remembers what an answer says about nodes. */
+  private learn(input: unknown, answer: unknown): void {
+    const add = (entry: Entry) => {
+      if (entry.ref.includes('#') || entry.ref.slice(5).includes('/')) return;
+      this.entries.set(nodeOf(entry.ref), entry);
+    };
+    if (isEntry(answer)) {
+      add(answer);
+      const { ref } = input as { ref?: unknown };
+      if (typeof ref === 'string' && ref.startsWith('/')) this.paths.set(ref, answer.ref);
+      this.paths.set(pathOf(answer), answer.ref);
+    } else if (isPage(answer)) {
+      const few = answer.items.length <= 500;
+      for (const one of answer.items) {
+        if (!isEntry(one)) continue;
+        add(one);
+        if (few) this.paths.set(pathOf(one), one.ref);
+      }
+    } else if (typeof answer === 'object' && answer !== null && 'entry' in answer && isEntry(answer.entry)) add(answer.entry);
+  }
+
+  /** Every node that a value mentions. */
+  private collect(value: unknown, into: Set<string>, above?: Set<string>): void {
+    if (typeof value === 'string') {
+      if (value.startsWith('node:')) into.add(nodeOf(value));
+      else if (value.startsWith('/')) {
+        const ref = this.paths.get(value);
+        if (ref) into.add(nodeOf(ref));
+      }
+    } else if (Array.isArray(value)) for (const one of value) this.collect(one, into, above);
+    else if (typeof value === 'object' && value !== null) {
+      for (const [name, one] of Object.entries(value)) this.collect(one, name === 'above' ? (above ?? new Set()) : into, above);
+    }
+  }
+
+  private mark(held: Held): void {
+    const shows = new Set<string>();
+    const above = new Set<string>();
+    this.collect(held.input, shows, above);
+    this.collect(held.base, shows, above);
+    held.shows = shows;
+    held.above = above;
+  }
+
+  /** Whether a change to some nodes can matter to an answer. */
+  private matters(held: Held, nodes: ReadonlySet<string>, any: boolean, moved?: string): boolean {
+    if (held.op === 'kinds' || held.op === 'here') return false;
+    if (LOOSE.has(held.op)) return any;
+    if (moved !== undefined && held.above.has(moved)) return true;
+    // Nothing was found there, so it could be anything that comes.
+    if (held.base === undefined) return any;
+    for (const one of nodes) if (held.shows.has(one)) return true;
+    return false;
+  }
+
+  private notify(held: Held): void {
+    for (const tell of held.tell) tell();
+  }
+
+  /** A guess came or went. */
+  private changed(): void {
+    this.round += 1;
+    for (const held of this.held.values()) this.notify(held);
+    this.told();
+  }
+
+  private told(): void {
+    this.moving = this.pending.map(({ request, op, input, at, waiting, progress, bytes }) => ({ request, op, input, at, waiting, progress, bytes: bytes?.size }));
+    for (const tell of this.listeners) tell();
+  }
+
+  private tellAll(): void {
+    for (const held of this.held.values()) this.notify(held);
+    this.told();
+  }
+
+  private heard(): void {
+    const now = this.now();
+    if (now - this.seen > 10_000) void this.keep.set('seen', now).catch(() => {});
+    this.seen = now;
+  }
+}

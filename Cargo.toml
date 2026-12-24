@@ -11,24 +11,42 @@ repository = "https://github.com/ArcaneArts/node.black"
 publish = false
 
 [workspace.dependencies]
+nbk-core = { path = "crates/nbk-core" }
 nbk-driver = { path = "crates/nbk-driver" }
 nbk-driver-test = { path = "crates/nbk-driver-test" }
 nbk-store = { path = "crates/nbk-store" }
 async-trait = "0.1.92"
+chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
 rustix = { version = "1.1.7", features = ["process"] }
+schemars = "1.2.3"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+serde_path_to_error = "0.1.20"
 sha2 = "0.11.3"
 tempfile = "3.27.0"
 thiserror = "2.0.24"
+zeroize = "1.9.2"
 tokio = { version = "1.55.0", features = ["macros", "rt"] }
+unicode-normalization = "0.1.26"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
 
-# Other people's code, such as SQLite and SHA-256, at full speed while testing.
-# Our own keeps every check of a debug build.
+# What does the heavy work runs at full speed while testing. Everything else
+# from others is compiled quickly, because every worktree has to.
 [profile.dev.package."*"]
+opt-level = 1
+[profile.dev.package.libsqlite3-sys]
 opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.nbk-driver-test]
+opt-level = 1
+
+# It has checks for its own authors that stop on damaged mail. A release build
+# leaves them out and reads on, so tests should see the same.
+[profile.dev.package.mail-parser]
+opt-level = 3
+debug-assertions = false

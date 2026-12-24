@@ -1,6 +1,6 @@
 # Building the foundation
 
-Status: step 0 is done. This is stage 0 of the [build order](DESIGN.md#build-order), split into pieces of work. When it is finished, drivers can be built side by side.
+Status: step 0 is done, and the first half of step 2, `nbk-core`. This is stage 0 of the [build order](DESIGN.md#build-order), split into pieces of work. When it is finished, drivers can be built side by side.
 
 ## The steps
 
@@ -15,6 +15,8 @@ Status: step 0 is done. This is stage 0 of the [build order](DESIGN.md#build-ord
 | 6 | **Repositories.** The first driver with its own way of syncing. It completes the contract. | 3, 4 | The contract becomes version 1 |
 
 Steps 1 and 2 are the narrow part, and one agent at a time should work on them. Steps 3, 4 and 5 can run side by side. The [first screens](UI.md#the-first-screens) use made-up data, so they can start now, next to step 1.
+
+Doors do not have to wait for step 2. [`nbk-core`](../crates/nbk-core/src/lib.rs) has the list of operations with every input and answer, and two traits, `Core` and `Accounts`, that are all a door talks to. A door can be written and tested against a stand-in for those.
 
 After step 6, any number of drivers can be built at once.
 

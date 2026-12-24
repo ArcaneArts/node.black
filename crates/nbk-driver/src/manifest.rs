@@ -1,11 +1,12 @@
 use crate::{Error, Fields, Result};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Everything a driver adds, as plain data. The API, CLI, MCP tools, menus and
 /// logs are built from this without calling the driver.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Manifest {
     /// A short unique ID, such as `calendar`.
     pub id: String,
@@ -17,8 +18,8 @@ pub struct Manifest {
     pub kinds: Vec<Kind>,
 }
 
-/// One kind of node.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// One kind of node. Start from [`Kind::new`] and fill in what it has.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Kind {
     /// Unique across all drivers, such as `calendar`.
     pub id: String,
@@ -28,8 +29,8 @@ pub struct Kind {
     pub backing: Backing,
     /// How copies on devices stay in step.
     pub sync: SyncWay,
-    /// File endings this kind owns, such as `ics`. For a records kind, this is
-    /// what each record looks like on disk.
+    /// File endings this kind owns. A file with one of them becomes a node of
+    /// this kind when somebody brings it in.
     #[serde(default)]
     pub extensions: Vec<String>,
     /// The records kept inside. Only for [`SyncWay::Records`].
@@ -47,54 +48,107 @@ pub struct Kind {
     /// The shared shapes it fits, which is how apps find it.
     #[serde(default)]
     pub provides: Vec<Provides>,
+    /// What it can tell people.
+    #[serde(default)]
+    pub notices: Vec<NoticeDef>,
+    /// Messages between people who have the node open that nobody saves.
+    #[serde(default)]
+    pub live: Vec<LiveDef>,
+    /// For a kind whose fields people define: the type of record that says what
+    /// they are. [`Driver::kind`](crate::Driver::kind) turns those records into
+    /// the kind of that one node.
+    #[serde(default)]
+    pub defined_by: Option<String>,
+    /// Whether other nodes can be put in one of these, as in a folder. A kind that
+    /// does may have no records of its own.
+    #[serde(default)]
+    pub holds_nodes: bool,
+    /// What an Admin of the node can set, checked and drawn like the input of an
+    /// action. Read with [`Cx::settings`](crate::Cx::settings).
+    #[serde(default)]
+    pub settings: Vec<FieldDef>,
+    /// Whether nodes of this kind stay out of lists such as "Shared with me",
+    /// because an app of their own shows them, such as a direct message.
+    #[serde(default)]
+    pub tucked: bool,
+    /// For [`SyncWay::Own`]: names at the top of the folder that a backup copies
+    /// last, because the rest points at them. No action or runner runs on the
+    /// node during the copy.
+    #[serde(default)]
+    pub copy_last: Vec<String>,
 }
 
 /// Decides what deleting a node means.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Backing {
     /// Our copy is the truth. Deleting goes to the trash.
+    #[default]
     Owned,
     /// Something elsewhere is the truth. Deleting only lets go of it.
     Reference,
 }
 
 /// How copies on devices stay in step.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SyncWay {
     /// The node is one file. Two edits made apart keep both versions.
     File,
     /// The node holds records. Two edits made apart merge field by field.
+    #[default]
     Records,
-    /// The driver brings its own way, as repositories do. Not in this contract
-    /// yet: it will be designed together with the repository driver.
+    /// The driver brings its own way, as repositories do. The node has a real
+    /// folder on the server, [`Cx::folder`](crate::Cx::folder), and may hold
+    /// records as well. Devices keep it in step through
+    /// [`Driver::answer`](crate::Driver::answer).
     Own,
 }
 
 /// Access levels, lowest first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Level {
     /// Open and download.
     Read,
     /// Also change.
+    #[default]
     Write,
     /// Also decide who has access.
     Admin,
 }
 
 /// One type of record inside a node, such as an event in a calendar.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct RecordDef {
     /// Unique inside the kind, such as `event`.
     pub id: String,
     /// Its fields. IDs are permanent, names are not.
     pub fields: Vec<FieldDef>,
+    /// Whether each of these belongs to one person and nobody else sees it,
+    /// such as how far they have read, or a draft. A driver only ever gets the
+    /// caller's own. Changing them needs no more than Read, and is not
+    /// mentioned in the activity list.
+    #[serde(default)]
+    pub personal: bool,
+    /// The field with the user that each of these is about, for what everyone
+    /// sees and only that user says: whether they come, a vote, a reaction, a
+    /// review. That user may add, change and remove it with no more than Read,
+    /// as long as the field names them before and after.
+    #[serde(default)]
+    pub of: Option<String>,
+    /// The ending of the file that stands for one of these on disk, such as
+    /// `ics`. The driver then turns records into files and back with
+    /// [`export`](crate::Driver::export) and
+    /// [`import`](crate::Driver::import).
+    #[serde(default)]
+    pub file: Option<String>,
 }
 
 /// One field of a record or of an action's input.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FieldDef {
     /// Permanent ID.
     pub id: String,
@@ -105,13 +159,18 @@ pub struct FieldDef {
     /// Whether it must be there.
     #[serde(default)]
     pub required: bool,
-    /// Whether records can be filtered and sorted by it.
+    /// Whether finding and sorting records by it is fast.
     #[serde(default)]
     pub indexed: bool,
+    /// Whether it is not stored, and [`Driver::show`](crate::Driver::show) works
+    /// it out when somebody looks. Nobody can write it, and no query can ask for
+    /// it.
+    #[serde(default)]
+    pub worked_out: bool,
 }
 
 /// What a field can hold.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Holds {
     /// Text of any length.
@@ -122,30 +181,58 @@ pub enum Holds {
     Bool,
     /// A moment, as [`Time`](crate::Time).
     Time,
+    /// A day with no time, as `2026-12-24`.
+    Date,
     /// The ID of a user.
     User,
-    /// A ref to any node.
+    /// A ref to any node, or to something in one: `node:k29x`,
+    /// `node:k29x#event/ev1`, `node:k29x/src/main.rs`. The core knows what
+    /// points at what from these.
     Node,
-    /// The ID of a saved [`Blob`](crate::Blob).
+    /// The ID of a saved [`Blob`](crate::Blob). In the input of an action, a ref
+    /// to a file the caller can open works too, and the core puts the blob in its
+    /// place. That is how something from the tree is attached.
     Blob,
     /// One of a fixed list.
     OneOf(Vec<String>),
     /// Several of something.
     Many(Box<Holds>),
+    /// Any JSON. For what has a shape only the driver knows. Two edits made
+    /// apart do not merge inside it: the later one wins.
+    Any,
+    /// A password or key. Only for the input of an action. The core keeps it,
+    /// and hands the driver a stand-in, the same as from
+    /// [`Cx::secret`](crate::Cx::secret).
+    Secret,
 }
 
-/// Something that can be done to a node.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Something that can be done to a node. Start from [`ActionDef::new`].
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct ActionDef {
     /// Unique inside the kind, such as `move`.
     pub id: String,
     /// The words on the button.
     pub name: String,
-    /// The lowest level that may use it.
+    /// The lowest level that may use it. An action that needs Read may only
+    /// change records that are [`personal`](RecordDef::personal) or
+    /// [`of`](RecordDef::of) whoever uses it.
     pub needs: Level,
+    /// Whether people here who cannot open the node may use it too, once an
+    /// Admin of the node has switched that on. It may only reply, such as with
+    /// when somebody is free. A form that adds something is the exception, see
+    /// [`adds`](ActionDef::adds).
+    #[serde(default)]
+    pub anyone: bool,
+    /// The one type of record that an action for [`anyone`](ActionDef::anyone)
+    /// may add. It cannot change or remove anything.
+    #[serde(default)]
+    pub adds: Option<String>,
     /// The type of record it works on, or `None` for the node itself.
     #[serde(default)]
     pub on: Option<String>,
+    /// Whether it works on something the driver lists, given by its path.
+    #[serde(default)]
+    pub below: bool,
     /// What it asks for.
     #[serde(default)]
     pub input: Vec<FieldDef>,
@@ -157,17 +244,21 @@ pub struct ActionDef {
 }
 
 /// Whether an action can be taken back.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Undo {
     /// It only changes records or contents, so the core can reverse it.
+    #[default]
     Automatic,
+    /// It also changes the folder of a [`SyncWay::Own`] kind, and the driver can
+    /// take that back with [`Driver::undo`](crate::Driver::undo).
+    Driver,
     /// It reaches outside, and cannot be taken back. People are told first.
     Never,
 }
 
 /// One kind of line in the activity list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ActivityDef {
     /// Unique inside the kind, such as `moved`.
     pub id: String,
@@ -177,7 +268,7 @@ pub struct ActivityDef {
 }
 
 /// Work a node does by itself.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RunnerDef {
     /// Unique inside the kind, such as `fetch`.
     pub id: String,
@@ -186,18 +277,48 @@ pub struct RunnerDef {
 }
 
 /// When a runner runs.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum When {
     /// Every so many seconds.
     Every(u32),
     /// Soon after the node changes.
     Changed,
+    /// Only when an outcome asked for it with a [`Wake`](crate::Wake).
+    Asked,
+    /// All the time. It is started again whenever it ends, after a pause that
+    /// grows with every error in a row. For waiting on a connection.
+    Always,
+}
+
+/// Something a node can tell people.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct NoticeDef {
+    /// Unique inside the kind, such as `mentioned`.
+    pub id: String,
+    /// What people see: `{who} mentioned you: {text}`. A value that holds a
+    /// user is shown as their name.
+    pub text: String,
+    /// Whether it also reaches somebody who cannot open the node, such as an
+    /// invitation. They get what is in the notice and nothing else.
+    #[serde(default)]
+    pub reaches: bool,
+}
+
+/// A message between people who have the same node open, such as "typing".
+/// Nobody saves it, and the driver never sees it. The core passes it on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LiveDef {
+    /// Unique inside the kind, such as `typing`.
+    pub id: String,
+    /// The lowest level that may send it. Everyone who can open the node gets
+    /// it.
+    pub needs: Level,
 }
 
 /// Says that a type of record fits a shape other code knows, such as `events`.
 /// The Calendar app looks for `events` and never for a particular driver.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Provides {
     /// The shape, such as `events`.
     pub shape: String,
@@ -205,6 +326,136 @@ pub struct Provides {
     pub record: String,
     /// The shape's field on the left, this record's field on the right.
     pub fields: BTreeMap<String, String>,
+}
+
+impl Kind {
+    /// A kind that is one file.
+    pub fn file(id: &str, name: &str) -> Self {
+        Self::new(id, name, SyncWay::File)
+    }
+    /// A kind made of records.
+    pub fn records(id: &str, name: &str) -> Self {
+        Self::new(id, name, SyncWay::Records)
+    }
+    /// A kind with a name and a way of syncing, and nothing else yet.
+    pub fn new(id: &str, name: &str, sync: SyncWay) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            sync,
+            ..Self::default()
+        }
+    }
+}
+
+impl RecordDef {
+    /// A type of record with these fields.
+    pub fn new(id: &str, fields: Vec<FieldDef>) -> Self {
+        Self {
+            id: id.into(),
+            fields,
+            ..Self::default()
+        }
+    }
+    /// Each is about the user in this field, who may change it with Read.
+    pub fn of(mut self, field: &str) -> Self {
+        self.of = Some(field.into());
+        self
+    }
+    /// Each is a file on disk with this ending.
+    pub fn file(mut self, ending: &str) -> Self {
+        self.file = Some(ending.into());
+        self
+    }
+    /// Each belongs to one person.
+    pub fn personal(mut self) -> Self {
+        self.personal = true;
+        self
+    }
+}
+
+impl ActionDef {
+    /// Works on the node, needs Write, can be undone and can wait for a
+    /// connection.
+    pub fn new(id: &str, name: &str) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            can_wait: true,
+            ..Self::default()
+        }
+    }
+    /// Works on a record of this type.
+    pub fn on(mut self, record: &str) -> Self {
+        self.on = Some(record.into());
+        self
+    }
+    /// Works on something the driver lists.
+    pub fn below(mut self) -> Self {
+        self.below = true;
+        self
+    }
+    /// What it asks for.
+    pub fn input(mut self, input: Vec<FieldDef>) -> Self {
+        self.input = input;
+        self
+    }
+    /// The lowest level that may use it.
+    pub fn needs(mut self, level: Level) -> Self {
+        self.needs = level;
+        self
+    }
+    /// People who cannot open the node may use it, if an Admin says so.
+    pub fn anyone(mut self) -> Self {
+        self.anyone = true;
+        self
+    }
+    /// The type of record it may add when somebody without access uses it.
+    pub fn adds(mut self, record: &str) -> Self {
+        self.adds = Some(record.into());
+        self
+    }
+    /// Reaches outside, so it cannot be taken back and cannot wait.
+    pub fn outside(mut self) -> Self {
+        self.undo = Undo::Never;
+        self.can_wait = false;
+        self
+    }
+    /// Also changes the folder, and the driver can take it back.
+    pub fn undone_by_driver(mut self) -> Self {
+        self.undo = Undo::Driver;
+        self.can_wait = false;
+        self
+    }
+    /// Has to happen while the device is connected.
+    pub fn now(mut self) -> Self {
+        self.can_wait = false;
+        self
+    }
+}
+
+impl ActivityDef {
+    /// A line with an ID.
+    pub fn new(id: &str, text: &str) -> Self {
+        let (id, text) = (id.into(), text.into());
+        Self { id, text }
+    }
+}
+
+impl NoticeDef {
+    /// A notice with an ID, for people who can open the node.
+    pub fn new(id: &str, text: &str) -> Self {
+        Self {
+            id: id.into(),
+            text: text.into(),
+            reaches: false,
+        }
+    }
+    /// Also reaches people who cannot open the node.
+    pub fn reaches(mut self) -> Self {
+        self.reaches = true;
+        self
+    }
 }
 
 impl FieldDef {
@@ -216,7 +467,13 @@ impl FieldDef {
             holds,
             required: false,
             indexed: false,
+            worked_out: false,
         }
+    }
+    /// Is worked out and not stored.
+    pub fn worked_out(mut self) -> Self {
+        self.worked_out = true;
+        self
     }
     /// Must be there.
     pub fn required(mut self) -> Self {
@@ -233,7 +490,9 @@ impl FieldDef {
 impl Holds {
     fn fits(&self, value: &Value) -> bool {
         match self {
-            Self::Text | Self::User | Self::Node | Self::Blob => value.is_string(),
+            Self::Text | Self::User | Self::Node | Self::Blob | Self::Secret => value.is_string(),
+            Self::Date => value.as_str().is_some_and(is_day),
+            Self::Any => true,
             Self::Number => value.is_number(),
             Self::Bool => value.is_boolean(),
             Self::Time => value.is_i64(),
@@ -241,6 +500,14 @@ impl Holds {
             Self::Many(one) => value
                 .as_array()
                 .is_some_and(|all| all.iter().all(|v| one.fits(v))),
+        }
+    }
+
+    /// Whether this is, or holds several of, something.
+    fn mentions(&self, other: &Holds) -> bool {
+        match self {
+            Self::Many(one) => one.mentions(other),
+            _ => self == other,
         }
     }
 
@@ -255,6 +522,28 @@ impl Holds {
             _ => {}
         }
     }
+}
+
+/// Whether this is a day written as `2026-12-24`.
+fn is_day(text: &str) -> bool {
+    let number = |range: std::ops::Range<usize>| {
+        let part = text
+            .get(range)
+            .filter(|p| p.bytes().all(|b| b.is_ascii_digit()));
+        part.and_then(|p| p.parse::<u32>().ok())
+    };
+    let marks = text.len() == 10 && text.get(4..5) == Some("-") && text.get(7..8) == Some("-");
+    let (Some(year), Some(month), Some(day)) = (number(0..4), number(5..7), number(8..10)) else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let last = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    marks && (1..=12).contains(&month) && (1..=last).contains(&day)
 }
 
 impl RecordDef {
@@ -274,11 +563,24 @@ impl RecordDef {
 /// Checks named values against their definitions: nothing unknown, nothing
 /// missing, everything the right type. Null counts as missing.
 pub fn check_fields(defs: &[FieldDef], fields: &Fields) -> Result<()> {
+    check_change(defs, &Fields::new(), fields)
+}
+
+/// The same for a record that had other values before. A value that was there and
+/// did not change is left alone, whatever the definitions say now. Otherwise
+/// nobody could edit a row again after somebody removed a column.
+pub fn check_change(defs: &[FieldDef], before: &Fields, fields: &Fields) -> Result<()> {
     for (id, value) in fields {
+        if before.get(id) == Some(value) {
+            continue;
+        }
         let def = defs
             .iter()
             .find(|d| d.id == *id)
             .ok_or_else(|| Error::bad_input(id, "there is no such field"))?;
+        if def.worked_out {
+            return Err(Error::bad_input(id, "is worked out and cannot be set"));
+        }
         if !value.is_null() && !def.holds.fits(value) {
             return Err(Error::bad_input(id, format!("expected {:?}", def.holds)));
         }
@@ -348,7 +650,43 @@ impl Kind {
             self.runners.iter().map(|r| &r.id),
             out,
         );
+        unique(
+            &format!("{me} notice"),
+            self.notices.iter().map(|n| &n.id),
+            out,
+        );
+        unique(
+            &format!("{me} live message"),
+            self.live.iter().map(|l| &l.id),
+            out,
+        );
+        if let Some(by) = &self.defined_by {
+            match self.record(by) {
+                None => out.push(format!(
+                    "{me}: its fields are defined by {by}, which is not a record here"
+                )),
+                Some(r) if r.personal => out.push(format!(
+                    "{me}: its fields are defined by {by}, which is personal"
+                )),
+                Some(_) => {}
+            }
+        }
         for r in &self.records {
+            if let Some(of) = &r.of {
+                let user = |f: &FieldDef| f.id == *of && f.holds == Holds::User && f.required;
+                if !r.fields.iter().any(user) {
+                    out.push(format!(
+                        "{me}: {} is of {of}, which has to be a required field with a user",
+                        r.id
+                    ));
+                }
+            }
+            if r.fields.iter().any(|f| f.holds.mentions(&Holds::Secret)) {
+                out.push(format!(
+                    "{me}: {} keeps a secret in a record, where everyone could read it",
+                    r.id
+                ));
+            }
             unique(
                 &format!("{me} {} field", r.id),
                 r.fields.iter().map(|f| &f.id),
@@ -362,9 +700,43 @@ impl Kind {
                 out,
             );
         }
-        if (self.sync == SyncWay::Records) == self.records.is_empty() {
+        match self.sync {
+            SyncWay::Records if self.records.is_empty() && !self.holds_nodes => {
+                out.push(format!("{me}: syncs as records and has none"));
+            }
+            SyncWay::File if self.records.iter().any(|r| !r.personal) => out.push(format!(
+                "{me}: syncs as a file, so its records can only be personal"
+            )),
+            _ => {}
+        }
+        for a in &self.actions {
+            match &a.adds {
+                Some(_) if !a.anyone => out.push(format!(
+                    "{me}: action {} says what it adds for anyone, and is not for anyone",
+                    a.id
+                )),
+                Some(adds) if self.record(adds).is_none() => out.push(format!(
+                    "{me}: action {} adds {adds}, which is not a record here",
+                    a.id
+                )),
+                _ => {}
+            }
+        }
+        let own = self.sync == SyncWay::Own;
+        for a in self
+            .actions
+            .iter()
+            .filter(|a| a.undo == Undo::Driver && !own)
+        {
             out.push(format!(
-                "{me}: records belong to kinds that sync as records, and those need some"
+                "{me}: action {} is undone by the driver, and only a kind with a folder needs that",
+                a.id
+            ));
+        }
+        for a in self.actions.iter().filter(|a| a.on.is_some() && a.below) {
+            out.push(format!(
+                "{me}: action {} works on a record and on a path, and can only do one",
+                a.id
             ));
         }
         for a in &self.actions {
@@ -376,6 +748,19 @@ impl Kind {
             }
         }
         for p in &self.provides {
+            match crate::shapes::shape(&p.shape) {
+                None => out.push(format!(
+                    "{me}: provides {}, which is not a shape anybody knows",
+                    p.shape
+                )),
+                Some(shape) => {
+                    for (field, _) in shape.fields.iter().filter(|(_, must)| *must) {
+                        if !p.fields.contains_key(*field) {
+                            out.push(format!("{me}: provides {} without its {field}", p.shape));
+                        }
+                    }
+                }
+            }
             let Some(r) = self.record(&p.record) else {
                 out.push(format!(
                     "{me}: provides {} from {}, which is not a record here",
@@ -401,9 +786,10 @@ fn unique<'a>(what: &str, ids: impl Iterator<Item = &'a String>, out: &mut Vec<S
     let mut seen = BTreeSet::new();
     for id in ids {
         let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
-        if id.is_empty() || !id.chars().all(plain) {
+        if id.is_empty() || id.starts_with('_') || !id.chars().all(plain) {
             out.push(format!(
-                "{what} ID {id:?} must be lowercase letters, digits and underscores"
+                "{what} ID {id:?} must be lowercase letters, digits and underscores, \
+                 and not start with one"
             ));
         }
         if !seen.insert(id) {

@@ -1,0 +1,27 @@
+.nb-wash { position: fixed; inset: 0; z-index: 40; background: light-dark(rgb(0 0 0 / 22%), rgb(0 0 0 / 55%)); animation: nb-appear 300ms var(--ease); }
+/* Its top stays where it is, so contents that grow only move the bottom. */
+.nb-dialog {
+  --top: clamp(32px, 11vh, 110px); --ground: var(--panel);
+  position: fixed; z-index: 41; left: 50%; top: var(--top); translate: -50% 0;
+  display: flex; flex-direction: column; width: min(520px, calc(100vw - 48px)); max-height: calc(100dvh - var(--top) - 32px);
+  background: var(--panel); border-radius: 18px; outline: none; box-shadow: 0 24px 80px -16px var(--shade); animation: nb-rise 340ms var(--ease);
+}
+.nb-dialog[data-wide] { width: min(620px, calc(100vw - 48px)); --top: clamp(24px, 7vh, 72px); }
+.nb-dialog > header { display: flex; align-items: center; gap: 10px; padding: 18px 16px 12px 22px; }
+.nb-dialog > header h2 { flex: 1; min-width: 0; font-size: 17px; line-height: 24px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.nb-dialog > header > .nb-act:first-of-type:not(:last-child) { margin-left: -6px; color: var(--text); }
+.nb-dialog-body { min-height: 0; overflow-y: auto; padding: 0 22px 22px; overscroll-behavior: contain; }
+.nb-dialog > footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 22px 20px; }
+.nb-dialog > footer > :not(.nb-act):first-child { flex: 1; min-width: 0; }
+.nb-dialog-body:has(+ footer) { padding-bottom: 8px; }
+.nb-grab { display: none; }
+@keyframes nb-rise { from { opacity: 0; scale: 0.98; translate: -50% 12px; } }
+@media (max-width: 699px) {
+  .nb-dialog, .nb-dialog[data-wide] { inset: auto 0 0; translate: none; width: 100%; max-height: calc(100dvh - 40px); border-radius: 22px 22px 0 0; padding-bottom: env(safe-area-inset-bottom); animation: nb-up 380ms var(--ease); touch-action: pan-x; }
+  .nb-dialog-body { touch-action: pan-y; }
+  .nb-grab { display: block; width: 36px; height: 5px; margin: 8px auto -6px; border-radius: 3px; background: var(--fill-3); }
+  .nb-dialog > footer { flex-wrap: wrap; padding-bottom: 14px; }
+  .nb-dialog > footer > :not(.nb-act):first-child { flex-basis: 100%; }
+  .nb-dialog > footer .nb-act[data-kind='button'], .nb-dialog .nb-form-foot .nb-act[data-kind='button'] { flex: 1; height: 44px; }
+}
+@keyframes nb-up { from { translate: 0 100%; } }

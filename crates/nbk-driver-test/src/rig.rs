@@ -1,7 +1,11 @@
 use nbk_driver::*;
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::pin::pin;
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::sync::oneshot;
 
 /// One node, held in memory, with the rules the real core applies.
 pub struct Rig {
@@ -25,8 +29,48 @@ struct Memory {
     before: Mutex<Vec<State>>,
     blobs: Mutex<BTreeMap<String, (String, Vec<u8>)>>,
     activity: Mutex<Vec<String>>,
+    notices: Mutex<Vec<(To, String)>>,
+    /// Who really got a notice, and what it said.
+    told: Mutex<Vec<(String, String)>>,
+    /// Everybody who can open the node.
+    people: Mutex<BTreeMap<String, Level>>,
+    here: Mutex<BTreeSet<String>>,
+    /// By runner, and by the person it runs as.
+    wakes: Mutex<BTreeMap<(String, Option<String>), Time>>,
+    /// The revision that last touched each record, and whether it is gone.
+    moved: Mutex<BTreeMap<(String, String), (i64, bool)>>,
+    rev: AtomicI64,
+    /// The next thing to be saved comes from a device.
+    from_device: Mutex<bool>,
+    /// Other nodes of the same driver, and who can open them.
+    others: Mutex<BTreeMap<String, Other>>,
     opened: Mutex<Vec<String>>,
+    secrets: Mutex<BTreeMap<String, String>>,
+    folder: Mutex<Option<tempfile::TempDir>>,
+    answers: Mutex<Vec<Answer>>,
+    asked: Mutex<Vec<String>>,
+    personal: Mutex<BTreeSet<String>>,
     ids: AtomicU64,
+}
+
+/// Another node of the same driver, and who can open it.
+type Other = (Node, Arc<Memory>, BTreeMap<String, Level>);
+
+/// The memory, through the eyes of one person. Personal records are kept under
+/// `person/id`, and nobody but that person gets them.
+struct Eyes {
+    of: Arc<Memory>,
+    user: String,
+    /// Only for a runner: where to send what it wants to save on the way.
+    saves: Option<UnboundedSender<Halfway>>,
+}
+
+/// Something a runner saves before it is done, and where to say how that went.
+type Halfway = (Outcome, oneshot::Sender<Result<()>>);
+
+/// What a secret looks like to a driver.
+pub(crate) fn stand_in(name: &str) -> String {
+    secret::stand_in(name, "test")
 }
 
 fn hold<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -44,6 +88,8 @@ impl Rig {
             name: format!("My {}", kind.id),
         };
         let host = Arc::new(Memory::default());
+        let mine = kind.records.iter().filter(|r| r.personal);
+        hold(&host.personal).extend(mine.map(|r| r.id.clone()));
         let rig = Self {
             driver,
             kind,
@@ -62,17 +108,28 @@ impl Rig {
 
     /// A context, as the core would make it for this user.
     pub fn cx(&self, user: &str, level: Level) -> Cx {
-        let caller = Caller {
+        self.cx_for(Caller {
             user: Some(user.into()),
-            through: None,
+            name: user.into(),
+            email: format!("{user}@example.com"),
             level,
+            ..Caller::nobody()
+        })
+    }
+
+    /// A context for any kind of caller, such as an AI on somebody's account.
+    pub fn cx_for(&self, caller: Caller) -> Cx {
+        self.cx_that_saves(caller, None)
+    }
+
+    fn cx_that_saves(&self, caller: Caller, saves: Option<UnboundedSender<Halfway>>) -> Cx {
+        let eyes = Eyes {
+            of: self.host.clone(),
+            user: caller.user.clone().unwrap_or_default(),
+            saves,
         };
-        Cx::new(
-            self.node.clone(),
-            caller,
-            *hold(&self.now),
-            self.host.clone(),
-        )
+        let now = *hold(&self.now);
+        Cx::new(self.node.clone(), caller, now, Arc::new(eyes))
     }
 
     /// Uses an action, with every check the core makes.
@@ -83,121 +140,487 @@ impl Rig {
         on: Option<&str>,
         input: Value,
     ) -> Result<Value> {
-        let outcome = self.try_act(level, action, on, input).await?;
-        let reply = outcome.reply.clone();
-        self.save(None, outcome).await?;
-        Ok(reply)
+        self.act_as("sam", level, action, on, input).await
     }
 
-    pub(crate) async fn try_act(
+    /// Uses an action as somebody.
+    pub async fn act_as(
         &self,
+        user: &str,
         level: Level,
         action: &str,
         on: Option<&str>,
         input: Value,
+    ) -> Result<Value> {
+        let cx = self.cx(user, level);
+        let outcome = self.try_act(&cx, action, on, input).await?;
+        let reply = outcome.reply.clone();
+        self.save_as(&cx, None, outcome).await?;
+        Ok(reply)
+    }
+
+    /// Everything up to saving. `on` is the ID of a record, or a path.
+    pub(crate) async fn try_act(
+        &self,
+        cx: &Cx,
+        action: &str,
+        on: Option<&str>,
+        input: Value,
     ) -> Result<Outcome> {
-        let def = self
-            .kind
+        let kind = self.kind()?;
+        let def = kind
             .action(action)
             .ok_or_else(|| Error::not_found(format!("action {action}")))?;
-        if level < def.needs {
+        if cx.caller.level < def.needs {
             return Err(Error::NoAccess { needs: def.needs });
         }
-        let cx = self.cx("sam", level);
-        let on = match (&def.on, on) {
-            (Some(kind), Some(id)) => Some(cx.record(kind, id).await?),
-            (Some(kind), None) => return Err(Error::bad_input("on", format!("needs a {kind}"))),
-            (None, _) => None,
+        let mut call = Call {
+            action: action.into(),
+            input: as_fields(input)?,
+            ..Call::default()
         };
-        let input = as_fields(input)?;
-        check_fields(&def.input, &input)?;
-        self.driver
-            .act(
-                &cx,
-                &Call {
-                    action: action.into(),
-                    on,
-                    input,
-                },
-            )
-            .await
+        match (&def.on, on) {
+            (Some(kind), Some(id)) => call.on = Some(cx.record(kind, id).await?),
+            (Some(kind), None) => return Err(Error::bad_input("on", format!("needs a {kind}"))),
+            (None, Some(path)) if def.below => call.at = Some(path.into()),
+            (None, _) if def.below => return Err(Error::bad_input("at", "needs a path")),
+            (None, _) => {}
+        }
+        check_fields(&def.input, &call.input)?;
+        // The driver never gets a secret, only something to use in its place.
+        for f in def.input.iter().filter(|f| f.holds == Holds::Secret) {
+            if let Some(value) = call.input.get_mut(&f.id).filter(|v| !v.is_null()) {
+                let real = std::mem::replace(value, stand_in(&f.id).into());
+                let real = real.as_str().unwrap_or_default().to_owned();
+                hold(&self.host.secrets).insert(f.id.clone(), real);
+            }
+        }
+        self.driver.act(cx, &call).await
+    }
+
+    /// The kind of this node, with whatever people defined in it.
+    pub fn kind(&self) -> Result<Kind> {
+        self.kind_with(&hold(&self.host.state))
+    }
+
+    fn kind_with(&self, state: &State) -> Result<Kind> {
+        let Some(by) = &self.kind.defined_by else {
+            return Ok(self.kind.clone());
+        };
+        let defined = state.records.values().filter(|r| r.kind == *by);
+        let defined: Vec<_> = defined.cloned().collect();
+        self.driver.kind(&self.kind, &defined)
+    }
+
+    /// Saves an outcome as whoever `cx` is for, as if an action had returned it.
+    pub async fn save_for_test(&self, cx: &Cx, outcome: Outcome) -> Result<()> {
+        self.save_as(cx, None, outcome).await
     }
 
     /// A change made on a device and sent later. It skips the actions, but not
     /// the checks.
     pub async fn from_device(&self, change: Change) -> Result<()> {
-        self.save(None, Outcome::default().change(change)).await
+        self.from_device_of("sam", change).await
+    }
+
+    /// The same, from the device of somebody else.
+    pub async fn from_device_of(&self, user: &str, change: Change) -> Result<()> {
+        let cx = self.cx(user, Level::Write);
+        *hold(&self.host.from_device) = true;
+        self.save_as(&cx, None, Outcome::default().change(change))
+            .await
+    }
+
+    /// Lets this node read another one of the same driver, for the users who are
+    /// [given](Rig::give) access there. Its ID becomes `id`.
+    pub fn next_to(&self, id: &str, other: &Self) {
+        let node = Node {
+            id: id.into(),
+            ..other.node.clone()
+        };
+        let people = hold(&other.host.people).clone();
+        let there = (node, other.host.clone(), people);
+        hold(&self.host.others).insert(id.into(), there);
+    }
+
+    /// Records the way a person or a program gets them, with what the driver
+    /// works out.
+    pub async fn shown(&self, user: &str, query: &Query) -> Result<Vec<Record>> {
+        let cx = self.cx(user, Level::Read);
+        let found = cx.records(query).await?;
+        self.driver.show(&cx, found).await
+    }
+
+    /// Gives somebody access to the node, or takes it away. Notices for everyone
+    /// go to the people who have it, and so do runs they asked for.
+    pub fn give(&self, user: &str, level: Option<Level>) {
+        let mut people = hold(&self.host.people);
+        match level {
+            Some(level) => people.insert(user.into(), level),
+            None => people.remove(user),
+        };
+    }
+
+    /// Says whether somebody is using node.black right now.
+    pub fn is_here(&self, user: &str, here: bool) {
+        let mut all = hold(&self.host.here);
+        if here {
+            all.insert(user.into());
+        } else {
+            all.remove(user);
+        }
     }
 
     /// Lets a runner run once.
     pub async fn run(&self, runner: &str) -> Result<()> {
-        let mut cx = self.cx("", Level::Write);
-        cx.caller.user = None;
-        let memo = hold(&self.host.state)
-            .memos
-            .get(runner)
-            .cloned()
-            .unwrap_or_default();
-        let outcome = self.driver.run(&cx, runner, memo).await?;
-        self.save(Some(runner), outcome).await
+        hold(&self.host.wakes).remove(&(runner.to_owned(), None));
+        self.run_with(Caller::nobody(), runner).await
+    }
+
+    /// Lets a runner run once, as the person who asked for it with
+    /// [`Wake::mine`]. Nothing happens if they have no access.
+    pub async fn run_as(&self, user: &str, runner: &str) -> Result<()> {
+        hold(&self.host.wakes).remove(&(runner.to_owned(), Some(user.to_owned())));
+        let level = hold(&self.host.people).get(user).copied();
+        match level {
+            Some(level) => self.run_with(self.cx(user, level).caller, runner).await,
+            None => Ok(()),
+        }
+    }
+
+    /// Runs, and saves what the runner wants saved on the way.
+    async fn run_with(&self, caller: Caller, runner: &str) -> Result<()> {
+        let of_node = caller.user.is_none().then_some(runner);
+        let memo = of_node.and_then(|r| hold(&self.host.state).memos.get(r).cloned());
+        let (saves, mut halfway) = unbounded_channel();
+        let cx = self.cx_that_saves(caller, Some(saves));
+        let mut run = pin!(self.driver.run(&cx, runner, memo.unwrap_or_default()));
+        let last = loop {
+            tokio::select! {
+                last = &mut run => break last?,
+                Some((outcome, done)) = halfway.recv() => {
+                    let _ = done.send(self.save_from(&cx, of_node, outcome, true).await);
+                }
+            }
+        };
+        self.save_from(&cx, of_node, last, true).await
+    }
+
+    /// Moves the clock to each wake that comes before `until` and lets that
+    /// runner run, as the core does.
+    pub async fn wake_until(&self, until: Time) -> Result<()> {
+        loop {
+            let next = hold(&self.host.wakes)
+                .iter()
+                .map(|((runner, user), at)| (*at, runner.clone(), user.clone()))
+                .min();
+            let Some((at, runner, user)) = next.filter(|(at, _, _)| *at <= until) else {
+                *hold(&self.now) = until;
+                return Ok(());
+            };
+            let now = self.now().max(at);
+            *hold(&self.now) = now;
+            match user {
+                Some(user) => self.run_as(&user, &runner).await?,
+                None => self.run(&runner).await?,
+            }
+        }
+    }
+
+    /// Asks the driver to bring its records in line with its folder.
+    pub async fn settle(&self) -> Result<()> {
+        let cx = self.cx("sam", Level::Write);
+        let outcome = self.driver.settle(&cx).await?;
+        self.save_as(&cx, None, outcome).await
+    }
+
+    /// Sends a request in a protocol of the driver's own, with every check the
+    /// core makes. Reads the whole answer, then settles if something may have
+    /// changed.
+    pub async fn ask(&self, level: Level, ask: Ask) -> Result<(u16, Vec<u8>)> {
+        let needs = self.driver.answers(&ask);
+        let needs = needs.ok_or_else(|| Error::not_found(&ask.path))?;
+        if level < needs {
+            return Err(Error::NoAccess { needs });
+        }
+        let mut answer = self.driver.answer(&self.cx("sam", level), ask).await?;
+        let mut bytes = Vec::new();
+        let read = tokio::io::copy(&mut answer.body.from, &mut bytes).await;
+        read.map_err(|e| Error::broken(e.to_string()))?;
+        if needs >= Level::Write {
+            self.settle().await?;
+        }
+        Ok((answer.status, bytes))
     }
 
     /// Saves all of an outcome, or refuses all of it.
     pub(crate) async fn save(&self, runner: Option<&str>, outcome: Outcome) -> Result<()> {
-        let mut next = hold(&self.host.state).clone();
+        let cx = self.cx("sam", Level::Write);
+        self.save_as(&cx, runner, outcome).await
+    }
+
+    pub(crate) async fn save_as(
+        &self,
+        cx: &Cx,
+        runner: Option<&str>,
+        outcome: Outcome,
+    ) -> Result<()> {
+        self.save_from(cx, runner, outcome, runner.is_some()).await
+    }
+
+    /// `by_itself` says that a runner does this, and nobody should be left out of
+    /// a notice because it was them.
+    async fn save_from(
+        &self,
+        cx: &Cx,
+        runner: Option<&str>,
+        mut outcome: Outcome,
+        by_itself: bool,
+    ) -> Result<()> {
+        let from_device = std::mem::take(&mut *hold(&self.host.from_device));
+        let first = self.state();
+        let mut next = first.clone();
         let mut lines = Vec::new();
-        for change in outcome.changes {
-            let (kind, id) = match change {
-                Change::Put(record) => self.put(&mut next, record)?,
+        self.apply(cx, &mut next, std::mem::take(&mut outcome.changes))?;
+        let mut edits = self.edits(&first, &next);
+        // A device has only changed records. What follows from that is the
+        // driver's to say, and saved with it.
+        if from_device {
+            let more = self.driver.follow(cx, &edits).await?;
+            self.apply(cx, &mut next, more.changes)?;
+            outcome.activity.extend(more.activity);
+            outcome.notices.extend(more.notices);
+            outcome.wakes.extend(more.wakes);
+            edits = self.edits(&first, &next);
+        }
+        if !edits.is_empty() {
+            self.driver.check(cx, &edits).await?;
+        }
+        for line in outcome.activity {
+            lines.push(self.line(&line)?);
+        }
+        let mut told = Vec::new();
+        for notice in &outcome.notices {
+            if let Some(file) = &notice.file {
+                self.has_blob(&file.id)?;
+            }
+            told.push((notice.to.clone(), self.notice(notice)?));
+        }
+        for wake in &outcome.wakes {
+            if self.kind.runners.iter().all(|r| r.id != wake.runner) {
+                let why = format!("runner {} is not in the manifest", wake.runner);
+                return Err(Error::broken(why));
+            }
+            if wake.mine && cx.caller.user.is_none() {
+                return Err(Error::broken("a wake of nobody"));
+            }
+        }
+        if let Some(runner) = runner {
+            next.memos.insert(runner.into(), outcome.memo);
+        }
+        let old = self.replace(next);
+        hold(&self.host.before).push(old);
+        hold(&self.host.activity).extend(lines);
+        for wake in outcome.wakes {
+            let mut wakes = hold(&self.host.wakes);
+            let user = cx.caller.user.clone().filter(|_| wake.mine);
+            let at = wakes.entry((wake.runner, user)).or_insert(wake.at);
+            *at = wake.at.min(*at);
+        }
+        let did_it = cx.caller.user.as_ref();
+        let did_it = did_it.filter(|_| !by_itself && !cx.caller.ai);
+        let mut heard = BTreeSet::new();
+        for (notice, (_, text)) in outcome.notices.iter().zip(&told) {
+            self.deliver(notice, text, did_it, &mut heard).await;
+        }
+        hold(&self.host.notices).extend(told);
+        Ok(())
+    }
+
+    /// Makes changes to a state, after everything the core checks by itself.
+    fn apply(&self, cx: &Cx, next: &mut State, mut changes: Vec<Change>) -> Result<()> {
+        // What people define comes first, because the rest is checked by it.
+        let by = self.kind.defined_by.as_ref();
+        let defines = |c: &Change| by.is_some() && kind_of(c) == by;
+        changes.sort_by_key(|c| !defines(c));
+        let mut kind = self.kind_with(next)?;
+        let mut defined = changes.first().is_some_and(defines);
+        for change in changes {
+            if defined && !defines(&change) {
+                kind = self.kind_with(next)?;
+                defined = false;
+            }
+            let mine = kind_of(&change).is_some_and(|k| self.host.is_personal(k));
+            if !mine && cx.caller.level < Level::Write && !self.is_of(next, &change, cx) {
+                let needs = Level::Write;
+                return Err(Error::NoAccess { needs });
+            }
+            let change = if mine {
+                let user = cx.caller.user.as_deref();
+                let user = user.ok_or_else(|| Error::broken("a personal record of nobody"))?;
+                of_person(change, user)
+            } else {
+                change
+            };
+            match change {
+                Change::Put(record) => self.put(&kind, next, record)?,
                 Change::Patch(patch) => {
                     let key = (patch.kind.clone(), patch.id.clone());
                     let old = next.records.get(&key).cloned();
                     let mut record =
                         old.ok_or_else(|| Error::not_found(format!("{} {}", key.0, key.1)))?;
                     record.fields.extend(patch.fields);
-                    self.put(&mut next, record)?
+                    self.put(&kind, next, record)?;
                 }
                 Change::Remove { kind, id } => {
                     let gone = next.records.remove(&(kind.clone(), id.clone()));
                     gone.ok_or_else(|| Error::not_found(format!("{kind} {id}")))?;
-                    (kind, id)
                 }
                 Change::Contents(blob) if self.kind.sync == SyncWay::File => {
                     self.has_blob(&blob.id)?;
                     next.contents = Some(blob);
-                    continue;
                 }
                 Change::Contents(_) => return Err(Error::broken("only a file kind has contents")),
-            };
-            let after = next.records.get(&(kind.clone(), id));
-            self.driver
-                .check(&self.cx("sam", Level::Write), &kind, after)
-                .await?;
+            }
         }
-        for line in outcome.activity {
-            lines.push(self.line(&line)?);
-        }
-        if let Some(runner) = runner {
-            next.memos.insert(runner.into(), outcome.memo);
-        }
-        let old = std::mem::replace(&mut *hold(&self.host.state), next);
-        hold(&self.host.before).push(old);
-        hold(&self.host.activity).extend(lines);
-        Ok(())
+        // The last thing could have been a definition that does not work.
+        self.kind_with(next).map(|_| ())
     }
 
-    fn put(&self, next: &mut State, mut record: Record) -> Result<(String, String)> {
-        let def = self.kind.record(&record.kind);
+    /// Everything that is different, each record once.
+    fn edits(&self, old: &State, new: &State) -> Vec<Edit> {
+        let keys: BTreeSet<_> = old.records.keys().chain(new.records.keys()).collect();
+        let of = |state: &State, key| {
+            let found = state.records.get(key).cloned();
+            found.map(|r| self.host.without_person(r))
+        };
+        let all = keys.into_iter().map(|key| Edit {
+            before: of(old, key),
+            after: of(new, key),
+        });
+        all.filter(|e| e.before != e.after).collect()
+    }
+
+    /// Puts a new state in place of the old one, and notes what moved.
+    fn replace(&self, next: State) -> State {
+        let old = std::mem::replace(&mut *hold(&self.host.state), next);
+        let now = hold(&self.host.state);
+        let rev = self.host.rev.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut moved = hold(&self.host.moved);
+        for key in old.records.keys().chain(now.records.keys()) {
+            if old.records.get(key) != now.records.get(key) {
+                moved.insert(key.clone(), (rev, !now.records.contains_key(key)));
+            }
+        }
+        old
+    }
+
+    /// Tells everybody a notice is for, unless they did it, do not want it, or
+    /// heard something about the same thing already.
+    async fn deliver(
+        &self,
+        notice: &Notice,
+        text: &str,
+        did_it: Option<&String>,
+        heard: &mut BTreeSet<(String, String)>,
+    ) {
+        let mut people = hold(&self.host.people).clone();
+        let def = self.kind.notices.iter().find(|n| n.id == notice.id);
+        let mut outside = None;
+        if let (Some(true), To::User(one)) = (def.map(|d| d.reaches), &notice.to)
+            && !people.contains_key(one)
+        {
+            outside = Some(one.clone());
+            people.insert(one.clone(), Level::Read);
+        }
+        for (user, level) in people.iter().filter(|(user, _)| Some(*user) != did_it) {
+            let meant = match &notice.to {
+                To::User(one) => one == user,
+                To::Everyone => true,
+                To::Here => hold(&self.host.here).contains(user),
+                To::Admins => *level == Level::Admin,
+            };
+            // Somebody who cannot open the node has nothing in it to look at.
+            let wants = meant
+                && (outside.as_ref() == Some(user) || {
+                    let asked = self.driver.wants(&self.cx(user, *level), notice).await;
+                    asked.unwrap_or(true)
+                });
+            let about = notice.about.clone();
+            let first = about.is_none_or(|about| {
+                let key = (user.clone(), about);
+                !wants || heard.insert(key)
+            });
+            if wants && first {
+                hold(&self.host.told).push((user.clone(), text.to_owned()));
+            }
+        }
+    }
+
+    /// Whether a change is to something about the caller, before and after.
+    fn is_of(&self, state: &State, change: &Change, cx: &Cx) -> bool {
+        let Some(kind) = kind_of(change) else {
+            return false;
+        };
+        let of = self.kind.record(kind).and_then(|r| r.of.as_deref());
+        let (Some(of), Some(user)) = (of, cx.caller.user.as_deref()) else {
+            return false;
+        };
+        let (id, after) = match change {
+            Change::Put(r) => (&r.id, r.fields.get(of).or(Some(&Value::Null))),
+            Change::Patch(r) => (&r.id, r.fields.get(of)),
+            Change::Remove { id, .. } => (id, None),
+            Change::Contents(_) => return false,
+        };
+        let before = state.records.get(&(kind.clone(), id.clone()));
+        let new = before.is_none() && !matches!(change, Change::Put(_));
+        !new && before.is_none_or(|r| r.text(of) == user)
+            && after.is_none_or(|v| v.as_str() == Some(user))
+    }
+
+    /// Uses an action as somebody who cannot open the node, after an Admin has
+    /// switched it on.
+    pub async fn act_from_outside(&self, user: &str, action: &str, input: Value) -> Result<Value> {
+        let def = self.kind()?.action(action).cloned();
+        let def = def
+            .filter(|d| d.anyone)
+            .ok_or(Error::NoAccess { needs: Level::Read })?;
+        // The driver is asked as if they had the level, and the core checks what
+        // comes back.
+        let cx = self.cx(user, def.needs);
+        let outcome = self.try_act(&cx, action, None, input).await?;
+        let adds = |c: &Change| match c {
+            Change::Put(r) => {
+                Some(&r.kind) == def.adds.as_ref()
+                    && !hold(&self.host.state)
+                        .records
+                        .contains_key(&(r.kind.clone(), r.id.clone()))
+            }
+            _ => false,
+        };
+        if !outcome.changes.iter().all(adds) {
+            let why = format!("action {action} changes something for people without access");
+            return Err(Error::broken(why));
+        }
+        let reply = outcome.reply.clone();
+        self.save(None, outcome).await?;
+        Ok(reply)
+    }
+
+    fn put(&self, kind: &Kind, next: &mut State, mut record: Record) -> Result<()> {
+        let def = kind.record(&record.kind);
         let def =
             def.ok_or_else(|| Error::broken(format!("{} is not in the manifest", record.kind)))?;
-        check_fields(&def.fields, &record.fields)?;
+        let key = (record.kind.clone(), record.id.clone());
+        let old = next.records.get(&key);
+        let old = old.map(|r| r.fields.clone()).unwrap_or_default();
+        check_change(&def.fields, &old, &record.fields)?;
         record.fields.retain(|_, v| !v.is_null());
         for id in def.blobs(&record.fields) {
             self.has_blob(id)?;
         }
-        let key = (record.kind.clone(), record.id.clone());
-        next.records.insert(key.clone(), record);
-        Ok(key)
+        next.records.insert(key, record);
+        Ok(())
     }
 
     fn has_blob(&self, id: &str) -> Result<()> {
@@ -209,35 +632,42 @@ impl Rig {
 
     fn line(&self, said: &Activity) -> Result<String> {
         let def = self.kind.activity.iter().find(|a| a.id == said.id);
-        let mut rest = def
-            .ok_or_else(|| Error::broken(format!("activity {} is not in the manifest", said.id)))?
-            .text
-            .as_str();
-        let mut out = String::new();
-        while let Some((before, (name, after))) = rest
-            .split_once('{')
-            .and_then(|(b, r)| Some((b, r.split_once('}')?)))
-        {
-            let value = said.values.get(name).filter(|v| !v.is_null());
-            let value = value.ok_or_else(|| {
-                Error::broken(format!("activity {} has no value for {name}", said.id))
-            })?;
-            out.push_str(before);
-            out.push_str(
-                &value
-                    .as_str()
-                    .map_or_else(|| value.to_string(), str::to_owned),
-            );
-            rest = after;
-        }
-        Ok(out + rest)
+        let missing = || Error::broken(format!("activity {} is not in the manifest", said.id));
+        let text = &def.ok_or_else(missing)?.text;
+        fill(&format!("activity {}", said.id), text, &said.values)
+    }
+
+    fn notice(&self, notice: &Notice) -> Result<String> {
+        let def = self.kind.notices.iter().find(|n| n.id == notice.id);
+        let missing = || Error::broken(format!("notice {} is not in the manifest", notice.id));
+        let text = &def.ok_or_else(missing)?.text;
+        fill(&format!("notice {}", notice.id), text, &notice.values)
     }
 
     /// Takes back the last change.
     pub fn undo(&self) {
-        if let Some(old) = hold(&self.host.before).pop() {
-            *hold(&self.host.state) = old;
+        let old = hold(&self.host.before).pop();
+        if let Some(old) = old {
+            self.replace(old);
         }
+    }
+
+    /// Lets the driver take back the last change, for [`Undo::Driver`].
+    pub async fn undo_by_driver(&self) -> Result<()> {
+        let old = hold(&self.host.before).pop();
+        let old = old.ok_or_else(|| Error::not_found("a change to take back"))?;
+        let now = self.state();
+        let gone = now.records.keys().filter(|k| !old.records.contains_key(*k));
+        let gone = gone.map(|(kind, id)| Change::Remove {
+            kind: kind.clone(),
+            id: id.clone(),
+        });
+        let other = old.records.iter();
+        let other = other.filter(|(k, r)| now.records.get(*k) != Some(*r));
+        let back = gone.chain(other.map(|(_, r)| Change::Put(r.clone())));
+        let cx = self.cx("sam", Level::Write);
+        let outcome = self.driver.undo(&cx, back.collect()).await?;
+        self.save_as(&cx, None, outcome).await
     }
 
     /// Moves the clock forward.
@@ -250,14 +680,52 @@ impl Rig {
         *hold(&self.now)
     }
 
-    /// Every record of a type, by ID.
+    /// Every record of a type, by ID. Personal ones of everybody.
     pub fn records(&self, kind: &str) -> Vec<Record> {
-        hold(&self.host.state)
-            .records
-            .values()
-            .filter(|r| r.kind == kind)
-            .cloned()
-            .collect()
+        let state = hold(&self.host.state);
+        let found = state.records.values().filter(|r| r.kind == kind).cloned();
+        found.map(|r| self.host.without_person(r)).collect()
+    }
+
+    /// Everybody who was told something, and what they would read.
+    pub fn notices(&self) -> Vec<(To, String)> {
+        hold(&self.host.notices).clone()
+    }
+
+    /// What one person was really told, after leaving out what they did
+    /// themselves and what they do not want. Only for people who were
+    /// [given](Rig::give) access, or were reached without it.
+    pub fn told(&self, user: &str) -> Vec<String> {
+        let told = hold(&self.host.told);
+        let mine = told.iter().filter(|(to, _)| to == user);
+        mine.map(|(_, text)| text.clone()).collect()
+    }
+
+    /// When each runner was asked to run by itself.
+    pub fn wakes(&self) -> BTreeMap<String, Time> {
+        self.wakes_for(None)
+    }
+
+    /// When each runner was asked to run as this person.
+    pub fn wakes_of(&self, user: &str) -> BTreeMap<String, Time> {
+        self.wakes_for(Some(user))
+    }
+
+    fn wakes_for(&self, user: Option<&str>) -> BTreeMap<String, Time> {
+        let wakes = hold(&self.host.wakes);
+        let these = wakes.iter().filter(|((_, of), _)| of.as_deref() == user);
+        these.map(|((r, _), at)| (r.clone(), *at)).collect()
+    }
+
+    /// What the next request to another server will get as its answer.
+    pub fn will_answer(&self, answer: Answer) {
+        hold(&self.host.answers).push(answer);
+    }
+
+    /// Every request the driver made to another server, with secrets filled in
+    /// as they would be on the way out.
+    pub fn asked(&self) -> Vec<String> {
+        hold(&self.host.asked).clone()
     }
 
     /// The activity list, as people would read it.
@@ -314,11 +782,84 @@ impl Rig {
     pub(crate) fn state(&self) -> State {
         hold(&self.host.state).clone()
     }
+    pub(crate) fn reset(&self, to: State) {
+        self.replace(to);
+    }
     pub(crate) fn ids(&self) -> u64 {
         self.host.ids.load(Ordering::SeqCst)
     }
     pub(crate) fn set_ids(&self, to: u64) {
         self.host.ids.store(to, Ordering::SeqCst);
+    }
+}
+
+/// Fills in a sentence from the manifest.
+fn fill(what: &str, text: &str, values: &Fields) -> Result<String> {
+    let mut rest = text;
+    let mut out = String::new();
+    while let Some((before, (name, after))) = rest
+        .split_once('{')
+        .and_then(|(b, r)| Some((b, r.split_once('}')?)))
+    {
+        let value = values.get(name).filter(|v| !v.is_null());
+        let value =
+            value.ok_or_else(|| Error::broken(format!("{what} has no value for {name}")))?;
+        out.push_str(before);
+        let plain = value.as_str().map(str::to_owned);
+        out.push_str(&plain.unwrap_or_else(|| value.to_string()));
+        rest = after;
+    }
+    Ok(out + rest)
+}
+
+fn kind_of(change: &Change) -> Option<&String> {
+    match change {
+        Change::Put(r) | Change::Patch(r) => Some(&r.kind),
+        Change::Remove { kind, .. } => Some(kind),
+        Change::Contents(_) => None,
+    }
+}
+
+/// The same change, to this person's own record.
+fn of_person(change: Change, user: &str) -> Change {
+    let own = |id: String| format!("{user}/{id}");
+    let mine = |r: Record| Record { id: own(r.id), ..r };
+    match change {
+        Change::Put(r) => Change::Put(mine(r)),
+        Change::Patch(r) => Change::Patch(mine(r)),
+        Change::Remove { kind, id } => Change::Remove { kind, id: own(id) },
+        other => other,
+    }
+}
+
+impl Memory {
+    fn is_personal(&self, kind: &str) -> bool {
+        hold(&self.personal).contains(kind)
+    }
+
+    /// A personal record under the ID its owner knows.
+    fn without_person(&self, mut record: Record) -> Record {
+        if self.is_personal(&record.kind)
+            && let Some((_, id)) = record.id.split_once('/')
+        {
+            record.id = id.to_owned();
+        }
+        record
+    }
+}
+
+impl Eyes {
+    /// Every record this person may see that passes the tests of a query.
+    fn seen(&self, query: &Query) -> Vec<Record> {
+        let own = format!("{}/", self.user);
+        let mine = self.of.is_personal(&query.kind);
+        let state = hold(&self.of.state);
+        let all = state.records.values();
+        all.filter(|r| r.kind == query.kind && (!mine || r.id.starts_with(&own)))
+            .cloned()
+            .map(|r| self.of.without_person(r))
+            .filter(|r| query.holds(r))
+            .collect()
     }
 }
 
@@ -331,45 +872,157 @@ pub(crate) fn as_fields(input: Value) -> Result<Fields> {
 }
 
 #[async_trait]
-impl Host for Memory {
+impl Host for Eyes {
     async fn record(&self, _node: &str, kind: &str, id: &str) -> Result<Option<Record>> {
-        Ok(hold(&self.state)
+        let id = if self.of.is_personal(kind) {
+            format!("{}/{id}", self.user)
+        } else {
+            id.to_owned()
+        };
+        let found = hold(&self.of.state)
             .records
-            .get(&(kind.into(), id.into()))
-            .cloned())
+            .get(&(kind.into(), id))
+            .cloned();
+        Ok(found.map(|r| self.of.without_person(r)))
     }
 
     async fn records(&self, _node: &str, q: &Query) -> Result<Vec<Record>> {
-        let mut found: Vec<_> = hold(&self.state)
-            .records
-            .values()
-            .filter(|r| r.kind == q.kind)
-            .cloned()
-            .collect();
-        if let Some(by) = &q.by {
-            found.retain(|r| {
-                r.number(by).is_some_and(|n| {
-                    q.from.is_none_or(|from| n >= from) && q.to.is_none_or(|to| n < to)
-                })
-            });
-            found.sort_by_key(|r| (r.number(by), r.id.clone()));
-        }
+        let mut found = self.seen(q);
+        found.sort_by(|a, b| q.order(&q.place(a), &q.place(b)));
         if let Some(after) = &q.after {
-            found.retain(|r| q.place(r) > *after);
+            found.retain(|r| q.order(&q.place(r), after).is_gt());
         }
         found.truncate(q.limit);
         Ok(found)
     }
 
-    async fn contents(&self, node: &str) -> Result<Option<Vec<u8>>> {
-        let blob = hold(&self.state).contents.clone();
+    async fn everyones(&self, _node: &str, q: &Query) -> Result<Vec<(String, Record)>> {
+        let state = hold(&self.of.state);
+        let mut found: Vec<_> = state.records.values().filter(|r| q.holds(r)).collect();
+        found.sort_by(|a, b| q.order(&q.place(a), &q.place(b)));
+        let whose = |r: &Record| Some((r.id.split_once('/')?.0.to_owned(), r.clone()));
+        let found = found.into_iter().filter_map(whose);
+        let found = found.map(|(user, r)| (user, self.of.without_person(r)));
+        Ok(found.take(q.limit).collect())
+    }
+
+    async fn tally(
+        &self,
+        _node: &str,
+        q: &Query,
+        by: Option<&str>,
+        sums: &[&str],
+    ) -> Result<Vec<Tally>> {
+        let mut found: Vec<Tally> = Vec::new();
+        for record in self.seen(q) {
+            let value = by.and_then(|by| record.fields.get(by));
+            let value = value.cloned().unwrap_or_default();
+            let at = found.iter().position(|t| t.value == value);
+            let at = at.unwrap_or_else(|| {
+                let sums = vec![0.0; sums.len()];
+                found.push(Tally {
+                    value,
+                    count: 0,
+                    sums,
+                });
+                found.len() - 1
+            });
+            found[at].count += 1;
+            for (total, field) in found[at].sums.iter_mut().zip(sums) {
+                let number = record.fields.get(*field).and_then(Value::as_f64);
+                *total += number.unwrap_or_default();
+            }
+        }
+        if by.is_none() && found.is_empty() {
+            found.push(Tally {
+                value: Value::Null,
+                count: 0,
+                sums: vec![0.0; sums.len()],
+            });
+        }
+        Tally::sort(&mut found);
+        Ok(found)
+    }
+
+    async fn other(&self, node: &str) -> Result<(Node, Level, Arc<dyn Host>)> {
+        let found = hold(&self.of.others).get(node).cloned();
+        let (node, of, people) = found.ok_or_else(|| Error::not_found(format!("node {node}")))?;
+        let needs = Level::Read;
+        let level = people.get(&self.user).copied();
+        let level = level.ok_or(Error::NoAccess { needs })?;
+        let eyes = Eyes {
+            of,
+            user: self.user.clone(),
+            saves: None,
+        };
+        Ok((node, level, Arc::new(eyes)))
+    }
+
+    async fn people(&self, text: &str) -> Result<Vec<Person>> {
+        // Everybody in the made-up organization.
+        let all = [
+            ("sam", false),
+            ("dana", false),
+            ("lee", false),
+            ("claude", true),
+        ];
+        let text = text.to_lowercase();
+        let found = all.into_iter().filter(|(id, _)| id.contains(&text));
+        let found = found.map(|(id, ai)| Person {
+            id: id.into(),
+            name: id[..1].to_uppercase() + &id[1..],
+            email: format!("{id}@example.com"),
+            ai,
+        });
+        Ok(found.collect())
+    }
+
+    async fn changed(
+        &self,
+        _node: &str,
+        kind: &str,
+        after: i64,
+        limit: usize,
+    ) -> Result<Vec<Moved>> {
+        let moved = hold(&self.of.moved);
+        let these = moved
+            .iter()
+            .filter(|((k, _), (rev, _))| k == kind && *rev > after);
+        let mut found: Vec<_> = these
+            .map(|((_, id), (rev, removed))| Moved {
+                id: id.clone(),
+                rev: *rev,
+                removed: *removed,
+            })
+            .collect();
+        found.sort_by(|a, b| (a.rev, &a.id).cmp(&(b.rev, &b.id)));
+        // Never ends in the middle of a revision, or the rest would be missed.
+        if let Some(last) = found.get(limit.max(1) - 1).map(|m| m.rev) {
+            found.retain(|m| m.rev <= last);
+        }
+        Ok(found)
+    }
+
+    async fn save(&self, _node: &str, outcome: Outcome) -> Result<()> {
+        let not_here = || Error::broken("only a runner saves before it is done");
+        let saves = self.saves.as_ref().ok_or_else(not_here)?;
+        let (done, saved) = oneshot::channel();
+        saves.send((outcome, done)).map_err(|_| not_here())?;
+        saved.await.map_err(|_| not_here())?
+    }
+
+    async fn contents(&self, node: &str) -> Result<Option<Body>> {
+        let blob = hold(&self.of.state).contents.clone();
         match blob {
             Some(blob) => self.blob(node, &blob.id).await.map(Some),
             None => Ok(None),
         }
     }
 
-    async fn put_blob(&self, _node: &str, label: &str, bytes: Vec<u8>) -> Result<Blob> {
+    async fn put_blob(&self, _node: &str, label: &str, mut body: Body) -> Result<Blob> {
+        let mut bytes = Vec::new();
+        let read = tokio::io::copy(&mut body.from, &mut bytes).await;
+        read.map_err(|e| Error::broken(e.to_string()))?;
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
         for b in &bytes {
             hash = (hash ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
@@ -378,20 +1031,64 @@ impl Host for Memory {
             id: format!("blob{hash:016x}"),
             bytes: bytes.len() as u64,
         };
-        hold(&self.blobs).insert(blob.id.clone(), (label.into(), bytes));
+        hold(&self.of.blobs).insert(blob.id.clone(), (label.into(), bytes));
         Ok(blob)
     }
 
-    async fn blob(&self, _node: &str, id: &str) -> Result<Vec<u8>> {
-        let found = hold(&self.blobs).get(id).map(|(_, bytes)| bytes.clone());
-        found.ok_or_else(|| Error::not_found(format!("blob {id}")))
+    async fn blob(&self, _node: &str, id: &str) -> Result<Body> {
+        let found = hold(&self.of.blobs).get(id).map(|(_, b)| b.clone());
+        found
+            .map(Body::of)
+            .ok_or_else(|| Error::not_found(format!("blob {id}")))
     }
 
     async fn settings(&self, _node: &str) -> Result<Value> {
         Ok(Value::Null)
     }
 
+    async fn folder(&self, _node: &str) -> Result<PathBuf> {
+        let mut folder = hold(&self.of.folder);
+        if folder.is_none() {
+            let made = tempfile::tempdir().map_err(|e| Error::broken(e.to_string()))?;
+            *folder = Some(made);
+        }
+        let path = folder.as_ref().map(|f| f.path().to_owned());
+        path.ok_or_else(|| Error::broken("there is no folder"))
+    }
+
+    async fn secret(&self, _node: &str, name: &str) -> Result<Option<String>> {
+        let known = hold(&self.of.secrets).contains_key(name);
+        Ok(known.then(|| stand_in(name)))
+    }
+
+    async fn connect(&self, _node: &str, to: &Server) -> Result<Box<dyn Wire>> {
+        // Tests start their own server on this computer.
+        let what = format!("{}:{}", to.host, to.port);
+        let secrets = hold(&self.of.secrets).clone();
+        crate::wire::open(to, secrets)
+            .await
+            .map_err(|_| Error::Unavailable { what })
+    }
+
+    async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Result<Answer> {
+        let how = if most.is_some() { " (public)" } else { "" };
+        let mut line = format!("{} {}{how}", ask.method, ask.path);
+        for (name, value) in &ask.headers {
+            line += &format!("\n{name}: {value}");
+        }
+        for (name, real) in hold(&self.of.secrets).iter() {
+            let filled = secret::reveal(line.as_bytes(), &stand_in(name), real);
+            line = filled.map_or(line, |b| String::from_utf8_lossy(&b).into_owned());
+        }
+        hold(&self.of.asked).push(line);
+        let mut answers = hold(&self.of.answers);
+        if answers.is_empty() {
+            return Err(Error::Unavailable { what: ask.path });
+        }
+        Ok(answers.remove(0))
+    }
+
     fn new_id(&self) -> String {
-        format!("id{:06}", self.ids.fetch_add(1, Ordering::SeqCst))
+        format!("id{:06}", self.of.ids.fetch_add(1, Ordering::SeqCst))
     }
 }

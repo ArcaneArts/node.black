@@ -1,0 +1,28 @@
+.nb-path { position: relative; flex: 1; min-width: 0; display: flex; align-items: baseline; font-size: 19px; letter-spacing: -0.01em; height: 36px; line-height: 36px; }
+.nb-path-part { display: flex; min-width: 0; flex: none; max-width: 190px; color: var(--muted); }
+.nb-path-part a, .nb-path-part button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 6px; min-width: 12px; }
+.nb-path-part i { font-style: normal; color: var(--faint); padding: 0 7px; }
+.nb-path h1 { flex: 0 1 auto; min-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-path-type { flex: 1 0 24px; align-self: stretch; cursor: text; border-radius: 8px; }
+@media (hover: hover) { .nb-path-part a:hover, .nb-path-part button:hover { color: var(--text); } }
+.nb-path[data-typing] input { width: 100%; height: 36px; margin-left: -10px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--fill-2); font: 500 14px var(--mono); outline: none; }
+.nb-path-found { position: absolute; top: 42px; left: -10px; min-width: 260px; font-size: 14px; line-height: 1.4; letter-spacing: 0; }
+.nb-path-found [role='option'] { padding: 6px 9px; border-radius: 8px; font: 13px/19px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-path-found p { padding: 6px 9px; color: var(--muted); overflow-wrap: anywhere; }
+@media (hover: hover) { .nb-path-found [role='option']:hover { background: var(--fill-1); } }
+.nb-path-naming { padding-right: 20px; }
+.nb-path-naming .nb-naming { line-height: 1.2; }
+.nb-path-naming input { height: 34px; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
+
+.nb-naming { flex: 1; position: relative; min-width: 0; }
+.nb-naming input { width: 100%; height: 26px; margin-left: -7px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--ground); outline: 1.5px solid var(--text); }
+.nb-naming[data-why]::after { content: attr(data-why); position: absolute; z-index: 4; left: -7px; top: calc(100% + 6px); padding: 3px 8px; border-radius: 7px; background: var(--strong); color: var(--on-strong); font-size: 12px; line-height: 17px; font-weight: 400; letter-spacing: 0; white-space: nowrap; }
+@media (max-width: 699px) {
+  .nb-path { font-size: 21px; }
+  .nb-path-part { display: none; }
+  .nb-path-type { flex-basis: 0; }
+  .nb-path[data-typing] input { font-size: 16px; }
+  .nb-path-found { left: -10px; right: -120px; }
+  .nb-naming input { font-size: 16px; height: 34px; }
+}
+@media (min-width: 700px) and (max-width: 1000px) { .nb-path-part:not([data-last]) { display: none; } }

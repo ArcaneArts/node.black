@@ -104,6 +104,10 @@ node:k29x/src/main.rs        ref into something a driver produces
 
 Anything saved, such as a share link or an embed, stores a ref.
 
+A ref can also point at a record, as `node:k29x#event/ev1`. Spaces and other characters that could end a word are written as in a web address, so a ref can be found in the middle of a text.
+
+**Names.** Two names in one folder cannot differ only by letter case, or by how an accent is written, because a Mac would take them for one file and lose one. A name has at most 255 bytes, which is what every computer can keep, and no invisible characters.
+
 Every node has exactly one parent. To show it in a second place, create a link node. The target decides who has access.
 
 Because saved pointers are refs, the server knows what points at what. Before you delete a file, it can list the documents that embed it.
@@ -170,22 +174,25 @@ CI fails if a generated client is out of date.
 
 ## Operations
 
-Every door maps to this set. Adding a driver never adds an operation.
+Every door maps to one list, and adding a driver never adds to it. The list is code, in [`crates/nbk-core/src/op.rs`](../crates/nbk-core/src/op.rs), with the input, the answer and the level each one needs. HTTP, MCP, the command line and the TypeScript client get made from it, so nothing can be missing from one of them.
 
-| Operation | Does |
+| Operations | Do |
 | --- | --- |
-| `get`, `describe` | Metadata, revision, actions, and what the caller may do |
-| `list`, `search` | Children, or nodes by name, text and type |
-| `read`, `write` | Content, in a requested format |
-| `query` | Filter and sort records |
-| `create`, `move`, `link`, `delete` | Change the tree |
-| `call` | Use an action |
-| `watch` | Stream changes |
-| `share` | Change who has access |
+| `get`, `describe`, `list`, `find`, `search`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. |
+| `create`, `link`, `move`, `trash`, `restore`, `delete` | Change the tree. `delete` is for good, and only works on what is in the trash. |
+| `read`, `write`, `upload`, `query`, `tally`, `get_record`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, and `call` uses an action. |
+| `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
+| `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
+| `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `get_usage`, `changes` | See what happened, and take it back |
+| `comments`, `comment`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
+| `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
 
+- An operation is about a ref or a path. Both work everywhere.
+- A request in a protocol of a node's own, such as cloning a repository, is not an operation. Doors pass it on through `Core::answer`, behind the same access check.
+- Input that does not fit is refused with the name of the field, so that an AI can correct itself.
 - Writes carry the revision they were based on. A stale write is rejected with the current revision, and [the way that node syncs](#three-ways-to-sync) decides what happens next.
 - Writes accept a request ID, so a retry cannot create two of something.
-- Slow actions return a task you can watch and cancel.
+- Slow actions return a task you can watch and cancel. *Not built yet.*
 - There is one error list across all doors.
 - The same node can be read in several formats, requested with `Accept` over HTTP or `--as` in the CLI. A document gives Markdown, HTML or RTF.
 
@@ -216,6 +223,19 @@ nbk share /legal           claude  --as read  --only-this-folder
 - To hide a folder from people who can see its parent, an Admin limits it to its own list. They see it greyed out, which is [how Google does it](https://support.google.com/drive/answer/14254362?hl=en&co=GENIE.Platform%3DDesktop). Admins from above keep access, so a folder cannot be lost.
 - Two extra choices on any share: **only this folder**, which leaves subfolders closed, and **until**, which ends it by itself.
 - There are no "deny" rules, because working out why someone cannot see a file should take one look.
+
+The fine print, which is code in [`access.rs`](../crates/nbk-core/src/access.rs). Its test compares it with a second, plainer version of the same rules, on every mix of three nodes above each other:
+
+- "Only this folder" opens the folder and the files straight in it. It passes nothing on to the folders in it.
+- A limited folder lets in Admins from above and nobody else from above. Someone's personal folder lets in nobody from above at all.
+- A person is always Admin of their own folder. An avatar has Write on its own, so it cannot share it, and cannot connect another AI to itself.
+- A share that ends is simply over at that moment. Nothing has to run for it.
+- What a folder gives is worked out once and kept, for each user. It says how long each level lasts and not what applies now, so time passing never makes it wrong.
+
+Two more rules belong to the tree, which is being built next:
+
+- Asking for a path that leads through a folder you cannot see says "no access", whether or not there is something. Otherwise the answer would tell.
+- Only someone with Admin on the folder above can set a quota, so nobody lifts their own.
 
 Search results are filtered by access before they are counted. A count is a leak.
 
@@ -300,9 +320,17 @@ Making a node with its own file goes mark, file, node. Removing one goes node an
 
 **Stale and repeated saves.** A save says which revision it was based on, and is refused with the current one if that is not it. A long import may ask for less: refuse only if a record it touches has changed. Otherwise everybody else in that inbox would be refused until it is done. A repeated request ID gives the first answer again. Both are checked inside the write that saves.
 
+**Records in any node.** A node gets its own file with the first record in it. So a picture can have comments, and a file nobody commented on costs nothing extra. Contents and records are kept in different files, so one save changes one or the other.
+
+**Telling people, and running later.** A change can carry notices for people and times at which a runner should run again. They are saved with it and travel in the same note, so neither can get lost. The core says who gets a notice, because that depends on access. A notice that happens again before it was seen counts up and stays one. A runner stays due until its work is saved, and what it is asked for while it works is kept.
+
 **What came before.** Each change keeps the values it replaced and nothing more. Following those back from a record gives every earlier state and the revision that set each field, which is what undo, history and merging need. Every version of a file's contents is kept.
 
 **Totals.** Every record counts the full size of its own blobs, even if another record has the same one. What only older versions still have is counted once, on its own line. It is what clearing the history would free.
+
+**Logs.** A line for the activity list is written with the change it describes, into the central database, and moves on to the file of its month in groups. It is removed here only once it is safe there. Reading the list takes the last lines along first, so nothing is ever missing from it. The month is that of the line's own time, in UTC.
+
+The access log is not that safe. Who opened what is kept in memory and written down every minute or so, and what was not written yet is lost if the program dies. Opening something is not a change, and waiting for the disk each time would make reading slow.
 
 **Caching.** Access answers are kept in memory per folder and dropped when access changes above it. That matters: finding every calendar one person can see among 2,000 took 120 ms with no cache. Node files stay open while they are in use and close when idle. Every device has its own small database of what it holds.
 
@@ -324,7 +352,15 @@ Storing one takes four steps, in this order: write it to a file with a temporary
 
 Reading checks the hash on the way, and a damaged blob gives an error at the end. Storing the same bytes again repairs it.
 
+**Cleaning up.** Blobs that no version of any node mentions are removed, at most once a day. A blob that was just stored is held until the change that mentions it is saved and the central database knows, so cleaning up can run while everybody works. It stops if it finds a node file that is not in the tree. That happens after an older central database is put back, and then nobody can say which blobs are still needed.
+
 **Blobs are not encrypted yet.** That is [settled](#encryption) and comes with volumes. Until then, use a disk the operating system encrypts.
+
+### Folders and secrets
+
+A node that syncs in its own way, such as a repository, gets a real folder. The store makes it, measures it and removes it with the node. It does not promise that what other programs write there survives losing power. That is up to them.
+
+Passwords and keys for other services are encrypted one by one before they reach the database, with XChaCha20-Poly1305 and a key in a file of its own. A sealed secret only opens in the node it belongs to. History says that one changed and never what it was. **A backup must leave the key file out,** and somebody has to keep a copy of it elsewhere. Without it the secrets are gone, and the store says so and does not make a new key quietly.
 
 ### What is proven and what is trusted
 
@@ -335,7 +371,11 @@ Killing a program does not imitate losing power, because the operating system st
 | Killing the program loses no confirmed change and leaves no half of one | Proven. A test starts a real process and kills it at every step, and at random moments with several writers. |
 | Dying again while picking up the pieces is safe too | Proven, for each different way that can go |
 | After a crash, sending the last request again ends in the same files as if nothing had happened, byte for byte | Proven at every step |
-| That test would notice a loss | Proven. It is run on six stores with a flaw, such as counting a repeated note twice, and catches each one. |
+| That test would notice a loss | Proven. It is run on eight stores with a flaw, such as counting a repeated note twice or cleaning up a blob that is held, and catches each one. |
+| An older store is brought up to date, also if it dies halfway. A newer one is refused and not changed. | Proven for the central database, node files and logs |
+| Secrets are in no file in the open | Proven by searching every file, with the store open and closed |
+| Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
+| Cleaning up never takes a blob that is needed | Proven while several writers store, mention and let go of the same few blobs |
 | Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
 | A blob that was confirmed survives losing power, and none ever has the wrong bytes | Proven for the order of our own steps, on a stand-in disk that keeps or loses each unflushed name in every mix, and cuts short or blanks unflushed bytes. Leaving out any one of the flushes is caught. |
 | The folder is flushed before the first change to a new file | Proven for the order of our own steps |
@@ -495,7 +535,7 @@ Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write t
 
 Running this on a private network removes a lot of exposure, and we stop depending on other companies' incident response. It does not remove zero-days. We will write our own, and fewer people will be looking for them. One break-in would reach everything at once, so:
 
-- The core is safe Rust, and everything that parses untrusted files runs in a separate sandboxed process.
+- The core is safe Rust, and everything that parses untrusted files runs in a separate process with limits. [FORMATS.md](FORMATS.md) says which ones, and what is still missing for a full sandbox.
 - Keys live in a separate process. The web server asks it to act and never holds them.
 - We do not write our own cryptography, TLS or image decoders.
 
@@ -521,7 +561,7 @@ The program includes the web UI. It loads nothing from a CDN and sends no teleme
 crates/
   nbk-driver      The driver contract. Exists.
   nbk-driver-test Plays the core, to test a driver. Exists.
-  nbk-core        Nodes, refs, operations, access rules. No I/O.
+  nbk-core        Refs, operations, access rules, errors. No I/O. Exists.
   nbk-store       The central database, node files, blobs, logs. Being built.
   nbk-tree        The tree, accounts, access checks, logs, storage use
   nbk-sync        What a device holds, and the three ways to sync

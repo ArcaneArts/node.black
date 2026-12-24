@@ -13,27 +13,13 @@ impl Driver for Notes {
             version: "0.1.0".into(),
             contract: CONTRACT,
             kinds: vec![Kind {
-                id: "example_note".into(),
-                name: "Note".into(),
-                backing: Backing::Owned,
-                sync: SyncWay::File,
                 extensions: vec!["note".into()],
-                records: vec![],
-                actions: vec![ActionDef {
-                    id: "append".into(),
-                    name: "Add a line".into(),
-                    needs: Level::Write,
-                    on: None,
-                    input: vec![FieldDef::new("line", "Line", Holds::Text).required()],
-                    undo: Undo::Automatic,
-                    can_wait: true,
-                }],
-                activity: vec![ActivityDef {
-                    id: "appended".into(),
-                    text: "added “{line}”".into(),
-                }],
-                runners: vec![],
-                provides: vec![],
+                actions: vec![
+                    ActionDef::new("append", "Add a line")
+                        .input(vec![FieldDef::new("line", "Line", Holds::Text).required()]),
+                ],
+                activity: vec![ActivityDef::new("appended", "added “{line}”")],
+                ..Kind::file("example_note", "Note")
             }],
         }
     }
@@ -48,10 +34,7 @@ impl Driver for Notes {
         bytes.extend_from_slice(line.as_bytes());
         bytes.push(b'\n');
         let blob = cx.put_blob("text", bytes).await?;
-        let said = Activity {
-            id: "appended".into(),
-            values: call.input.clone(),
-        };
+        let said = Activity::new("appended", call.input.clone());
         Ok(Outcome {
             changes: vec![Change::Contents(blob)],
             activity: vec![said],

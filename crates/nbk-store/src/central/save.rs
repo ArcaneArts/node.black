@@ -1,7 +1,11 @@
 //! Saving what a driver returned for a node without a file of its own: its
 //! contents, a memo and what it said, in one write.
 
-use super::common::{answer, first_answer, list, row, say, set_usage, usage_of, write_json};
+use super::common::{
+    Counted, answer, first_answer, list, row, say, set_usage, usage_here, write_json,
+};
+use super::tell::{nobody_is_forgotten, tell, wake};
+use crate::note::Wakes;
 use crate::types::{Base, By, Line, Rev, Save, Saved, Usage};
 use crate::{Error, Hash, Held, Result};
 use nbk_driver::{Blob, Change, Kind, Outcome, Value, json};
@@ -13,7 +17,7 @@ pub(crate) fn save(conn: &Connection, save: Save) -> Result<Saved> {
         return Ok(before);
     }
     let found = row(conn, &save.node)?;
-    if found.own_file || found.kind != save.kind.id {
+    if found.kind != save.kind.id {
         let (node, is, not) = (&save.node, &found.kind, &save.kind.id);
         return Err(Error::refused(format!(
             "node {node} is a {is}, not a {not}"
@@ -28,6 +32,11 @@ pub(crate) fn save(conn: &Connection, save: Save) -> Result<Saved> {
         let (what, current) = (format!("node {}", save.node), found.rev);
         return Err(Error::Stale { what, current });
     }
+    if let Some(ran) = ran(&save) {
+        // First, so the runner can ask for itself again.
+        let (ran, asked) = (Some(ran), vec![]);
+        wake(conn, &save.node, save.by.at, &Wakes { ran, asked })?;
+    }
     let reply = save.outcome.reply.clone();
     let changed = outcome(
         conn,
@@ -39,8 +48,14 @@ pub(crate) fn save(conn: &Connection, save: Save) -> Result<Saved> {
         save.outcome,
         &save.blobs,
     )?;
+    tell(conn, &save.node, &save.by, &save.tell)?;
     let rev = found.rev + Rev::from(changed);
     answer(conn, &save.by, &save.node, rev, reply)
+}
+
+/// The runner that did this, and the wake it did it for.
+pub(crate) fn ran(save: &Save) -> Option<(String, i64)> {
+    save.runner.clone().zip(save.woken)
 }
 
 /// Saves an outcome in the given revision. Returns whether the contents are
@@ -56,12 +71,13 @@ pub(super) fn outcome(
     outcome: Outcome,
     blobs: &[Held],
 ) -> Result<bool> {
+    nobody_is_forgotten(&outcome)?;
     let mut new = None;
     for change in outcome.changes {
         match change {
             Change::Contents(blob) => new = Some(blob),
             _ => {
-                let why = format!("{} keeps no records", kind.id);
+                let why = format!("{} is made with contents, and records come later", kind.id);
                 return Err(Error::refused(why));
             }
         }
@@ -71,16 +87,25 @@ pub(super) fn outcome(
         None => false,
     };
     if let Some(runner) = runner {
-        let sql = "INSERT INTO memos VALUES (?1, ?2, ?3)
-                   ON CONFLICT DO UPDATE SET memo = excluded.memo";
-        let memo = write_json(&outcome.memo)?;
-        conn.prepare_cached(sql)?
-            .execute(params![node, runner, memo])?;
+        set_memo(conn, node, runner, &outcome.memo)?;
+    }
+    if !outcome.wakes.is_empty() {
+        let (ran, asked) = (None, outcome.wakes);
+        wake(conn, node, by.at, &Wakes { ran, asked })?;
     }
     let lines = outcome.activity.into_iter();
     let lines = lines.map(|said| Line::from_driver(kind, said));
     say(conn, node, by, lines.collect::<Result<_>>()?)?;
     Ok(changed)
+}
+
+/// Keeps what a runner left for its next run.
+pub(super) fn set_memo(conn: &Connection, node: &str, runner: &str, memo: &Value) -> Result<()> {
+    let sql = "INSERT INTO memos VALUES (?1, ?2, ?3)
+               ON CONFLICT DO UPDATE SET memo = excluded.memo";
+    let memo = write_json(memo)?;
+    conn.prepare_cached(sql)?.execute([node, runner, &memo])?;
+    Ok(())
 }
 
 struct Version {
@@ -137,7 +162,7 @@ fn set_contents(
     conn.prepare_cached(sql)?
         .execute(params![node, after, by.at])?;
 
-    let mut usage: BTreeMap<String, Usage> = usage_of(conn, node)?;
+    let mut usage: BTreeMap<String, Usage> = usage_here(conn, node)?;
     let mut was = Value::Null;
     if let Some(old) = old {
         let count = usage.entry(old.label).or_default();
@@ -150,7 +175,7 @@ fn set_contents(
     if had {
         count.old -= new.bytes;
     }
-    set_usage(conn, node, &usage)?;
+    set_usage(conn, node, Counted::Here, &usage)?;
     if before != after {
         list(conn, node, by, "contents", (before, after), &was)?;
     }

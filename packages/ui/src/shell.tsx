@@ -1,0 +1,70 @@
+import type { ReactNode } from 'react';
+import './shell.css';
+import { useLink } from './host.tsx';
+import { Count, type Lead, LeadMark, SyncMark } from './marks.tsx';
+import type { Sync } from './types.ts';
+
+/** Somewhere to go, in the sidebar or the bar at the bottom. */
+export interface Place extends Lead {
+  id: string;
+  name: string;
+  to: string;
+  /** How many are waiting there. */
+  count?: number | undefined;
+  /** Someone means this person, and not only everyone. */
+  loud?: boolean | undefined;
+  sync?: Sync | undefined;
+}
+
+export interface PlaceGroup {
+  /** Left out for the first group. */
+  name?: string;
+  places: readonly Place[];
+}
+
+/** The window around every screen: places on the left, or tabs at the bottom
+ * where it is narrow. One per app. */
+export function Shell({ groups, tabs, at, titlebar = 'browser', children }: {
+  groups: readonly PlaceGroup[];
+  /** The three to five that matter most, for a phone. */
+  tabs: readonly Place[];
+  /** The ID of the place this screen belongs to. */
+  at: string;
+  /** Leaves room for the three buttons a Mac draws on top of the page. */
+  titlebar?: 'browser' | 'mac';
+  children: ReactNode;
+}) {
+  const link = useLink();
+  return (
+    <div className="nb-shell" data-titlebar={titlebar}>
+      <nav className="nb-side" aria-label="Places">
+        {titlebar === 'mac' && <span className="nb-titlebar" aria-hidden />}
+        {groups.filter((one) => one.places.length > 0).map((group, i) => (
+          <div key={group.name ?? i} className="nb-side-group">
+            {group.name && <h2>{group.name}</h2>}
+            {group.places.map((one) => (
+              <a key={one.id} className="nb-place" {...link(one.to)} aria-current={at === one.id ? 'page' : undefined} data-news={one.loud || undefined}>
+                <LeadMark lead={one} size={one.face ? 14 : 17} />
+                <span>{one.name}</span>
+                {one.count !== undefined && <Count of={one.count} loud={one.loud ?? false} />}
+                {one.sync && <SyncMark sync={one.sync} />}
+              </a>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <main className="nb-main">{children}</main>
+      <nav className="nb-tabbar" aria-label="Places" style={{ '--tabs': tabs.length }}>
+        {tabs.map((one) => (
+          <a key={one.id} {...link(one.to)} aria-current={at === one.id ? 'page' : undefined}>
+            <span className="nb-tabbar-icon">
+              <LeadMark lead={one} size={one.face ? 20 : 22} />
+              {(one.count ?? 0) > 0 && <i data-loud={one.loud || undefined}><span className="nb-hidden">{one.count} waiting</span></i>}
+            </span>
+            <span>{one.name}</span>
+          </a>
+        ))}
+      </nav>
+    </div>
+  );
+}

@@ -9,6 +9,8 @@ mod dump;
 pub(crate) mod faults;
 mod kill;
 mod kinds;
+mod logs;
+mod more;
 mod saving;
 pub(crate) mod settings;
 mod shapes;

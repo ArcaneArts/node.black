@@ -1,8 +1,9 @@
 use crate::types::*;
-use crate::{Held, Result};
-use nbk_driver::{Blob, Query, Record, Value};
+use crate::{Held, Result, Secret};
+use nbk_driver::{Blob, Query, Record, Tally, Time, Value};
 use std::collections::BTreeMap;
 use std::io::Read;
+use std::path::PathBuf;
 
 /// Everything the core asks of storage. The core uses this and nothing else, so
 /// another database could take the place of the central file.
@@ -28,6 +29,8 @@ pub trait Storage: Send + Sync {
     fn put_blob(&self, label: &str, from: &mut dyn Read) -> Result<Held>;
     /// Reads a blob from the start. Damage is an error at the end.
     fn read_blob(&self, id: &str) -> Result<Box<dyn Read + Send>>;
+    /// Reads a blob after so many bytes. Damage is not noticed.
+    fn read_blob_from(&self, id: &str, from: u64) -> Result<Box<dyn Read + Send>>;
 
     /// One node.
     fn entry(&self, node: &str) -> Result<Entry>;
@@ -52,11 +55,74 @@ pub trait Storage: Send + Sync {
     fn memo(&self, node: &str, runner: &str) -> Result<Value>;
     /// One record inside a node.
     fn record(&self, node: &str, kind: &str, id: &str) -> Result<Seen<Option<Record>>>;
-    /// Several records inside a node. Fast if the field in
-    /// [`Query::by`] is indexed.
+    /// Several records inside a node. Fast if a field it tests or sorts by is
+    /// indexed.
     fn records(&self, node: &str, query: &Query) -> Result<Seen<Vec<Record>>>;
+    /// Counts the records a query finds, whatever its limit, for each value of
+    /// a field or all together, and adds up other fields.
+    fn tally(
+        &self,
+        node: &str,
+        query: &Query,
+        by: Option<&str>,
+        sums: &[&str],
+    ) -> Result<Seen<Vec<Tally>>>;
     /// Everything that happened to a record, newest first. Following it back
     /// from the record as it is now gives every earlier state, and the revision
     /// that set each field.
     fn history(&self, node: &str, kind: &str, id: &str) -> Result<Vec<Was>>;
+
+    /// A password or key for another service, to use and not to show. Kept with
+    /// [`To::Secret`].
+    fn secret(&self, node: &str, name: &str) -> Result<Option<Secret>>;
+    /// What the secrets of a node are called.
+    fn secrets(&self, node: &str) -> Result<Vec<String>>;
+
+    /// The folder of a node that syncs in its own way, made when it is first
+    /// asked for and removed with the node. What is in it is up to the driver.
+    fn folder(&self, node: &str) -> Result<PathBuf>;
+    /// Adds up what is in that folder, for the totals. Call it after changing
+    /// something there. Returns the bytes.
+    fn measure(&self, node: &str) -> Result<u64>;
+
+    /// Tells people something that did not come with a change, such as that
+    /// somebody asked for access.
+    fn tell(&self, node: &str, by: By, tell: Vec<Tell>) -> Result<()>;
+    /// What a user was told, newest first, starting before a number. Everything,
+    /// or only what they have not seen.
+    fn notices(
+        &self,
+        user: &str,
+        unseen: bool,
+        before: Option<i64>,
+        limit: usize,
+    ) -> Result<Vec<Notice>>;
+    /// How many notices a user has not seen.
+    fn count_unseen(&self, user: &str) -> Result<u64>;
+    /// Remembers that a user has seen notices.
+    fn see(&self, user: &str, which: Which, at: Time) -> Result<()>;
+
+    /// Runners that were asked to run by this time, longest waiting first. One
+    /// stays in the list until a [`Save`] with its number in
+    /// [`woken`](Save::woken) is saved. What is asked for while it runs is
+    /// kept, and gets a number of its own.
+    fn due(&self, by: Time, limit: usize) -> Result<Vec<Due>>;
+    /// The next time any runner was asked to run, which may have passed.
+    fn next_wake(&self) -> Result<Option<Time>>;
+
+    /// Notes that something was opened. This is not a change, and it is not as
+    /// safe as one: it is written down with the next [`tidy`](Storage::tidy) at
+    /// the latest, and lost if the program dies before that.
+    fn opened(&self, opened: Opened);
+    /// The activity list. Everything that was saved is in it.
+    fn activity(&self, ask: &Ask) -> Result<Vec<Logged>>;
+    /// The access log.
+    fn openings(&self, ask: &Ask) -> Result<Vec<Opening>>;
+
+    /// Small upkeep, for every minute or so: writes down who opened what, tries
+    /// again what did not work before, and closes files nobody uses.
+    fn tidy(&self) -> Result<()>;
+    /// Removes blobs that nothing mentions, in no node and no version. Takes a
+    /// while with many blobs, so once a day is enough. Everybody else can go on.
+    fn clean_up(&self) -> Result<Cleaned>;
 }

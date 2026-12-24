@@ -139,7 +139,7 @@ The running memory of this project. If you are picking up the work, read this fi
 | A19 | Impersonating needs Admin on the whole organization, is logged as "Dana, as Sam", and Sam can see it. An AI can never do it. |
 | A20 | Transferred things arrive as one folder, "From Sam", in the new person's folder. |
 | A21 | The desktop shell is Tauri. |
-| A22 | The contract is version 0 until files, records and repositories have all been built on it. |
+| A22 | The contract is version 0 until files, records, repositories and tables have all been built on it. |
 | A23 | SQLite comes in through `rusqlite`, compiled into our program, so nothing has to be installed. It is MIT and SQLite is public domain. |
 | A24 | Storage is plain Rust that waits for the disk, with no async and no threads of its own. The server calls it from threads that are allowed to wait. |
 | A25 | A save returns once the central database has heard of it, so saving and then listing shows it. That is two flushes, not one. If the second one fails the save still counts, and says so. |

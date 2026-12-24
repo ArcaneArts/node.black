@@ -1,6 +1,6 @@
 # The driver contract
 
-Status: version 0, written and tested. The code is [`crates/nbk-driver`](../crates/nbk-driver/src/lib.rs). Read [DESIGN.md](DESIGN.md) first for how drivers fit in.
+Status: version 0, written and tested. It grew on 2026-12-24 for repositories, mail, chat, tables and calendars, which are being built on it now. The code is [`crates/nbk-driver`](../crates/nbk-driver/src/lib.rs). Read [DESIGN.md](DESIGN.md) first for how drivers fit in.
 
 A driver adds a kind of node: a calendar, an inbox, a repository. This is the agreement between a driver and the core. It exists so that many people and agents can write drivers at the same time without touching the core or each other.
 
@@ -32,6 +32,8 @@ First, a manifest. It is plain data, and the API, CLI, MCP tools, menus and logs
 | Lines for the activity list | "moved {title} to {start}" |
 | Runners | "remind", every minute |
 | Shapes it fits | Its events are `events`, so the Calendar app finds them |
+| Notices | "{title} starts soon" |
+| Live messages | "typing", which nobody saves |
 
 Then it answers questions. Only the manifest is required.
 
@@ -39,16 +41,63 @@ Then it answers questions. Only the manifest is required.
 | --- | --- |
 | `create` | Someone makes a node of this kind |
 | `act` | Someone uses an action |
-| `check` | Any change is about to be saved, including one from a device that was offline |
+| `check` | Something is about to be saved, whoever did it. The driver sees the whole step, before and after |
+| `follow` | A device changed records without an action, and something else has to happen with it |
+| `show` | Records are on their way out, and some fields are worked out and not stored |
+| `wants` | A notice is about to reach somebody |
 | `run` | A runner's time has come |
 | `export`, `import` | A record becomes a file on disk, or a file on disk was edited |
 | `scrape` | The search index needs the text of one item |
 | `stats` | Someone looks at the node's numbers |
 | `health` | Monitoring asks whether it is working |
+| `kind` | People define the fields themselves, as in a table |
+| `list`, `read` | Someone looks below the node at things that are not stored, such as branches and files in a repository |
+| `answers`, `answer` | A request arrives in a protocol of its own, such as Git |
+| `settle` | A folder of its own may have changed, and the records have not heard |
+| `undo` | Something that also happened in the folder is taken back |
 
 To read a long list page by page, a driver passes the place of the last record it saw, which is that record's sort value and ID. The next page starts there, even if the record has been moved or removed since.
 
 A small calendar takes under 400 lines, a third of them for reading and writing `.ics` files. [`drivers/example-calendar`](../drivers/example-calendar/src/lib.rs) is the one to copy, and [`drivers/example-note`](../drivers/example-note/src/lib.rs) shows the smallest useful driver, for a kind that is one file.
+
+## What some kinds need
+
+Most drivers use none of these.
+
+**Records that belong to one person.** How far you have read, a draft, a star, your own view of a table. A type of record marked `personal` is only ever given to its owner. Changing one needs no more than Read, and never shows up in the activity list.
+
+**Records about one person, for everyone to see.** Whether you come, a vote, a reaction, a review. A type of record can name the field with that person. They may add, change and remove it with no more than Read, as long as it stays theirs.
+
+**People without access.** An action can be marked for anyone. Once an Admin of the node switches it on, people here who cannot open the node may use it. It may only reply, such as with when somebody is free, or add one type of record, such as an answer to a form.
+
+**Fields that people define.** A table's columns are records in the table itself. `kind` turns them into the kind of that one table, and everything else is checked by it. So adding a column has undo, history and sync like any other change.
+
+**Fields that are worked out.** The result of a formula is not stored, so it is never out of date. `show` adds it when somebody looks.
+
+**Telling people.** An outcome can carry notices for one person, for the Admins, for everyone who can open the node, or for those of them who are here right now. Before a notice reaches somebody, the driver is asked whether they want it, and can look at what they chose. Whoever did the thing is not told, but an AI on your account was not you. If one outcome has several notices about the same thing, each person gets the first that is for them. A notice can carry a file, and an invitation can reach somebody who cannot open the node.
+
+**Waking up later.** An outcome can ask for a runner to run at a moment. That is how a reminder arrives ten minutes before. It can also run as the person who asked, with their personal records and the access they have by then. So a message for tomorrow waits where nobody else sees it. Both are saved with the change or not at all.
+
+**A runner that takes a while.** It can save on the way. So it can say "sending" before it sends, and after a crash it knows that it was interrupted. `changed` tells it which records moved since it last looked, also through an undo or a device that was offline, which is how it finds out what it still has to pass on.
+
+**Reading another node.** A driver can read another node of its own kind, such as the table a column leads to, if the caller can open it. Never for a runner, and never to change it.
+
+**A folder of its own.** A repository is a real folder on the server that Git works on. That folder and the records cannot be saved in one step, so the driver has `settle`: look at the folder, and return what the records have not heard. It runs after a push, at every start and after a restore, and doing it twice changes nothing. Actions, runners and `settle` take turns on such a node. Requests in its own protocol never wait, because one can take as long as a slow connection. If an action changed the folder, the driver takes that back itself.
+
+**Other servers.** The core opens every connection. When someone types a password, the core keeps it and gives the driver a stand-in, a text that means nothing. Sent through the connection, it turns into the real one on the way out, also inside Base64, and only once the connection is protected. A driver can use a password and never see it. An address that a stranger wrote, such as a picture in a mail, is fetched in another way that never reaches this network.
+
+## Asking for records
+
+A query has tests that must all hold, fields to sort by, and a limit. Tests can be put together with all, any and none. A test on an indexed field is fast. `tally` counts instead, for each value of a field, and can add up others.
+
+| Test | Holds when the field is |
+| --- | --- |
+| `Equal`, `Not`, `OneOf` | The same, anything else, one of several |
+| `Below`, `AtLeast` | A lower or higher number, time or text |
+| `Has` | A text with this in it, or a list with this in it |
+| `Missing`, `There` | Empty, or not |
+
+Text is sorted without looking at the letter case of A to Z. A missing value comes first when sorting upward, unless the query wants it last. The store and the test kit are compared on hundreds of random queries, so a driver gets the same answer from both.
 
 ## Stats, logs and search
 
@@ -76,23 +125,19 @@ These were asked for on every kind of node. Two of the three do not need the dri
 - damaged and half-written files give an error and never a crash
 - looking at something changes nothing
 - search can find something in it
+- what belongs to one person is not told to everyone, and Read changes nothing else
+- everything it lists can be read, page by page too, and a path cannot climb out
+- settling twice changes nothing the second time
 
-The test is tested too. It is run against nine drivers that are each broken in one way, and it has to catch all nine.
+The test is tested too. It is run against sixteen drivers that are each broken in one way, and it has to catch them all.
 
 It is a stand-in. The same checks have to pass on the real core once that exists, which is [step 2 of the foundation](FOUNDATION.md#the-steps).
 
 ## What is not in version 0
 
-These need a real driver to design against, so they are left out and not guessed at.
+Running outside the program, in a sandbox. That waits for the first driver we did not write.
 
-| Missing | Will be designed with |
-| --- | --- |
-| A driver's own way of syncing, and a real folder to work in | Repositories |
-| Things that are listed but not stored, such as branches and commits | Repositories |
-| Network access and passwords for outside services | Mail |
-| Running outside the program, in a sandbox | The first driver we did not write |
-
-The contract stays at version 0 until files, a records driver and repositories all work on it. Then it becomes version 1, and changes after that must not break existing drivers.
+The contract stays at version 0 until files, a records driver, repositories and tables all work on it. Then it becomes version 1, and changes after that must not break existing drivers.
 
 ## Working on drivers in parallel
 

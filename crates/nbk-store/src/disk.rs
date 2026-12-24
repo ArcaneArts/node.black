@@ -3,7 +3,7 @@
 
 use crate::{Error, Result};
 use std::fs::File;
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 /// What blobs need from a disk.
@@ -12,14 +12,16 @@ pub(crate) trait Disk: Send + Sync {
     fn make_folder(&self, folder: &Path) -> io::Result<()>;
     /// Makes a file that must not exist yet.
     fn create(&self, file: &Path) -> io::Result<Box<dyn NewFile>>;
-    /// Opens a file to read it from the start.
-    fn open(&self, file: &Path) -> io::Result<Box<dyn Read + Send>>;
+    /// Opens a file to read it, starting after so many bytes.
+    fn open(&self, file: &Path, from: u64) -> io::Result<Box<dyn Read + Send>>;
     /// Gives a file a new name, in place of any file that had it.
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
     /// Removes a file.
     fn remove(&self, file: &Path) -> io::Result<()>;
     /// The names of the files in a folder, in any order.
     fn list(&self, folder: &Path) -> io::Result<Vec<String>>;
+    /// How many bytes are in a file.
+    fn size(&self, file: &Path) -> io::Result<u64>;
     /// Makes sure the names in a folder survive losing power: files that were
     /// just made, renamed or removed.
     fn flush_folder(&self, folder: &Path) -> io::Result<()>;
@@ -50,8 +52,10 @@ impl Disk for ThisDisk {
         Ok(Box::new(File::create_new(file)?))
     }
 
-    fn open(&self, file: &Path) -> io::Result<Box<dyn Read + Send>> {
-        Ok(Box::new(File::open(file)?))
+    fn open(&self, file: &Path, from: u64) -> io::Result<Box<dyn Read + Send>> {
+        let mut file = File::open(file)?;
+        file.seek(SeekFrom::Start(from))?;
+        Ok(Box::new(file))
     }
 
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
@@ -68,6 +72,10 @@ impl Disk for ThisDisk {
         names
             .filter_map(|entry| entry.map(|e| e.file_name().into_string().ok()).transpose())
             .collect()
+    }
+
+    fn size(&self, file: &Path) -> io::Result<u64> {
+        Ok(std::fs::metadata(file)?.len())
     }
 
     fn flush_folder(&self, folder: &Path) -> io::Result<()> {

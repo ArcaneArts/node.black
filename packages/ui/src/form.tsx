@@ -1,0 +1,228 @@
+// A form made from the definitions of its fields, the same ones a driver
+// declares for its actions and records.
+
+import { Paperclip, X } from 'lucide-react';
+import { type ReactNode, useId, useRef, useState } from 'react';
+import './form.css';
+import { OneOf, SomeOf, Switch } from './choose.tsx';
+import { useHost, useWords } from './host.tsx';
+import { type Lead, LeadMark } from './marks.tsx';
+import { PickOne, PickPerson, PickTime } from './pick.tsx';
+import type { Tint } from './types.ts';
+import { size } from './words.ts';
+
+/** What a field can hold. The same words as `Holds` in the driver contract. */
+export type Holds = 'text' | 'number' | 'bool' | 'time' | 'date' | 'user' | 'node' | 'blob' | 'secret' | 'any' | { one_of: readonly string[] } | { many: Holds };
+
+export interface Field {
+  id: string;
+  name: string;
+  holds: Holds;
+  required?: boolean | undefined;
+  /** One short sentence under it, only where the name is not enough. */
+  help?: string | undefined;
+  /** An example, not an instruction. */
+  example?: string | undefined;
+  /** Text of more than one line. */
+  long?: boolean | undefined;
+  /** After a number: `GB`, `minutes`. */
+  unit?: string | undefined;
+  /** For one of a list: what each is called, means and looks like. */
+  options?: Readonly<Record<string, { name?: string; note?: string; tint?: Tint; not?: string }>> | undefined;
+  /** For users: who can be picked. */
+  people?: readonly string[] | undefined;
+  /** For a node: opens the picker, such as `PickPlace`. */
+  pick?: ((done: (ref: string) => void) => void) | undefined;
+  /** For a node: how the picked one looks. */
+  shows?: ((ref: string) => Lead & { name: string }) | undefined;
+  /** Shown only when this is true of what was filled in so far. */
+  when?: ((values: Values) => boolean) | undefined;
+}
+
+export type Value = string | number | boolean | File | null | readonly Value[];
+export type Values = Readonly<Record<string, Value | undefined>>;
+
+const isEmpty = (value: Value | undefined): boolean => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
+const texts = (value: Value | undefined): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : typeof value === 'string' && value ? [value] : []);
+
+/** The first thing wrong with a field, or nothing. */
+export function wrongWith(field: Field, value: Value | undefined): string | undefined {
+  if (field.required && isEmpty(value)) return `${field.name} is needed`;
+  if (field.holds === 'number' && !isEmpty(value) && typeof value !== 'number') return 'This is not a number';
+  return undefined;
+}
+
+/** Asks for something. One column, one field under the other, and one button
+ * that says what happens. */
+export function Form({ fields, start = {}, does, onSave, onCancel, onChange, steps, children }: {
+  fields: readonly Field[];
+  start?: Values;
+  /** The words on the button: `Make the key`, `Save`. */
+  does: string;
+  /** Return what is wrong, by field, to keep it open. A promise keeps the
+   * button waiting. */
+  onSave: (values: Values) => void | Readonly<Record<string, string>> | Promise<void | Readonly<Record<string, string>>>;
+  onCancel?: () => void;
+  onChange?: (values: Values) => void;
+  /** For a long one: which fields come on which step. */
+  steps?: readonly { name: string; fields: readonly string[] }[];
+  /** Between the fields and the buttons, such as a sentence that says what will
+   * happen. */
+  children?: ReactNode;
+}) {
+  const [values, setValues] = useState<Values>(start);
+  const [wrong, setWrong] = useState<Readonly<Record<string, string>>>({});
+  const [at, setAt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLFormElement>(null);
+  const step = steps?.[at];
+  const last = !steps || at === steps.length - 1;
+  // Only the driver knows the shape of `any`, so nobody is asked for one.
+  const shown = fields.filter((one) => one.holds !== 'any' && (one.when?.(values) ?? true) && (!step || step.fields.includes(one.id)));
+
+  const set = (id: string, value: Value) => {
+    const next = { ...values, [id]: value };
+    setValues(next);
+    onChange?.(next);
+    if (wrong[id]) setWrong(Object.fromEntries(Object.entries(wrong).filter(([key]) => key !== id)));
+  };
+  const tell = (all: Readonly<Record<string, string>>) => {
+    setWrong(all);
+    const first = shown.find((one) => all[one.id]);
+    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-field="${first?.id}"] :is(input, textarea, button)`)?.focus());
+  };
+  const go = async () => {
+    const found = Object.fromEntries(shown.flatMap((one) => {
+      const why = wrongWith(one, values[one.id]);
+      return why ? [[one.id, why]] : [];
+    }));
+    if (Object.keys(found).length > 0) return tell(found);
+    if (!last) {
+      setAt(at + 1);
+      requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[data-field] :is(input, textarea, button)')?.focus());
+      return;
+    }
+    setBusy(true);
+    try {
+      const bad = await onSave(values);
+      if (bad && Object.keys(bad).length > 0) tell(bad);
+    } catch (e) {
+      setWrong({ '': e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form ref={box} className="nb-form" noValidate onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (!busy) void go(); }}>
+      {step && <p className="nb-form-step"><b>{step.name}</b><span>{at + 1} of {steps?.length}</span></p>}
+      <div className="nb-fields" key={at} data-step={step ? '' : undefined}>
+        {shown.map((one, i) => <FieldView key={one.id} field={one} value={values[one.id]} wrong={wrong[one.id]} first={i === 0} onSet={(to) => set(one.id, to)} />)}
+      </div>
+      {children}
+      {wrong[''] && <p className="nb-field-wrong" role="alert">{wrong['']}</p>}
+      <div className="nb-form-foot">
+        {at > 0 ? <button type="button" className="nb-act" data-kind="button" onClick={() => setAt(at - 1)}>Back</button> : onCancel && <button type="button" className="nb-act" data-kind="button" onClick={onCancel}>Cancel</button>}
+        <button type="submit" className="nb-act" data-kind="button" data-main data-busy={busy || undefined} disabled={busy}>{last ? does : 'Next'}</button>
+      </div>
+    </form>
+  );
+}
+
+function FieldView({ field, value, wrong, first, onSet }: { field: Field; value: Value | undefined; wrong: string | undefined; first: boolean; onSet: (to: Value) => void }) {
+  const id = useId();
+  if (field.holds === 'bool') return <div data-field={field.id}><Switch name={field.name} note={field.help} on={value === true} onSwitch={onSet} /></div>;
+  return (
+    <div className="nb-field" data-field={field.id} data-first={first || undefined} data-wrong={wrong !== undefined || undefined}>
+      <label htmlFor={id}>{field.name}</label>
+      <Input id={id} field={field} value={value} onSet={onSet} />
+      {(wrong ?? field.help) && <small role={wrong ? 'alert' : undefined}>{wrong ?? field.help}</small>}
+    </div>
+  );
+}
+
+function Input({ id, field, value, onSet }: { id: string; field: Field; value: Value | undefined; onSet: (to: Value) => void }) {
+  const { holds, name, example } = field;
+  const { me } = useHost();
+  const { date, fromDate } = useWords();
+  if (typeof holds === 'object' && 'one_of' in holds) {
+    const options = holds.one_of.map((one) => ({ id: one, name: field.options?.[one]?.name ?? one, note: field.options?.[one]?.note, tint: field.options?.[one]?.tint, not: field.options?.[one]?.not }));
+    const now = typeof value === 'string' ? value : null;
+    // Short ones share a line. Anything else would be cut off on a phone.
+    const fits = options.length <= 5 && (options.some((one) => one.note) || options.reduce((sum, one) => sum + one.name.length, 0) <= 30);
+    return fits && !options.some((one) => one.tint) ? <OneOf label={name} options={options} value={now} onPick={onSet} /> : <PickOne label={name} options={options} value={now} clears={!field.required} onPick={onSet} />;
+  }
+  if (typeof holds === 'object') {
+    const inner = holds.many;
+    if (typeof inner === 'object' && 'one_of' in inner) {
+      return <SomeOf label={name} options={inner.one_of.map((one) => ({ id: one, name: field.options?.[one]?.name ?? one, note: field.options?.[one]?.note, tint: field.options?.[one]?.tint }))} value={texts(value)} onPick={onSet} />;
+    }
+    if (inner === 'user') return <PickPerson label={name} people={field.people ?? [me]} value={texts(value)} several onPick={onSet} />;
+    if (inner === 'blob') return <Files id={id} several value={value} onSet={onSet} />;
+    // Several words, one after the other.
+    return <input id={id} value={texts(value).join(', ')} placeholder={example} onChange={(e) => onSet(e.target.value.split(/,\s*/))} />;
+  }
+  switch (holds) {
+    case 'time':
+      return <PickTime label={name} value={typeof value === 'number' ? value : null} clock clears={!field.required} onPick={onSet} />;
+    case 'date':
+      return <PickTime label={name} value={typeof value === 'string' ? fromDate(value) : null} clears={!field.required} onPick={(at) => onSet(at === null ? null : date(at))} />;
+    case 'secret':
+      return <input id={id} type="password" autoComplete="new-password" defaultValue={typeof value === 'string' ? value : ''} placeholder={example} onChange={(e) => onSet(e.target.value)} />;
+    case 'user':
+      return <PickPerson label={name} people={field.people ?? [me]} value={texts(value)} onPick={([one]) => onSet(one ?? null)} />;
+    case 'node': {
+      const now = typeof value === 'string' && value ? (field.shows?.(value) ?? { name: value }) : null;
+      return (
+        <span className="nb-pick-field" data-clears={now && !field.required ? '' : undefined}>
+          <button id={id} type="button" className="nb-pick" data-empty={now === null || undefined} onClick={() => field.pick?.(onSet)}>{now && <LeadMark lead={now} size={16} />}<span>{now?.name ?? example ?? 'Choose'}</span></button>
+          {now && !field.required && <button type="button" className="nb-act nb-pick-clear" data-kind="icon" aria-label={`Clear ${name.toLowerCase()}`} onClick={() => onSet(null)}><X size={14} /></button>}
+        </span>
+      );
+    }
+    case 'blob':
+      return <Files id={id} value={value} onSet={onSet} />;
+    case 'number':
+      return (
+        <span className="nb-number">
+          <input
+            id={id} inputMode="decimal" defaultValue={typeof value === 'number' ? value : undefined} placeholder={example}
+            onChange={(e) => {
+              const text = e.target.value.trim().replace(',', '.');
+              onSet(text === '' ? null : Number.isFinite(Number(text)) ? Number(text) : text);
+            }}
+          />
+          {field.unit && <span>{field.unit}</span>}
+        </span>
+      );
+    case 'bool':
+    case 'any':
+      return null;
+    case 'text': {
+      const text = typeof value === 'string' ? value : '';
+      return field.long
+        ? <span className="nb-long" data-value={text}><textarea id={id} rows={3} value={text} placeholder={example} onChange={(e) => onSet(e.target.value)} /></span>
+        : <input id={id} type="text" autoComplete="off" value={text} placeholder={example} onChange={(e) => onSet(e.target.value)} />;
+    }
+    default: {
+      const never: never = holds;
+      return never;
+    }
+  }
+}
+
+function Files({ id, value, several = false, onSet }: { id: string; value: Value | undefined; several?: boolean; onSet: (to: Value) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const files = (Array.isArray(value) ? value : [value]).filter((one): one is File => one instanceof File);
+  const add = (all: FileList | null) => {
+    const next = [...(all ?? [])];
+    if (next.length > 0) onSet(several ? [...files, ...next] : (next[0] ?? null));
+  };
+  return (
+    <div className="nb-files" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.stopPropagation(); } }} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); add(e.dataTransfer.files); }}>
+      {files.map((one, i) => <p key={`${one.name}${i}`}><Paperclip size={15} aria-hidden /><b>{one.name}</b><small>{size(one.size)}</small><button type="button" className="nb-act" data-kind="icon" aria-label={`Leave out ${one.name}`} onClick={() => onSet(several ? files.filter((other) => other !== one) : null)}><X size={14} /></button></p>)}
+      {(several || files.length === 0) && <button id={id} type="button" className="nb-pick" data-empty onClick={() => input.current?.click()}><Paperclip size={16} aria-hidden /><span>{several ? 'Add files' : 'Choose a file'}, or drop {several ? 'them' : 'it'} here</span></button>}
+      <input ref={input} type="file" hidden multiple={several} onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
+    </div>
+  );
+}

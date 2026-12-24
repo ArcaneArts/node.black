@@ -11,13 +11,17 @@ mod node;
 mod read;
 mod save;
 mod take;
+mod tell;
 
 pub(crate) use common::{first_answer, read_json, usage_of, write_json};
 pub(crate) use edit::edit;
 pub(crate) use node::{Begun, begin, create, delete};
 pub(crate) use read::*;
-pub(crate) use save::{held, named, save};
-pub(crate) use take::{Floor, clear_marks, mark, marks, take};
+pub(crate) use save::{held, named, ran, save};
+pub(crate) use take::{
+    Floor, clear_marks, logged, mark, marks, mentions, take, waiting, with_file,
+};
+pub(crate) use tell::{count_unseen, due, next_wake, nobody_is_forgotten, notices, see, tell};
 
 use crate::Result;
 use crate::db::{Db, IfMissing};

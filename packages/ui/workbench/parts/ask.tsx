@@ -1,0 +1,42 @@
+import { FolderInput } from 'lucide-react';
+import { useState } from 'react';
+import { Act, type Field, Find, Form, Month, OneOf, PickOne, PickPerson, PickTime, show, SomeOf, Switch, type Tint } from '../../src/index.ts';
+import type { Specimen } from '../bench.ts';
+import { DAY, EVERYONE, MovePlace, NOW } from '../sample.tsx';
+
+const EVENT: Field[] = [
+  { id: 'title', name: 'Title', holds: 'text', required: true, example: 'Lunch with Dana' },
+  { id: 'start', name: 'Starts', holds: 'time', required: true },
+  { id: 'who', name: 'With', holds: { many: 'user' }, people: EVERYONE },
+  { id: 'repeats', name: 'Repeats', holds: { one_of: ['never', 'day', 'week', 'month'] }, options: { never: { name: 'Never' }, day: { name: 'Daily' }, week: { name: 'Weekly' }, month: { name: 'Monthly' } } },
+  { id: 'days', name: 'On these days', holds: { many: { one_of: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'] } }, when: (now) => now.repeats === 'week' },
+  { id: 'calendar', name: 'Calendar', holds: { one_of: ['launch', 'boats', 'mine'] }, required: true, options: { launch: { tint: 'blue' }, boats: { tint: 'teal' }, mine: { tint: 'orange' } } },
+  { id: 'length', name: 'Length', holds: 'number', unit: 'minutes' },
+  { id: 'until', name: 'Until', holds: 'date' },
+  { id: 'code', name: 'Password', holds: 'secret' },
+  { id: 'notes', name: 'Notes', holds: 'text', long: true },
+  { id: 'papers', name: 'Files', holds: { many: 'blob' } },
+  { id: 'remind', name: 'Remind me', holds: 'bool', help: '10 minutes before' },
+];
+
+function Held<T>({ start, children }: { start: T; children: (now: T, set: (to: T) => void) => React.ReactNode }) {
+  const [now, set] = useState(start);
+  return children(now, set);
+}
+const STATUS = (['To do', 'Doing', 'Waiting for the harbor', 'In review', 'Done', 'Dropped', 'Later', 'Never'] as const).map((name, i) => ({ id: name, name, tint: (['pink', 'blue', 'yellow', 'purple', 'green', 'red', 'teal', 'orange'] as const satisfies readonly Tint[])[i], not: name === 'Never' ? 'Needs Admin' : undefined }));
+
+export const ASK: Specimen[] = [
+  { of: 'Form', state: 'every kind of field', draw: () => <Form fields={EVENT} start={{ title: 'Launch call', start: NOW + 5 * 3_600_000 - 40 * 60_000, who: ['dana', 'claude'], repeats: 'week', days: ['Thu'], calendar: 'launch', length: 30, until: '2027-01-14', code: 'abcdefgh', remind: true }} does="Save" onCancel={() => {}} onSave={() => {}} /> },
+  { of: 'Form', state: 'empty, press the button to see what is missing', draw: () => <Form fields={EVENT.slice(0, 3)} does="Make the event" onCancel={() => {}} onSave={() => {}} /> },
+  { of: 'Form', state: 'in steps', draw: () => <Form fields={EVENT} steps={[{ name: 'What', fields: ['title', 'calendar'] }, { name: 'When', fields: ['start', 'repeats', 'days'] }]} does="Make the event" onCancel={() => {}} onSave={() => {}} /> },
+  { of: 'OneOf', state: 'with notes', draw: () => <Held start={'write' as 'read' | 'write' | 'admin'}>{(now, set) => <OneOf label="What they can do" value={now} onPick={set} careful options={[{ id: 'read', name: 'Read', note: 'Open and download everything inside' }, { id: 'write', name: 'Write', note: 'Also add, change, comment, and move to the trash' }, { id: 'admin', name: 'Admin', not: 'Only an Admin can give this' }]} />}</Held> },
+  { of: 'OneOf', state: 'on one line', draw: () => <Held start={'week' as 'day' | 'week' | 'month'}>{(now, set) => <OneOf label="View" value={now} onPick={set} options={[{ id: 'day', name: 'Day' }, { id: 'week', name: 'Week' }, { id: 'month', name: 'Month' }]} />}</Held> },
+  { of: 'SomeOf', state: 'with colors', draw: () => <Held start={['launch', 'boats']}>{(now, set) => <SomeOf label="Calendars" value={now} onPick={set} options={[{ id: 'launch', name: 'launch', tint: 'blue' }, { id: 'boats', name: 'boats', tint: 'teal' }, { id: 'mine', name: 'mine', tint: 'orange' }]} />}</Held> },
+  { of: 'Switch', state: 'on, and not allowed', draw: () => <Held start={true}>{(now, set) => <div className="nb-panel-in"><Switch name="Always sync" note="Kept on this Mac, and works without a connection." on={now} onSwitch={set} /><Switch name="People from above" on={false} onSwitch={set} not="Needs a connection" /></div>}</Held> },
+  { of: 'PickOne', state: 'picked, empty, not allowed', draw: () => <Held start={'Doing' as string | null}>{(now, set) => <div className="nb-panel-in"><PickOne label="Status" options={STATUS} value={now} onPick={set} clears /><PickOne label="Status" options={STATUS} value={null} onPick={set} /><PickOne label="Status" options={STATUS} value="Done" onPick={set} not="Needs Write" /></div>}</Held> },
+  { of: 'PickPerson', state: 'one, several', draw: () => <Held start={['dana', 'claude', 'lee']}>{(now, set) => <div className="nb-panel-in"><PickPerson label="Owner" people={EVERYONE} value={now.slice(0, 1)} onPick={set} /><PickPerson label="With" people={EVERYONE} value={now} onPick={set} several /></div>}</Held> },
+  { of: 'PickPlace', state: 'press to open', draw: () => <Act do={{ label: 'Move README.md', icon: FolderInput, does: () => { show((close) => <MovePlace onClose={close} />); } }} /> },
+  { of: 'PickTime', state: 'a day, and a moment', draw: () => <Held start={(NOW + 4 * DAY) as number | null}>{(now, set) => <div className="nb-panel-in"><PickTime label="Due" value={now} onPick={set} clears quick={[{ name: 'Tomorrow', at: NOW + DAY }, { name: 'In a week', at: NOW + 7 * DAY }]} /><PickTime label="Starts" clock value={now} onPick={set} /></div>}</Held> },
+  { of: 'Month', state: 'with marks on some days', draw: () => <Held start={NOW as number | null}>{(now, set) => <Month value={now} onPick={set} marks={(day) => (Math.floor(day / DAY) % 5 === 0 ? ['blue', 'teal'] : Math.floor(day / DAY) % 7 === 0 ? ['none'] : [])} />}</Held> },
+  { of: 'Find', state: 'narrowed', wide: true, draw: () => <Held start={{ text: 'harbor', on: { from: 'dana' } as Record<string, string> }}>{(now, set) => <Find label="Search mail" value={now.text} onFind={(text) => set({ ...now, text })} filters={[{ id: 'from', name: 'From', options: [{ id: 'dana', name: 'Dana' }, { id: 'lee', name: 'Lee' }] }, { id: 'has', name: 'Has', options: [{ id: 'files', name: 'Files' }] }]} on={now.on} onFilter={(on) => set({ ...now, on })}>12 found</Find>}</Held> },
+];

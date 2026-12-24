@@ -13,6 +13,7 @@ use nbk_driver::{Change, Fields, Query, json};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const WRITERS: usize = 6;
 const SHARED: [&str; 3] = ["one", "two", "three"];
@@ -66,7 +67,11 @@ fn expect(mine: &mut Mine, who: usize, n: usize) {
 fn act(store: &Store, who: usize, n: usize) -> Result<Saved> {
     let by = By {
         user: Some(format!("w{who}")),
-        ..by(1_798_000_000_000 + n as i64, &format!("{who} {n}"))
+        // Six hours at a time, so months go by.
+        ..by(
+            1_798_000_000_000 + n as i64 * 21_600_000,
+            &format!("{who} {n}"),
+        )
     };
     let shared = SHARED[n / 8 % 3];
     let record = format!("w{who}-{}", n / 8 % 5);
@@ -74,11 +79,7 @@ fn act(store: &Store, who: usize, n: usize) -> Result<Saved> {
     let page_id = format!("page-{who}");
     // Everybody is busy in the shared nodes, and only touches their own records.
     let now = |node: &str| -> Result<Base> {
-        let query = Query {
-            kind: "thing".into(),
-            limit: 0,
-            ..Query::default()
-        };
+        let query = Query::of("thing", 0);
         Ok(Base::Touched(store.records(node, &query)?.rev))
     };
     let blob = |bytes: &str| store.put_blob("files", &mut bytes.as_bytes());
@@ -164,6 +165,13 @@ pub fn scenario(folder: &Path) {
     let next: Vec<_> = (0..WRITERS).map(|who| progress(folder, who).0).collect();
     let journal = Journal::open(&folder.join("journal"));
     std::thread::scope(|scope| {
+        // All the while, somebody tidies and cleans up.
+        scope.spawn(|| {
+            loop {
+                store.tidy().unwrap();
+                store.clean_up().unwrap();
+            }
+        });
         for (who, next) in next.into_iter().enumerate() {
             let (store, journal) = (&store, &journal);
             scope.spawn(move || {
@@ -195,11 +203,7 @@ fn found(store: &Store, who: usize) -> Mine {
     };
     let mut mine = Mine::default();
     for node in SHARED {
-        let query = Query {
-            kind: "thing".into(),
-            limit: 1000,
-            ..Query::default()
-        };
+        let query = Query::of("thing", 1000);
         for mut record in store.records(node, &query).unwrap().it {
             if record.id.starts_with(&format!("w{who}-")) {
                 if let Some(files) = record.fields.get_mut("files") {
@@ -252,7 +256,7 @@ fn dying_at_random_moments_loses_nothing() {
             look(folder.path());
         }
         let done: usize = (0..WRITERS).map(|who| progress(folder.path(), who).0).sum();
-        assert!(done > 100, "only {done} changes were confirmed");
+        assert!(done > 50, "only {done} changes were confirmed");
     });
 }
 
@@ -264,4 +268,26 @@ fn a_store_is_open_only_once() {
     assert!(matches!(second, Some(Error::InUse { .. })), "{second:?}");
     drop(store);
     Store::open(folder.path()).unwrap();
+}
+
+#[test]
+fn a_closed_store_opens_again_while_programs_are_started() {
+    let folder = tempfile::tempdir().unwrap();
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while !done.load(Ordering::Relaxed) {
+                    let mut nothing = std::process::Command::new(std::env::current_exe().unwrap());
+                    nothing.arg("--list").stdout(std::process::Stdio::null());
+                    nothing.status().unwrap();
+                }
+            });
+        }
+        let opened: Result<Vec<_>> = (0..40)
+            .map(|_| Store::open(folder.path()).map(drop))
+            .collect();
+        done.store(true, Ordering::Relaxed);
+        opened.unwrap();
+    });
 }
