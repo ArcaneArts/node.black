@@ -1,0 +1,52 @@
+// The chosen thing beside the list. Every kind has the same parts in the same
+// order, and its driver fills the frame at the top.
+
+import { type Entry, pathOf, useAsk, useInside } from '@node-black/client';
+import { Act, type Action, count, Largest, Look, type LookAt, type Part, size, Summary } from '@node-black/ui';
+import { Suspense } from 'react';
+import { useNodeActs } from '../node-acts.tsx';
+import { KeepHere, Lately, WhoHas } from '../node-screen.tsx';
+import { load, useKinds } from '../setup.tsx';
+import { bytesOf } from './rows.ts';
+
+/** What is in a folder: pictures if that is what it holds, or else what uses the
+ * space. */
+function useFolderLook(node: Entry): LookAt {
+  const { items } = useInside(node.ref);
+  const { coverOf } = useKinds();
+  const covers = items.map(coverOf).filter((one) => one !== undefined);
+  if (covers.length > 3 && covers.length > items.length * 0.8) return { as: 'pictures', pictures: covers };
+  const parts = items.flatMap((one): Part[] => (one.level === null || !bytesOf(one) ? [] : [{ id: one.ref, name: one.name, size: bytesOf(one) ?? 0 }]));
+  return parts.length > 0 ? { as: 'chart', chart: <Largest parts={parts} /> } : { as: 'nothing' };
+}
+
+export function NodeLook({ node, isPlace }: {
+  node: Entry;
+  /** Nothing is chosen, and this is the folder itself. */
+  isPlace: boolean;
+}) {
+  const { nameOf, leadOf, web, nowOf } = useKinds();
+  const acts = useNodeActs();
+  const folder = useFolderLook(node);
+  const { items, more } = useInside(node.holds_nodes ? node.ref : null);
+  const status = useAsk('get_status', { ref: node.ref }).data;
+  const look = web(node.kind)?.look;
+  const Own = look && load(look);
+  const bytes = bytesOf(node);
+  const kind = node.above.length === 0 && node.holds_nodes ? 'Organization' : nameOf(node);
+  const things = node.holds_nodes ? (items.length === 0 ? 'empty' : `${count(items.length, 'thing')}${more ? ' or more' : ''}`) : undefined;
+  const find = (id: string) => acts.find((one): one is Action<Entry> => one !== '-' && one.id === id);
+  const [open, share] = [find('node.open'), find('node.share')];
+  return (
+    <Summary
+      name={node.name} note={[kind, things, bytes ? size(bytes) : undefined].filter(Boolean).join(', ')} path={pathOf(node)} live={nowOf(node, status)}
+      lead={leadOf(node)}
+      look={Own ? <Suspense fallback={<Look of={{ as: 'nothing' }} lead={leadOf(node)} />}><Own node={node} /></Suspense> : node.holds_nodes ? folder : { as: 'nothing' }}
+      acts={<>{!isPlace && open && <Act main do={open} on={node} />}{share && <Act do={share} on={node} />}</>}
+    >
+      <KeepHere node={node} />
+      <WhoHas node={node} />
+      <Lately node={node} most={3} />
+    </Summary>
+  );
+}

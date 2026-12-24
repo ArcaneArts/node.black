@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import './look.css';
 import { useHost } from './host.tsx';
 import { FaceAt, LeadMark, type Lead, Status, SyncMark, useSyncWords, People } from './marks.tsx';
@@ -53,7 +53,8 @@ export function Summary({ name, note, look, lead, live, acts, children, path }: 
   name: string;
   /** `Picture, 8.4 MB` */
   note: string;
-  look: LookAt;
+  /** What it looks like, or a component that draws a `Look` by itself. */
+  look: LookAt | ReactElement;
   lead?: Lead;
   live?: Live | undefined;
   /** `<Act main do={open} …/>` and one more. */
@@ -64,7 +65,7 @@ export function Summary({ name, note, look, lead, live, acts, children, path }: 
 }) {
   return (
     <>
-      <Look of={look} {...(lead && { lead })} />
+      {isValidElement(look) ? look : <Look of={look as LookAt} {...(lead && { lead })} />}
       <div className="nb-summary">
         <h2>{name}</h2>
         <p>{note}</p>

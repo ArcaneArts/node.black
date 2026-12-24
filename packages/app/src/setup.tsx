@@ -1,0 +1,126 @@
+// What every screen may ask about the app it is in: the kinds there are, how
+// they look, and where things are.
+
+import { type Entry, type Kind, type Me, pathOf, type Status, useAsk, useClient } from '@node-black/client';
+import type { Lead, Live, Sync } from '@node-black/ui';
+import { File, Folder, FolderLock } from 'lucide-react';
+import { type ComponentType, createContext, type LazyExoticComponent, lazy, type ReactNode, useContext, useMemo, useSyncExternalStore } from 'react';
+import type { Device } from './device.ts';
+import type { AppWeb, DriverWeb, KindWeb, Lazy } from './driver.ts';
+import { toApp, toPath, toRef } from './route.ts';
+
+interface Setup {
+  drivers: readonly DriverWeb[];
+  device: Device;
+  /** Set in an app for one job. */
+  only: string | undefined;
+}
+const Context = createContext<Setup | null>(null);
+
+export function SetupProvider({ children, ...setup }: Setup & { children: ReactNode }) {
+  const { drivers, device, only } = setup;
+  return <Context value={useMemo(() => ({ drivers, device, only }), [drivers, device, only])}>{children}</Context>;
+}
+export function useSetup(): Setup {
+  const setup = useContext(Context);
+  if (!setup) throw new Error('This has to be inside <App>');
+  return setup;
+}
+
+/** Whoever is signed in, and the top of the tree. */
+export const useMe = (): Me | undefined => useAsk('me', {}).data;
+
+const loaded = new WeakMap<object, unknown>();
+/** Loads a screen once, however often it is shown. */
+export function load<P>(screen: Lazy<P>): LazyExoticComponent<ComponentType<P>> {
+  const had = loaded.get(screen);
+  // It was put there under this very screen, so it is of this type.
+  if (had) return had as LazyExoticComponent<ComponentType<P>>;
+  const made = lazy(screen as () => Promise<{ default: ComponentType<unknown> }>) as LazyExoticComponent<ComponentType<P>>;
+  loaded.set(screen, made);
+  return made;
+}
+
+export interface Kinds {
+  /** From the manifest, once it is known. */
+  kind: (id: string) => Kind | undefined;
+  /** `Calendar`. For a file, what its ending says. */
+  nameOf: (node: Pick<Entry, 'kind' | 'name' | 'link'>) => string;
+  web: (id: string) => KindWeb | undefined;
+  leadOf: (node: Entry) => Lead;
+  coverOf: (node: Entry) => string | undefined;
+  /** What is going on with it, from what its driver reports. */
+  nowOf: (node: Entry, status: Status | undefined) => Live | undefined;
+  /** The app that shows this kind. */
+  appOf: (kind: string) => AppWeb | undefined;
+  apps: readonly AppWeb[];
+}
+
+const ENDINGS: Readonly<Record<string, string>> = {
+  md: 'Document', rtf: 'Document', txt: 'Text', pdf: 'PDF', png: 'Picture', jpg: 'Picture', jpeg: 'Picture', gif: 'Picture', webp: 'Picture', heic: 'Picture', svg: 'Drawing',
+  mp4: 'Video', mov: 'Video', webm: 'Video', mp3: 'Audio', wav: 'Audio', m4a: 'Audio', flac: 'Audio', csv: 'Table', xlsx: 'Spreadsheet', docx: 'Word file', pptx: 'Slides', zip: 'Archive', ics: 'Event', eml: 'Message', vcf: 'Contact',
+};
+export const endingOf = (name: string): string => (name.lastIndexOf('.') > 0 ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '');
+
+/** How every kind of node looks. */
+export function useKinds(): Kinds {
+  const { drivers } = useSetup();
+  const client = useClient();
+  const { data: manifests } = useAsk('kinds', {});
+  return useMemo(() => {
+    const kinds = new Map((manifests ?? []).flatMap((one) => one.kinds.map((kind) => [kind.id, kind] as const)));
+    const webs = new Map(drivers.flatMap((one) => Object.entries(one.kinds)));
+    const apps = drivers.flatMap((one) => one.apps ?? []);
+    const kind = (id: string) => kinds.get(id);
+    return {
+      kind,
+      apps,
+      web: (id) => webs.get(id),
+      nameOf: (node) => {
+        const said = kind(node.kind)?.name ?? node.kind;
+        return node.kind === 'file' ? (ENDINGS[endingOf(node.name)] ?? 'File') : said.slice(0, 1).toUpperCase() + said.slice(1);
+      },
+      leadOf: (node) => {
+        if (node.level === null) return { icon: FolderLock };
+        const web = webs.get(node.kind);
+        const lead = web?.lead?.(node, ({ rev } = {}) => client.wire.address({ ref: node.ref, rev }));
+        if (lead) return lead;
+        return { icon: web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File) };
+      },
+      coverOf: (node) => (node.level === null ? undefined : webs.get(node.kind)?.cover?.(node, () => client.wire.address({ ref: node.ref }))),
+      nowOf: (node, status) => {
+        if (!status) return undefined;
+        const { health } = status;
+        const said = webs.get(node.kind)?.now?.(status, node);
+        if (said) return said;
+        if (health === 'fine') return undefined;
+        if ('working' in health) return { tone: 'moving', text: health.working.what };
+        // With a way to fix it, somebody has to decide. Without one it is broken.
+        return { tone: health.stuck.fix ? 'attention' : 'trouble', text: health.stuck.why };
+      },
+      appOf: (id) => apps.find(({ finds }) => ('kind' in finds ? finds.kind === id : kind(id)?.provides.some((one) => one.shape === finds.shape))),
+    };
+  }, [drivers, manifests, client]);
+}
+
+/** Where a node opens. Something below a folder that this person cannot see has
+ * no path for them, so it is reached by its ref. */
+export function useAddress(): (node: Pick<Entry, 'ref' | 'above' | 'name' | 'kind'>, query?: string) => string {
+  const me = useMe();
+  const { appOf, web } = useKinds();
+  const { only } = useSetup();
+  return useMemo(() => (node, query = '') => {
+    const app = web(node.kind)?.screen ? undefined : appOf(node.kind);
+    if (app && (!only || app.id === only)) return `${toApp(app.id)}?open=${encodeURIComponent(node.ref)}`;
+    const whole = me?.level != null && (node.ref === me.top.ref || node.above[0]?.ref === me.top.ref);
+    return whole ? toPath(node.ref === me.top.ref ? '/' : pathOf(node), query) : `${toRef(node.ref)}${query && `?${query}`}`;
+  }, [me, appOf, web, only]);
+}
+
+/** Where things are on this device, and what keeps them. */
+export function useDevice(): Device {
+  const { device } = useSetup();
+  useSyncExternalStore(device.subscribe, device.round);
+  return device;
+}
+export const useSync = (ref: string): Sync | undefined => useDevice().of(ref);

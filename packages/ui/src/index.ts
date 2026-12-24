@@ -13,7 +13,7 @@ export { useWidth, type Width } from './width.ts';
 // A screen
 export { Beside, type Panel, Screen, Section, Split, type Tab, Tabs } from './screen.tsx';
 export type { PathPart, Suggest, Suggested } from './path.tsx';
-export { Canvas, Code, Copy, Go, Headline, Mark, Strong, Text } from './text.tsx';
+export { Canvas, Code, Copy, Go, Headline, Mark, Prose, Strong, Text } from './text.tsx';
 
 // Show
 export { Browse, type BrowseProps, type Column, type Sort, type Thing } from './browse.tsx';

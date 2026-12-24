@@ -1,6 +1,6 @@
 import { GitBranch, Laptop, NotebookText, Smartphone } from 'lucide-react';
 import { useState } from 'react';
-import { Ago, Beside, Board, Browse, Checklist, Count, Face, Faces, Facts, Feed, Figure, Heading, History, Keep, Largest, List, Look, People, Section, type Sort, Status, Summary, SyncMark, Tabs, Tag, TINTS, Trend, Used, Act, ActRow, Go, Headline, Mark, Text, Strong, Code, Copy, Canvas, useWords, size } from '../../src/index.ts';
+import { Ago, Beside, Board, Browse, Checklist, Count, Face, Faces, Facts, Feed, Figure, Heading, History, Keep, Largest, List, Look, People, Section, type Sort, Status, Summary, SyncMark, Tabs, Tag, TINTS, Trend, Used, Act, ActRow, Go, Headline, Mark, Prose, Text, Strong, Code, Copy, Canvas, useWords, size } from '../../src/index.ts';
 import { Art } from '../art.tsx';
 import type { Specimen } from '../bench.ts';
 import { ago, DAY, drawNode, HOURS, host, node, nodeActs, type Node, NOW, PICTURES, TREE } from '../sample.tsx';
@@ -100,6 +100,7 @@ export const MARKS: Specimen[] = [
   { of: 'Ago', state: 'near and far', draw: () => <ActRow><Ago at={ago(3)} /><Ago at={ago(30, HOURS)} /><Ago at={ago(400, DAY)} /><Ago at={NOW + 2 * DAY} /></ActRow> },
   { of: 'Headline', state: 'with what matters marked', wide: true, draw: () => <Headline><b>Claude on my laptop</b> can open and change <Mark>everything you can</Mark>. In 30 days it <Mark full>opened things 259 times</Mark>, in 4 folders.</Headline> },
   { of: 'Text', state: 'plain, strong and quiet', draw: () => <><Text>Paste this address into <Strong>your AI app</Strong>. It brings you back here.</Text><Text quiet>For a script, <Go to="/">make a key</Go>.</Text></> },
+  { of: 'Prose', state: 'a message', draw: () => <Prose text={'Bring the **long** ropes, @Sam. See [the list](/) or https://tidewater.example/crane.\n\n1. The two heavy ones\n2. `nbk open /projects`\n\n> Only until noon.\n\n<b>Not HTML</b> and [not this](javascript:alert(1))'} special={(word) => <Strong>{word}</Strong>} /> },
   { of: 'Strong', state: 'in a line', draw: () => <Text>Paste this into <Strong>your AI app</Strong>.</Text> },
   { of: 'Code', state: 'in a line', draw: () => <Text>Lee merged <Code>4cc534b</Code> into <Code>main</Code>.</Text> },
   { of: 'Go', state: 'in a line, and at the end of a section', draw: () => <ActRow><Go to="/">Dana</Go><Go quiet to="/">See all</Go></ActRow> },

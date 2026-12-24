@@ -1,4 +1,5 @@
 import type { BrowserContextOptions, Page } from 'playwright';
+import type { Site } from './site.ts';
 
 export interface Check {
   name: string;
@@ -67,4 +68,34 @@ export async function scrollFrames(page: Page, seconds = 3) {
   const sorted = times.toSorted((a, b) => a - b);
   const at = (share: number) => Math.round((sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0) * 10) / 10;
   return { typical: at(0.5), slow: at(0.99), frames: times.length };
+}
+
+/** Runs checks a few at a time, and the ones that measure something alone.
+ * Words on the command line pick the ones that have them in their name. */
+export async function runChecks(all: readonly Check[], site: Site): Promise<void> {
+  const only = process.argv.slice(2).filter((one) => one !== '--');
+  const checks = all.filter((one) => only.length === 0 || only.some((word) => one.name.includes(word)));
+  let failed = 0;
+  const run = async (check: Check) => {
+    const wrong: string[] = [];
+    let said: string | void = undefined;
+    try {
+      const page = await site.open(check.at, check.on, wrong);
+      page.setDefaultTimeout(6000);
+      said = await check.run(page);
+      await page.context().close();
+    } catch (e) {
+      wrong.push(e instanceof Error ? e.message.split('\n').slice(0, 6).join('\n     ') : String(e));
+    }
+    if (wrong.length > 0) failed += 1;
+    console.log(`${wrong.length > 0 ? 'FAIL' : ' ok '} ${check.name}${said ? ` (${said})` : ''}${wrong.map((one) => `\n     ${one}`).join('')}`);
+  };
+  const queue = checks.filter((one) => !one.alone);
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let check = queue.shift(); check; check = queue.shift()) await run(check);
+  }));
+  for (const check of checks.filter((one) => one.alone)) await run(check);
+  await site.close();
+  console.log(`${checks.length - failed} of ${checks.length} work`);
+  if (failed > 0) process.exitCode = 1;
 }
