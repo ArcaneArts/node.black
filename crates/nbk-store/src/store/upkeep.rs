@@ -40,11 +40,17 @@ impl Store {
         }
     }
 
+    /// Writes down who opened what.
+    pub(super) fn write_visits(&self) -> Result<()> {
+        self.logs
+            .write_visits(|node| self.central.read(|conn| central::above(conn, node)))
+    }
+
     pub(super) fn keep_tidy(&self) -> Result<()> {
         // One thing going wrong does not keep the others from being done.
         let caught_up = self.catch_up();
         let logged = self.log();
-        let visits = self.logs.write_visits();
+        let visits = self.write_visits();
         self.files.close_idle();
         caught_up.and(logged).and(visits)
     }

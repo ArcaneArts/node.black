@@ -5,6 +5,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Storage
 
 - Notices that were seen are never removed. One row each, so it takes years to matter.
+- A file that only a notice still needs is in nobody's storage total.
 - Changing contents and records of one node takes two saves.
 - What programs such as Git write in a node's folder is not flushed by the store.
 

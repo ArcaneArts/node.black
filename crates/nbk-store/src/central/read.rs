@@ -2,7 +2,8 @@
 
 use super::common::read_json;
 use super::edit::level;
-use crate::types::{Account, By, Changed, Entry, Rev, Seen, Share, Version};
+use super::total::keep_up;
+use crate::types::{Account, By, Changed, Entry, Rev, Seen, Share, Usage, Version};
 use crate::{Error, Hash, Result};
 use nbk_core::name_key;
 use nbk_driver::{Blob, Time, Value};
@@ -11,7 +12,8 @@ use std::collections::BTreeMap;
 
 const ENTRY: &str = "SELECT id, parent, name, kind, nodes.rev, inside, own_file, bytes,
                             made_at, changed_at, limited, link, trashed,
-                            changed_user, changed_through, changed_really
+                            changed_user, changed_through, changed_really,
+                            total_now, total_old
                      FROM nodes LEFT JOIN contents
                        ON contents.node = nodes.id AND contents.rev = nodes.contents";
 
@@ -38,6 +40,10 @@ fn read_entry(r: &Row<'_>) -> rusqlite::Result<Entry> {
             really: r.get(15)?,
             at: changed,
             request: None,
+        },
+        total: Usage {
+            now: r.get::<_, i64>(16)? as u64,
+            old: r.get::<_, i64>(17)? as u64,
         },
     })
 }
@@ -315,7 +321,9 @@ pub(crate) fn measured(conn: &Connection, node: &str, bytes: u64) -> Result<()> 
     entry(conn, node)?;
     let sql = "INSERT INTO folders VALUES (?1, ?2)
                ON CONFLICT DO UPDATE SET bytes = excluded.bytes";
-    conn.prepare_cached(sql)?
-        .execute(params![node, bytes as i64])?;
-    Ok(())
+    keep_up(conn, node, || {
+        conn.prepare_cached(sql)?
+            .execute(params![node, bytes as i64])?;
+        Ok(())
+    })
 }
