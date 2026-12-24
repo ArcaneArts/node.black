@@ -1,0 +1,157 @@
+//! File contents and attachments, each stored once under the hash of its bytes.
+//!
+//! Streamed in and out, never whole in memory. Not encrypted yet, which is
+//! settled for later. Nothing outside this folder knows that blobs are files,
+//! so a bucket can take their place.
+
+mod hash;
+mod held;
+mod reader;
+
+pub(crate) use hash::Hash;
+pub use held::Held;
+
+use crate::disk::{Disk, NewFile};
+use crate::{Error, Result};
+use held::Holds;
+use nbk_driver::Blob;
+use sha2::{Digest, Sha256};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// How much of a blob is in memory at once.
+const PART: usize = 128 * 1024;
+
+/// All blobs, in 256 folders named after the first two letters of the hash.
+pub(crate) struct Blobs {
+    disk: Arc<dyn Disk>,
+    folder: PathBuf,
+    holds: Arc<Holds>,
+    next: AtomicU64,
+}
+
+impl Blobs {
+    /// Opens the folder of blobs, and makes it if this is the first time. Only
+    /// one program may have it open, because half-written files are thrown
+    /// away here.
+    pub fn open(disk: Arc<dyn Disk>, folder: &Path) -> Result<Self> {
+        let blobs = Self {
+            disk,
+            folder: folder.to_owned(),
+            holds: Arc::default(),
+            next: AtomicU64::new(0),
+        };
+        let unfinished = blobs.unfinished();
+        let folders = (0..=255).map(|n| folder.join(format!("{n:02x}")));
+        for one in [folder.to_owned(), unfinished.clone()]
+            .into_iter()
+            .chain(folders)
+        {
+            step!("make a folder for blobs");
+            let made = blobs.disk.make_folder(&one);
+            made.map_err(|e| Error::io(&one, &e))?;
+        }
+        // Every time, not only when something was made. The program may have
+        // died last time between making a folder and flushing it.
+        blobs.flush(folder)?;
+        blobs.flush(folder.parent().unwrap_or(Path::new(".")))?;
+
+        for name in blobs.list(&unfinished)? {
+            step!("throw away a half-written blob");
+            blobs.remove_file(&unfinished.join(name))?;
+        }
+        Ok(blobs)
+    }
+
+    /// Stores what comes out of `from`. When this returns, the blob is in place
+    /// and safe from losing power, so a database may mention it.
+    pub fn put(&self, label: &str, from: &mut dyn Read) -> Result<Held> {
+        let number = self.next.fetch_add(1, Ordering::Relaxed);
+        let file = self.unfinished().join(number.to_string());
+        let put = self.put_through(&file, label, from);
+        if put.is_err() {
+            // Whatever is left goes when the folder is next opened.
+            let _ = self.disk.remove(&file);
+        }
+        put
+    }
+
+    fn put_through(&self, file: &Path, label: &str, from: &mut dyn Read) -> Result<Held> {
+        let about = |e: std::io::Error| Error::io(file, &e);
+        step!("make a file for a blob");
+        let mut to = self.disk.create(file).map_err(about)?;
+        let (hash, bytes) = copy(from, &mut *to).map_err(|e| e.about(file))?;
+        step!("flush a blob");
+        to.flush_to_disk().map_err(about)?;
+        drop(to);
+
+        // Held from before it has its name, so cleaning up cannot take it.
+        let hold = self.holds.take(hash);
+        let place = self.place(hash);
+        // Even if there is a file already. It has the same bytes, unless it was
+        // damaged, and its name may not have been flushed yet.
+        step!("put a blob in place");
+        let placed = self.disk.rename(file, &place);
+        placed.map_err(|e| Error::io(&place, &e))?;
+        passed!("a blob is in place");
+        self.flush(&self.folder.join(&hash.to_string()[..2]))?;
+        passed!("a blob is safe");
+        let id = hash.to_string();
+        Ok(Held::new(Blob { id, bytes }, label, hold))
+    }
+
+    /// Reads a blob from the start. If the bytes turn out not to match the
+    /// hash, the last read fails, so damage is never taken for the real thing.
+    pub fn read(&self, hash: Hash) -> Result<Box<dyn Read + Send>> {
+        let place = self.place(hash);
+        let file = self.disk.open(&place).map_err(|e| Error::io(&place, &e))?;
+        Ok(Box::new(reader::Checked::new(file, hash)))
+    }
+
+    /// Where a blob is, or would be.
+    fn place(&self, hash: Hash) -> PathBuf {
+        let name = hash.to_string();
+        self.folder.join(&name[..2]).join(&name[2..])
+    }
+
+    fn unfinished(&self) -> PathBuf {
+        self.folder.join("new")
+    }
+
+    fn list(&self, folder: &Path) -> Result<Vec<String>> {
+        let names = self.disk.list(folder);
+        names.map_err(|e| Error::io(folder, &e))
+    }
+
+    fn remove_file(&self, file: &Path) -> Result<()> {
+        self.disk.remove(file).map_err(|e| Error::io(file, &e))
+    }
+
+    fn flush(&self, folder: &Path) -> Result<()> {
+        step!("flush a folder of blobs");
+        let flushed = self.disk.flush_folder(folder);
+        flushed.map_err(|e| Error::io(folder, &e))
+    }
+}
+
+/// Copies a stream to a file, and works out its hash and length on the way.
+fn copy(from: &mut dyn Read, to: &mut dyn NewFile) -> Result<(Hash, u64)> {
+    let mut hasher = Sha256::new();
+    let mut part = vec![0; PART];
+    let mut bytes = 0;
+    loop {
+        let read = match from.read(&mut part) {
+            Ok(0) => return Ok((Hash::from(hasher), bytes)),
+            Ok(read) => read,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(Error::Source { why: e.to_string() }),
+        };
+        step!("write part of a blob");
+        to.write_all(&part[..read])
+            .map_err(|e| Error::io(Path::new(""), &e))?;
+        hasher.update(&part[..read]);
+        bytes += read as u64;
+    }
+}

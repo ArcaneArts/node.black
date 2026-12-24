@@ -22,7 +22,9 @@
 /* On a wide window this is in view at the side. */
 .usr-full { display: flex; align-items: center; gap: 9px; padding: 0 0 14px; color: var(--attention); }
 .usr-full .button { margin-left: auto; color: var(--text); }
-@media (min-width: 1080px) { .usr-full { display: none; } }
+@media (min-width: 1080px) { .usr-full, .usr-near { display: none; } }
+@media (max-width: 1079px) { .usr-beside { display: none; } }
+.usr-near { margin-top: 18px; }
 
 .usr-note { display: flex; gap: 9px; align-items: center; padding: 2px 0 18px; color: var(--muted); }
 
@@ -42,7 +44,11 @@
 .usr-cell-name b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .usr-cell:not([data-leaf]) .usr-cell-name b { white-space: normal; }
 .usr-cell small { opacity: 0.72; font-size: 12px; max-width: 100%; }
-.usr-cell small.live { opacity: 1; }
+.usr-cell small.live, .usr-cell .usr-warn { opacity: 1; }
+.usr-warn { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--attention); }
+.usr-warn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* On a filled folder the ground is the other way round, so the color is too. */
+.usr-cell[data-full] .usr-warn { color: light-dark(#efb343, #8f5b00); }
 .usr-cell[data-leaf] { flex-direction: row; align-items: center; gap: 10px; padding-block: 0; }
 .usr-times { font-variant-numeric: tabular-nums; }
 .usr-cell[data-leaf] .usr-times { margin-left: auto; }
@@ -165,6 +171,10 @@
 .usr-copy .button { flex: none; height: 32px; }
 .usr-copy code { flex: 1; min-width: 0; font: 11.5px/1.45 var(--mono); overflow-wrap: anywhere; }
 .usr-keepers { display: flex; align-items: center; gap: 12px; text-align: left; border-radius: 8px; color: var(--muted); }
+.usr-beside:empty { display: none; }
+.usr-beside { margin-top: 12px; }
+.usr-gap { display: flex; align-items: baseline; gap: 9px; text-align: left; border-radius: 6px; color: var(--attention); }
+@media (hover: hover) { .usr-gap:enabled:hover { text-decoration: underline; text-underline-offset: 3px; } }
 
 /* Someone else */
 .usr-member { max-width: 560px !important; padding-top: 24px; animation: fade-up 400ms var(--ease); }
@@ -181,6 +191,7 @@
 .usr-first .usr-map { margin-top: 30px; }
 
 /* Connecting */
+.usr-steps { outline: none; }
 .usr-step { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; outline: none; }
 .overlay:has(.usr-step) { max-height: min(820px, calc(100dvh - 48px)); }
 .usr-step .usr-copy { margin: 0; }

@@ -67,7 +67,8 @@ export const USER_CHECKS: Check[] = [
       same(wrote, ['See the 2 times it was here', 'Open', 'Close this folder to it'], 'menu');
       await cell(page, 'taxes').click();
       await page.getByRole('menuitem', { name: 'Close this folder to it' }).click();
-      must((await said(page)).includes('everything you can except taxes'), await said(page));
+      await page.locator('.usr-say', { hasText: 'everything you can except taxes' }).waitFor();
+      must((await said(page)).endsWith('259 times, in 4 folders.'), await said(page));
       const now = await lit(page);
       must(!now.includes('taxes') && now.includes('scans') && now.includes('support'), `reaches ${now.join(', ')}`);
       await page.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -82,7 +83,7 @@ export const USER_CHECKS: Check[] = [
     },
   },
   {
-    name: 'undoing a morning is one press, and lists what it left alone', at: '/users/claude', on: desktop,
+    name: 'undoing a morning is one press, and lists what it left alone', at: '/users/claude?as=dana', on: desktop,
     async run(page) {
       await page.getByRole('button', { name: 'Undo all since 7:08' }).click();
       await page.getByText('9 changes undone, back to 7:08').waitFor();
@@ -178,6 +179,26 @@ export const USER_CHECKS: Check[] = [
     },
   },
   {
+    name: 'an avatar says who gets into a folder through it', at: '/users/claude?as=dana', on: desktop,
+    async run(page) {
+      await page.getByText('You and Lee can connect AIs to it, and see what it sees').waitFor();
+      must((await cell(page, 'contracts').innerText()).includes('Lee can get in'), 'the map does not say so');
+      await page.getByRole('button', { name: 'Lee is kept out of contracts, and can get in through Claude' }).click();
+      await page.getByRole('dialog').getByText('Lee cannot open contracts without it').waitFor();
+    },
+  },
+  {
+    name: 'from sharing to what Claude can reach, for someone who does not look after it', at: '/projects/api?share&who=claude', on: desktop,
+    async run(page) {
+      await page.getByRole('dialog').getByRole('button', { name: 'See what Claude can reach' }).click();
+      await page.locator('.usr-heart').waitFor();
+      same(await lit(page), ['api', 'code', 'contracts', 'interviews', 'launch', 'u-claude'], 'what it reaches');
+      const text = await page.locator('main').innerText();
+      must(text.includes('Dana and Lee can connect AIs to it'), 'it does not name who connects AIs');
+      for (const word of ["Dana's desk", 'Turn Claude off', 'mcp/claude', 'Connect an AI', 'Asked for']) must(!text.includes(word), `it shows ${word}`);
+    },
+  },
+  {
     name: 'anyone else sees who Lee is, and what they share', at: '/users/lee', on: desktop,
     async run(page) {
       const text = await page.locator('main').innerText();
@@ -231,7 +252,7 @@ export const USER_CHECKS: Check[] = [
       same(await page.evaluate(() => document.getAnimations().length), 0, 'animations');
     },
   },
-  ...['/users/sam', '/users/claude', '/users/lee?as=dana', '/users/lee', '/users/sam?case=long', '/users/sam?connect=choose', '/users/sam?through=laptop&opened'].map((at): Check => ({
+  ...['/users/sam', '/users/claude?as=dana', '/users/claude', '/users/lee?as=dana', '/users/lee', '/users/sam?case=long', '/users/sam?connect=choose', '/users/sam?through=laptop&opened'].map((at): Check => ({
     name: `fits a small phone, ${at}`, at, on: { ...phone, viewport: { width: 320, height: 568 } },
     async run(page) {
       const wide = await page.evaluate(() => [...document.querySelectorAll('main, .usr, .usr-main, .overlay, .overlay-body')].filter((one) => one.scrollWidth > one.clientWidth + 1).map((one) => `${one.className || one.tagName} by ${one.scrollWidth - one.clientWidth}`));

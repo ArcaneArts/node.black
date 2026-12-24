@@ -19,6 +19,7 @@ rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"
 rustix = { version = "1.1.7", features = ["process"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sha2 = "0.11.3"
 tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio = { version = "1.55.0", features = ["macros", "rt"] }
@@ -26,3 +27,8 @@ tokio = { version = "1.55.0", features = ["macros", "rt"] }
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
+
+# Other people's code, such as SQLite and SHA-256, at full speed while testing.
+# Our own keeps every check of a debug build.
+[profile.dev.package."*"]
+opt-level = 3

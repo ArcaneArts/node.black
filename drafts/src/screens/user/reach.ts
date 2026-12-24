@@ -3,7 +3,7 @@
 
 import { user } from '../../data/people.ts';
 import type { Item, Level } from '../../data/types.ts';
-import { above, get, inside, opensAsFolder, pathOf, sharesOn } from '../../shared/store.ts';
+import { above, get, inside, isLimited, opensAsFolder, pathOf, sharesOn } from '../../shared/store.ts';
 
 /** One folder on the map. */
 export interface Spot {
@@ -12,7 +12,7 @@ export interface Spot {
   children: Spot[];
   /** Its contents are not for whoever is looking. */
   shut?: true;
-  /** The account itself has no access. */
+  /** Limited to its own list, and the account is not on it. */
   closed?: true;
 }
 
@@ -35,12 +35,13 @@ function spot(item: Item, depth: number): Spot {
 export function mapOf(who: string, viewer: string, bare = false): Spot {
   const { name, is } = user(who);
   const mine = spot(get(`u-${who}`), 1);
-  const open = who === viewer || is === 'avatar';
+  const open = who === viewer || (is === 'avatar' && levelOf(viewer, mine.id) === 'admin');
   mine.label = who === viewer ? 'Your own folder' : `${name}'s own folder`;
   if (bare) mine.children = [];
   if (!open) Object.assign(mine, { shut: true, children: [] });
-  const rest = folders('root').filter((one) => one.id !== 'users').map((one) => (one.closed ? { ...spot(one, 1), closed: true as const } : spot(one, 1)));
-  return { id: 'root', label: get('root').name, children: [mine, ...rest] };
+  const all = { id: 'root', label: get('root').name, children: [mine, ...folders('root').filter((one) => one.id !== 'users').map((one) => spot(one, 1))] };
+  for (const one of flat(all)) if (isLimited(one.id) && !levelOf(who, one.id)) one.closed = true;
+  return all;
 }
 
 export const flat = (at: Spot): Spot[] => [at, ...at.children.flatMap(flat)];
@@ -52,8 +53,7 @@ const RANK: Record<Level, number> = { read: 0, write: 1, admin: 2 };
 export function levelOf(who: string, id: string): Level | null {
   const path = above(id);
   const personal = path.find((one) => one.parent === 'users');
-  if (personal) return personal.id === `u-${who}` ? 'admin' : null;
-  if (path.some((one) => one.closed) && who !== 'dana') return null;
+  if (personal?.id === `u-${who}`) return 'admin';
   return sharesOn(id).find((one) => one.who === who)?.level ?? null;
 }
 

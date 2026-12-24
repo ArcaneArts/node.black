@@ -11,6 +11,8 @@ export interface Look {
   opened?: number;
   /** Shown where access was given, such as "Write until 31 Dec". */
   note?: string | undefined;
+  /** Something about this folder that needs a decision. */
+  warn?: string;
   /** It tried to get in here and could not. */
   asked?: number;
   /** Something is happening here this moment. */
@@ -95,14 +97,14 @@ export function Reach({ map, look, label, picks = false, menuOn, onPress }: {
     <div ref={box} className={`usr-map${picks ? ' picks' : ''}`} role="tree" aria-label={label} onKeyDown={keys}>
       {all.map((one) => {
         const { spot } = one;
-        const { level, opened = 0, note, asked, live } = look(spot.id);
+        const { level, opened = 0, note, warn, asked, live } = look(spot.id);
         const press = (x: number, y: number) => {
           setAt(spot.id);
           onPress(spot, { x, y });
         };
         const says = [
           spot.label, spot.closed ? 'no access' : level ? (picks ? 'chosen' : `can ${level === 'read' ? 'open' : 'change'}`) : picks ? 'not chosen' : 'out of reach',
-          opened > 0 && `opened ${count(opened, 'time')}`, note, asked && `asked for ${count(asked, 'time')}`, live && 'working here now',
+          opened > 0 && `opened ${count(opened, 'time')}`, note, warn, asked && `asked for ${count(asked, 'time')}`, live && 'working here now',
         ].filter(Boolean).join(', ');
         return (
           <button
@@ -141,6 +143,7 @@ export function Reach({ map, look, label, picks = false, menuOn, onPress }: {
           >
             <span className="usr-cell-name">{(spot.shut || spot.closed) && <Lock size={12} aria-hidden />}<b>{spot.label}</b>{live && <i className="usr-dot" />}</span>
             {note && <small>{note}</small>}
+            {warn && <small className="usr-warn"><Diamond size={11} aria-hidden /><span>{warn}</span></small>}
             {asked && <small className="live attention"><Diamond size={11} aria-hidden /><span>Asked for {count(asked, 'time')}</span></small>}
             {opened > 0 && level && <span className="usr-times">{opened.toLocaleString('en')}</span>}
           </button>

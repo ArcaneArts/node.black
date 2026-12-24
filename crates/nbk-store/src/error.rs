@@ -47,6 +47,12 @@ pub enum Error {
         /// What it said.
         why: String,
     },
+    /// Whatever the contents were being read from stopped early.
+    #[error("the contents stopped arriving: {why}")]
+    Source {
+        /// What it said.
+        why: String,
+    },
     /// A bug ended the write this one was grouped with.
     #[error("the write was interrupted")]
     Interrupted,

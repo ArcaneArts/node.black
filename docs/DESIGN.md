@@ -297,6 +297,16 @@ Whoever wants to save joins a queue for that file. If nobody is saving, they tak
 
 Each file records its version and upgrades when it is next opened. Everything is copied to a backup volume as it changes, node files before the central file, so a restored central database never mentions something that was not saved.
 
+### Blobs
+
+A blob is a file's contents or an attachment, stored once under the SHA-256 of its bytes. It is streamed in and out in small parts.
+
+Storing one takes four steps, in this order: write it to a file with a temporary name, flush that file, give it its real name, flush the folder. Only then may a database mention it. So a file with a blob's name always has the right bytes, and a half-written one is thrown away when the store next opens.
+
+Reading checks the hash on the way, and a damaged blob gives an error at the end. Storing the same bytes again repairs it.
+
+**Blobs are not encrypted yet.** That is [settled](#encryption) and comes with volumes. Until then, use a disk the operating system encrypts.
+
 ### What is proven and what is trusted
 
 Killing a program does not imitate losing power, because the operating system still finishes its writes. So these are separate claims.
@@ -306,6 +316,7 @@ Killing a program does not imitate losing power, because the operating system st
 | Killing the program loses no confirmed change and leaves no half of one | Proven. A test starts a real process and kills it at every step, and at random moments with several writers. |
 | That test would notice a loss | Proven. It is run on a store that confirms too early, and catches it. |
 | Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
+| A blob that was confirmed survives losing power, and none ever has the wrong bytes | Proven for the order of our own steps, on a stand-in disk that keeps or loses each unflushed name in every mix, and cuts short or blanks unflushed bytes. Leaving out any one of the flushes is caught. |
 | The folder is flushed before the first change to a new file | Proven for the order of our own steps |
 | SQLite flushes when it is told to, and its log survives losing power | Trusted. [Write-ahead log](https://www.sqlite.org/wal.html), [settings](https://www.sqlite.org/pragma.html#pragma_fullfsync), [how SQLite tests this](https://www.sqlite.org/testing.html) |
 | The disk really saves what it is asked to flush | Trusted. No program can check this. |
@@ -326,6 +337,8 @@ In plain layout, an edit made directly on the disk is a real edit. The server ta
 `nbk export` turns any folder, or the whole organization, into the plain layout at any time. It is how we prove nobody is locked in, so it runs in CI.
 
 ### Encryption
+
+*Not built yet.*
 
 Everything in packed layout is encrypted before it reaches a volume, with keys stored apart from the data. A leaked bucket or a stolen backup is unreadable. Plain layout has real files, so its disk should be encrypted by the operating system.
 

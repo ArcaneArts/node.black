@@ -9,9 +9,9 @@ import { PathBar } from '../tree/path-bar.tsx';
 import { Faces } from '../../shared/marks.tsx';
 import { type At, type Choice, Menu } from '../../shared/menu.tsx';
 import { go, href as link, replace, usePlace } from '../../shared/router.ts';
-import { find, get, pathOf, sharesOn } from '../../shared/store.ts';
+import { find, get, pathOf, sharesOn, useStore } from '../../shared/store.ts';
 import { say } from '../../shared/toast.tsx';
-import { cutOff, keepers, standing, undoing, useAccount } from './account.ts';
+import { cutOff, keepers, standing, undoing, useAccount, waysIn } from './account.ts';
 import { accountChoices, connectionChoices, deviceChoices, spotChoices } from './choices.ts';
 import { addressOf, Connect, connected, Copied, isStep } from './connect.tsx';
 import { type Account, AS_CLAUDE, asSeen, type Connection, LONG_NAME, openedBy, SEEN } from './data.ts';
@@ -28,6 +28,7 @@ const WORD: Record<Level, string> = { read: 'Read', write: 'Write', admin: 'Admi
 /** One account, for a person or an AI. The largest part shows what an AI can
  * reach and what it has opened, because that is what goes wrong quietly. */
 export function User({ item }: { item: Item }) {
+  const version = useStore();
   const { shows } = usePlace();
   const pretend = shows.get('case');
   const who = item.id.replace(/^u-/, '');
@@ -42,7 +43,7 @@ export function User({ item }: { item: Item }) {
     const seen = offline ? real.connections.map(asSeen) : real.connections;
     return { ...real, connections: real.off ? seen.map((one) => ({ ...one, cut: true as const })) : seen };
   }, [real, offline]);
-  const map = useMemo(() => mapOf(who, viewer, pretend === 'new'), [who, viewer, pretend]);
+  const map = useMemo(() => mapOf(who, viewer, pretend === 'new'), [who, viewer, pretend, version]);
   const [menu, setMenu] = useState<{ at: At; choices: Choice[]; label: string; on: string | null; path?: string } | null>(null);
   const [changing, setChanging] = useState<string | null>(null);
 
@@ -65,7 +66,12 @@ export function User({ item }: { item: Item }) {
 
   const avatar = is === 'avatar';
   const keeper = stands === 'keeper';
+  const watcher = stands === 'watcher';
   const manager = levelOf(viewer, 'users') === 'admin' && who !== viewer;
+  /** A folder's Admins can read its log, and everyone can read their own. */
+  const reads = (id: string) => keeper || levelOf(viewer, id) === 'admin';
+  const gaps = avatar && pretend !== 'new' ? waysIn(who).filter(({ on }) => levelOf(viewer, on)) : [];
+  const nameOf = (id: string) => (id === viewer ? 'You' : user(id).name);
   /** The account's own access, not that of something connected to it. */
   const self: Tile = {
     id: 'self', name: user(who).name, may: account.off ? 'Turned off' : 'Their own access',
@@ -74,11 +80,13 @@ export function User({ item }: { item: Item }) {
       const share = sharesOn(id).find((one) => one.who === who);
       const given = level && share?.on === id;
       const until = share?.until ? ` until ${day(share.until)}` : '';
-      const asked = pretend !== 'new' && account.asked?.on === id ? { asked: account.asked.times } : {};
+      const asked = pretend !== 'new' && account.asked?.on === id && levelOf(viewer, id) === 'admin' ? { asked: account.asked.times } : {};
+      const into = account.off ? [] : gaps.filter(({ on }) => on === id).map((one) => nameOf(one.who));
       return {
         level, ...asked,
+        ...(into.length > 0 ? { warn: `${listed(into)} can get in` } : {}),
         ...(given ? { note: `${WORD[share.level]}${until}` } : {}),
-        ...(avatar && pretend !== 'new' ? { opened: AS_CLAUDE.opened[id] ?? 0, live: AS_CLAUDE.nowOn === id && !offline && !account.off } : {}),
+        ...(avatar && pretend !== 'new' ? { opened: reads(id) ? (AS_CLAUDE.opened[id] ?? 0) : 0, live: AS_CLAUDE.nowOn === id && !offline && !account.off } : {}),
       };
     },
   };
@@ -86,7 +94,7 @@ export function User({ item }: { item: Item }) {
     id: one.id, name: one.name, may: '', of: one,
     look: (id) => ({
       level: one.cut || account.off ? null : through(who, one.reach, one.level, id),
-      opened: !keeper && id === `u-${who}` ? 0 : (one.opened[id] ?? 0),
+      opened: reads(id) ? (one.opened[id] ?? 0) : 0,
       live: one.nowOn === id && !one.cut && !offline,
       ...(one.reach.includes(id) && !one.cut ? { note: WORD[one.level] } : {}),
     }),
@@ -96,7 +104,9 @@ export function User({ item }: { item: Item }) {
   const one = tile?.of;
   const record = avatar ? (offline ? asSeen : (all: typeof AS_CLAUDE & { last: number }) => all)({ ...AS_CLAUDE, last: NOW }) : one;
   const undone = avatar ? account.undone : one?.undone;
-  const opened = useMemo(() => (record && pretend !== 'new' ? openedBy(record, undone).filter((line) => keeper || line.on !== `u-${who}`) : []), [one?.id, one?.opened, pretend, keeper, undone]);
+  const opened = useMemo(() => (record && pretend !== 'new' ? openedBy(record, undone).filter((line) => reads(line.on)) : []), [one?.id, one?.opened, pretend, stands, undone, version]);
+  /** Undo needs Write, like any other change. */
+  const mine = record?.changes.filter((each) => keeper || (watcher && levelOf(viewer, each.on) !== null && levelOf(viewer, each.on) !== 'read')) ?? [];
 
   const openMenu = (at: At, choices: Choice[], label: string, on: string | null, path?: string) => setMenu({ at, choices, label, on, ...(path ? { path } : {}) });
   const undo = (from?: number) => {
@@ -104,7 +114,7 @@ export function User({ item }: { item: Item }) {
     const set = (to: number | undefined) => (avatar ? doing.edit({ undone: to }) : one && doing.connection(one.id, { undone: to }));
     set(from);
     if (from === undefined) return say('Everything is back as it was');
-    const { back, left } = undoing(record.changes, from);
+    const { back, left } = undoing(mine, from);
     say(`${count(back.length, 'change')} undone${left.length > 0 ? `, ${left.length} left alone` : ''}`, () => set(undefined));
   };
 
@@ -255,7 +265,8 @@ export function User({ item }: { item: Item }) {
   const changed = account.connections.find((each) => each.id === changing);
   const folder = (id: string) => named(id, who, viewer);
   const lit = flat(map).filter((spot) => tile?.look(spot.id).level);
-  const hit = lit.filter((spot) => (tile?.look(spot.id).opened ?? 0) > 0);
+  /** Where it has been, even if that has been closed to it since. */
+  const hit = new Set(opened.map((line) => line.on)).size;
   const least = one ? used(one.opened).filter((id) => find(id)) : [];
   const leafOf = (ids: string[]) => ids.reduce((sum, id) => sum + leaves(flat(map).find((spot) => spot.id === id) ?? map), 0);
   const litLeaves = lit.filter((spot) => spot.children.length === 0).length;
@@ -265,6 +276,14 @@ export function User({ item }: { item: Item }) {
   const space = spaceOf(account, pretend === 'new');
   const askForRoom = () => say('Asked. Dana gets one notice about your quota.');
   const empty = tiles.length === 0;
+  const warnings = account.off ? [] : gaps.map((each) => (
+    <button key={each.who + each.on} type="button" className="usr-gap" onClick={() => go(here({ share: pathOf(each.on), who }))}>
+      <Diamond size={12} aria-hidden />
+      <span>{nameOf(each.who)} {each.who === viewer ? 'are' : 'is'} kept out of {get(each.on).name}, and can get in through {user(who).name}.</span>
+    </button>
+  ));
+  /** The first folder it was given that whoever is looking decides about. */
+  const first = flat(map).find(({ id }) => sharesOn(id).some((each) => each.who === who && each.on === id) && levelOf(viewer, id) === 'admin')?.id;
 
   return (
     <>
@@ -295,12 +314,12 @@ export function User({ item }: { item: Item }) {
               <p className="usr-say">
                 {account.off ? <><b>{name}</b> is turned off, and can reach nothing until someone turns it back on.</>
                   : nothing ? <><b>{name}</b> can reach <mark className="short">nothing but its own folder</mark>. It starts that way.</>
-                    : one ? <Says one={one} reach={said(one.reach, map, who, viewer)} times={times} folders={hit.length} hidden={!keeper && within(`u-${who}`, one.reach.includes('root') ? 'root' : `u-${who}`)} />
-                      : <Grants who={who} name={name} avatar={avatar} map={map} look={tile.look} folder={folder} times={times} folders={hit.length} />}
+                    : one ? <Says one={one} reach={said(one.reach, map, who, viewer)} times={times} folders={hit} hidden={!keeper && within(`u-${who}`, one.reach.includes('root') ? 'root' : `u-${who}`)} />
+                      : <Grants who={who} name={name} avatar={avatar} map={map} look={tile.look} folder={folder} times={times} folders={hit} hidden={watcher} />}
               </p>
               {nothing && <p className="muted usr-how">Open a folder you decide about, press Share, and add {name} the way you would add a person.</p>}
               <div className="usr-does">
-                {nothing && <a className="button main" href={href(pathOf('projects'), 'share')}>Share projects with {name}</a>}
+                {nothing && <a className="button main" href={href(pathOf('projects'), `share&who=${who}`)}>Share projects with {name}</a>}
                 {loose && (
                   <button type="button" className="button usr-keep" disabled={offline} onClick={() => {
                     const before = one.reach;
@@ -316,15 +335,19 @@ export function User({ item }: { item: Item }) {
                     {one.cut ? <Plug size={16} /> : <Unplug size={16} />}{one.cut ? 'Let it back in' : 'Cut off'}
                   </button>
                 )}
+                {avatar && !nothing && first && (
+                  <button type="button" className="button" disabled={offline} onClick={() => go(here({ share: pathOf(first), who }))}><SlidersHorizontal size={16} />Change access to {get(first).name}</button>
+                )}
                 {avatar && !nothing && keeper && (
                   <button type="button" className={`button${account.off ? ' main' : ''}`} disabled={offline} onClick={power}><Power size={16} />{account.off ? 'Turn on' : `Turn ${user(who).name} off`}</button>
                 )}
               </div>
+              {warnings.length > 0 && <div className="usr-near">{warnings}</div>}
               <Reach map={map} look={tile.look} label={`What ${tile.name.slice(0, 60)} can reach`} menuOn={menu?.on ?? null} onPress={pressSpot} />
             </section>
           )}
-          {record && !nothing && record.changes.length > 0 && keeper && (
-            <Undo key={one?.id ?? who} changes={record.changes} end={offline ? SEEN : NOW} undone={undone} offline={offline} href={(path) => href(path)} onUndo={undo} />
+          {record && !nothing && mine.length > 0 && (
+            <Undo key={one?.id ?? who} changes={mine} end={offline ? SEEN : NOW} undone={undone} offline={offline} href={(path) => href(path)} onUndo={undo} />
           )}
           {opened.length > 0 && (
             <section className="usr-lately">
@@ -340,8 +363,8 @@ export function User({ item }: { item: Item }) {
           <Who id={who} name={name} made={account.made} by={account.by} />
           {avatar && (
             <section className="usr-apps">
-              <h2>{account.connections.length === 0 ? 'No AI connects here yet' : `${count(account.connections.length, 'connection')}`}</h2>
-              {account.connections.map((each) => (
+              <h2>{!keeper ? 'Who can connect AIs to it' : account.connections.length === 0 ? 'No AI connects here yet' : count(account.connections.length, 'connection')}</h2>
+              {keeper && account.connections.map((each) => (
                 <Held key={each.id} label={each.name} open={menu?.on === each.id} onMenu={(at) => openMenu(at, menuFor(each), each.name, each.id)}>
                   {each.kind === 'key' ? <KeyRound size={18} strokeWidth={1.6} aria-hidden /> : <Plug size={18} strokeWidth={1.6} aria-hidden />}
                   <span className="usr-two" data-out={each.cut}>
@@ -350,14 +373,15 @@ export function User({ item }: { item: Item }) {
                   </span>
                 </Held>
               ))}
-              <Copied narrow text={addressOf(who)} />
+              {keeper && <Copied narrow text={addressOf(who)} />}
               <button type="button" className="usr-keepers" onClick={() => go(here({ share: pathOf(item.id) }))}>
                 <Faces ids={keepers(who)} size={26} />
-                <span>{listed(keepers(who).map((id) => user(id).name))} can connect AIs here, so they can see what {user(who).name} sees.</span>
+                <span>{listed(keepers(who).toSorted((a, b) => Number(b === viewer) - Number(a === viewer)).map(nameOf))} can connect AIs to it, and see what it sees.</span>
               </button>
+              <div className="usr-beside">{warnings}</div>
             </section>
           )}
-          <Space
+          {!watcher && <Space
             account={account}
             isNew={pretend === 'new'}
             sees={keeper}
@@ -367,7 +391,7 @@ export function User({ item }: { item: Item }) {
               id: `q${quota}`, label: quota === null ? 'No limit' : `${quota} GB`, icon: SlidersHorizontal, checked: account.quota === quota,
               command: `nbk quota ${pathOf(item.id)} ${quota === null ? 'none' : `${quota}GB`}`, does: () => doing.edit({ quota }),
             })), 'Quota', 'quota') : undefined}
-          />
+          />}
           {account.devices.length > 0 && (
             <Devices
               devices={account.off ? account.devices.map((each) => ({ ...each, out: true as const })) : account.devices}
@@ -394,6 +418,7 @@ export function User({ item }: { item: Item }) {
         <Connect
           key={changed?.id ?? start}
           who={who}
+          viewer={viewer}
           map={map}
           start={changed ? 'choose' : start && isStep(start) ? start : 'address'}
           pick={shows.get('pick')}
@@ -433,7 +458,7 @@ function Says({ one, reach, times, folders, hidden }: { one: Connection; reach: 
 }
 
 /** What was shared with an account, in a sentence. */
-function Grants({ who, name, avatar, map, look, folder, times, folders }: {
+function Grants({ who, name, avatar, map, look, folder, times, folders, hidden }: {
   who: string;
   name: string;
   avatar: boolean;
@@ -442,20 +467,33 @@ function Grants({ who, name, avatar, map, look, folder, times, folders }: {
   folder: (id: string) => string;
   times: number;
   folders: number;
+  hidden: boolean;
 }) {
   const given = flat(map).flatMap((spot) => {
     const share = sharesOn(spot.id).find((one) => one.who === who);
     return share?.on === spot.id && look(spot.id).level ? [share] : [];
   });
-  const at = (level: Level) => given.filter((one) => (level === 'write' ? one.level !== 'read' : one.level === level));
-  const names = (level: Level) => listed(at(level).map((one) => (one.on === 'root' ? `everything in ${get('root').name}` : folder(one.on)) + (one.until ? ` until ${day(one.until)}` : '')));
-  const [read, write] = [names('read'), names('write')];
+  /** What it does not reach inside a folder it was given. Said once, for the
+   * outermost folder. */
+  const except = (on: string) => {
+    if (given.some((one) => one.on !== on && within(on, one.on))) return '';
+    const start = flat(map).find((spot) => spot.id === on);
+    const out = start ? flat(start).flatMap((spot) => (look(spot.id).level ? spot.children.filter((one) => !look(one.id).level) : [])) : [];
+    return out.length > 0 ? ` except ${listed(out.map((one) => folder(one.id)))}` : '';
+  };
+  const names = (writes: boolean) => listed(given.filter((one) => (one.level !== 'read') === writes)
+    .map((one) => (one.on === 'root' ? `everything in ${get('root').name}` : folder(one.on)) + except(one.on) + (one.until ? ` until ${day(one.until)}` : '')));
+  const [read, write] = [names(false), names(true)];
+  const wide = given.some((one) => one.on === 'root' && one.level === 'read');
   return (
     <>
-      <b>{name}</b> can {read && <>open <Mark>{read}</Mark></>}{read && write && ', and '}{write && <>{read ? 'change' : 'open and change'} <Mark>{write}</Mark></>}.{' '}
-      {avatar
-        ? <>In 30 days it <mark className="full short">opened things {count(times, 'time')}</mark>, in {count(folders, 'folder')}.</>
-        : `What ${user(who).name} opens is in each folder's own log.`}
+      <b>{name}</b> can {wide
+        ? <>open <Mark>{read}</Mark>{write && <>, and change <Mark>{write}</Mark></>}</>
+        : <>{write && <>open and change <Mark>{write}</Mark></>}{read && write && ', and '}{read && <>open <Mark>{read}</Mark></>}</>}.{' '}
+      {!avatar ? `What ${user(who).name} opens is in each folder's own log.`
+        : times === 0 ? 'What it opens is in each folder\'s own log.'
+          : <>In 30 days it <mark className="full short">opened things {count(times, 'time')}</mark>, in {count(folders, 'folder')}.</>}
+      {hidden && times > 0 && ' What it does in its own folder is not shown.'}
     </>
   );
 }

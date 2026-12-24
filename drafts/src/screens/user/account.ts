@@ -3,10 +3,11 @@
 import { useSyncExternalStore } from 'react';
 import { NOW } from '../../data/time.ts';
 import { user } from '../../data/people.ts';
-import { sharesOn } from '../../shared/store.ts';
+import type { Share } from '../../data/types.ts';
+import { sharesAt, sharesOn } from '../../shared/store.ts';
 import { say } from '../../shared/toast.tsx';
 import { type Account, accountFor, type Change, type Connection, type Device } from './data.ts';
-import { levelOf } from './reach.ts';
+import { flat, levelOf, mapOf, within } from './reach.ts';
 
 const accounts = new Map<string, Account>();
 const listeners = new Set<() => void>();
@@ -53,17 +54,31 @@ export type Eyes =
   | 'keeper'
   /** They manage users, and see the account without the files. */
   | 'manager'
+  /** They share folders with this avatar, and see what it does there. */
+  | 'watcher'
   /** Anyone else. */
   | 'other';
 
 export function standing(who: string, viewer: string): Eyes {
   if (who === viewer) return 'keeper';
-  if (user(who).is === 'avatar') return keepers(who).includes(viewer) ? 'keeper' : 'other';
+  if (user(who).is === 'avatar') {
+    if (keepers(who).includes(viewer)) return 'keeper';
+    return given(who).some((one) => levelOf(viewer, one.on)) ? 'watcher' : 'other';
+  }
   return levelOf(viewer, 'users') === 'admin' ? 'manager' : 'other';
 }
 
 /** Who can connect AIs to an avatar, and so can see what it sees. */
 export const keepers = (who: string): string[] => sharesOn(`u-${who}`).filter((one) => one.level === 'admin').map((one) => one.who);
+
+/** Every folder that was shared with someone, on the folder itself. */
+export const given = (who: string): Share[] => flat(mapOf(who, who)).flatMap((one) => sharesAt(one.id)).filter((one) => one.who === who);
+
+/** Folders that keep someone out who can still get in, by connecting an AI to
+ * this avatar. */
+export const waysIn = (who: string): { who: string; on: string }[] =>
+  flat(mapOf(who, who)).filter((one) => !within(one.id, `u-${who}`) && levelOf(who, one.id))
+    .flatMap(({ id }) => keepers(who).filter((one) => !levelOf(one, id)).map((one) => ({ who: one, on: id })));
 
 export const quoted = (text: string) => `"${text.length > 40 ? `${text.slice(0, 40)}…` : text}"`;
 

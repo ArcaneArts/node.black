@@ -108,13 +108,13 @@ const SAMS: Connection[] = [
 
 const AVATARS: Connection[] = [
   { id: 'dana-desk', name: "Dana's desk", kind: 'app', by: 'dana', reach: ['root'], level: 'write', made: daysAgo(60), last: minutesAgo(0), now: 'Editing launch brief.md', opened: {}, changes: [] },
-  { id: 'night', name: 'night shift', kind: 'key', by: 'sam', reach: ['root'], level: 'write', made: daysAgo(18), last: hoursAgo(3), opened: {}, changes: [] },
+  { id: 'night', name: 'night shift', kind: 'key', by: 'lee', reach: ['root'], level: 'write', made: daysAgo(18), last: hoursAgo(3), opened: {}, changes: [] },
 ];
 
 /** What the avatar did, through whichever of its connections. */
 export const AS_CLAUDE: Pick<Connection, 'opened' | 'changes' | 'now' | 'nowOn'> = {
   now: 'Editing launch brief.md', nowOn: 'api',
-  opened: { api: 58, code: 131, launch: 12, 'u-claude': 9 },
+  opened: { api: 58, code: 131, contracts: 2, launch: 12, 'u-claude': 9 },
   changes: [
     { at: today(7, 8), name: 'upload.rs', on: 'code', did: 'Changed', since: { who: 'lee', at: hoursAgo(2) } },
     { at: today(7, 19), name: 'upload.rs', on: 'code', did: 'Changed', since: { who: 'lee', at: hoursAgo(2) } },
@@ -219,6 +219,7 @@ const NAMES: Record<string, string[]> = {
   boathouse: ['survey.pdf', 'budget.md', 'roof plan.png'],
   api: ['launch brief.md', 'README.md', 'harbor at dusk.png'],
   code: ['upload.rs', 'main.rs', 'retry.rs', 'slots.rs', 'weather.rs', 'Cargo.toml'],
+  contracts: ['lease 2026.pdf', 'insurance.pdf'],
   launch: ['Launch call.ics', 'Try it on the water.ics', 'We open.ics'],
   support: ['Cannot sign in.eml', 'Is the harbor closed on Friday.eml', 'Two bookings, one boat.eml'],
   'u-claude': ['notes.md', 'what Dana likes.md'],

@@ -1,10 +1,11 @@
 import { Lock, UserRoundPlus } from 'lucide-react';
-import { ACTIVITY, SHARES } from '../../data/access.ts';
+import { ACTIVITY } from '../../data/access.ts';
 import { user } from '../../data/people.ts';
 import { ago, day } from '../../data/time.ts';
 import type { Level } from '../../data/types.ts';
 import { Face, KindIcon } from '../../shared/marks.tsx';
 import { get, pathOf, sharesOn } from '../../shared/store.ts';
+import { given } from './account.ts';
 import { levelOf } from './reach.ts';
 
 const MAY: Record<Level, string> = { read: 'can open it', write: 'can change it', admin: 'decides who gets in' };
@@ -21,7 +22,7 @@ export function Member({ id, viewer, name, made, offline, href, onShare }: {
   onShare: () => void;
 }) {
   const live = get(`u-${id}`).live;
-  const both = SHARES.filter((one) => one.who === id && get(one.on).parent !== 'users' && levelOf(viewer, one.on) && sharesOn(one.on).find((best) => best.who === id)?.on === one.on)
+  const both = given(id).filter((one) => levelOf(viewer, one.on) && sharesOn(one.on).find((best) => best.who === id)?.on === one.on)
     .toSorted((a, b) => Number(a.on === 'root') - Number(b.on === 'root'));
   const lately = (on: string) => ACTIVITY.filter((one) => one.on === on && one.who === id && !one.did.includes('now')).toSorted((a, b) => b.at - a.at)[0];
   return (

@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
-import { type PointerEvent, useRef, useState } from 'react';
+import { type PointerEvent, useLayoutEffect, useRef, useState } from 'react';
 
 export type Choice =
   | {
@@ -31,6 +31,12 @@ export function Menu({ at, choices, label, path, onClose }: {
   onClose: () => void;
 }) {
   const [over, setOver] = useState<string | null>(null);
+  const from = useRef<Element | null>(null);
+  const chosen = useRef<(() => void) | null>(null);
+  const isOpen = at !== null;
+  useLayoutEffect(() => {
+    if (isOpen) from.current = document.activeElement;
+  }, [isOpen]);
   const command = choices.find((one) => one !== '-' && one.id === over);
   return (
     <DropdownMenu.Root open={at !== null} onOpenChange={(open) => !open && onClose()}>
@@ -48,6 +54,15 @@ export function Menu({ at, choices, label, path, onClose }: {
             collisionPadding={12}
             loop
             onPointerLeave={() => setOver(null)}
+            // Focus goes back first, so whatever was chosen can take it from
+            // there and return it later.
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              if (from.current instanceof HTMLElement) from.current.focus();
+              const does = chosen.current;
+              chosen.current = null;
+              does?.();
+            }}
           >
             <div className="menu-about">{label}</div>
             {choices.map((one, i) => {
@@ -61,7 +76,7 @@ export function Menu({ at, choices, label, path, onClose }: {
                 </>
               );
               return checked === undefined ? (
-                <DropdownMenu.Item key={id} onSelect={does} onFocus={() => setOver(id)}>{inner}</DropdownMenu.Item>
+                <DropdownMenu.Item key={id} onSelect={() => { chosen.current = does; }} onFocus={() => setOver(id)}>{inner}</DropdownMenu.Item>
               ) : (
                 <DropdownMenu.CheckboxItem key={id} checked={checked} onSelect={does} onFocus={() => setOver(id)}>
                   {inner}

@@ -2,7 +2,8 @@ import type { Case } from '../../cases.ts';
 
 export const USER: Case[] = [
   { id: 'user', title: 'Your own account, and what an AI can reach through it', to: '/users/sam', main: true },
-  { id: 'user-avatar', title: 'An avatar, seen by someone who looks after it', to: '/users/claude', main: true },
+  { id: 'user-avatar', title: 'An avatar, seen by someone who looks after it', to: '/users/claude?as=dana', main: true },
+  { id: 'user-avatar-watched', title: 'The same avatar, seen by someone who shares a folder with it', to: '/users/claude' },
   { id: 'user-managed', title: 'Lee, seen by Dana, who manages users', to: '/users/lee?as=dana', main: true },
   { id: 'user-managed-ai', title: 'An AI on Lee\'s account, seen by Dana', to: '/users/lee?as=dana&through=mail' },
   { id: 'user-member', title: 'Lee, seen by anyone else', to: '/users/lee' },
@@ -16,7 +17,7 @@ export const USER: Case[] = [
   { id: 'user-menu', title: 'The menu on a connection', to: '/users/sam?case=menu' },
   { id: 'user-opened', title: 'Everything it opened', to: '/users/sam?through=laptop&opened' },
   { id: 'user-new', title: 'A new account with nothing on it', to: '/users/sam?case=new' },
-  { id: 'user-avatar-new', title: 'An avatar nothing has been shared with', to: '/users/claude?case=new' },
+  { id: 'user-avatar-new', title: 'An avatar nothing has been shared with', to: '/users/claude?as=dana&case=new' },
   { id: 'user-full', title: 'Almost out of space', to: '/users/sam?case=full' },
   { id: 'user-loading', title: 'Loading', to: '/users/sam?case=loading' },
   { id: 'user-offline', title: 'Offline', to: '/users/sam?case=offline' },
