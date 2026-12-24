@@ -20,6 +20,8 @@ pub(crate) trait Disk: Send + Sync {
     fn remove(&self, file: &Path) -> io::Result<()>;
     /// The names of the files in a folder, in any order.
     fn list(&self, folder: &Path) -> io::Result<Vec<String>>;
+    /// How many bytes are in a file.
+    fn size(&self, file: &Path) -> io::Result<u64>;
     /// Makes sure the names in a folder survive losing power: files that were
     /// just made, renamed or removed.
     fn flush_folder(&self, folder: &Path) -> io::Result<()>;
@@ -68,6 +70,10 @@ impl Disk for ThisDisk {
         names
             .filter_map(|entry| entry.map(|e| e.file_name().into_string().ok()).transpose())
             .collect()
+    }
+
+    fn size(&self, file: &Path) -> io::Result<u64> {
+        Ok(std::fs::metadata(file)?.len())
     }
 
     fn flush_folder(&self, folder: &Path) -> io::Result<()> {

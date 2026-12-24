@@ -8,8 +8,8 @@
 //! [`Storage`] is everything the core may ask for, and [`Store`] is the one
 //! implementation of it.
 //!
-//! Built so far: everything except logs and cleaning up. Lines for the logs wait
-//! in the central database.
+//! Nothing here has a thread of its own. The core calls [`Storage::tidy`] every
+//! minute or so, and [`Storage::clean_up`] once a day.
 
 #[macro_use]
 mod faults;
@@ -20,6 +20,7 @@ mod db;
 mod disk;
 mod error;
 mod inside;
+mod logs;
 mod note;
 mod storage;
 mod store;
