@@ -1,42 +1,45 @@
 # node.black design
 
-Status: draft 3, nothing built yet. [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
+Status: draft 4, nothing built yet. [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
 
 This file covers what we build first. Related: [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
 
 ## The idea
 
-Drive, GitHub, a cloud console and a calendar all do the same five things. They list objects, open them, change them, share them and show what happened. Each one does it with its own login, permissions, search, API and history.
+An organization is one tree. People, folders, files, repositories, calendars and inboxes are all nodes in it.
 
-node.black does those five things once. Everything is a node in one tree. We start with files, then add kinds of node one driver at a time.
+Underneath it is a virtual file system. Sharing, syncing, history, logs and storage use work the same way on every node, because they belong to the file system and not to the kind of thing. A **driver** adds a kind of thing: how it is stored, how it syncs, what it can do and what it looks like. Giving someone read access to an inbox is the same act as giving them read access to a folder.
+
+There are two ways in. The tree shows everything where it lives. An app, such as Calendar, finds every node of one kind and shows them side by side.
 
 It is open source, and the same program runs on a laptop with no internet or on a server for a group.
 
 | Order | What | In one line |
 | --- | --- | --- |
-| 1 | Files | A drive with sharing that works like Google Drive, for people and for AIs |
+| 1 | People and files | The organization tree, sharing, and AIs that connect to it |
 | 2 | Repositories | We are the Git host |
-| 3 | Synced folders | Real folders on real computers, shared the way Resilio Sync does it |
-| 4 | Documents | Our own editor, which also reads and writes Word files |
-| Later | More drivers | Objects such as tasks, databases, calendars, cloud, mail, home |
+| 3 | Sync on your computer | The tree in Finder, "Always sync" on anything, offline |
+| 4 | Documents | An editor for Markdown, RTF and other basic formats |
+| Later | More drivers | Calendar, mail, chat, tasks, databases, cloud, home |
 
 ### Where "everything is a file" broke before
 
 Linux puts devices in the file tree, but `read` and `write` only fit things that behave like bytes. Everything else went into `ioctl`, a side channel of numbered commands with no way to ask a device what it supports.
 
-Merging a pull request is our version of that problem. It is not a write to a file. So a node has contents and also typed actions, and you can ask any node which actions it has. This costs little now, and it is what lets later drivers fit without changing the core.
+Merging a pull request is our version of that problem. It is not a write to a file. So a node has contents and also typed actions, and you can ask any node which actions it has.
 
 ## Words we use
 
 | Word | Meaning |
 | --- | --- |
-| Node | One thing in the tree. Has an ID, a name, a parent, a type and a revision. |
+| Organization | The whole tree. One server holds one, at first. |
+| Node | One thing in the tree. Has an ID, a name, a parent, a kind and a revision. |
 | Ref | A stable pointer to a node. Survives renames and moves. |
-| Driver | The code that adds one kind of node, such as files or repositories. |
-| Trait | Something a node can do, such as `content` or `history`. Defines state, actions and events. |
-| Drive | One tree with its own members, history and backup. |
-| Avatar | A named identity for an AI. It gets folders shared with it like a person does. |
-| Synced folder | A folder whose contents are real files on every member's computer. |
+| Driver | The code that adds a kind of node, such as repositories or calendars. |
+| Trait | Something a node can do, such as `content` or `events`. Defines state, actions and events. |
+| App | A view of every node of one kind, wherever it lives. Owns no data. |
+| Avatar | An account for an AI. It is a user like any other. |
+| Always sync | Keep this node and everything in it on this device. |
 | Volume | Where bytes physically go: a disk or a bucket. |
 | Cell | One SQLite file belonging to one node. |
 
@@ -45,35 +48,58 @@ Merging a pull request is our version of that problem. It is not a write to a fi
 ```mermaid
 flowchart TB
   subgraph Clients
-    web[Web] ~~~ cli[CLI] ~~~ ai[AIs, as avatars] ~~~ git[Git] ~~~ dev[Synced computers]
+    apps[Apps and the tree] ~~~ desk[Finder] ~~~ cli[CLI] ~~~ ai[AIs] ~~~ git[Git]
   end
   Clients --> doors[Doors: HTTP, WebSocket, MCP, Git, sync]
-  doors --> ops[Operations: one set, one permission check, one event log]
-  ops --> tree[Core: tree, sharing, history]
-  ops --> drivers[Drivers]
+  doors --> core[Core: tree, access, sync, history, logs, storage use]
+  core --> drivers[Drivers]
+  drivers --> users[Users]
   drivers --> files[Files]
   drivers --> repos[Repositories]
   drivers --> docs[Documents]
-  drivers -.-> later[Later: objects, databases, cloud, mail]
-  tree --> vol[(Volumes: disk or bucket)]
-  files --> vol
-  repos --> vol
-  docs --> vol
+  drivers -.-> later[Later: calendar, mail, chat, cloud]
+  core --> vol[(Volumes: disk or bucket)]
+  drivers --> vol
 ```
 
-A door translates a protocol into operations. It never holds logic of its own. If `git push` and the web editor could disagree about who may write to a repo, the check is in the wrong place.
+A door translates a protocol. It never holds logic of its own. If `git push` and the web editor could disagree about who may write to a repository, the check is in the wrong place.
+
+## The organization
+
+```text
+/                          the organization
+  users/                   everyone in it
+    sam/                   a person: their account, and their own folder
+    claude/                an avatar: the same thing, for an AI
+  projects/
+    api/
+      code                 a repository
+      launch               a calendar
+      README.md
+  support                  an inbox
+```
+
+**A user is a node.** `/users` is a folder run by the users driver, and each user in it opens as their own folder. Inviting someone creates a node there. Their picture, sign-in methods, devices and connected AIs are on that node, and disabling an account is an action on it.
+
+There is no separate admin panel. Someone with Admin on `/users` manages people. Someone with Admin on `/` runs the organization. A person who manages users cannot take over the account of someone who runs the organization, or managing users would mean owning everything.
+
+The core keeps the list of accounts, because access checks need it. The users driver is how those accounts appear in the tree.
+
+**Personal folders are the one exception to inheriting.** Access to `/users` does not open what is inside each person's folder. Whether an organization Admin can get in is [question 1](DECISIONS.md#open-questions-round-4).
+
+**You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
 ## Nodes
 
 ### Paths and refs
 
 ```text
-/work/projects/api/README.md     path: for people, breaks on rename
-node:d7f3.k29x                   ref: for machines, survives rename and move
-node:d7f3.k29x/src/main.rs       ref into something a driver produces
+/projects/api/README.md      path: for people, breaks on rename
+node:k29x                    ref: for machines, survives rename and move
+node:k29x/src/main.rs        ref into something a driver produces
 ```
 
-The first path segment is a drive. Anything saved, such as a share link or an embed, stores a ref. Moving a node to another drive leaves a forwarding record behind so old refs still resolve.
+Anything saved, such as a share link or an embed, stores a ref.
 
 Every node has exactly one parent. To show it in a second place, create a link node. The target decides who has access.
 
@@ -89,30 +115,51 @@ This decides what move, copy and delete mean, so every driver must declare it.
 
 ## Drivers
 
-A driver adds one kind of node. The core knows nodes, sharing and history, and never mentions a specific kind. That is how cloud or databases can arrive later without a rewrite.
+The core knows nodes, access, sync and history, and never mentions a specific kind. A driver brings the rest. The last two columns are not being built yet. They are here because the design has to fit them.
 
-A driver answers four questions:
+| A driver brings | Users | Files | Repositories | Calendar | Mail |
+| --- | --- | --- | --- | --- | --- |
+| Storage | The account list | Blobs | Packfiles and a cell | A cell | A cell and blobs |
+| [Way of syncing](#three-ways-to-sync) | Records | Files | Its own: Git | Records | Records |
+| Form on disk | None | The file | A checkout | A folder of `.ics` | A folder of `.eml` |
+| Screens | People | Preview | Code browser | Calendar app | Mail app |
+| Actions | Invite, disable | | Merge | Accept, decline | Reply, archive |
+| Runners | | Make previews | Mirror to GitHub | Reminders | Fetch and send |
 
-| Question | Files | Repositories | Documents |
-| --- | --- | --- | --- |
-| What types and traits do you add? | `content`, `history` | `children`, `history`, merge actions | `content`, `history`, live editing |
-| How do you store it? | Blobs on a volume | Packfiles on a volume, a cell for pull requests | One file holding text and edit history |
-| How does it open in the browser? | Preview | Code browser | Editor |
-| What is it on a computer? | The file | A normal Git checkout | One `.nbdoc` file, or the `.docx` |
-
-The last question is the important one for sync. The sync code does not know what Git is. It asks the driver, and the driver may bring its own way to move data.
+A **runner** is work that happens with nobody looking, such as checking an inbox. It runs on the server, within the access its node was given.
 
 ```rust
 pub trait Driver {
-    fn types(&self) -> Vec<TypeDef>;                // may grow while running
+    fn kinds(&self) -> Vec<KindDef>;               // traits, actions, form on disk. May grow while running.
     async fn handle(&self, call: Call) -> Result<Reply>;
-    fn on_device(&self, node: &Node) -> OnDevice;   // File, Managed, Link or Nothing
+    fn sync(&self, node: &Node) -> SyncWay;        // Files, Records or Own
+    fn runners(&self) -> Vec<RunnerDef>;
+    fn report(&self, node: &Node) -> Report;       // bytes used, health
 }
 ```
 
-Types can be added while the server runs. Nothing in the first four stages needs that, but [objects people define](LATER.md#objects-people-define) will, and it is cheap now and expensive later.
+A driver's screens live in the web app and are made from the same components as everything else.
 
-First drivers are Rust modules inside the program. Later ones can run outside it over the same operations, in any language.
+The first drivers are Rust modules inside the program. Later ones can run outside it, in a sandbox, over the same operations. That also leaves room for [drivers an AI writes for you](LATER.md#drivers-made-by-ais).
+
+### What every node gets without asking
+
+| The core does this once | The driver only adds |
+| --- | --- |
+| **Access.** Read, Write and Admin, inherited down the tree | Which level each of its actions needs |
+| **Access log.** Who opened what, when, from which app or AI | Nothing |
+| **Activity.** What changed, by whom | A sentence for each event, such as "moved Standup to 3pm" |
+| **Storage use.** Added up from the bottom, for any folder | How many bytes a node uses |
+| **Limits.** A quota on any folder. A person's quota is the one on their folder. | Nothing |
+| **Monitoring.** What is healthy, what is stuck | A status, such as "last checked 2 minutes ago" |
+| **Sync, trash, history and undo** | Which way it syncs, and how to reverse its actions |
+| **Search and comments** | The text worth finding |
+
+So "what did Claude open today", "what is using the space" and "is anything broken" are each one screen, and they already cover kinds of node that do not exist yet.
+
+- Repeated opens of the same thing by the same user within a few minutes are one line in the access log.
+- A folder's Admins can read its logs. Everyone can read their own.
+- Storage use counts a file's full size, even when the disk keeps identical files only once. Old versions and trash count too, and are shown as their own line.
 
 ### One definition, every client
 
@@ -124,7 +171,7 @@ pub trait PullRequest {
     #[state]
     fn status(&self) -> PullStatus;
 
-    #[action(needs = Editor)]
+    #[action(needs = Write)]
     async fn merge(&self, method: MergeMethod) -> Result<CommitId>;
 }
 ```
@@ -133,7 +180,7 @@ The build writes a registry with a JSON Schema for each trait, and the clients a
 
 | Client | Merging |
 | --- | --- |
-| CLI | `nbk do /work/api/pulls/12 pull_request.merge --method squash` |
+| CLI | `nbk do /projects/api/code/pulls/12 pull_request.merge --method squash` |
 | HTTP | `POST /v1/nodes/{ref}/actions/pull_request.merge` |
 | WebSocket | `{"op":"call","ref":"…","action":"pull_request.merge","input":{"method":"squash"}}` |
 | MCP | tool `node_call` with `ref`, `action`, `input` |
@@ -156,67 +203,74 @@ Every door maps to this set. Adding a driver never adds an operation.
 | `watch` | Stream changes |
 | `share` | Change who has access |
 
-- Writes carry the revision they were based on. A stale write is rejected with the current revision, never silently merged.
+- Writes carry the revision they were based on. A stale write is rejected with the current revision, and [the way that node syncs](#three-ways-to-sync) decides what happens next.
 - Writes accept a request ID, so a retry cannot create two of something.
 - Slow actions return a task you can watch and cancel.
 - There is one error list across all doors.
-- The same node can be read in several formats, requested with `Accept` over HTTP or `--as` in the CLI. A document gives Markdown, HTML or `.docx`.
+- The same node can be read in several formats, requested with `Accept` over HTTP or `--as` in the CLI. A document gives Markdown, HTML or RTF.
 
 MCP gets about eight general tools (`node_get`, `node_list`, `node_read`, `node_call` and so on), not one tool per kind of node. An AI calls `describe` to learn a new kind. The tool list stays the same size as drivers are added.
 
 The CLI is `nbk`. `node` belongs to Node.js, `black` is a Python formatter and `nb` is a note-taking tool.
 
-## Sharing
+## Access
 
-It works like Google Drive, because people already know how that works.
+Three levels, the same on every node.
 
-| Role | Can |
+| Level | Can |
 | --- | --- |
-| Viewer | Open and download. In a synced folder, receive changes and not send them. |
-| Commenter | Also comment |
-| Editor | Also change, add, move and delete. Push to a repository. |
-| Owner | Also share with new people, move it out, delete it for good |
+| Read | Open, download, and receive changes |
+| Write | Also change, add, comment, move, and delete to the trash. Push to a repository. |
+| Admin | Also decide who has access, change the folder's settings, and delete for good |
+
+```text
+nbk share /projects/api    sam     --as write
+nbk share /projects/launch claude  --as read                      # a calendar
+nbk share /support         lee     --as write --until friday      # an inbox
+nbk share /legal           claude  --as read  --only-this-folder
+```
 
 - Sharing a folder shares everything inside it.
+- Only an Admin can add people. With Read or Write you cannot invite anyone, including an avatar.
 - Sharing something deeper can give a person more access there, never less.
-- To hide a folder from people who can see its parent, limit it to its own list. They see it greyed out, which is [how Google does it](https://support.google.com/drive/answer/14254362?hl=en&co=GENIE.Platform%3DDesktop).
+- To hide a folder from people who can see its parent, an Admin limits it to its own list. They see it greyed out, which is [how Google does it](https://support.google.com/drive/answer/14254362?hl=en&co=GENIE.Platform%3DDesktop). Admins from above keep access, so a folder cannot be lost.
 - Two extra choices on any share: **only this folder**, which leaves subfolders closed, and **until**, which ends it by itself.
 - There are no "deny" rules, because working out why someone cannot see a file should take one look.
 
 Search results are filtered by access before they are counted. A count is a leak.
 
-### Avatars
+### Two ways to connect an AI
 
-An avatar is an identity for an AI. It has a name, a picture and an owner, and no password. You make as many as you like: Claude, Research, Code Reviewer.
+Both are MCP. They differ in whose access is used.
 
-1. Make an avatar and name it. It gets its own MCP address, such as `https://your-server/mcp/sam/claude`.
-2. Paste the address into any AI app. It opens your browser, you approve, and that app is now connected as that avatar.
-3. Share folders with the avatar from the same dialog you use for people, with the same roles.
+| | On your account | As an avatar |
+| --- | --- | --- |
+| Address | `https://your-server/mcp` | `https://your-server/mcp/claude` |
+| It is | You, through an app you named | Its own user in `/users` |
+| Can reach | What you can, or the part you pick | Only what has been shared with it |
+| Needs an Admin | No | Yes, to be added to a folder |
+| History says | "Sam, through Claude" | "Claude" |
+| Good for | Your own assistant | An AI the whole team works with |
 
-```text
-nbk share /work/api   @sam/claude --as editor
-nbk share /work/legal @sam/claude --as viewer --only-this-folder --until tonight
-nbk unshare /work/api @sam/claude
-```
+**On your account.** Paste the address into an AI app. Your browser opens, and you give the connection a name and choose what it may use: everything you can reach or only certain folders, with Read or with Write. This works in folders other people shared with you, since it is still you.
 
-Whatever connects to that address gets exactly what that avatar can see. Change what is shared with the avatar and every connected AI changes with it. The MCP standard supports this directly: a server's address [may include a path](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) that tells one server from another, and a token only works at the address it was made for.
+**As an avatar.** Someone who manages users makes the account and names it. Admins then add it to folders as they would a person. It starts with nothing except its own folder. Several AI apps can connect to one avatar, and each connection is listed and can be cut off alone.
 
-- **It starts with nothing**, except a folder of its own for things it makes. That space counts toward its owner's quota.
-- **Many AIs can use one avatar.** Each connection is listed with its app name and when it was last used, and can be cut off alone. History says which connection did what.
-- **It never has more than its owner.** If the owner loses a folder, so does the avatar.
-- **Sharing with someone's avatar shares with that person**, since they control it. The dialog says so.
-- **It cannot share, invite people or make avatars.** It can be a Viewer, Commenter or Editor.
-- **Scripts can use one too.** A program that cannot open a browser uses a key made on the avatar's page. The key works with the CLI and HTTP.
+An avatar's node in `/users` has its own access list. Whoever is Admin there can connect AIs to it, and so can see what it sees. The sharing dialog names them.
+
+Scripts work both ways too. A program that cannot open a browser uses a key made on the account's page.
+
+The MCP standard supports this directly: a server's address [may include a path](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) that tells one server from another, and a token only works at the address it was made for.
 
 ### No "are you sure"
 
-Sharing is the decision. After that, anything the role allows runs without asking.
+Sharing is the decision. After that, anything the level allows runs without asking.
 
-When an AI reaches something it cannot open, the call returns "no access" and it carries on with other work. You get one "Claude wants access to Legal" notice with the usual sharing choices, the same as when a person asks. Ten blocked calls to the same folder are one notice.
+When an AI reaches something it cannot open, the call returns "no access" and it carries on with other work. The folder's Admins get one "Claude wants access to Legal" notice with the usual sharing choices, the same as when a person asks. Ten blocked calls to the same folder are one notice.
 
 Mistakes are cheap to reverse instead. Every version of a file is kept, deleted things go to the trash, and "undo everything Claude did since 2pm" is one button. If someone else has changed a file since, undo leaves that file alone and lists it.
 
-One attack remains. A file from someone else can contain text aimed at your AI, telling it to copy things around. Narrow sharing is the main defense: an avatar that reads other people's files has no reason to be an Editor on your private ones.
+One attack remains. A file from someone else can contain text aimed at your AI, telling it to copy things around. Narrow access is the main defense, which is why connecting an AI to your account asks which folders it may use.
 
 ## Storage
 
@@ -224,11 +278,12 @@ One attack remains. A file from someone else can contain text aimed at your AI, 
 
 | Cell | Holds |
 | --- | --- |
-| Directory cell, one per server | Accounts, avatars, the list of drives, sessions |
-| Drive cell, one per drive | The tree, shares, structure history |
-| Node cell, one per node that needs it | A repository's pull requests, later a database's tables |
+| Accounts cell, one per server | Users, sign-in, sessions, connections |
+| Tree cells | Nodes, access and structure history. Each person's folder and each top-level folder has its own. |
+| Log cells | Activity and access logs, split by month |
+| Node cell, one per node that needs it | A repository's pull requests, later a calendar's events |
 
-The directory stays small because the tree is not in it. Moving a folder within a drive is one transaction. Moving across drives is a copy followed by a delete, and the UI says so for large folders.
+Splitting the tree keeps one busy folder from slowing the others. Nobody sees the split. Moving something from one tree cell to another takes two steps, and the server finishes the second if it was interrupted. The bytes do not move.
 
 Each cell records its schema version and upgrades when it is next opened, because there will be thousands and an upgrade cannot wait for all of them.
 
@@ -236,16 +291,16 @@ The first version is one server with cells on its local disk, shipped continuous
 
 ### Volumes
 
-A volume is where bytes live: a disk, or a bucket on any S3-compatible service or Google Cloud Storage. A drive has a default volume, and any folder can override it for everything below. "Work goes to the bucket, `/work/legal` stays on the NAS" is one setting on one folder.
+A volume is where bytes live: a disk, or a bucket on any S3-compatible service or Google Cloud Storage. The organization has a default volume, and any folder can override it for everything below. "Everything goes to the bucket, `/legal` stays on the NAS" is one setting on one folder.
 
 | Layout | On disk | Good for |
 | --- | --- | --- |
 | Packed | Chunks named by SHA-256, deduplicated, encrypted | Buckets, large history |
-| Plain | Real folders, real filenames, bare Git repositories | Synced folders, a NAS, leaving |
+| Plain | Real folders, real filenames, `.ics` and `.eml` files, bare Git repositories | A NAS, a home server, leaving |
 
 In plain layout, an edit made directly on the disk is a real edit. The server takes the disk as correct, records the change as made by "filesystem", keeps the previous version and syncs the new one everywhere else.
 
-`nbk export` turns any drive into the plain layout at any time. It is how we prove nobody is locked in, so it runs in CI.
+`nbk export` turns any folder, or the whole organization, into the plain layout at any time. It is how we prove nobody is locked in, so it runs in CI.
 
 ### Encryption
 
@@ -253,28 +308,48 @@ Everything in packed layout is encrypted before it reaches a volume, with keys s
 
 The running server can read what it stores, because search, previews and Git browsing need it to. Whoever runs the server could read it as well, and we say that to every person who gets an invite. [Sealed folders](LATER.md#sealed-folders) remove that for the folders that need it.
 
-## Synced folders
+## Everything syncs
 
-Any folder can become a synced folder. Its contents are then real files, in an ordinary folder, on the computers of everyone it is shared with. It does what Resilio Sync does, with two differences: the server always holds a complete copy, and access is the same sharing as everywhere else.
+There is no special kind of synced folder. Every node works this way:
 
-**Making one.** Right-click a folder on your computer and choose "Sync with node.black". It stays where it is and nothing about it changes. Or choose "Make this a synced folder" on the web and pick where it goes on your computer.
+- **Open it** and it comes down to your device and stays there.
+- **Change it** and the change goes back. If you are offline, it goes when you return.
+- **Someone else changes it** and your copy updates.
+- **Right-click it, or touch and hold,** and choose "Always sync". Everything in it comes down, including things added later, and it all works offline. This can be a folder, a calendar, an inbox or a repository.
 
-**Sharing one.** Add a person as Editor and changes flow both ways. Add them as Viewer and they only receive. If a Viewer changes a file, theirs is kept beside it as a copy and the original comes back.
+| State | Means |
+| --- | --- |
+| Online | You can see it. Opening it needs a connection. |
+| On this device | You used it, so there is a copy. It may be cleared to make room, longest unused first. |
+| Always synced | Kept until you say otherwise |
 
-**Moving data.** Computers with the same folder pass pieces directly to each other when they can reach each other, and use the server when they cannot. The server gets every change either way.
+A copy with changes the server has not confirmed is never cleared.
 
-| On this computer | Meaning | Like |
+With Read, changes only flow to you. If you edit your copy anyway, yours is kept beside it and the original comes back.
+
+### Three ways to sync
+
+| Way | For | If two people change it while apart |
 | --- | --- | --- |
-| Full copy | Every file, works offline | Resilio Sync |
-| On demand | Names and sizes, contents arrive when opened | iCloud Drive |
+| Files | Files, documents | Both versions are kept, side by side |
+| Records | Calendars, mail, people, later tasks | Merged field by field. If both changed the same field, the later one wins and history shows both. |
+| Its own | Repositories | The driver decides. Git has its own answer. |
 
-On demand needs the operating system's help. On a Mac those folders appear in Finder's sidebar in a place macOS chooses, while a full copy can be anywhere.
+A driver picks one. The core does the queueing, retrying, progress and "Always sync" for all three, so those behave the same everywhere.
 
-**When things go wrong.**
+Changes made offline wait. Actions do not, unless the driver says it is safe. An email can wait in the outbox. A server restart that arrives six hours late is worse than an error.
 
-- Two people changed the same file while apart: both versions are kept, side by side.
-- A computer deletes everything by accident: it goes to the trash on the server and comes back as one undo.
-- A local copy is removed to save space only after the server has confirmed that exact version.
+### On your computer
+
+The desktop app puts the whole tree in Finder, with contents arriving as you open things. Each kind has its form on disk, so an inbox is a folder of `.eml` files and a calendar is a folder of `.ics` files, and other programs can open them.
+
+It also works from the other end. Right-click any folder you already have and choose "Sync with node.black". It stays exactly where it is as ordinary files, always synced, and appears in the tree where you put it. Share it, and it does what Resilio Sync does.
+
+Computers holding the same data pass pieces directly to each other when they can, and use the server when they cannot. The server always gets a complete copy.
+
+### In a browser and on a phone
+
+The web app keeps what you use in the browser's own storage, and that storage is not ours to promise. Safari [deletes it after 7 days](https://webkit.org/tracking-prevention/) without a visit, unless the site was added to the home screen. So "Always sync" appears in the desktop app and in the installed web app, and an ordinary browser tab does not offer it.
 
 ### What we take from Magic Mirror
 
@@ -289,25 +364,40 @@ On demand needs the operating system's help. On a Mac those folders appear in Fi
 | Direct transfer, with the server as fallback | Fast at home, still works elsewhere |
 | Never send a Git folder while Git is using it | See below |
 
-Our own tests: kill the program at every step of a transfer, cut the network, fill the disk, rename files that differ only by letter case, change a file while it is being read, and compare every byte at the end.
+Our own tests: kill the program at every step of a transfer, cut the network, fill the disk, delete everything on one computer, rename files that differ only by letter case, change a file while it is being read, and compare every byte at the end.
 
-### Repositories in sync
+### Repositories sync as checkouts
 
-Yes, repositories can sync, but not by copying the `.git` folder. Git's own documentation [warns against using a syncing service](https://git-scm.com/docs/gitfaq) on any part of a repository because it can corrupt it. File sync sees thousands of separate files, while Git needs them to change together.
+Copying a `.git` folder between computers can corrupt it, and Git's own documentation [warns against it](https://git-scm.com/docs/gitfaq). File sync sees thousands of separate files, while Git needs them to change together. So the repository driver uses its own way, which is Git:
 
-So the repository driver brings its own way of moving data, and that way is Git:
-
-- **On disk** it is a normal checkout. Every Git tool and editor works.
+- **Browsing** a repository in the tree works like any folder.
+- **"Always sync"** makes a normal checkout in an ordinary folder. Every Git tool and editor works.
 - **History** arrives by itself. New branches and commits are fetched in the background with Git's own transfer.
-- **Shared branches** change only when you push, exactly as now. Nothing half finished reaches other people.
+- **Shared branches** change only when you push. Nothing half finished reaches other people.
 - **Unfinished work** follows you. Edits you have not committed, and commits you have not pushed, are saved privately to the server as you go. Your other computer shows "3 changed files on the laptop, 10 minutes ago" with a button to continue there.
 - **Ignored files stay put.** Build output and files such as `.env` never leave the computer.
 
 Unfinished work goes only between your own computers. That follows Git's rule that a working copy is not safe to share between people who do not fully trust each other.
 
-If the folder you right-click is already a repository, it is recognized and becomes one here. An existing GitHub remote is left alone.
+If a folder you right-click is a repository, or has one inside it, each is recognized and synced as a repository. An existing GitHub remote is left alone.
 
-A synced folder can hold a mix. Ordinary files sync as files, and each repository inside it syncs as a repository.
+## Two ways in
+
+**The tree** shows everything where it lives. **An app** shows one kind of node, flat, wherever it lives.
+
+| App | Finds | Shows |
+| --- | --- | --- |
+| Files | Everything | The tree |
+| Code | Every repository you can see | A list of repositories |
+| Calendar, later | Every calendar | One calendar with a list you can tick |
+| Mail, later | Every inbox | A list of accounts |
+| Chat, later | Every channel | A list of channels |
+
+An app is a saved question plus a good way to draw the answer. It owns no data, so share a calendar in the tree and it appears in the other person's Calendar. Remove the app and nothing is lost.
+
+- Opening a calendar from the tree opens the Calendar app. Every item in an app has "Show in tree".
+- Something made inside an app goes in your own folder unless you choose another place. Move it anywhere and the app still finds it.
+- An app that needs its own database table is a sign the model is missing something.
 
 ## Repositories
 
@@ -323,38 +413,21 @@ Anyone who can clone a repository has all of it. We cannot hide one folder insid
 
 ## Documents
 
-"New document" makes our own format: blocks, edited live by several people, with any node embedded in the text.
+The first editor handles Markdown, RTF, plain text and code. It edits the real file, so there is nothing to import or export.
 
-A document is one real file, `.nbdoc`, that holds the text and its editing history. In a synced folder two people can edit it on two planes, and the copies merge when they land. [Loro](https://docs.rs/loro/latest/loro/enum.ExportMode.html) is the first candidate because it can save a whole document with its history to one file and import another copy of it.
+- **The toolbar follows the file.** RTF can hold a font color and Markdown cannot, so a Markdown file does not offer one.
+- **Nothing is lost quietly.** If a file contains something the editor cannot keep, it says so at the top of the page before you type. The version from before your edit is always in history.
+- **Two people in one file** edit it live while both are connected. Edits made apart follow the rule for files, and both versions are kept.
 
-### Word files
+Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write the saving half ourselves.
 
-A `.docx` opens in the same editor, with the same toolbar and shortcuts, and saves back to the same `.docx`. It never turns into our format unless you ask.
+[Word files](LATER.md#word-files) and [our own document format](LATER.md#our-own-document-format), with live embeds, come after this. What was learned about both is written down.
 
-The danger is losing something. Word files contain things our editor will not understand, so:
-
-- What we cannot edit is shown as a locked block and written back unchanged.
-- A save changes the parts you touched and leaves the rest alone.
-- The version before your edit is always in history.
-- Things only we have, such as a live embed, are saved into a Word file as a link.
-
-We should not write the Word part from nothing. Two libraries were checked, and the license decided it:
-
-| Library | License | Verdict |
-| --- | --- | --- |
-| [EigenPal docx-editor](https://github.com/eigenpal/docx-editor) | Core and React parts are Apache-2.0. Some extras need a paid license. | First to try, using only the open parts |
-| [SuperDoc](https://github.com/superdoc/docx-editor) | The editor is AGPL-3.0, but it needs an engine whose [license](https://docs.superdoc.dev/resources/docx-engine-license) says it is proprietary and cannot be redistributed | Ruled out |
-
-[One comparison](https://benchmarks.law/editors-trial/round-trip) found EigenPal kept everything it checked, but that was a single document opened and saved without edits. Before choosing, we take about twenty real Word files, change one sentence in each, save, and look at the result in Word.
-
-### Other formats
-
-| Format | What happens |
+| Format | For now |
 | --- | --- |
-| Google Docs | Link it and keep editing at Google, or convert it. We suggest converting. Google [limits exports to 10 MB](https://developers.google.com/workspace/drive/api/guides/manage-downloads). |
-| Pages | Edit in Pages on your Mac, from a synced folder. Preview in the browser. |
-| Excel, PowerPoint, Numbers, Keynote | The same: preview here, edit in their own app. Editing in the browser is [later](LATER.md#spreadsheets-and-slides). |
-| PDF, images, video, audio, code, Markdown | Preview, and edit text formats in place |
+| Word, Excel, PowerPoint, Pages, Numbers, Keynote | Preview here, edit in their own app from the synced copy |
+| Google Docs | Link it and keep editing at Google, or convert it, which we suggest. Google [exports Markdown and RTF](https://developers.google.com/workspace/drive/api/guides/ref-export-formats), up to [10 MB](https://developers.google.com/workspace/drive/api/guides/manage-downloads). |
+| PDF, images, video, audio | Preview |
 
 ## Safety
 
@@ -366,15 +439,15 @@ Running this on a private network removes a lot of exposure, and we stop dependi
 
 ## The event log
 
-Every change records who, what, which node and the revisions before and after. Live updates in the browser, sync, the search index, undo and the audit trail all read that log. The search index can be deleted and rebuilt at any time.
+Every change records who, through what, which node and the revisions before and after. Live updates, sync, the search index, undo and the activity screen all read that log. The search index can be deleted and rebuilt at any time.
 
 ## Ways to run it
 
 | | Solo | Hosted for a group |
 | --- | --- | --- |
-| Runs as | One program, one folder | One server, plus synced computers |
+| Runs as | One program, one folder | One server, plus everyone's devices |
 | Internet | Never needed | To reach the server from outside |
-| Accounts | One | By invite, with a quota each |
+| Users | One | By invite, with a quota each |
 
 The right column is the first real target: one operator hosting for people they know.
 
@@ -384,11 +457,11 @@ The program includes the web UI. It loads nothing from a CDN and sends no teleme
 
 ```text
 crates/
-  nbk-core        Nodes, refs, traits, operations, sharing rules. No I/O.
+  nbk-core        Nodes, refs, traits, operations, access rules. No I/O.
   nbk-store       Cells and volumes, packed and plain, backup
-  nbk-tree        Drives, access checks, avatars, event log
-  nbk-drivers     Files, repositories, documents. One module each.
-  nbk-sync        Synced folders and computers
+  nbk-tree        The tree, accounts, access checks, logs, storage use
+  nbk-sync        What a device holds, and the three ways to sync
+  nbk-drivers     Users, files, repositories, documents. One module each.
   nbk-server      Doors
   nbk-cli         The nbk program, including the server
 packages/
@@ -396,7 +469,7 @@ packages/
   ui              Components, once they exist. See UI.md.
 apps/
   web             React and Vite
-  desktop         Right-click menu, sync status
+  desktop         Finder, right-click menu, sync status
 drafts/           Throwaway screens. See UI.md.
 ```
 
@@ -406,27 +479,27 @@ drafts/           Throwaway screens. See UI.md.
 
 Each stage ends with a test we can fail.
 
-**Stage 0: the core and the first screens, side by side.** The core has files, sharing and avatars over CLI, HTTP and MCP. The screens are [drafts with made-up data](UI.md#how-screens-get-made).
-*Done when* an AI connected as an avatar can edit a file in a shared folder and gets "no access" next door, a throwaway test driver with rows and an on/off action was added without touching the core, and the first screens are approved.
+**Stage 0: the core and the first screens, side by side.** The core has the organization tree, users, files, the three access levels, logs and storage use, and both ways to connect an AI, over CLI, HTTP and MCP. Sync is in from the start, proven by a small command that keeps a folder in step. The screens are [drafts with made-up data](UI.md#how-screens-get-made).
+*Done when* an avatar can edit a file in a shared folder and gets "no access" next door. A throwaway calendar driver was added without touching the core, and could be shared, synced, logged and measured. And the first screens are approved.
 
-**Stage 1: files.** Upload, preview, invites, quotas, sharing, trash, history, search, volumes, backup and export.
-*Done when* it has replaced a real person's cloud drive for a month, two invited people use it, an avatar is used every week, and a restore onto an empty machine works.
+**Stage 1: people and files.** Invites, upload, preview, sharing, trash, history, search, quotas, logs, volumes, backup and export.
+*Done when* it has replaced a real person's cloud drive for a month, two invited people use it, an AI is used every week, and a restore onto an empty machine works.
 
-**Stage 2: repositories.** Git over HTTPS and SSH, browsing, pull requests, GitHub mirror.
+**Stage 2: repositories.** Git over HTTPS and SSH, browsing, pull requests, GitHub mirror, and the Code app.
 *Done when* node.black is developed on node.black.
 
-**Stage 3: synced folders.** First through the server with full copies on a Mac, then directly between computers, then repositories, then on demand.
+**Stage 3: sync on your computer.** The desktop app. First a right-clicked folder through the server, then directly between computers, then repositories, then the whole tree in Finder.
 *Done when* two people on two networks edit a shared folder for two weeks, offline part of the time, and a comparison of every file finds nothing lost. And unfinished code started on one computer is finished on another.
 
-**Stage 4: documents.** Our editor, Word files, embeds, Google import.
-*Done when* the twenty Word files survive an edit, and two offline copies of one document merge.
+**Stage 4: documents.** The editor for Markdown, RTF and plain text, live editing, and Google import.
+*Done when* twenty real RTF files from different programs survive an edit, checked in the program that made them.
 
-**After that,** drivers in whatever order is wanted. [LATER.md](LATER.md) has notes on each.
+**After that,** more drivers. Calendar is a good first one, because it is small and proves the app idea. [LATER.md](LATER.md) has notes on each.
 
 ## Biggest risks
 
 1. **Scope.** Until stage 2 ships, new ideas go in LATER.md.
 2. **Sync loses a file.** It is the one bug people do not forgive. It gets the most testing of anything here.
-3. **Word files come back damaged.** If the twenty-file test fails, Word editing ships as "convert to our format" first, and the original stays untouched.
+3. **One system that fits nothing well.** An inbox with 200,000 messages is not a folder with 200,000 files, even if it can be shown as one. The throwaway calendar in stage 0 tests the idea, and a driver may always bring its own way.
 4. **Other people's data.** Hosting for friends means their only copy may be ours. Tested restores come before the first invite.
-5. **An avatar with too much access.** Sharing the top folder with an AI is one click and gives it everything. The avatar's page always shows the full list of what it can reach.
+5. **An AI with too much access.** Connecting one to your account can give it everything you have. Each account's page always shows what every connection can reach and what it has opened.
