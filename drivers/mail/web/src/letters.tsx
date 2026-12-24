@@ -1,8 +1,8 @@
 // One conversation: its messages, what is on its way out, and answering.
 
 import { callAction, useKinds } from '@node-black/app';
-import { type Entry, useAsk, useClient, useList, useRecords, useSignals } from '@node-black/client';
-import { Act, type Acts, type Action, ActRow, Facts, Heading, List, Loading, type Message, size, Strip, Tag, Text, Thread, useWords } from '@node-black/ui';
+import { type Entry, refInto, useAsk, useClient, useList, useRecords, useSignals } from '@node-black/client';
+import { Act, type Action, ActRow, type Acts, Facts, Heading, List, Loading, type Message, size, Strip, Tag, Text, Thread, useWords } from '@node-black/ui';
 import { Ban, CalendarCheck, Download, Forward, Mail, MailX, Pencil, Reply, ReplyAll, RotateCw, Star, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { sort } from './do.ts';
@@ -12,7 +12,7 @@ import { inWords, type Invite, type Moment, type Page } from './page.ts';
 
 type Shown = Message & { letter?: Letter; out?: Out };
 
-export function Letters({ talk, folders, onAnswer, onEdit }: { talk: Talk; folders: readonly Folder[]; onAnswer: (letter: Letter, how: 'reply' | 'all' | 'forward') => void; onEdit: (out: Out) => void }) {
+export function Letters({ talk, folders, onAnswer, onEdit, writing }: { talk: Talk; folders: readonly Folder[]; onAnswer: (letter: Letter, how: 'reply' | 'all' | 'forward') => void; onEdit: (out: Out) => void; writing: boolean }) {
   const client = useClient();
   const { moment } = useWords();
   const { inbox } = talk;
@@ -45,7 +45,7 @@ export function Letters({ talk, folders, onAnswer, onEdit }: { talk: Talk; folde
       '-',
       { id: 'letter.star', label: 'Star', icon: Star, fits: isLetter, on: (one) => one.letter?.starred ?? false, not, does: on((letter) => sort(client, [talk], letter.starred ? { action: 'unstar', only: letter.id, says: 'Star removed' } : { action: 'star', only: letter.id, says: 'Starred' })) },
       { id: 'letter.unread', label: 'Mark as unread', icon: Mail, fits: isLetter, not, does: on((letter) => sort(client, [talk], { action: 'unread', only: letter.id, says: 'Marked as unread' })) },
-      { id: 'letter.file', label: 'Save as a file', icon: Download, fits: isLetter, does: on((letter) => { open(client.wire.address({ ref: `${inbox.ref}/${letter.id}/message.eml` }), '_blank', 'noopener'); }) },
+      { id: 'letter.file', label: 'Save as a file', icon: Download, fits: isLetter, does: on((letter) => { open(client.wire.address({ ref: refInto(inbox.ref, `${letter.id}/message.eml`) }, { download: true }), '_blank', 'noopener'); }) },
       { id: 'letter.trash', label: 'Move to trash', icon: Trash2, fits: isLetter, not, does: on((letter) => sort(client, [talk], { action: 'trash', only: letter.id, says: 'In the trash' })) },
       { id: 'out.stop', label: 'Do not send', icon: Ban, fits: (one) => one.out?.state === 'waiting', not, does: call('stop') },
       { id: 'out.edit', label: 'Change it', icon: Pencil, fits: (one) => one.out !== undefined && one.out.state !== 'sending', not, does: (one) => { if (one.out) onEdit(one.out); } },
@@ -61,11 +61,13 @@ export function Letters({ talk, folders, onAnswer, onEdit }: { talk: Talk; folde
     })),
     ...outs.map((one): Shown => ({
       id: `out-${one.id}`, who: one.who ?? { name: one.rule ?? inbox.name }, at: one.at, to: one.to.map((each) => personOf(each).name).join(', '), start: one.text.slice(0, 160), out: one,
-      state: one.state === 'failed' || one.state === 'unknown' ? 'failed' : one.state === 'sending' ? 'sending' : 'waiting',
+      ...(one.state === 'failed' ? { state: 'failed' as const } : one.state === 'sending' ? { state: 'sending' as const } : {}),
       body: <OutBody out={one} says={sayOut(one, moment, nameOfUser(one.who))} />,
     })),
   ], [letters, outs, inbox, users, moment]);
 
+  // Answering means the last one that somebody else wrote.
+  const newest = messages.findLast((one) => one.letter && !one.letter.mine) ?? messages.findLast((one) => one.letter);
   if (loading && letters.length === 0) return <Loading as="page" />;
   const labels = folders.filter((one) => one.label && talk.labels.includes(one.id));
   return (
@@ -73,6 +75,7 @@ export function Letters({ talk, folders, onAnswer, onEdit }: { talk: Talk; folde
       <Heading name={talk.subject}>{(labels.length > 0 || talk.assigned) && <>{labels.map((one) => <Tag key={one.id}>{one.name}</Tag>)}{talk.assigned && <Tag>{`${nameOfUser(talk.assigned)} answers this`}</Tag>}</>}</Heading>
       <Replying inbox={inbox} thread={talk.id} />
       <Thread label={talk.subject} as="letters" messages={messages} acts={letterActs} quick={quick} />
+      {!writing && newest && <ActRow>{letterActs.map((one) => one !== '-' && ['letter.reply', 'letter.all', 'letter.forward'].includes(one.id) && (one.fits?.(newest) ?? true) && <Act key={one.id} do={one} on={newest} />)}</ActRow>}
     </>
   );
 }
@@ -132,7 +135,7 @@ function Replying({ inbox, thread }: { inbox: Entry; thread: string }) {
 function Body({ inbox, letter }: { inbox: Entry; letter: Letter }) {
   const client = useClient();
   const { kind } = useKinds();
-  const { data, error, loading } = useAsk('read', letter.tooBig ? null : { ref: `${inbox.ref}/${letter.id}/page.json` });
+  const { data, error, loading } = useAsk('read', letter.tooBig ? null : { ref: refInto(inbox.ref, `${letter.id}/page.json`) });
   const sender = useAsk('query', { ref: inbox.ref, query: { kind: 'person', only: [{ field: 'email', is: 'equal', value: letter.from.toLowerCase() }], limit: 1 } }).data?.items[0];
   const [asked, setAsked] = useState(false);
   const page = useMemo((): Page | undefined => {
@@ -144,7 +147,7 @@ function Body({ inbox, letter }: { inbox: Entry; letter: Letter }) {
     }
   }, [data]);
   const pictures = asked || sender?.fields.pictures === true;
-  const address = useMemo(() => (pictures ? (path: string) => client.wire.address({ ref: `${inbox.ref}/${letter.id}/${path}` }) : undefined), [pictures, client, inbox.ref, letter.id]);
+  const address = useMemo(() => (pictures ? (path: string) => client.wire.address({ ref: refInto(inbox.ref, `${letter.id}/${path}`) }) : undefined), [pictures, client, inbox.ref, letter.id]);
   const call = (action: string, input: Record<string, unknown>, on: string | null = letter.id) => client.do('call', { ref: inbox.ref, action, on, input });
   if (letter.tooBig) return <Text quiet>This message is too large to keep here. Its first words are all there is.</Text>;
   if (loading) return <Loading />;
@@ -179,13 +182,13 @@ function Body({ inbox, letter }: { inbox: Entry; letter: Letter }) {
 
 function Files({ inbox, letter }: { inbox: Entry; letter: Letter }) {
   const client = useClient();
-  const address = (one: FileIn) => client.wire.address({ ref: `${inbox.ref}/${letter.id}/${one.index}-${one.name}` });
+  const address = (one: FileIn) => client.wire.address({ ref: refInto(inbox.ref, `${letter.id}/${one.index}-${one.name}`) });
   return (
     <List
-      label="Files"
+      label="Files" onOpen={(one) => one.does()}
       rows={letter.files.map((one) => ({
         id: String(one.index), name: one.name, note: size(one.bytes), ...(one.media.startsWith('image/') ? { picture: address(one) } : { icon: Download }),
-        onOpen: () => { open(address(one), '_blank', 'noopener'); },
+        does: () => { open(address(one), '_blank', 'noopener'); },
       }))}
     />
   );
@@ -201,17 +204,25 @@ export function sayMoment(moment: Moment, words: { moment: (at: number) => strin
   return `${day === null ? date : words.day(day)}, ${time.slice(0, 5)}${moment.zone ? ` (${moment.zone})` : ''}`;
 }
 
+/** From when to when. The day is said once if it is the same. */
+export function saySpan(start: Moment, end: Moment, words: Parameters<typeof sayMoment>[1]): string {
+  const [from, to] = [sayMoment(start, words), sayMoment(end, words)];
+  if (!to || to === from) return from;
+  const day = from.slice(0, from.indexOf(','));
+  return from.includes(',') && to.startsWith(`${day}, `) ? `${from} to ${to.slice(day.length + 2)}` : `${from} to ${to}`;
+}
+
 function Invited({ invite, onAnswer, can }: { invite: Invite; onAnswer: (answer: 'yes' | 'maybe' | 'no') => void; can: boolean }) {
   const words = useWords();
   const [said, setSaid] = useState<string | null>(null);
   const answer = (id: 'yes' | 'maybe' | 'no', label: string): Omit<Action, 'id'> => ({ label, ...(id === 'yes' && { icon: CalendarCheck }), not: () => (can ? undefined : 'Needs Write'), does: () => { setSaid(label); onAnswer(id); } });
-  const [start, end] = [sayMoment(invite.start, words), sayMoment(invite.end, words)];
+  const when = saySpan(invite.start, invite.end, words);
   return (
     <>
       <Facts
         facts={[
           { name: invite.method === 'CANCEL' ? 'Called off' : invite.method === 'REPLY' ? 'Answer to' : 'Invitation', value: invite.title ?? 'No title' },
-          ...(start ? [{ name: 'When', value: end ? `${start} to ${end}` : start }] : []),
+          ...(when ? [{ name: 'When', value: when }] : []),
           ...(invite.place ? [{ name: 'Where', value: invite.place }] : []),
           ...(invite.from ? [{ name: 'From', value: invite.from.name ?? invite.from.address }] : []),
           ...(invite.who.length > 0 ? [{ name: 'With', value: invite.who.slice(0, 8).map((one) => one.name ?? one.address).join(', ') }] : []),

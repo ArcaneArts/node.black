@@ -16,6 +16,7 @@
     "@node-black/client": "workspace:*",
     "@node-black/example-calendar-web": "workspace:*",
     "@node-black/files-web": "workspace:*",
+    "@node-black/mail-web": "workspace:*",
     "@node-black/ui": "workspace:*",
     "@node-black/users-web": "workspace:*",
     "lucide-react": "catalog:",

@@ -4,29 +4,12 @@
 
 import { type Entry, type NodeRecord, type Only, type Query, useAskAll } from '@node-black/client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { borderOf, slicesOf } from './slices.ts';
 
 const SLICE = 60;
 /** A closed slice has no end of its own, so this is only a limit against
  * thousands of messages with the same time. */
 const MOST = 1000;
-
-export interface Slice {
-  from: number | undefined;
-  below: number | undefined;
-}
-
-/** The slices between the borders, newest first. The last one is open. */
-export function slicesOf(borders: readonly number[]): Slice[] {
-  return [...borders, undefined].map((from, i) => ({ from, below: i === 0 ? undefined : borders[i - 1] }));
-}
-
-/** Where the next border goes: the oldest thing that is certainly complete. An
- * inbox that has more could still have something between its last one and the
- * last one of another. */
-export function borderOf(open: readonly { items: readonly NodeRecord[]; more: boolean }[], by: string): number | undefined {
-  const ends = open.filter((one) => one.more).map((one) => Number(one.items.at(-1)?.fields[by] ?? 0));
-  return ends.length > 0 ? Math.max(...ends) : undefined;
-}
 
 export interface Found {
   inbox: Entry;

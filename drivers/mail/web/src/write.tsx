@@ -5,9 +5,10 @@ import { type Client, type Entry, newId, type NodeRecord, Problem, useClient, us
 import { type Acts, type LetterFile, Letter as Paper, type LetterSize, type LetterText, type Live, type Reachable, readAddresses, say, useWords, writeAddress } from '@node-black/ui';
 import { Clock, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { askWhen, clockAt, soon } from './ask.tsx';
+import { askWhen } from './ask.tsx';
 import { personOf } from './model.ts';
 import { textPage } from './page.ts';
+import { soon } from './when.ts';
 import { Framed } from './frame.tsx';
 
 /** A draft that is open. */
@@ -141,7 +142,7 @@ export function Write({ draft: start, as, onSize, onClose }: { draft: Draft; as:
     }
   };
   const more: Acts = [
-    { id: 'write.later', label: 'Send later', icon: Clock, not: () => (draft.text.to.length === 0 ? 'Say who it goes to' : undefined), does: () => askWhen({ title: 'Send later', quick: soon(Date.now(), clockAt(words, Date.now())), onPick: (at) => void send(at) }) },
+    { id: 'write.later', label: 'Send later', icon: Clock, not: () => (draft.text.to.length === 0 ? 'Say who it goes to' : undefined), does: () => askWhen({ title: 'Send later', quick: soon(words, client.now()), onPick: (at) => void send(at) }) },
     '-',
     { id: 'write.drop', label: 'Throw away', icon: Trash2, does: drop },
   ];

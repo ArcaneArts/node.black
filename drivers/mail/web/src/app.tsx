@@ -2,11 +2,11 @@
 
 import { type AppScreen, go, replace, toApp, useKinds, useOfflineStrip } from '@node-black/app';
 import { type Entry, nodeOf, partOf, refOf, useAskAll, useClient, useList, useRecords } from '@node-black/client';
-import { Act, type Acts, ActMenu, Browse, Find, type LetterSize, Loading, Nothing, NotHere, Screen, Split, Strip, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
+import { Act, type Action, type Acts, Browse, Find, type LetterSize, Loading, Nothing, NotHere, openMenu, Screen, Split, Strip, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
 import { Mail, Pencil, Settings } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { talkActs } from './acts.ts';
-import { askFolder, askLabels, askPerson, askTurn, askWhen, clockAt, soon } from './ask.tsx';
+import { askFolder, askLabels, askPerson, askTurn, askWhen } from './ask.tsx';
 import { sort } from './do.ts';
 import { Letters } from './letters.tsx';
 import { type Folder, folderOf, type Letter, letterOf, namesOf, type Out, outOf, type Talk, talkOf } from './model.ts';
@@ -15,6 +15,7 @@ import { type Found, useLong } from './pages.ts';
 import { useSearch } from './search.ts';
 import { MailSettings } from './settings.tsx';
 import { MORE, TABS, UNREAD, viewAt, viewOf } from './views.ts';
+import { hourOf, soon } from './when.ts';
 import { type Draft, draftOf, emptyDraft, Write } from './write.tsx';
 
 /** `inbox/k29x/t4…`: the part of the mailbox, and the conversation that is
@@ -105,13 +106,13 @@ export default function MailApp({ at, open }: AppScreen) {
         if (latest) { show(talk); answer(talk.inbox, talk.id, latest.id, 'reply'); }
       }).catch(() => {});
     },
-    snooze: (some) => askWhen({ title: 'Snooze', quick: soon(Date.now(), clockAt(words, Date.now())), onPick: (until) => sort(client, some, { action: 'snooze', input: { until }, says: `Back ${words.moment(until)}` }) }),
+    snooze: (some) => askWhen({ title: 'Snooze', quick: soon(words, client.now()), onPick: (until) => sort(client, some, { action: 'snooze', input: { until }, says: `Back ${words.moment(until)}` }) }),
     move: (some) => askFolder({ client, talks: some, folders: foldersOf(some, folders) }),
     label: (some) => askLabels({ client, talks: some, folders: foldersOf(some, folders) }),
     assign: (some) => askPerson({ client, talks: some, people: users.map((one) => one.id) }),
     turn: (talk, into) => {
       void client.ask('query', { ref: talk.inbox.ref, query: { kind: 'message', only: [{ field: 'thread', is: 'equal', value: talk.id }], sort: [{ field: 'at', down: true }], limit: 1 } }).catch(() => ({ items: [] })).then(({ items }) => askTurn({
-        client, talk, into, places: into === 'tasks' ? lists : calendars, start: clockAt(words, Date.now())(1, 9), letter: items[0] && `${talk.inbox.ref}#message/${items[0].id}`,
+        client, talk, into, places: into === 'tasks' ? lists : calendars, start: hourOf(words, client.now(), 1, 9), letter: items[0] && `${talk.inbox.ref}#message/${items[0].id}`,
         shape: (id) => {
           const found = kind(id)?.provides.find((one) => one.shape === into);
           return found && { record: found.record, fields: found.fields };
@@ -125,8 +126,7 @@ export default function MailApp({ at, open }: AppScreen) {
     const looks = one.assigned && users.find((user) => user.id === one.assigned)?.name;
     const when = one.snoozed !== undefined ? `back ${words.ago(one.snoozed)}` : words.ago(one.at);
     return {
-      id: one.key, name: one.subject, note: `${namesOf(one)}, ${when}`, face: { name: name === 'me' ? one.inbox.name : name }, fresh: one.unread > 0,
-      live: looks ? { tone: 'quiet', text: looks } : undefined,
+      id: one.key, name: one.subject, note: `${namesOf(one)}, ${when}${looks ? `, for ${looks}` : ''}`, face: { name: name === 'me' ? one.inbox.name : name }, fresh: one.unread > 0,
     };
   }, [users, words]);
 
@@ -146,8 +146,9 @@ export default function MailApp({ at, open }: AppScreen) {
 
   const unread = talks.filter((one) => one.unread > 0).length;
   const isTab = TABS.some((one) => one.id === view.id);
-  const title = phone && chosen ? chosen.subject : view.name;
+  const title = place.view === 'out' ? 'On its way' : view.name;
   const paper = writing && <Write key={writing.id} draft={writing} as={size} onSize={setSize} onClose={() => setWriting(null)} />;
+  const reply = all.one.find((one): one is Action<Talk> => one !== '-' && one.id === 'mail.answer') as Action<Talk>;
   const under = writing && size === 'under' && chosen && writing.thread === chosen.id;
   return (
     <Screen<Talk>
@@ -155,7 +156,7 @@ export default function MailApp({ at, open }: AppScreen) {
       strip={<>{offline}<Troubles inboxes={scope} onSettings={() => go(address('settings'))} /><FromAI inboxes={scope} /></>}
       acts={chosen ? all.one : []} {...(chosen && { on: chosen })}
       tools={chosen && <>{all.one.filter((one) => one !== '-' && ['mail.archive', 'mail.snooze', 'mail.trash'].includes(one.id)).map((one) => one !== '-' && <Act key={one.id} quiet do={one} on={chosen} />)}</>}
-      main={<Act main do={{ label: 'Write', icon: Pencil, keys: 'C', not: () => (to ? undefined : 'Needs Write'), does: write }} />}
+      main={phone && chosen ? <Act main do={reply} on={chosen} /> : <Act main do={{ label: 'Write', icon: Pencil, keys: 'C', not: () => (to ? undefined : 'Needs Write'), does: write }} />}
     >
       <Split
         label="Conversations"
@@ -171,18 +172,17 @@ export default function MailApp({ at, open }: AppScreen) {
             />
             {!searching && (
               <Tabs
-                label="Mailbox" at={isTab ? view.id : 'more'} onGo={(id) => { if (id !== 'more') replace(address(id)); }}
-                tabs={[...TABS.map((one) => ({ id: one.id, name: one.name, ...(one.id === view.id && view.id === 'inbox' && unread > 0 && { count: unread }) })), ...(isTab ? [] : [{ id: 'more', name: view.name }])]}
+                label="Mailbox" at={isTab && place.view !== 'out' ? view.id : 'more'} onGo={(id) => { if (id === 'more') openMore(pickMore); else replace(address(id)); }}
+                tabs={[...TABS.map((one) => ({ id: one.id, name: one.name, ...(one.id === view.id && view.id === 'inbox' && unread > 0 && { count: unread }) })), { id: 'more', name: place.view === 'out' ? 'On its way' : isTab ? 'More' : view.name }]}
               />
             )}
-            {!searching && <ActMenu label="More" about="More" acts={pickMore} on={undefined} />}
             {place.view === 'out' ? <Outbox inboxes={scope} onEdit={edit} onDraft={(inbox, record) => begin(draftOf(inbox, record.id, record.fields), 'corner')} /> : (searching ? search.loading : long.loading) && talks.length === 0 ? <Loading /> : talks.length === 0 ? (
               searching ? <Nothing title="Nothing found">Try fewer words, or a name.</Nothing> : <Nothing title={view.empty.title} icon={view.icon}>{view.empty.text}</Nothing>
             ) : (
               <Browse<Talk>
                 label={view.name} lines={2} things={talks} draw={draw} group={(one) => words.heading(view.by === 'snoozed' ? (one.snoozed ?? one.at) : one.at)}
                 acts={all.one} many={all.many} swipe={swipe}
-                chosen={chosen?.key ?? null} onChoose={show} onOpen={show} onEnd={searching ? () => {} : long.bringMore}
+                chosen={chosen?.key ?? null} {...(!phone && { onChoose: show })} onOpen={phone ? show : () => {}} onEnd={searching ? () => {} : long.bringMore}
               />
             )}
           </>
@@ -190,8 +190,8 @@ export default function MailApp({ at, open }: AppScreen) {
       >
         {chosen ? (
           <>
-            <Letters key={chosen.key} talk={chosen} folders={foldersOf([chosen], folders)} onAnswer={(letter: Letter, how) => answer(chosen.inbox, chosen.id, letter.id, how)} onEdit={(out) => edit(chosen.inbox, out)} />
-            {under && paper}
+            <Letters key={chosen.key} talk={chosen} folders={foldersOf([chosen], folders)} onAnswer={(letter: Letter, how) => answer(chosen.inbox, chosen.id, letter.id, how)} onEdit={(out) => edit(chosen.inbox, out)} writing={under === true} />
+            {under ? paper : null}
           </>
         ) : null}
       </Split>
@@ -208,6 +208,25 @@ const madeUp = (inbox: Entry, id: string, letter: Letter): Talk => ({
   key: `${inbox.ref}#${id}`, id, inbox, subject: letter.subject, who: [letter.name], at: letter.at, start: letter.start, count: 1, unread: 0, starred: false, files: 0,
   folders: letter.folders, labels: letter.labels, assigned: undefined, snoozed: undefined, waiting: undefined, muted: false, record: { kind: 'thread', id, fields: {} },
 });
+
+/** Opens the rest of the mailbox under its tab, which is the last one. */
+function openMore(acts: Acts): void {
+  const box = [...document.querySelectorAll('[role=tablist][aria-label=Mailbox] [role=tab]')].at(-1)?.getBoundingClientRect();
+  openMenu({ at: { x: box?.left ?? 0, y: (box?.bottom ?? 0) + 6 }, about: 'More', acts, on: undefined });
+}
+
+/** The time, again every second while something counts down. */
+function useSeconds(on: boolean): number {
+  const client = useClient();
+  const [now, setNow] = useState(() => client.now());
+  useEffect(() => {
+    if (!on) return;
+    setNow(client.now());
+    const timer = setInterval(() => setNow(client.now()), 1000);
+    return () => clearInterval(timer);
+  }, [client, on]);
+  return now;
+}
 
 /** What a finger does that swipes a row, as this person chose. */
 function useSwipe(inbox: Entry | undefined): { left?: string; right?: string } {
@@ -239,21 +258,23 @@ function Troubles({ inboxes, onSettings }: { inboxes: readonly Entry[]; onSettin
 /** Mail an AI wrote that is about to go out, and the way to stop it. */
 function FromAI({ inboxes }: { inboxes: readonly Entry[] }) {
   const client = useClient();
-  const { ago } = useWords();
+  const { moment } = useWords();
   const all = useAskAll('query', inboxes.map((one) => ({ ref: one.ref, query: { kind: 'outgoing', only: [{ field: 'state', is: 'equal' as const, value: 'waiting' }], limit: 50 } })));
+  const going = all.flatMap(({ data }, i) => (data?.items ?? []).map(outOf).filter((one) => one.ai).map((one) => ({ one, inbox: inboxes[i] })));
+  const now = useSeconds(going.length > 0);
+  const when = (at: number) => { const left = Math.max(0, Math.ceil((at - now) / 1000)); return left > 120 ? moment(at) : left === 0 ? 'now' : `in ${left} s`; };
   return (
     <>
-      {all.flatMap(({ data }, i) => (data?.items ?? []).map(outOf).filter((one) => one.ai).map((one) => {
-        const inbox = inboxes[i];
+      {going.map(({ one, inbox }) => {
         return inbox && (
           <Strip
-            key={one.id} tone="attention" title={`${one.through ?? one.rule ?? 'An AI'} sends "${one.subject}" ${ago(one.at)}.`}
+            key={one.id} tone="attention" title={`${one.through ?? one.rule ?? 'An AI'} sends "${one.subject}" ${when(one.at)}.`}
             {...(inbox.level !== 'read' && { act: { label: 'Do not send', does: () => { client.do('call', { ref: inbox.ref, action: 'stop', on: one.id, input: {} }); } } })}
           >
             {inbox.level === 'read' ? 'Anyone with Write here can stop it.' : undefined}
           </Strip>
         );
-      }))}
+      })}
     </>
   );
 }

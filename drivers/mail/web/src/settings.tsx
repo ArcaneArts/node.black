@@ -105,7 +105,7 @@ function InboxSettings({ inbox, alone }: { inbox: Entry; alone: boolean }) {
       {account && (
         <Section title="Who writes from here">
           <List
-            label="Sender addresses" rows={identities.map((one) => ({ id: one.id, name: text(one, 'name') || text(one, 'address'), note: text(one, 'address'), ...(one.fields.first === true && { aside: 'First' }), onOpen: () => { if (admin) identity(one); } }))}
+            label="Sender addresses" onOpen={(one) => one.does()} rows={identities.map((one) => ({ id: one.id, name: text(one, 'name') || text(one, 'address'), note: text(one, 'address'), ...(one.fields.first === true && { aside: 'First' }), does: () => { if (admin) identity(one); } }))}
             acts={[{ id: 'identity.remove', label: 'Remove', icon: Trash2, not: needsAdmin, does: (one) => run('remove_identity', one.id) }]}
           />
           <ActRow><Act do={{ label: 'Add address', icon: Plus, not: needsAdmin, does: () => identity() }} /></ActRow>
@@ -114,7 +114,7 @@ function InboxSettings({ inbox, alone }: { inbox: Entry; alone: boolean }) {
       <Section title="Rules">
         {rules.length === 0 ? <Text quiet>A rule files, labels, stars, assigns or forwards new mail by itself.</Text> : (
           <List
-            label="Rules" rows={rules.map((one) => ({ id: one.id, name: text(one, 'name') || sayRule(one), note: sayRule(one), ...(one.fields.off === true && { aside: 'Off' }), record: one, onOpen: () => { if (can) rule(one); } }))}
+            label="Rules" onOpen={(one) => one.does()} rows={rules.map((one) => ({ id: one.id, name: text(one, 'name') || sayRule(one), note: sayRule(one), ...(one.fields.off === true && { aside: 'Off' }), record: one, does: () => { if (can) rule(one); } }))}
             acts={[
               { id: 'rule.now', label: 'Apply to the inbox now', not: needsWrite, does: (one) => run('apply_rule', one.id) },
               { id: 'rule.off', label: 'Switched on', on: (one) => one.record.fields.off !== true, not: needsWrite, does: (one) => { client.do('call', { ref: inbox.ref, action: 'save_rule', input: { id: one.id, off: one.record.fields.off !== true } }); } },

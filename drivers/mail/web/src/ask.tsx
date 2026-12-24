@@ -1,41 +1,19 @@
 // The short questions behind an action: until when, where to, who.
 
 import { type Entry, newId, type Client, type NodeRecord } from '@node-black/client';
-import { Dialog, Form, List, PickPerson, PickTime, say, show, SomeOf, Act, ActRow, type Words } from '@node-black/ui';
+import { Dialog, Form, List, PickPerson, PickTime, say, show, SomeOf, Act, ActRow } from '@node-black/ui';
 import { useState } from 'react';
 import { sort } from './do.ts';
 import type { Folder, Talk } from './model.ts';
 
 const HOUR = 3_600_000;
 
-/** The moments people mean: this evening, tomorrow, the weekend, next week. */
-export function soon(now: number, at: (day: number, hour: number) => number): { name: string; at: number }[] {
-  // `at` gives an hour of today plus so many days, on the clock on the wall.
-  const weekday = new Date(at(0, 12)).getUTCDay();
-  const until = (day: number) => ((day - weekday + 7) % 7) || 7;
-  const all = [
-    { name: 'In 2 hours', at: now + 2 * HOUR },
-    { name: 'This evening', at: at(0, 18) },
-    { name: 'Tomorrow', at: at(1, 8) },
-    { name: 'On the weekend', at: at(until(6), 9) },
-    { name: 'Next week', at: at(until(1), 8) },
-  ];
-  return all.filter((one) => one.at > now + HOUR / 2);
-}
-
-/** Hours on the clock of this person. */
-export const clockAt = (words: Words, now: number) => (day: number, hour: number): number => {
-  // From noon, a day more is the next day even where the clocks change.
-  const midnight = words.midnight(words.midnight(now) + 12 * HOUR + day * 24 * HOUR);
-  return midnight + hour * HOUR;
-};
-
 export function askWhen({ title, quick, onPick }: { title: string; quick: readonly { name: string; at: number }[]; onPick: (at: number) => void }): void {
   show((close) => {
     const pick = (at: number) => { close(); onPick(at); };
     return (
       <Dialog title={title} onClose={close}>
-        <List label={title} rows={quick.map((one) => ({ id: one.name, name: one.name, onOpen: () => pick(one.at) }))} />
+        <List label={title} onOpen={(one) => one.does()} rows={quick.map((one) => ({ id: one.name, name: one.name, does: () => pick(one.at) }))} />
         <PickTime label="Another time" value={null} clock onPick={(at) => { if (at !== null) pick(at); }} />
       </Dialog>
     );
@@ -47,8 +25,8 @@ export function askFolder({ client, talks, folders }: { client: Client; talks: r
   show((close) => (
     <Dialog title="Move" onClose={close}>
       <List
-        label="Folders"
-        rows={places.map((one) => ({ id: one.id, name: one.name, onOpen: () => { close(); sort(client, talks, { action: 'move', input: { folder: one.id }, says: `Moved to ${one.name}` }); } }))}
+        label="Folders" onOpen={(one) => one.does()}
+        rows={places.map((one) => ({ id: one.id, name: one.name, does: () => { close(); sort(client, talks, { action: 'move', input: { folder: one.id }, says: `Moved to ${one.name}` }); } }))}
       />
       <NewOne client={client} talks={talks} label={false} onDone={close} />
     </Dialog>

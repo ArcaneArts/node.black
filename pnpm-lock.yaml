@@ -65,6 +65,9 @@ importers:
       '@node-black/files-web':
         specifier: workspace:*
         version: link:../../drivers/files/web
+      '@node-black/mail-web':
+        specifier: workspace:*
+        version: link:../../drivers/mail/web
       '@node-black/ui':
         specifier: workspace:*
         version: link:../../packages/ui

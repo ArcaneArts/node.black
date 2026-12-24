@@ -3,10 +3,25 @@
 import { type Entry, type NodeRecord, useAskAll, useClient, useList } from '@node-black/client';
 import { type Acts, List, Nothing, Section, useWords } from '@node-black/ui';
 import { Ban, Pencil, RotateCw, Send, Trash2 } from 'lucide-react';
-import { sayOut } from './letters.tsx';
 import { NO_SUBJECT, type Out, outOf } from './model.ts';
 
 interface Going { id: string; inbox: Entry; out: Out; name: string }
+
+/** The same in a few words, for a row. */
+function shortOut(out: Out, moment: (at: number) => string, name: string): string {
+  const by = out.ai ? (out.through ?? out.rule ?? name) : name;
+  switch (out.state) {
+    case 'waiting': return `${by}, goes out ${moment(out.at)}`;
+    case 'sending': case 'sent': return `${by}, on its way`;
+    case 'unknown': return 'Not known whether it went out';
+    case 'failed': return `Did not go out. ${out.problem ?? ''}`;
+    case 'stopped': return `${by}, stopped`;
+    default: {
+      const never: never = out.state;
+      return never;
+    }
+  }
+}
 
 export function Outbox({ inboxes, onEdit, onDraft }: { inboxes: readonly Entry[]; onEdit: (inbox: Entry, out: Out) => void; onDraft: (inbox: Entry, record: NodeRecord) => void }) {
   const client = useClient();
@@ -28,8 +43,8 @@ export function Outbox({ inboxes, onEdit, onDraft }: { inboxes: readonly Entry[]
   if (outs.length + drafts.length === 0) return <Nothing title="Nothing on its way" icon={Send}>What you send waits here for a moment, and unfinished letters stay here.</Nothing>;
   return (
     <>
-      {outs.length > 0 && <Section title="Going out"><List<Going> label="Going out" rows={outs.map((one) => ({ ...one, note: sayOut(one.out, moment, users.find((user) => user.id === one.out.who)?.name ?? one.inbox.name) }))} acts={acts} /></Section>}
-      {drafts.length > 0 && <Section title="Drafts"><List label="Drafts" rows={drafts.map((one) => ({ ...one, note: `${one.inbox.name}, ${ago(Number(one.record.fields.changed ?? 0))}`, onOpen: () => onDraft(one.inbox, one.record) }))} acts={[{ id: 'draft.drop', label: 'Throw away', icon: Trash2, does: (one) => { call(one, 'drop_draft'); } }]} /></Section>}
+      {outs.length > 0 && <Section title="Going out"><List<Going> label="Going out" rows={outs.map((one) => ({ ...one, note: shortOut(one.out, moment, users.find((user) => user.id === one.out.who)?.name ?? one.inbox.name) }))} acts={acts} /></Section>}
+      {drafts.length > 0 && <Section title="Drafts"><List label="Drafts" onOpen={(one) => one.does()} rows={drafts.map((one) => ({ ...one, note: `${one.inbox.name}, ${ago(Number(one.record.fields.changed ?? 0))}`, does: () => onDraft(one.inbox, one.record) }))} acts={[{ id: 'draft.drop', label: 'Throw away', icon: Trash2, does: (one) => { call(one, 'drop_draft'); } }]} /></Section>}
     </>
   );
 }

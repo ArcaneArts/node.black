@@ -46,6 +46,8 @@ export interface PlayedDriver {
   manifest: Manifest;
   /** Returns what should change, like a real one. */
   act?: (does: { action: string; on: NodeRecord | undefined; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[]; said?: string; values?: Record<string, unknown>; reply?: unknown };
+  /** The text of something below its node, such as a file in a repository. */
+  read?: (path: string, cx: Acting) => string | undefined;
 }
 
 export interface World {
@@ -481,11 +483,16 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     },
     read: ({ ref, rev, from, to }) => {
       const node = need(ref, 'read');
-      if (partOf(ref).kind !== 'node') fail({ error: 'unsupported', what: 'reading a part of something here' });
+      const part = partOf(ref);
+      if (part.kind !== 'node') {
+        const text = part.kind === 'path' ? kinds.get(node.kind)?.driver.read?.(part.path, { node: refOf(node.id), me: caller, now: now(), records: [...node.records.values()], newId: () => '' }) : undefined;
+        if (text === undefined) return fail({ error: 'unsupported', what: 'reading a part of something here' });
+        return { name: part.kind === 'path' ? (part.path.split('/').at(-1) ?? '') : node.name, rev: null, blob: null, bytes: text.length, text };
+      }
       const version = rev ? node.versions.find((one) => one.rev === rev) : node.versions.at(-1);
       if (!version) return fail({ error: 'not_found', what: `revision ${rev} of ${node.name}` });
-      const part = version.text?.slice(from ?? 0, to ?? undefined);
-      return { name: node.name, rev: version.rev, blob: { id: `${node.id}-${version.rev}`, bytes: version.bytes ?? 0 }, bytes: version.bytes ?? null, text: part ?? null };
+      const some = version.text?.slice(from ?? 0, to ?? undefined);
+      return { name: node.name, rev: version.rev, blob: { id: `${node.id}-${version.rev}`, bytes: version.bytes ?? 0 }, bytes: version.bytes ?? null, text: some ?? null };
     },
     write: ({ ref, text, base }, _, bytes) => {
       const node = need(ref, 'write');

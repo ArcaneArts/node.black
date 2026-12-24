@@ -54,7 +54,7 @@ export function Framed({ page, label, address }: { page: Page; label: string; ad
         ref={measure} title={label} srcDoc={html} referrerPolicy="no-referrer"
         // Without scripts, "same origin" only lets us measure its height.
         sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-        style={{ display: 'block', width: '100%', height: `${height}px`, border: 0, colorScheme: 'normal' }}
+        style={{ display: 'block', width: '100%', height: `${height}px`, border: 0, borderRadius: page.html ? 'var(--round)' : 0 }}
       />
     </Canvas>
   );

@@ -58,6 +58,9 @@ const escaped = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', 
  * it can be more than text. */
 const linked = (text: string): string => escaped(text).replace(/\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g, (one) => `<a href="${one}">${one}</a>`);
 
+/** "On Thu, 24 Dec 2026", in the languages mail programs write it in most. */
+const HALF = /^(On|Am|Le|El|Il|Op|Em|Den) .*\d{4}/;
+
 /** Where the quoted part of a plain text begins: the line that says who wrote
  * it, or the first of the quoted lines that go on to the end. */
 export function quoteAt(lines: readonly string[]): number {
@@ -68,7 +71,10 @@ export function quoteAt(lines: readonly string[]): number {
   // "On Thursday Dana wrote:" can take two lines.
   for (const back of [1, 2]) {
     const line = lines.slice(Math.max(0, at - back), at).join(' ').trim();
-    if (/[:\uff1a]$/.test(line) && line.length < 300 && lines[at - back]?.trim()) return at - back;
+    if (!/[:\uff1a]$/.test(line) || line.length >= 300 || !lines[at - back]?.trim()) continue;
+    // Only a line that has a date can be the first half, so nobody's own words
+    // are folded away with it.
+    return back === 1 && HALF.test(lines[at - 2] ?? '') ? at - 2 : at - back;
   }
   return at;
 }
@@ -95,7 +101,9 @@ export function frameOf(page: Page, colors: string, address?: (path: string) => 
 }
 
 const STYLE = `
-html{overflow:hidden}
+html{overflow:hidden;color-scheme:light dark}
+/* A frame is see-through only if it is as dark as the page around it. */
+html:has(.rich){color-scheme:light}
 body{margin:0;overflow-wrap:anywhere;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
 body.plain{background:transparent;color:var(--text)}
 /* Somebody else's colors were chosen for white paper. */
