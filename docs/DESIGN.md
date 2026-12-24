@@ -523,7 +523,7 @@ Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write t
 
 Running this on a private network removes a lot of exposure, and we stop depending on other companies' incident response. It does not remove zero-days. We will write our own, and fewer people will be looking for them. One break-in would reach everything at once, so:
 
-- The core is safe Rust, and everything that parses untrusted files runs in a separate sandboxed process.
+- The core is safe Rust, and everything that parses untrusted files runs in a separate process with limits. [FORMATS.md](FORMATS.md) says which ones, and what is still missing for a full sandbox.
 - Keys live in a separate process. The web server asks it to act and never holds them.
 - We do not write our own cryptography, TLS or image decoders.
 

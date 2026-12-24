@@ -42,3 +42,9 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.nbk-driver-test]
 opt-level = 1
+
+# It has checks for its own authors that stop on damaged mail. A release build
+# leaves them out and reads on, so tests should see the same.
+[profile.dev.package.mail-parser]
+opt-level = 3
+debug-assertions = false
