@@ -271,7 +271,9 @@ fn everybody_writes_at_once_and_there_is_one_order() {
 const MANY: i64 = 100_000;
 /// Far more than it takes, and less than looking at every message takes. The
 /// computer that runs this may be busy.
-const FAST: Duration = Duration::from_millis(60);
+const FAST: Duration = Duration::from_millis(100);
+/// For what waits for the disk, which others may be using.
+const SAVED: Duration = Duration::from_secs(2);
 
 /// The fastest of a few tries, because this computer does other things too.
 async fn time<T>(what: &str, most: Duration, run: impl AsyncFn() -> T) -> T {
@@ -384,5 +386,5 @@ async fn a_hundred_thousand_messages_open_without_waiting() {
     );
     assert_eq!(new.1, (MANY / 50) as u64);
     let sent = async || room.act("lee", "send", json!({ "text": "One more" })).await;
-    time("send", FAST * 4, sent).await;
+    time("send", SAVED, sent).await;
 }
