@@ -2,7 +2,8 @@
 
 use super::common::{Happened, answer, changed_by, first_answer, list, row, say};
 use super::edit::apply;
-use super::tell::{forget, tell};
+use super::tell::{blobs_are_known, forget, tell};
+use super::total::{add, total};
 use super::{save, take};
 use crate::note::Note;
 use crate::seal::Seal;
@@ -81,6 +82,7 @@ pub(crate) fn create(
         apply(conn, &new.id, &new.by, to, seal)?;
     }
     say(conn, &new.id, &new.by, new.said)?;
+    blobs_are_known(&new.tell, &new.blobs, |_| Ok(false))?;
     tell(conn, &new.id, &new.by, &new.tell)?;
     let reply = new.outcome.reply.clone();
     match notes {
@@ -167,6 +169,12 @@ pub(crate) fn delete(conn: &Connection, gone: Delete, on_disk: bool) -> Result<S
     let (parent, name) = conn.query_row(sql, [node], |r| {
         Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?))
     })?;
+    // While it is still known where it was.
+    say(conn, node, &gone.by, gone.said)?;
+    if let Some(parent) = &parent {
+        let total = total(conn, node)?;
+        add(conn, parent, (-(total.now as i64), -(total.old as i64)))?;
+    }
     if on_disk {
         let sql = "INSERT INTO marks VALUES (?1) ON CONFLICT DO NOTHING";
         conn.execute(sql, [node])?;
@@ -183,6 +191,7 @@ pub(crate) fn delete(conn: &Connection, gone: Delete, on_disk: bool) -> Result<S
         "DELETE FROM access WHERE node = ?1",
         "DELETE FROM access WHERE user = ?1",
         "DELETE FROM kept WHERE owner = ?1",
+        "DELETE FROM points WHERE node = ?1",
         "DELETE FROM nodes WHERE id = ?1",
     ] {
         conn.prepare_cached(sql)?.execute([node])?;
@@ -199,6 +208,5 @@ pub(crate) fn delete(conn: &Connection, gone: Delete, on_disk: bool) -> Result<S
         only_for: None,
     };
     let change = list(conn, &happened)?;
-    say(conn, node, &gone.by, gone.said)?;
     answer(conn, &gone.by, node, (after, Some(change)), Value::Null)
 }

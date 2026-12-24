@@ -6,7 +6,7 @@ mod nodes;
 mod upkeep;
 
 use crate::blobs::Blobs;
-use crate::central::{self, Floor};
+use crate::central::{self, Floor, Found};
 use crate::db::Db;
 use crate::disk::{Disk, ThisDisk, flush_folder};
 use crate::inside::{Files, NodeFile};
@@ -14,7 +14,7 @@ use crate::logs::Logs;
 use crate::seal::Seal;
 use crate::types::*;
 use crate::{Error, Held, Result, Secret, Storage, hold};
-use nbk_driver::{Blob, Change, Kind, Query, Record, SyncWay, Tally, Time, Value};
+use nbk_driver::{Blob, Change, Kind, Moved, Query, Record, SyncWay, Tally, Time, Value};
 use nodes::let_go;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{File, TryLockError};
@@ -160,7 +160,7 @@ impl Drop for Store {
     /// nothing is lost: every marked file is looked at then.
     fn drop(&mut self) {
         let _ = self.log();
-        let _ = self.logs.write_visits();
+        let _ = self.write_visits();
         if hold(&self.behind).is_empty() {
             let nodes: Vec<String> = hold(&self.marked).drain().map(|(node, _)| node).collect();
             if !nodes.is_empty() {
@@ -376,7 +376,7 @@ impl Storage for Store {
     }
 
     fn openings(&self, ask: &Ask) -> Result<Vec<Opening>> {
-        self.logs.write_visits()?;
+        self.write_visits()?;
         self.logs.openings(ask)
     }
 
@@ -413,6 +413,8 @@ impl Storage for Store {
         let node = node.to_owned();
         self.central.write(move |conn| {
             central::entry(conn, &node)?;
+            let has = |hash| central::node_mentions(conn, &node, hash);
+            central::blobs_are_known(&tell, &[], has)?;
             central::tell(conn, &node, &by, &tell)
         })
     }
@@ -529,5 +531,35 @@ impl Storage for Store {
     fn kept_by(&self, kind: &str, owner: Option<&str>) -> Result<Vec<Kept>> {
         self.central
             .read(|conn| central::kept_by(conn, kind, owner))
+    }
+
+    fn total(&self, node: &str) -> Result<Usage> {
+        self.central.read(|conn| central::total(conn, node))
+    }
+
+    fn point(&self, from: &str, to: Vec<String>) -> Result<()> {
+        let from = from.to_owned();
+        self.central
+            .write(move |conn| central::point(conn, &from, Found::Text, &to))
+    }
+
+    fn pointing_at(
+        &self,
+        node: &str,
+        after: Option<&Pointer>,
+        limit: usize,
+    ) -> Result<Vec<Pointer>> {
+        self.central
+            .read(|conn| central::pointing_at(conn, node, after, limit))
+    }
+
+    fn changed(
+        &self,
+        node: &str,
+        kind: &str,
+        after: Rev,
+        limit: usize,
+    ) -> Result<Seen<Vec<Moved>>> {
+        self.inside(node, |file| file.changed(kind, after, limit))
     }
 }
