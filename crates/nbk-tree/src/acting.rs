@@ -110,6 +110,7 @@ impl Inner {
             } else {
                 records
             };
+            self.has_room(&at.place, weight(&outcome, &eyes.held()))?;
             let saved = self.storage.save(Save {
                 node: node.to_string(),
                 kind,
@@ -344,6 +345,34 @@ impl Inner {
         })
     }
 
+    /// The same for putting back what was there before. The driver is asked with
+    /// nobody as the caller, because whether it is valid is all that matters now.
+    /// What is personal was valid when its owner wrote it.
+    pub fn vet_undo(
+        &self,
+        at: &Found,
+        known: &Known,
+        mut outcome: Outcome,
+        work: &Work,
+    ) -> Result<Vetted> {
+        let eyes = self.host(&at.entry.id, known, None, false);
+        let node = nbk_driver::Node {
+            id: at.entry.id.clone(),
+            kind: at.entry.kind.clone(),
+            name: at.entry.name.clone(),
+        };
+        let nobody = nbk_driver::Caller::nobody();
+        let cx = Cx::new(node, nobody, (self.clock)(), eyes.clone());
+        let is_own = |change: &Change| kind_of(change).is_some_and(|of| eyes.is_personal(of));
+        let changes = std::mem::take(&mut outcome.changes);
+        let (own, shared): (Vec<_>, Vec<_>) = changes.into_iter().partition(is_own);
+        outcome.changes = shared;
+        let kind = self.kind_of(&at.place, &at.entry)?;
+        let mut vetted = self.vet(&cx, &eyes, known, &kind, outcome, false, work)?;
+        vetted.outcome.changes.extend(own);
+        Ok(vetted)
+    }
+
     /// Checks what a driver wants to say, and to whom.
     fn vet_words(&self, cx: &Cx, kind: &Kind, outcome: &mut Outcome) -> Result<()> {
         let missing =
@@ -511,7 +540,8 @@ impl Inner {
         Ok(Some(Change::Patch(sent.clone())))
     }
 
-    fn history_of(
+    /// Everything that happened to a record, as whoever looks knows it.
+    pub fn history_of(
         &self,
         now: &Found,
         eyes: &Eyes,
@@ -757,4 +787,16 @@ fn all_there(text: &str, values: &Fields) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// About how many bytes a change adds. Older versions are kept, so what it
+/// replaces does not count against that.
+pub(crate) fn weight(outcome: &Outcome, held: &[nbk_store::Held]) -> u64 {
+    let blobs: u64 = held.iter().map(|held| held.blob().bytes).sum();
+    let records = outcome.changes.iter().filter_map(|change| match change {
+        Change::Put(record) | Change::Patch(record) => Some(&record.fields),
+        _ => None,
+    });
+    let text = records.map(|fields| serde_json::to_string(fields).map_or(0, |text| text.len()));
+    blobs + text.sum::<usize>() as u64
 }

@@ -56,7 +56,7 @@ impl Inner {
             user: user.to_string(),
             share: share.map(crate::stored::share),
         };
-        self.edit(&place.id, by, entry.rev, to)?;
+        self.edit(&place, by, entry.rev, to)?;
         self.access_now(me, &place.id)
     }
 
@@ -98,7 +98,7 @@ impl Inner {
             return Err(Error::refused(why));
         }
         if place.limited != on {
-            self.edit(&place.id, by, entry.rev, To::Limited(on))?;
+            self.edit(&place, by, entry.rev, To::Limited(on))?;
         }
         self.access_now(me, &place.id)
     }
