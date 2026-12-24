@@ -100,6 +100,23 @@ fn guesses_are_made_when_there_is_nothing_else() {
 }
 
 #[test]
+fn hidden_words_do_not_push_out_a_guess() {
+    let world = office();
+    world.node("shed", Some("top"), "shed", "folder");
+    // Far more words that are closer to what is typed than guesses are made.
+    for letter in ('a'..='z').filter(|letter| !"sz".contains(*letter)) {
+        for name in [format!("lighthou{letter}e"), format!("lighthouz{letter}")] {
+            world.node(&format!("h{name}"), Some("shed"), &name, "file");
+        }
+    }
+    world.node("mine", Some("sam"), "lighthouses", "file");
+    let (_folder, index) = empty();
+    world.index(&index);
+    assert_eq!(world.find(&index, "sam", "lighthouze"), ["node:mine"]);
+    assert!(world.find(&index, "dana", "lighthouze").len() > 20);
+}
+
+#[test]
 fn a_change_of_access_counts_at_once() {
     let world = office();
     let (_folder, index) = empty();
