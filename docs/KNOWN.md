@@ -53,3 +53,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A look that Markdown cannot write is dropped. Bold that ends in a quotation mark right before a letter loses the bold on the mark.
 - Comments beside lines of code cannot be reached by a screen reader, because CodeMirror hides that column from it. The list of comments has to offer them too.
 - The time a letter takes grows with the size of a page, to about 11 ms at the end of 1 MB. A phone will be slower.
+
+## Repositories
+
+- Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
+- A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
+- Someone who can read a repository and knows the ID of a commit can fetch it, even if no branch they can see leads to it. Git works this way. What nobody else may see belongs in a repository of its own.
+- A repository that already has two branches with almost the same name, such as `fix` and `Fix`, cannot be imported on a Mac. The import names them.
+- Searching code without minding capital letters works for English. For other alphabets it depends on how the server's Git was built.
+- Repositories with SHA-256 IDs cannot be imported. The import says so.
+- Files kept with Git LFS show up as the small text files that stand for them.
