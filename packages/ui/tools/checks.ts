@@ -509,6 +509,8 @@ export const CHECKS: Check[] = [
   {
     name: 'letter: is the whole page on a phone', at: '/screen/writing', on: phone,
     async run(page) {
+      // It comes in from below.
+      await page.locator('.nb-write').evaluate((el) => Promise.all(el.getAnimations().map((one) => one.finished)).then(() => undefined));
       const box = await boxOf(page, '.nb-write');
       const size = page.viewportSize();
       same([box.x, box.y, box.width, box.height], [0, 0, size?.width, size?.height], 'the letter');
