@@ -24,6 +24,8 @@ export { Figure, Largest, type Part, Trend, Used } from './charts.tsx';
 export { History, type Version } from './history.tsx';
 export { Ago, Count, Face, Faces, type Lead, People, Status, SyncMark, Tag } from './marks.tsx';
 
+export { type Pin, Picture, Steps } from './picture.tsx';
+
 // Talk
 export { Comments, type Message, type Remark, type Talk, Thread, type ThreadHandle } from './talk.tsx';
 export { pickSign } from './sign.tsx';

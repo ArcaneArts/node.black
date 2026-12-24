@@ -1,4 +1,4 @@
-.nb-picture { position: relative; flex: 1; min-height: 240px; container-type: size; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y pinch-zoom; }
+.nb-picture { position: relative; flex: 1; min-height: 240px; container-type: size; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
 .nb-picture-strip { position: absolute; inset: 0; margin: auto; width: min(100cqw - 2 * var(--edge, 20px), 100cqh * var(--ratio), var(--most)); height: fit-content; aspect-ratio: var(--ratio); }
 .nb-picture-frame { position: absolute; inset: 0; overflow: hidden; border-radius: 14px; background: var(--fill-1); }
 .nb-picture-frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -6,6 +6,11 @@
 .nb-picture[data-waiting] .nb-picture-frame img { opacity: 0; }
 .nb-picture-frame[data-side='before'] { translate: calc(-100cqw - 16px) 0; }
 .nb-picture-frame[data-side='after'] { translate: calc(100cqw + 16px) 0; }
+
+@media (max-width: 699px) {
+  .nb-picture-strip { width: min(100cqw, 100cqh * var(--ratio), var(--most)); }
+  .nb-picture-frame, .nb-placing { border-radius: 0; }
+}
 
 /* The box is the window it is seen through once it is larger than that. */
 .nb-picture[data-zoomed] { overflow: clip; touch-action: none; cursor: grab; }

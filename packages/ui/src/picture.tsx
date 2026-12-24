@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Minimize2 } from 'lucide-react';
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './picture.css';
 import { useHost } from './host.tsx';
 import { FaceAt } from './marks.tsx';
@@ -283,8 +283,16 @@ function Placing({ start, style, spotAt, dragged, onMove, onPlace }: {
   const [spot, setSpot] = useState(start);
   const [keyed, setKeyed] = useState(false);
   const layer = useRef<HTMLButtonElement>(null);
-  useEffect(() => layer.current?.focus({ preventScroll: true }), []);
+  const latest = useRef<(e: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    layer.current?.focus({ preventScroll: true });
+    const listen = (e: KeyboardEvent) => latest.current(e);
+    addEventListener('keydown', listen, true);
+    return () => removeEventListener('keydown', listen, true);
+  }, []);
   const keys = (e: KeyboardEvent) => {
+    // Wherever the focus is, such as on a flyout that is still closing.
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable=true], [role=menu]'))) return;
     const far = e.shiftKey ? 0.1 : 0.02;
     const by = { ArrowLeft: [-far, 0], ArrowRight: [far, 0], ArrowUp: [0, -far], ArrowDown: [0, far] }[e.key];
     if (e.key === 'Escape') onPlace(null);
@@ -298,6 +306,7 @@ function Placing({ start, style, spotAt, dragged, onMove, onPlace }: {
     e.preventDefault();
     e.stopPropagation();
   };
+  latest.current = keys;
   return (
     <>
       <button
@@ -306,7 +315,6 @@ function Placing({ start, style, spotAt, dragged, onMove, onPlace }: {
         className="nb-placing"
         style={style}
         aria-label="Press the spot you mean, or move it with the arrow keys and press Enter"
-        onKeyDown={keys}
         onClick={(e) => {
           if (e.detail === 0 || dragged()) return;
           const box = e.currentTarget.getBoundingClientRect();

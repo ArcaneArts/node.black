@@ -30,7 +30,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Web app
 
 - There is no server behind it yet. `apps/web` runs on made-up data in memory.
-- A file and a user have no page of their own yet, only a look beside the list.
+- A user has no page of their own yet, only a look beside the list.
+- There is no preview for PDFs and office documents. They can be downloaded.
+- Comments on words are only in the list. The page does not mark the words, and new ones cannot point at any.
+- An older version of a page does not show what it changed. Code does.
+- When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
+- Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
 - Trouble, such as a failing pull request, shows on its own row and beside the list of the folder it is in. It does not show on a closed folder, or further up.
 - Someone who shares with an avatar and cannot open its page is told that its Admins can connect AIs to it, without their names. The core does not say who they are.
 - Above 300 things in a folder, rows do not say what is going on with them.
