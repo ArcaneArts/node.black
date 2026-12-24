@@ -2,6 +2,6 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "node.black",
   "identifier": "black.node.main",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "build": { "frontendDist": "../shell/page" }
 }
