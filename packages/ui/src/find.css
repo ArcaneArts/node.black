@@ -7,6 +7,7 @@
 .nb-filter small { font-size: 13px; font-weight: 400; color: var(--muted); }
 .nb-filter > button:last-child { padding: 0 9px 0 5px; color: var(--muted); }
 .nb-finds-end { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.nb-dialog-body > .nb-finds { padding: 0 0 2px; margin: 0 -10px; } .nb-dialog-body > .nb-finds > .nb-find { flex: 1; height: 42px; padding-left: 14px; border-radius: 12px; background: var(--fill-2); }
 .nb-split-list > .nb-finds { position: sticky; top: 0; z-index: 3; padding: 2px 0 10px; background: var(--ground); }
 .nb-split-list > .nb-finds > .nb-find { flex: 1 1 0; }
 

@@ -16,6 +16,7 @@ Remarks about a thing, with the bar to add one. Goes in the `panel` of a `Screen
 Messages in the order they were written. `talk` for chat: close together, by day, starting at the newest. `letters` for mail: one block each, with the old ones closed. Put it straight into a `Screen` or a `Split`, because it follows the end of whatever scrolls around it.
 
 - `body` is text, or what the editor draws, or a `Canvas` for HTML mail.
+- `who` is the ID of a user. For somebody without an account it is `{ name, address }`, and the address stands next to the name.
 - **It opens** at `at` if you give one, such as a message from a search, which is marked for a moment. Otherwise at `newFrom`, the first one this person has not read, with a few read ones above it. Otherwise at the end.
 - **Keep a few hundred in `messages`.** `onOlder` and `onNewer` ask for more near either side. Add to one side and drop from the other in one step if you like: what is in sight stays where it is, as long as it is still in `messages`.
 - **Give `onNewer` only while there is more below.** Without it the last message is the newest, and the thread stays at the end when one arrives. With it, a button leads to the newest and calls `onEnd`. `below` is the number on that button.

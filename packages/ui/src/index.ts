@@ -4,7 +4,7 @@
 
 // Around the app
 export { Ui, type Theme } from './ui.tsx';
-export type { Host } from './host.tsx';
+export type { Host, WritingProps } from './host.tsx';
 export { usePerson, useWords } from './host.tsx';
 export { Shell, type Place, type PlaceGroup } from './shell.tsx';
 export { travel } from './travel.ts';
@@ -13,7 +13,7 @@ export { useWidth, type Width } from './width.ts';
 // A screen
 export { Beside, type Panel, Screen, Section, Split, type Tab, Tabs } from './screen.tsx';
 export type { PathPart, Suggest, Suggested } from './path.tsx';
-export { Canvas, Code, Copy, Go, Headline, Mark, Strong, Text } from './text.tsx';
+export { Canvas, Code, Copy, Go, Headline, Mark, Prose, Strong, Text } from './text.tsx';
 
 // Show
 export { Browse, type BrowseProps, type Column, type Sort, type Thing } from './browse.tsx';
@@ -49,4 +49,4 @@ export { Loading, NoAccess, NotHere, Nothing, Offline, say, Strip } from './tell
 
 // Words
 export { type Words, count, listed, quoted, size } from './words.ts';
-export { type At, type Icon, type Live, type Person, type Sync, type Tint, TINTS, type Tone } from './types.ts';
+export { type At, type Icon, type Live, type Person, type Stranger, type Sync, type Tint, TINTS, type Tone, type Who } from './types.ts';

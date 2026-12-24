@@ -4,28 +4,28 @@
 import { CircleAlert, Diamond } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import './marks.css';
-import { useHost, usePerson, useWords } from './host.tsx';
-import type { Icon, Live, Sync, Tint } from './types.ts';
+import { keyOf, useHost, useWho, useWords } from './host.tsx';
+import type { Icon, Live, Sync, Tint, Who } from './types.ts';
 import { listed } from './words.ts';
 
 const FACE = { small: 20, normal: 26, large: 56, huge: 96 } as const;
 export type FaceSize = keyof typeof FACE;
 
 /** Draws a face at an exact size, for other components. */
-export function FaceAt({ who, px, here = false }: { who: string; px: number; here?: boolean }) {
-  const { name, is, picture } = usePerson(who);
+export function FaceAt({ who, px, here = false }: { who: Who; px: number; here?: boolean }) {
+  const { name, is, picture, address } = useWho()(who);
   const style: CSSProperties = { width: px, height: px, fontSize: px * 0.42 };
   return (
-    <span className="nb-face" data-is={is} data-here={here || undefined} style={style} title={here ? `${name}, here now` : name}>
+    <span className="nb-face" data-is={is} data-here={here || undefined} style={style} title={here ? `${name}, here now` : address && address !== name ? `${name}, ${address}` : name}>
       {picture ? <img src={picture} alt="" /> : [...name][0]?.toUpperCase()}
     </span>
   );
 }
 
 /** One person or avatar. A person is round, and an avatar, which is an account
- * for an AI, is not. */
+ * for an AI, is not. Somebody without an account is an empty ring. */
 export function Face({ who, size = 'normal', here = false }: {
-  who: string;
+  who: Who;
   size?: FaceSize;
   /** They are looking at this right now. */
   here?: boolean;
@@ -34,10 +34,10 @@ export function Face({ who, size = 'normal', here = false }: {
 }
 
 /** Several faces that overlap. The first four, then a number. */
-export function Faces({ who, here = [], size = 'normal' }: { who: readonly string[]; here?: readonly string[]; size?: 'small' | 'normal' }) {
+export function Faces({ who, here = [], size = 'normal' }: { who: readonly Who[]; here?: readonly string[]; size?: 'small' | 'normal' }) {
   return (
     <span className="nb-faces">
-      {who.slice(0, 4).map((id) => <FaceAt key={id} who={id} px={FACE[size]} here={here.includes(id)} />)}
+      {who.slice(0, 4).map((one) => <FaceAt key={keyOf(one)} who={one} px={FACE[size]} here={typeof one === 'string' && here.includes(one)} />)}
       {who.length > 4 && <span className="nb-faces-more">+{who.length - 4}</span>}
     </span>
   );
@@ -45,12 +45,12 @@ export function Faces({ who, here = [], size = 'normal' }: { who: readonly strin
 
 /** Everyone who has something, by face and name. Pressing it opens the place
  * where that is changed. */
-export function People({ who, here = [], none = 'Only you', onPress }: { who: readonly string[]; here?: readonly string[]; none?: string; onPress?: () => void }) {
-  const { person } = useHost();
+export function People({ who, here = [], none = 'Only you', onPress }: { who: readonly Who[]; here?: readonly string[]; none?: string; onPress?: () => void }) {
+  const person = useWho();
   const inner = (
     <>
       <Faces who={who} here={here} />
-      <span>{who.length > 0 ? listed(who.map((id) => person(id).name)) : none}</span>
+      <span>{who.length > 0 ? listed(who.map((one) => person(one).name)) : none}</span>
     </>
   );
   return onPress ? <button type="button" className="nb-people" onClick={onPress}>{inner}</button> : <div className="nb-people">{inner}</div>;
@@ -135,7 +135,9 @@ export function Ago({ at }: { at: number }) {
 
 /** What stands in front of a name: a face, a picture, or the icon of its kind. */
 export interface Lead {
-  face?: string | undefined;
+  /** The ID of a user, or `{ name, address }` for somebody without an
+   * account. */
+  face?: Who | undefined;
   icon?: Icon | undefined;
   /** The address of a small picture, or a drawing. */
   picture?: ReactNode;
