@@ -8,6 +8,7 @@ use crate::{Inner, TOP, USERS, ids, limit, not_yet, stored};
 use nbk_core::*;
 use nbk_driver::{Change, Fields, Kind, SyncWay, Thing, Value};
 use nbk_store::{By, Create, Entry as Stored, Line, To};
+use std::collections::HashSet;
 
 impl Inner {
     /// A node, as somebody may see it.
@@ -42,6 +43,10 @@ impl Inner {
         entry.rev = Some(stored.rev);
         entry.inside = stored.inside;
         entry.bytes = stored.bytes;
+        // With something in it that is closed to them, the number would tell how
+        // much that is.
+        let hides = place.holds_nodes && self.hidden(me).is_none_or(|h| h.contains(&place.id));
+        entry.total = Some(stored.total.now).filter(|_| !hides);
         entry.made = Some(stored.made);
         entry.changed = Some(stored.changed);
         entry.changed_by = Some(self.who(&stored.changed_by));
@@ -54,6 +59,26 @@ impl Inner {
     pub fn entry_now(&self, me: &Me, id: &NodeId) -> Result<Entry> {
         let (place, stored) = self.place(id)?;
         Ok(self.entry(me, &place, &stored))
+    }
+
+    /// Every folder that has something in it that somebody cannot open. Worked
+    /// out once for each operation. `None` if it cannot be.
+    fn hidden<'a>(&self, me: &'a Me) -> Option<&'a HashSet<NodeId>> {
+        let work_out = || {
+            let limited = self.storage.all_limited().ok()?;
+            let limited = limited.iter().map(|id| stored::id(id));
+            let everybody = self.everybody();
+            let people = everybody.all.keys().cloned().map(Ok);
+            let mut out = HashSet::new();
+            for id in limited.chain(people) {
+                let place = self.place(&id.ok()?).ok()?.0;
+                if me.level(&place).is_none() {
+                    out.extend(place.up().map(|p| p.id.clone()));
+                }
+            }
+            Some(out)
+        };
+        me.hidden.get_or_init(work_out).as_ref()
     }
 
     /// Something a driver lists, as an entry.
@@ -433,5 +458,6 @@ fn said(id: &str, text: &str) -> Line {
         id: id.into(),
         text: text.into(),
         values: Default::default(),
+        by: None,
     }
 }

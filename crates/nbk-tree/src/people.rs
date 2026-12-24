@@ -6,8 +6,8 @@ use crate::{Inner, TOP, Tree, USERS, hold, ids, stored};
 use nbk_core::*;
 use nbk_driver::{Value, async_trait};
 use nbk_store::{By, Edit, To};
-use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// Somebody with an account.
 pub(crate) struct Person {
@@ -103,6 +103,9 @@ pub(crate) struct Me {
     /// Whether an AI is doing this.
     pub ai: bool,
     pub now: Time,
+    /// Every folder with something in it that they cannot open, once somebody
+    /// asked.
+    pub hidden: OnceLock<Option<HashSet<NodeId>>>,
 }
 
 impl Me {
@@ -275,6 +278,7 @@ impl Inner {
             connection,
             really: None,
             now,
+            hidden: OnceLock::new(),
         })
     }
 

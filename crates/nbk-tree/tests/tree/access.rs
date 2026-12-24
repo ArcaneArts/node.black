@@ -322,3 +322,27 @@ async fn access_is_right_the_moment_it_changes() {
         one.await.unwrap();
     }
 }
+
+/// The size of a folder must not tell how much is in what somebody cannot open.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_total_does_not_tell_what_is_hidden() {
+    let stage = office().await;
+    let sam = stage.person("Sam").await;
+    stage.share("/work", "sam", "read").await;
+    let write = json!({ "ref": "/work/legal/deal.txt", "text": "x".repeat(1000) });
+    stage.ok(&stage.dana, "write", write).await;
+    let write = json!({ "ref": "/work/plan.txt", "text": "x".repeat(10) });
+    stage.ok(&stage.dana, "write", write).await;
+    let total = |who: nbk_core::Caller, at: &'static str| {
+        let stage = &stage;
+        async move { stage.ok(&who, "get", json!({ "ref": at })).await["total"].clone() }
+    };
+    assert_eq!(total(sam.clone(), "/work").await, 1010);
+    let limit = json!({ "ref": "/work/legal", "on": true });
+    stage.ok(&stage.dana, "limit", limit).await;
+    assert_eq!(total(sam.clone(), "/work").await, json!(null));
+    assert_eq!(total(sam, "/work/plan.txt").await, 10);
+    assert_eq!(total(stage.dana.clone(), "/work").await, 1010);
+    // Sam's own folder is closed to Dana, and it is in here.
+    assert_eq!(total(stage.dana.clone(), "/").await, json!(null));
+}
