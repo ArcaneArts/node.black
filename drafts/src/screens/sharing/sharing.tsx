@@ -1,9 +1,8 @@
 import { ArrowLeft, KeyRound } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { user } from '../../data/people.ts';
+import { eyes, user } from '../../data/people.ts';
 import type { Item, Share } from '../../data/types.ts';
 import { KindIcon } from '../../shared/marks.tsx';
-import { useMe } from '../../shared/me.ts';
 import { Overlay } from '../../shared/overlay.tsx';
 import { go, href, replace, usePlace } from '../../shared/router.ts';
 import { get, isLimited, pathOf, setLimited, setShares, sharesAt, sharesOn, useStore } from '../../shared/store.ts';
@@ -37,7 +36,7 @@ export function Sharing({ item, onClose }: { item: Item; onClose: () => void }) 
   const [changes, setChanges] = useState<ReadonlyMap<string, Change>>(new Map());
   const [walls, setWalls] = useState<ReadonlySet<string>>(new Set());
   const pretend = shows.get('case') ?? '';
-  const me = useMe();
+  const me = eyes(shows);
 
   useLayoutEffect(() => {
     const more = PRETEND[pretend];

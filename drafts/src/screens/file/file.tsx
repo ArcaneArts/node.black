@@ -3,19 +3,18 @@ import {
 } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { user } from '../../data/people.ts';
+import { eyes, user } from '../../data/people.ts';
 import { clock, count, day, NOW } from '../../data/time.ts';
 import type { Item } from '../../data/types.ts';
 import { ask, choicesFor, type Doing } from '../../shared/choices.ts';
 import { device, Face, Faces, KIND, KindIcon, Where } from '../../shared/marks.tsx';
-import { useMe } from '../../shared/me.ts';
 import { useMedia } from '../../shared/media.ts';
 import { type At, type Choice, Menu, useHold } from '../../shared/menu.tsx';
 import { Move } from '../../shared/move.tsx';
 import { Overlay } from '../../shared/overlay.tsx';
 import { PathBar } from '../../shared/path-bar.tsx';
 import { go, href, nowGrown, replace, usePlace } from '../../shared/router.ts';
-import { edit, find, get, pathOf, sharesOn, useStore } from '../../shared/store.ts';
+import { above, edit, find, get, pathOf, sharesOn, useStore } from '../../shared/store.ts';
 import { say } from '../../shared/toast.tsx';
 import { Naming } from '../tree/list.tsx';
 import { returnTo } from '../tree/tree.tsx';
@@ -36,7 +35,7 @@ let stepped: 'Next picture' | 'Previous picture' | 'keys' | null = null;
 export function File({ item }: { item: Item }) {
   useStore();
   const { shows } = usePlace();
-  const me = useMe();
+  const me = eyes(shows);
   const pretend = shows.get('case');
   const offline = pretend === 'offline';
   const loading = pretend === 'loading';
@@ -44,10 +43,13 @@ export function File({ item }: { item: Item }) {
   const roomy = useMedia('(min-width: 1080px)');
 
   const shares = sharesOn(item.id);
-  const level = shares.find((one) => one.who === me)?.level;
+  // Nobody shares their own folder with themselves.
+  const owner = above(item.id).findLast((one) => one.kind === 'person' || one.kind === 'avatar')?.id.replace(/^u-/, '');
+  const level = owner === me ? 'admin' : shares.find((one) => one.who === me)?.level;
+  const people = [...new Set([...(owner ? [owner] : []), ...shares.map((one) => one.who)])];
   const closed = item.closed || pretend === 'no-access' || level === undefined;
   const missing = offline && item.sync === 'online';
-  const admins = list.format(shares.filter((one) => one.level === 'admin' && one.who !== me).map((one) => user(one.who).name));
+  const admins = list.format(people.filter((id) => id !== me && (id === owner || shares.some((one) => one.who === id && one.level === 'admin'))).map((id) => user(id).name));
   const can = level !== 'read';
   const not = can ? undefined : 'Needs Write';
 
@@ -76,6 +78,9 @@ export function File({ item }: { item: Item }) {
   // Pictures can be gone through without leaving.
   const beside = item.kind === 'picture' && !closed && !missing ? picturesBeside(item) : [];
   const spot = beside.indexOf(item.id);
+  // A person is an account and also a folder, and a file goes back to the folder.
+  const parent = get(item.parent ?? 'root');
+  const folder = href(pathOf(parent.id), parent.kind === 'person' || parent.kind === 'avatar' ? 'files' : '');
   const nearby = (by: number) => find(beside[spot + by] ?? '');
   const quiet = new URLSearchParams([...shows].filter(([name, value]) => name === 'as' || value === 'offline')).toString();
   const step = (by: 1 | -1, how: typeof stepped) => {
@@ -127,7 +132,8 @@ export function File({ item }: { item: Item }) {
     if (stepped && stepped !== 'keys') document.querySelector<HTMLElement>(`[aria-label="${stepped}"]`)?.focus();
     const listen = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'F2') return;
-      if (e.metaKey || e.altKey || (e.target instanceof HTMLElement && e.target.closest('input, textarea, [role=menu], [role=dialog]'))) return;
+      // Zoomed in, the arrow keys move around the picture instead.
+      if (e.defaultPrevented || e.metaKey || e.altKey || (e.target instanceof HTMLElement && e.target.closest('input, textarea, [role=menu], [role=dialog]'))) return;
       e.preventDefault();
       if (e.key === 'F2') latest.current.rename();
       else latest.current.step(e.key === 'ArrowRight' ? 1 : -1, 'keys');
@@ -150,7 +156,7 @@ export function File({ item }: { item: Item }) {
     .filter((one) => one === '-' || one.id !== 'open')
     .map((one) => {
       if (one === '-') return one;
-      if (one.id === 'trash') return { ...one, keys: '', ...(not && { not }), does: () => { one.does(); go(href(pathOf(item.parent ?? 'root'))); } };
+      if (one.id === 'trash') return { ...one, keys: '', ...(not && { not }), does: () => { one.does(); go(folder); } };
       return not && (one.id === 'rename' || one.id === 'move') ? { ...one, not } : one;
     });
   const openMenu = (e: { clientX: number; clientY: number; preventDefault: () => void }) => {
@@ -278,9 +284,9 @@ export function File({ item }: { item: Item }) {
             <div className="file-feather" aria-hidden><i /><i /><i /></div>
             <a
               className="icon back"
-              href={href(pathOf(item.parent ?? 'root'))}
-              aria-label={`Back to ${get(item.parent ?? 'root').name}`}
-              onClick={(e) => { e.preventDefault(); go(href(pathOf(item.parent ?? 'root')), item.id); }}
+              href={folder}
+              aria-label={`Back to ${parent.name}`}
+              onClick={(e) => { e.preventDefault(); go(folder, item.id); }}
             >
               <ArrowLeft size={18} />
             </a>
@@ -301,7 +307,7 @@ export function File({ item }: { item: Item }) {
               {!phone && steppers}
               {!closed && (
                 <button type="button" className="share-faces" aria-label="Who has access" onClick={() => doing.share(item)}>
-                  <Faces ids={shares.map((one) => one.who)} size={26} here={present} />
+                  <Faces ids={people} size={26} here={present} />
                 </button>
               )}
               <button
@@ -379,6 +385,7 @@ export function File({ item }: { item: Item }) {
                   draft={place && 'x' in place ? place : null}
                   placing={placing}
                   loading={loading}
+                  zoomed={pretend === 'zoom' ? { x: 0.61, y: 0.56 } : undefined}
                   before={past ? undefined : nearby(-1)}
                   after={past ? undefined : nearby(1)}
                   onChoose={(id) => choose(chosen === id && roomy ? null : id)}

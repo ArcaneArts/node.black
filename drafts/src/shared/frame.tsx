@@ -1,9 +1,8 @@
 import { CalendarDays, Code, LayoutGrid, Mail, Share2, Waves } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { user } from '../data/people.ts';
+import { eyes, user } from '../data/people.ts';
 import { find, get, pathOf, useStore } from './store.ts';
 import { Face, KindIcon, Where } from './marks.tsx';
-import { useMe } from './me.ts';
 import { href, usePlace } from './router.ts';
 
 const soon = (what: string) => href('/_/soon', `what=${what}`);
@@ -14,7 +13,7 @@ export function Frame({ children }: { children: ReactNode }) {
   useStore();
   const { path, shows } = usePlace();
   const here = path.startsWith('/_') ? `soon:${shows.get('what')}` : path;
-  const me = useMe();
+  const me = eyes(shows);
   const mine = pathOf(`u-${me}`);
   const kept = ['api', 'code', 'summer', 'boathouse', 'handbook'].flatMap((id) => find(id) ?? [])
     .filter((item) => item.sync === 'always' && get(item.parent ?? 'root').sync !== 'always');

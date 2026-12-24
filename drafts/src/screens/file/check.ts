@@ -12,6 +12,29 @@ const said = (page: Page) => page.locator('.file-said').innerText().then((text) 
 /** The color at the top of the sky, which tells the drawings apart. */
 const sky = (page: Page) => page.locator('.file-frame:not(.before, .after) stop').first().getAttribute('stop-color');
 const title = (page: Page) => page.locator('.path h1').innerText();
+/** Puts fingers on the screen, moves them, and lifts them. Each is a path. */
+async function fingers(page: Page, ...paths: [from: [number, number], to: [number, number]][]) {
+  const client = await page.context().newCDPSession(page);
+  const at = (part: number) => paths.map(([from, to], id) => ({ id, x: from[0] + (to[0] - from[0]) * part, y: from[1] + (to[1] - from[1]) * part }));
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+  for (let i = 1; i <= 8; i++) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i / 8) });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(350);
+}
+/** Where the picture and a pin are, and which part of the picture the pin and
+ * a point on the screen are on. */
+const lie = (page: Page, thread = 'boats', at = { x: 0, y: 0 }) => page.evaluate(([name, x, y]) => {
+  const frame = document.querySelector('.file-frame:not(.before, .after)')?.getBoundingClientRect() ?? new DOMRect();
+  const window = document.querySelector('.file-picture')?.getBoundingClientRect() ?? new DOMRect();
+  const pin = document.querySelector(`.file-pin[data-thread="${name}"]`)?.getBoundingClientRect() ?? new DOMRect();
+  const part = (px: number, py: number) => [Math.round(((px - frame.left) / frame.width) * 1000) / 1000, Math.round(((py - frame.top) / frame.height) * 1000) / 1000];
+  return {
+    pin: part(pin.left, pin.bottom), pinSize: Math.round(pin.width), point: part(Number(x), Number(y)),
+    covers: frame.left <= window.left + 1 && frame.right >= window.right - 1 && frame.top <= window.top + 1 && frame.bottom >= window.bottom - 1,
+    height: Math.round(window.height), width: Math.round(frame.width), left: Math.round(frame.left), top: Math.round(frame.top),
+  };
+}, [thread, at.x, at.y] as const);
+const level = async (page: Page) => ((await page.locator('.file-zoom').count()) === 0 ? 'whole' : (await page.locator('.file-zoom').innerText()).trim());
 const middle = async (page: Page, what: string) => {
   const box = await page.locator(what).first().boundingBox();
   must(box !== null, `no ${what}`);
@@ -70,6 +93,174 @@ export const FILE_CHECKS: Check[] = [
       must((await said(page)).startsWith('L Lee added it 28 Nov'), `it says ${await said(page)}`);
       await page.getByRole('button', { name: 'Back to now' }).click();
       same(await sky(page), now, 'the picture');
+    },
+  },
+  {
+    name: 'zooming with the mouse and the keyboard, with pins on their spot', at: HERO, on: { ...desktop, reducedMotion: 'reduce' },
+    async run(page) {
+      const { box } = await middle(page, '.file-picture');
+      const at = { x: box.x + 500, y: box.y + 500 };
+      const before = await lie(page, 'boats', at);
+      same([before.pin, before.pinSize], [[0.628, 0.6], 34], 'the pin at first');
+      await page.mouse.dblclick(at.x, at.y);
+      const close = await lie(page, 'boats', at);
+      same([await level(page), close.point, close.pin, close.pinSize, close.covers], ['2.5×', before.point, before.pin, 34, true], 'after a double-click');
+      await page.keyboard.press('ArrowRight');
+      same(await title(page), 'harbor at dusk.png', 'the arrow keys left the picture');
+      must((await lie(page)).left < close.left, 'the arrow keys did not move it');
+      await page.mouse.dblclick(at.x, at.y);
+      same(await level(page), 'whole', 'after another double-click');
+      for (const key of ['+', '+', '-']) await page.keyboard.press(key);
+      same(await level(page), '1.5×', 'after plus, plus, minus');
+      await page.keyboard.press('0');
+      same(await level(page), 'whole', 'after 0');
+      for (let i = 0; i < 9; i++) await page.keyboard.press('+');
+      same([await level(page), (await lie(page)).pin], ['8×', before.pin], 'as far as it goes');
+      await page.getByRole('button', { name: 'Show the whole picture' }).click();
+      same([await level(page), await lie(page, 'boats', at)], ['whole', before], 'back where it was');
+    },
+  },
+  {
+    name: 'zooming with a trackpad, and moving around', at: HERO,
+    // On a sharper screen this browser halves what the wheel says.
+    on: { ...desktop, deviceScaleFactor: 1, reducedMotion: 'reduce' },
+    async run(page) {
+      const { box } = await middle(page, '.file-picture');
+      const at = { x: box.x + 200, y: box.y + 200 };
+      const before = await lie(page, 'boats', at);
+      await page.mouse.move(at.x, at.y);
+      await page.keyboard.down('Control');
+      for (let i = 0; i < 10; i++) {
+        await page.mouse.wheel(0, -8);
+        await page.waitForTimeout(20);
+      }
+      await page.keyboard.up('Control');
+      await page.waitForTimeout(100);
+      const close = await lie(page, 'boats', at);
+      must(close.width > before.width * 2, `it is ${close.width} wide`);
+      must(Math.abs((close.point[0] ?? 0) - (before.point[0] ?? 0)) < 0.004, 'what was under the pointer moved');
+      await page.mouse.wheel(60, 40);
+      await page.waitForTimeout(100);
+      const moved = await lie(page);
+      same([moved.left - close.left, moved.top - close.top], [-60, -40], 'moved by two fingers');
+      await page.mouse.down();
+      await page.mouse.move(at.x + 30, at.y + 20, { steps: 4 });
+      await page.mouse.up();
+      const dragged = await lie(page);
+      same([dragged.left - moved.left, dragged.top - moved.top], [30, 20], 'moved by the mouse');
+      await page.mouse.wheel(9000, 9000);
+      await page.waitForTimeout(100);
+      must((await lie(page)).covers, 'it went past its own edge');
+      same(await page.evaluate(() => devicePixelRatio), 1, 'the page itself zoomed');
+    },
+  },
+  {
+    name: 'a comment lands on the right spot while zoomed in', at: `${HERO}?case=zoom`, on: { ...desktop, reducedMotion: 'reduce' },
+    async run(page) {
+      await page.getByRole('button', { name: 'Point at a spot' }).click();
+      const { box } = await middle(page, '.file-picture');
+      await page.mouse.move(box.x + 600, box.y + 300);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 500, box.y + 260, { steps: 5 });
+      await page.mouse.up();
+      same(await page.locator('.file-placing').count(), 1, 'moving the picture also placed the comment');
+      const at = { x: box.x + 210, y: box.y + 330 };
+      const { point } = await lie(page, 'boats', at);
+      await page.mouse.click(at.x, at.y);
+      await page.keyboard.type('Whose buoy is this?');
+      await page.keyboard.press('Enter');
+      const thread = await page.getByRole('button', { name: 'Whose buoy' }).first().getAttribute('data-thread');
+      same(await level(page), '2.5×', 'level');
+      same((await lie(page, thread ?? '')).pin, point, 'its spot');
+      await page.keyboard.press('Escape');
+      await page.locator('body').click({ position: { x: 5, y: 500 } });
+      await page.keyboard.press('0');
+      same((await lie(page, thread ?? '')).pin, point, 'its spot on the whole picture');
+    },
+  },
+  {
+    name: 'an older version shows the same part, and a comment out of sight comes in', at: `${HERO}?case=zoom`, on: { ...desktop, reducedMotion: 'reduce' },
+    async run(page) {
+      const before = await lie(page);
+      const now = await sky(page);
+      await slider(page).focus();
+      await page.keyboard.press('ArrowLeft');
+      must((await sky(page)) !== now, 'the picture stayed the same');
+      const after = await lie(page);
+      same([await level(page), after.left, after.top], ['2.5×', before.left, before.top], 'the part in sight');
+      await page.keyboard.press('ArrowRight');
+      await page.locator('.file-side').getByRole('button', { name: 'Sam: The headline' }).click();
+      const pin = await middle(page, '.file-pin[data-on]');
+      const { box } = await middle(page, '.file-picture');
+      must(pin.x > box.x && pin.x < box.x + box.width && pin.y > box.y && pin.y < box.y + box.height, 'the pin is out of sight');
+    },
+  },
+  {
+    name: 'two fingers zoom on a phone, using all the space, and one finger moves it', at: '/photos/summer 2026/fog.jpg', on: { ...phone, reducedMotion: 'reduce' },
+    async run(page) {
+      const { x, y } = await middle(page, '.file-strip');
+      const rest = await lie(page);
+      await fingers(page, [[x - 30, y], [x - 130, y]], [[x + 30, y], [x + 130, y]]);
+      const close = await lie(page);
+      same(await level(page), '4.3×', 'level');
+      must(close.covers && close.height > 560, `it fills ${close.height} pixels, and ${close.covers ? 'covers' : 'does not cover'} them`);
+      await fingers(page, [[250, y], [110, y]]);
+      same(await title(page), 'fog.jpg', 'moving it went to the next picture');
+      same((await lie(page)).left, close.left - 140, 'moved by');
+      await fingers(page, [[x - 130, y], [x - 20, y]], [[x + 130, y], [x + 20, y]]);
+      same([await level(page), await lie(page)], ['whole', rest], 'after pinching back');
+      await fingers(page, [[250, y], [100, y]]);
+      same(await title(page), 'last swim.jpg', 'a swipe on the whole picture');
+    },
+  },
+  {
+    name: 'tapping twice zooms in and out on a phone', at: HERO, on: { ...phone, reducedMotion: 'reduce' },
+    async run(page) {
+      const { x, y } = await middle(page, '.file-strip');
+      const twice = async () => {
+        await page.touchscreen.tap(x - 60, y + 60);
+        await page.touchscreen.tap(x - 60, y + 60);
+        await page.waitForTimeout(400);
+      };
+      await twice();
+      same(await level(page), '2.5×', 'after two taps');
+      await twice();
+      same(await level(page), 'whole', 'after two more');
+      await page.touchscreen.tap(x - 60, y + 60);
+      await page.waitForTimeout(500);
+      await page.touchscreen.tap(x - 60, y + 60);
+      same(await level(page), 'whole', 'after two slow ones');
+    },
+  },
+  {
+    name: 'zooming stays smooth', at: HERO, on: desktop, alone: true,
+    async run(page) {
+      const { x, y } = await middle(page, '.file-picture');
+      await page.mouse.move(x, y);
+      await page.evaluate(() => {
+        const times: number[] = [];
+        let last = performance.now();
+        const tick = (now: number) => { times.push(now - last); last = now; requestAnimationFrame(tick); };
+        requestAnimationFrame(tick);
+        Object.assign(window, { times });
+      });
+      await page.keyboard.down('Control');
+      for (let i = 0; i < 160; i++) await page.mouse.wheel(0, i % 80 < 40 ? -5 : 5);
+      await page.keyboard.up('Control');
+      const times = (await page.evaluate(() => (window as unknown as { times: number[] }).times.slice(2))).sort((a, b) => a - b);
+      const at = (part: number) => Math.round((times[Math.floor((times.length - 1) * part)] ?? 0) * 10) / 10;
+      must(at(0.5) < 34, `a frame takes ${at(0.5)} ms`);
+      return `${times.length} frames, ${at(0.5)} ms typical, ${at(0.95)} ms slowest 5%`;
+    },
+  },
+  {
+    name: 'people can open what is in their own folder, and others cannot', at: '/users/sam/journal/december.md', on: desktop,
+    async run(page) {
+      await page.getByText('Cold enough that the ropes are stiff.').waitFor();
+      same(await page.locator('.file-does .face').allInnerTexts(), ['S'], 'who has it');
+      await page.goto(`${page.url()}?as=dana`);
+      await page.getByText('You cannot open december.md').waitFor();
+      await page.getByText('Sam decides who can.').waitFor();
     },
   },
   {
