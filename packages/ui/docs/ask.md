@@ -20,6 +20,7 @@ Asks for several things. Made from field definitions, which use the same words a
 | `user`, `{ many: 'user' }` | People, from `people` |
 | `node` | Whatever `pick` opens, usually `PickPlace` |
 | `blob`, `{ many: 'blob' }` | Files |
+| `{ many: 'address' }` | Mail addresses, with people to offer from `suggest` |
 | `{ one_of: [...] }` | A choice in sight, or a list if there are many |
 | `{ many: { one_of: [...] } }` | Several of a few |
 | `any` | Nothing. Only the driver knows its shape. |
@@ -75,6 +76,24 @@ One or several people or avatars. `why` keeps someone in the list with the reaso
 
 ```tsx
 <PickPerson label="Owner" people={['dana', 'lee']} value={['dana']} onPick={() => {}} why={(id) => (id === 'lee' ? 'Cannot open this' : undefined)} />
+```
+
+## Addresses
+
+Mail addresses, several in one field, for people who may have no account here: a letter, guests of an event. For people of the organization use `PickPerson`. Enter, Tab, a comma or a space makes a piece of what was typed, and pasting a list makes several. One that is not an address stays in sight, marked. `Form` draws it for `{ many: 'address' }`.
+
+- `suggest` offers people for what was typed.
+- `lead` puts the label inside the field, as in a letter.
+- `readAddresses` takes apart `Dana <dana@x.org>, lee@x.org`, `writeAddress` puts one together, and `wrongAddress` says what is wrong with one.
+
+```tsx
+const [guests, setGuests] = useState<readonly Address[]>([{ name: 'Noor Aziz', address: 'noor@example.org' }]);
+return (
+  <Addresses
+    label="Guests" value={guests} onChange={setGuests}
+    suggest={(typed) => [{ id: 'mika', name: 'Mika Holm', address: 'mika@example.org' }].filter((one) => one.name.toLowerCase().startsWith(typed.toLowerCase()))}
+  />
+);
 ```
 
 ## PickPlace

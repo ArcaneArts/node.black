@@ -7,6 +7,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Notices that were seen are never removed. One row each, so it takes years to matter.
 - A file that only a notice still needs is in nobody's storage total.
 - Changing contents and records of one node takes two saves.
+- If a flush itself fails and the program then dies, the change that was refused can still turn up. Sending the same request again is safe.
+- Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
 
 ## Chat
@@ -18,6 +20,16 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Two people who start a direct message with each other at the same moment get two.
 - For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
 - Emoji of your own are not there yet.
+
+## Mail
+
+- Never tried with a real provider. Gmail's way of working was tried on our own copy of it.
+- Microsoft accounts cannot be connected, because they need more than a password. See [what needs the owner](NEEDS-YOU.md#mail).
+- Drafts are kept here and are not put in the drafts folder of the server. Drafts from other programs are shown.
+- If a provider changes the ID of what we send, as some large ones do, the copy it files shows up as a second message.
+- A domain that keeps its mail at Google or Microsoft is not recognized, because we cannot ask for `MX` records. The servers have to be typed in.
+- Each message is held in memory once while it is fetched or sent. More than 100 MB is not fetched, and more than 25 MB of files is not sent.
+- When a label that only is a mark on a message gets another name, the server keeps the old one.
 
 ## Drafts
 
@@ -54,7 +66,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
-- Not built yet, and says so: trash, undo, history, activity and the access log, comments, notices, runners, quotas and totals, secrets, asking for access, finding nodes by kind, "Shared with me", removing a user, protocols of a node's own, and connecting to other servers.
+- Not built yet, and says so: search, what points at a node, comments, notices, runners, secrets, asking for access, removing a user, protocols of a node's own, and connecting to other servers.
+- Undo in a node that syncs its own way, such as a repository, is not built yet.
+- What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
+- Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.
 
 ## Editor
 

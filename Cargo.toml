@@ -1,9 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "drivers/*"]
-# These have only screens so far. Whoever adds the Rust part takes the folder out
+# This has only screens so far. Whoever adds the Rust part takes the folder out
 # of this list, or it is never built.
-exclude = ["drivers/files", "drivers/users"]
+exclude = ["drivers/files"]
 
 [workspace.package]
 version = "0.0.0"
@@ -17,6 +17,7 @@ publish = false
 nbk-core = { path = "crates/nbk-core" }
 nbk-driver = { path = "crates/nbk-driver" }
 nbk-driver-test = { path = "crates/nbk-driver-test" }
+nbk-formats = { path = "crates/nbk-formats" }
 nbk-store = { path = "crates/nbk-store" }
 nbk-tree = { path = "crates/nbk-tree" }
 async-trait = "0.1.92"

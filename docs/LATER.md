@@ -49,13 +49,7 @@ The suggested first driver after the main four stages, because it is small and p
 
 ## Mail
 
-An inbox is a node. The Mail app lists every inbox you can see as an account. Sharing an inbox with Write gives a team a shared address, with no feature written for it.
-
-Both kinds. An existing IMAP account is a reference: we keep a copy and send changes back. An address on our own domain is owned, with [Stalwart](https://github.com/stalwartlabs/stalwart), a Rust mail server, running beside us. Its license needs a check first. Receiving works anywhere. Sending goes through a relay until we have an address with a clean reputation, because [DigitalOcean](https://docs.digitalocean.com/support/why-is-smtp-blocked/) and [Google Cloud](https://docs.cloud.google.com/compute/docs/tutorials/sending-mail) block outgoing mail from their machines.
-
-- By default a device holds recent mail. "Always sync" holds all of it, with attachments.
-- Mail written offline waits in the outbox. Mail from an AI waits 60 seconds, so it can be stopped.
-- Mail is text written by strangers. An AI that reads it should not also hold anything dangerous.
+Built for accounts at another provider: see [MAIL.md](MAIL.md). What waits is an address on our own domain, with [Stalwart](https://github.com/stalwartlabs/stalwart), a Rust mail server, running beside us. Receiving works anywhere. Sending goes through a relay until we have an address with a clean reputation, because [DigitalOcean](https://docs.digitalocean.com/support/why-is-smtp-blocked/) and [Google Cloud](https://docs.cloud.google.com/compute/docs/tutorials/sending-mail) block outgoing mail from their machines. [NEEDS-YOU.md](NEEDS-YOU.md#mail) lists the steps.
 
 ## Chat
 
