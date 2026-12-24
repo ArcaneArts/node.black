@@ -1,0 +1,22 @@
+[package]
+name = "nbk-table"
+description = "node.black driver: tables with fields people define"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nbk-driver.workspace = true
+jiff = "0.2"
+
+[dev-dependencies]
+nbk-driver-test.workspace = true
+nbk-store.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

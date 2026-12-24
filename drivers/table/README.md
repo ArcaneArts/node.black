@@ -1,0 +1,68 @@
+# Tables
+
+The driver behind tables people define: tasks, bugs, contacts, anything. [docs/DRIVERS.md](../../docs/DRIVERS.md) says what a driver is.
+
+A table is a node. What is in it are records, so undo, history and sync work on all of them.
+
+| Record | Is |
+| --- | --- |
+| `row` | One row. What people typed, and nothing that can be worked out. |
+| `field` | One column: its name, its type and its settings |
+| `view` | A saved way to look at the rows, or a form |
+| `my_view` | The same for one person. Takes no more than Read. |
+| `rule` | "When this happens, do that" |
+| `template` | A row to start from, with its subtasks |
+
+## What is stored and what is not
+
+Formulas, counts and sums are worked out when somebody looks. They are never out of date, a change to a formula changes one record, and "today" can be another day for somebody in Tokyo. The price is that sorting or filtering by a formula reads every row. Everything else is a question to the store, which reads only the rows on the page.
+
+IDs are made from the first name something had, such as `due_date`, and never change. Formulas, views and rules store IDs, so renaming a column or a choice breaks nothing.
+
+The order made by hand is a text in each row that sorts between its neighbors. Moving a row changes that row only, so two people who move different rows both get what they wanted.
+
+## Formulas
+
+`{Price} * {Count}`, `if({Due} < today(), "late", "fine")`, `join(", ", {Tags})`. Columns are named in braces, and names of one word also work without. `{Trip.end}` is the end of a range. Text can be put together with `&`. Adding a number to a date adds days.
+
+An empty value counts as nothing: adding to it leaves the other number, and multiplying with it gives nothing. `functions()` in [src/lib.rs](src/lib.rs) lists every function with an example.
+
+There are no loops, a column cannot depend on itself, and one cell can only cause so much work.
+
+## Filters
+
+```json
+{ "all": [
+  { "field": "done", "is": "is", "value": false },
+  { "any": [
+    { "field": "due", "is": "before", "value": "today" },
+    { "field": "who", "is": "has", "value": "me" }
+  ] }
+] }
+```
+
+| For | `is` can be |
+| --- | --- |
+| Everything | `empty`, `filled` |
+| Text | `is`, `is_not`, `has`, `has_not` |
+| Numbers | `is`, `is_not`, `above`, `at_least`, `below`, `at_most` |
+| Dates | `on`, `is_not`, `before`, `after`, `at_least`, `at_most`, and `in` with `week`, `month+1` or `year-1` |
+| Choices, people, relations | `is`, `is_not`, `any_of`, `none_of`, `has`, `has_not` |
+
+Dates can be typed the way people do: `tomorrow`, `friday`, `in 3 days`, `today-7`, `24 Dec`.
+
+## Rules
+
+A rule waits for a row that is added, a field that changes, a date that is reached or a row that enters a view. It can set a field, tell somebody or add a row. What it does is part of the same step, and undone with it.
+
+A rule runs at most once for a row in one step, and a row that a rule added does not set off rules for new rows. So two rules that undo each other both run once, and it ends there.
+
+## For other apps
+
+A table with something that can be done is a list of `tasks`. One with a date that counts has `events`, and one with mail addresses or phone numbers has `people`. The first date and the first person that are added count, until somebody chooses others with `main`.
+
+Every view is also a CSV file below the table, such as `Board.csv`.
+
+## Speed
+
+`cargo run --release -p nbk-table --example speed` fills a table with 100,000 rows and 60 columns in the real store and prints how long things take.

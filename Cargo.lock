@@ -421,6 +421,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-table"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "nbk-driver",
+ "nbk-driver-test",
+ "nbk-store",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
