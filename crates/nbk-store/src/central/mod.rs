@@ -6,6 +6,7 @@
 
 mod common;
 mod edit;
+mod keep;
 mod layout;
 mod node;
 mod read;
@@ -13,13 +14,14 @@ mod save;
 mod take;
 mod tell;
 
-pub(crate) use common::{first_answer, read_json, usage_of, write_json};
-pub(crate) use edit::edit;
+pub(crate) use common::{changed_by_request, first_answer, read_json, usage_of, write_json};
+pub(crate) use edit::{edit, edit_all};
+pub(crate) use keep::{keep, kept, kept_by};
 pub(crate) use node::{Begun, begin, create, delete};
 pub(crate) use read::*;
 pub(crate) use save::{held, named, ran, save};
 pub(crate) use take::{
-    Floor, clear_marks, logged, mark, marks, mentions, take, waiting, with_file,
+    Floor, change_of, clear_marks, logged, mark, marks, mentions, take, waiting, with_file,
 };
 pub(crate) use tell::{count_unseen, due, next_wake, nobody_is_forgotten, notices, see, tell};
 

@@ -1,7 +1,7 @@
 //! Saving what a driver returned for a node with a file of its own: records, a
 //! memo, history, totals and the note about it, in one write.
 
-use super::{leave_note, read};
+use super::{history, leave_note, read};
 use crate::central::{Floor, held, named, nobody_is_forgotten, ran, read_json, write_json};
 use crate::note::{Note, Wakes};
 use crate::types::{Base, By, Did, Line, Rev, Save, Saved, Usage};
@@ -74,6 +74,8 @@ pub(super) fn save(conn: &Connection, save: Save, floor: Floor) -> Result<(Saved
     let note = worth_a_note.then(|| Note {
         number: noted + 1,
         by: save.by.clone(),
+        request: save.by.request.clone(),
+        only_for: save.only_for,
         before: current,
         after,
         usage: saving.usage,
@@ -99,6 +101,7 @@ pub(super) fn save(conn: &Connection, save: Save, floor: Floor) -> Result<(Saved
     let saved = Saved {
         node: save.node,
         rev: after,
+        change: None, // The central database gives the number.
         reply: outcome.reply,
         repeated: false,
         shown: false,
@@ -118,6 +121,7 @@ fn first_answer(conn: &Connection, node: &str, by: &By) -> Result<Option<Saved>>
     Ok(Some(Saved {
         node: node.to_owned(),
         rev,
+        change: None,
         reply: read_json(&reply)?,
         repeated: true,
         shown: false,
@@ -272,7 +276,7 @@ impl Saving<'_> {
             kind,
             id,
             rev,
-            read::did_name(did),
+            history::did_name(did),
             replaced
         ])?;
         Ok(())

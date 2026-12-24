@@ -21,7 +21,12 @@ pub trait Storage: Send + Sync {
     fn save(&self, save: Save) -> Result<Saved>;
     /// Moves or renames a node, or changes its settings, access or account.
     fn edit(&self, edit: Edit) -> Result<Saved>;
-    /// Removes an empty node for good.
+    /// Makes several edits in one step: all of them, or none. The request ID of
+    /// the first is that of all. Two edits of one node are both based on its
+    /// revision before any of this.
+    fn edit_all(&self, edits: Vec<Edit>) -> Result<Vec<Saved>>;
+    /// Removes an empty node for good. Something in the trash still counts as
+    /// in it, see [`all_children`](Storage::all_children).
     fn delete(&self, delete: Delete) -> Result<Saved>;
 
     /// Stores a blob and holds it, until a change mentions it or [`Held`] is
@@ -34,8 +39,29 @@ pub trait Storage: Send + Sync {
 
     /// One node.
     fn entry(&self, node: &str) -> Result<Entry>;
-    /// What is in a node, by name, starting after a name.
+    /// What is in a node, sorted by [name key](nbk_core::name_key), starting
+    /// after a name. Not what is in the trash.
     fn children(&self, node: &str, after: Option<&str>, limit: usize) -> Result<Vec<Entry>>;
+    /// Everything in a node, also what is in the trash, sorted by ID, starting
+    /// after one.
+    fn all_children(&self, node: &str, after: Option<&str>, limit: usize) -> Result<Vec<Entry>>;
+    /// What has this name in a node, or one with the same key.
+    fn child(&self, node: &str, name: &str) -> Result<Option<Entry>>;
+    /// What is in the trash, the last first, starting after the time and ID of
+    /// one.
+    fn trashed(&self, before: Option<(Time, String)>, limit: usize) -> Result<Vec<Entry>>;
+    /// Every node of some kinds, wherever it is, by kind and then ID, starting
+    /// after one. Not what is itself in the trash.
+    fn of_kinds(
+        &self,
+        kinds: &[&str],
+        after: Option<(&str, &str)>,
+        limit: usize,
+    ) -> Result<Vec<Entry>>;
+    /// Every node that is limited to its own list of who has access.
+    fn all_limited(&self) -> Result<Vec<String>>;
+    /// Every node at which a user was given access.
+    fn shared_with(&self, user: &str) -> Result<Vec<(String, Share)>>;
     /// The settings of a node, or null.
     fn settings(&self, node: &str) -> Result<Value>;
     /// Who was given access at this very node, by user.
@@ -46,6 +72,26 @@ pub trait Storage: Send + Sync {
     fn usage(&self, node: &str) -> Result<BTreeMap<String, Usage>>;
     /// The list of changes, starting after a number.
     fn changes(&self, after: i64, limit: usize) -> Result<Vec<Changed>>;
+    /// The changes of one node, newest first, starting before a number.
+    fn changes_of(&self, node: &str, before: Option<i64>, limit: usize) -> Result<Vec<Changed>>;
+    /// What a user changed since a time, newest first. If `through` is given,
+    /// only what they did through that app or AI.
+    fn changes_by(
+        &self,
+        user: &str,
+        through: Option<&str>,
+        since: Time,
+        limit: usize,
+    ) -> Result<Vec<Changed>>;
+    /// The numbers of the changes that a request made.
+    fn changed_by_request(&self, request: &str) -> Result<Vec<i64>>;
+
+    /// Keeps or forgets things that are in no node, all in one step.
+    fn keep(&self, all: Vec<Keep>) -> Result<()>;
+    /// One of those.
+    fn kept(&self, kind: &str, key: &str) -> Result<Option<Kept>>;
+    /// All of one sort that go with a node, or with none.
+    fn kept_by(&self, kind: &str, owner: Option<&str>) -> Result<Vec<Kept>>;
 
     /// A node's contents, or `None` if it has none yet.
     fn contents(&self, node: &str) -> Result<Seen<Option<Blob>>>;
@@ -67,6 +113,11 @@ pub trait Storage: Send + Sync {
         by: Option<&str>,
         sums: &[&str],
     ) -> Result<Seen<Vec<Tally>>>;
+    /// Whether a node has this blob, now or in any version.
+    fn mentions(&self, node: &str, blob: &str) -> Result<bool>;
+    /// Everything that one revision of the inside of a node did, as the kind and
+    /// ID of each record and what happened to it.
+    fn changed_in(&self, node: &str, rev: Rev) -> Result<Vec<(String, String, Was)>>;
     /// Everything that happened to a record, newest first. Following it back
     /// from the record as it is now gives every earlier state, and the revision
     /// that set each field.

@@ -1,11 +1,11 @@
 //! Hearing from node files.
 
-use super::common::{Counted, list, read_json, say, set_usage};
+use super::common::{Counted, Happened, changed_by, list, read_json, say, set_usage};
 use super::save::set_memo;
 use super::tell::{tell, wake};
 use crate::logs::Numbered;
 use crate::note::Note;
-use crate::types::Rev;
+use crate::types::{By, Rev};
 use crate::{Error, Hash, Result};
 use nbk_driver::Value;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -53,11 +53,25 @@ pub(crate) fn take(conn: &Connection, node: &str, notes: Vec<Note>) -> Result<()
             continue;
         }
         if note.after != note.before {
-            let revs = (note.before, note.after);
-            list(conn, node, &note.by, "inside", revs, &Value::Null)?;
-            let sql = "UPDATE nodes SET inside = ?2, changed_at = ?3 WHERE id = ?1";
+            let by = By {
+                request: note.request,
+                ..note.by.clone()
+            };
+            let happened = Happened {
+                node,
+                by: &by,
+                what: "inside",
+                revs: (note.before, note.after),
+                was: &Value::Null,
+                only_for: note.only_for.as_deref(),
+            };
+            list(conn, &happened)?;
+            let sql = "UPDATE nodes SET inside = ?2 WHERE id = ?1";
             conn.prepare_cached(sql)?
-                .execute(params![node, note.after, note.by.at])?;
+                .execute(params![node, note.after])?;
+            if note.only_for.is_none() {
+                changed_by(conn, node, &by)?;
+            }
             set_usage(conn, node, Counted::Inside, &note.usage)?;
         }
         let sql = "INSERT INTO attached VALUES (?1, ?2) ON CONFLICT DO NOTHING";
@@ -77,6 +91,16 @@ pub(crate) fn take(conn: &Connection, node: &str, notes: Vec<Note>) -> Result<()
             .execute(params![node, note.number])?;
     }
     Ok(())
+}
+
+/// The number of the change that made this revision of what is inside a node.
+pub(crate) fn change_of(conn: &Connection, node: &str, rev: Rev) -> Result<Option<i64>> {
+    let sql = "SELECT number FROM changes WHERE node = ?1 AND what = 'inside' AND rev_after = ?2
+               ORDER BY number DESC LIMIT 1";
+    let mut find = conn.prepare_cached(sql)?;
+    Ok(find
+        .query_row(params![node, rev], |r| r.get(0))
+        .optional()?)
 }
 
 /// Lines waiting to go to the logs, oldest first.

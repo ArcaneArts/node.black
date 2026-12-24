@@ -88,6 +88,7 @@ pub fn create(id: &str, parent: Option<&str>, kind: Arc<Kind>, by: By) -> Create
         by,
         outcome: Outcome::default(),
         blobs: vec![],
+        also: vec![],
         said: vec![],
         tell: vec![],
     }
@@ -104,5 +105,6 @@ pub fn save(node: &str, kind: Arc<Kind>, by: By, base: Base, changes: Vec<Change
         outcome: outcome(changes),
         blobs: vec![],
         tell: vec![],
+        only_for: None,
     }
 }

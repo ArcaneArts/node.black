@@ -1,0 +1,35 @@
+// What the editor asks of the program around it. It knows nothing about nodes,
+// servers or addresses.
+
+import { Facet } from '@codemirror/state';
+
+export interface Found {
+  /** Where the link goes, such as "node:k29x". */
+  address: string;
+  name: string;
+  /** Where it is, or what it is. Shown small. */
+  about?: string;
+  person?: boolean;
+}
+
+export interface Added {
+  address: string;
+  /** What the picture shows, for people who cannot see it. */
+  words: string;
+}
+
+export interface Hosts {
+  /** Things to link to, best first. */
+  find?: (query: string, want: 'anything' | 'people') => Promise<Found[]>;
+  /** Somebody followed a link. */
+  open?: (to: { address: string } | { name: string }) => void;
+  /** Where to load a picture from. Null shows its words instead. */
+  picture?: (address: string) => string | null | Promise<string | null>;
+  /** Keeps a pasted or dropped file and says where it is. */
+  add?: (file: File) => Promise<Added>;
+  /** Draws a node as a card. Returns what to do when it goes away. */
+  card?: (node: { address: string; words: string }, dom: HTMLElement) => (() => void) | void;
+  languages: readonly string[];
+}
+
+export const hosts = Facet.define<Hosts, Hosts>({ combine: (all) => all[0] ?? { languages: [] } });

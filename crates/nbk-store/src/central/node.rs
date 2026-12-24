@@ -1,11 +1,14 @@
 //! Making and removing nodes.
 
-use super::common::{answer, first_answer, list, row, say};
+use super::common::{Happened, answer, changed_by, first_answer, list, row, say};
+use super::edit::apply;
 use super::tell::{forget, tell};
 use super::{save, take};
 use crate::note::Note;
+use crate::seal::Seal;
 use crate::types::{Create, Delete, Rev, Saved};
 use crate::{Error, Result};
+use nbk_core::name_key;
 use nbk_driver::{Value, json};
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -41,23 +44,42 @@ pub(crate) fn begin(conn: &Connection, new: &Create, file_is_there: bool) -> Res
 }
 
 /// Makes the node. `notes` are what its own file has to say, if it has one.
-pub(crate) fn create(conn: &Connection, new: Create, notes: Option<Vec<Note>>) -> Result<Saved> {
+pub(crate) fn create(
+    conn: &Connection,
+    new: Create,
+    notes: Option<Vec<Note>>,
+    seal: &Seal,
+) -> Result<Saved> {
     if let Some(before) = first_answer(conn, &new.by)? {
         return Ok(before);
     }
     check_place(conn, &new)?;
-    let sql = "INSERT INTO nodes VALUES (?1, ?2, ?3, ?4, ?5, 1, NULL, 0, 0, ?6, ?6)";
+    let sql = "INSERT INTO nodes (id, parent, name, name_key, kind, own_file, rev, inside, told,
+                 made_at, changed_at)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, 0, 0, ?7, ?7)";
     let own_file = notes.is_some();
     let at = new.by.at;
     conn.prepare_cached(sql)?.execute(params![
         new.id,
         new.parent,
         new.name,
+        name_key(&new.name),
         new.kind.id,
         own_file,
         at
     ])?;
-    list(conn, &new.id, &new.by, "made", (0, 1), &Value::Null)?;
+    let happened = Happened {
+        node: &new.id,
+        by: &new.by,
+        what: "made",
+        revs: (0, 1),
+        was: &Value::Null,
+        only_for: None,
+    };
+    let change = list(conn, &happened)?;
+    for to in new.also {
+        apply(conn, &new.id, &new.by, to, seal)?;
+    }
     say(conn, &new.id, &new.by, new.said)?;
     tell(conn, &new.id, &new.by, &new.tell)?;
     let reply = new.outcome.reply.clone();
@@ -77,7 +99,8 @@ pub(crate) fn create(conn: &Connection, new: Create, notes: Option<Vec<Note>>) -
             )?;
         }
     }
-    answer(conn, &new.by, &new.id, 1, reply)
+    changed_by(conn, &new.id, &new.by)?;
+    answer(conn, &new.by, &new.id, (1, Some(change)), reply)
 }
 
 fn check_place(conn: &Connection, new: &Create) -> Result<()> {
@@ -86,7 +109,12 @@ fn check_place(conn: &Connection, new: &Create) -> Result<()> {
         return Err(Error::refused(why));
     }
     match &new.parent {
-        Some(parent) => free(conn, parent, &new.name),
+        Some(parent) => {
+            if !exists(conn, parent)? {
+                return Err(Error::not_found(format!("node {parent}")));
+            }
+            free(conn, parent, &new.name, None)
+        }
         None => {
             let sql = "SELECT id FROM nodes WHERE parent IS NULL";
             let top: Option<String> = conn.query_row(sql, [], |r| r.get(0)).optional()?;
@@ -100,17 +128,17 @@ fn check_place(conn: &Connection, new: &Create) -> Result<()> {
     }
 }
 
-/// Whether something with this name can go here.
-pub(super) fn free(conn: &Connection, parent: &str, name: &str) -> Result<()> {
-    if !exists(conn, parent)? {
-        return Err(Error::not_found(format!("node {parent}")));
+/// Whether something with this name can go here. `me` is what gets the name, if
+/// that is there already, because it does not stand in its own way.
+pub(super) fn free(conn: &Connection, parent: &str, name: &str, me: Option<&str>) -> Result<()> {
+    let sql = "SELECT name FROM nodes
+               WHERE parent = ?1 AND name_key = ?2 AND trashed IS NULL AND id IS NOT ?3 LIMIT 1";
+    let mut find = conn.prepare_cached(sql)?;
+    let there = find.query_row(params![parent, name_key(name), me], |r| r.get(0));
+    match there.optional()? {
+        Some(name) => Err(Error::Taken { name }),
+        None => Ok(()),
     }
-    let sql = "SELECT 1 FROM nodes WHERE parent = ?1 AND name = ?2";
-    if conn.prepare_cached(sql)?.exists([parent, name])? {
-        let why = format!("there is something called {name} here already");
-        return Err(Error::refused(why));
-    }
-    Ok(())
 }
 
 pub(super) fn exists(conn: &Connection, node: &str) -> Result<bool> {
@@ -154,6 +182,7 @@ pub(crate) fn delete(conn: &Connection, gone: Delete, on_disk: bool) -> Result<S
         "DELETE FROM secrets WHERE node = ?1",
         "DELETE FROM access WHERE node = ?1",
         "DELETE FROM access WHERE user = ?1",
+        "DELETE FROM kept WHERE owner = ?1",
         "DELETE FROM nodes WHERE id = ?1",
     ] {
         conn.prepare_cached(sql)?.execute([node])?;
@@ -161,7 +190,15 @@ pub(crate) fn delete(conn: &Connection, gone: Delete, on_disk: bool) -> Result<S
     forget(conn, node)?;
     let was = json!({ "parent": parent, "name": name, "kind": found.kind });
     let after: Rev = found.rev + 1;
-    list(conn, node, &gone.by, "deleted", (found.rev, after), &was)?;
+    let happened = Happened {
+        node,
+        by: &gone.by,
+        what: "deleted",
+        revs: (found.rev, after),
+        was: &was,
+        only_for: None,
+    };
+    let change = list(conn, &happened)?;
     say(conn, node, &gone.by, gone.said)?;
-    answer(conn, &gone.by, node, after, Value::Null)
+    answer(conn, &gone.by, node, (after, Some(change)), Value::Null)
 }

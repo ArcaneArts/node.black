@@ -69,7 +69,12 @@ pub fn broken(how: &'static str) -> bool {
 fn die() -> ! {
     use rustix::process::{Signal, getpid, kill_process};
     kill_process(getpid(), Signal::KILL).unwrap();
-    unreachable!("nothing survives that signal")
+    // On a busy computer it can take a moment, and another thread may be the
+    // one that gets the signal. This one must not do anything more, least of all
+    // panic, because that would clean up.
+    loop {
+        std::thread::park();
+    }
 }
 
 #[cfg(unix)]
