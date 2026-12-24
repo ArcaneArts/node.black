@@ -8,10 +8,12 @@ It starts with people, files, repositories, sync and basic documents. Other kind
 
 Open source and self-hostable, including on a machine that never touches the internet.
 
-**Status: design.** There is no code to run yet.
+**Status: starting on the foundation.** The driver contract exists as code, with a test kit and two example drivers. There is nothing to run yet beyond `cargo test`.
 
 - [Decisions and notes](docs/DECISIONS.md): what is settled, what is assumed, and the open questions. Start here.
 - [Design](docs/DESIGN.md): what we build first, how it works and in what order
+- [Drivers](docs/DRIVERS.md): the contract for adding a kind of node
+- [Foundation](docs/FOUNDATION.md): the next steps, and what can be built in parallel
 - [Interface](docs/UI.md): how screens get made and turned into components
 - [Later](docs/LATER.md): notes on everything that waits
 - [Cloud](docs/CLOUD.md): research on running our own machines, parked

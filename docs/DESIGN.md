@@ -1,8 +1,8 @@
 # node.black design
 
-Status: draft 4, nothing built yet. [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
+Status: draft 5. The [driver contract](DRIVERS.md) is written and tested, and nothing else is built yet. [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
 
-This file covers what we build first. Related: [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
+This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
 
 ## The idea
 
@@ -36,12 +36,12 @@ Merging a pull request is our version of that problem. It is not a write to a fi
 | Node | One thing in the tree. Has an ID, a name, a parent, a kind and a revision. |
 | Ref | A stable pointer to a node. Survives renames and moves. |
 | Driver | The code that adds a kind of node, such as repositories or calendars. |
-| Trait | Something a node can do, such as `content` or `events`. Defines state, actions and events. |
+| Shape | A set of fields that several kinds share, such as `events`. Apps look for shapes, not for drivers. |
 | App | A view of every node of one kind, wherever it lives. Owns no data. |
 | Avatar | An account for an AI. It is a user like any other. |
 | Always sync | Keep this node and everything in it on this device. |
 | Volume | Where bytes physically go: a disk or a bucket. |
-| Cell | One SQLite file belonging to one node. |
+| Node file | A small SQLite file holding what is inside one node, such as a calendar's events. |
 
 ## How it fits together
 
@@ -81,11 +81,14 @@ A door translates a protocol. It never holds logic of its own. If `git push` and
 
 **A user is a node.** `/users` is a folder run by the users driver, and each user in it opens as their own folder. Inviting someone creates a node there. Their picture, sign-in methods, devices and connected AIs are on that node, and disabling an account is an action on it.
 
-There is no separate admin panel. Someone with Admin on `/users` manages people. Someone with Admin on `/` runs the organization. A person who manages users cannot take over the account of someone who runs the organization, or managing users would mean owning everything.
+There is no separate admin panel. Someone with Admin on `/users` manages people. Someone with Admin on `/` runs the organization. Managing users alone does not allow impersonating, or it would mean owning everything.
 
 The core keeps the list of accounts, because access checks need it. The users driver is how those accounts appear in the tree.
 
-**Personal folders are the one exception to inheriting.** Access to `/users` does not open what is inside each person's folder. Whether an organization Admin can get in is [question 1](DECISIONS.md#open-questions-round-4).
+**Personal folders are the one exception to inheriting.** Someone who runs the organization cannot see into other people's folders or inboxes. They have two tools instead:
+
+- **Impersonate.** Act as that person, for example to add yourself to something or to sort out what they left. History says "Dana, as Sam", and Sam can see it. An AI can never do this.
+- **Transfer.** When you remove someone, choose who gets their things. Their folder moves into the new person's folder as "From Sam", and wherever Sam was Admin the new person becomes Admin. Links keep working. You can also disable the account and decide later.
 
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
@@ -111,7 +114,7 @@ This decides what move, copy and delete mean, so every driver must declare it.
 
 - **Owned.** Our copy is the truth. Files, documents, repositories.
 - **Reference.** Something else is the truth and we hold a pointer. A linked Google Doc today, a server or a light later. Deleting one detaches it and never destroys the real thing.
-- **Virtual.** Nothing is stored. The driver produces the node when you look. Branches, commits and files inside a repository.
+- **Virtual.** Nothing is stored. The driver produces it when you look. Branches, commits and files inside a repository.
 
 ## Drivers
 
@@ -119,7 +122,7 @@ The core knows nodes, access, sync and history, and never mentions a specific ki
 
 | A driver brings | Users | Files | Repositories | Calendar | Mail |
 | --- | --- | --- | --- | --- | --- |
-| Storage | The account list | Blobs | Packfiles and a cell | A cell | A cell and blobs |
+| Storage | The account list | Blobs | Packfiles and records | Records | Records and blobs |
 | [Way of syncing](#three-ways-to-sync) | Records | Files | Its own: Git | Records | Records |
 | Form on disk | None | The file | A checkout | A folder of `.ics` | A folder of `.eml` |
 | Screens | People | Preview | Code browser | Calendar app | Mail app |
@@ -128,17 +131,7 @@ The core knows nodes, access, sync and history, and never mentions a specific ki
 
 A **runner** is work that happens with nobody looking, such as checking an inbox. It runs on the server, within the access its node was given.
 
-```rust
-pub trait Driver {
-    fn kinds(&self) -> Vec<KindDef>;               // traits, actions, form on disk. May grow while running.
-    async fn handle(&self, call: Call) -> Result<Reply>;
-    fn sync(&self, node: &Node) -> SyncWay;        // Files, Records or Own
-    fn runners(&self) -> Vec<RunnerDef>;
-    fn report(&self, node: &Node) -> Report;       // bytes used, health
-}
-```
-
-A driver's screens live in the web app and are made from the same components as everything else.
+A driver never saves anything itself. It returns what should change, and the core saves all of it or none of it. That is why undo, logs, sync and storage totals work on kinds of node the core knows nothing about. [DRIVERS.md](DRIVERS.md) has the contract, which exists as code with a test kit and two example drivers.
 
 The first drivers are Rust modules inside the program. Later ones can run outside it, in a sandbox, over the same operations. That also leaves room for [drivers an AI writes for you](LATER.md#drivers-made-by-ais).
 
@@ -149,11 +142,11 @@ The first drivers are Rust modules inside the program. Later ones can run outsid
 | **Access.** Read, Write and Admin, inherited down the tree | Which level each of its actions needs |
 | **Access log.** Who opened what, when, from which app or AI | Nothing |
 | **Activity.** What changed, by whom | A sentence for each event, such as "moved Standup to 3pm" |
-| **Storage use.** Added up from the bottom, for any folder | How many bytes a node uses |
+| **Storage use.** Measured by the core and added up for any folder | A label, such as `attachments` |
 | **Limits.** A quota on any folder. A person's quota is the one on their folder. | Nothing |
-| **Monitoring.** What is healthy, what is stuck | A status, such as "last checked 2 minutes ago" |
-| **Sync, trash, history and undo** | Which way it syncs, and how to reverse its actions |
-| **Search and comments** | The text worth finding |
+| **Monitoring.** What is healthy, what is stuck | Whether it is working, and numbers such as unread messages |
+| **Sync, trash, history and undo** | Which way it syncs |
+| **Search and comments** | The text worth finding, used for embeddings later |
 
 So "what did Claude open today", "what is using the space" and "is anything broken" are each one screen, and they already cover kinds of node that do not exist yet.
 
@@ -163,30 +156,17 @@ So "what did Claude open today", "what is using the space" and "is anything brok
 
 ### One definition, every client
 
-Traits are defined once in Rust:
+A driver's manifest lists its actions and what they ask for. Every client is built from that list:
 
-```rust
-#[node_trait(id = "pull_request", version = 1)]
-pub trait PullRequest {
-    #[state]
-    fn status(&self) -> PullStatus;
-
-    #[action(needs = Write)]
-    async fn merge(&self, method: MergeMethod) -> Result<CommitId>;
-}
-```
-
-The build writes a registry with a JSON Schema for each trait, and the clients are generated from it:
-
-| Client | Merging |
+| Client | Moving an event |
 | --- | --- |
-| CLI | `nbk do /projects/api/code/pulls/12 pull_request.merge --method squash` |
-| HTTP | `POST /v1/nodes/{ref}/actions/pull_request.merge` |
-| WebSocket | `{"op":"call","ref":"…","action":"pull_request.merge","input":{"method":"squash"}}` |
-| MCP | tool `node_call` with `ref`, `action`, `input` |
-| TypeScript | `node.as(PullRequest).merge("squash")` |
+| CLI | `nbk do /projects/launch move --on standup --start 2026-12-25T10:00` |
+| HTTP | `POST /v1/nodes/{ref}/actions/move` |
+| WebSocket | `{"op":"call","ref":"…","action":"move","on":"…","input":{"start":…}}` |
+| MCP | tool `node_call` with `ref`, `action`, `on` and `input` |
+| Web | A menu entry and a form, with no code written for them |
 
-CI fails if a generated client is out of date with the registry.
+CI fails if a generated client is out of date.
 
 ## Operations
 
@@ -194,12 +174,12 @@ Every door maps to this set. Adding a driver never adds an operation.
 
 | Operation | Does |
 | --- | --- |
-| `get`, `describe` | Metadata, traits, revision, schemas, and what the caller may do |
+| `get`, `describe` | Metadata, revision, actions, and what the caller may do |
 | `list`, `search` | Children, or nodes by name, text and type |
 | `read`, `write` | Content, in a requested format |
-| `query` | Filter and sort rows, for drivers that have them |
+| `query` | Filter and sort records |
 | `create`, `move`, `link`, `delete` | Change the tree |
-| `call` | Run a typed action |
+| `call` | Use an action |
 | `watch` | Stream changes |
 | `share` | Change who has access |
 
@@ -274,20 +254,44 @@ One attack remains. A file from someone else can contain text aimed at your AI, 
 
 ## Storage
 
-### Structured things are SQLite files
+### One central database, and small ones for what is inside
 
-| Cell | Holds |
+| Where | Holds | If it is lost |
+| --- | --- | --- |
+| **Central**, `org.db` | Users, every node in the tree, access, the list of changes that sync reads, storage totals | Restore from backup. This is the important one. |
+| **Node files**, `nodes/….db` | What is inside one node: a calendar's events, an inbox's messages, a repository's pull requests | Restore from backup |
+| **Blobs** | File contents and attachments | Restore from backup |
+| **Logs**, `logs/2026-12.db` | Activity and access, one file per month | Restore from backup |
+| **Search**, `search.db` | Scraped text, and embeddings later | Rebuild it from the others |
+
+All of these are SQLite except the blobs.
+
+**What goes where.** If a person put it somewhere in the tree, it is in the central database: a folder, a file, a calendar. If it lives inside one of those, it is in that node's file: an event, an email. So the central database stays small, and an inbox with 200,000 messages is one row in it.
+
+**Why one central file.** Opening the tree, checking access, moving a folder and finding every calendar you can see are each one question to one file, and a move is saved in one step. Draft 4 split the tree into many files. Measured side by side, reading was about as fast either way, and the split only made moves and searches across folders harder.
+
+**Why not only one.** SQLite allows [one writer at a time](https://www.sqlite.org/whentouse.html). A large import into the central file would hold everybody up.
+
+| Measured on an M4 Max, 2 million nodes | |
 | --- | --- |
-| Accounts cell, one per server | Users, sign-in, sessions, connections |
-| Tree cells | Nodes, access and structure history. Each person's folder and each top-level folder has its own. |
-| Log cells | Activity and access logs, split by month |
-| Node cell, one per node that needs it | A repository's pull requests, later a calendar's events |
+| Size of the central file | 161 MB |
+| List a folder | 0.02 ms |
+| Check access by walking up the tree | 0.05 ms |
+| Someone else's small change during a 200,000 message import, inbox in its own file | 0.02 ms typical, 0.1 ms for the slowest 1% |
+| The same, with the messages in the central file | 1.4 to 3.7 ms typical, 23 to 41 ms for the slowest 1% |
+| Open a node file and read a week of events | 0.2 ms |
 
-Splitting the tree keeps one busy folder from slowing the others. Nobody sees the split. Moving something from one tree cell to another takes two steps, and the server finishes the second if it was interrupted. The bytes do not move.
+These come from a throwaway test on a fast laptop, so they compare the two designs and do not promise a speed.
 
-Each cell records its schema version and upgrades when it is next opened, because there will be thousands and an upgrade cannot wait for all of them.
+**Keeping them in step.** SQLite [cannot save to two files in one step](https://www.sqlite.org/lang_attach.html) and survive a crash in the mode we use. So a change inside a node is saved to its file together with a note saying "tell the central database". The note is delivered straight after, and again at the next start if the program died in between. Notes are numbered, so delivering one twice does nothing.
 
-The first version is one server with cells on its local disk, shipped continuously to a backup volume. Running [several servers](LATER.md#more-than-one-server) comes later and is worked out already.
+**Caching.** Access answers are kept in memory per folder and dropped when access changes above it. That matters: finding every calendar one person can see among 2,000 took 120 ms with no cache. Node files stay open while they are in use and close when idle. Every device has its own small database of what it holds.
+
+**Saving safely.** Forcing each change to disk by itself allowed about 230 changes a second, against about 26,000 without. So changes that arrive together share one trip to the disk, and none is confirmed before that trip is done.
+
+**What about PGlite and Postgres?** PGlite allows one connection and would mean running WebAssembly inside a Rust server, so it is out. Postgres could replace the central file if we ever run [several servers](LATER.md#more-than-one-server). The core talks to storage through one Rust interface, which leaves that open.
+
+Each file records its version and upgrades when it is next opened. Everything is copied to a backup volume as it changes, node files before the central file, so a restored central database never mentions something that was not saved.
 
 ### Volumes
 
@@ -341,13 +345,17 @@ Changes made offline wait. Actions do not, unless the driver says it is safe. An
 
 ### On your computer
 
-The desktop app puts the whole tree in Finder, with contents arriving as you open things. Each kind has its form on disk, so an inbox is a folder of `.eml` files and a calendar is a folder of `.ics` files, and other programs can open them.
+The desktop app lives in the menu bar or system tray, because syncing has to continue with every window closed. The tray shows what is moving, what is stuck and what needs a decision, and can pause everything. Its window is the same web app. [Tauri](https://v2.tauri.app/learn/system-tray/) is the first candidate for the shell, since it is Rust and has a tray built in.
+
+It puts the whole tree in Finder, with contents arriving as you open things. Each kind has its form on disk, so an inbox is a folder of `.eml` files and a calendar is a folder of `.ics` files, and other programs can open them.
 
 It also works from the other end. Right-click any folder you already have and choose "Sync with node.black". It stays exactly where it is as ordinary files, always synced, and appears in the tree where you put it. Share it, and it does what Resilio Sync does.
 
 Computers holding the same data pass pieces directly to each other when they can, and use the server when they cannot. The server always gets a complete copy.
 
 ### In a browser and on a phone
+
+For now there is one app, in React and Vite, for browsers, phones and the desktop. Calendar, Mail and the document editor may get native apps later. That is undecided.
 
 The web app keeps what you use in the browser's own storage, and that storage is not ours to promise. Safari [deletes it after 7 days](https://webkit.org/tracking-prevention/) without a visit, unless the site was added to the home screen. So "Always sync" appears in the desktop app and in the installed web app, and an ordinary browser tab does not offer it.
 
@@ -401,7 +409,7 @@ An app is a saved question plus a good way to draw the answer. It owns no data, 
 
 ## Repositories
 
-Packfiles never change once written, so they go on the volume. Pull requests and reviews live in the repository's cell. Branches, commits and files are virtual nodes. Editing a file in the browser makes a commit.
+Packfiles never change once written, so they go on the volume. Pull requests and reviews live in the repository's node file. Branches, commits and files are virtual nodes. Editing a file in the browser makes a commit.
 
 [Gitoxide](https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md), the Rust Git library, lists server support as not done. The first version runs the standard `git` program in a sandbox behind our access check, and uses Gitoxide for reading.
 
@@ -413,10 +421,11 @@ Anyone who can clone a repository has all of it. We cannot hide one folder insid
 
 ## Documents
 
-The first editor handles Markdown, RTF, plain text and code. It edits the real file, so there is nothing to import or export.
+The first editor shows the finished result as you type, with no Markdown symbols in the way. It handles Markdown, RTF, plain text and code. "New document" makes a Markdown file. It edits the real file, so there is nothing to import or export.
 
 - **The toolbar follows the file.** RTF can hold a font color and Markdown cannot, so a Markdown file does not offer one.
 - **Nothing is lost quietly.** If a file contains something the editor cannot keep, it says so at the top of the page before you type. The version from before your edit is always in history.
+- **Only what you touched changes.** Saving a Markdown file must not reformat the rest of it, or every edit to a README would show up as a rewrite.
 - **Two people in one file** edit it live while both are connected. Edits made apart follow the rule for files, and both versions are kept.
 
 Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write the saving half ourselves.
@@ -457,19 +466,21 @@ The program includes the web UI. It loads nothing from a CDN and sends no teleme
 
 ```text
 crates/
-  nbk-core        Nodes, refs, traits, operations, access rules. No I/O.
-  nbk-store       Cells and volumes, packed and plain, backup
+  nbk-driver      The driver contract. Exists.
+  nbk-driver-test Plays the core, to test a driver. Exists.
+  nbk-core        Nodes, refs, operations, access rules. No I/O.
+  nbk-store       The central database, node files, blobs, backup
   nbk-tree        The tree, accounts, access checks, logs, storage use
   nbk-sync        What a device holds, and the three ways to sync
-  nbk-drivers     Users, files, repositories, documents. One module each.
   nbk-server      Doors
   nbk-cli         The nbk program, including the server
+drivers/          One folder per driver, screens included. Two examples exist.
 packages/
   client          Generated TypeScript client
   ui              Components, once they exist. See UI.md.
 apps/
   web             React and Vite
-  desktop         Finder, right-click menu, sync status
+  desktop         Tray, Finder, right-click menu
 drafts/           Throwaway screens. See UI.md.
 ```
 
@@ -479,8 +490,8 @@ drafts/           Throwaway screens. See UI.md.
 
 Each stage ends with a test we can fail.
 
-**Stage 0: the core and the first screens, side by side.** The core has the organization tree, users, files, the three access levels, logs and storage use, and both ways to connect an AI, over CLI, HTTP and MCP. Sync is in from the start, proven by a small command that keeps a folder in step. The screens are [drafts with made-up data](UI.md#how-screens-get-made).
-*Done when* an avatar can edit a file in a shared folder and gets "no access" next door. A throwaway calendar driver was added without touching the core, and could be shared, synced, logged and measured. And the first screens are approved.
+**Stage 0: the core and the first screens, side by side.** The central database, the tree, users, access, logs and storage use, running drivers through [the contract](DRIVERS.md), over CLI, HTTP and MCP. Sync is in from the start. [FOUNDATION.md](FOUNDATION.md) has the steps. The screens are [drafts with made-up data](UI.md#how-screens-get-made).
+*Done when* an avatar can edit a file in a shared folder and gets "no access" next door, both example drivers pass every check on the real core, and the first screens are approved.
 
 **Stage 1: people and files.** Invites, upload, preview, sharing, trash, history, search, quotas, logs, volumes, backup and export.
 *Done when* it has replaced a real person's cloud drive for a month, two invited people use it, an AI is used every week, and a restore onto an empty machine works.
@@ -500,6 +511,6 @@ Each stage ends with a test we can fail.
 
 1. **Scope.** Until stage 2 ships, new ideas go in LATER.md.
 2. **Sync loses a file.** It is the one bug people do not forgive. It gets the most testing of anything here.
-3. **One system that fits nothing well.** An inbox with 200,000 messages is not a folder with 200,000 files, even if it can be shown as one. The throwaway calendar in stage 0 tests the idea, and a driver may always bring its own way.
+3. **One system that fits nothing well.** An inbox with 200,000 messages is not a folder with 200,000 files, even if it can be shown as one. The example calendar tests the idea early, and a driver may always bring its own way.
 4. **Other people's data.** Hosting for friends means their only copy may be ours. Tested restores come before the first invite.
 5. **An AI with too much access.** Connecting one to your account can give it everything you have. Each account's page always shows what every connection can reach and what it has opened.

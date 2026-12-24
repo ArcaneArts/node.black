@@ -71,7 +71,7 @@ Placement treats this as a requirement. If no machine qualifies, the workload fa
 
 ### Why not Kubernetes
 
-It would bring a second API, a second permission system and a second database for the desired state, all of which node.black already has. The part we need is small: each service has a wanted state in a cell, and each machine works to match it. We can also run standard images, so nothing is locked in.
+It would bring a second API, a second permission system and a second database for the desired state, all of which node.black already has. The part we need is small: each service has a wanted state in the database, and each machine works to match it. We can also run standard images, so nothing is locked in.
 
 ## Network
 
@@ -84,7 +84,7 @@ It would bring a second API, a second permission system and a second database fo
 
 A pool volume keeps each block on more than one machine, in different places where possible.
 
-[Garage](https://github.com/deuxfleurs-org/garage) comes first. It is an S3-compatible store in Rust built for a few machines in different locations, under AGPL-3.0. It sits behind the same volume interface as any bucket, so we can replace it. It ignores "only if absent" writes, which is why [cell ownership](LATER.md#more-than-one-server) does not depend on the bucket. MinIO is not a candidate, since its repository [was archived in 2026](https://wz-it.com/en/blog/minio-successor-s3-storage-comparison/).
+[Garage](https://github.com/deuxfleurs-org/garage) comes first. It is an S3-compatible store in Rust built for a few machines in different locations, under AGPL-3.0. It sits behind the same volume interface as any bucket, so we can replace it. It ignores "only if absent" writes, which is why [file ownership](LATER.md#more-than-one-server) does not depend on the bucket. MinIO is not a candidate, since its repository [was archived in 2026](https://wz-it.com/en/blog/minio-successor-s3-storage-comparison/).
 
 ### Disks for running workloads
 
@@ -108,6 +108,6 @@ Steps 1 and 2 are enough to stop renting managed services for small projects.
 
 ## What could go wrong
 
-- A stale server and a new one both think they own a workload. This uses the same ownership rule as cells, with the same tests.
+- A stale server and a new one both think they own a workload. This uses the same ownership rule as node files, with the same tests.
 - The control server dies. Running services must keep running and serving traffic without it. Only changes wait.
 - A provider suspends the account. Nothing important may exist at only one provider, and the restore test has to run on a different one.

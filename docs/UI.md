@@ -37,6 +37,8 @@ Breaking apart needs several screens at once. One screen cannot show which parts
 | A repository | Files, branches, a pull request, unfinished work on another computer |
 | A document | The editor on a Markdown file and an RTF file, with different toolbars |
 | Calendar | A draft only, to check that an app and the tree feel like one product |
+| The tray | What is moving, what is stuck, what needs a decision, pause |
+| Removing a person | Who gets their things, or decide later. Impersonating, with a bar that never lets you forget it. |
 
 Every draft gets the awkward cases before it can be approved: empty, loading, offline, no access, a 200-character name, 50,000 files, and a phone.
 

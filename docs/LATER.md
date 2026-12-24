@@ -15,24 +15,24 @@ fields:
   due:      date
   assignee: person
   blocks:   node(class = Task), many
-  code:     node(trait = pull_request)
-acts_as:
+  code:     node(shape = pull_request)
+provides:
   events: { title: title, start: due }
 ```
 
 - A field can point at any node. A task can point at the pull request that finishes it.
-- `acts_as` maps fields onto a trait. Map `due` to `events` and tasks appear in a calendar with no integration written.
+- `provides` maps fields onto a [shape](DRIVERS.md#what-a-driver-provides). Map `due` to `events` and tasks appear in a calendar with no integration written.
 - A record can live in any folder, next to files. A table, board or calendar is a view of every record of a class below some folder.
 - Fields have permanent IDs, so renaming one breaks nothing. Removing one hides its values, and history keeps them.
 - Two offline edits to one record merge field by field. If the same field changed twice, the later one wins and history shows both.
 
-What this needs from the core is already there: a driver can add types while the server runs.
+This needs one thing the contract does not have yet: kinds that are added while the server runs.
 
 ## Databases
 
 A database is a folder of tables, and a table is a folder of rows that draws as a grid. Rows are virtual nodes, so we never store a node per row. If someone comments on row 42, we store a small record keyed by its ref.
 
-Our own are SQLite cells. Outside ones, such as Postgres, are references with the same traits.
+Our own are SQLite. Outside ones, such as Postgres, are references and look the same.
 
 SQLite and not PGlite, because PGlite allows [one connection](https://electric.ax/blog/2026/06/25/pglite-reaches-10-million-weekly-downloads), is WebAssembly that a Rust server would have to host, and carries a full Postgres data directory per database.
 
@@ -130,20 +130,20 @@ Not a driver. The approach is worked out because it is the part most likely to l
 
 [Cloudflare Durable Objects](https://blog.cloudflare.com/sqlite-in-durable-objects/) run the same shape in production: many small SQLite databases, one owner each, changes shipped to object storage.
 
-1. Opening a cell downloads it to local disk and claims ownership.
+1. Opening a node file downloads it to local disk and claims ownership.
 2. Reads and writes use the local file.
 3. Changes ship to the volume as numbered segments, with regular snapshots.
-4. Idle cells close. The volume has everything.
+4. Idle files close. The volume has everything.
 
-Two servers must never both write the same cell. Ownership is recorded in the directory, never inferred from the bucket:
+Two servers must never both write the same node file. Ownership is recorded in the central database, never inferred from the bucket:
 
-- The directory grants a cell to one server for a limited time, with an epoch number that goes up on every change of owner.
+- The central database grants a file to one server for a limited time, with an epoch number that goes up on every change of owner.
 - The owner stops accepting writes before its time runs out, unless it renewed.
-- Nobody else gets the cell until that time has passed. The new owner reads what was shipped, and the directory records where the old epoch ends. Anything uploaded late under the old epoch is ignored.
+- Nobody else gets the file until that time has passed. The new owner reads what was shipped, and the central database records where the old epoch ends. Anything uploaded late under the old epoch is ignored.
 
 Draft 1 used "create this object only if it does not exist" in the bucket instead. That fails on storage we might run ourselves. Garage [does not support conditional writes and says it will not](https://garagehq.deuxfleurs.fr/documentation/reference-manual/known-issues/), and in [reported tests](https://github.com/lance-format/lance/issues/9762) it accepted the header and overwrote the data.
 
-One server holds the directory at first, and a person promotes the standby if it dies. Automatic failover needs three control machines that vote.
+One server holds the central database at first, and a person promotes the standby if it dies. Automatic failover needs three control machines that vote.
 
 We looked at [Litestream](https://litestream.io/reference/vfs/) for shipping. Its write mode detects conflicting writers but does not prevent them, and there is an [open race condition](https://github.com/benbjohnson/litestream/issues/1018) in its write buffer. It is also written in Go. Its file format is worth studying.
 

@@ -1,0 +1,20 @@
+[package]
+name = "nbk-example-note"
+description = "Example node.black driver: a note"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nbk-driver.workspace = true
+
+
+[dev-dependencies]
+nbk-driver-test.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true
