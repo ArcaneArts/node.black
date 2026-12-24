@@ -169,7 +169,7 @@ The running memory of this project. If you are picking up the work, read this fi
 | A55 | Somebody without an account is drawn as an empty ring with their address, and never with the face of a user who has the same name. |
 | A56 | The text editor is built on CodeMirror 6, because it works on the text itself. ProseMirror, Tiptap and Lexical write the whole file anew on every save. |
 | A57 | A link to a node in a Markdown file is an ordinary link: `[Launch brief](node:k29x)`. HTML in a Markdown file is shown as text and never run. |
-| A58 | Git's own program does the serving of clone and push. Our code does the browsing, comparing and merging. The server needs Git installed. |
+| A58 | Git's own program does the serving, merging, history, blame and search, so the answers are the ones people get from their own Git. Our code reads commits, folders and files. The server needs Git installed. |
 
 ## Open questions
 
