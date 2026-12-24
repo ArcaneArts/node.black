@@ -9,6 +9,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | Library | License | For |
 | --- | --- | --- |
 | [async-trait](https://github.com/dtolnay/async-trait) | MIT or Apache-2.0 | Async functions in the driver contract |
+| [getrandom](https://github.com/rust-random/getrandom) | MIT or Apache-2.0 | Random IDs and keys, from the operating system |
 | [rusqlite](https://github.com/rusqlite/rusqlite), with SQLite inside | MIT, public domain | All databases |
 | [schemars](https://github.com/GREsau/schemars) | MIT | Describing our types as JSON Schema, for MCP and the generated client |
 | [serde](https://serde.rs), [serde_json](https://github.com/serde-rs/json), [serde_path_to_error](https://github.com/dtolnay/path-to-error) | MIT or Apache-2.0 | Data in and out |

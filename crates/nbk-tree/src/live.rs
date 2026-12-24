@@ -1,0 +1,470 @@
+//! Telling whoever watches, as it happens.
+//!
+//! Everybody hears about everything, and each watcher works out what of it its
+//! caller may know, at that moment and not when it started to watch.
+
+use crate::find::Found;
+use crate::people::Me;
+use crate::{Inner, Tree, hold};
+use nbk_core::*;
+use nbk_driver::{Fields, Value, async_trait};
+use nbk_store::Changed;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex};
+use tokio::sync::broadcast::{self, error::RecvError};
+
+/// How much a watcher may be behind before it has to ask for everything again.
+const BEHIND: usize = 4096;
+/// How long somebody counts as here without saying so again.
+const STAYS: Time = 90 * 1000;
+/// The most a message that nobody keeps may say, in bytes.
+const LONGEST: usize = 64 * 1024;
+
+pub(crate) struct Live {
+    bells: broadcast::Sender<Bell>,
+    /// The last change that everybody heard of.
+    last: Mutex<i64>,
+    /// The numbers of the latest changes.
+    numbers: Mutex<VecDeque<Changed>>,
+    here: Mutex<HashMap<NodeId, Vec<Guest>>>,
+}
+
+/// Something to look into.
+#[derive(Clone)]
+enum Bell {
+    Changed(Arc<Changed>),
+    /// An account or a connection is different now.
+    Accounts,
+    Here(NodeId, Vec<Present>),
+    Live(Arc<Message>),
+}
+
+struct Message {
+    node: NodeId,
+    who: Who,
+    message: String,
+    values: Fields,
+}
+
+/// Somebody who is looking at a node.
+#[derive(Clone)]
+struct Guest {
+    present: Present,
+    connection: Option<String>,
+    /// When they last said so.
+    seen: Time,
+}
+
+impl Live {
+    pub fn new() -> Self {
+        Self {
+            bells: broadcast::channel(BEHIND).0,
+            last: Mutex::default(),
+            numbers: Mutex::default(),
+            here: Mutex::default(),
+        }
+    }
+
+    pub fn accounts_changed(&self) {
+        // Nobody may be listening, and that is fine.
+        let _ = self.bells.send(Bell::Accounts);
+    }
+
+    /// The number of the change that made a revision, if it is recent.
+    pub fn number_of(&self, node: &str, rev: Rev, what: &[&str]) -> Option<i64> {
+        let numbers = hold(&self.numbers);
+        let mut latest = numbers.iter().rev();
+        let found = latest.find(|c| c.node == node && c.after == rev && what.contains(&&*c.what));
+        found.map(|changed| changed.number)
+    }
+}
+
+impl Inner {
+    /// Finds the end of the list of changes, so that only later ones are told.
+    pub fn start_listening(&self) -> Result<()> {
+        let is_after = |number: i64| -> Result<bool> {
+            let more = self.storage.changes(number, 1);
+            Ok(!more.map_err(|e| self.wrong(e))?.is_empty())
+        };
+        let (mut low, mut high) = (0, 1);
+        while is_after(high)? {
+            (low, high) = (high, high.saturating_mul(2));
+        }
+        // The last one is above `low` and not above `high`.
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if is_after(middle)? {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        *hold(&self.live.last) = high;
+        Ok(())
+    }
+
+    /// Tells everybody what is new in the list of changes. Called after every
+    /// change, by whoever made it.
+    pub fn tell(&self) {
+        let mut last = hold(&self.live.last);
+        loop {
+            let page = match self.storage.changes(*last, 500) {
+                Ok(page) if page.is_empty() => return,
+                Ok(page) => page,
+                Err(e) => {
+                    // The next change tells about these as well.
+                    return (self.trouble)(&format!("nobody hears what is new: {e}"));
+                }
+            };
+            for changed in page {
+                *last = changed.number;
+                let mut numbers = hold(&self.live.numbers);
+                numbers.push_back(changed.clone());
+                if numbers.len() > BEHIND {
+                    numbers.pop_front();
+                }
+                drop(numbers);
+                let _ = self.live.bells.send(Bell::Changed(Arc::new(changed)));
+            }
+        }
+    }
+
+    /// What somebody hears about one change.
+    fn about(&self, me: &Me, on: &[NodeId], changed: &Changed) -> Result<Vec<Event>> {
+        let id = crate::stored::id(&changed.node)?;
+        let was = |field: &str| changed.was.get(field).and_then(Value::as_str);
+        // Where it was, if it was moved or removed.
+        let from = match was("parent").map(str::parse::<NodeId>) {
+            Some(Ok(from)) => self.place(&from).ok().map(|(place, _)| place),
+            _ => None,
+        };
+        let watched =
+            |place: &crate::place::Place| on.is_empty() || on.iter().any(|node| place.is_in(node));
+        let saw = from
+            .as_ref()
+            .is_some_and(|from| watched(from) && me.level(from).is_some());
+        let old_name = was("name").unwrap_or_default().to_owned();
+        let what = what(&changed.what);
+        let mut out = Vec::new();
+        match self.place(&id) {
+            Ok((place, entry)) => {
+                let parent = self.folder_of(me, &place);
+                if watched(&place) && me.level(&place).is_some() {
+                    out.push(self.changed(changed, id.into(), entry.name, what, parent));
+                } else if watched(&place)
+                    && parent.is_some()
+                    && matches!(what, What::Made | What::Place)
+                {
+                    // They see that it is there, and nothing else about it.
+                    out.push(self.changed(changed, id.into(), entry.name, what, parent));
+                } else if saw && what == What::Place {
+                    // It went somewhere they cannot follow.
+                    out.push(self.changed(changed, id.into(), old_name, what, None));
+                }
+                let everybody = place.holds_nodes && matches!(what, What::Place | What::Settings);
+                if everybody || was("user") == Some(me.id().as_str()) {
+                    out.push(Event::Access);
+                }
+            }
+            Err(Error::NotFound { .. }) if saw => {
+                out.push(self.changed(changed, id.into(), old_name, What::Deleted, None));
+            }
+            Err(Error::NotFound { .. }) => {}
+            Err(e) => return Err(e),
+        }
+        Ok(out)
+    }
+
+    fn changed(
+        &self,
+        changed: &Changed,
+        at: Ref,
+        name: String,
+        what: What,
+        parent: Option<NodeId>,
+    ) -> Event {
+        let it = Box::new(Happened {
+            change: Some(changed.number),
+            r#ref: at,
+            name,
+            who: self.who(&changed.by),
+            at: changed.by.at,
+            what,
+            rev: Some(changed.after),
+            said: vec![],
+            can_undo: false,
+        });
+        Event::Changed { it, parent }
+    }
+
+    /// What somebody hears when a bell rings.
+    fn heard(&self, caller: &Caller, on: &[NodeId], bell: &Bell) -> Result<Vec<Event>> {
+        let me = self.me(caller)?;
+        // Only for nodes that were named, and that they can still open.
+        let opens = |node: &NodeId| -> Result<bool> {
+            Ok(on.contains(node) && me.level(&*self.place(node)?.0).is_some())
+        };
+        Ok(match bell {
+            Bell::Changed(changed) => self.about(&me, on, changed)?,
+            Bell::Accounts => vec![],
+            Bell::Here(node, who) if opens(node)? => vec![Event::Here {
+                r#ref: node.clone().into(),
+                who: who.clone(),
+            }],
+            Bell::Live(it) if opens(&it.node)? => vec![Event::Live {
+                r#ref: it.node.clone().into(),
+                who: it.who.clone(),
+                message: it.message.clone(),
+                values: it.values.clone(),
+            }],
+            Bell::Here(..) | Bell::Live(_) => vec![],
+        })
+    }
+
+    /// Everybody who is at a node.
+    fn guests(&self, node: &NodeId) -> Vec<Present> {
+        let here = hold(&self.live.here);
+        let guests = here.get(node).into_iter().flatten();
+        guests.map(|guest| guest.present.clone()).collect()
+    }
+
+    fn ring_here(&self, node: &NodeId) -> Vec<Present> {
+        let who = self.guests(node);
+        let _ = self.live.bells.send(Bell::Here(node.clone(), who.clone()));
+        who
+    }
+
+    pub fn here(&self, at: &Found) -> Vec<Present> {
+        self.guests(&at.place.id)
+    }
+
+    pub fn arrive(&self, me: &Me, at: &Found, ask: op::Arrive) -> Vec<Present> {
+        let node = &at.place.id;
+        let who = self.who(&me.by(None));
+        let connection = me.connection.as_ref().map(|c| c.id.clone());
+        let mut here = hold(&self.live.here);
+        let guests = here.entry(node.clone()).or_default();
+        let known = guests.iter_mut().find(|guest| {
+            guest.present.user.id == *me.id()
+                && guest.connection == connection
+                && guest.present.screen == ask.screen
+        });
+        let news = match known {
+            Some(guest) => {
+                guest.seen = me.now;
+                let old = std::mem::replace(&mut guest.present.place, ask.place);
+                old != guest.present.place
+            }
+            None => {
+                guests.push(Guest {
+                    present: Present {
+                        user: me.person.name(),
+                        through: who.through,
+                        screen: ask.screen,
+                        place: ask.place,
+                        since: me.now,
+                    },
+                    connection,
+                    seen: me.now,
+                });
+                true
+            }
+        };
+        drop(here);
+        match news {
+            true => self.ring_here(node),
+            false => self.guests(node),
+        }
+    }
+
+    pub fn leave(&self, me: &Me, ask: &op::Leave) -> Result<Done> {
+        // Whether they can still open it does not matter for leaving.
+        let node = self.find(me, &ask.r#ref, true)?.place.id.clone();
+        let connection = me.connection.as_ref().map(|c| c.id.clone());
+        let stays = |guest: &Guest| {
+            guest.present.user.id != *me.id()
+                || guest.connection != connection
+                || guest.present.screen != ask.screen
+        };
+        if self.sweep(&node, stays) {
+            self.ring_here(&node);
+        }
+        Ok(Done {})
+    }
+
+    /// Removes guests. Returns whether there were any to remove.
+    fn sweep(&self, node: &NodeId, stays: impl Fn(&Guest) -> bool) -> bool {
+        let mut here = hold(&self.live.here);
+        let Some(guests) = here.get_mut(node) else {
+            return false;
+        };
+        let before = guests.len();
+        guests.retain(stays);
+        let fewer = guests.len() < before;
+        if guests.is_empty() {
+            here.remove(node);
+        }
+        fewer
+    }
+
+    /// Says goodbye for everybody who left without saying so.
+    fn sweep_everywhere(&self) {
+        let now = (self.clock)();
+        let nodes: Vec<_> = hold(&self.live.here).keys().cloned().collect();
+        for node in nodes {
+            if self.sweep(&node, |guest| now - guest.seen < STAYS) {
+                self.ring_here(&node);
+            }
+        }
+    }
+
+    pub fn signal(&self, me: &Me, at: &Found, ask: op::Signal) -> Result<Done> {
+        at.whole()?;
+        let kind = &self.drivers.get(&at.entry.kind)?.kind;
+        let missing = || Error::not_found(format!("message {}", ask.message));
+        let mut known = kind.live.iter();
+        let def = known
+            .find(|def| def.id == ask.message)
+            .ok_or_else(missing)?;
+        if at.level < Some(def.needs) {
+            let needs = def.needs;
+            return Err(Error::NoAccess { needs });
+        }
+        if serde_json::to_string(&ask.values).is_ok_and(|text| text.len() > LONGEST) {
+            return Err(Error::bad_input(
+                "values",
+                "are too long for a passing message",
+            ));
+        }
+        let message = Message {
+            node: at.place.id.clone(),
+            who: self.who(&me.by(None)),
+            message: ask.message,
+            values: ask.values,
+        };
+        let _ = self.live.bells.send(Bell::Live(Arc::new(message)));
+        Ok(Done {})
+    }
+}
+
+impl Tree {
+    /// Does what has to happen with nobody asking, for as long as the program
+    /// runs. Start it once, next to the doors.
+    pub async fn tend(&self) {
+        const EVERY: u64 = 10;
+        for round in 1_u64.. {
+            tokio::time::sleep(std::time::Duration::from_secs(EVERY)).await;
+            let done = self.wait(move |tree, _| {
+                tree.sweep_everywhere();
+                if round.is_multiple_of(60 / EVERY) {
+                    tree.storage.tidy().map_err(|e| tree.wrong(e))?;
+                }
+                if round.is_multiple_of(24 * 60 * 60 / EVERY) {
+                    tree.storage.clean_up().map_err(|e| tree.wrong(e))?;
+                }
+                Ok(())
+            });
+            // Whoever runs the server has heard, and there is a next round.
+            let _ = done.await;
+        }
+    }
+}
+
+/// One caller who watches.
+struct Watching {
+    tree: Tree,
+    caller: Caller,
+    on: Vec<NodeId>,
+    bells: broadcast::Receiver<Bell>,
+    /// Changes up to this number were told already.
+    told: i64,
+    waiting: VecDeque<Event>,
+}
+
+/// The most changes to catch up on one by one.
+const CATCH_UP: usize = 1000;
+
+pub(crate) async fn watch(tree: Tree, caller: Caller, ask: op::Watch) -> Result<Box<dyn Events>> {
+    // Before anything is read, so that nothing falls in between.
+    let bells = tree.0.live.bells.subscribe();
+    let from = caller.clone();
+    let start = move |tree: &Inner, _: &_| {
+        let me = tree.me(&from)?;
+        let mut on = Vec::new();
+        for target in &ask.on {
+            let found = tree.find(&me, target, true)?;
+            if found.level.is_none() {
+                let needs = Level::Read;
+                return Err(Error::NoAccess { needs });
+            }
+            on.push(found.place.id.clone());
+        }
+        let (mut waiting, mut told) = (VecDeque::new(), 0);
+        if let Some(after) = ask.after {
+            let missed = tree.storage.changes(after, CATCH_UP + 1);
+            let missed = missed.map_err(|e| tree.wrong(e))?;
+            told = missed.last().map_or(after, |last| last.number);
+            if missed.len() > CATCH_UP {
+                waiting.push_back(Event::Behind);
+            } else {
+                for changed in &missed {
+                    waiting.extend(tree.about(&me, &on, changed)?);
+                }
+            }
+        }
+        Ok((on, waiting, told))
+    };
+    let (on, waiting, told) = tree.wait(start).await?;
+    Ok(Box::new(Watching {
+        tree,
+        caller,
+        on,
+        bells,
+        told,
+        waiting,
+    }))
+}
+
+#[async_trait]
+impl Events for Watching {
+    async fn next(&mut self) -> Option<Event> {
+        loop {
+            if let Some(event) = self.waiting.pop_front() {
+                return Some(event);
+            }
+            let bell = match self.bells.recv().await {
+                Ok(Bell::Changed(changed)) if changed.number <= self.told => continue,
+                Ok(bell) => bell,
+                Err(RecvError::Lagged(_)) => return Some(Event::Behind),
+                Err(RecvError::Closed) => return None,
+            };
+            let (caller, on) = (self.caller.clone(), self.on.clone());
+            let heard = self
+                .tree
+                .wait(move |tree, _| tree.heard(&caller, &on, &bell));
+            match heard.await {
+                Ok(events) => self.waiting.extend(events),
+                // Cut off, or turned off.
+                Err(Error::SignedOut | Error::NoAccess { .. }) => return None,
+                // It could not be looked up. Then it is not known either
+                // whether something was missed.
+                Err(_) => return Some(Event::Behind),
+            }
+        }
+    }
+}
+
+/// The words of storage for what changed.
+fn what(text: &str) -> What {
+    match text {
+        "made" => What::Made,
+        "contents" => What::Contents,
+        "inside" => What::Records,
+        "place" => What::Place,
+        "settings" => What::Settings,
+        "share" => What::Access,
+        "account" => What::Account,
+        "deleted" => What::Deleted,
+        _ => What::Nothing,
+    }
+}

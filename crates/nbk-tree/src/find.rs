@@ -1,0 +1,134 @@
+//! From what a caller names to the node they mean.
+
+use crate::Inner;
+use crate::people::Me;
+use crate::place::Place;
+use nbk_core::{Error, Level, Part, Ref, Result, Target, TreePath};
+use nbk_store::Entry;
+use std::sync::Arc;
+
+/// What an operation is about.
+pub(crate) struct Found {
+    pub place: Arc<Place>,
+    pub entry: Entry,
+    /// What in it.
+    pub part: Option<Part>,
+    /// What the caller may do with it.
+    pub level: Option<Level>,
+}
+
+impl Found {
+    pub fn at(&self) -> Ref {
+        Ref {
+            node: self.place.id.clone(),
+            part: self.part.clone(),
+        }
+    }
+
+    /// The path of something its driver lists, or an empty one for the node.
+    pub fn path(&self) -> Result<&str> {
+        match &self.part {
+            None => Ok(""),
+            Some(Part::Path(path)) => Ok(path),
+            Some(Part::Record { .. }) => {
+                let why = "this is a record, and this needs a node or a path in one";
+                Err(Error::bad_input("ref", why))
+            }
+        }
+    }
+
+    /// For what only works on a node as a whole.
+    pub fn whole(&self) -> Result<()> {
+        match self.part {
+            None => Ok(()),
+            Some(_) => Err(Error::bad_input(
+                "ref",
+                "this needs a node, not a part of one",
+            )),
+        }
+    }
+}
+
+/// How many links may lead to each other. Two that lead to one another never
+/// end.
+const LINKS: usize = 8;
+
+impl Inner {
+    /// Finds what a caller names. If they cannot open it, `level` is `None`, and
+    /// it is up to whoever asked not to tell them more.
+    pub fn find(&self, me: &Me, target: &Target, follow: bool) -> Result<Found> {
+        let mut found = match target {
+            Target::Ref(at) => self.by_ref(me, at)?,
+            Target::Path(path) => self.walk(me, path)?,
+        };
+        if follow {
+            found = self.follow(me, found)?;
+        }
+        Ok(found)
+    }
+
+    fn by_ref(&self, me: &Me, at: &Ref) -> Result<Found> {
+        let (place, entry) = self.place(&at.node)?;
+        Ok(Found {
+            level: me.level(&place),
+            place,
+            entry,
+            part: at.part.clone(),
+        })
+    }
+
+    /// Goes where a link leads, if this is one. What it leads to decides who can
+    /// open it.
+    fn follow(&self, me: &Me, mut found: Found) -> Result<Found> {
+        for _ in 0..LINKS {
+            let Some(link) = &found.place.bag.link else {
+                return Ok(found);
+            };
+            if found.level.is_none() {
+                return Ok(found);
+            }
+            let further = found.part.take();
+            found = self.by_ref(me, link)?;
+            found.part = found.part.or(further);
+        }
+        Err(Error::refused("these links lead to each other"))
+    }
+
+    fn walk(&self, me: &Me, path: &TreePath) -> Result<Found> {
+        let top = self.top()?;
+        let mut at = self.by_ref(me, &top.id.clone().into())?;
+        let mut names = path.names().iter();
+        while let Some(name) = names.next() {
+            at = self.follow(me, at)?;
+            if !at.place.holds_nodes {
+                let rest = names.as_slice().iter();
+                let rest: Vec<_> = std::iter::once(name).chain(rest).cloned().collect();
+                if at.part.is_some() {
+                    return Err(Error::not_found(path.to_string()));
+                }
+                at.part = Some(Part::Path(rest.join("/")));
+                return Ok(at);
+            }
+            at = match self.child(&at.place.id, name)? {
+                Some(entry) => {
+                    let place = self.place_of(&entry)?;
+                    let level = me.level(&place);
+                    Found {
+                        place,
+                        entry,
+                        part: None,
+                        level,
+                    }
+                }
+                // In a folder they cannot open, they are told the same whether or
+                // not there is something.
+                None if at.level.is_none() => {
+                    let needs = Level::Read;
+                    return Err(Error::NoAccess { needs });
+                }
+                None => return Err(Error::not_found(path.to_string())),
+            };
+        }
+        Ok(at)
+    }
+}

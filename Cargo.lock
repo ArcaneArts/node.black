@@ -346,6 +346,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-tree"
+version = "0.0.0"
+dependencies = [
+ "getrandom",
+ "nbk-core",
+ "nbk-driver",
+ "nbk-example-calendar",
+ "nbk-example-note",
+ "nbk-store",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
