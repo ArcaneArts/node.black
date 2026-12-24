@@ -1,6 +1,6 @@
 # node.black interface
 
-Status: draft 3. Read [DESIGN.md](DESIGN.md) first.
+Status: draft 3. Read [DESIGN.md](DESIGN.md) first. The first screens are being drafted in [`drafts/`](../drafts/README.md). None has been approved yet.
 
 Two goals. Everything should look like it came from the same place. And an AI building the fortieth screen should get it right without taste, because the style rules already work and agents still apply them differently every time.
 
@@ -39,6 +39,12 @@ Breaking apart needs several screens at once. One screen cannot show which parts
 | Calendar | A draft only, to check that an app and the tree feel like one product |
 | The tray | What is moving, what is stuck, what needs a decision, pause |
 | Removing a person | Who gets their things, or decide later. Impersonating, with a bar that never lets you forget it. |
+
+**Drafted so far**
+
+| Screen | State |
+| --- | --- |
+| The tree | Drafted, waiting for the owner |
 
 Every draft gets the awkward cases before it can be approved: empty, loading, offline, no access, a 200-character name, 50,000 files, and a phone.
 
