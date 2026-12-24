@@ -9,19 +9,35 @@ The running memory of this project. If you are picking up the work, read this fi
 
 ## Settled
 
+### 2026-12-24, round 3 answers
+
+| # | Topic | Decision |
+| --- | --- | --- |
+| S28 | Sync | Every file and folder syncs, and so does every other kind of node. Using something downloads it, and changes go back. |
+| S29 | Always sync | Right-click, or touch and hold, to always sync a whole folder, calendar, inbox or repository. |
+| S30 | Drivers | Everything is a virtual file system. A driver adds storage, custom screens, file extensions, actions and runners. The driver decides how its nodes sync. |
+| S31 | Repositories in sync | Must be safe for Git, and more like a checkout than like file sync. The repository driver handles it. |
+| S32 | Documents | The first pass supports Markdown, RTF and basic formats. Closer to Word later. |
+| S33 | Access | Three levels: Read, Write and Admin. Only Admin can change who has access. |
+| S34 | AIs | An AI can use your own account over MCP, or have its own avatar account. Adding an avatar to a folder needs Admin. |
+| S35 | Organization | The whole tree is an organization. Users sit at that level. Each user is a folder and a virtual file, run by a driver, and all user management happens there. |
+| S36 | Apps | Two ways to reach everything. The tree shows it all. Apps such as Calendar, Mail and possibly a Slack-like chat find every node of one kind and show them flat. |
+| S37 | Shared services | Access logs, activity, monitoring and storage use work the same for every kind of node. The driver maps its details onto them. An inbox or calendar is shared exactly like a folder or repository. |
+| S38 | Drivers made by AIs | Wanted, very far in the future. |
+
 ### 2026-12-24, round 2 answers
 
 | # | Topic | Decision |
 | --- | --- | --- |
 | S15 | Magic Mirror | Keep its ideas, above all right-clicking a folder to start. It stays a separate project and its code is not reused blindly, because it is a prototype the owner has not tested. |
 | S16 | Identity for AIs | An AI's identity is an MCP connection with a name, called an avatar. A person can name several. Any AI connected to an avatar's address gets that avatar's access. |
-| S17 | Sharing | Like Google Drive. An avatar is added to a folder the same way a person is, with the same access levels. |
+| S17 | Sharing | Like Google Drive. An avatar is added to a folder the same way a person is, with the same access levels. *S33 sets the levels.* |
 | S18 | Scope | Start with files, maybe repository hosting. Everything after that is added as drivers to the file system. |
 | S19 | Cloud | Undecided and not a worry yet. Parked. |
-| S20 | Synced folders | A person can designate a folder as a synced folder and share it. It does what Resilio Sync does, and its contents are actual files. |
+| S20 | Synced folders | A person can designate a folder as a synced folder and share it. It does what Resilio Sync does, and its contents are actual files. *Widened by S28: everything syncs, and this is one way to use it.* |
 | S21 | Server copy | A folder can live on devices, and it is also synced to the server. There are no device-only folders. |
-| S22 | Repositories in sync | Sync should work with repositories as well. The owner is unsure how. The method in [DESIGN.md](DESIGN.md#repositories-in-sync) is a proposal. |
-| S23 | Documents | New documents use our own format. Our editor also reads and writes `.docx`. |
+| S22 | Repositories in sync | Sync should work with repositories as well. *S31 says how.* |
+| S23 | Documents | New documents use our own format. Our editor also reads and writes `.docx`. *S32 puts both after the first pass.* |
 | S24 | Google Docs | Support linking and converting. Suggest converting. |
 | S25 | Tasks and classes | Tasks like ClickUp's are objects of a class, as described. That is another driver, dealt with later. |
 | S26 | How the UI is made | Start with basic screens and get them close. Then break them into components, and rebuild the screens from only those components. |
@@ -46,6 +62,14 @@ The running memory of this project. If you are picking up the work, read this fi
 | S13 | UI style | The existing `$ux` style is right. The problem is that agents do not reproduce it consistently, so it becomes a rigid shared system. |
 | S14 | License | No strong preference, and the switch was approved. AGPL-3.0. |
 
+### What round 3 changed
+
+- S28 removed synced folders as a special kind of folder. Sync moved from stage 3 into the core, and stage 3 is now the desktop app.
+- S33 replaced Viewer, Commenter, Editor and Owner.
+- S34 replaced avatars that belong to one person. An avatar is now a user, and connecting an AI to your own account is a separate thing.
+- S35 replaced separate drives with one organization tree.
+- S32 moved Word files and our own format to [LATER.md](LATER.md#word-files).
+
 ### What round 2 changed
 
 - S16 and S17 removed "unlocks" as a separate idea. Opening a folder to an AI is sharing it. "Only this folder" and "until" are now options on any share.
@@ -63,26 +87,30 @@ The running memory of this project. If you are picking up the work, read this fi
 | A2 | The command is `nbk`. |
 | A3 | The client and driver kits get a permissive license, so other people's code can use them. |
 | A4 | Content is named by SHA-256. |
-| A5 | Roles are Viewer, Commenter, Editor and Owner, as in Google Drive. |
-| A6 | An avatar starts with nothing, never has more than its owner, and cannot share, invite or make avatars. |
-| A7 | Sharing with someone's avatar counts as sharing with that person, and the dialog says so. |
-| A8 | The operator can read what friends store, and every invite says so. Sealed folders come later. |
-| A9 | Repositories sync with Git's own transfer. Unfinished work goes only between one person's own computers. |
-| A10 | A document of ours is one real file, `.nbdoc`, including its history. |
-| A11 | Excel, PowerPoint and Apple's formats are previewed here and edited in their own apps for now. |
-| A12 | The first version is one server. The multi-server design is kept in LATER.md. |
+| A5 | Commenting needs Write, since there is no level between Read and Write. |
+| A6 | An AI connected to your account can be limited to certain folders and to Read. It never uses your Admin rights. |
+| A7 | Whoever has Admin on an avatar's node can connect AIs to it, so they can see what it sees. The sharing dialog names them. |
+| A8 | Whoever runs the server can read what is stored on it, and every invite says so. Sealed folders come later. |
+| A9 | Unfinished code goes only between one person's own computers, and picking it up takes a click. |
+| A10 | Every kind of node with contents has a form on disk that other programs can open, such as `.ics` and `.eml`. |
+| A11 | Office and Apple formats are previewed here and edited in their own apps for now. |
+| A12 | One server holds one organization, and the first version is one server. |
 | A13 | Radix sits underneath the components, decided at the break-apart step. |
+| A14 | Syncing needs an account in the organization. A link can open and download in a browser. |
+| A15 | The Git host starts with push, pull, browsing and pull requests. CI stays on GitHub through a mirror. |
+| A16 | Mac first, then Windows, then Linux. |
+| A17 | The first server is one rented machine, with encrypted backups in a bucket from another company. |
+| A18 | Driver actions that touch the outside world, such as restarting a server, need Admin. |
 
-## Open questions, round 3
+A9 and A14 to A17 were round 3 questions that went unanswered, so their defaults stand.
+
+## Open questions, round 4
 
 Each has a default that stands if unanswered.
 
-1. A friend shares a folder with you. Can you add your own AI to it without asking them? *Default: yes. They see it in the list and can turn this off per folder.*
-2. To sync a folder with someone, do they need an account on your server, or is a link enough, as in Resilio? *Default: an account, by invite. A link can open and download in a browser.*
-3. You leave code unfinished on one computer and open another. Does it appear by itself, or wait for a click? *Default: a click, so nothing changes under an open editor.*
-4. What do you need from the Git host on day one: pull requests, issues, CI? *Default: push, pull, browsing and pull requests. CI keeps running on GitHub through a mirror, since running code needs the parked cloud.*
-5. Which computers do you and your friends use? *Default: Mac first, then Windows, then Linux.*
-6. Where does the first server live, and roughly how much data goes on it? *Default: one rented server, with encrypted backups in a bucket from another company.*
+1. Can an organization Admin open people's personal folders? *Default: no. They can take over an account, for example when someone leaves. That is logged, and the person is told.*
+2. What does "New document" make in the first pass? *Default: a Markdown file. Our own format takes over when it exists.*
+3. On phones, is a web app added to the home screen enough to start with? *Default: yes, with a native app later. A web app cannot sync in the background as freely, or appear in the phone's Files app.*
 
 ## Facts checked
 
@@ -98,7 +126,8 @@ Checked December 2026. Recheck before building on one.
 | SuperDoc's editor is AGPL-3.0 but needs `@superdoc/docx-engine`, which is proprietary | [Engine license](https://docs.superdoc.dev/resources/docx-engine-license) |
 | EigenPal docx-editor is Apache-2.0 except four paid packages | [License](https://github.com/eigenpal/docx-editor/blob/main/LICENSE) |
 | A Loro document can be exported whole with its history, and changes from another copy imported | [Loro](https://docs.rs/loro/latest/loro/enum.ExportMode.html) |
-| Google limits Docs exports to 10 MB | [Google](https://developers.google.com/workspace/drive/api/guides/manage-downloads) |
+| Google limits Docs exports to 10 MB, and can export Markdown and RTF | [Limits](https://developers.google.com/workspace/drive/api/guides/manage-downloads), [formats](https://developers.google.com/workspace/drive/api/guides/ref-export-formats) |
+| Safari deletes a site's stored data after 7 days without use, except for web apps on the home screen | [WebKit](https://webkit.org/tracking-prevention/) |
 | Gitoxide has no server side | [Crate status](https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md) |
 | PGlite allows one connection | [Electric](https://electric.ax/blog/2026/06/25/pglite-reaches-10-million-weekly-downloads) |
 | Garage ignores conditional writes and will not add them | [Garage known issues](https://garagehq.deuxfleurs.fr/documentation/reference-manual/known-issues/) |
@@ -110,7 +139,7 @@ Cloud and mail facts are in [CLOUD.md](CLOUD.md) and [LATER.md](LATER.md#mail).
 
 Weaker evidence: [one comparison](https://benchmarks.law/editors-trial/round-trip) of Word editors, on a single unedited document, by a site whose independence we could not confirm.
 
-Not checked: which review features EigenPal charges for, whether Loro is fast enough on very long documents, how iwork-rs does on real Pages files, Stalwart's license terms.
+Not checked: whether `rtf-parser` can also write, how well it reads real files, which review features EigenPal charges for, whether Loro is fast enough on very long documents, how iwork-rs does on real Pages files, Stalwart's license terms.
 
 ## Ideas parked
 

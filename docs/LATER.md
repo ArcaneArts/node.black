@@ -38,13 +38,32 @@ SQLite and not PGlite, because PGlite allows [one connection](https://electric.a
 
 ## Calendar
 
-A calendar is a node that holds events. The Calendar app is a saved question, "every node with the `events` trait that I can see", plus a good way to draw the answer. It owns no data.
+The suggested first driver after the main four stages, because it is small and proves that [apps are views](DESIGN.md#two-ways-in).
 
-- Opening a calendar from Drive opens the Calendar app in a new tab. `/calendar` shows all of them merged, `/calendar/{ref}` shows one.
-- New calendars land in a default folder, such as `/me/Calendars`. Move them anywhere and the app still finds them.
+- A calendar is a node, and each event in it is a record. On disk it is a folder of `.ics` files.
+- `/calendar` shows every calendar you can see, merged. `/calendar/{ref}` shows one.
+- Read lets someone see it, Write lets them add and change events, Admin lets them share it.
 - CalDAV gives Apple Calendar and phones access.
 
-Mail, Home and Cloud would follow the same pattern.
+## Mail
+
+An inbox is a node. The Mail app lists every inbox you can see as an account. Sharing an inbox with Write gives a team a shared address, with no feature written for it.
+
+Both kinds. An existing IMAP account is a reference: we keep a copy and send changes back. An address on our own domain is owned, with [Stalwart](https://github.com/stalwartlabs/stalwart), a Rust mail server, running beside us. Its license needs a check first. Receiving works anywhere. Sending goes through a relay until we have an address with a clean reputation, because [DigitalOcean](https://docs.digitalocean.com/support/why-is-smtp-blocked/) and [Google Cloud](https://docs.cloud.google.com/compute/docs/tutorials/sending-mail) block outgoing mail from their machines.
+
+- By default a device holds recent mail. "Always sync" holds all of it, with attachments.
+- Mail written offline waits in the outbox. Mail from an AI waits 60 seconds, so it can be stopped.
+- Mail is text written by strangers. An AI that reads it should not also hold anything dangerous.
+
+## Chat
+
+In the style of Slack or Teams. A channel is a node and its messages are records. The Chat app lists every channel you can see. Who is in a channel is who has access to it. Files dropped into a channel are files in the tree.
+
+## Drivers made by AIs
+
+Much further out. Someone describes a kind of thing they want to keep, and an AI writes the driver for it.
+
+Three rules in the first design keep this possible: a driver uses the same operations as everyone else, it can run in a sandbox outside the server, and its screens are made only of our components. A driver nobody has read should then be able to break its own nodes and nothing else.
 
 ## Cloud
 
@@ -52,14 +71,9 @@ Undecided. The research is in [CLOUD.md](CLOUD.md): rent plain machines anywhere
 
 Two rules matter as soon as any driver controls something real.
 
-**Editing is not operating.** Sharing a folder as Editor must not hand over the power button of a server inside it. Actions that touch the world declare an effect, and roles alone do not include them:
+**Editing is not operating.** Giving someone Write on a project folder must not hand over the power button of a server inside it. The three access levels stay the only ones, and a driver says which level each action needs. For a server, restarting, deploying, opening a shell, creating and destroying all need Admin.
 
-| Effect | Example | Who |
-| --- | --- | --- |
-| Operate | Restart, deploy, open a shell, turn off a light | Added to a share by name |
-| Destroy, spend, send | Delete a server, create one, email an outsider | Owner, or added to a share by name |
-
-**Undo needs help from the driver.** A destroyed machine keeps its disk for 7 days. A folder has a budget, and going over it fails. Mail from an avatar waits 60 seconds in the outbox. What cannot be undone says so.
+**Undo needs help from the driver.** A destroyed machine keeps its disk for 7 days. A folder has a budget, and going over it fails. What cannot be undone says so.
 
 ## The edge
 
@@ -69,17 +83,34 @@ A server elsewhere cannot reach a light on your home network, a NAS or a Docker 
 
 A secret is a node with a "use" permission separate from "read". A driver can use a key that the person clicking the button can never see. Sharing a reference shares what we allow through it, never the credential behind it.
 
-## Mail
-
-Both kinds. An existing IMAP inbox is a reference. An address on our own domain is owned, with [Stalwart](https://github.com/stalwartlabs/stalwart), a Rust mail server, running beside us. Its license needs a check first. Receiving works anywhere. Sending goes through a relay until we have an address with a clean reputation, because [DigitalOcean](https://docs.digitalocean.com/support/why-is-smtp-blocked/) and [Google Cloud](https://docs.cloud.google.com/compute/docs/tutorials/sending-mail) block outgoing mail from their machines.
-
-Mail is text written by strangers. An avatar that reads it should not also hold anything dangerous.
-
 ## Automations
 
 A flow is a node with a trigger, steps and picked nodes. Triggers come from the event log or a clock. Steps are actions. Runs are virtual children with logs. CI is a flow triggered by a push that runs a container, so it needs the cloud.
 
 Picking is granting: an automation given one calendar and one light can reach one calendar and one light. Nobody fills in a scopes screen. With objects, this grows into "when a Task moves to Done, do this". A visual editor comes after that.
+
+## Our own document format
+
+Settled as the direction, but not in the first pass. Blocks, edited live by several people, with any node embedded in the text, such as a real calendar or a real table.
+
+A document would be one real file, `.nbdoc`, that holds the text and its editing history. Two people can then edit it on two planes, and the copies merge when they land. [Loro](https://docs.rs/loro/latest/loro/enum.ExportMode.html) is the first candidate because it can save a whole document with its history to one file and import another copy of it.
+
+## Word files
+
+A `.docx` should open in our own editor and save back to the same `.docx`. The danger is losing something, so:
+
+- What we cannot edit is shown as a locked block and written back unchanged.
+- A save changes the parts you touched and leaves the rest alone.
+- Things only we have, such as a live embed, are saved into a Word file as a link.
+
+We should not write this from nothing. Two libraries were checked, and the license decided it:
+
+| Library | License | Verdict |
+| --- | --- | --- |
+| [EigenPal docx-editor](https://github.com/eigenpal/docx-editor) | Core and React parts are Apache-2.0. Some extras need a paid license. | First to try, using only the open parts |
+| [SuperDoc](https://github.com/superdoc/docx-editor) | The editor is AGPL-3.0, but it needs an engine whose [license](https://docs.superdoc.dev/resources/docx-engine-license) says it is proprietary and cannot be redistributed | Ruled out |
+
+[One comparison](https://benchmarks.law/editors-trial/round-trip) found EigenPal kept everything it checked, but that was a single document opened and saved without edits. Before choosing, take about twenty real Word files, change one sentence in each, save, and look at the result in Word.
 
 ## Spreadsheets and slides
 
@@ -89,7 +120,7 @@ For Pages, Numbers and Keynote, Apple does not document the format. [iwork-rs](h
 
 ## Sealed folders
 
-Not a driver. In a sealed folder, only the computers of its members hold the key, and the server stores contents it cannot read. Sharing one with an avatar hands the key to the server's memory for as long as that share lasts.
+Not a driver. In a sealed folder, only the computers of its members hold the key, and the server stores contents it cannot read. Connecting an AI to one hands the key to the server's memory for as long as that access lasts.
 
 A sealed folder has no search, previews or browser editing on the server while it is locked.
 
@@ -122,7 +153,7 @@ S3 for backup tools, WebDAV for Finder and phone file apps, IMAP and SMTP for ma
 
 ## Small apps made by AIs
 
-A screen made only of our components is a tree with no styling and no code, so it can be written as data. An avatar could make a small app by producing that tree. It would look right because our components draw it, and it could only do what the avatar's shares allow.
+A screen made only of our components is a tree with no styling and no code, so it can be written as data. An AI could make a small app by producing that tree. It would look right because our components draw it, and it could only do what the AI's own access allows.
 
 ## Other projects worth looking at
 

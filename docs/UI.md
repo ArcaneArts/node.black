@@ -19,22 +19,24 @@ Breaking apart needs several screens at once. One screen cannot show which parts
 
 ## The first screens
 
-**Batch one: files and sharing**
+**Batch one**
 
 | Screen | Must show |
 | --- | --- |
-| A folder | Path, contents, upload by dropping, preview beside the list, right-click actions |
-| A file | Preview, versions, comments, who has it |
-| Sharing | People and avatars in one list, role, only this folder, until |
-| Avatars | Making one, its address to copy, what is connected, what it can reach, what it did, undo |
+| The tree | The organization from the top, path, contents of a folder, upload by dropping, preview beside the list. Mixed kinds in one list: folders, files, a repository, a person. Right-click or touch and hold, with "Always sync". |
+| A file | Preview, versions, comments, activity, who has it |
+| Sharing | People and avatars in one list, Read, Write or Admin, only this folder, until |
+| A user | Their account, devices, connected AIs, what each can reach and has opened, storage. The same screen for a person and an avatar. |
 
 **Batch two**
 
 | Screen | Must show |
 | --- | --- |
-| A synced folder | Which computers have it, what is still moving, conflicts |
+| Activity and storage | One screen that works on any folder: what changed, who opened what, what uses the space, what is stuck |
+| Sync | What this device keeps, what is still moving, conflicts |
 | A repository | Files, branches, a pull request, unfinished work on another computer |
-| A document | The editor, with a Word file and one of ours |
+| A document | The editor on a Markdown file and an RTF file, with different toolbars |
+| Calendar | A draft only, to check that an app and the tree feel like one product |
 
 Every draft gets the awkward cases before it can be approved: empty, loading, offline, no access, a 200-character name, 50,000 files, and a phone.
 
@@ -89,9 +91,10 @@ Ideas to try in the drafts. Each stays only if it survives being looked at.
 
 - **Color means something is happening.** The shell has none. It appears for syncing, failing, unsaved, or another person's cursor. State always has a shape or a word too.
 - **One list of actions.** Right-click, the command bar, shortcuts, the CLI and MCP read the same registry. Any action can be copied as a CLI command.
-- **The path bar goes past files.** `/work/api/src/main.rs` is a drive, a repository, a folder and a file. Every part is clickable, and you can type into it.
+- **The path bar goes past files.** `/projects/api/code/src/main.rs` is two folders, a repository, a folder and a file. Every part is clickable, and you can type into it.
 - **One node, several sizes.** The same file drawn as a word in a sentence, a row, a tile, a side panel or a full page, always recognizable. A row can show live state, such as a failing merge, where most file managers show only an icon.
 - **Going deeper stays in one place.** Opening something grows it out of its row, and going back shrinks it to where it was.
-- **History is a slider.** Drag it back and a document shows its old text and a folder shows what was in it. It is also where you undo what an avatar did.
-- **Say where a file is.** On this computer, on the server, or both. When the server is unreachable, say how old the view is.
+- **History is a slider.** Drag it back and a document shows its old text and a folder shows what was in it. It is also where you undo what an AI did.
+- **Say where a thing is.** Online, on this device or always synced, with one small mark that is the same for a file and an inbox. When the server is unreachable, say how old the view is.
+- **Two ways in, one step apart.** Any item in an app can be shown in the tree, and any calendar in the tree opens in its app.
 - **One picker for everything.** Things that do not fit stay visible but dimmed, with the reason, so nobody wonders where their folder went.
