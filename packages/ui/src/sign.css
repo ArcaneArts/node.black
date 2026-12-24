@@ -1,0 +1,8 @@
+.nb-signs { display: flex; flex-direction: column; min-height: 0; gap: 4px; }
+.nb-signs > div { max-height: 300px; overflow-y: auto; }
+.nb-signs h3 { padding: 8px 6px 2px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.nb-signs section > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(32px, 1fr)); }
+.nb-signs button { display: grid; place-items: center; height: 34px; border-radius: 8px; font-size: 19px; line-height: 1; }
+.nb-signs p { padding: 14px 6px; color: var(--muted); }
+@media (hover: hover) { .nb-signs button:hover { background: var(--fill-2); } }
+@media (max-width: 699px) { .nb-signs > div { max-height: 46dvh; } .nb-signs section > div { grid-template-columns: repeat(7, 1fr); } .nb-signs button { height: 46px; font-size: 25px; } }

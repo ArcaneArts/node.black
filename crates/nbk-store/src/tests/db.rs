@@ -6,7 +6,7 @@ use super::kill::{
     Journal, die_at, finish, journal, kill_after_a_while, places, side_by_side, start,
 };
 use super::settings;
-use crate::db::{Db, IfMissing, Layout};
+use crate::db::{Db, IfMissing, Layout, Step};
 use crate::{Error, Result};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
@@ -15,19 +15,23 @@ use std::sync::mpsc;
 
 /// Every change is two halves, so a half-saved one can be seen.
 const FIRST: Layout = Layout {
-    steps: &[
+    steps: &[Step::Sql(
         "CREATE TABLE halves (who INTEGER, n INTEGER, half INTEGER, bytes BLOB,
         PRIMARY KEY (who, n, half)) STRICT",
-    ],
+    )],
 };
 /// Two versions later, with something to work out from what was there.
 const THIRD: Layout = Layout {
     steps: &[
         FIRST.steps[0],
-        "ALTER TABLE halves ADD COLUMN size INTEGER;
+        Step::Sql(
+            "ALTER TABLE halves ADD COLUMN size INTEGER;
          UPDATE halves SET size = length(bytes)",
-        "CREATE TABLE total (size INTEGER) STRICT;
+        ),
+        Step::Sql(
+            "CREATE TABLE total (size INTEGER) STRICT;
          INSERT INTO total SELECT coalesce(sum(size), 0) FROM halves",
+        ),
     ],
 };
 

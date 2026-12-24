@@ -15,9 +15,16 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Components
 
 - Only tried in Chromium. Safari and Firefox have not been looked at.
-- `Thread` keeps every message it was given in the page. It skips drawing the ones out of sight, and was only tried with a handful.
+- `Thread` draws every message it is given. It was tried with 200 at a time out of 100,000.
+- On an iPhone, adding older messages while the page still glides may stop the glide. That was not tried on a real one.
 - `Board` draws all its cards, and was never measured with many.
 - A finger that holds a card on a `Board` lifts it, so on a phone its menu is only on the page of the card.
+
+## File formats
+
+- On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
+- Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
+- An attachment that Outlook packed into `winmail.dat` is shown as that one file.
 
 ## Client
 
@@ -30,4 +37,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Not built yet, and says so: trash, undo, history, activity and the access log, comments, notices, runners, quotas and totals, secrets, asking for access, finding nodes by kind, "Shared with me", removing a user, protocols of a node's own, and connecting to other servers.
 - Two names in one folder can still differ only by letter case. Only exactly the same name is refused.
 - Moving a folder looks at everything in it for something limited, which is slow for a very large one.
-- Changing something that is yours alone, such as how far you have read, still shows others that the node changed, and when.
+
+## Editor
+
+- Never tried on a real phone, in Firefox, with a screen reader, or with text that runs from right to left.
+- Find in a page misses a word with a mark in the middle of it, and finds words in the hidden address of a link.
+- With several cursors in a page, Enter works only at the main one. In code it works at all of them.
+- One table cell is edited at a time. Several cells cannot be selected, and rows and columns move through a menu, not by dragging.
+- A table that is the first thing in a list item hides that item's bullet.
+- Formulas, `==marked==` words, `:emoji:` names and drawn diagrams are shown as they are written.
+- A look that Markdown cannot write is dropped. Bold that ends in a quotation mark right before a letter loses the bold on the mark.
+- Comments beside lines of code cannot be reached by a screen reader, because CodeMirror hides that column from it. The list of comments has to offer them too.
+- The time a letter takes grows with the size of a page, to about 11 ms at the end of 1 MB. A phone will be slower.

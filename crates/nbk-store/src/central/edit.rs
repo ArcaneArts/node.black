@@ -1,26 +1,112 @@
-//! Changing a node's place, settings, access or account.
+//! Changing a node's place, settings, access or account, or putting it in the
+//! trash.
 
-use super::common::{answer, first_answer, list, read_json, row, say, write_json};
-use super::node::free;
+use super::common::{
+    Happened, answer, changed_by, first_answer, first_answers, list, read_json, row, say,
+    write_json,
+};
+use super::node::{exists, free};
 use super::tell::tell;
 use crate::seal::{Seal, Secret};
-use crate::types::{Account, Edit, Saved, Share, To};
+use crate::types::{Account, By, Edit, Rev, Saved, Share, To};
 use crate::{Error, Result};
-use nbk_driver::{Level, Value, json};
+use nbk_core::name_key;
+use nbk_driver::{Level, Time, Value, json};
 use rusqlite::{Connection, OptionalExtension, params};
+use std::collections::HashMap;
 
 pub(crate) fn edit(conn: &Connection, edit: Edit, seal: &Seal) -> Result<Saved> {
     if let Some(before) = first_answer(conn, &edit.by)? {
         return Ok(before);
     }
-    let (node, by) = (&edit.node, &edit.by);
-    let current = row(conn, node)?.rev;
+    let current = row(conn, &edit.node)?.rev;
     if current != edit.base {
-        let what = format!("node {node}");
-        return Err(Error::Stale { what, current });
+        return Err(stale(&edit.node, current));
     }
-    // Changing something into what it was already is not a change.
-    let (what, was) = match edit.to {
+    let by = edit.by.clone();
+    let (node, rev, change) = one(conn, edit, current, seal)?;
+    answer(conn, &by, &node, (rev, change), Value::Null)
+}
+
+/// Makes several edits in one step, one after the other. If one is refused, none
+/// is made.
+pub(crate) fn edit_all(conn: &Connection, edits: Vec<Edit>, seal: &Seal) -> Result<Vec<Saved>> {
+    let Some(first) = edits.first() else {
+        return Ok(Vec::new());
+    };
+    if let Some(before) = first_answers(conn, &first.by)? {
+        return Ok(before);
+    }
+    let request = first.by.request.clone();
+    // Where each node was before any of this.
+    let mut start: HashMap<String, Rev> = HashMap::new();
+    let mut done = Vec::new();
+    for mut edit in edits {
+        let current = row(conn, &edit.node)?.rev;
+        let start = *start.entry(edit.node.clone()).or_insert(current);
+        if edit.base != start {
+            return Err(stale(&edit.node, start));
+        }
+        edit.by.request = request.clone();
+        done.push(one(conn, edit, current, seal)?);
+    }
+    if let Some(request) = request {
+        let sql = "INSERT INTO requests VALUES (?1, ?2, ?3, 'null', ?4)";
+        let (node, rev, _) = &done[0];
+        conn.prepare_cached(sql)?
+            .execute(params![request, node, rev, write_json(&done)?])?;
+    }
+    let saved = done.into_iter().map(|(node, rev, change)| Saved {
+        node,
+        rev,
+        change,
+        reply: Value::Null,
+        repeated: false,
+        shown: true,
+    });
+    Ok(saved.collect())
+}
+
+fn stale(node: &str, current: Rev) -> Error {
+    let what = format!("node {node}");
+    Error::Stale { what, current }
+}
+
+/// One edit, once it is clear that it may be made.
+fn one(conn: &Connection, edit: Edit, rev: Rev, seal: &Seal) -> Result<(String, Rev, Option<i64>)> {
+    let (node, by) = (edit.node, &edit.by);
+    let mut now = rev;
+    let mut change = None;
+    if let Some((what, was)) = apply(conn, &node, by, edit.to, seal)? {
+        now += 1;
+        conn.prepare_cached("UPDATE nodes SET rev = ?2 WHERE id = ?1")?
+            .execute(params![node, now])?;
+        changed_by(conn, &node, by)?;
+        let happened = Happened {
+            node: &node,
+            by,
+            what,
+            revs: (rev, now),
+            was: &was,
+            only_for: None,
+        };
+        change = Some(list(conn, &happened)?);
+    }
+    say(conn, &node, by, edit.said)?;
+    tell(conn, &node, by, &edit.tell)?;
+    Ok((node, now, change))
+}
+
+/// Changes one thing about a node. Returns what kind of change it was and what
+/// it replaced, or nothing if it was like that already.
+pub(super) fn apply(
+    conn: &Connection,
+    node: &str,
+    by: &By,
+    to: To,
+    seal: &Seal,
+) -> Result<Option<(&'static str, Value)>> {
+    let (what, was) = match to {
         To::Place { parent, name } => ("place", place(conn, node, &parent, &name)?),
         To::Settings(new) => {
             let was = settings(conn, node, &new)?;
@@ -36,6 +122,19 @@ pub(crate) fn edit(conn: &Connection, edit: Edit, seal: &Seal) -> Result<Saved> 
             let was = account(conn, node, new)?;
             ("account", (was != new).then(|| json!({ "account": was })))
         }
+        To::Trashed(new) => ("trashed", trash(conn, node, new.then_some(by.at))?),
+        To::Limited(new) => {
+            let sql = "UPDATE nodes SET limited = ?2 WHERE id = ?1 AND limited <> ?2";
+            let changed = conn.prepare_cached(sql)?.execute(params![node, new])? > 0;
+            ("limited", changed.then(|| json!({ "limited": !new })))
+        }
+        To::Link(new) => {
+            let sql = "SELECT link FROM nodes WHERE id = ?1";
+            let was: Option<String> = conn.query_row(sql, [node], |r| r.get(0))?;
+            let sql = "UPDATE nodes SET link = ?2 WHERE id = ?1";
+            conn.prepare_cached(sql)?.execute(params![node, new])?;
+            ("link", (was != new).then(|| json!({ "link": was })))
+        }
         To::Secret { name, secret: new } => {
             let had = secret(conn, node, &name, new.as_ref(), seal)?;
             // Not what it was. Only that there was one.
@@ -44,31 +143,47 @@ pub(crate) fn edit(conn: &Connection, edit: Edit, seal: &Seal) -> Result<Saved> 
             ("secret", was)
         }
     };
-    let mut rev = current;
-    if let Some(was) = was {
-        rev += 1;
-        let sql = "UPDATE nodes SET rev = ?2, changed_at = ?3 WHERE id = ?1";
-        conn.prepare_cached(sql)?
-            .execute(params![node, rev, by.at])?;
-        list(conn, node, by, what, (current, rev), &was)?;
+    Ok(was.map(|was| (what, was)))
+}
+
+/// Puts a node in the trash, or takes it out. Its name has to be free again.
+fn trash(conn: &Connection, node: &str, new: Option<Time>) -> Result<Option<Value>> {
+    let sql = "SELECT parent, name, trashed FROM nodes WHERE id = ?1";
+    let (parent, name, was) = conn.query_row(sql, [node], |r| {
+        let was: Option<Time> = r.get(2)?;
+        Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?, was))
+    })?;
+    if was.is_some() == new.is_some() {
+        return Ok(None);
     }
-    say(conn, node, by, edit.said)?;
-    tell(conn, node, by, &edit.tell)?;
-    answer(conn, by, node, rev, Value::Null)
+    let Some(parent) = parent else {
+        return Err(Error::refused("the top of the tree cannot be removed"));
+    };
+    if new.is_none() {
+        free(conn, &parent, &name, Some(node))?;
+    }
+    let sql = "UPDATE nodes SET trashed = ?2 WHERE id = ?1";
+    conn.prepare_cached(sql)?.execute(params![node, new])?;
+    Ok(Some(json!({ "trashed": was })))
 }
 
 /// Moves a node. Returns where it was, if that is somewhere else.
 fn place(conn: &Connection, node: &str, parent: &str, name: &str) -> Result<Option<Value>> {
-    let sql = "SELECT parent, name FROM nodes WHERE id = ?1";
-    let (old_parent, old_name): (Option<String>, String) =
-        conn.query_row(sql, [node], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let sql = "SELECT parent, name, trashed IS NOT NULL FROM nodes WHERE id = ?1";
+    let (old_parent, old_name, trashed): (Option<String>, String, bool) =
+        conn.query_row(sql, [node], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
     let Some(old_parent) = old_parent else {
         return Err(Error::refused("the top of the tree cannot be moved"));
     };
     if old_parent == parent && old_name == name {
         return Ok(None);
     }
-    free(conn, parent, name)?;
+    if !exists(conn, parent)? {
+        return Err(Error::not_found(format!("node {parent}")));
+    }
+    if !trashed {
+        free(conn, parent, name, Some(node))?;
+    }
     // In the same write as the move, so two moves cannot make a circle.
     let sql = "WITH RECURSIVE above (id) AS (
                  SELECT ?1 UNION SELECT parent FROM nodes JOIN above USING (id)
@@ -77,8 +192,9 @@ fn place(conn: &Connection, node: &str, parent: &str, name: &str) -> Result<Opti
         let why = format!("node {node} cannot be moved into itself");
         return Err(Error::refused(why));
     }
-    let sql = "UPDATE nodes SET parent = ?2, name = ?3 WHERE id = ?1";
-    conn.prepare_cached(sql)?.execute([node, parent, name])?;
+    let sql = "UPDATE nodes SET parent = ?2, name = ?3, name_key = ?4 WHERE id = ?1";
+    conn.prepare_cached(sql)?
+        .execute([node, parent, name, &name_key(name)])?;
     Ok(Some(json!({ "parent": old_parent, "name": old_name })))
 }
 
