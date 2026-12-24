@@ -200,6 +200,12 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'tree: a folder says what is wrong right inside it', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.getByText('code: 1 of 2 pull requests is failing').waitFor();
+    },
+  },
+  {
     name: 'sharing: adding, changing and removing somebody, and one undo for all', at: '/at/projects/boathouse?share=node:boathouse', on: desktop,
     async run(page) {
       await page.getByRole('searchbox', { name: 'Add or find someone' }).fill('cl');

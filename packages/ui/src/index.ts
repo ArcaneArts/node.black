@@ -47,4 +47,4 @@ export { Loading, NoAccess, NotHere, Nothing, Offline, say, Strip } from './tell
 
 // Words
 export { type Words, count, listed, quoted, size } from './words.ts';
-export { type At, type Icon, type Live, type Person, type Sync, type Tint, TINTS, type Tone } from './types.ts';
+export { type At, type Icon, type Live, type Person, type Stranger, type Sync, type Tint, TINTS, type Tone, type Who } from './types.ts';

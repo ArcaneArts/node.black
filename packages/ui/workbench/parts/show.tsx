@@ -91,6 +91,7 @@ export const MARKS: Specimen[] = [
   { of: 'Tabs', state: 'the second one', draw: () => <Sides /> },
   { of: 'Section', state: 'with something at its end', draw: () => <Section title="Devices" act={<Go quiet to="/">See all</Go>}><Text>Three devices keep a copy.</Text></Section> },
   { of: 'Face', state: 'a person, an avatar, here now', draw: () => <ActRow><Face who="sam" /><Face who="claude" /><Face who="dana" here /><Face who="lee" size="large" /></ActRow> },
+  { of: 'Face', state: 'somebody without an account', draw: () => <ActRow><Face who={{ name: 'Noor Aziz', address: 'noor@gullrock.example' }} /><Face who={{ name: 'sam', address: 'sam@elsewhere.example' }} size="large" /></ActRow> },
   { of: 'Faces', state: 'more than four', draw: () => <Faces who={['dana', 'sam', 'lee', 'claude', 'mika', 'noor']} here={['claude']} /> },
   { of: 'People', state: 'who has it', draw: () => <People who={['dana', 'sam', 'lee', 'claude']} onPress={() => {}} /> },
   { of: 'SyncMark', state: 'online, here, always, moving', draw: () => <ActRow><SyncMark sync="online" /><SyncMark sync="here" /><SyncMark sync="always" /><SyncMark sync="here" progress={0.64} /></ActRow> },

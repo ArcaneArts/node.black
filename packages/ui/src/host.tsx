@@ -2,7 +2,7 @@
 
 import { type ComponentType, createContext, type MouseEvent, type ReactNode, type Ref, useContext, useMemo } from 'react';
 import type { Lead } from './marks.tsx';
-import type { Person } from './types.ts';
+import type { Person, Who } from './types.ts';
 import { type Clock, type Words, wordsFor } from './words.ts';
 
 /** Something offered while a word is being typed: a person, a command. */
@@ -69,7 +69,15 @@ export function useWords(): Words {
   return useMemo(() => wordsFor({ now, timeZone, hour12 }), [now, timeZone, hour12]);
 }
 
-export const usePerson = (id: string): Person => useHost().person(id);
+/** Whoever it is. A stranger is never looked up, so somebody who calls
+ * themselves `sam` does not get Sam's face. */
+export function useWho(): (who: Who) => Person {
+  const { person } = useHost();
+  return (who) => (typeof who === 'string' ? person(who) : { id: '', name: who.name || who.address || 'Somebody', is: 'stranger', address: who.address });
+}
+export const usePerson = (who: Who): Person => useWho()(who);
+/** The same for two that are the same, also when they were made twice. */
+export const keyOf = (who: Who): string => (typeof who === 'string' ? who : `${who.address ?? ''} ${who.name}`);
 
 /** What a link needs: a real address to copy or open in a new tab, and a click
  * that stays in the app. */

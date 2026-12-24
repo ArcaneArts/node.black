@@ -5,11 +5,12 @@ import { type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useR
 import './talk.css';
 import { type Action, type Acts, Act, ActMenu, readyAll, under } from './acts.tsx';
 import { Compose, type ComposeHandle } from './compose.tsx';
-import { useHost, useWords } from './host.tsx';
+import { keyOf, useHost, useWho, useWords } from './host.tsx';
 import { Ago, FaceAt, Faces, Status } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { pickSign } from './sign.tsx';
 import { SaidText } from './text.tsx';
+import type { Who } from './types.ts';
 import { useHeld } from './hold.ts';
 import { count } from './words.ts';
 
@@ -105,7 +106,9 @@ function TalkView({ talk, on, can, onChoose, onReply, onDone }: {
 /** One message in a chat or a mail thread. */
 export interface Message {
   id: string;
-  who: string;
+  /** The ID of a user, or `{ name, address }` for somebody without an account.
+   * Never put a name where an ID goes: a stranger could be called `sam`. */
+  who: Who;
   at: number;
   /** Text, or what the editor or a `Canvas` draws. */
   body: ReactNode;
@@ -119,9 +122,9 @@ export interface Message {
   /** Marks under it: `{ sign: '👍', who: ['sam'] }`. */
   reactions?: readonly { sign: string; who: readonly string[] }[] | undefined;
   /** Answers in their own thread. */
-  replies?: { count: number; who: readonly string[]; last: number } | undefined;
+  replies?: { count: number; who: readonly Who[]; last: number } | undefined;
   /** What it answers. */
-  answers?: { who: string; text: string } | undefined;
+  answers?: { who: Who; text: string } | undefined;
   /** It means whoever is looking. */
   loud?: boolean | undefined;
   /** Something that happened and nobody said: `pushed 2 commits`. A quiet line
@@ -191,7 +194,7 @@ export function Thread<M extends Message>({ label, messages, as = 'talk', acts =
         const before = messages[i - 1];
         const day = !letters && (!before || midnight(before.at) !== midnight(one.at));
         const isNew = one.id === newFrom;
-        const joined = !letters && !day && !isNew && !before?.note && before?.who === one.who && one.at - before.at < TOGETHER && !one.answers;
+        const joined = !letters && !day && !isNew && !before?.note && before !== undefined && keyOf(before.who) === keyOf(one.who) && one.at - before.at < TOGETHER && !one.answers;
         return [
           day && <h2 key={`day-${one.id}`} className="nb-thread-day">{heading(one.at)}</h2>,
           isNew && <p key="new" className="nb-thread-new">New</p>,
@@ -214,7 +217,7 @@ export function Thread<M extends Message>({ label, messages, as = 'talk', acts =
 
 /** Something that happened, between the messages. */
 function Noted({ message, marked }: { message: Message; marked: boolean }) {
-  const { person } = useHost();
+  const person = useWho();
   const { clock, weekday } = useWords();
   return <p className="nb-noted" data-message={message.id} data-marked={marked || undefined}><b>{person(message.who).name}</b> <span>{message.body}</span> <time title={weekday(message.at)}>{clock(message.at)}</time></p>;
 }
@@ -235,9 +238,10 @@ function Said<M extends Message>({ message, joined, marked, acts: given, quick, 
   onReact: ((message: M, sign: string) => void) | undefined;
   onReplies: ((message: M) => void) | undefined;
 }) {
-  const { person, me } = useHost();
+  const { me } = useHost();
+  const person = useWho();
   const { clock, weekday, ago } = useWords();
-  const { name, is } = person(message.who);
+  const { name, is, address } = person(message.who);
   const [menu, setMenu] = useState(false);
   const spot = useRef({ x: 0, y: 0 });
   // A finger has no bar to point at, so reacting is in the menu as well.
@@ -254,7 +258,7 @@ function Said<M extends Message>({ message, joined, marked, acts: given, quick, 
       {message.answers && <p className="nb-said-answers"><CornerDownRight size={13} aria-hidden /><b>{person(message.answers.who).name}</b><span>{message.answers.text}</span></p>}
       {joined ? <time className="nb-said-time" title={weekday(message.at)}>{clock(message.at)}</time> : <FaceAt who={message.who} px={32} />}
       <div className="nb-said-in">
-        {!joined && <p className="nb-said-head"><b>{name}</b>{is === 'avatar' && <i>AI</i>}<time title={weekday(message.at)}>{clock(message.at)}</time></p>}
+        {!joined && <p className="nb-said-head"><b>{name}</b>{is === 'avatar' && <i>AI</i>}{address && address !== name && <small>{address}</small>}<time title={weekday(message.at)}>{clock(message.at)}</time></p>}
         <div className="nb-said-body">{typeof message.body === 'string' ? <SaidText text={message.body} /> : message.body}{message.edited && <small> (edited)</small>}</div>
         {message.state && <Status live={STATE[message.state]} />}
         {message.reactions && message.reactions.length > 0 && (
@@ -282,15 +286,14 @@ function Said<M extends Message>({ message, joined, marked, acts: given, quick, 
 }
 
 function Letter<M extends Message>({ message, acts, quick, open, onOpen, fixed }: { message: M; acts: Acts<M>; quick: readonly Action<M>[]; open: boolean; onOpen: () => void; fixed: boolean }) {
-  const { person } = useHost();
   const { moment } = useWords();
-  const { name } = person(message.who);
+  const { name, address } = useWho()(message.who);
   return (
     <article className="nb-letter" data-open={open || undefined}>
       <header>
         <button type="button" className="nb-letter-main" aria-expanded={open} disabled={fixed} onClick={onOpen}>
           <FaceAt who={message.who} px={32} />
-          <span><b>{name}</b><small>{open ? (message.to ? `To ${message.to}` : '') : message.start}</small></span>
+          <span><b>{name}{address && address !== name && <i>{address}</i>}</b><small>{open ? (message.to ? `To ${message.to}` : '') : message.start}</small></span>
           <Ago at={message.at} />
           {!fixed && <ChevronDown size={15} aria-hidden />}
         </button>

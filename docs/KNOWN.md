@@ -27,6 +27,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
 
+## Web app
+
+- There is no server behind it yet. `apps/web` runs on made-up data in memory.
+- A file and a user have no page of their own yet, only a look beside the list.
+- Trouble, such as a failing pull request, shows on its own row and beside the list of the folder it is in. It does not show on a closed folder, or further up.
+- Someone who shares with an avatar and cannot open its page is told that its Admins can connect AIs to it, without their names. The core does not say who they are.
+- Above 300 things in a folder, rows do not say what is going on with them.
+- Sorting by date or size brings the whole folder first.
+
 ## Client
 
 - Answers that are kept on a device stay there until the browser clears them. Nothing removes old ones yet.

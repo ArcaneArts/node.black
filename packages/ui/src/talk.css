@@ -67,7 +67,7 @@
 .nb-letter > header { display: flex; align-items: center; gap: 2px; padding-right: 8px; }
 .nb-letter-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 6px 6px 12px; border-radius: 12px; text-align: left; }
 .nb-letter-main > span:not(.nb-face) { flex: 1; min-width: 0; display: grid; }
-.nb-letter-main b { font-weight: 600; }
+.nb-letter-main b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nb-letter-main b > i { margin-left: 8px; font-style: normal; font-weight: 400; font-size: 13px; color: var(--muted); }
 .nb-letter-main small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-letter-main > svg { color: var(--muted); transition: rotate 240ms var(--ease); }
 .nb-letter[data-open] .nb-letter-main > svg { rotate: 180deg; }

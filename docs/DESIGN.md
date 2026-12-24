@@ -580,6 +580,7 @@ drivers/          One folder per driver, screens included. Two examples exist.
 packages/
   client          Generated TypeScript client
   ui              Components. See UI.md.
+  app             The window, addresses, the tree and sharing, for every app
   editor          Edits Markdown, code and plain text
 apps/
   web             The main app, in React and Vite

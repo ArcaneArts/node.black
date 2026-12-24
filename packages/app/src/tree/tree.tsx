@@ -9,6 +9,7 @@ import { useNodeActs } from '../node-acts.tsx';
 import { go, useRoute, withQuery } from '../route.ts';
 import { useAddress, useDevice, useKinds, useMe, useSetup } from '../setup.tsx';
 import { NodeLook } from './look.tsx';
+import { useNow } from './now.ts';
 import { arriving, bytesOf, opens, sorted } from './rows.ts';
 
 /** What someone left behind in a folder, for when they come back. */
@@ -21,33 +22,6 @@ const left = new Map<string, Left>();
 const FRESH: Left = { chosen: null, open: new Set(), sort: { by: 'name', down: false } };
 /** Makes a folder open at one of its things. */
 export const chooseIn = (folder: string, ref: string): void => void left.set(folder, { ...(left.get(folder) ?? FRESH), chosen: ref });
-
-/** What each row says is going on: what its driver reports, or who is there. */
-function useNow(nodes: readonly Entry[]): ReadonlyMap<string, Live> {
-  const { nowOf } = useKinds();
-  const { online } = useGoing();
-  const me = useMe();
-  // A folder with thousands of files would be thousands of questions.
-  const few = nodes.length <= 300 ? nodes : [];
-  const asks = few.filter((one) => one.level !== null && one.kind !== 'folder');
-  const statuses = useAskAll('get_status', asks.map((one) => ({ ref: one.ref })));
-  const seen = useAskAll('here', online ? asks.filter((one) => one.kind === 'file' || one.kind === 'user').map((one) => ({ ref: one.ref })) : []);
-  return useMemo(() => {
-    const out = new Map<string, Live>();
-    asks.forEach((one, i) => {
-      const live = nowOf(one, statuses[i]?.data);
-      if (live) out.set(one.ref, live);
-      else if (one.ref === `node:${me?.user.id}`) out.set(one.ref, { tone: 'quiet', text: 'You' });
-    });
-    asks.filter((one) => one.kind === 'file' || one.kind === 'user').forEach((one, i) => {
-      const [first, ...rest] = (seen[i]?.data ?? []).filter((who) => who.user.id !== me?.user.id);
-      if (!first || out.has(one.ref)) return;
-      const typing = (first.place as { typing?: unknown } | null)?.typing === true;
-      out.set(one.ref, { tone: 'quiet', text: `${first.user.name}${rest.length > 0 ? ` and ${rest.length} more are` : ' is'} ${typing ? 'editing' : 'here'}` });
-    });
-    return out;
-  }, [statuses, seen, nowOf, me]);
-}
 
 export function Tree({ node }: { node: Entry }) {
   const client = useClient();

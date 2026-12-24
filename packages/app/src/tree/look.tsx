@@ -7,6 +7,7 @@ import { Suspense } from 'react';
 import { useNodeActs } from '../node-acts.tsx';
 import { KeepHere, Lately, WhoHas } from '../node-screen.tsx';
 import { load, useKinds } from '../setup.tsx';
+import { useTrouble } from './now.ts';
 import { bytesOf } from './rows.ts';
 
 /** What is in a folder: pictures if that is what it holds, or else what uses the
@@ -30,6 +31,7 @@ export function NodeLook({ node, isPlace }: {
   const folder = useFolderLook(node);
   const { items, more } = useInside(node.holds_nodes ? node.ref : null);
   const status = useAsk('get_status', { ref: node.ref }).data;
+  const trouble = useTrouble(items);
   const look = web(node.kind)?.look;
   const Own = look && load(look);
   const bytes = bytesOf(node);
@@ -39,7 +41,7 @@ export function NodeLook({ node, isPlace }: {
   const [open, share] = [find('node.open'), find('node.share')];
   return (
     <Summary
-      name={node.name} note={[kind, things, bytes ? size(bytes) : undefined].filter(Boolean).join(', ')} path={pathOf(node)} live={nowOf(node, status)}
+      name={node.name} note={[kind, things, bytes ? size(bytes) : undefined].filter(Boolean).join(', ')} path={pathOf(node)} live={nowOf(node, status) ?? trouble}
       lead={leadOf(node)}
       look={Own ? <Suspense fallback={<Look of={{ as: 'nothing' }} lead={leadOf(node)} />}><Own node={node} /></Suspense> : node.holds_nodes ? folder : { as: 'nothing' }}
       acts={<>{!isPlace && open && <Act main do={open} on={node} />}{share && <Act do={share} on={node} />}</>}
