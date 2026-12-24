@@ -150,7 +150,7 @@ impl Inner {
         let person = everybody.all.get(user)?;
         let level = place.reach(user).here.level(me.now);
         let here = place.shares.get(user).copied();
-        let above = self.from_above(me, place, user);
+        let above = self.best_above(me, place, user);
         let connects = person.account.avatar.then(|| self.admins_of(me, user));
         let has = |level: Level, above| Has {
             user: person.name(),
@@ -175,7 +175,7 @@ impl Inner {
 
     /// The best share somebody has from the folders above, before this node
     /// limits it.
-    fn from_above(&self, me: &Me, place: &Place, user: &NodeId) -> Option<Above> {
+    fn best_above(&self, me: &Me, place: &Place, user: &NodeId) -> Option<Above> {
         if place.bag.user.is_some() {
             return None;
         }

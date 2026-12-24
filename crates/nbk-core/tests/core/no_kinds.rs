@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-const KINDS: [&str; 18] = [
+const KINDS: [&str; 17] = [
     "calendar",
     "mail",
     "inbox",
@@ -19,7 +19,6 @@ const KINDS: [&str; 18] = [
     "document",
     "photo",
     "video",
-    "task",
     "contact",
     "note",
 ];

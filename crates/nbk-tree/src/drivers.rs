@@ -186,7 +186,14 @@ impl Work {
         call: impl Future<Output = nbk_driver::Result<T>>,
     ) -> Result<T> {
         let slow = || Error::Unavailable { what: who.into() };
-        self.driver.store(self.now(), Ordering::Release);
+        let now = self.now();
+        let start =
+            self.driver
+                .compare_exchange(NOT_ASKED, now, Ordering::AcqRel, Ordering::Acquire);
+        if start.is_err() {
+            // Somebody gave up on an earlier question.
+            return Err(slow());
+        }
         let answer = catch_unwind(AssertUnwindSafe(|| {
             Handle::current().block_on(async { tokio::time::timeout(patience, call).await })
         }));

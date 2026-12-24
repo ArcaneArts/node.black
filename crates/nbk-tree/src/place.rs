@@ -211,3 +211,34 @@ impl Inner {
         top.map(|(place, _)| place).map_err(new)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Somebody reads a folder. Before they keep it, it changes and everything
+    /// is forgotten. What they have is old by then, and keeping it would bring
+    /// back access that was just taken away.
+    #[test]
+    fn what_was_read_before_a_change_is_not_kept() {
+        let place = Arc::new(Place {
+            id: "k".parse().unwrap_or_else(|e| panic!("{e}")),
+            name: "k".into(),
+            above: None,
+            holds_nodes: true,
+            shares: BTreeMap::new(),
+            bag: Bag::default(),
+            reaches: Mutex::default(),
+        });
+        let places = Places::default();
+        let (turn, _) = places.get(&place.id);
+        places.forget();
+        places.keep(turn, &place);
+        assert!(places.get(&place.id).1.is_none());
+        let (turn, _) = places.get(&place.id);
+        places.keep(turn, &place);
+        assert!(places.get(&place.id).1.is_some());
+        places.forget();
+        assert!(places.get(&place.id).1.is_none());
+    }
+}

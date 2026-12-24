@@ -202,7 +202,7 @@ impl Inner {
         let me = self.me(caller)?;
         // Only for nodes that were named, and that they can still open.
         let opens = |node: &NodeId| -> Result<bool> {
-            Ok(on.contains(node) && me.level(&*self.place(node)?.0).is_some())
+            Ok(on.contains(node) && me.level(&self.place(node)?.0).is_some())
         };
         Ok(match bell {
             Bell::Changed(changed) => self.about(&me, on, changed)?,

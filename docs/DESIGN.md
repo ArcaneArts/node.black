@@ -232,12 +232,29 @@ The fine print, which is code in [`access.rs`](../crates/nbk-core/src/access.rs)
 - A share that ends is simply over at that moment. Nothing has to run for it.
 - What a folder gives is worked out once and kept, for each user. It says how long each level lasts and not what applies now, so time passing never makes it wrong.
 
-Two more rules belong to the tree, which is being built next:
+Two more rules belong to the tree:
 
 - Asking for a path that leads through a folder you cannot see says "no access", whether or not there is something. Otherwise the answer would tell.
 - Only someone with Admin on the folder above can set a quota, so nobody lifts their own.
 
 Search results are filtered by access before they are counted. A count is a leak.
+
+### One gate for everything
+
+[`nbk-tree`](../crates/nbk-tree/src/tree.rs) does the operations. Every one passes the same gate first, which goes by the list of operations and the level each one needs. So an operation that is added to the list is checked from the start. A test tries all of them as people with every level, and fails if one has no row in its table.
+
+- **Moving** a folder with something limited in it needs Admin of that. Admins from above can open what is limited, so otherwise anybody with Write could move it under themselves and look.
+- **A blob** in the input of an action has to be one you uploaded, or a file you can open. Knowing the hash of a file is not having it.
+- **Nobody can be locked out.** The last person who is Admin of everything cannot step down, and neither can the last one of an avatar. Avatars do not count, because they cannot let anybody in again.
+- **Acting as somebody** gives what they have, and not both. It is checked again at every call, so it ends when your own rights do.
+- **Watching** is checked for each thing that happens, at that moment. If something moves where you cannot follow, you hear that it is gone, and not its new name.
+- **What was remembered** about a folder is forgotten before whoever changed access hears that it is done.
+
+### When a driver does something wrong
+
+It is asked on the thread of the one call it is for. If it panics, that call fails. If it takes too long, the call fails and whatever it returns later is not saved. Everything it returns is checked before anything is saved: the types of all fields, blobs that nobody stored, refs that are none, sentences without their values, and changes to what others see by somebody who only has Read.
+
+If two people change the same node at once, the second one is worked out again from what the first one left. After the first try they take turns, so nobody waits forever.
 
 ### Two ways to connect an AI
 
@@ -563,7 +580,7 @@ crates/
   nbk-driver-test Plays the core, to test a driver. Exists.
   nbk-core        Refs, operations, access rules, errors. No I/O. Exists.
   nbk-store       The central database, node files, blobs, logs. Being built.
-  nbk-tree        The tree, accounts, access checks, logs, storage use
+  nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-sync        What a device holds, and the three ways to sync
   nbk-server      Doors
   nbk-cli         The nbk program, including the server

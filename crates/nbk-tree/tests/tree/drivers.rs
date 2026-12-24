@@ -59,19 +59,29 @@ async fn a_bad_driver_hurts_only_its_own_call() {
         let add = call(&list, "add", Value::Null, json!({ "title": how }));
         stage.ok(&stage.dana, "call", add).await;
     }
-    // The one that did not pause is done by now. Nobody waited for it, so what
-    // it wanted must not be saved.
-    tokio::time::sleep(Duration::from_secs(2)).await;
     let titles: Vec<_> = things(&stage, &list).await;
     let titles: Vec<_> = titles
         .iter()
         .map(|t| t["fields"]["title"].as_str().unwrap())
         .collect();
-    assert!(
-        !titles.contains(&"too late") && !titles.contains(&"good"),
-        "{titles:?}"
-    );
+    assert!(!titles.contains(&"good"), "{titles:?}");
     assert_eq!(titles.len(), 11, "{titles:?}");
+}
+
+/// Whoever asked was told that it did not work. So it must not happen after all.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_comes_too_late_is_not_saved() {
+    let (stage, list) = list().await;
+    let late = call(
+        &list,
+        "misbehave",
+        Value::Null,
+        json!({ "how": "never pause" }),
+    );
+    assert!(stage.run(&stage.dana, "call", late).await.is_err());
+    // Nothing else happens, so nothing else is in the way of saving it.
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(things(&stage, &list).await, Vec::<Value>::new());
 }
 
 /// Read is enough for an action that says so. It is not enough to change what
