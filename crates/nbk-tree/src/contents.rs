@@ -1,0 +1,372 @@
+//! Bytes on their way in and out.
+
+use crate::acting::Vetted;
+use crate::drivers::{WROTE, Work};
+use crate::find::Found;
+use crate::people::Me;
+use crate::place::Place;
+use crate::{Inner, hold, not_yet};
+use nbk_core::*;
+use nbk_driver::{Activity, Blob, Change, Fields, File, Outcome, Stream, SyncWay};
+use nbk_store::{Base, By, Held};
+use std::collections::HashMap;
+use std::io::{self, Cursor, Read};
+use std::pin::Pin;
+use std::sync::Mutex;
+use std::task::{Context, Poll};
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt, ReadBuf};
+use tokio::runtime::Handle;
+
+/// Blobs that somebody uploaded and that nothing mentions yet. Only whoever
+/// uploaded one can use it, so knowing the hash of a file is not enough to get
+/// at it.
+#[derive(Default)]
+pub(crate) struct Uploads(Mutex<HashMap<(NodeId, String), (Held, Time)>>);
+
+/// How long an upload waits to be used.
+const WAITS: Time = 24 * 60 * 60 * 1000;
+
+/// The most that is sent as text inside an answer.
+const LONGEST_TEXT: u64 = 1024 * 1024;
+
+impl Uploads {
+    fn add(&self, user: &NodeId, held: Held, now: Time) {
+        let mut all = hold(&self.0);
+        all.retain(|_, (_, since)| now - *since < WAITS);
+        all.insert((user.clone(), held.blob().id.clone()), (held, now));
+    }
+
+    pub fn find(&self, user: &NodeId, blob: &str) -> Result<Held> {
+        let all = hold(&self.0);
+        let found = all.get(&(user.clone(), blob.to_owned()));
+        let missing = || Error::bad_input("blob", "upload it first");
+        Ok(found.ok_or_else(missing)?.0.clone())
+    }
+}
+
+impl Inner {
+    /// The contents somebody sent, in one of three ways.
+    pub fn contents(
+        &self,
+        me: &Me,
+        text: Option<String>,
+        blob: Option<&str>,
+        bytes: Option<Bytes>,
+    ) -> Result<Option<Held>> {
+        let given = [text.is_some(), blob.is_some(), bytes.is_some()];
+        if given.iter().filter(|given| **given).count() > 1 {
+            let why = "send bytes, text or a blob, and not several of them";
+            return Err(Error::bad_input("text", why));
+        }
+        if let Some(blob) = blob {
+            return self.uploads.find(me.id(), blob).map(Some);
+        }
+        let mut from: Bytes = match (text, bytes) {
+            (Some(text), _) => Box::new(Cursor::new(text.into_bytes())),
+            (None, Some(bytes)) => bytes,
+            (None, None) => return Ok(None),
+        };
+        self.keep_bytes("contents", &mut from).map(Some)
+    }
+
+    fn keep_bytes(&self, label: &str, from: &mut Bytes) -> Result<Held> {
+        let held = self.storage.put_blob(label, from);
+        held.map_err(|e| self.wrong(e))
+    }
+
+    pub fn upload(&self, me: &Me, ask: op::Upload, bytes: Option<Bytes>) -> Result<Blob> {
+        let missing = || Error::bad_input("bytes", "send the bytes to keep");
+        let label = ask.label.unwrap_or_else(|| "attachments".into());
+        let held = self.keep_bytes(&label, &mut bytes.ok_or_else(missing)?)?;
+        let blob = held.blob().clone();
+        self.uploads.add(me.id(), held, (self.clock)());
+        Ok(blob)
+    }
+
+    pub fn write(
+        &self,
+        me: &Me,
+        by: &By,
+        at: &Found,
+        ask: op::Write,
+        bytes: Option<Bytes>,
+        work: &Work,
+    ) -> Result<Entry> {
+        let slow = bytes.is_some();
+        let held = self.contents(me, ask.text, ask.blob.as_deref(), bytes)?;
+        let missing = || Error::bad_input("text", "send bytes, text or a blob");
+        let held = held.ok_or_else(missing)?;
+        if slow {
+            // A lot can happen while a large file arrives.
+            let me = self.me(&me.caller)?;
+            if me.level(&self.place(&at.place.id)?.0) < Some(Level::Write) {
+                let needs = Level::Write;
+                return Err(Error::NoAccess { needs });
+            }
+        }
+        let known = self.drivers.get(&at.entry.kind)?;
+        let base = ask.base.map(Base::Touched);
+        match &at.part {
+            None if known.kind.sync == SyncWay::File => {
+                self.change(me, by, &at.place.id, base, |_, eyes, cx| {
+                    eyes.hold(held.clone());
+                    let outcome = Outcome {
+                        changes: vec![Change::Contents(held.blob().clone())],
+                        activity: vec![Activity {
+                            id: WROTE.into(),
+                            by: None,
+                            values: Fields::new(),
+                        }],
+                        ..Outcome::default()
+                    };
+                    self.vet(cx, eyes, known, &known.kind, outcome, false, work)
+                })?;
+            }
+            None => {
+                let what = format!("contents in a {}", known.kind.name);
+                return Err(Error::unsupported(what));
+            }
+            Some(Part::Path(_)) => return Err(Error::unsupported("writing here")),
+            Some(Part::Record { kind, id }) => {
+                let blob = self.storage.read_blob(&held.blob().id);
+                let mut bytes = Vec::new();
+                let read = blob.map_err(|e| self.wrong(e))?.read_to_end(&mut bytes);
+                read.map_err(|e| Error::bad_input("contents", e.to_string()))?;
+                self.change(
+                    me,
+                    by,
+                    &at.place.id,
+                    base,
+                    |now, eyes, cx| -> Result<Vetted> {
+                        let shape = self.kind_of(&now.place, &now.entry)?;
+                        let existing = eyes.one(kind, id)?.1;
+                        let missing = || Error::not_found(format!("{kind} {id}"));
+                        let existing = existing.ok_or_else(missing)?;
+                        let ending = shape.record(kind).and_then(|def| def.file.clone());
+                        let file = File {
+                            name: format!("{id}.{}", ending.unwrap_or_default()),
+                            bytes: bytes.clone(),
+                        };
+                        let import = known.driver.import(cx, &file, Some(&existing));
+                        let outcome = work.ask(self.patience, &shape.name, import)?;
+                        self.vet(cx, eyes, known, &shape, outcome, false, work)
+                    },
+                )?;
+            }
+        }
+        self.entry_now(me, &at.place.id)
+    }
+
+    /// Opens something to read it.
+    pub fn read(
+        &self,
+        me: &Me,
+        at: &Found,
+        ask: &op::Read,
+        work: &Work,
+    ) -> Result<(Contents, Bytes)> {
+        if ask.r#as.is_some() {
+            return not_yet("reading in another format");
+        }
+        let known = self.drivers.get(&at.entry.kind)?;
+        let name = at.entry.name.clone();
+        // Storage can start in the middle. Everything else is read from the
+        // start, up to there.
+        let from = ask.from.unwrap_or(0);
+        let mut started = false;
+        let (mut contents, bytes): (Contents, Bytes) = match (&at.part, &ask.blob) {
+            (_, Some(blob)) => {
+                if !self.has_blob(me, at, blob)? {
+                    return Err(Error::not_found(format!("blob {blob}")));
+                }
+                started = true;
+                (of(name, None), self.blob(blob, from)?)
+            }
+            (None, None) if known.kind.sync == SyncWay::File && !at.place.holds_nodes => {
+                started = true;
+                self.version(at, name, ask.rev, from)?
+            }
+            (Some(Part::Record { kind, id }), None) => {
+                if ask.rev.is_some() {
+                    return not_yet("an earlier version of a record as a file");
+                }
+                let eyes = self.eyes(me, at)?;
+                let (rev, record) = eyes.one(kind, id)?;
+                let missing = || Error::not_found(format!("{kind} {id}"));
+                let record = record.ok_or_else(missing)?;
+                let cx = self.cx_with(me, at, eyes);
+                let export = known.driver.export(&cx, &record);
+                let file = work.ask(self.patience, &known.kind.name, export)?;
+                let mut contents = of(file.name, Some(rev));
+                contents.bytes = Some(file.bytes.len() as u64);
+                (contents, Box::new(Cursor::new(file.bytes)))
+            }
+            (part, None) => {
+                let path = match part {
+                    Some(Part::Path(path)) => path,
+                    _ => return Err(Error::unsupported(format!("reading a {}", known.kind.name))),
+                };
+                let cx = self.cx(me, at)?;
+                let read = known.driver.read(&cx, path);
+                let body = work.ask(self.patience, &known.kind.name, read)?;
+                let name = path.rsplit('/').next().unwrap_or_default();
+                let mut contents = of(name.to_owned(), None);
+                contents.bytes = body.bytes;
+                let from = Slowly {
+                    from: body.from,
+                    patience: self.patience,
+                    runtime: Handle::current(),
+                };
+                (contents, Box::new(from))
+            }
+        };
+        self.storage.opened(nbk_store::Opened {
+            node: at.entry.id.clone(),
+            item: at.part.as_ref().map(|_| at.at().to_string()),
+            by: me.by(None),
+        });
+        let bytes = part(&mut contents, bytes, ask, started)?;
+        Ok((contents, bytes))
+    }
+
+    /// The contents of a node, now or as they were.
+    fn version(
+        &self,
+        at: &Found,
+        name: String,
+        rev: Option<Rev>,
+        from: u64,
+    ) -> Result<(Contents, Bytes)> {
+        let node = at.entry.id.as_str();
+        let blob = match rev {
+            None => {
+                let now = self.storage.contents(node);
+                now.map_err(|e| self.wrong(e))?.it
+            }
+            Some(rev) => {
+                let all = self.storage.versions(node);
+                let all = all.map_err(|e| self.wrong(e))?;
+                // The newest that is not newer.
+                all.into_iter().find(|v| v.rev <= rev).map(|v| v.blob)
+            }
+        };
+        let mut contents = of(name, Some(rev.unwrap_or(at.entry.rev)));
+        let Some(blob) = blob else {
+            contents.bytes = Some(0);
+            return Ok((contents, Box::new(io::empty())));
+        };
+        let bytes = self.blob(&blob.id, from)?;
+        contents.bytes = Some(blob.bytes);
+        contents.blob = Some(blob);
+        Ok((contents, bytes))
+    }
+
+    fn blob(&self, id: &str, from: u64) -> Result<Bytes> {
+        let bytes = match from {
+            // From the start, damage is noticed.
+            0 => self.storage.read_blob(id),
+            from => self.storage.read_blob_from(id, from),
+        };
+        bytes.map_err(|e| self.wrong(e))
+    }
+
+    /// Whether what somebody may read mentions a blob.
+    fn has_blob(&self, me: &Me, at: &Found, blob: &str) -> Result<bool> {
+        match &at.part {
+            Some(Part::Record { kind, id }) => {
+                let shape = self.kind_of(&at.place, &at.entry)?;
+                let record = self.eyes(me, at)?.one(kind, id)?.1;
+                let def = shape.record(kind);
+                Ok(def
+                    .zip(record)
+                    .is_some_and(|(def, r)| def.blobs(&r.fields).contains(blob)))
+            }
+            Some(Part::Path(_)) => Ok(false),
+            None if at.entry.inside.is_none() => {
+                let all = self.storage.versions(&at.entry.id);
+                let mut all = all.map_err(|e| self.wrong(e))?.into_iter();
+                Ok(all.any(|version| version.blob.id == blob))
+            }
+            None => Ok(false),
+        }
+    }
+
+    /// Reads something in one piece, for whoever cannot take it bit by bit.
+    pub fn read_text(&self, me: &Me, at: &Found, ask: &op::Read, work: &Work) -> Result<Contents> {
+        let (mut contents, bytes) = self.read(me, at, ask, work)?;
+        let mut all = Vec::new();
+        let read = bytes.take(LONGEST_TEXT + 1).read_to_end(&mut all);
+        read.map_err(|e| Error::broken(format!("reading stopped: {e}")))?;
+        if all.len() as u64 <= LONGEST_TEXT {
+            contents.text = String::from_utf8(all).ok();
+        }
+        Ok(contents)
+    }
+
+    /// The folder that something is in, if somebody may open it.
+    pub fn folder_of(&self, me: &Me, place: &Place) -> Option<NodeId> {
+        let above = place.above.as_ref()?;
+        me.level(above).map(|_| above.id.clone())
+    }
+}
+
+fn of(name: String, rev: Option<Rev>) -> Contents {
+    Contents {
+        name,
+        rev,
+        blob: None,
+        bytes: None,
+        text: None,
+    }
+}
+
+/// Only the part that was asked for.
+fn part(contents: &mut Contents, mut bytes: Bytes, ask: &op::Read, started: bool) -> Result<Bytes> {
+    let from = ask.from.unwrap_or(0);
+    if ask.to.is_some_and(|to| to < from) {
+        return Err(Error::bad_input("to", "is before the start"));
+    }
+    if from > 0 && !started {
+        let skipped = io::copy(&mut bytes.by_ref().take(from), &mut io::sink());
+        skipped.map_err(|e| Error::broken(format!("reading stopped: {e}")))?;
+    }
+    if let Some(all) = contents.bytes {
+        contents.bytes = Some(ask.to.unwrap_or(all).min(all).saturating_sub(from));
+    }
+    Ok(match ask.to {
+        Some(to) => Box::new(bytes.take(to - from)),
+        None => bytes,
+    })
+}
+
+/// Bytes from a driver, for a thread that may wait.
+pub(crate) struct Slowly {
+    pub from: Stream,
+    pub patience: Duration,
+    pub runtime: Handle,
+}
+
+impl Read for Slowly {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        let (from, patience) = (&mut self.from, self.patience);
+        let next = async { tokio::time::timeout(patience, from.read(into)).await };
+        self.runtime.block_on(next)?
+    }
+}
+
+/// Bytes from storage, for a driver. Drivers run on threads that may wait, so
+/// this may too.
+pub(crate) struct Waiting(pub Bytes);
+
+impl AsyncRead for Waiting {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        into: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let read = self.0.read(into.initialize_unfilled())?;
+        into.advance(read);
+        Poll::Ready(Ok(()))
+    }
+}

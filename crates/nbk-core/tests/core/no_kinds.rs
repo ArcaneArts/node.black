@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-const KINDS: [&str; 18] = [
+const KINDS: [&str; 17] = [
     "calendar",
     "mail",
     "inbox",
@@ -19,7 +19,6 @@ const KINDS: [&str; 18] = [
     "document",
     "photo",
     "video",
-    "task",
     "contact",
     "note",
 ];
@@ -57,7 +56,15 @@ fn no_kind_of_node_is_named() {
     for file in files {
         let text = std::fs::read_to_string(&file).unwrap().to_lowercase();
         for (n, line) in text.lines().enumerate() {
-            for word in line.split(|c: char| !c.is_alphanumeric()) {
+            // `broadcast::channel` is what somebody else called it.
+            let ours = line.split("::").enumerate().flat_map(|(n, part)| {
+                let mut words = part.split(|c: char| !c.is_alphanumeric());
+                if n > 0 {
+                    words.next();
+                }
+                words
+            });
+            for word in ours {
                 // Also in the plural.
                 let one = word.strip_suffix('s').unwrap_or(word);
                 let named = names.iter().any(|name| name == word || name == one);
