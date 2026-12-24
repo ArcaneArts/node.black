@@ -1,0 +1,38 @@
+.nb-history { min-width: 0; }
+.nb-history-top { display: flex; align-items: center; gap: 12px; min-height: 34px; }
+.nb-history-said { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; }
+.nb-history-said > span:not(.nb-face) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-history-said b { font-weight: 600; }
+.nb-history-said small, .nb-history-count { flex: none; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.nb-history-does { display: flex; gap: 8px; flex: none; }
+.nb-rail-row { display: flex; align-items: flex-start; gap: 4px; margin: 0 -9px; }
+.nb-rail { position: relative; flex: 1; min-width: 0; height: 48px; }
+.nb-rail[data-off] { opacity: 0.45; }
+.nb-rail input { position: absolute; z-index: 2; inset: 0 0 auto; width: 100%; height: 30px; margin: 0; opacity: 0; cursor: grab; touch-action: pan-y; }
+.nb-rail input:active { cursor: grabbing; }
+.nb-rail input:disabled { cursor: default; }
+.nb-marks { position: absolute; left: 0; top: 0; }
+.nb-marks line { stroke: var(--fill-3); stroke-width: 2; }
+.nb-marks line[data-on] { stroke: var(--muted); }
+.nb-marks rect { fill: var(--faint); }
+.nb-marks rect[data-on] { fill: var(--muted); }
+.nb-knob { position: absolute; top: 6px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--strong); box-shadow: 0 0 0 4px var(--ground); pointer-events: none; transition: scale 200ms var(--ease); }
+.nb-rail:has(input:active) .nb-knob { scale: 1.2; }
+.nb-rail:has(input:focus-visible) .nb-knob { outline: 2px solid var(--text); outline-offset: 3px; }
+@media (hover: hover) { .nb-rail:not([data-off]):hover .nb-knob { scale: 1.12; } }
+.nb-dates { position: absolute; inset: 31px 9px 0; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; }
+.nb-dates span { position: absolute; margin-left: -9px; translate: -50% 0; }
+.nb-dates span[data-first] { translate: 0 0; }
+.nb-dates span[data-last] { right: 0; translate: 0 0; margin: 0; }
+.nb-dates span[data-on] { color: var(--text); font-weight: 600; }
+@media (max-width: 699px) {
+  .nb-history-top { min-height: 48px; }
+  .nb-history-said { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 9px; line-height: 19px; }
+  .nb-history-said .nb-face { grid-row: 1 / 3; }
+  .nb-history-said > small { grid-column: 2; }
+  .nb-history[data-past] .nb-history-top { flex-wrap: wrap; }
+  .nb-history-does { order: 2; flex: 1 0 100%; padding-bottom: 10px; }
+  .nb-history-does .nb-act { flex: 1; height: 42px; }
+  .nb-rail { height: 44px; }
+  .nb-history-count { display: none; }
+}

@@ -1,0 +1,179 @@
+// Short lists: a handful of things under each other, in a page, a panel or a
+// dialog. For something with columns, or with thousands in it, use `Browse`.
+
+import { ChevronDown } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import './list.css';
+import { type Acts, ActMenu, readyAll } from './acts.tsx';
+import { useHost, useLink } from './host.tsx';
+import { FaceAt, Ago, type Lead, LeadMark, Status } from './marks.tsx';
+import { openMenu, useMenuOn } from './menu.tsx';
+import type { Live, Tint } from './types.ts';
+
+/** One line of a short list. */
+export interface Row extends Lead {
+  id: string;
+  name: string;
+  /** After the name, gray, such as `You`. */
+  aside?: string | undefined;
+  /** Under the name. */
+  note?: ReactNode;
+  live?: Live | undefined;
+  /** At the end: a number, a time, or a control such as `Switch`. */
+  end?: ReactNode;
+  to?: string | undefined;
+  /** It is over, or does not count: crossed out. */
+  gone?: boolean | undefined;
+  /** There, but not to be used. Say why in the note. */
+  dim?: boolean | undefined;
+}
+
+/** A handful of things under each other, each with a name and at most one more
+ * line. Rows can open, unfold, or have a menu. */
+export function List<R extends Row>({ label, rows, acts = [], onOpen, chosen, unfold, few = 10 }: {
+  /** What is in it, for someone who cannot see it. */
+  label: string;
+  rows: readonly R[];
+  /** Everything that can be done to one of them. */
+  acts?: Acts<R>;
+  onOpen?: (row: R) => void;
+  chosen?: string | null;
+  /** What a row shows when it is pressed, right under itself. */
+  unfold?: (row: R) => ReactNode;
+  /** More than this, and the rest waits behind a button. */
+  few?: number;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const shown = all || rows.length <= few + 2 ? rows : rows.slice(0, few);
+  return (
+    <div className="nb-list" role="list" aria-label={label}>
+      {shown.map((row) => (
+        <RowView
+          key={row.id}
+          row={row}
+          acts={acts}
+          chosen={chosen === row.id}
+          onPress={unfold ? () => setOpen(open === row.id ? null : row.id) : onOpen && (() => onOpen(row))}
+          open={unfold ? open === row.id : undefined}
+        >
+          {unfold && open === row.id ? unfold(row) : null}
+        </RowView>
+      ))}
+      {shown.length < rows.length && <button type="button" className="nb-list-all" onClick={() => setAll(true)}><ChevronDown size={16} aria-hidden />Show all {rows.length.toLocaleString('en')}</button>}
+    </div>
+  );
+}
+
+function RowView<R extends Row>({ row, acts, chosen, onPress, open, children }: {
+  row: R;
+  acts: Acts<R>;
+  chosen: boolean;
+  onPress?: (() => void) | undefined;
+  /** Undefined for a row that does not unfold. */
+  open: boolean | undefined;
+  children: ReactNode;
+}) {
+  const link = useLink();
+  const [menu, setMenu] = useState(false);
+  const has = readyAll(acts, row).length > 0;
+  const { ended, on } = useMenuOn(has ? (at) => {
+    setMenu(true);
+    openMenu({ at, about: row.name, acts, on: row, onClose: () => setMenu(false) });
+  } : undefined);
+  const inner = (
+    <>
+      <LeadMark lead={row} size={row.face ? 26 : 18} />
+      <span className="nb-row-words">
+        <span><b title={row.name.length > 30 ? row.name : undefined}>{row.name}</b>{row.aside && <i>{row.aside}</i>}</span>
+        {(row.note || row.live) && <small>{row.live ? <Status live={row.live} /> : row.note}</small>}
+      </span>
+    </>
+  );
+  return (
+    <div role="listitem" className="nb-row" data-open={open || undefined} data-menu={menu || undefined} data-chosen={chosen || undefined} data-gone={row.gone || undefined} data-dim={row.dim || undefined} data-presses={onPress || row.to ? '' : undefined} {...on}>
+      <div className="nb-row-line">
+        {row.to ? <a className="nb-row-main" {...link(row.to, row.id)}>{inner}</a>
+          : onPress ? <button type="button" className="nb-row-main" aria-expanded={open} aria-current={chosen || undefined} onClick={() => !ended() && onPress()}>{inner}</button>
+          : <div className="nb-row-main">{inner}</div>}
+        {row.end !== undefined && <span className="nb-row-end">{row.end}</span>}
+        {open !== undefined && <ChevronDown className="nb-row-turn" size={15} aria-hidden />}
+        {has && <ActMenu acts={acts} on={row} about={row.name} />}
+      </div>
+      {children && <div className="nb-row-more">{children}</div>}
+    </div>
+  );
+}
+
+/** What is known about a thing, as names and values. For reading. To change
+ * them, use `Form`. */
+export function Facts({ facts }: { facts: readonly { name: string; value: ReactNode }[] }) {
+  return (
+    <dl className="nb-facts">
+      {facts.map(({ name, value }) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+    </dl>
+  );
+}
+
+/** One thing someone did. */
+export interface Did {
+  id: string;
+  who: string;
+  /** After their name: `changed the title`. */
+  did: string;
+  at: number;
+  /** Still going on, so it has no time. */
+  now?: boolean | undefined;
+}
+
+/** What happened lately, newest first. */
+export function Feed<D extends Did>({ happened, title = 'Lately', most = 4, chosen, onPress }: {
+  happened: readonly D[];
+  title?: string;
+  /** How many before "Show all". */
+  most?: number;
+  chosen?: string | null;
+  /** For lines that lead somewhere, such as to an older version. */
+  onPress?: (one: D) => void;
+}) {
+  const { person } = useHost();
+  const [all, setAll] = useState(false);
+  if (happened.length === 0) return null;
+  return (
+    <section className="nb-feed" aria-label={title}>
+      <h2>{title}</h2>
+      {(all ? happened : happened.slice(0, most)).map((one) => {
+        const inner = (
+          <>
+            <FaceAt who={one.who} px={20} here={one.now ?? false} />
+            <span>{person(one.who).name} {one.did}</span>
+            {!one.now && <Ago at={one.at} />}
+          </>
+        );
+        return onPress && !one.now
+          ? <button key={one.id} type="button" data-chosen={chosen === one.id || undefined} onClick={() => onPress(one)}>{inner}</button>
+          : <p key={one.id}>{inner}</p>;
+      })}
+      {happened.length > most && !all && <button type="button" className="nb-feed-all" onClick={() => setAll(true)}>Show all {happened.length.toLocaleString('en')}</button>}
+    </section>
+  );
+}
+
+/** Steps, or things to tick off, such as a checklist in a task. */
+export function Checklist<R extends { id: string; name: string; done: boolean }>({ label, items, onTick, tint }: {
+  label: string;
+  items: readonly R[];
+  onTick?: (item: R, done: boolean) => void;
+  tint?: Tint;
+}) {
+  return (
+    <div className="nb-checks" role="group" aria-label={label} style={tint && { '--tint': `var(--tint-${tint})` }}>
+      {items.map((one) => (
+        <label key={one.id} data-done={one.done || undefined}>
+          <input type="checkbox" className="nb-check" checked={one.done} disabled={!onTick} onChange={(e) => onTick?.(one, e.target.checked)} />
+          <span>{one.name}</span>
+        </label>
+      ))}
+    </div>
+  );
+}

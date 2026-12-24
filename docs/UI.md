@@ -1,6 +1,6 @@
 # node.black interface
 
-Status: draft 3. Read [DESIGN.md](DESIGN.md) first. The first screens are being drafted in [`drafts/`](../drafts/README.md). Since [round 5](DECISIONS.md#2026-12-24-round-5-answers) they are taken as the look, and the owner's yes or no comes at the end, when everything can be tried.
+Status: draft 4. Read [DESIGN.md](DESIGN.md) first. The first screens are being drafted in [`drafts/`](../drafts/README.md). Since [round 5](DECISIONS.md#2026-12-24-round-5-answers) they are taken as the look, and the owner's yes or no comes at the end, when everything can be tried.
 
 Two goals. Everything should look like it came from the same place. And an AI building the fortieth screen should get it right without taste, because the style rules already work and agents still apply them differently every time.
 
@@ -53,44 +53,61 @@ Every draft gets the awkward cases before it can be approved: empty, loading, of
 
 ## Components say what, not how
 
-When we break the screens apart, a component is named for what the person is doing. "Button" is a shape. "Do this action" is an intent. A screen that says only what it means has nothing left to get wrong:
+Step 3 is done for the four drafts. The parts are in [`packages/ui`](../packages/ui/README.md), and that page is where to start when making a screen. This section says why they are the way they are.
+
+A component is named for what the person is doing. "Button" is a shape. "Do this action" is an intent. A screen that says only what it means has nothing left to get wrong:
 
 ```tsx
-<ObjectScreen node={file}>
-  <Preview of={file} />
-  <Act on={file} do="share.open" main />
-  <Act on={file} do="file.download" />
-  <Feed of="history" />
-</ObjectScreen>
+<Screen path={path} acts={fileActs} on={file} main={<Act main do={file.edit} on={it} />}
+  panel={{ name: 'Comments', children: <Comments talks={talks} … /> }}
+  foot={<History versions={versions} … />}>
+  …
+</Screen>
 ```
 
-There is no color, size, icon or class name to pass. `Act` finds its label, icon and shortcut from the action itself, then decides whether to be a button, a menu entry or a swipe.
+There is no color, size or class name to pass. An action is declared once, with its words, icon, keys, command, and why someone may not use it. `Act` draws it as a button. The same action is an entry in the one menu, a key, a swipe, and a line in the command bar.
 
-The real list comes out of step 3. This is a guess at what it will hold, to check against and not to build from:
-
-| Group | Likely components |
+| Group | Components |
 | --- | --- |
-| Show | `Browse` for lists and grids, `Facts`, `Status`, `Trend`, `Feed`, `Preview` |
-| Do | `Act`, `Edit`, `Create`, `Pick` |
-| Move around | `Open`, `Sections` |
-| Tell | `Notice`, `Nothing` for empty and offline, `NoAccess` |
-| Whole screens | `BrowseScreen`, `ObjectScreen`, `EditorScreen`, later `TimeScreen` and `ThreadScreen` |
+| The app | `Shell`, `CommandBar`, `DropArea` |
+| A screen | `Screen`, `Split`, `Section`, `Tabs`, `Headline`, `Text` |
+| Show | `Browse`, `Board`, `List`, `Summary`, `Facts`, `Feed`, `History`, `Used`, `Trend`, `Status` |
+| Do | `Act`, `ActMenu`, `Dialog` |
+| Ask | `Form`, `Switch`, `OneOf`, `PickPerson`, `PickPlace`, `PickTime`, `Find` |
+| Talk | `Comments`, `Thread`, `Compose` |
+| Tell | `say`, `Strip`, `Nothing`, `NoAccess`, `Offline`, `Loading` |
 
-Some things cannot be made from parts, such as a code editor. `<Canvas reason="…">` allows custom drawing inside a fixed frame. CI lists every canvas with its reason, so each stays a decision someone made.
+What the drafts drew several times and is one component now:
+
+| In the drafts | Now |
+| --- | --- |
+| The bars of the tree, a file, a user and "Opened by" | `Screen` |
+| The menus of a row, a tile, a connection, a device and a page | One menu, opened the same four ways |
+| Devices, facts, people who have access, "what you both have" | `List` |
+| Levels, "only open things", when a share ends | `OneOf` |
+| Empty, no access and not here, in three screens | `Nothing`, `NoAccess`, `NotHere` |
+| The bars for a comment and a reply | `Compose`, which also writes chat messages and mail |
+
+Parts that only one screen has, such as the map of what an AI can reach and the line for undoing a morning, are made when that screen is rebuilt.
+
+`Form` is made from field definitions that use the same words as the driver contract, so the input of a driver's action becomes a form with no code written for it.
+
+Some things cannot be made from parts, such as a code editor. `<Canvas reason="…">` allows custom drawing inside a fixed frame. CI will list every canvas with its reason, so each stays a decision someone made.
 
 ## Keeping it that way
 
-These switch on at step 6, when there is something worth protecting.
+The first three exist. The rest switch on at step 6, when there are screens worth protecting.
 
-- **Types.** Components have no `className` or `style`. Passing one is a compile error.
+- **Types.** Components have no `className` or `style`. Passing one is a compile error, and a component that starts to take one fails the type check.
+- **A workbench.** One page showing every component in every state, side by side, where inconsistency is obvious. Agents can ask it for a picture of one component or of a whole screen.
+- **Docs that cannot go stale.** Every component has to be described and shown, and every example in the docs has to compile.
 - **Lint.** Screens cannot use raw HTML or contain a color, pixel value or duration. Each error names the component to use.
 - **Pictures.** CI compares each screen to its approved picture.
 - **Fresh agent test.** Keep about ten short briefs, such as "a screen for managing backup schedules". An agent with no history gets the brief and the component docs, and builds it. If the result looks wrong, the components are wrong. This tests them, not the agent.
-- **A workbench.** One page showing every component in every state, side by side, where inconsistency is obvious. Agents can ask it for a picture of their own work.
 
 ## What sits underneath
 
-Focus, menus, dialogs and keyboard handling are hard to get right and invisible when they are. [Radix](https://www.radix-ui.com/primitives) handles those with no look of its own, so it is the default base once we reach step 3. Drafts can use anything.
+Focus, menus, dialogs and keyboard handling are hard to get right and invisible when they are. [Radix](https://www.radix-ui.com/primitives) handles menus, dialogs and what opens under a button. Lists, boards, forms and the rest are ours. Drafts can use anything.
 
 ArcaneArts also has a React component library in the [Arcane](https://github.com/ArcaneArts/arcane) repository, on an unmerged branch. We do not depend on it. Its edge blur and adaptive dialogs are worth reading when we need those.
 

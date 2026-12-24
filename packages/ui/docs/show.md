@@ -1,0 +1,210 @@
+# Show
+
+## Browse
+
+Many things: a list, a tree or pictures. Only what is in view is drawn, so 50,000 cost the same as fifty. It brings the menu, keys, typing a name to find it, marking several, dragging and swiping.
+
+- `draw` says how one thing looks. Keep it outside the component, or wrap it in `useCallback`, because it runs for every row.
+- `looks` when a `panel` shows the chosen one. Then one press chooses and two open.
+- `columns` go away from the lowest `matters` up when there is less room. On a phone there are none, and `note` is the second line.
+- `lines={2}` for a list beside a page.
+- `inside`, `open` and `onOpenInside` make it a tree.
+- `group` puts a heading above the first row of each group. Sort the things that way first.
+- `swipe` takes the IDs of two actions, such as `mail.archive`.
+
+For a handful of things in a panel use `List`. For things in stages use `Board`.
+
+```tsx
+<Browse
+  label="Contents"
+  things={files} draw={drawFile} looks
+  columns={[{ id: 'size', name: 'Size', size: 'number', of: (one) => size(one.bytes) }]}
+  acts={fileActs} swipe={{ left: 'file.trash' }}
+  chosen={file.id} onChoose={() => {}} onOpen={(one) => file_.open.does(one)}
+/>
+```
+
+## Board
+
+Things in lanes that are moved from one to the next, such as tasks by status. Dragged with a mouse, after a short hold with a finger, or with Space and the arrow keys. `not` on a lane says why nothing can go there. For more than a few hundred cards use `Browse` with `group`.
+
+```tsx
+<Board
+  label="Tasks by status"
+  lanes={[{ id: 'todo', name: 'To do', cards: files }, { id: 'done', name: 'Done', tint: 'green', cards: [] }]}
+  draw={(one) => ({ id: one.id, name: one.name, who: ['sam'], tags: [{ name: 'phone', tint: 'orange' }] })}
+  onOpen={() => {}}
+  onMove={(one, lane) => { say(`${one.name} is in ${lane}`, () => {}); }}
+/>
+```
+
+## List
+
+A handful of rows, each with a name and at most one more line. In a panel, a page or a dialog. A row can go somewhere (`to`), do something (`onOpen`), show more (`unfold`), or have a menu (`acts`). For columns or thousands of rows use `Browse`.
+
+```tsx
+<List
+  label="Devices"
+  rows={[{ id: 'mac', name: 'MacBook', aside: 'This one', note: 'Keeps 20 GB', icon: Laptop }]}
+  acts={[{ id: 'device.out', label: 'Sign out', does: () => { say('Signed out'); } }]}
+/>
+```
+
+## Checklist
+
+Things to tick off. For settings use `Switch`.
+
+```tsx
+<Checklist label="Before leaving" items={[{ id: 'a', name: 'Bring the ropes', done: true }]} onTick={() => {}} />
+```
+
+## Facts
+
+What is known about a thing, as names and values. For reading. To change them use `Form`.
+
+```tsx
+<Facts facts={[{ name: 'Status', value: <Tag tint="blue">Doing</Tag> }, { name: 'Due', value: 'Mon 28 Dec' }]} />
+```
+
+## Summary
+
+One thing, for the `panel` beside a list. Every kind has the same parts in the same order. Give `look` whatever shows it best.
+
+```tsx
+<Summary
+  name="harbor.png" note="Picture, 8.4 MB" path="/projects/api/harbor.png"
+  look={{ as: 'picture', picture: '/harbor.png' }}
+  acts={<><Act main do={file_.open} on={file} /><Act do={file_.trash} on={file} /></>}
+>
+  <Keep sync="here" onKeep={() => {}} />
+  <People who={['dana', 'sam']} onPress={() => {}} />
+</Summary>
+```
+
+## Look
+
+What a thing looks like, in a frame. `Summary` draws it, so use it alone only where there is no name beside it.
+
+```tsx
+<Look of={{ as: 'inside', inside: [{ name: 'Launch call', note: 'Today, 15:00' }] }} />
+```
+
+## Keep
+
+Where a thing is, and the "Always sync" switch. In every `Summary` of something in the tree.
+
+```tsx
+<Keep sync="always" onKeep={(always) => { say(always ? 'Kept on this Mac' : 'May be cleared', () => {}); }} />
+```
+
+## Feed
+
+What happened lately, newest first. For messages use `Thread`.
+
+```tsx
+<Feed happened={[{ id: '1', who: 'dana', did: 'changed the title', at: 0 }]} />
+```
+
+## History
+
+Every version of a thing on one line, oldest first. Goes in the `foot` of a `Screen`. What is above has to become what it was.
+
+```tsx
+<History versions={[{ id: '1', who: 'dana', at: 0, did: 'added it', much: 1 }]} at={0} onAt={() => {}} onBring={() => {}} />
+```
+
+## Largest
+
+What uses the space in something, each with a bar. Inside `look={{ as: 'chart', … }}`.
+
+```tsx
+<Look of={{ as: 'chart', chart: <Largest parts={[{ id: 'photos', name: 'photos', size: 214e9 }]} /> }} />
+```
+
+## Used
+
+How full something is, and with what. `limit={null}` for no limit.
+
+```tsx
+<Used limit={50e9} parts={[{ id: 'scans', name: 'scans', size: 13e9 }, { id: 'trash', name: 'Trash', size: 1e9, old: true }]} />
+```
+
+## Trend
+
+How one number went over time. Two numbers are two of these.
+
+```tsx
+<Trend name="Changes" points={[{ at: 0, value: 4 }, { at: 86_400_000, value: 9 }]} />
+```
+
+## Figure
+
+A number that matters by itself. Up to four, in a `Beside`. Do not fill a page with them.
+
+```tsx
+<Figure name="Stored" value="288 GB" note="12 GB more than last month" />
+```
+
+## Face
+
+One person or avatar. A person is round, and an avatar, an account for an AI, is not. `here` while they are looking at the same thing.
+
+```tsx
+<Face who="dana" here />
+```
+
+## Faces
+
+Several people in little room.
+
+```tsx
+<Faces who={['dana', 'sam', 'lee']} here={['lee']} />
+```
+
+## People
+
+Several people, by face and name. Pressing it opens sharing.
+
+```tsx
+<People who={['dana', 'sam']} onPress={() => {}} />
+```
+
+## Status
+
+What is happening right now, in a few words. The only place for color in the frame of the app. `quiet` has none. For what sorts a thing use `Tag`.
+
+```tsx
+<Status live={{ tone: 'trouble', text: 'Tests are failing' }} />
+```
+
+## SyncMark
+
+Where a thing is: online, on this device, or always synced. With `progress` it is moving. `Browse` and `Keep` draw it by themselves.
+
+```tsx
+<SyncMark sync="here" progress={0.4} />
+```
+
+## Tag
+
+A word that sorts a thing. The tint belongs to the content, such as the label's own color.
+
+```tsx
+<Tag tint="orange">phone</Tag>
+```
+
+## Count
+
+How many are waiting. Nothing at all for zero. `loud` when someone means this person.
+
+```tsx
+<Count of={2} loud />
+```
+
+## Ago
+
+A moment, said the short way. For other times take `useWords`.
+
+```tsx
+<Ago at={0} />
+```
