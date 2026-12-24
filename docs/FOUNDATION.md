@@ -1,0 +1,26 @@
+# Building the foundation
+
+Status: step 0 is done. This is stage 0 of the [build order](DESIGN.md#build-order), split into pieces of work. When it is finished, drivers can be built side by side.
+
+## The steps
+
+| Step | What | Needs | Done when |
+| --- | --- | --- | --- |
+| 0 | **The contract.** What a driver is, a test kit, two examples. | | Done. See [DRIVERS.md](DRIVERS.md). |
+| 1 | **Storage.** The central database, node files, blobs, logs, and the handoff between them. | 0 | Killing it at every step of a save never loses a confirmed change and never leaves half of one |
+| 2 | **The tree.** Nodes, access, users, history, undo, storage totals. Runs drivers for real. | 1 | Both example drivers pass every check on the real core |
+| 3 | **Doors.** HTTP, CLI and MCP, sign-in, and both ways to connect an AI. | 2 | An avatar can edit a file in a shared folder and gets "no access" next door |
+| 4 | **Sync.** What a device holds, for files and records. A small command keeps a folder in step. | 2 | Two copies edited apart for a thousand random rounds end up the same, with nothing lost |
+| 5 | **Search.** The index over what drivers scrape. | 2 | It can be deleted and rebuilt, and never shows a result someone cannot open |
+| 6 | **Repositories.** The first driver with its own way of syncing. It completes the contract. | 3, 4 | The contract becomes version 1 |
+
+Steps 1 and 2 are the narrow part, and one agent at a time should work on them. Steps 3, 4 and 5 can run side by side. The [first screens](UI.md#the-first-screens) use made-up data, so they can start now, next to step 1.
+
+After step 6, any number of drivers can be built at once.
+
+## Rules for the core
+
+- `nbk-core` and `nbk-tree` never mention a specific kind of node. A test searches for the names.
+- Every door goes through the same operations. Nothing reads the database directly.
+- A change is confirmed only when it is safely on disk.
+- Anything that can lose data has a test that kills the program partway through.

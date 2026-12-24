@@ -9,6 +9,17 @@ The running memory of this project. If you are picking up the work, read this fi
 
 ## Settled
 
+### 2026-12-24, round 4 answers
+
+| # | Topic | Decision |
+| --- | --- | --- |
+| S39 | Admins and personal things | Running the organization does not open other people's personal folders or inboxes. An Admin can impersonate a person, for example to add themselves. |
+| S40 | Removing a person | Choose the user their things are transferred to, or impersonate them and sort it out by hand. |
+| S41 | First editor | What you see is what you get, saving Markdown. RTF as well. |
+| S42 | Clients | One web app in React and Vite for now, on phones and in the desktop app too. Native apps for calendars, inboxes and documents are possible later, undecided. |
+| S43 | Tray | The desktop app has a tray, since syncing and other work goes on in the background. |
+| S44 | Foundation first | Build the core and the driver contract so that several agents can build drivers at the same time. A driver must be able to report storage, access and activity, and offer its text for search and later embeddings. |
+
 ### 2026-12-24, round 3 answers
 
 | # | Topic | Decision |
@@ -62,6 +73,12 @@ The running memory of this project. If you are picking up the work, read this fi
 | S13 | UI style | The existing `$ux` style is right. The problem is that agents do not reproduce it consistently, so it becomes a rigid shared system. |
 | S14 | License | No strong preference, and the switch was approved. AGPL-3.0. |
 
+### What round 4 changed
+
+- The owner asked what was decided for databases. Draft 4 split the tree over many files. That was measured against one central file and dropped. It is now one central database for the tree, a small file for the inside of each node that has one, and a search file that can be rebuilt. [DESIGN.md](DESIGN.md#one-central-database-and-small-ones-for-what-is-inside) has the numbers.
+- The driver contract became code, in `crates/nbk-driver`. Its main rule, that a driver returns changes and never saves them, is new and was not discussed with the owner.
+- The core measures storage and access itself, where S44 has the driver report them. The driver adds labels and its own numbers.
+
 ### What round 3 changed
 
 - S28 removed synced folders as a special kind of folder. Sync moved from stage 3 into the core, and stage 3 is now the desktop app.
@@ -83,7 +100,7 @@ The running memory of this project. If you are picking up the work, read this fi
 
 | # | Assumption |
 | --- | --- |
-| A1 | One SQLite file per structured node. No PGlite. |
+| A1 | One central SQLite file, plus one per node that has things inside it. No PGlite. Postgres stays possible for the central one. |
 | A2 | The command is `nbk`. |
 | A3 | The client and driver kits get a permissive license, so other people's code can use them. |
 | A4 | Content is named by SHA-256. |
@@ -101,16 +118,14 @@ The running memory of this project. If you are picking up the work, read this fi
 | A16 | Mac first, then Windows, then Linux. |
 | A17 | The first server is one rented machine, with encrypted backups in a bucket from another company. |
 | A18 | Driver actions that touch the outside world, such as restarting a server, need Admin. |
+| A19 | Impersonating needs Admin on the whole organization, is logged as "Dana, as Sam", and Sam can see it. An AI can never do it. |
+| A20 | Transferred things arrive as one folder, "From Sam", in the new person's folder. |
+| A21 | The desktop shell is Tauri. |
+| A22 | The contract is version 0 until files, records and repositories have all been built on it. |
 
-A9 and A14 to A17 were round 3 questions that went unanswered, so their defaults stand.
+## Open questions
 
-## Open questions, round 4
-
-Each has a default that stands if unanswered.
-
-1. Can an organization Admin open people's personal folders? *Default: no. They can take over an account, for example when someone leaves. That is logged, and the person is told.*
-2. What does "New document" make in the first pass? *Default: a Markdown file. Our own format takes over when it exists.*
-3. On phones, is a web app added to the home screen enough to start with? *Default: yes, with a native app later. A web app cannot sync in the background as freely, or appear in the phone's Files app.*
+None are blocking. The next questions will come from looking at the first screens.
 
 ## Facts checked
 
@@ -129,6 +144,9 @@ Checked December 2026. Recheck before building on one.
 | Google limits Docs exports to 10 MB, and can export Markdown and RTF | [Limits](https://developers.google.com/workspace/drive/api/guides/manage-downloads), [formats](https://developers.google.com/workspace/drive/api/guides/ref-export-formats) |
 | Safari deletes a site's stored data after 7 days without use, except for web apps on the home screen | [WebKit](https://webkit.org/tracking-prevention/) |
 | Gitoxide has no server side | [Crate status](https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md) |
+| SQLite allows one writer at a time, and cannot save to two files in one step in write-ahead mode | [When to use](https://www.sqlite.org/whentouse.html), [ATTACH](https://www.sqlite.org/lang_attach.html) |
+| `sqlite-vec`, for searching embeddings inside SQLite, exists and calls itself pre-v1 | [sqlite-vec](https://github.com/asg017/sqlite-vec) |
+| Tauri has a system tray, from Rust and JavaScript | [Tauri](https://v2.tauri.app/learn/system-tray/) |
 | PGlite allows one connection | [Electric](https://electric.ax/blog/2026/06/25/pglite-reaches-10-million-weekly-downloads) |
 | Garage ignores conditional writes and will not add them | [Garage known issues](https://garagehq.deuxfleurs.fr/documentation/reference-manual/known-issues/) |
 | Litestream's write buffer race is still open | [Issue 1018](https://github.com/benbjohnson/litestream/issues/1018) |

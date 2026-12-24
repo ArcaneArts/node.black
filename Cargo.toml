@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "drivers/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "AGPL-3.0-only"
+repository = "https://github.com/ArcaneArts/node.black"
+publish = false
+
+[workspace.dependencies]
+nbk-driver = { path = "crates/nbk-driver" }
+nbk-driver-test = { path = "crates/nbk-driver-test" }
+async-trait = "0.1.92"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.24"
+tokio = { version = "1.55.0", features = ["macros", "rt"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"

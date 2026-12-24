@@ -1,0 +1,17 @@
+[package]
+name = "nbk-driver-test"
+description = "Plays the part of the node.black core, in memory, to test a driver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nbk-driver.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true
