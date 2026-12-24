@@ -249,6 +249,51 @@ const STEPS: &[Step] = &[
         s.clean_up().unwrap();
         gone
     },
+    // Several at once, and several that are refused together.
+    |s, by| {
+        let mut new = create("dana", Some("people"), page(), by);
+        let level = Level::Admin;
+        let share = Some(Share {
+            level,
+            only_here: false,
+            until: None,
+        });
+        new.also = vec![
+            To::Account(Some(Account::default())),
+            To::Share {
+                user: "dana".into(),
+                share,
+            },
+            To::Limited(true),
+        ];
+        s.create(new)
+    },
+    |s, by| {
+        both(
+            s,
+            by,
+            To::Trashed(true),
+            To::Link(Some("node:list#thing/b".into())),
+        )
+    },
+    |s, by| {
+        both(
+            s,
+            by,
+            To::Trashed(false),
+            To::Place {
+                parent: "nowhere".into(),
+                name: "x".into(),
+            },
+        )
+    },
+    // One person's own business.
+    |s, by| {
+        let changes = vec![Change::Put(thing("read by sam", json!({ "rank": 5 })))];
+        let mut save = save("list", things(), by, inside(s, "list"), changes);
+        save.only_for = Some("sam".into());
+        s.save(save)
+    },
     // The same place and the same ID again.
     |s, by| s.create(create("brief", Some("top"), things(), by)),
     // Four that are refused.
@@ -284,6 +329,21 @@ fn edit(store: &Store, node: &str, by: By, to: To) -> Result<Saved> {
         said: vec![line],
         tell: vec![],
     })
+}
+
+/// Edits two nodes in one step.
+fn both(store: &Store, by: By, sam: To, people: To) -> Result<Saved> {
+    let edit = |node: &str, to| Edit {
+        node: node.into(),
+        by: by.clone(),
+        base: rev(store, node),
+        to,
+        said: vec![],
+        tell: vec![],
+    };
+    let mut saved = store.edit_all(vec![edit("sam", sam), edit("people", people)])?;
+    assert_eq!(saved.len(), 2);
+    Ok(saved.remove(0))
 }
 
 fn delete(store: &Store, node: &str, by: By) -> Result<Saved> {
@@ -648,7 +708,20 @@ fn first_version(files: &Files) -> Files {
     };
     sql(
         &folder.path().join("org.db"),
-        "DROP TABLE folders; DROP TABLE secrets; DROP TABLE notices; DROP TABLE wakes;
+        "DROP TABLE kept;
+         ALTER TABLE requests DROP COLUMN others;
+         DROP INDEX changes_by_user; DROP INDEX changes_by_request;
+         ALTER TABLE changes DROP COLUMN only_for; ALTER TABLE changes DROP COLUMN request;
+         DROP INDEX nodes_by_name; DROP INDEX nodes_by_kind;
+         DROP INDEX nodes_trashed; DROP INDEX nodes_limited;
+         ALTER TABLE nodes DROP COLUMN name_key; ALTER TABLE nodes DROP COLUMN trashed;
+         ALTER TABLE nodes DROP COLUMN limited; ALTER TABLE nodes DROP COLUMN link;
+         ALTER TABLE nodes DROP COLUMN changed_user;
+         ALTER TABLE nodes DROP COLUMN changed_through;
+         ALTER TABLE nodes DROP COLUMN changed_really;
+         CREATE UNIQUE INDEX nodes_by_name ON nodes (parent, name);
+         CREATE INDEX nodes_by_kind ON nodes (kind) WHERE own_file = 1;
+         DROP TABLE folders; DROP TABLE secrets; DROP TABLE notices; DROP TABLE wakes;
          ALTER TABLE changes DROP COLUMN really;
          ALTER TABLE usage RENAME TO usage_now;
          CREATE TABLE usage (node TEXT NOT NULL, label TEXT NOT NULL, now INTEGER NOT NULL,
@@ -657,11 +730,15 @@ fn first_version(files: &Files) -> Files {
          DROP TABLE usage_now;
          PRAGMA user_version = 1;",
     );
-    for (kind, table) in [("nodes", "saves"), ("logs", "opens")] {
+    for (kind, table, more) in [
+        ("nodes", "saves", "DROP INDEX changes_by_rev;"),
+        ("logs", "opens", ""),
+    ] {
         for (path, _) in files.iter().filter(|(p, _)| p.starts_with(kind)) {
             if path.extension().is_some_and(|e| e == "db") {
-                let back =
-                    format!("ALTER TABLE {table} DROP COLUMN really; PRAGMA user_version = 1;");
+                let back = format!(
+                    "{more} ALTER TABLE {table} DROP COLUMN really; PRAGMA user_version = 1;"
+                );
                 sql(&folder.path().join(path), &back);
             }
         }
@@ -679,16 +756,17 @@ fn the_story_covers_what_it_should() {
         .iter()
         .filter(|a| a.starts_with("Err"))
         .collect();
-    assert_eq!(refused.len(), 5, "{refused:#?}");
+    assert_eq!(refused.len(), 6, "{refused:#?}");
     assert!(refused[0].contains("thing nobody"), "{refused:?}");
     assert!(refused[1].contains("node nowhere"), "{refused:?}");
+    assert!(refused[2].contains("node nowhere"), "{refused:?}");
     assert!(
-        refused[2].contains("something called My brief"),
+        refused[3].contains("Taken") && refused[3].contains("My brief"),
         "{refused:?}"
     );
-    assert!(refused[3].contains("thing nobody"), "{refused:?}");
+    assert!(refused[4].contains("thing nobody"), "{refused:?}");
     assert!(
-        refused[4].contains("Stale") && refused[4].contains("current: 4"),
+        refused[5].contains("Stale") && refused[5].contains("current: 5"),
         "{refused:?}"
     );
     assert_eq!(
@@ -709,7 +787,7 @@ fn an_older_store_is_upgraded_even_if_it_dies() {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("clean");
     std::fs::write(&path, serde_json::to_vec(clean()).unwrap()).unwrap();
-    // The last moment without a folder or a secret, which version 1 did not have.
+    // Before the first comment, folder and secret, which version 1 did not have.
     let start = CHAPTERS[1];
     let number = start.to_string();
     let how = [QUICK, (CLEAN, path.to_str().unwrap()), (CHAPTER, &number)];

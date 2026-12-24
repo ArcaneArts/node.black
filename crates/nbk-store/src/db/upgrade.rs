@@ -1,4 +1,4 @@
-use super::Layout;
+use super::{Layout, Step};
 use crate::{Error, Result};
 use rusqlite::Connection;
 use std::path::Path;
@@ -24,7 +24,10 @@ pub(super) fn run(conn: &Connection, layout: Layout) -> Result<()> {
     let done = version(conn)? as usize;
     for step in layout.steps.iter().skip(done) {
         step!("upgrade a file by one version");
-        conn.execute_batch(step)?;
+        match step {
+            Step::Sql(sql) => conn.execute_batch(sql)?,
+            Step::Code(code) => code(conn)?,
+        }
         passed!("a file is one version further");
     }
     conn.pragma_update(None, "user_version", layout.steps.len() as u32)?;
