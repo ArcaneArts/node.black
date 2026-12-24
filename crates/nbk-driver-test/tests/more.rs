@@ -128,6 +128,20 @@ async fn people_define_the_fields() {
     rig.from_device(Change::Put(row())).await.unwrap();
     let kind = rig.kind().unwrap();
     assert_eq!(kind.record("row").unwrap().fields[0].name, "Color");
+
+    // Without the field, its value stays as it is, and the rest can change.
+    let name = Record::new("field", "name").with("name", "Name");
+    rig.from_device(Change::Put(name)).await.unwrap();
+    let gone = Change::Remove {
+        kind: "field".into(),
+        id: "color".into(),
+    };
+    rig.from_device(gone).await.unwrap();
+    let named = Record::new("row", "r1").with("name", "Boat");
+    rig.from_device(Change::Patch(named)).await.unwrap();
+    assert_eq!(rig.records("row")[0].text("color"), "blue");
+    let other = Record::new("row", "r1").with("color", "red");
+    assert!(rig.from_device(Change::Patch(other)).await.is_err());
 }
 
 #[tokio::test]
@@ -218,6 +232,16 @@ async fn finds_sorts_and_counts() {
     assert_eq!(ids(all().only("name", Is::AtLeast, "c")).await, "34");
     let some = json!(["Apple", "date"]);
     assert_eq!(ids(all().only("name", Is::OneOf, some)).await, "24");
+
+    assert_eq!(ids(all().up("state").empty_last()).await, "2134");
+    let either = Test::any(vec![
+        Test::only("state", Is::Equal, "done"),
+        Test::only("name", Is::Has, "an"),
+    ]);
+    assert_eq!(ids(all().test(either)).await, "12");
+    let some = json!(["4", "1", "9"]);
+    assert_eq!(ids(all().only(ID, Is::OneOf, some)).await, "14");
+    assert_eq!(cx.find_all("row", &["2", "x"]).await.unwrap().len(), 1);
 
     let counts = cx.tally(&all(), Some("state"), &[]).await.unwrap();
     let counts: Vec<_> = counts.into_iter().map(|t| (t.value, t.count)).collect();

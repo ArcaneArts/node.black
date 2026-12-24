@@ -5,7 +5,7 @@ use super::kinds::*;
 use super::settings;
 use crate::types::*;
 use crate::{Error, Storage, Store};
-use nbk_driver::{Change, Driver, Is, Kind, Level, Manifest, Query, Record, Value, json};
+use nbk_driver::{Change, Driver, ID, Is, Kind, Level, Manifest, Query, Record, Test, Value, json};
 use nbk_driver_test::Rig;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Barrier};
@@ -435,6 +435,48 @@ impl Dice {
     }
 }
 
+fn any_field(dice: &mut Dice) -> &'static str {
+    ["rank", "score", "done", "title", "tags", "cover", ID][dice.roll(7) as usize]
+}
+
+/// Any test at all, with others inside it a few levels deep.
+fn any_test(dice: &mut Dice, deep: u32) -> Test {
+    if deep > 0 && dice.roll(3) == 0 {
+        let some = (0..dice.roll(4))
+            .map(|_| any_test(dice, deep - 1))
+            .collect();
+        return match dice.roll(3) {
+            0 => Test::All { all: some },
+            1 => Test::Any { any: some },
+            _ => Test::None { none: some },
+        };
+    }
+    let is = [
+        Is::Equal,
+        Is::Not,
+        Is::OneOf,
+        Is::Below,
+        Is::AtLeast,
+        Is::Has,
+        Is::Missing,
+        Is::There,
+    ][dice.roll(8) as usize];
+    let mut value = || match dice.roll(9) {
+        0 => Value::Null,
+        1 => true.into(),
+        2 => false.into(),
+        3 => json!(["t 1"]),
+        4 => (dice.roll(40) as f64 / 4.0).into(),
+        5 => ["t", "T 1", "title 7", "É 2", "%", "", "2a"][dice.roll(7) as usize].into(),
+        _ => (dice.roll(50) as i64 - 5).into(),
+    };
+    let value = match is {
+        Is::OneOf => Value::Array(vec![value(), value(), value()]),
+        _ => value(),
+    };
+    Test::only(any_field(dice), is, value)
+}
+
 #[tokio::test]
 async fn queries_give_what_the_stand_in_gives() {
     let (_folder, store) = store();
@@ -471,47 +513,22 @@ async fn queries_give_what_the_stand_in_gives() {
         .unwrap();
 
     let cx = rig.cx("sam", Level::Read);
-    let fields = ["rank", "score", "done", "title", "tags", "cover"];
-    let field = |dice: &mut Dice| fields[dice.roll(fields.len() as u64) as usize];
     for _ in 0..500 {
         let kind = ["thing", "nothing"][usize::from(dice.roll(20) == 0)];
         let mut query = Query::of(kind, dice.roll(60) as usize);
         for _ in 0..dice.roll(3) {
-            let is = [
-                Is::Equal,
-                Is::Not,
-                Is::OneOf,
-                Is::Below,
-                Is::AtLeast,
-                Is::Has,
-                Is::Missing,
-                Is::There,
-            ][dice.roll(8) as usize];
-            let mut value = || match dice.roll(9) {
-                0 => Value::Null,
-                1 => true.into(),
-                2 => false.into(),
-                3 => json!(["t 1"]),
-                4 => (dice.roll(40) as f64 / 4.0).into(),
-                5 => ["t", "T 1", "title 7", "É 2", "%", ""][dice.roll(6) as usize].into(),
-                _ => (dice.roll(50) as i64 - 5).into(),
-            };
-            let value = match is {
-                Is::OneOf => Value::Array(vec![value(), value(), value()]),
-                _ => value(),
-            };
-            query = query.only(field(&mut dice), is, value);
+            query = query.test(any_test(&mut dice, 2));
         }
         for _ in 0..dice.roll(4) {
-            let by = field(&mut dice);
-            query = if dice.roll(2) == 0 {
-                query.up(by)
-            } else {
-                query.down(by)
+            let by = any_field(&mut dice);
+            query = match dice.roll(3) {
+                0 => query.up(by),
+                1 => query.up(by).empty_last(),
+                _ => query.down(by),
             };
         }
-        let by = (dice.roll(4) > 0).then(|| field(&mut dice));
-        let sums = [field(&mut dice), "score"];
+        let by = (dice.roll(4) > 0).then(|| any_field(&mut dice));
+        let sums = [any_field(&mut dice), "score"];
         let expected = cx.tally(&query, by, &sums).await.unwrap();
         let found = store.tally("list", &query, by, &sums).unwrap().it;
         assert_eq!(found, expected, "{by:?} {sums:?} {query:?}");

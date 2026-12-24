@@ -91,6 +91,7 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
             None => None,
         };
         let cx = rig.cx("sam", def.needs);
+        let again = input.clone();
         let (before, ids) = (rig.state(), rig.ids());
         let first = rig.try_act(&cx, action, on.as_deref(), input.clone()).await;
         // What reaches outside, or changes a folder, cannot be tried twice.
@@ -114,6 +115,15 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
             }
         };
         let seen_by_others = outcome.changes.iter().any(|c| !is_personal(kind, c));
+        if def.anyone {
+            let input = again.clone();
+            if let Err(e) = rig.act_from_outside("dana", action, input).await {
+                out.push(format!(
+                    "{me}: action {action} fails for somebody without access: {e}"
+                ));
+            }
+            rig.reset(before.clone());
+        }
         if seen_by_others && outcome.activity.is_empty() {
             out.push(format!(
                 "{me}: action {action} changes something and does not say so"
@@ -129,6 +139,13 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
                 "{me}: what action {action} returned was refused: {e}"
             ));
             continue;
+        }
+        if def.undo == Undo::Driver {
+            if let Err(e) = rig.undo_by_driver().await {
+                out.push(format!("{me}: action {action} could not be undone: {e}"));
+            } else if rig.state() != before {
+                out.push(format!("{me}: action {action} cannot be undone"));
+            }
         }
         if def.undo == Undo::Automatic {
             rig.undo();

@@ -125,6 +125,7 @@ fn a_runner_that_was_asked_to_run_is_never_forgotten() {
                 save.outcome.wakes = vec![Wake {
                     runner: "send".into(),
                     at,
+                    mine: false,
                 }];
             });
         };
@@ -140,6 +141,7 @@ fn a_runner_that_was_asked_to_run_is_never_forgotten() {
                 let again = again.map(|at| Wake {
                     runner: "send".into(),
                     at,
+                    mine: false,
                 });
                 save.outcome.wakes = again.into_iter().collect();
             });
@@ -432,10 +434,10 @@ fn whoever_acts_as_somebody_else_is_always_named() {
     };
     let mut change = save("list", things(), dana(), Base::Whole(0), vec![]);
     change.outcome.changes = vec![Change::Put(thing("a", json!({})))];
-    change.outcome.activity = vec![nbk_driver::Activity {
-        id: "said".into(),
-        values: fields(json!({ "what": "x", "title": "y" })),
-    }];
+    change.outcome.activity = vec![nbk_driver::Activity::new(
+        "said",
+        fields(json!({ "what": "x", "title": "y" })),
+    )];
     change.tell = vec![tell("lee", None, json!(1))];
     store.save(change).unwrap();
     store.opened(Opened {

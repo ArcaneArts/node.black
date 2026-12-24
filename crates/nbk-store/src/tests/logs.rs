@@ -35,10 +35,10 @@ fn say(store: &Store, node: &str, user: &str, at: Time, what: &str) {
     };
     let kind = if node == "list" { things() } else { page() };
     let mut save = save(node, kind, by, Base::Touched(1000), vec![]);
-    save.outcome.activity = vec![Activity {
-        id: "said".into(),
-        values: fields(json!({ "what": what, "title": "Tea" })),
-    }];
+    save.outcome.activity = vec![Activity::new(
+        "said",
+        fields(json!({ "what": what, "title": "Tea" })),
+    )];
     store.save(save).unwrap();
 }
 
