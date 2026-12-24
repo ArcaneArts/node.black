@@ -35,7 +35,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Apps
 
-- Android has not been shown to scroll smoothly. The emulator was too slow to tell. Try it on a real phone first.
+- On the Android emulator a long list scrolled at about 20 frames a second. The Mac was too busy for a fair test. Try it on a real phone first.
 - The page of a phone app on Android runs under the clock, and in dark mode the clock is black on black. The phone plugin in [APPS.md](APPS.md#the-plugins-we-write) fixes both and is not written yet.
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.

@@ -16,7 +16,7 @@ It is not free. We write one phone plugin of our own, and we replace two pieces 
 
 | | Mac | Windows | Linux | iPhone | Android |
 | --- | --- | --- | --- | --- | --- |
-| The main app starts, and its page gets an answer from Rust and SQLite | Yes | Yes | Yes | Yes | ANDROID_MAIN |
+| The main app starts, and its page gets an answer from Rust and SQLite | Yes | Yes | Yes | Yes | Yes |
 | Two apps side by side from one workspace | Not tried | Not tried | Not tried | Yes | Not tried |
 | Rust goes on with no window | Yes | Not tried | Not tried | See [background](#syncing-in-the-background) | Yes, as a job |
 
@@ -51,7 +51,7 @@ iPhone simulator, which draws 60 frames a second:
 
 One key in that file cost 8 ms. The list was TanStack Virtual, the editor CodeMirror.
 
-**Android is not known.** The emulator dropped most frames while the page did nothing, so its numbers say nothing about the web view. This is the first thing to try on a real phone.
+**Android is an open question, with a warning.** On the emulator the same list took 50 ms for a typical frame, against 17 ms while the page did nothing. But the emulator also stuttered with nothing to do, 12 late frames of 55, because the Mac was so busy. So this does not say what a phone does. It is the first thing to try on a real one.
 
 ### Sizes and times
 
@@ -225,7 +225,7 @@ The last row is what we give up. If Tauri fails on phones later, the pages, the 
 
 ## Risks
 
-1. **Scrolling on Android is unproven.** Try a long list on a real phone before building six apps on it.
+1. **Scrolling on Android looked slow, on an emulator that was slow itself.** Try a long list on a real phone before building six apps on it.
 2. **Phones are the younger half of Tauri.** One afternoon found four faults: the wrong reminder time, an Xcode project that only its own tool can build, a check that refuses to build when the simulator is older than Xcode, and a setup step that changes Homebrew. Expect more.
 3. **Versions move together.** We are on Tauri 2.12. 2.13 needs Rust 1.94 for its file dialog, and this repository uses 1.93. Version 3 is in alpha.
 4. **We replace two generated pieces**, the Xcode project and one line for Gradle. A Tauri update can break them. The build on GitHub notices.
