@@ -263,6 +263,14 @@ export const CHECKS: Check[] = [
     },
   },
   {
+    name: 'thread: a stranger who is called like a user does not look like them', at: '/sheet/talk', on: desktop,
+    async run(page) {
+      const letter = page.locator('.nb-letter', { hasText: 'Please send the plans' });
+      same(await letter.locator('.nb-face').getAttribute('data-is'), 'stranger', 'face');
+      must((await letter.locator('header b').innerText()).includes('sam@elsewhere.example'), 'the address is not beside the name');
+    },
+  },
+  {
     name: 'thread: starts at the newest message', at: '/screen/chat', on: { ...desktop, viewport: { width: 1200, height: 420 } },
     async run(page) {
       const gap = await page.locator('.nb-scroll').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
@@ -368,14 +376,15 @@ export const CHECKS: Check[] = [
     name: 'long thread: says how far somebody read, only forward', at: '/screen/channel', on: desktop,
     async run(page) {
       const read = () => page.evaluate(() => (window as unknown as { channel: { read: string[] } }).channel.read.map((one) => Number(one.slice(1))));
-      await page.waitForTimeout(700);
+      const said = (times: number) => page.waitForFunction((many) => (window as unknown as { channel: { read: string[] } }).channel.read.length >= many, times);
+      await said(1);
       const [start = 0] = await read();
       must(start >= 99_940, `it began with ${start}`);
       await page.mouse.move(700, 400);
       await page.mouse.wheel(0, -900);
       await page.waitForTimeout(700);
       await page.mouse.wheel(0, 2400);
-      await page.waitForTimeout(700);
+      await said(2);
       const all = await read();
       must(all.length >= 2 && all.every((one, i) => i === 0 || one > (all[i - 1] ?? 0)), `it said ${all.join(', ')}`);
     },

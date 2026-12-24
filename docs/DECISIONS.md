@@ -161,6 +161,15 @@ The running memory of this project. If you are picking up the work, read this fi
 | A47 | A Markdown file stays the text people wrote. The editor hides the marks and shows the result, and never rewrites what nobody touched. |
 | A48 | Web packages live in one pnpm workspace, with each version named once in `pnpm-workspace.yaml`. |
 | A49 | GitHub runs the same checks as our own computers, on Linux and macOS. Nothing is blocked by them. |
+| A50 | A file from outside is read in a process of its own that can open nothing and reach nothing, with at most 10 seconds, 512 MB of memory and 64 MB of answer. |
+| A51 | A change is undone whole or not at all. It is skipped, and listed, if something it touched was changed since. Undo by an Admin may bring back what a driver's own rules would not let somebody else remove. |
+| A52 | What an AI does on your account counts as not you when it comes to notices, so you hear about it. |
+| A53 | People may answer for themselves with only Read: whether they come, a vote, a review. Reactions in a channel follow the channel's own rule. |
+| A54 | People here without access can use an action such as "when is Dana free" or a form, once an Admin of that node switches it on. Off by default. |
+| A55 | Somebody without an account is drawn as an empty ring with their address, and never with the face of a user who has the same name. |
+| A56 | The text editor is built on CodeMirror 6, because it works on the text itself. ProseMirror, Tiptap and Lexical write the whole file anew on every save. |
+| A57 | A link to a node in a Markdown file is an ordinary link: `[Launch brief](node:k29x)`. HTML in a Markdown file is shown as text and never run. |
+| A58 | Git's own program does the serving, merging, history, blame and search, so the answers are the ones people get from their own Git. Our code reads commits, folders and files. The server needs Git installed. |
 
 ## Open questions
 

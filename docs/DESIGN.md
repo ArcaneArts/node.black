@@ -529,7 +529,35 @@ An app is a saved question plus a good way to draw the answer. It owns no data, 
 
 Packfiles never change once written, so they go on the volume. Pull requests and reviews live in the repository's node file. Branches, commits and files are virtual nodes. Editing a file in the browser makes a commit.
 
-[Gitoxide](https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md), the Rust Git library, lists server support as not done. The first version runs the standard `git` program in a sandbox behind our access check, and uses Gitoxide for reading.
+Everything we do with Git is one Rust module, [`drivers/repository/src/git`](../drivers/repository/src/git/mod.rs), over a bare repository in a folder. It knows nothing about nodes or access.
+
+| Job | Done by | Why |
+| --- | --- | --- |
+| Names, commits, folders, file contents | [Gitoxide](https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md), in our process | A screen reads many small things, and starting a program for each takes milliseconds |
+| Clone, fetch and push | Git's own server commands | Gitoxide lists server support as not done |
+| Merge, rebase, history, renames, blame, search, archives, import | `git` | People should get the answers their own Git gives |
+| Changing branches and tags | `git update-ref` | It takes the same locks as a push that arrives at that moment |
+
+`git` has to be installed, 2.41 or newer. It runs with an empty environment, none of the computer's Git settings, no network and a time limit. Nothing checks for it up front. If a call fails because Git is missing or too old, the error says which version is there and which is needed.
+
+- **Merging needs no working folder.** Git makes the result in a folder of its own. Then it is flushed and moved in, or thrown away if it was only a try. A conflict comes back as a list of files, cut into what is settled and what someone has to choose.
+- **Whether a push may change a branch** is asked once per branch, after everything has arrived, so the answer can look at the commits. If the question cannot be asked for any reason, Git refuses the push.
+- **`MAIN` is not a way around `main`.** On most Macs the two are one file, so a push to one would move the other. A new branch whose name differs from an existing one only in capital letters or in how an accent is written is refused, on every system.
+- **A push is confirmed when it is on disk.** The end of the answer is held back until the files and the names of the files are flushed.
+- **An edit from the browser** goes on top of whatever the branch has by then, unless someone changed the same file since it was opened.
+- **Old commits are kept,** also when no branch leads to them. That is what makes it possible to undo a force push or a removed branch.
+
+| 100,000 commits, 5,000 files | Typical |
+| --- | --- |
+| Find a branch, list a folder or open a file | 0.1 ms |
+| A page of 50 commits, at the top or far down | 0.11 to 0.14 s |
+| The last change of everything in a folder | 0.09 to 0.13 s |
+| History of one file | 1.3 s |
+| Who wrote each line of a file | 1.6 s |
+| Compare with 50,000 commits ago, first 50 files | 0.4 s |
+| Search the text of all files | 0.13 s |
+
+Measured without optimizing our own code, on a Mac so busy that around 500 programs were waiting for its 16 cores. So these are close to the worst case. `tests/git/measuring.rs` measures again.
 
 A project is an ordinary folder that holds a repository next to its documents and files. Cloning gets the repository and nothing else.
 
@@ -597,6 +625,7 @@ drivers/          One folder per driver, screens included. Two examples exist.
 packages/
   client          Generated TypeScript client
   ui              Components. See UI.md.
+  app             The window, addresses, the tree and sharing, for every app
   editor          Edits Markdown, code and plain text
 apps/
   web             The main app, in React and Vite
