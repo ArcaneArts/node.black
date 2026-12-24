@@ -1,0 +1,236 @@
+//! What must hold for every change, also for one that a device made by itself.
+//!
+//! The one that matters most: nobody can say something in somebody else's name,
+//! or change what somebody else said.
+
+use crate::act::{CONTENT, good_emoji, good_vote, picks, reaction_id, vote_id};
+use crate::send::{attached_names, good_name, last, spot};
+use crate::text;
+use nbk_driver::*;
+use std::collections::BTreeSet;
+
+/// Fields nobody can change once a message is there.
+const FIXED: &[&str] = &["from", "through", "ai", "at", "n", "line", "thread", "spot"];
+/// Fields that change when others do something with a message.
+const SHARED: &[&str] = &[
+    "replies",
+    "last_n",
+    "last_at",
+    "people",
+    "pinned",
+    "pinned_by",
+];
+/// Fields a new message cannot have yet.
+const LATER: &[&str] = &["closed", "edited", "gone", "gone_by"];
+/// Fields of a channel that only an Admin changes.
+const ADMINS: &[&str] = &["section", "position", "main", "lines", "people"];
+
+/// Who is asking, for rules about who may do what. `None` is a runner that works
+/// by itself or somebody who takes a change back, and may do anything.
+struct Asking<'a> {
+    user: Option<&'a str>,
+    admin: bool,
+}
+
+impl Asking<'_> {
+    fn is(&self, user: &str) -> bool {
+        self.user.is_none_or(|me| me == user)
+    }
+    fn admin(&self) -> Result<()> {
+        if self.admin || self.user.is_none() {
+            return Ok(());
+        }
+        let needs = Level::Admin;
+        Err(Error::NoAccess { needs })
+    }
+}
+
+fn changed<'a>(old: &'a Record, new: &'a Record) -> BTreeSet<&'a str> {
+    let all = old.fields.keys().chain(new.fields.keys());
+    all.filter(|f| old.fields.get(*f) != new.fields.get(*f))
+        .map(String::as_str)
+        .collect()
+}
+
+fn wrong<T>(field: &str, why: &str) -> Result<T> {
+    Err(Error::bad_input(field, why))
+}
+
+pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
+    let asking = Asking {
+        user: cx.caller.user.as_deref(),
+        admin: cx.caller.level >= Level::Admin,
+    };
+    // Several messages can arrive in one step, each after the one before.
+    let mut end = None;
+    for edit in edits {
+        let kind = edit.record().map_or("", |r| r.kind.as_str());
+        match (kind, &edit.before, &edit.after) {
+            ("message", before, Some(after)) => {
+                valid(after)?;
+                match before {
+                    Some(before) => change(&asking, before, after)?,
+                    None if asking.user.is_some() => new(cx, &asking, after, &mut end).await?,
+                    None => {}
+                }
+            }
+            // Deleting leaves an empty message, so a thread keeps its place.
+            // Taking back that it was sent does remove it.
+            ("message", _, None) if asking.user.is_some() => {
+                return wrong("message", "is deleted by emptying it");
+            }
+            ("reaction", before, Some(after)) => {
+                let emoji = after.text("emoji");
+                good_emoji(emoji)?;
+                let id = reaction_id(after.text("message"), after.text("user"), emoji);
+                if after.id != id {
+                    return wrong("reaction", "has the wrong ID");
+                }
+                if before.is_none() {
+                    cx.record("message", after.text("message")).await?;
+                }
+                own(&asking, after)?;
+            }
+            ("vote", _, Some(after)) => {
+                own(&asking, after)?;
+                if after.id != vote_id(after.text("message"), after.text("user")) {
+                    return wrong("vote", "has the wrong ID");
+                }
+                if asking.user.is_some() {
+                    let poll = cx.record("message", after.text("message")).await?;
+                    good_vote(&poll, &picks(&after.fields), cx.now)?;
+                }
+            }
+            ("reaction" | "vote", Some(before), None) => {
+                if !asking.is(before.text("user")) {
+                    asking.admin()?;
+                }
+            }
+            ("about", _, None) if asking.user.is_some() => {
+                return wrong("about", "cannot be removed");
+            }
+            ("about", before, Some(after)) => {
+                if after.id != "about" {
+                    return wrong("about", "there can only be one");
+                }
+                // Without one, the channel is being made.
+                if let Some(before) = before {
+                    let changed = changed(before, after);
+                    if ADMINS.iter().any(|f| changed.contains(f)) {
+                        asking.admin()?;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn own(asking: &Asking<'_>, record: &Record) -> Result<()> {
+    if asking.is(record.text("user")) {
+        return Ok(());
+    }
+    wrong("user", "must be you")
+}
+
+/// What holds for any message, whoever sees to it.
+fn valid(message: &Record) -> Result<()> {
+    if text::clean("text", message.text("text"))? != message.text("text") {
+        return wrong("text", "has empty lines around it");
+    }
+    let left = |f: &&str| message.fields.contains_key(*f);
+    if message.fields.contains_key("gone")
+        && (!message.text("text").is_empty() || CONTENT.iter().any(left))
+    {
+        return wrong("gone", "leaves nothing of the message");
+    }
+    let names = attached_names(message);
+    if names.len() != message.texts("blobs").len() {
+        return wrong("attached", "must name each file");
+    }
+    for (i, name) in names.iter().enumerate() {
+        good_name(name)?;
+        if names[..i].contains(name) {
+            return wrong("attached", "has a name twice");
+        }
+    }
+    let n = message.number("n").unwrap_or_default();
+    if message.fields.contains_key("line") && message.number("line") != Some(n) {
+        return wrong("line", "must be the number of the message");
+    }
+    let files = ["files", "blobs"];
+    let files = files.iter().any(|f| message.fields.contains_key(*f));
+    if message.number("filed") != files.then_some(n) {
+        return wrong("filed", "must be the number of a message with files");
+    }
+    let place = match message.text("thread") {
+        "" if !message.fields.contains_key("line") => {
+            return wrong("line", "is needed outside a thread");
+        }
+        "" => String::new(),
+        thread => spot(thread, n),
+    };
+    if message.text("spot") != place {
+        return wrong("spot", "must be the thread and the number");
+    }
+    Ok(())
+}
+
+fn change(asking: &Asking<'_>, before: &Record, after: &Record) -> Result<()> {
+    let changed = changed(before, after);
+    if let Some(field) = FIXED.iter().find(|f| changed.contains(*f)) {
+        return wrong(field, "cannot change");
+    }
+    if asking.user.is_none() || changed.iter().all(|f| SHARED.contains(f)) {
+        return Ok(());
+    }
+    if asking.is(before.text("from")) {
+        // Editing is allowed, and never without a trace.
+        let quiet = changed.contains("text") && !after.fields.contains_key("gone");
+        if quiet && !changed.contains("edited") {
+            return wrong("edited", "must say when");
+        }
+        return Ok(());
+    }
+    let closes = changed.iter().all(|f| ["closed", "until"].contains(f));
+    let deletes = changed.contains("gone") && after.text("text").is_empty();
+    if closes || deletes {
+        return asking.admin();
+    }
+    wrong("message", "was written by somebody else")
+}
+
+async fn new(cx: &Cx, asking: &Asking<'_>, after: &Record, end: &mut Option<i64>) -> Result<()> {
+    if !asking.is(after.text("from")) {
+        return wrong("from", "must be you");
+    }
+    if cx.caller.ai && !after.yes("ai") {
+        return wrong("ai", "must say that an AI wrote this");
+    }
+    let mut early = SHARED.iter().chain(LATER);
+    if let Some(field) = early.find(|f| after.fields.contains_key(**f)) {
+        return wrong(field, "cannot be there from the start");
+    }
+    if after.number("at").is_none_or(|at| at > cx.now) {
+        return wrong("at", "has not come yet");
+    }
+    let n = after.number("n").unwrap_or_default();
+    let last = match end {
+        Some(end) => *end,
+        None => last(cx).await?,
+    };
+    if n <= last {
+        // Somebody was first, so whoever asked has to ask again.
+        let what = "the end of the channel".into();
+        return Err(Error::Conflict { what });
+    }
+    *end = Some(n);
+    if !after.text("thread").is_empty() {
+        let root = cx.record("message", after.text("thread")).await?;
+        if root.fields.contains_key("thread") {
+            return wrong("thread", "is in a thread itself");
+        }
+    }
+    Ok(())
+}

@@ -10,6 +10,8 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | --- | --- | --- |
 | [async-trait](https://github.com/dtolnay/async-trait) | MIT or Apache-2.0 | Async functions in the driver contract |
 | [chacha20poly1305](https://github.com/RustCrypto/AEADs) | MIT or Apache-2.0 | Encrypting secrets |
+| [jiff](https://github.com/BurntSushi/jiff) | MIT or Unlicense | Dates and time zones |
+| [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Finding mentions and links in a message |
 | [rusqlite](https://github.com/rusqlite/rusqlite), with SQLite inside | MIT, public domain | All databases |
 | [schemars](https://github.com/GREsau/schemars) | MIT | Describing our types as JSON Schema, for MCP and the generated client |
 | [serde](https://serde.rs), [serde_json](https://github.com/serde-rs/json), [serde_path_to_error](https://github.com/dtolnay/path-to-error) | MIT or Apache-2.0 | Data in and out |
