@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load } from './load.ts';
 
-const { readRoute, toApp, toPath, toRef } = await load<typeof import('../src/route.ts')>('/src/route.ts');
+const { refInto, refToRecord } = await load<typeof import('@node-black/client')>('@node-black/client');
+const { below, readRoute, toApp, toPath, toRef } = await load<typeof import('../src/route.ts')>('/src/route.ts');
 const { arriving, sorted } = await load<typeof import('../src/tree/rows.ts')>('/src/tree/rows.ts');
 const { called, letIn, levelsFor } = await load<typeof import('../src/sharing/words.ts')>('/src/sharing/words.ts');
 const { toInput } = await load<typeof import('../src/call-acts.tsx')>('/src/call-acts.tsx');
@@ -20,12 +21,21 @@ test('any name survives being put in an address and read back', () => {
     assert.equal(at.is === 'tree' && at.path, path);
     assert.equal(at.query.get('share'), 'node:x');
   }
-  for (const ref of ['node:k29x', 'node:k29x/src/main file.rs', 'node:k29x#event/ev1', 'node:k29x/a%b/c?d']) {
+  for (const ref of ['node:k29x', refInto('k29x', 'main/tide table, 100% "é"?#.md'), refToRecord('k29x', 'event', 'a b/c')]) {
     const at = readRoute(toRef(ref));
     assert.equal(at.is === 'node' && at.ref, ref);
   }
   const app = readRoute(toApp('calendar', 'week/2026-12-21'));
   assert.deepEqual([app.is === 'app' && app.app, app.is === 'app' && app.at], ['calendar', 'week/2026-12-21']);
+});
+
+test('a place in something open is known without asking', () => {
+  const code = { ref: 'node:code', path: '/projects/code' };
+  assert.equal(below('/projects/code/main/src', code), 'main/src');
+  assert.equal(below('/projects/code', code), null);
+  assert.equal(below('/projects/code 2/main', code), null);
+  assert.equal(below(refInto('code', 'main/a b.rs'), code), 'main/a b.rs');
+  assert.equal(below(refInto('other', 'main'), code), null);
 });
 
 test('an address that somebody typed wrong does not stop the app', () => {

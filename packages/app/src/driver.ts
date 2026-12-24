@@ -2,7 +2,7 @@
 // exports one of these as its default. The main app loads all of them, and an
 // app for one job loads the ones it needs.
 
-import type { Entry, Status } from '@node-black/client';
+import type { Entry, Part, Status } from '@node-black/client';
 import type { Acts, Icon, Lead, Live } from '@node-black/ui';
 import type { ComponentType } from 'react';
 
@@ -21,7 +21,7 @@ export interface KindWeb {
   lead?: (node: Entry, address: (options?: { rev?: number }) => string) => Lead | undefined;
   /** Its page. Without one it opens as a folder if other nodes can be in it,
    * and otherwise says that there is no preview. Start from `NodeScreen`. */
-  screen?: Lazy<{ node: Entry }>;
+  screen?: Lazy<KindScreen>;
   /** A look at it, beside a list. Fill a `Look` from `@node-black/ui`. */
   look?: Lazy<{ node: Entry }>;
   /** People who cannot open one still see what it is and can open its page,
@@ -37,6 +37,14 @@ export interface KindWeb {
   acts?: Acts<Entry>;
   /** What "Add" says for a new one, if people make them by hand. */
   adds?: { label: string; icon?: Icon; name: string } | undefined;
+}
+
+export interface KindScreen {
+  node: Entry;
+  /** Which part of it somebody came for: the path of something its driver
+   * lists, or a record. Going from one part to the next keeps the screen, and
+   * asks nobody. `useAddress()(node, { at })` is where a part opens. */
+  at: Part;
 }
 
 /** An app: every node of one kind or shape, wherever it lives, side by side.
@@ -59,7 +67,8 @@ export interface AppScreen {
   /** The rest of the address: `week/2026-12-21`. Change it with `go` and
    * `replace`, so Back works and a link leads to the same place. */
   at: string;
-  /** The ref somebody came for, such as a calendar they opened in the tree. */
+  /** The ref somebody came for, such as a calendar they opened in the tree, or
+   * one event in it. */
   open: string | undefined;
 }
 

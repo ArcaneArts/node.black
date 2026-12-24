@@ -2,7 +2,9 @@
 //   /at/projects/api/README.md     something in the tree
 //   /apps/calendar/week            an app, and where in it
 //   /node/k29x                     a link that survives renaming
+//   /node/k29x/src/main.rs         the same, to something in a repository
 
+import { nodeOf, partOf, refOf } from '@node-black/client';
 import { travel } from '@node-black/ui';
 import { useSyncExternalStore } from 'react';
 
@@ -18,7 +20,7 @@ const encode = (path: string) => path.split('/').map(encodeURIComponent).join('/
 export const toPath = (path: string, query = ''): string => `/at${path === '/' ? '' : encode(path)}${query && `?${query}`}`;
 export const toApp = (app: string, at = ''): string => `/apps/${encodeURIComponent(app)}${at && `/${encode(at)}`}`;
 /** For a link that somebody keeps. */
-export const toRef = (ref: string): string => `/node/${ref.replace(/^node:/, '').split(/([/#])/).map((part) => (part === '/' ? part : encodeURIComponent(part))).join('')}`;
+export const toRef = (ref: string): string => `/node/${ref.replace(/^node:/, '').replace('#', '%23')}`;
 
 export function readRoute(address: string): Route {
   const [path = '/', search = ''] = address.split('?');
@@ -33,7 +35,8 @@ export function readRoute(address: string): Route {
   const [first, second, ...rest] = parts;
   if (first === undefined || first === 'at') return { is: 'tree', path: `/${parts.slice(1).join('/')}`, query };
   if (first === 'apps' && second !== undefined) return { is: 'app', app: second, at: rest.join('/'), query };
-  if (first === 'node' && second !== undefined) return { is: 'node', ref: `node:${[second, ...rest].join('/')}`, query };
+  // A ref is written the way an address is, so it stays as it came.
+  if (first === 'node' && second !== undefined) return { is: 'node', ref: `node:${path.replace(/^\/node\//, '').replace(/\/$/, '').replace(/^([^/%]+)%23/, '$1#')}`, query };
   return { is: 'page', page: parts.join('/'), query };
 }
 
@@ -85,4 +88,12 @@ export function withQuery(query: URLSearchParams, change: Readonly<Record<string
   }
   const text = next.toString().replace(/=(?=&|$)/g, '');
   return `${location.pathname}${text && `?${text}`}`;
+}
+
+/** The rest of a target that leads into a node, or null if it leads elsewhere.
+ * It saves asking the server about every place in something already open. */
+export function below(target: string, node: { ref: string; path: string }): string | null {
+  if (target.startsWith('/')) return target.startsWith(`${node.path}/`) ? target.slice(node.path.length + 1) : null;
+  const part = partOf(target);
+  return part.kind === 'path' && refOf(nodeOf(target)) === node.ref ? part.path : null;
 }

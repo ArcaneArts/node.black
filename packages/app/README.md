@@ -54,6 +54,19 @@ export default function Tasks({ node }: { node: Entry }) {
 }
 ```
 
+**A node with places in it**, such as a repository with files or a pull request, gets `at` as well: the path of something its driver lists, or a record. It keeps the same screen from one place to the next, and Back works.
+
+```tsx
+export default function Repository({ node, at }: KindScreen) {
+  const address = useAddress();
+  // at: { kind: 'path', path: 'main/src/main.rs' }, { kind: 'record', type: 'pull', id: '12' }, or { kind: 'node' }
+  const open = (path: string) => go(address(node, { at: { kind: 'path', path }, query: 'line=12-20' }));
+  return <NodeScreen node={node} at={at}>…</NodeScreen>;
+}
+```
+
+`useRoute().query` has the rest of the address, such as the line. [`made-up-repository.tsx`](../../apps/web/src/made-up-repository.tsx) is a whole one.
+
 `panel` replaces the comments beside it, and `null` leaves the panel out. `Lately`, `WhoHas`, `KeepHere` and `NodeComments` are the parts of that panel, for a panel of your own.
 
 ## Also here
@@ -62,7 +75,7 @@ export default function Tasks({ node }: { node: Entry }) {
 | --- | --- |
 | `go(address)`, `replace(address)` | Goes somewhere. `replace` leaves no step for Back. |
 | `toPath`, `toRef`, `toApp` | Addresses. Use `toRef` for a link that somebody keeps: it survives a rename. |
-| `useAddress()` | The address of a node, for a link on this screen |
+| `useAddress()` | The address of a node or a part of it, for a link on this screen |
 | `useKinds()` | The icon, the name and the manifest of any node |
 | `callAction(…)` | Runs an action from a manifest, and asks for its input first |
 | `pickFolder(…)` | "Where to?", with what does not fit shown and why |
