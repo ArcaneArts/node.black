@@ -3,8 +3,7 @@
 # Tauri's own version asks a running `tauri` command for its options while Xcode builds, so nothing
 # else can build it. This one calls Cargo, and works from Xcode, xcodebuild and the `ota` skill.
 #
-# Everything an iPhone app has to declare goes here, once for all apps. Plugins can also write such
-# lines themselves, but only when Cargo runs their build script, and a new project may not get them.
+# Everything an iPhone app has to declare goes here, once for all apps.
 name: {{app.name}}
 options:
   bundleIdPrefix: {{app.identifier}}
