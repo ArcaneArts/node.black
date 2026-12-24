@@ -6,7 +6,10 @@ use super::common::{
     write_json,
 };
 use super::node::{exists, free};
-use super::tell::tell;
+use super::point::{Found, point};
+use super::read::node_mentions;
+use super::tell::{blobs_are_known, tell};
+use super::total::carry;
 use crate::seal::{Seal, Secret};
 use crate::types::{Account, By, Edit, Rev, Saved, Share, To};
 use crate::{Error, Result};
@@ -93,6 +96,7 @@ fn one(conn: &Connection, edit: Edit, rev: Rev, seal: &Seal) -> Result<(String, 
         change = Some(list(conn, &happened)?);
     }
     say(conn, &node, by, edit.said)?;
+    blobs_are_known(&edit.tell, &[], |hash| node_mentions(conn, &node, hash))?;
     tell(conn, &node, by, &edit.tell)?;
     Ok((node, now, change))
 }
@@ -133,6 +137,8 @@ pub(super) fn apply(
             let was: Option<String> = conn.query_row(sql, [node], |r| r.get(0))?;
             let sql = "UPDATE nodes SET link = ?2 WHERE id = ?1";
             conn.prepare_cached(sql)?.execute(params![node, new])?;
+            let to: Vec<String> = new.iter().cloned().collect();
+            point(conn, &format!("node:{node}"), Found::Link, &to)?;
             ("link", (was != new).then(|| json!({ "link": was })))
         }
         To::Secret { name, secret: new } => {
@@ -192,6 +198,7 @@ fn place(conn: &Connection, node: &str, parent: &str, name: &str) -> Result<Opti
         let why = format!("node {node} cannot be moved into itself");
         return Err(Error::refused(why));
     }
+    carry(conn, node, &old_parent, parent)?;
     let sql = "UPDATE nodes SET parent = ?2, name = ?3, name_key = ?4 WHERE id = ?1";
     conn.prepare_cached(sql)?
         .execute([node, parent, name, &name_key(name)])?;

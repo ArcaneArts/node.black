@@ -51,6 +51,10 @@ pub struct Line {
     pub text: String,
     /// The values the sentence mentions.
     pub values: Fields,
+    /// The user who did it, if that is not whoever makes the change. For things
+    /// that are found out later, such as what happened in a folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
 }
 
 /// Tells a user something, saved together with the change it is about.
@@ -68,6 +72,11 @@ pub struct Tell {
     pub group: Option<String>,
     /// What they are told. The store does not look inside.
     pub value: Value,
+    /// A blob that goes with it. One this node has, or one that comes with the
+    /// same change. It stays for as long as the notice does, even if the node
+    /// is deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blob: Option<Blob>,
 }
 
 /// Makes a node, together with what its driver wants in it.
@@ -274,6 +283,8 @@ pub struct Entry {
     pub changed: Time,
     /// Who did that.
     pub changed_by: By,
+    /// Bytes it uses together with everything below it.
+    pub total: Usage,
 }
 
 /// Something that was read, and the revision it was read at. Base a change on
@@ -368,8 +379,15 @@ pub struct Opened {
 pub struct Ask {
     /// Only about this node. What is in its children is not included.
     pub node: Option<String>,
+    /// Only what happened in this folder or anywhere below it. What counts is
+    /// where something was at the time.
+    pub below: Option<String>,
     /// Only by this user.
     pub user: Option<String>,
+    /// Only through this app or AI.
+    pub through: Option<String>,
+    /// Only since this time.
+    pub since: Option<Time>,
     /// Only what comes after this one in the list, which is older: the time and
     /// number of the last line on the page before.
     pub before: Option<(Time, i64)>,
@@ -436,6 +454,8 @@ pub struct Notice {
     pub times: u64,
     /// What they were told, the last time.
     pub value: Value,
+    /// The blob that goes with it.
+    pub blob: Option<Blob>,
     /// Who did it, and when, the last time.
     pub by: By,
     /// When it was seen, if it was.
@@ -460,6 +480,11 @@ pub struct Due {
     pub node: String,
     /// The runner.
     pub runner: String,
+    /// The user it runs as, if it was asked for with [`Wake::mine`]. Make the
+    /// save it leads to as this user too.
+    ///
+    /// [`Wake::mine`]: nbk_driver::Wake::mine
+    pub user: Option<String>,
     /// When.
     pub at: Time,
     /// Its number, for [`Save::woken`]. Unique, so it also makes a good request
@@ -489,4 +514,13 @@ pub struct Kept {
     pub owner: Option<String>,
     /// What was kept.
     pub value: Value,
+}
+
+/// Something that points at something else. Both are refs, see [`nbk_core::Ref`].
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Pointer {
+    /// A node, or a record in one.
+    pub from: String,
+    /// What it points at.
+    pub to: String,
 }

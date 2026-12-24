@@ -181,6 +181,30 @@ pub fn recount(folder: &Path) -> Vec<String> {
         expect(free, format!("{name} is there twice"));
     }
 
+    // What each node says it uses with everything below it, and what that is.
+    let sql = "WITH RECURSIVE below (top, id) AS (
+                 SELECT id, id FROM nodes
+                 UNION ALL SELECT top, nodes.id FROM below JOIN nodes ON nodes.parent = below.id
+               ), own (node, now, old) AS (
+                 SELECT node, now, old FROM usage UNION ALL SELECT node, bytes, 0 FROM folders
+               )
+               SELECT nodes.id, total_now = coalesce(sum(own.now), 0)
+                            AND total_old = coalesce(sum(own.old), 0)
+               FROM nodes JOIN below ON top = nodes.id LEFT JOIN own ON own.node = below.id
+               GROUP BY nodes.id";
+    for (node, right) in all(&central, sql, |r| Ok((r.get::<_, String>(0)?, r.get(1)?))) {
+        expect(right, format!("the total of {node} is wrong"));
+    }
+    let sql = "SELECT DISTINCT lower(hex(blob)), bytes FROM notices WHERE blob IS NOT NULL";
+    let in_notices = all(&central, sql, |r| {
+        Ok((r.get(0)?, r.get::<_, i64>(1)? as u64))
+    });
+    mentioned.extend(in_notices);
+    let sql = "SELECT source FROM points WHERE node NOT IN (SELECT id FROM nodes)";
+    for source in all(&central, sql, |r| r.get::<_, String>(0)) {
+        expect(false, format!("{source} points somewhere and is gone"));
+    }
+
     let sql = "SELECT id, own_file, rev, inside FROM nodes";
     let nodes = all(&central, sql, |r| {
         Ok((

@@ -23,6 +23,7 @@ pub fn thing_def() -> RecordDef {
             FieldDef::new("rank", "Rank", Holds::Time).indexed(),
             FieldDef::new("score", "Score", Holds::Number).indexed(),
             FieldDef::new("done", "Done", Holds::Bool).indexed(),
+            FieldDef::new("about", "About", Holds::Many(Box::new(Holds::Node))),
             FieldDef::new("cover", "Cover", Holds::Blob),
             FieldDef::new("files", "Files", many),
             FieldDef::new("tags", "Tags", Holds::Many(Box::new(Holds::Text))),

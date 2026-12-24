@@ -5,7 +5,9 @@ use super::common::{
     Counted, Happened, answer, changed_by, first_answer, list, row, say, set_usage, usage_here,
     write_json,
 };
-use super::tell::{nobody_is_forgotten, tell, wake};
+use super::read::node_mentions;
+use super::tell::{blobs_are_known, nobody_is_forgotten, tell, wake};
+use super::total::keep_up;
 use crate::note::Wakes;
 use crate::types::{Base, By, Line, Rev, Save, Saved, Usage};
 use crate::{Error, Hash, Held, Result};
@@ -33,10 +35,13 @@ pub(crate) fn save(conn: &Connection, save: Save) -> Result<Saved> {
         let (what, current) = (format!("node {}", save.node), found.rev);
         return Err(Error::Stale { what, current });
     }
+    blobs_are_known(&save.tell, &save.blobs, |hash| {
+        node_mentions(conn, &save.node, hash)
+    })?;
     if let Some(ran) = ran(&save) {
         // First, so the runner can ask for itself again.
         let (ran, asked) = (Some(ran), vec![]);
-        wake(conn, &save.node, save.by.at, &Wakes { ran, asked })?;
+        wake(conn, &save.node, &save.by, &Wakes { ran, asked })?;
     }
     let reply = save.outcome.reply.clone();
     let change = outcome(
@@ -93,7 +98,7 @@ pub(super) fn outcome(
     }
     if !outcome.wakes.is_empty() {
         let (ran, asked) = (None, outcome.wakes);
-        wake(conn, node, by.at, &Wakes { ran, asked })?;
+        wake(conn, node, by, &Wakes { ran, asked })?;
     }
     let lines = outcome.activity.into_iter();
     let lines = lines.map(|said| Line::from_driver(kind, said));
@@ -177,7 +182,7 @@ fn set_contents(
     if had {
         count.old -= new.bytes;
     }
-    set_usage(conn, node, Counted::Here, &usage)?;
+    keep_up(conn, node, || set_usage(conn, node, Counted::Here, &usage))?;
     if before == after {
         return Ok(None);
     }
