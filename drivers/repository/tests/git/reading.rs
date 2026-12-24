@@ -868,7 +868,7 @@ fn one_open_repository_keeps_up_with_many_pushes() {
             "gc.auto=0",
             "push",
             "-q",
-            "--receive-pack=git -c receive.unpackLimit=1 receive-pack",
+            "--receive-pack=git -c receive.unpackLimit=1 -c receive.autogc=false receive-pack",
             &to,
             "main",
         ];
