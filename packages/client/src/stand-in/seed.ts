@@ -65,8 +65,8 @@ cargo run
 `;
 const BUDGET = '# Budget\n\nThe roof comes first. Everything else waits until we know what the roof costs.\n';
 
-const field = (id: string, name: string, holds: FieldDef['holds'], required = false): FieldDef => ({ id, name, holds, required, indexed: false });
-const kind = (id: string, name: string, more: Partial<Kind> = {}): Kind => ({ id, name, backing: 'owned', sync: 'file', extensions: [], records: [], actions: [], activity: [], runners: [], provides: [], notices: [], live: [], defined_by: null, ...more });
+const field = (id: string, name: string, holds: FieldDef['holds'], required = false): FieldDef => ({ id, name, holds, required, indexed: false, worked_out: false });
+const kind = (id: string, name: string, more: Partial<Kind> = {}): Kind => ({ id, name, backing: 'owned', sync: 'file', extensions: [], records: [], actions: [], activity: [], runners: [], provides: [], notices: [], live: [], defined_by: null, holds_nodes: false, settings: [], tucked: false, copy_last: [], ...more });
 
 /** The kinds in the organization, and what one of them can do. Bring your own
  * for the driver you are building screens for. */
@@ -82,9 +82,9 @@ export const DRIVERS: readonly PlayedDriver[] = [
         sync: 'records', extensions: ['ics'],
         records: [{ id: 'event', personal: false, fields: [field('title', 'Title', 'text', true), field('start', 'Starts', 'time', true), field('end', 'Ends', 'time')] }] as Kind['records'],
         actions: [
-          { id: 'add', name: 'Add an event', needs: 'write', on: null, below: false, can_wait: true, undo: 'automatic', input: [field('title', 'Title', 'text', true), field('start', 'Starts', 'time', true)] },
-          { id: 'move', name: 'Move', needs: 'write', on: 'event', below: false, can_wait: true, undo: 'automatic', input: [field('start', 'Starts', 'time', true)] },
-          { id: 'remove', name: 'Remove', needs: 'write', on: 'event', below: false, can_wait: true, undo: 'automatic', input: [] },
+          { id: 'add', name: 'Add an event', needs: 'write', on: null, below: false, can_wait: true, anyone: false, adds: null, undo: 'automatic', input: [field('title', 'Title', 'text', true), field('start', 'Starts', 'time', true)] },
+          { id: 'move', name: 'Move', needs: 'write', on: 'event', below: false, can_wait: true, anyone: false, adds: null, undo: 'automatic', input: [field('start', 'Starts', 'time', true)] },
+          { id: 'remove', name: 'Remove', needs: 'write', on: 'event', below: false, can_wait: true, anyone: false, adds: null, undo: 'automatic', input: [] },
         ],
         provides: [{ shape: 'events', record: 'event', fields: { title: 'title', start: 'start', end: 'end' } }],
       })],
