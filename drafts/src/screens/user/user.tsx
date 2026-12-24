@@ -125,7 +125,7 @@ export function User({ item }: { item: Item }) {
     const { level } = tile.look(spot.id);
     const times = flat(spot).reduce((sum, inner) => sum + (tile.look(inner.id).opened ?? 0), 0);
     const own = within(spot.id, `u-${who}`);
-    openMenu(at, spotChoices(spot, {
+    const choices = spotChoices(spot, {
       times, lit: level !== null,
       opened: () => go(here({ opened: '', in: spot.id === 'root' ? null : pathOf(spot.id), through: one?.id ?? null })),
       open: spot.shut ? undefined : () => go(spot.id === item.id ? href(pathOf(spot.id), 'files') : href(pathOf(spot.id))),
@@ -136,7 +136,9 @@ export function User({ item }: { item: Item }) {
         doing.connection(one.id, { reach: lit ? without(before, spot.id, map) : withIt(before, spot.id) });
         say(lit ? `${spot.label} is closed to ${one.name}` : `${one.name} can use ${spot.label}`, () => doing.connection(one.id, { reach: before }));
       } : undefined,
-    }), spot.label, spot.id, spot.shut ? undefined : pathOf(spot.id));
+    });
+    if (choices.length === 0) return say(`${spot.label} is closed to you`);
+    openMenu(at, choices, spot.label, spot.id, spot.shut ? undefined : pathOf(spot.id));
   };
 
   const soon = (what: string) => () => go(href('/_/soon', `what=${what}`));

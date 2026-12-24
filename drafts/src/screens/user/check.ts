@@ -164,7 +164,8 @@ export const USER_CHECKS: Check[] = [
       must(text.includes('stays closed to you'), 'the page does not say so');
       must(!text.includes('Open folder') && !text.includes('Connect an AI'), 'it offers what only Lee can do');
       await cell(page, 'u-lee').click();
-      same(await menu(page), [], "choices on Lee's own folder");
+      await page.getByText("Lee's own folder is closed to you").waitFor();
+      same(await page.locator('[role=menu]').count(), 0, 'empty menus');
       await page.getByRole('link', { name: 'All 88' }).click();
       await page.getByRole('heading', { name: 'Opened by Mail helper' }).waitFor();
       same(await page.locator('.usr-row', { hasText: 'users/lee' }).count(), 0, "lines from Lee's own folder");
