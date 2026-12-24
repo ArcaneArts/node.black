@@ -34,10 +34,7 @@ impl Driver for Notes {
         bytes.extend_from_slice(line.as_bytes());
         bytes.push(b'\n');
         let blob = cx.put_blob("text", bytes).await?;
-        let said = Activity {
-            id: "appended".into(),
-            values: call.input.clone(),
-        };
+        let said = Activity::new("appended", call.input.clone());
         Ok(Outcome {
             changes: vec![Change::Contents(blob)],
             activity: vec![said],

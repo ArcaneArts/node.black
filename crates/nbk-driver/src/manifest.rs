@@ -59,6 +59,23 @@ pub struct Kind {
     /// the kind of that one node.
     #[serde(default)]
     pub defined_by: Option<String>,
+    /// Whether other nodes can be put in one of these, as in a folder. A kind that
+    /// does may have no records of its own.
+    #[serde(default)]
+    pub holds_nodes: bool,
+    /// What an Admin of the node can set, checked and drawn like the input of an
+    /// action. Read with [`Cx::settings`](crate::Cx::settings).
+    #[serde(default)]
+    pub settings: Vec<FieldDef>,
+    /// Whether nodes of this kind stay out of lists such as "Shared with me",
+    /// because an app of their own shows them, such as a direct message.
+    #[serde(default)]
+    pub tucked: bool,
+    /// For [`SyncWay::Own`]: names at the top of the folder that a backup copies
+    /// last, because the rest points at them. No action or runner runs on the
+    /// node during the copy.
+    #[serde(default)]
+    pub copy_last: Vec<String>,
 }
 
 /// Decides what deleting a node means.
@@ -116,6 +133,12 @@ pub struct RecordDef {
     /// mentioned in the activity list.
     #[serde(default)]
     pub personal: bool,
+    /// The field with the user that each of these is about, for what everyone
+    /// sees and only that user says: whether they come, a vote, a reaction, a
+    /// review. That user may add, change and remove it with no more than Read,
+    /// as long as the field names them before and after.
+    #[serde(default)]
+    pub of: Option<String>,
     /// The ending of the file that stands for one of these on disk, such as
     /// `ics`. The driver then turns records into files and back with
     /// [`export`](crate::Driver::export) and
@@ -136,9 +159,14 @@ pub struct FieldDef {
     /// Whether it must be there.
     #[serde(default)]
     pub required: bool,
-    /// Whether records can be filtered and sorted by it.
+    /// Whether finding and sorting records by it is fast.
     #[serde(default)]
     pub indexed: bool,
+    /// Whether it is not stored, and [`Driver::show`](crate::Driver::show) works
+    /// it out when somebody looks. Nobody can write it, and no query can ask for
+    /// it.
+    #[serde(default)]
+    pub worked_out: bool,
 }
 
 /// What a field can hold.
@@ -161,7 +189,9 @@ pub enum Holds {
     /// `node:k29x#event/ev1`, `node:k29x/src/main.rs`. The core knows what
     /// points at what from these.
     Node,
-    /// The ID of a saved [`Blob`](crate::Blob).
+    /// The ID of a saved [`Blob`](crate::Blob). In the input of an action, a ref
+    /// to a file the caller can open works too, and the core puts the blob in its
+    /// place. That is how something from the tree is attached.
     Blob,
     /// One of a fixed list.
     OneOf(Vec<String>),
@@ -184,8 +214,19 @@ pub struct ActionDef {
     /// The words on the button.
     pub name: String,
     /// The lowest level that may use it. An action that needs Read may only
-    /// change records that are [`personal`](RecordDef::personal).
+    /// change records that are [`personal`](RecordDef::personal) or
+    /// [`of`](RecordDef::of) whoever uses it.
     pub needs: Level,
+    /// Whether people here who cannot open the node may use it too, once an
+    /// Admin of the node has switched that on. It may only reply, such as with
+    /// when somebody is free. A form that adds something is the exception, see
+    /// [`adds`](ActionDef::adds).
+    #[serde(default)]
+    pub anyone: bool,
+    /// The one type of record that an action for [`anyone`](ActionDef::anyone)
+    /// may add. It cannot change or remove anything.
+    #[serde(default)]
+    pub adds: Option<String>,
     /// The type of record it works on, or `None` for the node itself.
     #[serde(default)]
     pub on: Option<String>,
@@ -209,6 +250,9 @@ pub enum Undo {
     /// It only changes records or contents, so the core can reverse it.
     #[default]
     Automatic,
+    /// It also changes the folder of a [`SyncWay::Own`] kind, and the driver can
+    /// take that back with [`Driver::undo`](crate::Driver::undo).
+    Driver,
     /// It reaches outside, and cannot be taken back. People are told first.
     Never,
 }
@@ -242,6 +286,9 @@ pub enum When {
     Changed,
     /// Only when an outcome asked for it with a [`Wake`](crate::Wake).
     Asked,
+    /// All the time. It is started again whenever it ends, after a pause that
+    /// grows with every error in a row. For waiting on a connection.
+    Always,
 }
 
 /// Something a node can tell people.
@@ -252,6 +299,10 @@ pub struct NoticeDef {
     /// What people see: `{who} mentioned you: {text}`. A value that holds a
     /// user is shown as their name.
     pub text: String,
+    /// Whether it also reaches somebody who cannot open the node, such as an
+    /// invitation. They get what is in the notice and nothing else.
+    #[serde(default)]
+    pub reaches: bool,
 }
 
 /// A message between people who have the same node open, such as "typing".
@@ -306,6 +357,11 @@ impl RecordDef {
             ..Self::default()
         }
     }
+    /// Each is about the user in this field, who may change it with Read.
+    pub fn of(mut self, field: &str) -> Self {
+        self.of = Some(field.into());
+        self
+    }
     /// Each is a file on disk with this ending.
     pub fn file(mut self, ending: &str) -> Self {
         self.file = Some(ending.into());
@@ -349,9 +405,25 @@ impl ActionDef {
         self.needs = level;
         self
     }
+    /// People who cannot open the node may use it, if an Admin says so.
+    pub fn anyone(mut self) -> Self {
+        self.anyone = true;
+        self
+    }
+    /// The type of record it may add when somebody without access uses it.
+    pub fn adds(mut self, record: &str) -> Self {
+        self.adds = Some(record.into());
+        self
+    }
     /// Reaches outside, so it cannot be taken back and cannot wait.
     pub fn outside(mut self) -> Self {
         self.undo = Undo::Never;
+        self.can_wait = false;
+        self
+    }
+    /// Also changes the folder, and the driver can take it back.
+    pub fn undone_by_driver(mut self) -> Self {
+        self.undo = Undo::Driver;
         self.can_wait = false;
         self
     }
@@ -371,10 +443,18 @@ impl ActivityDef {
 }
 
 impl NoticeDef {
-    /// A notice with an ID.
+    /// A notice with an ID, for people who can open the node.
     pub fn new(id: &str, text: &str) -> Self {
-        let (id, text) = (id.into(), text.into());
-        Self { id, text }
+        Self {
+            id: id.into(),
+            text: text.into(),
+            reaches: false,
+        }
+    }
+    /// Also reaches people who cannot open the node.
+    pub fn reaches(mut self) -> Self {
+        self.reaches = true;
+        self
     }
 }
 
@@ -387,7 +467,13 @@ impl FieldDef {
             holds,
             required: false,
             indexed: false,
+            worked_out: false,
         }
+    }
+    /// Is worked out and not stored.
+    pub fn worked_out(mut self) -> Self {
+        self.worked_out = true;
+        self
     }
     /// Must be there.
     pub fn required(mut self) -> Self {
@@ -477,11 +563,24 @@ impl RecordDef {
 /// Checks named values against their definitions: nothing unknown, nothing
 /// missing, everything the right type. Null counts as missing.
 pub fn check_fields(defs: &[FieldDef], fields: &Fields) -> Result<()> {
+    check_change(defs, &Fields::new(), fields)
+}
+
+/// The same for a record that had other values before. A value that was there and
+/// did not change is left alone, whatever the definitions say now. Otherwise
+/// nobody could edit a row again after somebody removed a column.
+pub fn check_change(defs: &[FieldDef], before: &Fields, fields: &Fields) -> Result<()> {
     for (id, value) in fields {
+        if before.get(id) == Some(value) {
+            continue;
+        }
         let def = defs
             .iter()
             .find(|d| d.id == *id)
             .ok_or_else(|| Error::bad_input(id, "there is no such field"))?;
+        if def.worked_out {
+            return Err(Error::bad_input(id, "is worked out and cannot be set"));
+        }
         if !value.is_null() && !def.holds.fits(value) {
             return Err(Error::bad_input(id, format!("expected {:?}", def.holds)));
         }
@@ -573,6 +672,15 @@ impl Kind {
             }
         }
         for r in &self.records {
+            if let Some(of) = &r.of {
+                let user = |f: &FieldDef| f.id == *of && f.holds == Holds::User && f.required;
+                if !r.fields.iter().any(user) {
+                    out.push(format!(
+                        "{me}: {} is of {of}, which has to be a required field with a user",
+                        r.id
+                    ));
+                }
+            }
             if r.fields.iter().any(|f| f.holds.mentions(&Holds::Secret)) {
                 out.push(format!(
                     "{me}: {} keeps a secret in a record, where everyone could read it",
@@ -593,13 +701,37 @@ impl Kind {
             );
         }
         match self.sync {
-            SyncWay::Records if self.records.is_empty() => {
+            SyncWay::Records if self.records.is_empty() && !self.holds_nodes => {
                 out.push(format!("{me}: syncs as records and has none"));
             }
             SyncWay::File if self.records.iter().any(|r| !r.personal) => out.push(format!(
                 "{me}: syncs as a file, so its records can only be personal"
             )),
             _ => {}
+        }
+        for a in &self.actions {
+            match &a.adds {
+                Some(_) if !a.anyone => out.push(format!(
+                    "{me}: action {} says what it adds for anyone, and is not for anyone",
+                    a.id
+                )),
+                Some(adds) if self.record(adds).is_none() => out.push(format!(
+                    "{me}: action {} adds {adds}, which is not a record here",
+                    a.id
+                )),
+                _ => {}
+            }
+        }
+        let own = self.sync == SyncWay::Own;
+        for a in self
+            .actions
+            .iter()
+            .filter(|a| a.undo == Undo::Driver && !own)
+        {
+            out.push(format!(
+                "{me}: action {} is undone by the driver, and only a kind with a folder needs that",
+                a.id
+            ));
         }
         for a in self.actions.iter().filter(|a| a.on.is_some() && a.below) {
             out.push(format!(
