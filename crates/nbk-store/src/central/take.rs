@@ -1,11 +1,13 @@
 //! Hearing from node files.
 
-use super::common::{list, say, set_usage};
+use super::common::{list, read_json, say, set_usage};
+use crate::logs::Numbered;
 use crate::note::Note;
 use crate::types::Rev;
-use crate::{Error, Result};
+use crate::{Error, Hash, Result};
 use nbk_driver::Value;
 use rusqlite::{Connection, OptionalExtension, params};
+use std::collections::HashSet;
 
 /// What the central database had heard from a node file when it was first
 /// written to. The file counts on from here if it is behind, which happens when
@@ -73,12 +75,45 @@ pub(crate) fn take(conn: &Connection, node: &str, notes: Vec<Note>) -> Result<()
     Ok(())
 }
 
+/// Lines waiting to go to the logs, oldest first.
+pub(crate) fn waiting(conn: &Connection, limit: usize) -> Result<Vec<Numbered>> {
+    let sql = "SELECT number, entry FROM outbox ORDER BY number LIMIT ?1";
+    let mut find = conn.prepare_cached(sql)?;
+    let mut found = find.query([limit as i64])?;
+    let mut lines = Vec::new();
+    while let Some(r) = found.next()? {
+        lines.push((r.get(0)?, read_json(&r.get::<_, String>(1)?)?));
+    }
+    Ok(lines)
+}
+
+/// Lines up to this number are in the logs.
+pub(crate) fn logged(conn: &Connection, last: i64) -> Result<()> {
+    conn.execute("DELETE FROM outbox WHERE number <= ?1", [last])?;
+    Ok(())
+}
+
+/// Whether any version of any node mentions this blob.
+pub(crate) fn mentions(conn: &Connection, blob: Hash) -> Result<bool> {
+    let sql = "SELECT 1 FROM contents WHERE blob = ?1
+               UNION ALL SELECT 1 FROM attached WHERE blob = ?1";
+    Ok(conn.prepare_cached(sql)?.exists([blob])?)
+}
+
 /// Every marked node, and whether it is in the tree.
 pub(crate) fn marks(conn: &Connection) -> Result<Vec<(String, bool)>> {
     let sql = "SELECT marks.node, nodes.id IS NOT NULL
                FROM marks LEFT JOIN nodes ON nodes.id = marks.node";
     let mut find = conn.prepare(sql)?;
     let found = find.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(found.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Every node that may have a file: the ones in the tree, and marked ones.
+pub(crate) fn with_file(conn: &Connection) -> Result<HashSet<String>> {
+    let sql = "SELECT id FROM nodes WHERE own_file = 1 UNION SELECT node FROM marks";
+    let mut find = conn.prepare(sql)?;
+    let found = find.query_map([], |r| r.get(0))?;
     Ok(found.collect::<rusqlite::Result<_>>()?)
 }
 

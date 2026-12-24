@@ -323,6 +323,10 @@ Making a node with its own file goes mark, file, node. Removing one goes node an
 
 **Totals.** Every record counts the full size of its own blobs, even if another record has the same one. What only older versions still have is counted once, on its own line. It is what clearing the history would free.
 
+**Logs.** A line for the activity list is written with the change it describes, into the central database, and moves on to the file of its month in groups. It is removed here only once it is safe there. Reading the list takes the last lines along first, so nothing is ever missing from it. The month is that of the line's own time, in UTC.
+
+The access log is not that safe. Who opened what is kept in memory and written down every minute or so, and what was not written yet is lost if the program dies. Opening something is not a change, and waiting for the disk each time would make reading slow.
+
 **Caching.** Access answers are kept in memory per folder and dropped when access changes above it. That matters: finding every calendar one person can see among 2,000 took 120 ms with no cache. Node files stay open while they are in use and close when idle. Every device has its own small database of what it holds.
 
 **Saving safely.** Forcing each change to disk by itself allowed about 230 changes a second, against about 26,000 without. So changes that arrive together share one trip to the disk, and none is confirmed before that trip is done.
@@ -343,6 +347,8 @@ Storing one takes four steps, in this order: write it to a file with a temporary
 
 Reading checks the hash on the way, and a damaged blob gives an error at the end. Storing the same bytes again repairs it.
 
+**Cleaning up.** Blobs that no version of any node mentions are removed, at most once a day. A blob that was just stored is held until the change that mentions it is saved and the central database knows, so cleaning up can run while everybody works. It stops if it finds a node file that is not in the tree. That happens after an older central database is put back, and then nobody can say which blobs are still needed.
+
 **Blobs are not encrypted yet.** That is [settled](#encryption) and comes with volumes. Until then, use a disk the operating system encrypts.
 
 ### What is proven and what is trusted
@@ -354,7 +360,9 @@ Killing a program does not imitate losing power, because the operating system st
 | Killing the program loses no confirmed change and leaves no half of one | Proven. A test starts a real process and kills it at every step, and at random moments with several writers. |
 | Dying again while picking up the pieces is safe too | Proven, for each different way that can go |
 | After a crash, sending the last request again ends in the same files as if nothing had happened, byte for byte | Proven at every step |
-| That test would notice a loss | Proven. It is run on six stores with a flaw, such as counting a repeated note twice, and catches each one. |
+| That test would notice a loss | Proven. It is run on eight stores with a flaw, such as counting a repeated note twice or cleaning up a blob that is held, and catches each one. |
+| Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
+| Cleaning up never takes a blob that is needed | Proven while several writers store, mention and let go of the same few blobs |
 | Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
 | A blob that was confirmed survives losing power, and none ever has the wrong bytes | Proven for the order of our own steps, on a stand-in disk that keeps or loses each unflushed name in every mix, and cuts short or blanks unflushed bytes. Leaving out any one of the flushes is caught. |
 | The folder is flushed before the first change to a new file | Proven for the order of our own steps |
