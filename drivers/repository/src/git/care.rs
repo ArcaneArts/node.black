@@ -107,6 +107,17 @@ impl Repo {
         Ok(gone)
     }
 
+    /// How many packs there are. Every push adds one, and
+    /// [`tidy`](Repo::tidy) puts them together.
+    pub fn packs(&self) -> Result<usize> {
+        let mut packs = 0;
+        self.walk(&self.folder.join("objects/pack"), &mut |path, _| {
+            packs += usize::from(path.extension().is_some_and(|e| e == "pack"));
+            Ok(false)
+        })?;
+        Ok(packs)
+    }
+
     /// How much room it takes on disk.
     pub fn bytes(&self) -> Result<u64> {
         let mut total = 0;

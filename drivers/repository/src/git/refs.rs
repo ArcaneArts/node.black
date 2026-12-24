@@ -354,6 +354,36 @@ impl Repo {
             .collect())
     }
 
+    /// Every branch and tag by its full name, and what it points to.
+    pub fn refs(&self) -> Result<BTreeMap<String, Id>> {
+        let mut all = BTreeMap::new();
+        for prefix in [HEADS, TAGS] {
+            let names = self.names(prefix)?.into_iter();
+            all.extend(names.map(|(name, id)| (format!("{prefix}{name}"), id)));
+        }
+        Ok(all)
+    }
+
+    /// Who moved a branch last, as [`used_by`](Repo::used_by) said, and when.
+    /// `None` if nobody knows, as for a branch that is gone.
+    pub fn moved(&self, full: &str) -> Result<Option<(String, i64)>> {
+        let name = full_name(full)?;
+        let file = self.folder.join("logs").join(name);
+        let text = match std::fs::read(&file) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            text => text.map_err(|e| Error::disk(&file, &e))?,
+        };
+        // Two IDs, a person, and then why.
+        let last = text
+            .lines()
+            .next_back()
+            .and_then(|line| line.split_str(b"\t").next());
+        let person = last
+            .and_then(|line| line.get(82..))
+            .map(|p| Person::read(p, None));
+        Ok(person.map(|p| (p.email, p.time)))
+    }
+
     /// Every name there is, to compare new ones with.
     pub(super) fn known(&self) -> Result<Known> {
         let mut known = Known::default();

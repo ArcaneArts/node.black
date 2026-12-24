@@ -992,11 +992,15 @@ dependencies = [
  "gix-ref",
  "gix-validate",
  "imara-diff",
+ "jiff 0.2.46",
+ "nbk-driver",
+ "nbk-driver-test",
  "rustix",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror",
+ "tokio",
  "unicode-normalization",
 ]
 

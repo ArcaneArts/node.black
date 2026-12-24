@@ -559,6 +559,12 @@ Everything we do with Git is one Rust module, [`drivers/repository/src/git`](../
 
 Measured without optimizing our own code, on a Mac so busy that around 500 programs were waiting for its 16 cores. So these are close to the worst case. `tests/git/measuring.rs` measures again.
 
+The **driver** puts such a folder in the tree. Branches and commits stay in the folder, and the records say where each branch and tag was last seen. After a push, an edit or a crash the two are compared, and what the records had not heard becomes a line in the activity list. So live updates, history and undo work for branches too. Undoing an edit moves the branch back, unless somebody has added to it since.
+
+Below the node, `main/src/lib.rs` is a file on a branch, and a commit's ID in place of `main` is the same file as it was then. Everything a screen shows is an action that needs Read, such as `commits`, `diff`, `blame` and `search`. So the command line and an AI can ask the same questions.
+
+An Admin can protect branches by a pattern such as `release/*`: commits cannot be taken out, the branch cannot be removed, or it changes only through a pull request. The rules hold for pushes and for every action, and can leave out certain people.
+
 A project is an ordinary folder that holds a repository next to its documents and files. Cloning gets the repository and nothing else.
 
 Running CI needs somewhere to run code, and that is part of the parked cloud work. Until then a repository can mirror to GitHub and use its CI.
