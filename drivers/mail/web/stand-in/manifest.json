@@ -1,0 +1,3301 @@
+{
+  "id": "mail",
+  "version": "0.1.0",
+  "contract": 0,
+  "kinds": [
+    {
+      "id": "inbox",
+      "name": "Inbox",
+      "backing": "reference",
+      "sync": "records",
+      "extensions": [],
+      "records": [
+        {
+          "id": "account",
+          "fields": [
+            {
+              "id": "address",
+              "name": "Address",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "user",
+              "name": "Signs in as",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "imap_host",
+              "name": "IMAP server",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "imap_port",
+              "name": "IMAP port",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "imap_tls",
+              "name": "IMAP protection",
+              "holds": {
+                "one_of": [
+                  "always",
+                  "later",
+                  "never"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "smtp_host",
+              "name": "SMTP server",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "smtp_port",
+              "name": "SMTP port",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "smtp_tls",
+              "name": "SMTP protection",
+              "holds": {
+                "one_of": [
+                  "always",
+                  "later",
+                  "never"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "state",
+              "name": "State",
+              "holds": {
+                "one_of": [
+                  "new",
+                  "fetching",
+                  "fine",
+                  "stuck",
+                  "away"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "problem",
+              "name": "Problem",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "since",
+              "name": "Since",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "total",
+              "name": "Messages on the server",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "here",
+              "name": "Messages here",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "gmail",
+              "name": "Labels in place of folders",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "identity",
+          "fields": [
+            {
+              "id": "address",
+              "name": "Address",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "signature",
+              "name": "Signature, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "first",
+              "name": "Used unless you choose",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "folder",
+          "fields": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "role",
+              "name": "Role",
+              "holds": {
+                "one_of": [
+                  "inbox",
+                  "archive",
+                  "sent",
+                  "drafts",
+                  "spam",
+                  "trash",
+                  "other"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "label",
+              "name": "Is a label",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "path",
+              "name": "Name on the server",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "message",
+          "fields": [
+            {
+              "id": "thread",
+              "name": "Conversation",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Arrived",
+              "holds": "time",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "sent",
+              "name": "Written",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "from",
+              "name": "From",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name of the sender",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "To",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cc",
+              "name": "Copy",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "bcc",
+              "name": "Hidden copy",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "reply_to",
+              "name": "Answers go to",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "subject",
+              "name": "Subject",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "start",
+              "name": "How it starts",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "folders",
+              "name": "Folders",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "labels",
+              "name": "Labels",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "unread",
+              "name": "Unread",
+              "holds": "bool",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "starred",
+              "name": "Starred",
+              "holds": "bool",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "answered",
+              "name": "Answered",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "forwarded",
+              "name": "Forwarded",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "bulk",
+              "name": "Sent to many",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mine",
+              "name": "Sent from here",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "invites",
+              "name": "Has an invitation",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "bytes",
+              "name": "Size",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mid",
+              "name": "Message ID",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "refs",
+              "name": "Conversation so far",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "raw",
+              "name": "The message",
+              "holds": "blob",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "wanted",
+              "name": "Still to be fetched",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "too_big",
+              "name": "Too large to keep here",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "there",
+              "name": "On the server",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "upload",
+              "name": "Not on the server yet",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": "eml"
+        },
+        {
+          "id": "thread",
+          "fields": [
+            {
+              "id": "subject",
+              "name": "Subject",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Last message",
+              "holds": "time",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "who",
+              "name": "People",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "start",
+              "name": "How it starts",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "count",
+              "name": "Messages",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "unread",
+              "name": "Unread",
+              "holds": "number",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "starred",
+              "name": "Starred",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "folders",
+              "name": "Folders",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "labels",
+              "name": "Labels",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "bulk",
+              "name": "Sent to many",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "invites",
+              "name": "Has an invitation",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "answered",
+              "name": "Answered",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "inbox",
+              "name": "In the inbox",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "waiting",
+              "name": "Waiting for an answer since",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "snoozed",
+              "name": "Comes back",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "snoozed_by",
+              "name": "Put off by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "back",
+              "name": "Came back",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "assigned",
+              "name": "Handled by",
+              "holds": "user",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "muted",
+              "name": "Muted",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "draft",
+          "fields": [
+            {
+              "id": "from",
+              "name": "From",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "To",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cc",
+              "name": "Copy",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "bcc",
+              "name": "Hidden copy",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "subject",
+              "name": "Subject",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "plain",
+              "name": "Plain text only",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files",
+              "holds": {
+                "many": "blob"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "names",
+              "name": "File names",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "answers",
+              "name": "Answers this message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "how",
+              "name": "How",
+              "holds": {
+                "one_of": [
+                  "reply",
+                  "all",
+                  "forward"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "quote",
+              "name": "Include the original",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "changed",
+              "name": "Changed",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "outgoing",
+          "fields": [
+            {
+              "id": "from",
+              "name": "From",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "To",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cc",
+              "name": "Copy",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "bcc",
+              "name": "Hidden copy",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "subject",
+              "name": "Subject",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "plain",
+              "name": "Plain text only",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files",
+              "holds": {
+                "many": "blob"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "names",
+              "name": "File names",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "answers",
+              "name": "Answers this message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "how",
+              "name": "How",
+              "holds": {
+                "one_of": [
+                  "reply",
+                  "all",
+                  "forward"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "quote",
+              "name": "Include the original",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "state",
+              "name": "State",
+              "holds": {
+                "one_of": [
+                  "waiting",
+                  "sending",
+                  "sent",
+                  "unknown",
+                  "failed",
+                  "stopped"
+                ]
+              },
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Goes out",
+              "holds": "time",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "who",
+              "name": "Written by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "through",
+              "name": "Through",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ai",
+              "name": "Written by an AI",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "rule",
+              "name": "Because of a rule",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "problem",
+              "name": "Problem",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "tries",
+              "name": "Tries",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mid",
+              "name": "Message ID",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "Conversation",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "raw",
+              "name": "The message",
+              "holds": "blob",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "rule",
+          "fields": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "off",
+              "name": "Switched off",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "order",
+              "name": "Order",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ai",
+              "name": "Made by an AI",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "if_from",
+              "name": "From has",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "if_to",
+              "name": "To has",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "if_subject",
+              "name": "Subject has",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "if_words",
+              "name": "Has the words",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "if_files",
+              "name": "Has files",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "folder",
+              "name": "Move to",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "labels",
+              "name": "Label",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "archive",
+              "name": "Archive",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "star",
+              "name": "Star",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "read",
+              "name": "Mark as read",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "trash",
+              "name": "Move to trash",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "assign",
+              "name": "Give to",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "forward",
+              "name": "Forward to",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "person",
+          "fields": [
+            {
+              "id": "email",
+              "name": "Address",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "written",
+              "name": "Times written to",
+              "holds": "number",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "last",
+              "name": "Last written to",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "pictures",
+              "name": "Always show pictures",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "blocked",
+              "name": "Goes to spam",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "page",
+          "fields": [
+            {
+              "id": "of",
+              "name": "Folder",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "uids",
+              "name": "Numbers",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "link",
+          "fields": [
+            {
+              "id": "thread",
+              "name": "Conversation",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "choices",
+          "fields": [
+            {
+              "id": "name",
+              "name": "Your name on what you send",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "signature",
+              "name": "Your signature, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "from",
+              "name": "Address you send from",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "undo",
+              "name": "Seconds to undo sending",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "tell",
+              "name": "Tell me about",
+              "holds": {
+                "one_of": [
+                  "all",
+                  "people",
+                  "mine",
+                  "none"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "left",
+              "name": "Swipe left",
+              "holds": {
+                "one_of": [
+                  "archive",
+                  "trash",
+                  "read",
+                  "star",
+                  "snooze",
+                  "none"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "right",
+              "name": "Swipe right",
+              "holds": {
+                "one_of": [
+                  "archive",
+                  "trash",
+                  "read",
+                  "star",
+                  "snooze",
+                  "none"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "view",
+              "name": "How it looks",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        }
+      ],
+      "actions": [
+        {
+          "id": "connect",
+          "name": "Connect an address",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "address",
+              "name": "Address",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "password",
+              "name": "Password",
+              "holds": "secret",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Your name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "user",
+              "name": "User name, if it is not the address",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "imap_host",
+              "name": "IMAP server",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "imap_port",
+              "name": "IMAP port",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "imap_tls",
+              "name": "IMAP protection",
+              "holds": {
+                "one_of": [
+                  "always",
+                  "later",
+                  "never"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "smtp_host",
+              "name": "SMTP server",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "smtp_port",
+              "name": "SMTP port",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "smtp_tls",
+              "name": "SMTP protection",
+              "holds": {
+                "one_of": [
+                  "always",
+                  "later",
+                  "never"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "never",
+          "can_wait": false
+        },
+        {
+          "id": "disconnect",
+          "name": "Disconnect",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "check_now",
+          "name": "Check for mail",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "save_identity",
+          "name": "Save a sender address",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "id",
+              "name": "Which one",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "address",
+              "name": "Address",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "signature",
+              "name": "Signature, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "first",
+              "name": "Used unless you choose",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_identity",
+          "name": "Remove this address",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": "identity",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "archive",
+          "name": "Archive",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "to_inbox",
+          "name": "Move to inbox",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "trash",
+          "name": "Move to trash",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "spam",
+          "name": "This is spam",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "move",
+          "name": "Move",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "folder",
+              "name": "Folder",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "label",
+          "name": "Label",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "add",
+              "name": "Add",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "remove",
+              "name": "Take away",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "read",
+          "name": "Mark as read",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "unread",
+          "name": "Mark as unread",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "star",
+          "name": "Star",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "unstar",
+          "name": "Remove star",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "snooze",
+          "name": "Snooze",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "until",
+              "name": "Until",
+              "holds": "time",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "bring_back",
+          "name": "Bring back now",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "assign",
+          "name": "Assign",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "who",
+              "name": "Who, or nobody",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "mute",
+          "name": "Mute",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "unmute",
+          "name": "Stop muting",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "delete",
+          "name": "Delete for good",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "thread",
+          "below": false,
+          "input": [
+            {
+              "id": "also",
+              "name": "The same with these conversations",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this message in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "never",
+          "can_wait": false
+        },
+        {
+          "id": "add_folder",
+          "name": "Add folder",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "label",
+              "name": "As a label",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "rename_folder",
+          "name": "Rename",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "folder",
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_folder",
+          "name": "Remove folder",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "folder",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "bring_in",
+          "name": "Add a message from a file",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "file",
+              "name": "File",
+              "holds": "blob",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "The message, if it is short",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "folder",
+              "name": "Folder",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "save_draft",
+          "name": "Save draft",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "id",
+              "name": "Which draft",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "from",
+              "name": "From",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "To",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cc",
+              "name": "Copy",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "bcc",
+              "name": "Hidden copy",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "subject",
+              "name": "Subject",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "plain",
+              "name": "Plain text only",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files",
+              "holds": {
+                "many": "blob"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "names",
+              "name": "File names",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "answers",
+              "name": "Answers this message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "how",
+              "name": "How",
+              "holds": {
+                "one_of": [
+                  "reply",
+                  "all",
+                  "forward"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "quote",
+              "name": "Include the original",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "answer",
+          "name": "Answer",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [
+            {
+              "id": "how",
+              "name": "How",
+              "holds": {
+                "one_of": [
+                  "reply",
+                  "all",
+                  "forward"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "drop_draft",
+          "name": "Throw away",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "draft",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "send_draft",
+          "name": "Send",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "draft",
+          "below": false,
+          "input": [
+            {
+              "id": "at",
+              "name": "Later, at",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "send",
+          "name": "Write and send",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "from",
+              "name": "From",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "To",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cc",
+              "name": "Copy",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "bcc",
+              "name": "Hidden copy",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "subject",
+              "name": "Subject",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "plain",
+              "name": "Plain text only",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files",
+              "holds": {
+                "many": "blob"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "names",
+              "name": "File names",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "answers",
+              "name": "Answers this message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "how",
+              "name": "How",
+              "holds": {
+                "one_of": [
+                  "reply",
+                  "all",
+                  "forward"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "quote",
+              "name": "Include the original",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "invite",
+              "name": "Invitation",
+              "holds": "blob",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Later, at",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "stop",
+          "name": "Do not send",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "outgoing",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "edit",
+          "name": "Change and send again",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "outgoing",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "retry",
+          "name": "Send again",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "outgoing",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "it_arrived",
+          "name": "It did go out",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "outgoing",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "reply_invite",
+          "name": "Answer the invitation",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [
+            {
+              "id": "answer",
+              "name": "Answer",
+              "holds": {
+                "one_of": [
+                  "yes",
+                  "maybe",
+                  "no"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "A few words",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "unsubscribe",
+          "name": "Unsubscribe",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [],
+          "undo": "never",
+          "can_wait": false
+        },
+        {
+          "id": "sender",
+          "name": "What to do with a sender",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "email",
+              "name": "Address",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "pictures",
+              "name": "Always show pictures",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "blocked",
+              "name": "Goes to spam",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "save_rule",
+          "name": "Save rule",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "id",
+              "name": "Which one",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "off",
+              "name": "Switched off",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "order",
+              "name": "Order",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "if_from",
+              "name": "From has",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "if_to",
+              "name": "To has",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "if_subject",
+              "name": "Subject has",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "if_words",
+              "name": "Has the words",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "if_files",
+              "name": "Has files",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "folder",
+              "name": "Move to",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "labels",
+              "name": "Label",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "archive",
+              "name": "Archive",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "star",
+              "name": "Star",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "read",
+              "name": "Mark as read",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "trash",
+              "name": "Move to trash",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "assign",
+              "name": "Give to",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "forward",
+              "name": "Forward to",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_rule",
+          "name": "Remove rule",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "rule",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "apply_rule",
+          "name": "Apply to the inbox now",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "rule",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "choose",
+          "name": "Choose",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Your name on what you send",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "signature",
+              "name": "Your signature, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "from",
+              "name": "Address you send from",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "undo",
+              "name": "Seconds to undo sending",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "tell",
+              "name": "Tell me about",
+              "holds": {
+                "one_of": [
+                  "all",
+                  "people",
+                  "mine",
+                  "none"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "left",
+              "name": "Swipe left",
+              "holds": {
+                "one_of": [
+                  "archive",
+                  "trash",
+                  "read",
+                  "star",
+                  "snooze",
+                  "none"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "right",
+              "name": "Swipe right",
+              "holds": {
+                "one_of": [
+                  "archive",
+                  "trash",
+                  "read",
+                  "star",
+                  "snooze",
+                  "none"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "view",
+              "name": "How it looks",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "find",
+          "name": "Find",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "Words, or from:dana has:file after:2026-01-01",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "limit",
+              "name": "How many",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        }
+      ],
+      "activity": [
+        {
+          "id": "archived",
+          "text": "archived {subject}"
+        },
+        {
+          "id": "archived_many",
+          "text": "archived {count} conversations"
+        },
+        {
+          "id": "inboxed",
+          "text": "moved to the inbox: {subject}"
+        },
+        {
+          "id": "inboxed_many",
+          "text": "moved to the inbox: {count} conversations"
+        },
+        {
+          "id": "trashed",
+          "text": "moved to the trash: {subject}"
+        },
+        {
+          "id": "trashed_many",
+          "text": "moved to the trash: {count} conversations"
+        },
+        {
+          "id": "spammed",
+          "text": "marked as spam: {subject}"
+        },
+        {
+          "id": "spammed_many",
+          "text": "marked as spam: {count} conversations"
+        },
+        {
+          "id": "read",
+          "text": "marked as read: {subject}"
+        },
+        {
+          "id": "read_many",
+          "text": "marked as read: {count} conversations"
+        },
+        {
+          "id": "unread",
+          "text": "marked as unread: {subject}"
+        },
+        {
+          "id": "unread_many",
+          "text": "marked as unread: {count} conversations"
+        },
+        {
+          "id": "starred",
+          "text": "starred {subject}"
+        },
+        {
+          "id": "starred_many",
+          "text": "starred {count} conversations"
+        },
+        {
+          "id": "unstarred",
+          "text": "removed the star from {subject}"
+        },
+        {
+          "id": "unstarred_many",
+          "text": "removed the star from {count} conversations"
+        },
+        {
+          "id": "labelled",
+          "text": "changed the labels of {subject}"
+        },
+        {
+          "id": "labelled_many",
+          "text": "changed the labels of {count} conversations"
+        },
+        {
+          "id": "returned",
+          "text": "brought back {subject}"
+        },
+        {
+          "id": "returned_many",
+          "text": "brought back {count} conversations"
+        },
+        {
+          "id": "muted",
+          "text": "muted {subject}"
+        },
+        {
+          "id": "muted_many",
+          "text": "muted {count} conversations"
+        },
+        {
+          "id": "unmuted",
+          "text": "stopped muting {subject}"
+        },
+        {
+          "id": "unmuted_many",
+          "text": "stopped muting {count} conversations"
+        },
+        {
+          "id": "deleted",
+          "text": "deleted for good: {subject}"
+        },
+        {
+          "id": "deleted_many",
+          "text": "deleted for good: {count} conversations"
+        },
+        {
+          "id": "connected",
+          "text": "connected {address}"
+        },
+        {
+          "id": "disconnected",
+          "text": "disconnected {address}"
+        },
+        {
+          "id": "identity",
+          "text": "changed the sender address {address}"
+        },
+        {
+          "id": "no_identity",
+          "text": "removed the sender address {address}"
+        },
+        {
+          "id": "moved",
+          "text": "moved {subject} to {folder}"
+        },
+        {
+          "id": "moved_many",
+          "text": "moved {count} conversations to {folder}"
+        },
+        {
+          "id": "snoozed",
+          "text": "put off {subject} until {until}"
+        },
+        {
+          "id": "snoozed_many",
+          "text": "put off {count} conversations until {until}"
+        },
+        {
+          "id": "assigned",
+          "text": "gave {subject} to {who}"
+        },
+        {
+          "id": "assigned_many",
+          "text": "gave {count} conversations to {who}"
+        },
+        {
+          "id": "unassigned",
+          "text": "gave {subject} to nobody"
+        },
+        {
+          "id": "unassigned_many",
+          "text": "gave {count} conversations to nobody"
+        },
+        {
+          "id": "folder_added",
+          "text": "added the folder {name}"
+        },
+        {
+          "id": "folder_renamed",
+          "text": "renamed a folder to {name}"
+        },
+        {
+          "id": "folder_removed",
+          "text": "removed the folder {name}"
+        },
+        {
+          "id": "brought_in",
+          "text": "added {subject}"
+        },
+        {
+          "id": "sending",
+          "text": "is sending {subject}"
+        },
+        {
+          "id": "later",
+          "text": "will send {subject} at {at}"
+        },
+        {
+          "id": "stopped",
+          "text": "stopped {subject} from going out"
+        },
+        {
+          "id": "edited",
+          "text": "took back {subject} to change it"
+        },
+        {
+          "id": "retried",
+          "text": "is sending {subject} again"
+        },
+        {
+          "id": "arrived",
+          "text": "said that {subject} did go out"
+        },
+        {
+          "id": "answered_yes",
+          "text": "accepted {subject}"
+        },
+        {
+          "id": "answered_maybe",
+          "text": "said maybe to {subject}"
+        },
+        {
+          "id": "answered_no",
+          "text": "declined {subject}"
+        },
+        {
+          "id": "unsubscribed",
+          "text": "unsubscribed from {name}"
+        },
+        {
+          "id": "sender",
+          "text": "changed what happens with mail from {email}"
+        },
+        {
+          "id": "rule",
+          "text": "changed the rule {name}"
+        },
+        {
+          "id": "no_rule",
+          "text": "removed the rule {name}"
+        },
+        {
+          "id": "ruled",
+          "text": "applied the rule {name} to {count} messages"
+        }
+      ],
+      "runners": [
+        {
+          "id": "sync",
+          "when": {
+            "every": 300
+          }
+        },
+        {
+          "id": "listen",
+          "when": "always"
+        },
+        {
+          "id": "notice",
+          "when": "changed"
+        },
+        {
+          "id": "send",
+          "when": {
+            "every": 60
+          }
+        },
+        {
+          "id": "return",
+          "when": "asked"
+        }
+      ],
+      "provides": [
+        {
+          "shape": "messages",
+          "record": "message",
+          "fields": {
+            "at": "at",
+            "from": "from",
+            "text": "start",
+            "title": "subject"
+          }
+        },
+        {
+          "shape": "people",
+          "record": "person",
+          "fields": {
+            "email": "email",
+            "name": "name"
+          }
+        }
+      ],
+      "notices": [
+        {
+          "id": "new",
+          "text": "{name}: {subject}",
+          "reaches": false
+        },
+        {
+          "id": "given",
+          "text": "{subject} is yours to answer",
+          "reaches": false
+        },
+        {
+          "id": "back",
+          "text": "{subject} is back",
+          "reaches": false
+        },
+        {
+          "id": "ai",
+          "text": "{by} sends {subject} to {to} in a minute, unless you stop it",
+          "reaches": false
+        },
+        {
+          "id": "failed",
+          "text": "{subject} did not go out: {problem}",
+          "reaches": false
+        },
+        {
+          "id": "unknown",
+          "text": "It is not known whether {subject} went out",
+          "reaches": false
+        },
+        {
+          "id": "stuck",
+          "text": "{address} is not working: {problem}",
+          "reaches": false
+        }
+      ],
+      "live": [
+        {
+          "id": "replying",
+          "needs": "write"
+        }
+      ],
+      "defined_by": null,
+      "holds_nodes": false,
+      "settings": [],
+      "tucked": false,
+      "copy_last": []
+    }
+  ]
+}

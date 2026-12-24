@@ -1,0 +1,111 @@
+// What a message says, made ready to be shown in a frame that can do nothing.
+
+/** What the driver gives for one message, at `…/page.json`. */
+export interface Page {
+  text: string;
+  /** Cleaned by the server. Nothing in it loads by itself. */
+  html?: string | null;
+  /** How many outside pictures were taken out. They can be fetched through our
+   * server, at `…/outside/3`. */
+  outside?: number;
+  broken?: boolean;
+  warnings?: readonly Warning[];
+  invite?: Invite | null;
+  unsubscribe?: { how: 'here' | 'page'; page?: string } | null;
+}
+
+export type Warning =
+  | { what: 'other_name'; claims: string; is: string }
+  | { what: 'answers_elsewhere'; to: string }
+  | { what: 'not_from_there'; domain: string }
+  | { what: 'link'; says: string; goes: string }
+  | { what: 'hidden_text' }
+  | { what: 'no_sender' };
+
+export type Moment = { at: number } | { day: string } | { clock: string; zone?: string } | null;
+
+export interface Invite {
+  method: string;
+  title: string | null;
+  place: string | null;
+  text: string | null;
+  start: Moment;
+  end: Moment;
+  repeats: string | null;
+  from: { address: string; name: string | null } | null;
+  who: readonly { address: string; name: string | null; says: string | null }[];
+}
+
+/** A warning in words. */
+export function inWords(warning: Warning): string {
+  switch (warning.what) {
+    case 'other_name': return `It calls itself ${warning.claims}, and comes from ${warning.is}.`;
+    case 'answers_elsewhere': return `Answers go to ${warning.to}, and not to the sender.`;
+    case 'not_from_there': return `The mail server found that this does not come from ${warning.domain}.`;
+    case 'link': return `A link says ${warning.says} and leads to ${warning.goes}.`;
+    case 'hidden_text': return 'It has text in it that is hidden from you.';
+    case 'no_sender': return 'It does not say who sent it.';
+    default: {
+      const never: never = warning;
+      return never;
+    }
+  }
+}
+
+const escaped = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+
+/** Addresses in a text become links. Everything is escaped first, so nothing in
+ * it can be more than text. */
+const linked = (text: string): string => escaped(text).replace(/\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g, (one) => `<a href="${one}">${one}</a>`);
+
+/** Where the quoted part of a plain text begins: the line that says who wrote
+ * it, or the first of the quoted lines that go on to the end. */
+export function quoteAt(lines: readonly string[]): number {
+  let at = lines.length;
+  while (at > 0 && (lines[at - 1]?.trim() === '' || lines[at - 1]?.startsWith('>'))) at -= 1;
+  const quoted = lines.slice(at).some((one) => one.startsWith('>'));
+  if (!quoted) return lines.length;
+  // "On Thursday Dana wrote:" can take two lines.
+  for (const back of [1, 2]) {
+    const line = lines.slice(Math.max(0, at - back), at).join(' ').trim();
+    if (/[:\uff1a]$/.test(line) && line.length < 300 && lines[at - back]?.trim()) return at - back;
+  }
+  return at;
+}
+
+/** A plain text as a page, with what it quotes folded away. */
+export function textPage(text: string): string {
+  const lines = text.replace(/\r\n/g, '\n').trimEnd().split('\n');
+  const at = quoteAt(lines);
+  const [said, quoted] = [lines.slice(0, at).join('\n').trimEnd(), lines.slice(at).join('\n').trim()];
+  const old = quoted && `<details><summary aria-label="What it answers">…</summary><div class="quoted">${linked(quoted.replace(/^> ?/gm, ''))}</div></details>`;
+  return `<div class="text">${linked(said)}</div>${old}`;
+}
+
+/** Everything the frame may do: show, and open a link in a new tab. Pictures
+ * only come from our own server. */
+const POLICY = "default-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline'; font-src 'none'; form-action 'none'; base-uri 'none'";
+
+/** The whole document for the frame. `address` is where the outside pictures can
+ * be fetched, if somebody asked for them. */
+export function frameOf(page: Page, colors: string, address?: (path: string) => string): string {
+  const html = page.html ? page.html.replace(/<img\b[^>]*\bdata-outside="(\d+)"[^>]*>/g, (tag, n: string) => (address ? tag.replace(/^<img/, `<img src="${escaped(address(`outside/${n}`))}"`) : `<span class="gone" title="A picture from outside"></span>`)) : undefined;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><meta name="referrer" content="no-referrer"><base target="_blank">`
+    + `<style>${colors}${STYLE}</style></head><body class="${html ? 'rich' : 'plain'}">${html ?? textPage(page.text)}</body></html>`;
+}
+
+const STYLE = `
+html{overflow:hidden}
+body{margin:0;overflow-wrap:anywhere;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+body.plain{background:transparent;color:var(--text)}
+/* Somebody else's colors were chosen for white paper. */
+body.rich{background:#fff;color:#19191a;padding:16px;border-radius:10px;box-sizing:border-box;overflow-x:auto}
+.text,.quoted{white-space:pre-wrap}
+.quoted{margin:8px 0 0;padding-left:14px;color:var(--muted)}
+a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+summary{display:inline-block;list-style:none;margin-top:10px;padding:0 9px;height:20px;line-height:14px;border-radius:7px;background:var(--fill-2);color:var(--muted);cursor:default}
+summary::-webkit-details-marker{display:none}
+img{max-width:100%;height:auto}
+.gone{display:inline-block;width:14px;height:14px;border-radius:4px;background:rgb(0 0 0/8%)}
+table{max-width:100%}
+`;
