@@ -1,0 +1,113 @@
+//! What a door talks to. `nbk-tree` is the real thing behind these, and a test
+//! may bring its own.
+
+use crate::op::{Answer, Ask, Read, Watch};
+use crate::{Connection, ConnectionKind, Contents, Error, Event, Limits, Request, Result};
+use crate::{Time, User, UserId};
+use nbk_driver::{Value, async_trait};
+
+/// Who is calling, as a door found out. A door makes one with
+/// [`Accounts::enter`] and never by hand.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Caller {
+    /// The user whose access counts.
+    pub user: UserId,
+    /// The connection they came through.
+    pub connection: Option<String>,
+    /// Who it really is, if someone acts as that user. Checked again at every
+    /// call, so it ends when their rights do.
+    pub really: Option<UserId>,
+}
+
+/// Bytes on their way in or out. Reading them may wait, for the disk or for
+/// whoever sends them, so do it on a thread that is allowed to.
+pub type Bytes = Box<dyn std::io::Read + Send>;
+
+/// Everything a signed-in caller can do. A door turns what it hears into a
+/// [`Request`], hands it over, and turns the answer into its own language. It
+/// decides nothing itself.
+#[async_trait]
+pub trait Core: Send + Sync {
+    /// Does one operation, whichever it is. For one that takes bytes, this uses
+    /// the text or blob in its input. For one that gives bytes, the answer has
+    /// them as text if they are short text. Only [`Watch`] does not work here.
+    async fn run(&self, caller: &Caller, request: Request) -> Result<Answer>;
+
+    /// Does an operation that takes [`Body::BytesIn`](crate::Body), with the
+    /// bytes. They are stored as they arrive and are never all in memory.
+    async fn send(&self, caller: &Caller, request: Request, bytes: Bytes) -> Result<Answer>;
+
+    /// Opens contents to read them bit by bit. If they turn out to be damaged,
+    /// reading ends in an error.
+    async fn open(&self, caller: &Caller, read: Read) -> Result<(Contents, Bytes)>;
+
+    /// Starts watching.
+    async fn watch(&self, caller: &Caller, watch: Watch) -> Result<Box<dyn Events>>;
+}
+
+/// Events, one after another. Drop it to stop.
+#[async_trait]
+pub trait Events: Send {
+    /// Waits for the next one. `None` once there will be no more, because the
+    /// caller was cut off or the program is ending.
+    async fn next(&mut self) -> Option<Event>;
+}
+
+/// Does one operation and gives its own type of answer.
+pub async fn ask<A: Ask + Send>(core: &dyn Core, caller: &Caller, ask: A) -> Result<A::Answer> {
+    let answer = core.run(caller, Request::from(ask.into())).await?;
+    A::answer(answer).ok_or_else(|| {
+        let id = A::OPERATION.id;
+        Error::broken(format!("{id} got the answer of another operation"))
+    })
+}
+
+/// What a door needs to let people in. These are not operations, because
+/// whoever is at the door is nobody yet.
+///
+/// Passwords, passkeys and codes from an app are checked by the door. What it
+/// has to remember about them goes in [`set_secret`](Accounts::set_secret).
+/// Everything that is signed in is a [`Connection`] with a key.
+#[async_trait]
+pub trait Accounts: Send + Sync {
+    /// Finds out who a key belongs to. [`Error::SignedOut`] if it is unknown,
+    /// ended or cut off, or if the account is turned off.
+    ///
+    /// `act_as` is somebody to act as. It needs Admin on the whole organization,
+    /// and never works for an AI.
+    async fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller>;
+
+    /// Finds an account by the name of its folder or by its ID, for signing in.
+    async fn account(&self, handle: &str) -> Result<User>;
+
+    /// Whose invitation a code is for. It stays valid.
+    async fn invited(&self, code: &str) -> Result<User>;
+
+    /// Uses an invitation up, once its owner has set a way to sign in. They are
+    /// a user from here on.
+    async fn accept(&self, code: &str) -> Result<User>;
+
+    /// Makes a connection for a user the door has just checked, and gives its
+    /// key.
+    async fn admit(&self, user: &UserId, new: Admit) -> Result<(Connection, String)>;
+
+    /// Something the door keeps about a user, such as the hash of a password.
+    /// No operation ever shows it. Null if there is nothing.
+    async fn secret(&self, user: &UserId, name: &str) -> Result<Value>;
+
+    /// Keeps something about a user, or forgets it if it is null.
+    async fn set_secret(&self, user: &UserId, name: &str, value: Value) -> Result<()>;
+}
+
+/// A connection to make for someone who was let in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Admit {
+    /// A name to recognize it by, such as `Safari on a Mac`.
+    pub name: String,
+    /// What it is.
+    pub kind: ConnectionKind,
+    /// What it may use.
+    pub limits: Limits,
+    /// When it ends by itself.
+    pub until: Option<Time>,
+}

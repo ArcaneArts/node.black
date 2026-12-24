@@ -1,0 +1,778 @@
+//! Every operation there is, with its input. This is the one list that HTTP,
+//! MCP, the command line and the clients are made from. A new driver never adds
+//! to it.
+//!
+//! Where an input takes a user, it can be their ID or the name of their folder.
+//! Times are in milliseconds since 1970, and say so, because an AI only sees the
+//! description of the one field.
+
+use crate::answers::*;
+use crate::list::{Body, Does, Needs, Operation, read_input};
+use crate::{Error, Level, Result, Rev, Target, Time};
+use nbk_driver::{Blob, Change, Fields, Manifest, Query, Value};
+use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize, Serializer};
+
+/// The input of one operation, which knows the type of its answer.
+pub trait Ask: Serialize + DeserializeOwned + Into<Op> {
+    /// What the list says about it.
+    const OPERATION: &'static Operation;
+    /// What it answers.
+    type Answer: Serialize + DeserializeOwned;
+    /// Takes the answer out, if it belongs to this operation.
+    fn answer(answer: Answer) -> Option<Self::Answer>;
+}
+
+macro_rules! operations {
+    ($(
+        $(#[doc = $about:literal])+
+        $name:ident $id:literal
+        ($does:ident, $needs:expr $(, of $of:ident)? $(, with $body:ident)?)
+        -> $answer:ty
+        { $( $(#[$field_about:meta])+ $field:ident: $type:ty, )* }
+    )+) => {
+        $(
+            $(#[doc = $about])+
+            #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+            #[serde(deny_unknown_fields)]
+            pub struct $name { $( $(#[$field_about])+ pub $field: $type, )* }
+
+            impl From<$name> for Op {
+                fn from(it: $name) -> Self {
+                    Self::$name(it)
+                }
+            }
+
+            impl Ask for $name {
+                const OPERATION: &'static Operation = &Operation {
+                    id: $id,
+                    about: concat!($($about),+).trim_ascii_start(),
+                    does: Does::$does,
+                    needs: $needs,
+                    body: operations!(@body $($body)?),
+                    input: <$name as JsonSchema>::json_schema,
+                    answer: |generator| generator.subschema_for::<$answer>(),
+                };
+                type Answer = $answer;
+                fn answer(answer: Answer) -> Option<$answer> {
+                    match answer {
+                        Answer::$name(it) => Some(it),
+                        _ => None,
+                    }
+                }
+            }
+        )+
+
+        /// The list. Its order is the order to show it in.
+        pub const OPERATIONS: &[&Operation] = &[$($name::OPERATION),+];
+
+        /// Any operation, with its input.
+        #[derive(Debug, Clone, PartialEq)]
+        #[allow(missing_docs, reason = "each is documented on its input")]
+        pub enum Op { $( $name($name), )+ }
+
+        /// The answer to any operation. Sent without saying which, because
+        /// whoever asked knows.
+        #[derive(Debug, Clone, PartialEq)]
+        #[allow(missing_docs, reason = "each is documented on its input")]
+        #[allow(clippy::large_enum_variant, reason = "there is one at a time, on its way out")]
+        pub enum Answer { $( $name($answer), )+ }
+
+        impl Op {
+            /// Reads the input for an operation.
+            pub fn parse(id: &str, input: Value) -> Result<Self> {
+                match id {
+                    $( $id => read_input(input).map(Self::$name), )+
+                    _ => Err(Error::not_found(format!("operation {id}"))),
+                }
+            }
+
+            /// What the list says about this operation.
+            pub fn about(&self) -> &'static Operation {
+                match self { $( Self::$name(_) => $name::OPERATION, )+ }
+            }
+
+            /// The node it is about, if it is about one. What the operation
+            /// [needs](Operation::needs) is needed there.
+            pub fn target(&self) -> Option<&Target> {
+                match self { $( Self::$name(_it) => operations!(@of _it $($of)?), )+ }
+            }
+
+            /// The input, as it is sent.
+            pub fn input(&self) -> serde_json::Result<Value> {
+                match self { $( Self::$name(it) => serde_json::to_value(it), )+ }
+            }
+        }
+
+        impl Serialize for Answer {
+            fn serialize<S: Serializer>(&self, to: S) -> std::result::Result<S::Ok, S::Error> {
+                match self { $( Self::$name(it) => it.serialize(to), )+ }
+            }
+        }
+    };
+    (@body) => { Body::None };
+    (@body $body:ident) => { Body::$body };
+    (@of $it:ident) => { None };
+    (@of $it:ident $of:ident) => { Some(&$it.$of) };
+}
+
+operations! {
+    // Looking around.
+
+    /// One node: what it is, where it is, and what you may do with it.
+    Get "get" (Looks, Needs::Level(Level::Read), of r#ref) -> Entry {
+        /// The node.
+        r#ref: Target,
+    }
+
+    /// Everything about using one node: its records, its actions with the input
+    /// they take, and which of them you may use. Read this before the first call
+    /// on a kind you do not know.
+    Describe "describe" (Looks, Needs::Level(Level::Read), of r#ref) -> Description {
+        /// The node.
+        r#ref: Target,
+    }
+
+    /// What is in a node, by name. Something you cannot open is listed without
+    /// its details.
+    List "list" (Looks, Needs::Level(Level::Read), of r#ref) -> Page<Entry> {
+        /// The node, or a folder that its driver lists.
+        r#ref: Target,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// Every node of one kind or shape that you can open, wherever it is. This
+    /// is how an app finds what it shows.
+    Find "find" (Looks, Needs::SignIn) -> Page<Entry> {
+        /// Only this kind.
+        kind: Option<String>,
+        /// Only kinds with records of this shape, such as `events`.
+        shape: Option<String>,
+        /// Only what is somewhere below this.
+        under: Option<Target>,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// Nodes and records by their text, best first. Finds only what you can
+    /// open.
+    Search "search" (Looks, Needs::SignIn) -> Page<Hit> {
+        /// The words to look for.
+        text: String,
+        /// Only what is somewhere below this.
+        under: Option<Target>,
+        /// Only in this kind of node.
+        kind: Option<String>,
+        /// Only what happened or was written at this time or later, in
+        /// milliseconds since 1970.
+        from: Option<Time>,
+        /// Only what happened or was written before this time, in milliseconds
+        /// since 1970.
+        to: Option<Time>,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// What points at a node: text that mentions it, records with a field that
+    /// leads there, and links. Only what you can open.
+    Backlinks "backlinks" (Looks, Needs::Level(Level::Read), of r#ref) -> Page<Backlink> {
+        /// The node, or something in it.
+        r#ref: Target,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// Every kind of node there is, with its records and actions.
+    Kinds "kinds" (Looks, Needs::SignIn) -> Vec<Manifest> {}
+
+    // Changing the tree.
+
+    /// Makes a node. Send bytes, text or a blob to make a file that has them.
+    Create "create" (Changes, Needs::Level(Level::Write), of r#in, with BytesIn) -> Made {
+        /// The folder to make it in.
+        r#in: Target,
+        /// Its name.
+        name: String,
+        /// Its kind. Left out, the ending of the name decides.
+        kind: Option<String>,
+        /// What the kind asks for.
+        #[serde(default)]
+        input: Fields,
+        /// Its contents, if they are short text.
+        text: Option<String>,
+        /// Its contents, if they were uploaded before.
+        blob: Option<String>,
+        /// If the name is taken, use a free one, such as `plan 2.md`.
+        #[serde(default)]
+        rename: bool,
+    }
+
+    /// Shows a node in a second place. The node itself still decides who can
+    /// open it.
+    Link "link" (Changes, Needs::Level(Level::Write), of r#in) -> Entry {
+        /// The node to lead to. You need Read there.
+        to: Target,
+        /// The folder to put the link in.
+        r#in: Target,
+        /// Its name. Left out, the name of what it leads to.
+        name: Option<String>,
+        /// If the name is taken, use a free one.
+        #[serde(default)]
+        rename: bool,
+    }
+
+    /// Moves or renames a node, with everything in it. Refs to it keep working.
+    Move "move" (Changes, Needs::Level(Level::Write), of r#ref) -> Entry {
+        /// The node.
+        r#ref: Target,
+        /// The folder to move it to. You need Write there.
+        to: Option<Target>,
+        /// Its new name.
+        name: Option<String>,
+        /// Refuse if the node is not at this revision any more.
+        base: Option<Rev>,
+        /// If the name is taken, use a free one.
+        #[serde(default)]
+        rename: bool,
+    }
+
+    /// Puts a node in the trash, with everything in it.
+    Trash "trash" (Changes, Needs::Level(Level::Write), of r#ref) -> Done {
+        /// The node.
+        r#ref: Target,
+    }
+
+    /// What is in the trash and yours to put back, newest first.
+    ListTrash "list_trash" (Looks, Needs::SignIn) -> Page<Entry> {
+        /// Only what was somewhere below this.
+        under: Option<Target>,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// Takes a node out of the trash, back to where it was.
+    Restore "restore" (Changes, Needs::Level(Level::Write), of r#ref) -> Entry {
+        /// The node.
+        r#ref: Target,
+        /// Another folder to put it in, for when the old one is gone.
+        to: Option<Target>,
+    }
+
+    /// Removes something in the trash for good, with everything in it and all
+    /// of its history. This cannot be undone.
+    Delete "delete" (Changes, Needs::Level(Level::Admin), of r#ref) -> Done {
+        /// The node. It has to be in the trash.
+        r#ref: Target,
+    }
+
+    /// The settings of a node.
+    GetSettings "get_settings" (Looks, Needs::Level(Level::Read), of r#ref) -> Settings {
+        /// The node.
+        r#ref: Target,
+    }
+
+    /// Changes what a node's driver uses as its settings.
+    SetSettings "set_settings" (Changes, Needs::Level(Level::Admin), of r#ref) -> Settings {
+        /// The node.
+        r#ref: Target,
+        /// The new settings, all of them.
+        own: Value,
+        /// Refuse if the node is not at this revision any more.
+        base: Option<Rev>,
+    }
+
+    /// Limits how much can be in a folder. A user's quota is the one on their
+    /// folder.
+    SetQuota "set_quota" (Changes, Needs::Above, of r#ref) -> Settings {
+        /// The folder.
+        r#ref: Target,
+        /// The most it may take up, or null for no limit.
+        bytes: Option<u64>,
+    }
+
+    // What is in a node.
+
+    /// The contents of a node. Also of a record, as the file it would be on
+    /// disk, and of something its driver lists.
+    Read "read" (Looks, Needs::Level(Level::Read), of r#ref, with BytesOut) -> Contents {
+        /// What to read.
+        r#ref: Target,
+        /// An earlier revision.
+        rev: Option<Rev>,
+        /// The format to have it in, if its driver offers others.
+        r#as: Option<String>,
+        /// The first byte to send.
+        from: Option<u64>,
+        /// The byte to stop before.
+        to: Option<u64>,
+    }
+
+    /// Replaces the contents of a node, or of a record as the file it is on
+    /// disk. Send bytes, text or a blob. Every earlier version is kept.
+    Write "write" (Changes, Needs::Level(Level::Write), of r#ref, with BytesIn) -> Entry {
+        /// What to write.
+        r#ref: Target,
+        /// The new contents, if they are short text.
+        text: Option<String>,
+        /// The new contents, if they were uploaded before.
+        blob: Option<String>,
+        /// Refuse if the contents changed after this revision. Without it, the
+        /// last one to write wins.
+        base: Option<Rev>,
+    }
+
+    /// Stores bytes, to be mentioned in something that follows: a file field, an
+    /// action, a new node. Bytes that nothing mentions are cleaned up.
+    Upload "upload" (Changes, Needs::SignIn, with BytesIn) -> Blob {
+        /// What people see when they ask what takes up the space.
+        label: Option<String>,
+    }
+
+    /// One record.
+    GetRecord "get_record" (Looks, Needs::Level(Level::Read), of r#ref) -> Found {
+        /// The record, such as `node:k29x#event/ev1`.
+        r#ref: Target,
+    }
+
+    /// Records in a node, filtered and sorted.
+    Records "query" (Looks, Needs::Level(Level::Read), of r#ref) -> crate::answers::Records {
+        /// The node.
+        r#ref: Target,
+        /// Which ones.
+        query: Query,
+    }
+
+    /// Uses an action of a node. Which ones there are is in `describe`.
+    Call "call" (Changes, Needs::Action, of r#ref) -> Called {
+        /// The node, or something its driver lists.
+        r#ref: Target,
+        /// The action.
+        action: String,
+        /// The ID of the record to use it on, if it works on records.
+        on: Option<String>,
+        /// What the action asks for.
+        #[serde(default)]
+        input: Fields,
+        /// Refuse if anything in the node changed after this revision.
+        base: Option<Rev>,
+    }
+
+    /// Saves changes to records that were made on a device, perhaps a while ago.
+    /// They are merged field by field, and the later value stays.
+    Merge "merge" (Changes, Needs::Level(Level::Write), of r#ref) -> Merged {
+        /// The node.
+        r#ref: Target,
+        /// The revision the device had when it made them.
+        base: Rev,
+        /// The changes, in order.
+        changes: Vec<Change>,
+        /// When they were made by the clock of the device, in milliseconds since
+        /// 1970.
+        at: Option<Time>,
+    }
+
+    /// Whether a node works, and the numbers its driver knows.
+    GetStatus "get_status" (Looks, Needs::Level(Level::Read), of r#ref) -> Status {
+        /// The node.
+        r#ref: Target,
+    }
+
+    // Who has access.
+
+    /// Who can open a node, what they may do, and where that comes from.
+    GetAccess "get_access" (Looks, Needs::Level(Level::Read), of r#ref) -> Access {
+        /// The node.
+        r#ref: Target,
+    }
+
+    /// Gives a user access to a node and to everything in it, or changes what
+    /// they were given there. This cannot take away what they have from above.
+    Share "share" (Changes, Needs::Level(Level::Admin), of r#ref) -> Access {
+        /// The node.
+        r#ref: Target,
+        /// The user.
+        user: String,
+        /// What they may do.
+        level: Level,
+        /// Only this folder. Folders in it stay closed.
+        #[serde(default)]
+        only_here: bool,
+        /// When it ends by itself, in milliseconds since 1970.
+        until: Option<Time>,
+    }
+
+    /// Takes back what a user was given at a node.
+    Unshare "unshare" (Changes, Needs::Level(Level::Admin), of r#ref) -> Access {
+        /// The node.
+        r#ref: Target,
+        /// The user.
+        user: String,
+    }
+
+    /// Limits a folder to its own list of people. Only Admins still come in from
+    /// above. Everybody else there sees its name and nothing more.
+    Limit "limit" (Changes, Needs::Level(Level::Admin), of r#ref) -> Access {
+        /// The folder.
+        r#ref: Target,
+        /// Whether it is limited.
+        on: bool,
+    }
+
+    /// Asks the Admins of something for access to it. However often this is
+    /// used, they get one notice.
+    AskAccess "ask_access" (Changes, Needs::SignIn) -> Done {
+        /// What you would like to open.
+        r#ref: Target,
+        /// The level you need. Left out, Read.
+        level: Option<Level>,
+        /// A few words to go with it.
+        #[serde(default)]
+        message: String,
+    }
+
+    /// Says no to someone who asked for access. To say yes, share it with them.
+    RefuseAccess "refuse_access" (Changes, Needs::Level(Level::Admin), of r#ref) -> Access {
+        /// The node.
+        r#ref: Target,
+        /// Who asked.
+        user: String,
+    }
+
+    /// Everything that was shared with you and is not in a folder you can open.
+    Shared "shared" (Looks, Needs::SignIn) -> Page<Entry> {
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    // People and AIs.
+
+    /// Who you are here, and what you are connected through.
+    GetMe "me" (Looks, Needs::SignIn) -> Me {}
+
+    /// Everybody in the organization, by name.
+    Users "users" (Looks, Needs::SignIn) -> Page<User> {
+        /// Only names with this in them.
+        text: Option<String>,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// Adds a person, or an avatar for an AI. Both get a folder of their own and
+    /// nothing else. A person needs an invitation next.
+    AddUser "add_user" (Changes, Needs::Users) -> User {
+        /// What people call them.
+        name: String,
+        /// The name of their folder, which they also sign in with. Left out, it
+        /// is made from their name.
+        handle: Option<String>,
+        /// Whether this is an avatar.
+        #[serde(default)]
+        avatar: bool,
+    }
+
+    /// Changes a user's name or picture. What is left out stays.
+    SetUser "set_user" (Changes, Needs::Account) -> User {
+        /// The user. Left out, you.
+        user: Option<String>,
+        /// What people call them.
+        name: Option<String>,
+        /// The name of their folder.
+        handle: Option<String>,
+        /// A picture, as an uploaded blob.
+        picture: Option<String>,
+    }
+
+    /// Makes a link that lets a person in for the first time, or back in if they
+    /// lost every way to sign in. It replaces an earlier link. For somebody who
+    /// has signed in before this needs Admin on the whole organization, because
+    /// the link opens everything they have.
+    Invite "invite" (Changes, Needs::Users) -> Invitation {
+        /// The person.
+        user: String,
+        /// How many days it works. Left out, 7.
+        days: Option<u32>,
+    }
+
+    /// Turns an account off or back on. Nothing they have is lost.
+    TurnUser "turn_user" (Changes, Needs::Users) -> User {
+        /// The user.
+        user: String,
+        /// Whether they can use it.
+        on: bool,
+    }
+
+    /// Removes a user and gives what they have to someone else. Their folder
+    /// arrives as "From Sam", and where they were Admin the other person is.
+    RemoveUser "remove_user" (Changes, Needs::Top) -> Entry {
+        /// Who to remove.
+        user: String,
+        /// Who gets what they have.
+        to: String,
+    }
+
+    /// The AIs, scripts, devices and browsers that act as a user.
+    Connections "connections" (Looks, Needs::Account) -> Vec<Connection> {
+        /// The user. Left out, you.
+        user: Option<String>,
+    }
+
+    /// Connects an AI, a script or a device to an account, with what it may use.
+    /// The answer has its key, once. An AI cannot do this.
+    Connect "connect" (Changes, Needs::Account) -> Connected {
+        /// Whose account it uses. Left out, yours.
+        user: Option<String>,
+        /// A name to recognize it by.
+        name: String,
+        /// What it is.
+        kind: ConnectionKind,
+        /// The most it may do. An AI on a person's account gets Write at most.
+        level: Level,
+        /// The folders it may use, with everything in them. Left out,
+        /// everything the account can reach.
+        only: Option<Vec<Target>>,
+        /// When it ends by itself, in milliseconds since 1970.
+        until: Option<Time>,
+    }
+
+    /// Changes a connection, cuts it off, or lets it back in. What is left out
+    /// stays.
+    SetConnection "set_connection" (Changes, Needs::Account) -> Connection {
+        /// Its ID.
+        id: String,
+        /// Its new name.
+        name: Option<String>,
+        /// The most it may do.
+        level: Option<Level>,
+        /// The folders it may use, with everything in them. `/` is everything
+        /// the account can reach.
+        only: Option<Vec<Target>>,
+        /// Whether it works.
+        on: Option<bool>,
+    }
+
+    // What happened.
+
+    /// Everything that was changed in one node or record, newest first.
+    History "history" (Looks, Needs::Level(Level::Read), of r#ref) -> Page<Happened> {
+        /// The node, or a record in it.
+        r#ref: Target,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// Takes changes back. What somebody else changed afterwards stays, and is
+    /// listed.
+    Undo "undo" (Changes, Needs::SignIn) -> Undone {
+        /// The changes, by number.
+        changes: Vec<i64>,
+        /// Only say what would happen.
+        #[serde(default)]
+        preview: bool,
+    }
+
+    /// Takes back everything a user or one of their connections did since a
+    /// moment. What somebody else changed afterwards stays, and is listed.
+    UndoSince "undo_since" (Changes, Needs::SignIn) -> Undone {
+        /// The moment, in milliseconds since 1970.
+        since: Time,
+        /// The user. Left out, you.
+        user: Option<String>,
+        /// Only through this connection.
+        through: Option<String>,
+        /// Only what is somewhere below this.
+        under: Option<Target>,
+        /// Only say what would happen.
+        #[serde(default)]
+        preview: bool,
+    }
+
+    /// What happened lately in everything you can open, newest first.
+    Activity "activity" (Looks, Needs::SignIn) -> Page<Happened> {
+        /// Only what is somewhere below this.
+        under: Option<Target>,
+        /// Only what this user did.
+        user: Option<String>,
+        /// Only through this connection.
+        through: Option<String>,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// Who opened something in a folder, newest first.
+    Opened "opened" (Looks, Needs::Level(Level::Admin), of r#ref) -> Page<crate::answers::Opened> {
+        /// The folder or node.
+        r#ref: Target,
+        /// Only this user.
+        user: Option<String>,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// What a user or one of their connections opened, newest first.
+    OpenedBy "opened_by" (Looks, Needs::Account) -> Page<crate::answers::Opened> {
+        /// The user. Left out, you.
+        user: Option<String>,
+        /// Only through this connection.
+        through: Option<String>,
+        /// Only since this moment, in milliseconds since 1970.
+        since: Option<Time>,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// What a node takes up, by label and by what is in it.
+    GetUsage "get_usage" (Looks, Needs::Level(Level::Admin), of r#ref) -> Usage {
+        /// The node.
+        r#ref: Target,
+    }
+
+    /// Every change to anything you can open, oldest first. A device that was
+    /// away reads this to catch up.
+    Changes "changes" (Looks, Needs::SignIn) -> Page<Happened> {
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    // Talking about it.
+
+    /// What people wrote about a node, a record, or a place in one.
+    Comments "comments" (Looks, Needs::Level(Level::Read), of r#ref) -> Page<Thread> {
+        /// The node, or something in it.
+        r#ref: Target,
+        /// Also conversations that were marked as done.
+        #[serde(default)]
+        resolved: bool,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// Writes a comment, or a reply.
+    Comment "comment" (Changes, Needs::Level(Level::Write), of r#ref) -> Thread {
+        /// The node, or something in it.
+        r#ref: Target,
+        /// The text. A ref to a user in it mentions them.
+        text: String,
+        /// The conversation to reply in. Left out, this starts one.
+        thread: Option<String>,
+        /// Where in the contents it is about.
+        #[serde(default)]
+        place: Value,
+    }
+
+    /// Changes something you wrote, or removes it. Admins can remove what others
+    /// wrote.
+    SetComment "set_comment" (Changes, Needs::Level(Level::Write), of r#ref) -> Done {
+        /// The node, or something in it.
+        r#ref: Target,
+        /// The ID of the remark.
+        id: String,
+        /// The new text, or null to remove it.
+        text: Option<String>,
+    }
+
+    /// Marks a conversation as done, or opens it again.
+    Resolve "resolve" (Changes, Needs::Level(Level::Write), of r#ref) -> Thread {
+        /// The node, or something in it.
+        r#ref: Target,
+        /// The conversation.
+        thread: String,
+        /// Whether it is done.
+        on: bool,
+    }
+
+    /// What you should know: who shared something with you, mentioned you, or
+    /// wants access. Newest first.
+    Notices "notices" (Looks, Needs::SignIn) -> Page<Notice> {
+        /// Only the ones you have not seen.
+        #[serde(default)]
+        unseen: bool,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// Marks notices as seen.
+    SeeNotices "see_notices" (Changes, Needs::SignIn) -> Done {
+        /// Which ones. Left out, all of them.
+        ids: Option<Vec<String>>,
+    }
+
+    // Right now.
+
+    /// Who is looking at a node right now.
+    Here "here" (Looks, Needs::Level(Level::Read), of r#ref) -> Vec<Present> {
+        /// The node.
+        r#ref: Target,
+    }
+
+    /// Says that you are looking at a node, and where in it. Say it again when
+    /// the place changes, and at least once a minute.
+    Arrive "arrive" (Changes, Needs::Level(Level::Read), of r#ref) -> Vec<Present> {
+        /// The node.
+        r#ref: Target,
+        /// A name for this screen, because you can have several.
+        screen: String,
+        /// Where in it you are.
+        #[serde(default)]
+        place: Value,
+    }
+
+    /// Says that you stopped looking.
+    Leave "leave" (Changes, Needs::SignIn) -> Done {
+        /// The node.
+        r#ref: Target,
+        /// The name of the screen.
+        screen: String,
+    }
+
+    /// Sends a message to everybody who is watching a node. It is not kept.
+    Signal "signal" (Changes, Needs::Action, of r#ref) -> Done {
+        /// The node.
+        r#ref: Target,
+        /// Which message, from the manifest.
+        message: String,
+        /// What it says.
+        #[serde(default)]
+        values: Fields,
+    }
+
+    /// Tells you when something changes, as it happens.
+    Watch "watch" (Looks, Needs::SignIn, with Events) -> Event {
+        /// What to watch, each with everything in it. Left out, everything you
+        /// can open. Who is there and messages come only for nodes named here.
+        #[serde(default)]
+        on: Vec<Target>,
+        /// The number of the last change you know, to hear about later ones
+        /// first.
+        after: Option<i64>,
+    }
+}

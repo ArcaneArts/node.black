@@ -1,0 +1,725 @@
+//! What operations answer. Every type here is sent as it is, by every door.
+
+use crate::{Level, Limits, NodeId, Ref, Rev, Share, Time, UserId};
+use nbk_driver::{Blob, Fields, Health, Holds, Kind, Record, Stat, Value};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// Gives an answer the same traits as all the others.
+macro_rules! answers {
+    ($($(#[$about:meta])* $what:ident $name:ident $body:tt)*) => {$(
+        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+        $(#[$about])*
+        pub $what $name $body
+    )*};
+}
+
+/// One part of a long list.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "{T}Page")]
+pub struct Page<T> {
+    /// What is on this page.
+    pub items: Vec<T>,
+    /// Send this as `after` to get the next page. Null at the end.
+    pub next: Option<String>,
+}
+
+answers! {
+    /// It worked, and there is nothing more to say.
+    struct Done {}
+
+    /// A user, by name.
+    struct UserName {
+        /// The user.
+        pub id: UserId,
+        /// What people call them.
+        pub name: String,
+        /// Whether this is an avatar, the account of an AI.
+        pub avatar: bool,
+    }
+
+    /// A connection, by name.
+    struct Through {
+        /// The connection.
+        pub id: String,
+        /// The name it was given, such as `Claude on my laptop`.
+        pub name: String,
+    }
+
+    /// Who did something: "Sam", "Sam, through Claude" or "Dana, as Sam".
+    struct Who {
+        /// The user. Null when a node did it by itself.
+        pub user: Option<UserName>,
+        /// The AI, script or device they used, if it has a name.
+        pub through: Option<Through>,
+        /// Who it really was, if someone acted as this user.
+        pub really: Option<UserName>,
+    }
+
+    /// A node, by name.
+    struct Crumb {
+        /// The node.
+        pub r#ref: Ref,
+        /// Its name.
+        pub name: String,
+    }
+
+    /// A node, or something a driver lists inside one.
+    struct Entry {
+        /// What to point at it with.
+        pub r#ref: Ref,
+        /// Its name.
+        pub name: String,
+        /// Its kind, from a driver's manifest.
+        pub kind: String,
+        /// Whether other nodes can be in it.
+        pub holds_nodes: bool,
+        /// What you may do with it. Null if you can only see that it is there.
+        /// Then everything below is empty as well.
+        pub level: Option<Level>,
+        /// The way to it, starting at the highest folder you can open. Names
+        /// above that are not told.
+        pub above: Vec<Crumb>,
+        /// The revision of its place, settings, access and contents. Null for
+        /// something a driver lists.
+        pub rev: Option<Rev>,
+        /// The revision of the records in it, if it keeps any.
+        pub inside: Option<Rev>,
+        /// The size of its contents, if it has any.
+        pub bytes: Option<u64>,
+        /// When it was made.
+        pub made: Option<Time>,
+        /// When it, or something in it, last changed.
+        pub changed: Option<Time>,
+        /// Who changed it last.
+        pub changed_by: Option<Who>,
+        /// Whether it is limited to its own list of people.
+        pub limited: bool,
+        /// Where it leads, if it is a link.
+        pub link: Option<Ref>,
+        /// Set if it is in the trash.
+        pub trashed: Option<Trashed>,
+    }
+
+    /// How something got into the trash.
+    struct Trashed {
+        /// Who put it there.
+        pub by: Who,
+        /// When.
+        pub at: Time,
+    }
+
+    /// Everything there is to know about using a node.
+    struct Description {
+        /// The node.
+        pub entry: Entry,
+        /// Its kind: records, actions with their input, and shapes. Null if the
+        /// driver is gone.
+        pub kind: Option<Kind>,
+        /// The operations you may use on it.
+        pub operations: Vec<String>,
+        /// The actions you may use on it.
+        pub actions: Vec<String>,
+    }
+
+    /// Something that was made.
+    struct Made {
+        /// The new node.
+        pub entry: Entry,
+        /// What its driver had to say.
+        pub reply: Value,
+    }
+
+    /// Something that was found by its text.
+    struct Hit {
+        /// Where it is.
+        pub r#ref: Ref,
+        /// The node it is in, or is.
+        pub entry: Entry,
+        /// What to show as its title.
+        pub title: String,
+        /// The text around what was found.
+        pub text: String,
+        /// Where in that text the words are, as first and last character.
+        pub marks: Vec<(usize, usize)>,
+        /// When it happened or was written, if that means something.
+        pub when: Option<Time>,
+    }
+
+    /// Something that points at a node.
+    struct Backlink {
+        /// The exact place, such as one record.
+        pub r#ref: Ref,
+        /// The node it is in, or is.
+        pub entry: Entry,
+    }
+
+    /// The settings of a node.
+    struct Settings {
+        /// The revision they belong to.
+        pub rev: Rev,
+        /// The most that may be in it, in bytes. Null for no limit of its own.
+        pub quota: Option<u64>,
+        /// What its driver uses.
+        pub own: Value,
+    }
+
+    /// The contents of a node, or of something in one.
+    struct Contents {
+        /// A name for it as a file, with the ending.
+        pub name: String,
+        /// The revision these are from.
+        pub rev: Option<Rev>,
+        /// The hash and full size, if they are stored as they are.
+        pub blob: Option<Blob>,
+        /// How many bytes follow.
+        pub bytes: Option<u64>,
+        /// The contents, if they are text, were not too long, and are not sent
+        /// next to this.
+        pub text: Option<String>,
+    }
+
+    /// One record, and when it was that way.
+    struct Found {
+        /// The record.
+        pub record: Record,
+        /// The revision of the records it is from.
+        pub rev: Rev,
+    }
+
+    /// Some records.
+    struct Records {
+        /// The records.
+        pub items: Vec<Record>,
+        /// The revision they are from.
+        pub rev: Rev,
+        /// Whether there are more after the last one.
+        pub more: bool,
+    }
+
+    /// What an action did.
+    struct Called {
+        /// The driver's answer.
+        pub reply: Value,
+        /// The revision now.
+        pub rev: Rev,
+        /// The number of the change, for taking it back. Null if nothing
+        /// changed.
+        pub change: Option<i64>,
+    }
+
+    /// What came of changes that were made somewhere else.
+    struct Merged {
+        /// The revision now.
+        pub rev: Rev,
+        /// Values that somebody else had changed in the meantime. The ones that
+        /// were sent took their place, because they came last.
+        pub replaced: Vec<Replaced>,
+    }
+
+    /// A value that gave way to a later one.
+    struct Replaced {
+        /// The record.
+        pub r#ref: Ref,
+        /// The field.
+        pub field: String,
+        /// What it was.
+        pub was: Value,
+        /// Who had set it.
+        pub by: Who,
+    }
+
+    /// How a node is doing.
+    struct Status {
+        /// Whether it works.
+        pub health: Health,
+        /// Numbers its driver knows, such as how much is unread.
+        pub stats: Vec<Stat>,
+    }
+
+    /// Who can open a node, and why.
+    struct Access {
+        /// The node.
+        pub r#ref: Ref,
+        /// Its revision.
+        pub rev: Rev,
+        /// Everybody who has access, highest level first.
+        pub users: Vec<Has>,
+        /// Whether only Admins come in from above.
+        pub limited: bool,
+        /// Who would come in from above if it was not limited.
+        pub kept_out: Vec<Has>,
+        /// Who asked for access. Only told to Admins.
+        pub asked: Vec<Asked>,
+    }
+
+    /// Someone who has access.
+    struct Has {
+        /// Who.
+        pub user: UserName,
+        /// What they may do, all things together.
+        pub level: Level,
+        /// This is their own folder, or is in it.
+        pub owner: bool,
+        /// What they were given at this very node.
+        pub here: Option<Share>,
+        /// What they have from above.
+        pub above: Option<Above>,
+        /// For an avatar, who can connect AIs to it and so sees what it sees.
+        pub connects: Vec<UserName>,
+    }
+
+    /// Access that comes from a folder above.
+    struct Above {
+        /// What was given there.
+        pub share: Share,
+        /// The folder. Null if you cannot open it.
+        pub from: Option<Crumb>,
+    }
+
+    /// Someone who would like access.
+    struct Asked {
+        /// Who.
+        pub user: UserName,
+        /// The connection that was refused, if an AI ran into it.
+        pub through: Option<Through>,
+        /// The level that would be enough.
+        pub level: Level,
+        /// What they wrote, if they did.
+        pub message: String,
+        /// When they last tried.
+        pub at: Time,
+        /// How often.
+        pub times: u32,
+    }
+
+    /// Someone in the organization.
+    struct User {
+        /// Their ID. Their folder is the node with the same ID.
+        pub id: UserId,
+        /// The name of their folder, which is also what they sign in with.
+        pub handle: String,
+        /// What people call them.
+        pub name: String,
+        /// Whether this is an avatar, the account of an AI.
+        pub avatar: bool,
+        /// Whether they can use their account.
+        pub state: UserState,
+        /// A picture, as a blob.
+        pub picture: Option<String>,
+        /// When the account was made.
+        pub made: Time,
+    }
+
+    /// Whether someone can use their account.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    enum UserState {
+        /// They were added, and have not signed in yet.
+        New,
+        /// Everything is as usual.
+        On,
+        /// It was turned off.
+        Off,
+    }
+
+    /// Who you are here.
+    struct Me {
+        /// Your account.
+        pub user: User,
+        /// What you are using.
+        pub through: Option<Connection>,
+        /// Who you really are, while you act as someone else.
+        pub really: Option<UserName>,
+        /// The top of the tree.
+        pub top: Crumb,
+        /// What you may do at the top. Null if you can only open things deeper.
+        pub level: Option<Level>,
+        /// The folder everybody's account is in.
+        pub users: Ref,
+        /// Notices you have not seen.
+        pub unseen: u64,
+    }
+
+    /// A way in for someone who cannot sign in yet.
+    struct Invitation {
+        /// Whose account it opens.
+        pub user: User,
+        /// The secret part of the link. It is shown once and works once.
+        pub code: String,
+        /// When it stops working.
+        pub until: Time,
+    }
+
+    /// Something that acts as a user: an AI, a script, a device or a browser.
+    struct Connection {
+        /// Its ID.
+        pub id: String,
+        /// Whose account it uses.
+        pub user: UserName,
+        /// The name it was given.
+        pub name: String,
+        /// What it is.
+        pub kind: ConnectionKind,
+        /// What it may use.
+        pub limits: Limits,
+        /// Who connected it, which can be someone else for an avatar.
+        pub made_by: UserName,
+        /// When.
+        pub made: Time,
+        /// When it was last used.
+        pub used: Option<Time>,
+        /// When it ends by itself.
+        pub until: Option<Time>,
+        /// Whether it works. One that was cut off can be let in again.
+        pub on: bool,
+    }
+
+    /// What a connection is.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    enum ConnectionKind {
+        /// An AI app. It never gets Admin on a person's account.
+        Ai,
+        /// A key for a script.
+        Key,
+        /// A computer or phone that keeps copies.
+        Device,
+        /// Someone signed in with a browser.
+        Browser,
+    }
+
+    /// A new connection, with the key to use it.
+    struct Connected {
+        /// The connection.
+        pub connection: Connection,
+        /// The key. It is shown once.
+        pub key: String,
+    }
+
+    /// Something that happened: one entry in the history of a node, in the list
+    /// of activity, and in what a device reads to catch up.
+    struct Happened {
+        /// The number of the change, which only goes up. Null if something was
+        /// said and nothing changed.
+        pub change: Option<i64>,
+        /// What it happened to.
+        pub r#ref: Ref,
+        /// What that was called.
+        pub name: String,
+        /// Who did it.
+        pub who: Who,
+        /// When.
+        pub at: Time,
+        /// What was changed.
+        pub what: What,
+        /// The revision it made, for looking at how things were.
+        pub rev: Option<Rev>,
+        /// The same in words.
+        pub said: Vec<Said>,
+        /// Whether you can take it back.
+        pub can_undo: bool,
+    }
+
+    /// What a change changed.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    enum What {
+        /// It was made.
+        Made,
+        /// Its contents.
+        Contents,
+        /// Records in it.
+        Records,
+        /// Its name, or the folder it is in.
+        Place,
+        /// Its settings.
+        Settings,
+        /// Who has access.
+        Access,
+        /// The account it is.
+        Account,
+        /// It was put in the trash.
+        Trashed,
+        /// It was taken out of the trash.
+        Restored,
+        /// It was removed for good.
+        Deleted,
+        /// Nothing. Something was only said.
+        Nothing,
+    }
+
+    /// A sentence about something that happened, in parts, so that every reader
+    /// sees times in their own time zone and people by their name now.
+    #[derive(Default)]
+    struct Said {
+        /// Which sentence, for programs.
+        pub id: String,
+        /// What follows after the name of whoever did it, with places for
+        /// values: `moved {title} to {start}`.
+        pub text: String,
+        /// The values.
+        pub values: Fields,
+        /// What the values are, where that is known and not plain text.
+        pub holds: BTreeMap<String, Holds>,
+    }
+
+    /// What came of taking changes back.
+    struct Undone {
+        /// The changes that were taken back, by number.
+        pub changes: Vec<i64>,
+        /// The changes this made in turn. Undoing those puts everything back.
+        /// Empty if it was only a preview.
+        pub by: Vec<i64>,
+        /// What was left as it is, and why.
+        pub skipped: Vec<Skipped>,
+    }
+
+    /// Something that was not undone.
+    struct Skipped {
+        /// The change.
+        pub change: i64,
+        /// What it had changed.
+        pub r#ref: Ref,
+        /// What that is called.
+        pub name: String,
+        /// Why it was left alone.
+        pub why: Skip,
+    }
+
+    /// Why something was not undone.
+    #[serde(tag = "why", rename_all = "snake_case")]
+    enum Skip {
+        /// Someone else changed the same thing afterwards.
+        ChangedSince {
+            /// Who.
+            who: Who,
+            /// When.
+            at: Time,
+        },
+        /// It reached something outside, or it is not kept what was there.
+        CannotBeUndone,
+        /// You may not change this.
+        NoAccess,
+        /// It is gone.
+        Gone,
+    }
+
+    /// Someone opened something. Opening it again within a few minutes counts
+    /// in the same line.
+    struct Opened {
+        /// What was opened.
+        pub r#ref: Ref,
+        /// What it is called.
+        pub name: String,
+        /// Who opened it.
+        pub who: Who,
+        /// When first.
+        pub at: Time,
+        /// When last.
+        pub last: Time,
+        /// How often.
+        pub times: u32,
+    }
+
+    /// What a node takes up, with everything in it.
+    struct Usage {
+        /// The node.
+        pub r#ref: Ref,
+        /// What is there now, in bytes.
+        pub now: u64,
+        /// What only older versions still have.
+        pub old: u64,
+        /// What is in the trash.
+        pub trash: u64,
+        /// The same by label, such as `attachments`, largest first.
+        pub labels: Vec<Label>,
+        /// The most it may take up. Null for no limit of its own.
+        pub quota: Option<u64>,
+        /// What is straight inside, largest first.
+        pub inside: Vec<Size>,
+    }
+
+    /// Bytes under one label.
+    struct Label {
+        /// What the driver called them.
+        pub label: String,
+        /// What is there now.
+        pub now: u64,
+        /// What only older versions still have.
+        pub old: u64,
+    }
+
+    /// Something in a folder, and what it takes up.
+    struct Size {
+        /// The node.
+        pub r#ref: Ref,
+        /// Its name.
+        pub name: String,
+        /// Everything in it together, old versions too.
+        pub bytes: u64,
+    }
+
+    /// A conversation about a node, or about a place in one.
+    struct Thread {
+        /// Its ID.
+        pub id: String,
+        /// What it is about.
+        pub r#ref: Ref,
+        /// Where in the contents: a passage, a point in a picture. Its meaning
+        /// is agreed between the screens that show this kind.
+        pub place: Value,
+        /// The revision it was written about. The place may be gone since.
+        pub rev: Option<Rev>,
+        /// What was said, oldest first.
+        pub remarks: Vec<Remark>,
+        /// Set once somebody marked it as done.
+        pub resolved: Option<Resolved>,
+    }
+
+    /// One thing somebody said.
+    struct Remark {
+        /// Its ID.
+        pub id: String,
+        /// Who said it.
+        pub who: Who,
+        /// When.
+        pub at: Time,
+        /// When it was last changed.
+        pub edited: Option<Time>,
+        /// The text. Refs in it are links, and a ref to a user mentions them.
+        pub text: String,
+    }
+
+    /// Who marked a conversation as done.
+    struct Resolved {
+        /// Who.
+        pub who: Who,
+        /// When.
+        pub at: Time,
+    }
+
+    /// Something you should know.
+    struct Notice {
+        /// Its ID.
+        pub id: String,
+        /// Who caused it, if someone did.
+        pub who: Option<Who>,
+        /// What it is about.
+        pub r#ref: Option<Ref>,
+        /// What that is called.
+        pub name: Option<String>,
+        /// What happened.
+        pub what: NoticeKind,
+        /// The same in words.
+        pub said: Said,
+        /// When it last happened.
+        pub at: Time,
+        /// How often. Ten times the same is one notice.
+        pub times: u32,
+        /// Whether you have seen it.
+        pub seen: bool,
+    }
+
+    /// What a notice is about.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    enum NoticeKind {
+        /// Someone wants access to something you are Admin of.
+        Asked,
+        /// Something was shared with you.
+        Shared,
+        /// Someone mentioned you.
+        Mentioned,
+        /// Someone wrote in a conversation you are in, or about something you
+        /// made.
+        Commented,
+        /// Someone acted as you.
+        Impersonated,
+        /// You were given what someone else had.
+        Transferred,
+        /// A folder is nearly full.
+        Filling,
+        /// A node does not work and needs somebody.
+        Stuck,
+        /// Its driver says so.
+        Driver,
+    }
+
+    /// Someone who is looking at a node right now.
+    struct Present {
+        /// Who.
+        pub user: UserName,
+        /// The AI, script or device, if it has a name.
+        pub through: Option<Through>,
+        /// One screen. The same person can have two.
+        pub screen: String,
+        /// Where in it they are, such as a place in a text.
+        pub place: Value,
+        /// Since when.
+        pub since: Time,
+    }
+
+    /// Something that happens while you watch.
+    #[serde(tag = "event", rename_all = "snake_case")]
+    enum Event {
+        /// Something changed. Ask again for whatever you show of it.
+        Changed {
+            /// The change.
+            it: Box<Happened>,
+            /// The folder it is in now, if you can open that.
+            parent: Option<NodeId>,
+        },
+        /// Someone came, moved or left. This is everybody who is there now.
+        Here {
+            /// Where.
+            r#ref: Ref,
+            /// Who.
+            who: Vec<Present>,
+        },
+        /// A message that is not kept, such as that somebody is typing.
+        Live {
+            /// Where.
+            r#ref: Ref,
+            /// Who sent it.
+            who: Who,
+            /// Which message, from the manifest.
+            message: String,
+            /// What it says.
+            values: Fields,
+        },
+        /// There is a new notice for you.
+        Notice {
+            /// The notice.
+            it: Box<Notice>,
+        },
+        /// What you can open has changed. Ask again for every list you show.
+        Access,
+        /// Too much happened at once and some of it was left out. Ask again for
+        /// everything you show.
+        Behind,
+    }
+}
+
+impl Said {
+    /// The sentence in one piece. `show` turns a value into words, and gets what
+    /// the value holds if that is known. A value that is missing leaves its
+    /// name.
+    pub fn read(&self, show: impl Fn(&Value, Option<&Holds>) -> String) -> String {
+        let mut out = String::new();
+        let mut rest = self.text.as_str();
+        while let Some((before, after)) = rest.split_once('{') {
+            let Some((name, after)) = after.split_once('}') else {
+                break;
+            };
+            out.push_str(before);
+            match self.values.get(name) {
+                Some(value) => out.push_str(&show(value, self.holds.get(name))),
+                None => out.push_str(name),
+            }
+            rest = after;
+        }
+        out + rest
+    }
+}
