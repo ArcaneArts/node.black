@@ -4,5 +4,7 @@
 
 mod ending;
 mod ground;
+mod model;
+mod random;
 mod taking;
 mod telling;
