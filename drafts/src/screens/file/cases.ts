@@ -13,6 +13,7 @@ export const FILE: Case[] = [
   { id: 'file-comment', title: 'A comment on a spot in the picture', to: `${HERO}?comment=boats` },
   { id: 'file-comment-words', title: 'A comment on a few words', to: `${BRIEF}?comment=count` },
   { id: 'file-zoom', title: 'Zoomed in on the boats', to: `${HERO}?case=zoom` },
+  { id: 'file-zoom-past', title: 'Zoomed in, on an older version', to: `${HERO}?case=zoom&v=4` },
   { id: 'file-write', title: 'Writing a comment on one word', to: `${BRIEF}?case=write` },
   { id: 'file-point', title: 'Picking the spot for a comment', to: `${HERO}?case=point` },
   { id: 'file-fork', title: 'Two versions, pick one', to: '/projects/boathouse/budget.md', main: true },

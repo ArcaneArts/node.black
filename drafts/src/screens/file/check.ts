@@ -233,6 +233,29 @@ export const FILE_CHECKS: Check[] = [
     },
   },
   {
+    name: 'the way out of zoom is never covered on a phone', at: `${HERO}?case=zoom&v=4`, on: { ...phone, reducedMotion: 'reduce' },
+    async run(page) {
+      const { x, y } = await middle(page, '.file-zoom');
+      same(await page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest('button')?.className, [x, y] as const), 'file-zoom glass', 'what is on top there');
+      await page.touchscreen.tap(x, y);
+      same(await level(page), 'whole', 'after a tap on it');
+    },
+  },
+  {
+    name: 'a zoomed picture with one version reaches down to the bar', at: MANY, on: { ...phone, reducedMotion: 'reduce' },
+    async run(page) {
+      const rest = await lie(page);
+      for (let i = 0; i < 3; i++) await page.keyboard.press('+');
+      const gap = await page.evaluate(() => {
+        const [picture, bar] = ['.file-picture', '.file-dock'].map((one) => document.querySelector(one)?.getBoundingClientRect() ?? new DOMRect());
+        return Math.round((bar?.top ?? 0) - (picture?.bottom ?? 0));
+      });
+      must((await lie(page)).covers && gap >= 0 && gap <= 20, `${gap} pixels are left`);
+      await page.keyboard.press('0');
+      same(await lie(page), rest, 'back where it was');
+    },
+  },
+  {
     name: 'zooming stays smooth', at: HERO, on: desktop, alone: true,
     async run(page) {
       const { x, y } = await middle(page, '.file-picture');

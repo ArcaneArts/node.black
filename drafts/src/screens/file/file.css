@@ -199,6 +199,11 @@
   .file-steps + .file-picture { padding-top: 44px; }
   .file-figure .file-steps { position: absolute; z-index: 5; left: 50%; top: calc(50% - 37.5vw - 22px); translate: -50% 0; }
   .file-steps:has(+ .file-picture[data-zoomed]) { visibility: hidden; }
+  /* Without a slider the bar below is lower. The picture rests where it always does. */
+  .file-main:not(:has(.file-rail)) .file-picture { height: calc(100% + 44px); padding-bottom: 44px; }
+  /* The bar grows over a larger picture while looking back. */
+  .file-main:has(.file-picture[data-zoomed]):has(.file-history[data-past]) .file-dock .file-feather { visibility: visible; }
+  .file-main:has(.file-history[data-past]) .file-zoom { bottom: 78px; }
   .file-frame, .file-placing { border-radius: 0; }
   .file-pin { width: 36px; height: 36px; }
   .file-beside { display: none; }

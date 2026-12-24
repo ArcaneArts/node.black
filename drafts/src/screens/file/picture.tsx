@@ -247,17 +247,17 @@ export function Picture({ item, look, threads, chosen, draft, placing, loading, 
           />
         )}
         {!inside && hint}
+        {loading && (
+          <span className="file-getting glass" role="status">
+            <Where sync="online" progress={0.37} />Getting {size(item.bytes * 0.37)} of {size(item.bytes)}
+          </span>
+        )}
       </div>
       {inside && hint}
       {inside && (
         <button type="button" className="file-zoom glass" aria-label={`Zoomed in ${times(zoom.s)}. Show the whole picture`} title="Show the whole picture" onClick={whole}>
           {times(zoom.s)}<Minimize2 size={14} aria-hidden />
         </button>
-      )}
-      {loading && (
-        <span className="file-getting glass" role="status">
-          <Where sync="online" progress={0.37} />Getting {size(item.bytes * 0.37)} of {size(item.bytes)}
-        </span>
       )}
     </div>
   );
