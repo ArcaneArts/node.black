@@ -1,8 +1,7 @@
 //! What the core keeps about a node, inside the settings that storage keeps for
-//! it. Storage is getting its own place for most of this. When it has, only this
-//! module and the few functions that change a bag have to change with it.
+//! it.
 
-use nbk_core::{ConnectionKind, Error, Limits, NodeId, Ref, Result, Time, UserState};
+use nbk_core::{ConnectionKind, Error, Limits, NodeId, Result, Time, UserState};
 use nbk_driver::Value;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -11,12 +10,6 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Bag {
-    /// Whether only Admins come in from above.
-    #[serde(skip_serializing_if = "is_default")]
-    pub limited: bool,
-    /// Where it leads, if it is a link.
-    #[serde(skip_serializing_if = "is_default")]
-    pub link: Option<Ref>,
     /// The most bytes that may be in it.
     #[serde(skip_serializing_if = "is_default")]
     pub quota: Option<u64>,

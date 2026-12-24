@@ -1,6 +1,5 @@
 //! Looking at nodes, making them, and moving them around.
 
-use crate::bag::Bag;
 use crate::drivers::{LINK, Work};
 use crate::find::Found;
 use crate::people::Me;
@@ -9,8 +8,6 @@ use crate::{Inner, TOP, USERS, ids, limit, not_yet, stored};
 use nbk_core::*;
 use nbk_driver::{Change, Fields, Kind, SyncWay, Thing, Value};
 use nbk_store::{By, Create, Entry as Stored, Line, To};
-use std::collections::HashSet;
-use std::sync::Arc;
 
 impl Inner {
     /// A node, as somebody may see it.
@@ -47,8 +44,9 @@ impl Inner {
         entry.bytes = stored.bytes;
         entry.made = Some(stored.made);
         entry.changed = Some(stored.changed);
-        entry.limited = place.bag.limited;
-        entry.link = place.bag.link.clone();
+        entry.changed_by = Some(self.who(&stored.changed_by));
+        entry.limited = place.limited;
+        entry.link = place.link.clone();
         entry
     }
 
@@ -158,12 +156,15 @@ impl Inner {
         check_name(name)?;
         match self.is_free(folder, name) {
             Err(Error::Taken { .. }) if rename => {
-                let mut taken = HashSet::new();
-                self.each_child(folder, |entry| {
-                    taken.insert(name_key(&entry.name));
-                    Ok(())
-                })?;
-                Ok(free_name(name, |key| taken.contains(key)))
+                let mut wrong = None;
+                let free = free_name(name, |key| match self.child(folder, key) {
+                    Ok(found) => found.is_some(),
+                    Err(e) => {
+                        wrong = Some(e);
+                        false
+                    }
+                });
+                wrong.map_or(Ok(free), Err)
             }
             free => free.map(|()| name.to_owned()),
         }
@@ -245,27 +246,27 @@ impl Inner {
             by: by.clone(),
             outcome: vetted.outcome,
             blobs: host.held(),
+            also: vec![],
             said: vec![said("_made", "added it")],
             tell: vec![],
         });
-        let made = match made {
-            Ok(made) => made,
-            Err(e) => {
-                // Perhaps somebody took the name a moment ago.
-                self.is_free(folder_id, &name)?;
-                return Err(self.wrong(e));
-            }
-        };
+        let made = made.map_err(|e| self.wrong(e))?;
         self.tell();
         let entry = self.entry_now(me, &stored::id(&made.node)?)?;
         let reply = made.reply;
         Ok(Made { entry, reply })
     }
 
-    /// Makes a node that no driver has a say in.
-    pub fn make_plain(&self, folder: &NodeId, name: &str, kind: &str, by: &By) -> Result<NodeId> {
+    /// Makes a node that no driver has a say in, with all it needs in one step.
+    pub fn make_plain(
+        &self,
+        folder: &NodeId,
+        name: &str,
+        kind: &str,
+        also: Vec<To>,
+        by: &By,
+    ) -> Result<NodeId> {
         check_name(name)?;
-        self.is_free(folder, name)?;
         let kind = match kind {
             LINK => self.drivers.link(),
             kind => self.drivers.get(kind)?.stored.clone(),
@@ -278,6 +279,7 @@ impl Inner {
             by: by.clone(),
             outcome: Default::default(),
             blobs: vec![],
+            also,
             said: vec![said("_made", "added it")],
             tell: vec![],
         });
@@ -295,17 +297,8 @@ impl Inner {
         }
         let name = ask.name.unwrap_or_else(|| to.entry.name.clone());
         let name = self.name_in(&folder.place.id, &name, ask.rename)?;
-        let id = self.make_plain(&folder.place.id, &name, LINK, by)?;
-        let bag = Bag {
-            link: Some(to.at()),
-            ..Bag::default()
-        };
-        let quiet = By {
-            request: None,
-            ..by.clone()
-        };
-        let (_, made) = self.place(&id)?;
-        self.set_bag(&id, &quiet, made.rev, &bag)?;
+        let also = vec![To::Link(Some(to.at().to_string()))];
+        let id = self.make_plain(&folder.place.id, &name, LINK, also, by)?;
         self.entry_now(me, &id)
     }
 
@@ -335,6 +328,8 @@ impl Inner {
             }
         };
         let elsewhere = to.id != from.id;
+        // Nobody limits anything between looking and moving.
+        let _alone = elsewhere.then(|| self.alone());
         if elsewhere {
             self.may_leave(me, place)?;
         }
@@ -358,24 +353,22 @@ impl Inner {
     /// something limited in it would open to the Admins of wherever it goes,
     /// perhaps to the very person who moves it. That is for an Admin of what is
     /// limited to decide.
-    fn may_leave(&self, me: &Me, place: &Arc<Place>) -> Result<()> {
-        if place.bag.limited && me.level(place) < Some(Level::Admin) {
-            let why = format!(
-                "{} is limited to its own list of people, and only an Admin of it can move it",
-                place.name
-            );
+    fn may_leave(&self, me: &Me, place: &Place) -> Result<()> {
+        for limited in self.storage.all_limited().map_err(|e| self.wrong(e))? {
+            let limited = self.place(&stored::id(&limited)?)?.0;
+            if !limited.is_in(&place.id) || me.level(&limited) >= Some(Level::Admin) {
+                continue;
+            }
+            // Without its name, because they may not know it.
+            let why = if limited.id == place.id {
+                format!(
+                    "{} is limited, and only an Admin of it can move it",
+                    place.name
+                )
+            } else {
+                "something in it is limited, and only an Admin of that can move it".into()
+            };
             return Err(Error::refused(why));
-        }
-        if place.holds_nodes {
-            self.each_child(&place.id, |entry| {
-                let child = self.place_of(&entry)?;
-                // Without its name, because they may not know it.
-                self.may_leave(me, &child).map_err(|_| {
-                    Error::refused(
-                        "something in it is limited, and only an Admin of that can move it",
-                    )
-                })
-            })?;
         }
         Ok(())
     }

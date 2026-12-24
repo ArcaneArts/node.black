@@ -81,7 +81,7 @@ impl Inner {
     /// open it.
     fn follow(&self, me: &Me, mut found: Found) -> Result<Found> {
         for _ in 0..LINKS {
-            let Some(link) = &found.place.bag.link else {
+            let Some(link) = &found.place.link else {
                 return Ok(found);
             };
             if found.level.is_none() {

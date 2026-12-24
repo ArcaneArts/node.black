@@ -100,6 +100,7 @@ impl Inner {
                 by: by.clone(),
                 outcome: Default::default(),
                 blobs: vec![],
+                also: vec![],
                 said: vec![],
                 tell: vec![],
             });

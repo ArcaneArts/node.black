@@ -42,6 +42,7 @@ impl Inner {
                 Error::Conflict { what, current }
             }
             Stored::Refused { why } => Error::Refused { why },
+            Stored::Taken { name } => Error::Taken { name },
             Stored::Source { why } => Error::bad_input("contents", why),
             Stored::Full { .. } => {
                 (self.trouble)(&e.to_string());

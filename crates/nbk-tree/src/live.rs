@@ -24,8 +24,6 @@ pub(crate) struct Live {
     bells: broadcast::Sender<Bell>,
     /// The last change that everybody heard of.
     last: Mutex<i64>,
-    /// The numbers of the latest changes.
-    numbers: Mutex<VecDeque<Changed>>,
     here: Mutex<HashMap<NodeId, Vec<Guest>>>,
 }
 
@@ -60,7 +58,6 @@ impl Live {
         Self {
             bells: broadcast::channel(BEHIND).0,
             last: Mutex::default(),
-            numbers: Mutex::default(),
             here: Mutex::default(),
         }
     }
@@ -68,14 +65,6 @@ impl Live {
     pub fn accounts_changed(&self) {
         // Nobody may be listening, and that is fine.
         let _ = self.bells.send(Bell::Accounts);
-    }
-
-    /// The number of the change that made a revision, if it is recent.
-    pub fn number_of(&self, node: &str, rev: Rev, what: &[&str]) -> Option<i64> {
-        let numbers = hold(&self.numbers);
-        let mut latest = numbers.iter().rev();
-        let found = latest.find(|c| c.node == node && c.after == rev && what.contains(&&*c.what));
-        found.map(|changed| changed.number)
     }
 }
 
@@ -118,12 +107,6 @@ impl Inner {
             };
             for changed in page {
                 *last = changed.number;
-                let mut numbers = hold(&self.live.numbers);
-                numbers.push_back(changed.clone());
-                if numbers.len() > BEHIND {
-                    numbers.pop_front();
-                }
-                drop(numbers);
                 let _ = self.live.bells.send(Bell::Changed(Arc::new(changed)));
             }
         }
@@ -131,6 +114,14 @@ impl Inner {
 
     /// What somebody hears about one change.
     fn about(&self, me: &Me, on: &[NodeId], changed: &Changed) -> Result<Vec<Event>> {
+        // How far somebody else has read is nobody's business.
+        if changed
+            .only_for
+            .as_ref()
+            .is_some_and(|user| *user != me.id().as_str())
+        {
+            return Ok(vec![]);
+        }
         let id = crate::stored::id(&changed.node)?;
         let was = |field: &str| changed.was.get(field).and_then(Value::as_str);
         // Where it was, if it was moved or removed.
@@ -144,6 +135,8 @@ impl Inner {
             .as_ref()
             .is_some_and(|from| watched(from) && me.level(from).is_some());
         let old_name = was("name").unwrap_or_default().to_owned();
+        // Changes to who can open what is in it.
+        let opens = matches!(&*changed.what, "place" | "limited" | "trashed");
         let what = what(&changed.what);
         let mut out = Vec::new();
         match self.place(&id) {
@@ -161,7 +154,7 @@ impl Inner {
                     // It went somewhere they cannot follow.
                     out.push(self.changed(changed, id.into(), old_name, what, None));
                 }
-                let everybody = place.holds_nodes && matches!(what, What::Place | What::Settings);
+                let everybody = place.holds_nodes && opens;
                 if everybody || was("user") == Some(me.id().as_str()) {
                     out.push(Event::Access);
                 }
@@ -462,7 +455,10 @@ fn what(text: &str) -> What {
         "inside" => What::Records,
         "place" => What::Place,
         "settings" => What::Settings,
-        "share" => What::Access,
+        "share" | "limited" => What::Access,
+        "link" => What::Place,
+        "trashed" => What::Trashed,
+        "secret" => What::Settings,
         "account" => What::Account,
         "deleted" => What::Deleted,
         _ => What::Nothing,

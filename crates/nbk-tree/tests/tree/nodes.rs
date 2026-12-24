@@ -59,6 +59,15 @@ async fn a_name_is_used_once_and_makes_sense() {
             "{name:?}: {answer:?}"
         );
     }
+    // On a Mac these would be one file.
+    let shout = stage
+        .run(&stage.dana, "create", new("PLAN.txt", false))
+        .await;
+    assert_eq!(shout, taken);
+    let found = stage
+        .ok(&stage.dana, "get", json!({ "ref": "/PLAN.TXT" }))
+        .await;
+    assert_eq!(found["name"], "plan.txt");
     let long = "ä".repeat(127);
     stage.ok(&stage.dana, "create", new(&long, false)).await;
     let found = stage

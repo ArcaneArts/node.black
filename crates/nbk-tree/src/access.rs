@@ -97,10 +97,8 @@ impl Inner {
             let why = format!("{} has its own list of people already", place.name);
             return Err(Error::refused(why));
         }
-        if place.bag.limited != on {
-            let mut bag = place.bag.clone();
-            bag.limited = on;
-            self.set_bag(&place.id, by, entry.rev, &bag)?;
+        if place.limited != on {
+            self.edit(&place.id, by, entry.rev, To::Limited(on))?;
         }
         self.access_now(me, &place.id)
     }
@@ -137,7 +135,7 @@ impl Inner {
             r#ref: place.id.clone().into(),
             rev: at.entry.rev,
             users,
-            limited: place.bag.limited,
+            limited: place.limited,
             kept_out,
             asked: vec![],
         })
@@ -163,12 +161,10 @@ impl Inner {
         match (level, above) {
             (Some(level), above) => {
                 // A limited node lets only Admins in from above.
-                let gets_in = |a: &Above| !place.bag.limited || a.share.level == Level::Admin;
+                let gets_in = |a: &Above| !place.limited || a.share.level == Level::Admin;
                 Some(Ok(has(level, above.filter(gets_in))))
             }
-            (None, Some(above)) if place.bag.limited => {
-                Some(Err(has(above.share.level, Some(above))))
-            }
+            (None, Some(above)) if place.limited => Some(Err(has(above.share.level, Some(above)))),
             (None, _) => None,
         }
     }
@@ -195,7 +191,7 @@ impl Inner {
             if up.bag.user.is_some() {
                 break;
             }
-            admins_only |= up.bag.limited;
+            admins_only |= up.limited;
         }
         let (share, from) = best?;
         Some(Above {

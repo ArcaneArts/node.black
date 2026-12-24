@@ -35,8 +35,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## The tree
 
 - Not built yet, and says so: trash, undo, history, activity and the access log, comments, notices, runners, quotas and totals, secrets, asking for access, finding nodes by kind, "Shared with me", removing a user, protocols of a node's own, and connecting to other servers.
-- Two names in one folder can still differ only by letter case. Only exactly the same name is refused.
-- Moving a folder looks at everything in it for something limited, which is slow for a very large one.
 
 ## Editor
 

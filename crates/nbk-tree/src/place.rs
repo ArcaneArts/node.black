@@ -3,7 +3,7 @@
 
 use crate::bag::Bag;
 use crate::{Inner, hold, stored};
-use nbk_core::{Crumb, Error, Gate, NodeId, Reach, Result, Share, Spot};
+use nbk_core::{Crumb, Error, Gate, NodeId, Reach, Ref, Result, Share, Spot};
 use nbk_store::Entry;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -15,6 +15,10 @@ pub(crate) struct Place {
     pub name: String,
     pub above: Option<Arc<Place>>,
     pub holds_nodes: bool,
+    /// Whether only Admins come in from above.
+    pub limited: bool,
+    /// Where it leads, if it is a link.
+    pub link: Option<Ref>,
     pub shares: BTreeMap<NodeId, Share>,
     pub bag: Bag,
     /// What each user may do here, worked out when first asked.
@@ -33,7 +37,7 @@ impl Place {
                 owner: &self.id,
                 avatar: account.avatar,
             },
-            None if self.bag.limited => Gate::Limited,
+            None if self.limited => Gate::Limited,
             None => Gate::Open,
         };
         let spot = Spot {
@@ -144,6 +148,8 @@ impl Inner {
             name: entry.name.clone(),
             above,
             holds_nodes: self.drivers.holds_nodes(&entry.kind),
+            limited: entry.limited,
+            link: entry.link.as_deref().map(str::parse).transpose()?,
             shares: stored::shares(shares.map_err(|e| self.wrong(e))?)?,
             bag: Bag::read(bag.map_err(|e| self.wrong(e))?)?,
             reaches: Mutex::default(),
@@ -154,54 +160,10 @@ impl Inner {
         Ok(place)
     }
 
-    /// Something in a folder, by its name.
+    /// Something in a folder, by its name, or by one that counts as the same.
     pub fn child(&self, folder: &NodeId, name: &str) -> Result<Option<Entry>> {
-        // Storage only lists what comes after a name. So this starts at a name
-        // just before the right one, until storage can be asked directly.
-        let mut before = name.to_owned();
-        let start = before.pop().and_then(|last| {
-            let less = (0..u32::from(last)).rev().find_map(char::from_u32)?;
-            before.extend([less, char::MAX]);
-            Some(before.as_str())
-        });
-        let mut after = start.map(str::to_owned);
-        loop {
-            let page = self
-                .storage
-                .children(folder.as_str(), after.as_deref(), 100);
-            let page = page.map_err(|e| self.wrong(e))?;
-            let Some(last) = page.last() else {
-                return Ok(None);
-            };
-            let past = last.name.as_str() >= name;
-            after = Some(last.name.clone());
-            if let Some(found) = page.into_iter().find(|entry| entry.name == name) {
-                return Ok(Some(found));
-            }
-            if past {
-                return Ok(None);
-            }
-        }
-    }
-
-    /// Everything straight in a folder, a page at a time.
-    pub fn each_child(
-        &self,
-        folder: &NodeId,
-        mut each: impl FnMut(Entry) -> Result<()>,
-    ) -> Result<()> {
-        let mut after: Option<String> = None;
-        loop {
-            let page = self
-                .storage
-                .children(folder.as_str(), after.as_deref(), 500);
-            let page = page.map_err(|e| self.wrong(e))?;
-            let Some(last) = page.last() else {
-                return Ok(());
-            };
-            after = Some(last.name.clone());
-            page.into_iter().try_for_each(&mut each)?;
-        }
+        let found = self.storage.child(folder.as_str(), name);
+        found.map_err(|e| self.wrong(e))
     }
 
     /// The top of the tree, or an error if there is no organization yet.
@@ -226,6 +188,8 @@ mod tests {
             name: "k".into(),
             above: None,
             holds_nodes: true,
+            limited: false,
+            link: None,
             shares: BTreeMap::new(),
             bag: Bag::default(),
             reaches: Mutex::default(),

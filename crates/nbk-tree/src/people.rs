@@ -591,15 +591,11 @@ impl Inner {
             user: Some(account),
             ..Bag::default()
         };
-        let id = self.make_plain(&users, handle, &kind, by)?;
-        // Closed to everybody else before it is anything more than an empty
-        // folder.
-        let rev = self.set_bag(&id, by, 1, &bag)?;
         let account = nbk_store::Account {
             avatar,
             disabled: None,
         };
-        let rev = self.edit(&id, by, rev, To::Account(Some(account)))?;
+        let mut also = vec![To::Settings(bag.write()?), To::Account(Some(account))];
         if let Some(admin) = admin {
             let share = Some(nbk_store::Share {
                 level: Level::Admin,
@@ -607,8 +603,9 @@ impl Inner {
                 until: None,
             });
             let user = admin.to_string();
-            self.edit(&id, by, rev, To::Share { user, share })?;
+            also.push(To::Share { user, share });
         }
+        let id = self.make_plain(&users, handle, &kind, also, by)?;
         self.meet_again(&id)
     }
 
@@ -632,7 +629,6 @@ impl Inner {
             }
             let (_, entry) = self.place(&person.id)?;
             if *handle != entry.name {
-                self.is_free(&stored::id(USERS)?, handle)?;
                 let to = To::Place {
                     parent: USERS.into(),
                     name: handle.clone(),

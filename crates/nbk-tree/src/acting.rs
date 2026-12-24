@@ -31,6 +31,9 @@ pub(crate) struct Vetted {
     pub outcome: Outcome,
     /// The kind it was checked with, with what the core adds.
     pub kind: Arc<Kind>,
+    /// Whether it only changes what is the caller's own, which is nobody else's
+    /// business.
+    pub personal: bool,
 }
 
 impl Inner {
@@ -81,7 +84,7 @@ impl Inner {
         node: &NodeId,
         base: Option<Base>,
         mut work_out: impl FnMut(&Found, &Arc<Eyes>, &Cx) -> Result<Vetted>,
-    ) -> Result<(Saved, Option<i64>)> {
+    ) -> Result<Saved> {
         let mut turn = None;
         for tries in 0.. {
             let (place, entry) = self.place(node)?;
@@ -96,7 +99,11 @@ impl Inner {
             let (contents, records) = self.revs_now(node.as_str())?;
             let eyes = self.eyes(me, &at)?;
             let cx = self.cx_with(me, &at, eyes.clone());
-            let Vetted { outcome, kind } = work_out(&at, &eyes, &cx)?;
+            let Vetted {
+                outcome,
+                kind,
+                personal,
+            } = work_out(&at, &eyes, &cx)?;
             let writes = |c: &Change| matches!(c, Change::Contents(_));
             let rev = if outcome.changes.iter().any(writes) {
                 contents
@@ -113,17 +120,12 @@ impl Inner {
                 tell: vec![],
                 outcome,
                 blobs: eyes.held(),
+                only_for: personal.then(|| me.id().to_string()),
             });
             match saved {
                 Ok(saved) => {
                     self.tell();
-                    // Nothing changed if the revision did not.
-                    let of = |saved: &Saved| {
-                        let what = ["inside", "contents"];
-                        self.live.number_of(&saved.node, saved.rev, &what)
-                    };
-                    let change = Some(&saved).filter(|saved| saved.rev != rev).and_then(of);
-                    return Ok((saved, change));
+                    return Ok(saved);
                 }
                 Err(e) if Self::is_stale(&e) && base.is_none() && tries < TRIES => {
                     // From now on one after the other, or with many at once
@@ -153,7 +155,7 @@ impl Inner {
         let known = self.drivers.get(&at.entry.kind)?;
         let base = ask.base.map(Base::Whole);
         let node = &at.place.id;
-        let (saved, change) = self.change(me, by, node, base, |now, eyes, cx| {
+        let saved = self.change(me, by, node, base, |now, eyes, cx| {
             let kind = self.kind_of(&now.place, &now.entry)?;
             let missing = || Error::not_found(format!("action {}", ask.action));
             let def = kind.action(&ask.action).ok_or_else(missing)?;
@@ -202,7 +204,7 @@ impl Inner {
             self.vet(cx, eyes, known, &kind, outcome, false, work)
         })?;
         Ok(Called {
-            change,
+            change: saved.change,
             reply: saved.reply,
             rev: saved.rev,
         })
@@ -318,6 +320,13 @@ impl Inner {
             let check = known.driver.check(cx, &edits);
             work.ask(self.patience, &step.kind.name, check)?;
         }
+        let touched = step.touched.keys();
+        let personal = !step.touched.is_empty()
+            && step
+                .changes
+                .iter()
+                .all(|change| record_of(change).is_some())
+            && touched.into_iter().all(|(of, _)| eyes.is_personal(of));
         outcome.changes = std::mem::take(&mut step.changes);
         let kind = step.kind;
         self.vet_words(cx, &kind, &mut outcome)?;
@@ -328,7 +337,11 @@ impl Inner {
         } else {
             Arc::new(with_ours(&kind))
         };
-        Ok(Vetted { outcome, kind })
+        Ok(Vetted {
+            outcome,
+            kind,
+            personal,
+        })
     }
 
     /// Checks what a driver wants to say, and to whom.
@@ -399,7 +412,7 @@ impl Inner {
             return Err(Error::unsupported("merging into a file. Write it instead"));
         }
         let mut replaced = Vec::new();
-        let (saved, _) = self.change(me, by, &at.place.id, None, |now, eyes, cx| {
+        let saved = self.change(me, by, &at.place.id, None, |now, eyes, cx| {
             replaced.clear();
             let kind = self.kind_of(&now.place, &now.entry)?;
             let mut outcome = Outcome::default();

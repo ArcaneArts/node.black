@@ -138,3 +138,26 @@ async fn people_see_who_is_here_and_typing() {
             .is_err()
     );
 }
+
+/// How far you have read is yours. Nobody else hears about it, or sees in a
+/// folder that you were there.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_yours_alone_makes_no_noise() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    let list = stage.make("/", "list", "list").await;
+    stage.share(&list, "sam", "read").await;
+    let before = stage.ok(&stage.dana, "get", json!({ "ref": list })).await;
+    let mut danas = watch(&stage, &stage.dana, json!({})).await;
+    let mut sams = watch(&stage, &sam, json!({})).await;
+    stage.wait(60_000);
+    let read = json!({ "ref": list, "action": "read_to", "input": { "at": 3 } });
+    stage.ok(&sam, "call", read).await;
+    // Sam's other devices want to know.
+    assert_eq!(heard(&mut sams).await, ["Sam Records list"]);
+    assert_eq!(heard(&mut danas).await, [""; 0]);
+    let after = stage.ok(&stage.dana, "get", json!({ "ref": list })).await;
+    for field in ["changed", "changed_by"] {
+        assert_eq!(after[field], before[field], "{field} gives it away");
+    }
+}
