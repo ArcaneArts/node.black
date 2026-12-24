@@ -1,6 +1,7 @@
 //! One file: grouped writes, refusals, versions, and dying at every step.
 
 use super::faults;
+use super::faults::QUICK;
 use super::kill::{
     Journal, die_at, finish, journal, kill_after_a_while, places, side_by_side, start,
 };
@@ -154,7 +155,7 @@ fn dying_at_any_step_loses_nothing() {
 
     side_by_side(&places, |place| {
         let folder = tempfile::tempdir_in(home.path()).unwrap();
-        die_at(place, "db", folder.path(), &[]);
+        die_at(place, "db", folder.path(), &[QUICK]);
         assert_eq!(look(folder.path()), Vec::<String>::new(), "at {place}");
     });
 }

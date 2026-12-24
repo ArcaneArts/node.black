@@ -18,7 +18,10 @@ pub(crate) struct Files {
 #[derive(Default)]
 struct State {
     slots: HashMap<String, Slot>,
+    /// Goes up each time somebody asks for a file.
     clock: u64,
+    /// What the clock said when idle files were last closed.
+    tidied: u64,
 }
 
 enum Slot {
@@ -152,6 +155,50 @@ impl Files {
         state.slots.remove(&oldest);
         self.changed.notify_all();
         Err(state)
+    }
+
+    /// Closes the files that nobody asked for since this was last called.
+    pub fn close_idle(&self) {
+        let mut state = hold(&self.state);
+        let since = std::mem::replace(&mut state.tidied, 0);
+        state.tidied = state.clock;
+        let idle = |(node, slot): (&String, &Slot)| match slot {
+            Slot::Open {
+                file, last_used, ..
+            } if Arc::strong_count(file) == 1 && *last_used <= since => Some(node.clone()),
+            _ => None,
+        };
+        let idle: Vec<String> = state.slots.iter().filter_map(idle).collect();
+        let closing: Vec<_> = idle
+            .iter()
+            .map(|node| state.slots.insert(node.clone(), Slot::Busy))
+            .collect();
+        drop(state);
+        drop(closing);
+        let mut state = hold(&self.state);
+        for node in idle {
+            state.slots.remove(&node);
+        }
+        drop(state);
+        self.changed.notify_all();
+    }
+
+    #[cfg(test)]
+    pub fn open_now(&self) -> usize {
+        hold(&self.state).slots.len()
+    }
+
+    /// The nodes that have a file on disk.
+    pub fn on_disk(&self) -> Result<Vec<String>> {
+        let about = |e| Error::io(&self.folder, &e);
+        let mut nodes = Vec::new();
+        for file in std::fs::read_dir(&self.folder).map_err(about)? {
+            let name = file.map_err(about)?.file_name();
+            if let Some(node) = name.to_str().and_then(|n| n.strip_suffix(".db")) {
+                nodes.push(node.to_owned());
+            }
+        }
+        Ok(nodes)
     }
 
     /// Removes a node's file from the disk, and its log. None of it may be open.

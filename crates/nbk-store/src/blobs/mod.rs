@@ -14,6 +14,7 @@ pub use held::Held;
 use crate::disk::{Disk, NewFile};
 #[cfg(test)]
 use crate::hold;
+use crate::types::Cleaned;
 use crate::{Error, Result};
 use held::Holds;
 use nbk_driver::Blob;
@@ -125,6 +126,44 @@ impl Blobs {
         let place = self.place(hash);
         let file = self.disk.open(&place).map_err(|e| Error::io(&place, &e))?;
         Ok(Box::new(reader::Checked::new(file, hash)))
+    }
+
+    /// Removes every blob that is not held and that `mentioned` says no to.
+    ///
+    /// The question is asked while nobody can start to hold the blob. A change
+    /// that mentions one holds it until it is saved and everybody knows. So
+    /// either the hold is seen here, or the answer is yes.
+    pub fn clean_up(&self, mentioned: impl Fn(Hash) -> Result<bool>) -> Result<Cleaned> {
+        let mut cleaned = Cleaned::default();
+        for n in 0..=255 {
+            let start = format!("{n:02x}");
+            let folder = self.folder.join(&start);
+            for name in self.list(&folder)? {
+                // Anything else in here is not ours to remove.
+                let Ok(hash) = format!("{start}{name}").parse::<Hash>() else {
+                    continue;
+                };
+                if mentioned(hash)? {
+                    continue;
+                }
+                let removed = self.holds.unless_held(hash, || -> Result<Option<u64>> {
+                    if mentioned(hash)? {
+                        return Ok(None);
+                    }
+                    let file = folder.join(&name);
+                    let bytes = self.disk.size(&file).map_err(|e| Error::io(&file, &e))?;
+                    step!("remove a blob");
+                    self.remove_file(&file)?;
+                    passed!("a blob is removed");
+                    Ok(Some(bytes))
+                });
+                if let Some(bytes) = removed.transpose()?.flatten() {
+                    cleaned.blobs += 1;
+                    cleaned.bytes += bytes;
+                }
+            }
+        }
+        Ok(cleaned)
     }
 
     /// Where a blob is, or would be.
