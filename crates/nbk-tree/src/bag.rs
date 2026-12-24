@@ -1,0 +1,80 @@
+//! What the core keeps about a node, inside the settings that storage keeps for
+//! it.
+
+use nbk_core::{ConnectionKind, Error, Limits, NodeId, Result, Time, UserState};
+use nbk_driver::Value;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// Everything about one node that is not in a field of its own.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Bag {
+    /// The most bytes that may be in it.
+    #[serde(skip_serializing_if = "is_default")]
+    pub quota: Option<u64>,
+    /// What its driver uses as its settings.
+    #[serde(skip_serializing_if = "is_default")]
+    pub own: Value,
+    /// The account, if this node is a user.
+    #[serde(skip_serializing_if = "is_default")]
+    pub user: Option<Account>,
+}
+
+fn is_default<T: Default + PartialEq>(it: &T) -> bool {
+    *it == T::default()
+}
+
+/// Somebody's account.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Account {
+    pub name: String,
+    pub avatar: bool,
+    pub state: UserState,
+    #[serde(default)]
+    pub picture: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    /// Such as `Europe/Berlin`.
+    #[serde(default)]
+    pub zone: Option<String>,
+    /// The hash of the code in their invitation, and when it ends.
+    #[serde(default)]
+    pub invited: Option<(String, Time)>,
+    #[serde(default)]
+    pub connections: Vec<Conn>,
+    /// What doors remember about them. Never shown.
+    #[serde(default)]
+    pub secrets: BTreeMap<String, Value>,
+}
+
+/// Something that acts as a user.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Conn {
+    pub id: String,
+    pub name: String,
+    pub kind: ConnectionKind,
+    pub limits: Limits,
+    /// The hash of its key.
+    pub key: String,
+    pub made_by: NodeId,
+    pub made: Time,
+    #[serde(default)]
+    pub until: Option<Time>,
+    pub on: bool,
+}
+
+impl Bag {
+    pub fn read(value: Value) -> Result<Self> {
+        if value.is_null() {
+            return Ok(Self::default());
+        }
+        let wrong = |e| Error::broken(format!("what is kept about a node cannot be read: {e}"));
+        serde_json::from_value(value).map_err(wrong)
+    }
+
+    pub fn write(&self) -> Result<Value> {
+        let wrong = |e| Error::broken(format!("what is kept about a node cannot be written: {e}"));
+        serde_json::to_value(self).map_err(wrong)
+    }
+}

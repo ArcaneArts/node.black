@@ -3,21 +3,24 @@
 import { history } from '@codemirror/commands';
 import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/state';
 import { backspace, deleteForward, enter, nearby } from '../src/markdown/blocks.ts';
-import { markdownLanguage } from '../src/markdown/grammar.ts';
+import { messageParser } from '../src/markdown/grammar.ts';
+import { markdownLanguage } from '../src/markdown/language.ts';
 import { read, shown } from '../src/markdown/inline.ts';
-import { definedIn, describe, flatAt, isEmptyParagraph } from '../src/markdown/lines.ts';
+import { breaking, definedIn, describe, flatAt, isEmptyParagraph } from '../src/markdown/lines.ts';
 import { restingPlace, settled } from '../src/markdown/settle.ts';
 
 const language = markdownLanguage([]);
+const messageLanguage = markdownLanguage([], messageParser);
 
 export class Page {
   state: EditorState;
-  constructor(marked: string) {
+  /** `message` is a chat message, where a new line is one new line. */
+  constructor(marked: string, message = false) {
     const from = marked.indexOf('[[');
     const at = from >= 0 ? from : marked.indexOf('|');
     const to = from >= 0 ? marked.indexOf(']]') - 2 : at;
     const doc = from >= 0 ? marked.replace('[[', '').replace(']]', '') : at >= 0 ? marked.replace('|', '') : marked;
-    this.state = EditorState.create({ doc, selection: at >= 0 ? EditorSelection.single(at, to) : undefined, extensions: [language, history(), settled] });
+    this.state = EditorState.create({ doc, selection: at >= 0 ? EditorSelection.single(at, to) : undefined, extensions: [message ? [messageLanguage, breaking.of(true)] : language, history(), settled] });
   }
   do(spec: TransactionSpec | null): this {
     if (spec) this.state = this.state.update(spec).state;

@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { EditorState, Text } from '@codemirror/state';
 import { open, save } from '../src/bytes.ts';
 import { keepEnds, oddEndsOf } from '../src/ends.ts';
-import { markdownLanguage } from '../src/markdown/grammar.ts';
+import { markdownLanguage } from '../src/markdown/language.ts';
 import { names } from '../src/markdown/lines.ts';
 import { draw } from '../src/markdown/marks.ts';
 import { settled } from '../src/markdown/settle.ts';
@@ -29,7 +29,7 @@ const files: { name: string; bytes: Uint8Array }[] = [
 
 const opened = (bytes: Uint8Array) => {
   const { text, odd, ...kept } = open(bytes);
-  const state = EditorState.create({ doc: Text.of(text.split('\n')), extensions: [EditorState.lineSeparator.of('\n'), keepEnds(odd), language, names, settled, structure({ breaks: false })] });
+  const state = EditorState.create({ doc: Text.of(text.split('\n')), extensions: [EditorState.lineSeparator.of('\n'), keepEnds(odd), language, names, settled, structure] });
   return { state, saved: (now: EditorState) => save(now.doc.toString(), { ...kept, odd: oddEndsOf(now) }) };
 };
 

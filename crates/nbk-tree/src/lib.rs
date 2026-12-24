@@ -1,0 +1,124 @@
+//! Does what `nbk-core` describes: finds nodes, checks access, runs drivers,
+//! checks what they return, saves it, and tells whoever watches.
+//!
+//! [`Tree`] is the one thing in here. Doors use it as a
+//! [`Core`](nbk_core::Core) and as [`Accounts`](nbk_core::Accounts).
+//!
+//! Every operation runs on a thread that may wait, from start to end. So nothing
+//! in here is async, apart from asking drivers.
+//!
+//! Nothing in here knows a kind of node by name. A test looks for them.
+
+mod access;
+mod acting;
+mod bag;
+mod contents;
+mod drivers;
+mod find;
+mod host;
+mod ids;
+mod live;
+mod nodes;
+mod people;
+mod place;
+mod records;
+mod stored;
+mod tree;
+
+pub use tree::Tree;
+
+use drivers::Drivers;
+use nbk_core::{Error, Page, Result, Time};
+use nbk_driver::Driver;
+use nbk_store::Storage;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
+use std::time::Duration;
+
+/// The IDs of the two nodes that are always there.
+const TOP: &str = "top";
+const USERS: &str = "users";
+
+/// Everything a [`Tree`] is made of.
+pub struct Setup {
+    /// Where everything is kept.
+    pub storage: Arc<dyn Storage>,
+    /// Everybody who brings kinds of node.
+    pub drivers: Vec<Arc<dyn Driver>>,
+    /// Which of those kinds the core makes by itself.
+    pub kinds: Kinds,
+    /// The time.
+    pub clock: Arc<dyn Fn() -> Time + Send + Sync>,
+    /// How long a driver may take to answer.
+    pub patience: Duration,
+    /// Hears about problems that whoever runs the server should know, in words.
+    /// Callers are only told that something is wrong.
+    pub trouble: Arc<dyn Fn(&str) + Send + Sync>,
+}
+
+/// The kinds that the core makes by itself, because it cannot ask anybody which
+/// they are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kinds {
+    /// The top of the tree.
+    pub top: String,
+    /// The folder that every account is in.
+    pub users: String,
+    /// An account.
+    pub user: String,
+    /// A file whose ending no driver knows.
+    pub file: String,
+}
+
+/// What is behind a [`Tree`].
+pub(crate) struct Inner {
+    storage: Arc<dyn Storage>,
+    drivers: Drivers,
+    kinds: Kinds,
+    clock: Arc<dyn Fn() -> Time + Send + Sync>,
+    patience: Duration,
+    trouble: Arc<dyn Fn(&str) + Send + Sync>,
+    places: place::Places,
+    people: people::People,
+    uploads: contents::Uploads,
+    live: live::Live,
+    defined: acting::Defined,
+    turns: acting::Turns,
+    /// This very tree, for calls to drivers, which outlive a borrow.
+    this: OnceLock<Weak<Inner>>,
+    /// Held while access is taken away, so that two people cannot both be the
+    /// second to last Admin.
+    sharing: Mutex<()>,
+}
+
+/// Takes a lock, even if a thread panicked while it had it. Nothing behind these
+/// locks is ever left half changed.
+fn hold<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(|broken| broken.into_inner())
+}
+
+/// How many things are on a page when nobody says, and at most.
+const PAGE: usize = 100;
+const LONGEST_PAGE: usize = 1000;
+
+fn limit(asked: Option<usize>) -> usize {
+    asked.unwrap_or(PAGE).clamp(1, LONGEST_PAGE)
+}
+
+/// One page of things that are in memory already, sorted by a key.
+fn page<T>(all: Vec<(String, T)>, after: Option<&str>, asked: Option<usize>) -> Page<T> {
+    let limit = limit(asked);
+    let rest = all.into_iter();
+    let mut rest = rest.skip_while(|(key, _)| after.is_some_and(|after| key.as_str() <= after));
+    let page: Vec<_> = rest.by_ref().take(limit).collect();
+    let next = match (page.last(), rest.next()) {
+        (Some((key, _)), Some(_)) => Some(key.clone()),
+        _ => None,
+    };
+    let items = page.into_iter().map(|(_, it)| it).collect();
+    Page { items, next }
+}
+
+/// For what `nbk-core` describes and this does not do yet.
+fn not_yet<T>(what: &str) -> Result<T> {
+    Err(Error::unsupported(format!("{what} is not built yet")))
+}

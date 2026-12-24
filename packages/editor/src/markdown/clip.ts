@@ -104,8 +104,13 @@ function put(view: EditorView, text: string): boolean {
 
 /** Keeps files with the help of the program around the editor, and shows them here. */
 export function addFiles(view: EditorView, files: readonly File[]): boolean {
-  const { add } = view.state.facet(hosts);
-  if (!add || view.state.readOnly) return false;
+  const { add, files: take } = view.state.facet(hosts);
+  if (view.state.readOnly) return false;
+  if (take) {
+    take(files);
+    return true;
+  }
+  if (!add) return false;
   for (const file of files) {
     void add(file).then(({ address, words }) => {
       if (!view.dom.isConnected) return;
@@ -127,7 +132,7 @@ const copy = (cut: boolean) => (event: ClipboardEvent, view: EditorView): boolea
   else {
     const alone = pageOf(state, text);
     event.clipboardData.setData('text/plain', toWords(alone));
-    event.clipboardData.setData('text/html', toHtml(alone));
+    event.clipboardData.setData('text/html', toHtml(text));
     event.clipboardData.setData(OURS, text);
   }
   if (cut && !state.readOnly) view.dispatch({ ...state.replaceSelection(''), userEvent: 'delete.cut', scrollIntoView: true });

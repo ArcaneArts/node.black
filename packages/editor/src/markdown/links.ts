@@ -6,7 +6,6 @@ import { EditorView, keymap, showTooltip, type Tooltip } from '@codemirror/view'
 import { linkAt } from './blocks.ts';
 import { COMMANDS, link } from './commands.ts';
 import { hosts } from './hosts.ts';
-import { pictureOf } from './marks.ts';
 
 const ask = StateEffect.define<boolean>();
 
@@ -97,9 +96,8 @@ const follow = EditorView.domEventHandlers({
     if (!(event.target instanceof Element) || !(view.state.readOnly || event.metaKey || event.ctrlKey)) return false;
     const dom = event.target.closest<HTMLElement>('.ed-link[data-address]');
     if (!dom) return false;
-    const { address = '', label = '' } = dom.dataset;
-    const to = address || pictureOf(view.state, `![${dom.textContent}]${label ? `[${label}]` : ''}`).address;
-    if (to) view.state.facet(hosts).open?.({ address: to });
+    const { address } = dom.dataset;
+    if (address) view.state.facet(hosts).open?.({ address });
     event.preventDefault();
     return true;
   },

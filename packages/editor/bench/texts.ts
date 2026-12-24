@@ -155,3 +155,11 @@ export function book(letters: number): string {
   }
   return parts.join('');
 }
+
+export const CHAT = [
+  { who: 'Dana', text: 'Two heavy ones first, then the *small* boat.' },
+  { who: 'Sam', text: '[@Dana](node:dana) the key is on **hook 7**\nnot 11, see [Launch brief](node:br13f)' },
+  { who: 'Lee', text: 'What I ran:\n```js\nconst wind = await ask("harbor"); // knots\n```\nand `nbk demo` after' },
+  { who: 'Dana', text: '- [x] ropes\n- [ ] oars\n\n> We used to write it on the wall\n\nhttps://example.org/tides and ![Harbor calendar](node:c4l)' },
+  { who: 'Claude', text: '2 * 3 * 4 is 24, <b>not</b> 26. | a | b |' },
+];

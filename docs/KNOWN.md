@@ -42,6 +42,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Without a connection, search and the lists that were never opened are empty.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
 
+## The tree
+
+- Not built yet, and says so: trash, undo, history, activity and the access log, comments, notices, runners, quotas and totals, secrets, asking for access, finding nodes by kind, "Shared with me", removing a user, protocols of a node's own, and connecting to other servers.
+
 ## Editor
 
 - Never tried on a real phone, in Firefox, with a screen reader, or with text that runs from right to left.
