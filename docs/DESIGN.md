@@ -283,7 +283,26 @@ All of these are SQLite except the blobs.
 
 These come from a throwaway test on a fast laptop, so they compare the two designs and do not promise a speed.
 
-**Keeping them in step.** SQLite [cannot save to two files in one step](https://www.sqlite.org/lang_attach.html) and survive a crash in the mode we use. So a change inside a node is saved to its file together with a note saying "tell the central database". The note is delivered straight after, and again at the next start if the program died in between. Notes are numbered, so delivering one twice does nothing.
+**Keeping them in step.** SQLite [cannot save to two files in one step](https://www.sqlite.org/lang_attach.html) and survive a crash in the mode we use. So a change inside a node is saved to its file together with a note saying "tell the central database". The note is delivered straight after, and again at the next start if the program died in between. Notes are numbered, so delivering one twice does nothing. The central database has its own notes, for lines on their way to the logs.
+
+| Step of a save inside a node | If the program dies right after it |
+| --- | --- |
+| 1. The central database marks the node's file, before its first change since the store opened | Nothing happened. The mark is cleared at the next start. |
+| 2. The change, its history, the totals and the note go into the node's file, in one write | The change is safe. At the next start every marked file is asked for its notes. |
+| 3. The central database takes in the note: new revision, list of changes, totals, line for the logs | The note is delivered again and skipped |
+| 4. Whoever made the change is told | |
+
+Making a node with its own file goes mark, file, node. Removing one goes node and mark together, then the file. So a mark without a node means that the file has to go, and nothing else ever removes a file. If an older central database is put back, files it does not know are left alone.
+
+**What you see after saving.** A save returns after step 3, so whoever saves and then lists the folder sees the change. If step 3 fails, for example because the disk is full, the change is still safe in its file. The save counts and says so, and the folder catches up with the next change that works.
+
+**Two revisions.** One number cannot be kept in two files. So a node with its own file has one revision for its place in the tree and one for what is inside.
+
+**Stale and repeated saves.** A save says which revision it was based on, and is refused with the current one if that is not it. A long import may ask for less: refuse only if a record it touches has changed. Otherwise everybody else in that inbox would be refused until it is done. A repeated request ID gives the first answer again. Both are checked inside the write that saves.
+
+**What came before.** Each change keeps the values it replaced and nothing more. Following those back from a record gives every earlier state and the revision that set each field, which is what undo, history and merging need. Every version of a file's contents is kept.
+
+**Totals.** Every record counts the full size of its own blobs, even if another record has the same one. What only older versions still have is counted once, on its own line. It is what clearing the history would free.
 
 **Caching.** Access answers are kept in memory per folder and dropped when access changes above it. That matters: finding every calendar one person can see among 2,000 took 120 ms with no cache. Node files stay open while they are in use and close when idle. Every device has its own small database of what it holds.
 
@@ -314,7 +333,9 @@ Killing a program does not imitate losing power, because the operating system st
 | Claim | How we know |
 | --- | --- |
 | Killing the program loses no confirmed change and leaves no half of one | Proven. A test starts a real process and kills it at every step, and at random moments with several writers. |
-| That test would notice a loss | Proven. It is run on a store that confirms too early, and catches it. |
+| Dying again while picking up the pieces is safe too | Proven, for each different way that can go |
+| After a crash, sending the last request again ends in the same files as if nothing had happened, byte for byte | Proven at every step |
+| That test would notice a loss | Proven. It is run on six stores with a flaw, such as counting a repeated note twice, and catches each one. |
 | Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
 | A blob that was confirmed survives losing power, and none ever has the wrong bytes | Proven for the order of our own steps, on a stand-in disk that keeps or loses each unflushed name in every mix, and cuts short or blanks unflushed bytes. Leaving out any one of the flushes is caught. |
 | The folder is flushed before the first change to a new file | Proven for the order of our own steps |

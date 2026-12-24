@@ -12,8 +12,11 @@ use std::sync::{Mutex, OnceLock};
 pub const DIE_AT: &str = "NBK_DIE_AT";
 /// A file to list every place in, as it is reached.
 pub const TRACE: &str = "NBK_TRACE";
-/// What to do wrong.
+/// What to do wrong. Several things are separated by commas.
 pub const BROKEN: &str = "NBK_BROKEN";
+/// Not wrong for a program that is only killed: the system keeps running and
+/// finishes its writes. Full flushes would take nine tenths of the time.
+pub const QUICK: (&str, &str) = (BROKEN, "flushes only the ordinary way");
 
 struct Plan {
     die_at: Option<String>,
@@ -57,12 +60,29 @@ pub fn passed(name: &'static str) {
 }
 
 pub fn broken(how: &'static str) -> bool {
-    plan().broken.as_deref() == Some(how)
+    let broken = plan().broken.as_deref().unwrap_or_default();
+    broken.split(',').any(|one| one == how)
 }
 
 /// The same end as `kill -9`: nothing gets to clean up.
+#[cfg(unix)]
 fn die() -> ! {
     use rustix::process::{Signal, getpid, kill_process};
     kill_process(getpid(), Signal::KILL).unwrap();
     unreachable!("nothing survives that signal")
+}
+
+#[cfg(unix)]
+pub fn was_killed(status: std::process::ExitStatus) -> bool {
+    std::os::unix::process::ExitStatusExt::signal(&status) == Some(9)
+}
+
+#[cfg(not(unix))]
+fn die() -> ! {
+    std::process::abort()
+}
+
+#[cfg(not(unix))]
+pub fn was_killed(status: std::process::ExitStatus) -> bool {
+    !status.success()
 }

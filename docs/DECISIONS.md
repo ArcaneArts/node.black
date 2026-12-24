@@ -124,6 +124,14 @@ The running memory of this project. If you are picking up the work, read this fi
 | A22 | The contract is version 0 until files, records and repositories have all been built on it. |
 | A23 | SQLite comes in through `rusqlite`, compiled into our program, so nothing has to be installed. It is MIT and SQLite is public domain. |
 | A24 | Storage is plain Rust that waits for the disk, with no async and no threads of its own. The server calls it from threads that are allowed to wait. |
+| A25 | A save returns once the central database has heard of it, so saving and then listing shows it. That is two flushes, not one. If the second one fails the save still counts, and says so. |
+| A26 | A node with its own file has two revisions, one for its place in the tree and one for what is inside. |
+| A27 | A save is refused if anything in the node changed since it was based. Long work such as an import can ask to be refused only if a record it touches changed. |
+| A28 | In totals, each record counts its own blobs in full. What only history still has is counted once per node, on its own line. |
+| A29 | A runner that only updates its memo leaves no revision and no history. One that runs every minute would otherwise fill the disk. |
+| A30 | IDs of nodes are lowercase letters, digits, dashes and underscores, because an ID is also the name of a file and some systems ignore letter case. Two nodes in the same place cannot have exactly the same name. Finer rules for names come with the tree. |
+| A31 | A change can only mention blobs that were stored for it, or that the node already had. Knowing the name of another node's blob is not enough. |
+| A32 | Request IDs and their answers are kept for good. They are small, and a device may be offline for months. |
 
 ## Open questions
 

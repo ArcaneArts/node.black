@@ -1,12 +1,15 @@
 //! Tests that need to see inside: killing the program at every step, stores
 //! that are broken on purpose, and settings read back.
 
-#[cfg(unix)]
 mod blobs;
-#[cfg(unix)]
+mod crowd;
 mod db;
 mod disk;
+mod dump;
 pub(crate) mod faults;
-#[cfg(unix)]
 mod kill;
+mod kinds;
+mod saving;
 pub(crate) mod settings;
+mod shapes;
+mod steps;

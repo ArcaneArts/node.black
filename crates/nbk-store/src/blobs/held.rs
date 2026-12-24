@@ -9,11 +9,11 @@ use std::sync::{Arc, Mutex};
 /// Cleaning up leaves it alone for as long as this exists, so keep it until the
 /// change that mentions the blob has been saved. If the program dies this is
 /// gone, and so is the change that was going to mention it.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Held {
     blob: Blob,
     label: String,
-    _hold: Hold,
+    hold: Arc<Hold>,
 }
 
 impl Held {
@@ -21,7 +21,7 @@ impl Held {
         Self {
             blob,
             label: label.to_owned(),
-            _hold: hold,
+            hold: Arc::new(hold),
         }
     }
     /// The blob, to mention in a change.
@@ -33,7 +33,7 @@ impl Held {
         &self.label
     }
     pub(crate) fn hash(&self) -> Hash {
-        self._hold.hash
+        self.hold.hash
     }
 }
 

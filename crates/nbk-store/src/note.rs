@@ -1,0 +1,61 @@
+//! What one file tells the next. A change is saved in the file it belongs to,
+//! together with a note about it, in one write. Notes are numbered and passed
+//! on in order, so passing one on twice does nothing.
+
+use crate::Hash;
+use crate::types::{By, Line, Rev, Usage};
+use nbk_driver::{Activity, Fields, Kind};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// From a node's own file to the central database.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Note {
+    /// 1 for the file's first note, then 2, and so on.
+    #[serde(skip)]
+    pub number: i64,
+    pub by: By,
+    /// The revision of the inside, before and after. Equal if nothing changed
+    /// and there is only something to say.
+    pub before: Rev,
+    pub after: Rev,
+    /// What the whole node uses now, not the difference. So even a note that
+    /// got lost could not make the totals wrong for good.
+    pub usage: BTreeMap<String, Usage>,
+    /// Blobs that nothing in this node mentioned before.
+    pub blobs: Vec<Hash>,
+    pub lines: Vec<Line>,
+}
+
+/// From the central database to the logs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Entry {
+    pub node: String,
+    pub by: By,
+    pub line: Line,
+}
+
+impl Line {
+    /// The line for something a driver said. Only the values its sentence
+    /// mentions are kept: a driver may hand over a whole email to say that it
+    /// arrived.
+    pub(crate) fn from_driver(kind: &Kind, said: Activity) -> crate::Result<Self> {
+        let def = kind.activity.iter().find(|a| a.id == said.id);
+        let def = def.ok_or_else(|| {
+            let (kind, id) = (&kind.id, &said.id);
+            crate::Error::refused(format!("{kind} has no line called {id} in its manifest"))
+        })?;
+        let mut values = Fields::new();
+        for name in def.text.split('{').skip(1) {
+            let name = name.split('}').next().unwrap_or_default();
+            if let Some(value) = said.values.get(name) {
+                values.insert(name.to_owned(), value.clone());
+            }
+        }
+        Ok(Self {
+            id: said.id,
+            text: def.text.clone(),
+            values,
+        })
+    }
+}

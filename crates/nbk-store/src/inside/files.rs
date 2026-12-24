@@ -1,0 +1,255 @@
+//! Which node files are open. A program may have few files open at once, 256 on
+//! some systems, so the ones that nobody is using make room for others.
+
+use super::NodeFile;
+use crate::disk::flush_folder;
+use crate::{Error, Result, hold};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+
+pub(crate) struct Files {
+    folder: PathBuf,
+    max: usize,
+    state: Mutex<State>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct State {
+    slots: HashMap<String, Slot>,
+    clock: u64,
+}
+
+enum Slot {
+    /// Being opened, closed or removed. Wait until that is done.
+    Busy,
+    Open {
+        file: Arc<NodeFile>,
+        last_used: u64,
+        /// Somebody waits to have it alone, so nobody new gets it.
+        wanted: bool,
+    },
+}
+
+/// An open file, which stays open for as long as this exists.
+pub(crate) struct Lease<'a> {
+    files: &'a Files,
+    file: Option<Arc<NodeFile>>,
+}
+
+/// A file that nobody else has, and nobody can get.
+pub(crate) struct Alone<'a> {
+    files: &'a Files,
+    node: String,
+    file: Option<NodeFile>,
+}
+
+impl Files {
+    pub fn new(folder: PathBuf, max: usize) -> Self {
+        Self {
+            folder,
+            max: max.max(1),
+            state: Mutex::default(),
+            changed: Condvar::new(),
+        }
+    }
+
+    fn path(&self, node: &str) -> PathBuf {
+        self.folder.join(format!("{node}.db"))
+    }
+
+    fn wait<'a>(&self, state: MutexGuard<'a, State>) -> MutexGuard<'a, State> {
+        let waited = self.changed.wait(state);
+        waited.unwrap_or_else(|broken| broken.into_inner())
+    }
+
+    /// Opens a node's file, or shares it if it is open. Waits if too many
+    /// others are in use, so do not ask for a second one while holding a first.
+    pub fn get(&self, node: &str) -> Result<Lease<'_>> {
+        let mut state = hold(&self.state);
+        loop {
+            state.clock += 1;
+            let now = state.clock;
+            match state.slots.get_mut(node) {
+                Some(Slot::Open {
+                    file,
+                    last_used,
+                    wanted: false,
+                }) => {
+                    *last_used = now;
+                    let file = Some(file.clone());
+                    return Ok(Lease { files: self, file });
+                }
+                Some(_) => state = self.wait(state),
+                None => match self.make_room(state, node) {
+                    Ok(mut alone) => {
+                        // If this fails, dropping `alone` frees the slot.
+                        alone.open()?;
+                        drop(alone);
+                        state = hold(&self.state);
+                    }
+                    Err(again) => state = again,
+                },
+            }
+        }
+    }
+
+    /// Waits until nobody else has a node's file. It may not even be there.
+    pub fn alone(&self, node: &str) -> Alone<'_> {
+        let mut state = hold(&self.state);
+        loop {
+            match state.slots.get_mut(node) {
+                Some(Slot::Open { file, wanted, .. }) if Arc::strong_count(file) > 1 => {
+                    *wanted = true;
+                    state = self.wait(state);
+                }
+                Some(Slot::Open { .. }) => {
+                    let slot = state.slots.insert(node.to_owned(), Slot::Busy);
+                    let file = match slot {
+                        Some(Slot::Open { file, .. }) => Arc::into_inner(file),
+                        _ => None,
+                    };
+                    let (files, node) = (self, node.to_owned());
+                    return Alone { files, node, file };
+                }
+                Some(Slot::Busy) => state = self.wait(state),
+                None => match self.make_room(state, node) {
+                    Ok(alone) => return alone,
+                    Err(again) => state = again,
+                },
+            }
+        }
+    }
+
+    /// Takes a free slot for a node. If there is none, closes the file that was
+    /// not used for the longest time, or waits, and has the caller look again.
+    fn make_room<'a>(
+        &'a self,
+        mut state: MutexGuard<'a, State>,
+        node: &str,
+    ) -> std::result::Result<Alone<'a>, MutexGuard<'a, State>> {
+        if state.slots.len() < self.max {
+            state.slots.insert(node.to_owned(), Slot::Busy);
+            let (files, node, file) = (self, node.to_owned(), None);
+            return Ok(Alone { files, node, file });
+        }
+        let idle = state.slots.iter().filter_map(|(node, slot)| match slot {
+            Slot::Open {
+                file, last_used, ..
+            } if Arc::strong_count(file) == 1 => Some((*last_used, node.clone())),
+            _ => None,
+        });
+        let Some((_, oldest)) = idle.min() else {
+            return Err(self.wait(state));
+        };
+        let closing = state.slots.insert(oldest.clone(), Slot::Busy);
+        // Closing flushes, so everybody else goes on in the meantime.
+        drop(state);
+        drop(closing);
+        passed!("a node file is closed");
+        let mut state = hold(&self.state);
+        state.slots.remove(&oldest);
+        self.changed.notify_all();
+        Err(state)
+    }
+
+    /// Removes a node's file from the disk, and its log. None of it may be open.
+    pub fn remove(&self, node: &str) -> Result<()> {
+        let path = self.path(node);
+        for ending in ["", "-wal", "-shm"] {
+            let mut name = path.clone().into_os_string();
+            name.push(ending);
+            step!("remove a node file");
+            match std::fs::remove_file(&name) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(Error::io(Path::new(&name), &e));
+                }
+                _ => {}
+            }
+        }
+        flush_folder(&self.folder)
+    }
+}
+
+impl std::ops::Deref for Lease<'_> {
+    type Target = Arc<NodeFile>;
+
+    fn deref(&self) -> &Arc<NodeFile> {
+        match &self.file {
+            Some(file) => file,
+            None => unreachable!("a lease has its file until it is dropped"),
+        }
+    }
+}
+
+impl Drop for Lease<'_> {
+    fn drop(&mut self) {
+        // Under the lock, or the count could be seen while it is half done.
+        let state = hold(&self.files.state);
+        self.file = None;
+        drop(state);
+        self.files.changed.notify_all();
+    }
+}
+
+impl Alone<'_> {
+    /// The file, opened if it is not open yet.
+    pub fn open(&mut self) -> Result<&NodeFile> {
+        let file = match self.file.take() {
+            Some(file) => file,
+            None => NodeFile::open(&self.files.path(&self.node), &self.node)?,
+        };
+        Ok(self.file.insert(file))
+    }
+
+    /// Whether there is a file on disk.
+    pub fn is_there(&self) -> Result<bool> {
+        let path = self.files.path(&self.node);
+        path.try_exists().map_err(|e| Error::io(&path, &e))
+    }
+
+    /// Makes the file. It must not be there yet.
+    pub fn make(&mut self) -> Result<&NodeFile> {
+        let path = self.files.path(&self.node);
+        step!("make a node file");
+        std::fs::File::create_new(&path).map_err(|e| Error::io(&path, &e))?;
+        passed!("a node file is made");
+        self.open()
+    }
+
+    /// Closes the file and leaves it on the disk.
+    pub fn close(&mut self) {
+        self.file = None;
+    }
+
+    /// Closes the file and removes it from the disk.
+    pub fn remove(&mut self) -> Result<()> {
+        self.close();
+        self.files.remove(&self.node)
+    }
+}
+
+impl Drop for Alone<'_> {
+    /// If the file is still open now, others may have it from here on.
+    fn drop(&mut self) {
+        let mut state = hold(&self.files.state);
+        state.clock += 1;
+        let last_used = state.clock;
+        match self.file.take() {
+            Some(file) => {
+                let slot = Slot::Open {
+                    file: Arc::new(file),
+                    last_used,
+                    wanted: false,
+                };
+                state.slots.insert(self.node.clone(), slot);
+            }
+            None => {
+                state.slots.remove(&self.node);
+            }
+        }
+        drop(state);
+        self.files.changed.notify_all();
+    }
+}

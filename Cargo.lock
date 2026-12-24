@@ -293,12 +293,17 @@ name = "nbk-store"
 version = "0.0.0"
 dependencies = [
  "nbk-driver",
+ "nbk-driver-test",
+ "nbk-example-calendar",
+ "nbk-example-note",
  "rusqlite",
  "rustix",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "thiserror",
+ "tokio",
 ]
 
 [[package]]

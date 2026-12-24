@@ -1,0 +1,314 @@
+//! Looks at a store's files from outside, with nothing but SQLite: everything
+//! that is in them, and whether it adds up.
+
+use super::kinds::thing_def;
+use crate::types::Usage;
+use nbk_driver::{Fields, Value};
+use rusqlite::{Connection, OpenFlags};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+fn open(path: &Path) -> Connection {
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE;
+    let conn = Connection::open_with_flags(path, flags).unwrap();
+    conn.busy_timeout(std::time::Duration::from_secs(10))
+        .unwrap();
+    conn
+}
+
+fn all<T>(
+    conn: &Connection,
+    sql: &str,
+    read: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+) -> Vec<T> {
+    let mut find = conn.prepare(sql).unwrap();
+    let found = find.query_map([], read).unwrap();
+    found.map(Result::unwrap).collect()
+}
+
+fn one<T: rusqlite::types::FromSql>(conn: &Connection, sql: &str) -> T {
+    conn.query_row(sql, [], |r| r.get(0)).unwrap()
+}
+
+/// Node files by node.
+fn node_files(folder: &Path) -> BTreeMap<String, PathBuf> {
+    let files = std::fs::read_dir(folder.join("nodes")).unwrap();
+    files
+        .filter_map(|file| {
+            let path = file.unwrap().path();
+            let name = path.file_name().unwrap().to_str().unwrap();
+            let node = name.strip_suffix(".db")?.to_owned();
+            Some((node, path))
+        })
+        .collect()
+}
+
+/// Every row of every table, as text. Without marks, and without notes that
+/// were heard, because both are cleared later at a moment that does not matter.
+pub fn everything(folder: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let central = open(&folder.join("org.db"));
+    rows("org", &central, &["marks"], &mut out);
+    for (node, path) in node_files(folder) {
+        let inside = open(&path);
+        rows(&node, &inside, &["outbox"], &mut out);
+        let told = format!("SELECT coalesce(max(told), 0) FROM nodes WHERE id = '{node}'");
+        let waiting = format!(
+            "SELECT count(*) FROM outbox WHERE number > {}",
+            one::<i64>(&central, &told)
+        );
+        out.push(format!(
+            "{node} notes waiting: {}",
+            one::<i64>(&inside, &waiting)
+        ));
+    }
+    out
+}
+
+fn rows(file: &str, conn: &Connection, skip: &[&str], out: &mut Vec<String>) {
+    let sql = "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name";
+    for table in all(conn, sql, |r| r.get::<_, String>(0)) {
+        if skip.contains(&table.as_str()) {
+            continue;
+        }
+        let sql = format!("SELECT name FROM pragma_table_info('{table}')");
+        let columns = all(conn, &sql, |r| r.get::<_, String>(0));
+        let quoted: Vec<_> = columns.iter().map(|c| format!("quote({c})")).collect();
+        let sql = format!("SELECT {} FROM {table}", quoted.join(" || ', ' || "));
+        let mut found = all(conn, &sql, |r| r.get::<_, String>(0));
+        found.sort();
+        out.extend(
+            found
+                .into_iter()
+                .map(|row| format!("{file} {table}: {row}")),
+        );
+    }
+}
+
+type Totals = BTreeMap<String, Usage>;
+
+fn usage(conn: &Connection, sql: &str) -> Totals {
+    let read = |r: &rusqlite::Row<'_>| {
+        let (now, old): (i64, i64) = (r.get(1)?, r.get(2)?);
+        let (now, old) = (now.try_into().unwrap(), old.try_into().unwrap());
+        Ok((r.get(0)?, Usage { now, old }))
+    };
+    all(conn, sql, read).into_iter().collect()
+}
+
+/// Counts everything again from the records and versions themselves, and checks
+/// that the files agree with each other. Returns what is wrong, in words.
+pub fn recount(folder: &Path) -> Vec<String> {
+    let mut wrong = Vec::new();
+    let mut expect = |ok: bool, what: String| {
+        if !ok {
+            wrong.push(what);
+        }
+    };
+    let central = open(&folder.join("org.db"));
+    let whole: String = one(&central, "PRAGMA integrity_check");
+    expect(whole == "ok", format!("org.db is damaged: {whole}"));
+    let mut mentioned: BTreeMap<String, u64> = BTreeMap::new();
+
+    // Every node's list of changes goes up one by one, with nothing twice.
+    let sql = "SELECT node, what, rev_before, rev_after FROM changes ORDER BY number";
+    let mut last: BTreeMap<(String, bool), i64> = BTreeMap::new();
+    let listed = all(&central, sql, |r| {
+        let (node, what) = (r.get::<_, String>(0)?, r.get::<_, String>(1)?);
+        Ok((node, what, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?))
+    });
+    for (node, what, before, after) in listed {
+        let key = (node.clone(), what == "inside");
+        let known = last.entry(key.clone()).or_default();
+        let next = before == *known && after == before + 1;
+        expect(
+            next,
+            format!("{key:?} went {before} to {after} after {known}"),
+        );
+        *known = after;
+        if what == "deleted" {
+            last.retain(|(gone, _), _| *gone != node);
+        }
+    }
+
+    let sql = "SELECT id, own_file, rev, inside FROM nodes";
+    let nodes = all(&central, sql, |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, bool>(1)?,
+            r.get::<_, i64>(2)?,
+            r.get::<_, i64>(3)?,
+        ))
+    });
+    let files = node_files(folder);
+    let with_file: BTreeSet<_> = nodes.iter().filter(|n| n.1).map(|n| &n.0).collect();
+    let on_disk: BTreeSet<_> = files.keys().collect();
+    expect(
+        with_file == on_disk,
+        format!("nodes with a file are {with_file:?}, files are {on_disk:?}"),
+    );
+    for (node, own_file, rev, inside) in &nodes {
+        let listed = |inside| last.get(&(node.clone(), inside)).copied().unwrap_or(0);
+        expect(
+            listed(false) == *rev,
+            format!("{node} is at {rev}, listed otherwise"),
+        );
+        expect(
+            listed(true) == *inside,
+            format!("{node} inside is at {inside}, listed otherwise"),
+        );
+        let sql = format!("SELECT label, now, old FROM usage WHERE node = '{node}'");
+        let known = usage(&central, &sql);
+        let sql = format!(
+            "SELECT lower(hex(blob)), label, bytes, rev FROM contents
+             WHERE node = '{node}' ORDER BY rev DESC"
+        );
+        let versions = all(&central, &sql, |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)? as u64,
+            ))
+        });
+        if *own_file {
+            let Some(path) = files.get(node) else {
+                continue; // Said above.
+            };
+            let conn = open(path);
+            let (counted, blobs) = recount_inside(node, &conn, *inside, &mut expect);
+            expect(
+                known == counted,
+                format!("{node} uses {counted:?}, not {known:?}"),
+            );
+            let sql = format!("SELECT lower(hex(blob)) FROM attached WHERE node = '{node}'");
+            let attached: BTreeSet<String> =
+                all(&central, &sql, |r| r.get(0)).into_iter().collect();
+            let theirs: BTreeSet<_> = blobs.keys().cloned().collect();
+            expect(
+                attached == theirs,
+                format!("{node} attached {attached:?}, has {theirs:?}"),
+            );
+            mentioned.extend(blobs);
+        } else {
+            let mut counted = Totals::new();
+            let mut seen = BTreeSet::new();
+            for (i, (blob, label, bytes)) in versions.iter().enumerate() {
+                if seen.insert(blob) {
+                    let count = counted.entry(label.clone()).or_default();
+                    *(if i == 0 {
+                        &mut count.now
+                    } else {
+                        &mut count.old
+                    }) += bytes;
+                }
+                mentioned.insert(blob.clone(), *bytes);
+            }
+            expect(
+                known == counted,
+                format!("{node} uses {counted:?}, not {known:?}"),
+            );
+        }
+    }
+    for (blob, bytes) in mentioned {
+        let path = folder.join("blobs").join(&blob[..2]).join(&blob[2..]);
+        match std::fs::read(&path) {
+            Err(e) => expect(
+                false,
+                format!("blob {blob} is mentioned and not there: {e}"),
+            ),
+            Ok(found) => {
+                let mut hasher = Sha256::new();
+                hasher.update(&found);
+                let hash = crate::Hash::from(hasher).to_string();
+                let fine = hash == blob && found.len() as u64 == bytes;
+                expect(fine, format!("blob {blob} has other bytes"));
+            }
+        }
+    }
+    wrong
+}
+
+/// The same for the inside of one node. Returns what it uses, and its blobs.
+fn recount_inside(
+    node: &str,
+    conn: &Connection,
+    heard: i64,
+    expect: &mut impl FnMut(bool, String),
+) -> (Totals, BTreeMap<String, u64>) {
+    let whole: String = one(conn, "PRAGMA integrity_check");
+    expect(whole == "ok", format!("{node} is damaged: {whole}"));
+    let rev: i64 = one(conn, "SELECT rev FROM about");
+    expect(
+        rev == heard,
+        format!("{node} is at {rev}, and org.db heard {heard}"),
+    );
+    let saves: i64 = one(conn, "SELECT count(*) FROM saves");
+    expect(
+        saves == rev,
+        format!("{node} is at {rev} after {saves} saves"),
+    );
+
+    let sql = "SELECT lower(hex(blob)), label, bytes FROM blobs";
+    let blobs: BTreeMap<String, (String, u64)> = all(conn, sql, |r| {
+        Ok((r.get(0)?, (r.get(1)?, r.get::<_, i64>(2)? as u64)))
+    })
+    .into_iter()
+    .collect();
+    let mut counted = Totals::new();
+    let mut now = BTreeSet::new();
+    let mut uses = BTreeSet::new();
+    let sql = "SELECT id, fields FROM records WHERE kind = 'thing'";
+    for (id, text) in all(conn, sql, |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    }) {
+        counted.entry("records".into()).or_default().now += text.len() as u64;
+        let fields: Fields = serde_json::from_str(&text).unwrap();
+        for blob in thing_def().blobs(&fields) {
+            uses.insert((id.clone(), blob.to_owned()));
+            now.insert(blob.to_owned());
+            match blobs.get(blob) {
+                Some((label, bytes)) => counted.entry(label.clone()).or_default().now += bytes,
+                None => expect(false, format!("{node} does not know its blob {blob}")),
+            }
+        }
+    }
+    let sql = "SELECT did, before FROM changes";
+    for (did, text) in all(conn, sql, |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    }) {
+        if did != "added" {
+            counted.entry("records".into()).or_default().old += text.len() as u64;
+        }
+        let before: Value = serde_json::from_str(&text).unwrap();
+        for blob in thing_def().blobs(before.as_object().unwrap()) {
+            expect(
+                blobs.contains_key(blob),
+                format!("{node} forgot its old blob {blob}"),
+            );
+        }
+    }
+    for (blob, (label, bytes)) in &blobs {
+        if !now.contains(blob) {
+            counted.entry(label.clone()).or_default().old += bytes;
+        }
+    }
+    counted.retain(|_, usage| *usage != Usage::default());
+    let own = usage(conn, "SELECT label, now, old FROM usage");
+    expect(
+        own == counted,
+        format!("{node} says it uses {own:?}, and it is {counted:?}"),
+    );
+    let known: BTreeSet<(String, String)> =
+        all(conn, "SELECT id, lower(hex(blob)) FROM uses", |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .into_iter()
+        .collect();
+    expect(
+        known == uses,
+        format!("{node} counts {known:?}, and it is {uses:?}"),
+    );
+    let blobs = blobs.into_iter().map(|(blob, (_, bytes))| (blob, bytes));
+    (counted, blobs.collect())
+}

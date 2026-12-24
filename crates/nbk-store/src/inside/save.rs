@@ -1,0 +1,367 @@
+//! Saving what a driver returned for a node with a file of its own: records, a
+//! memo, history, totals and the note about it, in one write.
+
+use super::{leave_note, read};
+use crate::central::{Floor, held, named, read_json, write_json};
+use crate::note::Note;
+use crate::types::{Base, By, Did, Line, Rev, Save, Saved, Usage};
+use crate::{Error, Hash, Held, Result};
+use nbk_driver::{Change, Fields, Kind, Value};
+use rusqlite::{Connection, OptionalExtension, params};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// What the records themselves are counted under, next to the labels that
+/// drivers give to blobs.
+pub(crate) const RECORDS: &str = "records";
+
+/// Saves it all. Returns the note as well, which is already in the outbox.
+pub(super) fn save(conn: &Connection, save: Save, floor: Floor) -> Result<(Saved, Option<Note>)> {
+    if let Some(before) = first_answer(conn, &save.node, &save.by)? {
+        return Ok((before, None));
+    }
+    let sql = "SELECT rev, noted FROM about";
+    let (rev, noted): (Rev, i64) = conn
+        .prepare_cached(sql)?
+        .query_row([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let (current, noted) = (rev.max(floor.inside), noted.max(floor.told));
+
+    let mut saving = Saving {
+        conn,
+        kind: &save.kind,
+        base: save.base,
+        current,
+        held: &save.blobs,
+        touched: BTreeMap::new(),
+        usage: read::usage(conn)?,
+        new_blobs: Vec::new(),
+    };
+    if matches!(save.base, Base::Whole(base) if base != current) {
+        return Err(saving.stale(format!("node {}", save.node)));
+    }
+    let outcome = save.outcome;
+    for change in outcome.changes {
+        saving.apply(change)?;
+    }
+    let changed = saving.write(&save.by)?;
+    let after = current + Rev::from(changed);
+
+    if let Some(runner) = &save.runner {
+        let sql = "INSERT INTO memos VALUES (?1, ?2)
+                   ON CONFLICT DO UPDATE SET memo = excluded.memo";
+        let memo = write_json(&outcome.memo)?;
+        conn.prepare_cached(sql)?.execute([runner, &memo])?;
+    }
+    let lines = outcome.activity.into_iter();
+    let lines = lines.map(|said| Line::from_driver(&save.kind, said));
+    let lines = lines.collect::<Result<Vec<_>>>()?;
+
+    // A runner that only updates its memo, perhaps every minute, leaves no
+    // revision, no history and no note.
+    let note = (changed || !lines.is_empty()).then(|| Note {
+        number: noted + 1,
+        by: save.by.clone(),
+        before: current,
+        after,
+        usage: saving.usage,
+        blobs: saving.new_blobs,
+        lines,
+    });
+    if let Some(note) = &note {
+        let sql = "UPDATE about SET rev = ?1, noted = ?2";
+        conn.prepare_cached(sql)?.execute([after, note.number])?;
+        if !broken!("saves records and their note separately") {
+            leave_note(conn, note)?;
+        }
+    }
+    if let Some(request) = &save.by.request {
+        let sql = "INSERT INTO requests VALUES (?1, ?2, ?3)";
+        let reply = outcome.reply.to_string();
+        conn.prepare_cached(sql)?
+            .execute(params![request, after, reply])?;
+    }
+    let saved = Saved {
+        node: save.node,
+        rev: after,
+        reply: outcome.reply,
+        repeated: false,
+        shown: false,
+    };
+    Ok((saved, note))
+}
+
+fn first_answer(conn: &Connection, node: &str, by: &By) -> Result<Option<Saved>> {
+    let Some(request) = &by.request else {
+        return Ok(None);
+    };
+    let mut find = conn.prepare_cached("SELECT rev, reply FROM requests WHERE id = ?1")?;
+    let found = find.query_row([request], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)));
+    let Some((rev, reply)) = found.optional()? else {
+        return Ok(None);
+    };
+    Ok(Some(Saved {
+        node: node.to_owned(),
+        rev,
+        reply: read_json(&reply)?,
+        repeated: true,
+        shown: false,
+    }))
+}
+
+/// One save on its way. Changes are first worked out in memory, so a record
+/// that is changed twice is written once and has one entry in history.
+struct Saving<'a> {
+    conn: &'a Connection,
+    kind: &'a Kind,
+    base: Base,
+    current: Rev,
+    held: &'a [Held],
+    touched: BTreeMap<(String, String), Touched>,
+    usage: BTreeMap<String, Usage>,
+    new_blobs: Vec<Hash>,
+}
+
+struct Touched {
+    before: Option<Fields>,
+    /// The size of `before` as it is stored.
+    bytes: u64,
+    after: Option<Fields>,
+}
+
+impl Saving<'_> {
+    fn stale(&self, what: String) -> Error {
+        let current = self.current;
+        Error::Stale { what, current }
+    }
+
+    fn apply(&mut self, change: Change) -> Result<()> {
+        match change {
+            Change::Put(mut record) => {
+                record.fields.retain(|_, value| !value.is_null());
+                self.touch(&record.kind, &record.id)?.after = Some(record.fields);
+            }
+            Change::Patch(record) => {
+                let after = &mut self.touch(&record.kind, &record.id)?.after;
+                let missing = || Error::not_found(format!("{} {}", record.kind, record.id));
+                let after = after.as_mut().ok_or_else(missing)?;
+                after.extend(record.fields);
+                after.retain(|_, value| !value.is_null());
+            }
+            Change::Remove { kind, id } => {
+                let gone = self.touch(&kind, &id)?.after.take();
+                gone.ok_or_else(|| Error::not_found(format!("{kind} {id}")))?;
+            }
+            Change::Contents(_) => {
+                let why = format!("{} keeps records and has no contents", self.kind.id);
+                return Err(Error::refused(why));
+            }
+        }
+        Ok(())
+    }
+
+    /// The record as this save has it so far.
+    fn touch(&mut self, kind: &str, id: &str) -> Result<&mut Touched> {
+        let key = (kind.to_owned(), id.to_owned());
+        if !self.touched.contains_key(&key) {
+            if let Base::Touched(base) = self.base {
+                // Removed records have history too, so this finds those.
+                let sql = "SELECT max(rev) FROM changes WHERE kind = ?1 AND id = ?2";
+                let mut find = self.conn.prepare_cached(sql)?;
+                let last: Option<Rev> = find.query_row([kind, id], |r| r.get(0))?;
+                if last.is_some_and(|last| last > base) {
+                    return Err(self.stale(format!("{kind} {id}")));
+                }
+            }
+            let found = read::fields(self.conn, kind, id)?;
+            let (before, bytes) = found.map_or((None, 0), |(f, bytes)| (Some(f), bytes));
+            let after = before.clone();
+            let touched = Touched {
+                before,
+                bytes,
+                after,
+            };
+            self.touched.insert(key.clone(), touched);
+        }
+        let touched = self.touched.get_mut(&key);
+        touched.ok_or(Error::Interrupted) // It was put there just above.
+    }
+
+    /// Writes every record that is different now. Returns whether there was one.
+    fn write(&mut self, by: &By) -> Result<bool> {
+        let rev = self.current + 1;
+        let mut touched = std::mem::take(&mut self.touched);
+        touched.retain(|_, t| t.before != t.after);
+        if touched.is_empty() {
+            return Ok(false);
+        }
+        self.index(touched.keys().map(|(kind, _)| kind.as_str()).collect())?;
+        for ((kind, id), record) in touched {
+            self.write_record(&kind, &id, rev, record)?;
+        }
+        let sql = "INSERT INTO saves VALUES (?1, ?2, ?3, ?4)";
+        self.conn
+            .prepare_cached(sql)?
+            .execute(params![rev, by.at, by.user, by.through])?;
+
+        self.usage.retain(|_, usage| *usage != Usage::default());
+        self.conn.execute("DELETE FROM usage", [])?;
+        let mut add = self
+            .conn
+            .prepare_cached("INSERT INTO usage VALUES (?1, ?2, ?3)")?;
+        for (label, usage) in &self.usage {
+            add.execute(params![label, usage.now as i64, usage.old as i64])?;
+        }
+        Ok(true)
+    }
+
+    /// Makes sure indexed fields have their index. SQLite keeps it in step from
+    /// then on. Without one, a query gives the same answer and takes longer.
+    fn index(&self, kinds: BTreeSet<&str>) -> Result<()> {
+        for def in self
+            .kind
+            .records
+            .iter()
+            .filter(|r| kinds.contains(r.id.as_str()))
+        {
+            for field in def.fields.iter().filter(|f| f.indexed) {
+                self.conn.execute_batch(&read::index(&field.id))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn write_record(&mut self, kind: &str, id: &str, rev: Rev, record: Touched) -> Result<()> {
+        let mut new_bytes = 0;
+        if let Some(after) = &record.after {
+            let text = write_json(after)?;
+            new_bytes = text.len() as u64;
+            let sql = "INSERT INTO records VALUES (?1, ?2, ?3)
+                       ON CONFLICT DO UPDATE SET fields = excluded.fields";
+            self.conn.prepare_cached(sql)?.execute([kind, id, &text])?;
+        } else {
+            let sql = "DELETE FROM records WHERE kind = ?1 AND id = ?2";
+            self.conn.prepare_cached(sql)?.execute([kind, id])?;
+        }
+
+        self.use_blobs(kind, id, record.after.as_ref())?;
+        let (did, replaced) = difference(record.before, record.after.as_ref());
+        let replaced = write_json(&replaced)?;
+        let usage = self.usage.entry(RECORDS.to_owned()).or_default();
+        usage.now = usage.now + new_bytes - record.bytes;
+        if did != Did::Added {
+            usage.old += replaced.len() as u64;
+        }
+        let sql = "INSERT INTO changes VALUES (?1, ?2, ?3, ?4, ?5)";
+        self.conn.prepare_cached(sql)?.execute(params![
+            kind,
+            id,
+            rev,
+            read::did_name(did),
+            replaced
+        ])?;
+        Ok(())
+    }
+
+    /// Counts the blobs a record mentions now, and stops counting the ones it
+    /// does not mention any more. What it mentioned before is looked up and not
+    /// worked out again, because the driver may since have changed which of its
+    /// fields hold blobs.
+    fn use_blobs(&mut self, kind: &str, id: &str, after: Option<&Fields>) -> Result<()> {
+        let def = self.kind.record(kind);
+        let mut new = BTreeSet::new();
+        if let Some(fields) = after {
+            let def = def.ok_or_else(|| {
+                let why = format!("{} has no records called {kind}", self.kind.id);
+                Error::refused(why)
+            })?;
+            for blob in def.blobs(fields) {
+                new.insert(named(blob)?);
+            }
+        }
+        let sql = "SELECT blob FROM uses WHERE kind = ?1 AND id = ?2";
+        let mut find = self.conn.prepare_cached(sql)?;
+        let old = find.query_map([kind, id], |r| r.get(0))?;
+        let old = old.collect::<rusqlite::Result<BTreeSet<Hash>>>()?;
+
+        for hash in old.difference(&new) {
+            let sql = "DELETE FROM uses WHERE kind = ?1 AND id = ?2 AND blob = ?3";
+            self.conn
+                .prepare_cached(sql)?
+                .execute(params![kind, id, hash])?;
+            let (label, bytes) = self.known(*hash)?.ok_or(Error::Interrupted)?;
+            let used = self.used(*hash)?;
+            let usage = self.usage.entry(label).or_default();
+            usage.now -= bytes;
+            if !used {
+                usage.old += bytes;
+            }
+        }
+        for hash in new.difference(&old) {
+            let known = self.known(*hash)?;
+            // It was in history and nowhere else, and now it is back.
+            let returned = known.is_some() && !self.used(*hash)?;
+            let (label, bytes) = match known {
+                Some(known) => known,
+                None => self.first_mention(*hash)?,
+            };
+            let sql = "INSERT INTO uses VALUES (?1, ?2, ?3)";
+            self.conn
+                .prepare_cached(sql)?
+                .execute(params![kind, id, hash])?;
+            let usage = self.usage.entry(label).or_default();
+            usage.now += bytes;
+            if returned {
+                usage.old -= bytes;
+            }
+        }
+        Ok(())
+    }
+
+    /// The label and size of a blob this node has mentioned before.
+    fn known(&self, hash: Hash) -> Result<Option<(String, u64)>> {
+        let sql = "SELECT label, bytes FROM blobs WHERE blob = ?1";
+        let mut find = self.conn.prepare_cached(sql)?;
+        let found = find.query_row([hash], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as u64)));
+        Ok(found.optional()?)
+    }
+
+    /// Whether any record mentions this blob now.
+    fn used(&self, hash: Hash) -> Result<bool> {
+        let mut find = self
+            .conn
+            .prepare_cached("SELECT 1 FROM uses WHERE blob = ?1")?;
+        Ok(find.exists([hash])?)
+    }
+
+    /// Adds a blob to the ones this node knows. It has to be one that was
+    /// stored for this change, and not just a name somebody made up.
+    fn first_mention(&mut self, hash: Hash) -> Result<(String, u64)> {
+        let held = held(self.held, hash)?;
+        let (label, bytes) = (held.label().to_owned(), held.blob().bytes);
+        let sql = "INSERT INTO blobs VALUES (?1, ?2, ?3)";
+        self.conn
+            .prepare_cached(sql)?
+            .execute(params![hash, label, bytes as i64])?;
+        self.new_blobs.push(hash);
+        Ok((label, bytes))
+    }
+}
+
+/// What happened to a record, and the values that were replaced.
+fn difference(before: Option<Fields>, after: Option<&Fields>) -> (Did, Fields) {
+    match (before, after) {
+        (None, _) => (Did::Added, Fields::new()),
+        (Some(before), None) => (Did::Removed, before),
+        (Some(mut before), Some(after)) => {
+            let mut replaced = Fields::new();
+            for (field, value) in after {
+                let old = before.remove(field);
+                if old.as_ref() != Some(value) {
+                    replaced.insert(field.clone(), old.unwrap_or(Value::Null));
+                }
+            }
+            // What is left was there before and is not any more.
+            replaced.extend(before);
+            (Did::Changed, replaced)
+        }
+    }
+}

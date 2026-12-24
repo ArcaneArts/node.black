@@ -1,3 +1,4 @@
+use crate::Rev;
 use std::path::Path;
 
 /// What can go wrong when storing something.
@@ -8,6 +9,32 @@ use std::path::Path;
 /// either way.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
+    /// There is no such thing.
+    #[error("{what} was not found")]
+    NotFound {
+        /// What was looked for.
+        what: String,
+    },
+    /// Somebody else changed it first. Nothing was saved.
+    #[error("{what} changed in the meantime, the current revision is {current}")]
+    Stale {
+        /// What changed.
+        what: String,
+        /// The node's current revision.
+        current: Rev,
+    },
+    /// This cannot be saved the way it was asked. Nothing was.
+    #[error("{why}")]
+    Refused {
+        /// What is wrong with it.
+        why: String,
+    },
+    /// Another program, or another part of this one, has the store open.
+    #[error("{folder} is in use by another program")]
+    InUse {
+        /// The store's folder.
+        folder: String,
+    },
     /// The file is not where it has to be.
     #[error("{file} is missing")]
     Missing {
@@ -62,6 +89,23 @@ pub enum Error {
 pub type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
+    pub(crate) fn not_found(what: impl Into<String>) -> Self {
+        Self::NotFound { what: what.into() }
+    }
+
+    pub(crate) fn refused(why: impl Into<String>) -> Self {
+        Self::Refused { why: why.into() }
+    }
+
+    /// Whether this was an answer about the change itself, so it is certain
+    /// that nothing was saved.
+    pub(crate) fn is_refusal(&self) -> bool {
+        matches!(
+            self,
+            Self::NotFound { .. } | Self::Stale { .. } | Self::Refused { .. }
+        )
+    }
+
     /// An error from the operating system, about one file.
     pub(crate) fn io(path: &Path, e: &std::io::Error) -> Self {
         let file = name(path);
