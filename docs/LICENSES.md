@@ -37,7 +37,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 
 | Tool | License |
 | --- | --- |
-| [passkey](https://github.com/1Password/passkey-rs), a passkey in software | MIT or Apache-2.0 |
+| [base64](https://github.com/marshallpierce/rust-base64), [p256](https://github.com/RustCrypto/elliptic-curves), for a passkey in software | MIT or Apache-2.0 |
 | [Playwright](https://playwright.dev) | Apache-2.0 |
 | [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |
 | [Vite](https://vite.dev) and its React plugin | MIT |

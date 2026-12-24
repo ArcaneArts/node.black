@@ -1,88 +1,110 @@
-//! Passkeys, with an authenticator in software that somebody else wrote.
+//! Passkeys, with a sensor in software. It follows the standard and shares no
+//! code with what checks its answers. A real browser was tried as well, by hand.
 
 use crate::client::{Client as Browser, Got, Server};
-use nbk_driver::async_trait;
-use passkey::authenticator::{Authenticator, UiHint, UserCheck, UserValidationMethod};
-use passkey::client::{Client, DefaultClientData};
-use passkey::crypto::rust_crypto::RustCryptoBackend;
-use passkey::types::Passkey;
-use passkey::types::ctap2::{Aaguid, Ctap2Error};
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use p256::ecdsa::signature::Signer;
+use p256::ecdsa::{Signature, SigningKey};
 use serde_json::{Value, json};
-use url::Url;
+use sha2::{Digest, Sha256};
 
-/// Somebody who touches the sensor whenever they are asked.
-struct Touch;
-
-#[async_trait]
-impl UserValidationMethod for Touch {
-    type PasskeyItem = Passkey;
-
-    async fn check_user<'a>(
-        &self,
-        _: UiHint<'a, Passkey>,
-        presence: bool,
-        verification: bool,
-    ) -> Result<UserCheck, Ctap2Error> {
-        Ok(UserCheck {
-            presence,
-            verification,
-        })
-    }
-    fn is_presence_enabled(&self) -> bool {
-        true
-    }
-    fn is_verification_enabled(&self) -> Option<bool> {
-        Some(true)
-    }
+fn text(bytes: &[u8]) -> String {
+    URL_SAFE_NO_PAD.encode(bytes)
 }
 
+/// A phone with room for one passkey, and somebody who always touches the
+/// sensor.
 struct Phone {
-    /// The one passkey it has.
-    key: Option<Passkey>,
-    page: Url,
+    page: String,
+    key: SigningKey,
+    /// Whose passkey it is, once there is one. Comes from the server.
+    user: Option<Value>,
 }
 
-/// The part of it that a browser talks to.
-macro_rules! sensor {
-    ($phone:expr) => {{
-        let aaguid = Aaguid::new_empty();
-        let key = $phone.key.clone();
-        let sensor = Authenticator::new(aaguid, key, Touch, RustCryptoBackend);
-        Client::new(sensor).allows_insecure_localhost(true)
-    }};
-}
+const ID: &[u8] = b"the only passkey";
 
 impl Phone {
     fn new(server: &Server) -> Self {
+        let mut key = [0; 32];
+        getrandom::fill(&mut key).expect("random numbers");
         Self {
-            key: None,
-            page: server.origin().parse().expect("an address"),
+            page: server.origin(),
+            key: SigningKey::from_slice(&key).expect("a key"),
+            user: None,
         }
     }
 
+    /// What was asked and by which page, as a browser writes it.
+    fn client_data(&self, what: &str, ask: &Value) -> Vec<u8> {
+        let challenge = &ask["publicKey"]["challenge"];
+        assert!(challenge.is_string(), "{ask}");
+        let data = json!({"type": what, "challenge": challenge, "origin": self.page});
+        data.to_string().into_bytes()
+    }
+
+    /// The site, that somebody was there and is who they say, and a counter
+    /// that never moves, as on most phones.
+    fn about(more: u8) -> Vec<u8> {
+        let mut out = Sha256::digest("localhost").to_vec();
+        out.push(0x05 | more);
+        out.extend([0; 4]);
+        out
+    }
+
     /// Makes a passkey, as `navigator.credentials.create` does.
-    async fn make(&mut self, ask: &Value) -> Value {
-        let ask = serde_json::from_value(ask.clone()).expect("what a browser takes");
-        let mut sensor = sensor!(self);
-        let made = sensor.register(&self.page, ask, DefaultClientData).await;
-        self.key = sensor.authenticator().store().clone();
-        serde_json::to_value(made.expect("a passkey")).expect("JSON")
+    fn make(&mut self, ask: &Value) -> Value {
+        self.user = Some(ask["publicKey"]["user"]["id"].clone());
+        let mut about = Self::about(0x40);
+        about.extend([0; 16]);
+        about.extend((ID.len() as u16).to_be_bytes());
+        about.extend(ID);
+        // The public key: a map in CBOR with its type, its algorithm, and both
+        // halves of a point.
+        let point = self.key.verifying_key().to_sec1_point(false);
+        about.extend([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]);
+        about.extend(&point.as_bytes()[1..33]);
+        about.extend([0x22, 0x58, 0x20]);
+        about.extend(&point.as_bytes()[33..65]);
+        let mut made = b"\xa3\x63fmt\x64none\x67attStmt\xa0\x68authData\x58".to_vec();
+        made.push(u8::try_from(about.len()).expect("short"));
+        made.extend(about);
+        let data = self.client_data("webauthn.create", ask);
+        Self::answer(json!({
+            "attestationObject": text(&made),
+            "clientDataJSON": text(&data),
+        }))
     }
 
     /// Uses it, as `navigator.credentials.get` does.
-    async fn touch(&mut self, ask: &Value) -> Value {
-        let ask = serde_json::from_value(ask.clone()).expect("what a browser takes");
-        let mut sensor = sensor!(self);
-        let used = sensor
-            .authenticate(&self.page, ask, DefaultClientData)
-            .await;
-        self.key = sensor.authenticator().store().clone();
-        serde_json::to_value(used.expect("an answer")).expect("JSON")
+    fn touch(&self, ask: &Value) -> Value {
+        let about = Self::about(0);
+        let data = self.client_data("webauthn.get", ask);
+        let mut signed = about.clone();
+        signed.extend(Sha256::digest(&data));
+        let signature: Signature = self.key.sign(&signed);
+        Self::answer(json!({
+            "authenticatorData": text(&about),
+            "clientDataJSON": text(&data),
+            "signature": text(signature.to_der().as_bytes()),
+            "userHandle": self.user,
+        }))
     }
 
-    async fn sign_in(&mut self, browser: &Browser<'_>) -> Got {
+    fn answer(response: Value) -> Value {
+        let (id, extensions) = (text(ID), json!({}));
+        json!({
+            "id": id,
+            "rawId": id,
+            "type": "public-key",
+            "response": response,
+            "clientExtensionResults": extensions,
+        })
+    }
+
+    async fn sign_in(&self, browser: &Browser<'_>) -> Got {
         let asked = browser.post("/auth/passkey", json!({})).await.ok().json();
-        let answer = self.touch(&asked["ask"]).await;
+        let answer = self.touch(&asked["ask"]);
         let answer = json!({"id": asked["id"], "answer": answer});
         browser.post("/auth/passkey_answer", answer).await
     }
@@ -97,7 +119,7 @@ async fn sam<'a>(server: &'a Server, phone: &mut Phone) -> Browser<'a> {
         asked["ask"]["publicKey"]["authenticatorSelection"]["residentKey"],
         "required"
     );
-    let answer = phone.make(&asked["ask"]).await;
+    let answer = phone.make(&asked["ask"]);
     let answer =
         json!({"id": asked["id"], "answer": answer, "code": "invite-sam", "name": "Phone"});
     let got = sam.post("/auth/new_passkey_answer", answer).await.ok();
@@ -135,7 +157,7 @@ async fn an_answer_counts_once_and_only_where_it_was_asked() {
     sam(&server, &mut phone).await;
     let browser = server.browser();
     let asked = browser.post("/auth/passkey", json!({})).await.ok().json();
-    let answer = phone.touch(&asked["ask"]).await;
+    let answer = phone.touch(&asked["ask"]);
     let answer = json!({"id": asked["id"], "answer": answer});
     let evil = browser.with("origin", "https://evil.example");
     assert_eq!(
@@ -163,6 +185,23 @@ async fn an_answer_counts_once_and_only_where_it_was_asked() {
         browser.post("/auth/passkey_answer", again).await.error(),
         "refused"
     );
+}
+
+/// Everybody can read whose passkey it is. Only the phone has the key.
+#[tokio::test]
+async fn another_key_does_not_open_it() {
+    let server = Server::start().await;
+    let mut phone = Phone::new(&server);
+    sam(&server, &mut phone).await;
+    let browser = server.browser();
+    let mut thief = Phone::new(&server);
+    thief.user = phone.user.clone();
+    assert_eq!(thief.sign_in(&browser).await.error(), "refused");
+    // The right key on a page that is not ours.
+    let page = std::mem::replace(&mut phone.page, "https://evil.example".into());
+    assert_eq!(phone.sign_in(&browser).await.error(), "refused");
+    phone.page = page;
+    phone.sign_in(&browser).await.ok();
 }
 
 #[tokio::test]

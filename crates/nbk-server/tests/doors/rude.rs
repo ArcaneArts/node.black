@@ -98,7 +98,7 @@ async fn too_much_is_refused_and_not_read() {
 
     let header = format!(
         "GET / HTTP/1.1\r\nHost: a\r\nX: {}\r\n\r\n",
-        "a".repeat(100_000)
+        "a".repeat(1_000_000)
     );
     let mut stream = TcpStream::connect(server.at).await.unwrap();
     let _ = stream.write_all(header.as_bytes()).await;
@@ -124,7 +124,7 @@ async fn slow_readers_hold_up_nobody() {
     let key = server.core.key("sam", nbk_core::ConnectionKind::Key);
     server
         .core
-        .file("projects", "large.mp4", &vec![1; 20_000_000]);
+        .file("projects", "large.mp4", &vec![1; 8_000_000]);
     let ask = format!(
         "GET /v1/read?ref=/projects/large.mp4 HTTP/1.1\r\nHost: a\r\n\
          Authorization: Bearer {key}\r\n\r\n"

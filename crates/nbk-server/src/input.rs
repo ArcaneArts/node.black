@@ -94,6 +94,13 @@ fn read(name: &str, text: &str, shape: &Shape) -> Result<Value> {
     }
 }
 
+/// Whether an operation has input that it cannot do without.
+pub(crate) fn needs_some(op: &Operation) -> bool {
+    let schema = op.input_schema();
+    let required = schema.get("required").and_then(Value::as_array);
+    required.is_some_and(|all| !all.is_empty())
+}
+
 /// The input of an operation from the part of an address after the `?`. Names
 /// that nobody knows stay in, for the core to refuse by name.
 pub(crate) fn from_query(op: &Operation, query: &str) -> Result<Map<String, Value>> {

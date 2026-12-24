@@ -2,8 +2,8 @@
 //! as JSON, or `GET /v1/list?ref=/projects` for one that only looks.
 //!
 //! Where contents go along, the input is in the address and the body is the
-//! contents: `POST /v1/write?ref=/notes.md`. Without anything in the address,
-//! the body is the input, as everywhere else.
+//! contents: `POST /v1/write?ref=/notes.md`. If something it cannot do without
+//! is not there, the body is the input, as everywhere else.
 
 use crate::arriving::{Arriving, Held};
 use crate::contents;
@@ -79,7 +79,8 @@ pub(crate) async fn operation(
     let mut caller = door.enter(&parts, None).await?;
     let query = parts.uri.query().unwrap_or_default();
     let get = matches!(parts.method, Method::GET | Method::HEAD);
-    let beside = op.body == Body::BytesIn && !query.is_empty();
+    let beside = op.body == Body::BytesIn
+        && (!query.is_empty() || !input::needs_some(op) || uploads::wanted(&parts.headers));
     // An address ends up in logs and in the history of a browser.
     if !get && !beside && !query.is_empty() {
         let why = "send the input in the body, and not in the address";

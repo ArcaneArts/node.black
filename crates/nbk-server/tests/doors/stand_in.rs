@@ -6,7 +6,7 @@ use nbk_core::*;
 use nbk_driver::{Blob, Value, async_trait};
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read as _};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 struct Node {
     name: String,
@@ -14,10 +14,23 @@ struct Node {
     folder: bool,
     /// Whose folder it is.
     owner: Option<NodeId>,
-    versions: Vec<Vec<u8>>,
+    versions: Vec<Version>,
     shares: BTreeMap<NodeId, Share>,
     rev: Rev,
     trashed: bool,
+}
+
+/// Contents, with their hash worked out once.
+struct Version {
+    hash: String,
+    bytes: Arc<[u8]>,
+}
+
+impl From<Vec<u8>> for Version {
+    fn from(bytes: Vec<u8>) -> Self {
+        let (hash, bytes) = (hash(&bytes), bytes.into());
+        Self { hash, bytes }
+    }
 }
 
 struct Held {
@@ -168,7 +181,7 @@ impl State {
     fn entry(&self, caller: &Caller, at: &NodeId) -> Entry {
         let node = &self.nodes[at];
         let level = self.level(caller, at);
-        let bytes = node.versions.last().map(|all| all.len() as u64);
+        let bytes = node.versions.last().map(|all| all.bytes.len() as u64);
         Entry {
             r#ref: at.clone().into(),
             name: node.name.clone(),
@@ -275,7 +288,7 @@ impl State {
                 let new = self.put(&new, Some(folder.as_str()), &it.name, is_folder);
                 if !is_folder {
                     let node = self.nodes.get_mut(&new).expect("just made");
-                    node.versions.push(bytes.unwrap_or_default());
+                    node.versions.push(bytes.unwrap_or_default().into());
                 }
                 let entry = self.entry(caller, &new);
                 let reply = Value::Null;
@@ -290,7 +303,7 @@ impl State {
                     let (what, current) = (node.name.clone(), Some(node.rev));
                     return Err(Error::Conflict { what, current });
                 }
-                node.versions.push(bytes);
+                node.versions.push(bytes.into());
                 node.rev += 1;
                 Answer::Write(self.entry(caller, &at))
             }
@@ -415,7 +428,7 @@ impl StandIn {
         ] {
             state.put(at, Some(folder), name, false);
             let node = state.nodes.get_mut(&id(at)).expect("just made");
-            node.versions.push(bytes.to_vec());
+            node.versions.push(bytes.to_vec().into());
         }
         Self(Mutex::new(state))
     }
@@ -439,7 +452,7 @@ impl StandIn {
         let new = state.next("n");
         let new = state.put(&new, Some(folder), name, false);
         let node = state.nodes.get_mut(&new).expect("just made");
-        node.versions.push(bytes.to_vec());
+        node.versions.push(bytes.to_vec().into());
         new
     }
 
@@ -476,20 +489,22 @@ impl Core for StandIn {
             .ok()
             .and_then(|at| node.versions.get(at));
         let all = version.ok_or_else(|| Error::not_found("this version"))?;
-        let from = (read.from.unwrap_or(0) as usize).min(all.len());
-        let to = read.to.map_or(all.len(), |to| to as usize).min(all.len());
-        let part = all[from..to].to_vec();
+        let size = all.bytes.len() as u64;
+        let to = read.to.unwrap_or(size).min(size);
+        let from = read.from.unwrap_or(0).min(to);
+        let mut part = Cursor::new(all.bytes.clone());
+        part.set_position(from);
         let contents = Contents {
             name: node.name.clone(),
             rev: Some(rev),
             blob: Some(Blob {
-                id: hash(all),
-                bytes: all.len() as u64,
+                id: all.hash.clone(),
+                bytes: size,
             }),
-            bytes: Some(part.len() as u64),
+            bytes: Some(to - from),
             text: None,
         };
-        Ok((contents, Box::new(Cursor::new(part))))
+        Ok((contents, Box::new(part.take(to - from))))
     }
 
     async fn answer(

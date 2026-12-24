@@ -209,7 +209,7 @@ POST /v1/write?ref=/notes.md&base=4        the body is the contents
 GET  /v1/read?ref=/film.mp4                the contents, or a part of them
 ```
 
-- Anything that changes something is a `POST`. Its input is in the body, because addresses end up in logs. Only where contents take the body does the input go in the address.
+- Anything that changes something is a `POST`. Its input is in the body, because addresses end up in logs. Only where contents take the body does the input go in the address. A short text can also go in the input, and then nothing is in the address.
 - `request` is the request ID, and `act_as` is somebody to act as. Both go beside the input, everywhere.
 - An error has the fields from the one list and a `message` in words. The HTTP status follows from the error.
 - Contents come with their hash as `ETag`, their revision as `nbk-rev`, and in parts if asked. They are asked for again every time, which is cheap with the hash, because access can end.

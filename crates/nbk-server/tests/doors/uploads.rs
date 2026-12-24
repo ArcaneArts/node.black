@@ -87,6 +87,20 @@ async fn all_at_once_works_too() {
     assert_eq!(files(&server).len(), before);
 }
 
+/// An upload has no input that it needs, so whatever is sent is the contents,
+/// also if it happens to be JSON.
+#[tokio::test]
+async fn an_upload_needs_nothing_in_its_address() {
+    let server = Server::start().await;
+    let sam = server
+        .program("sam")
+        .with("content-type", "application/json");
+    for body in ["", "bytes", r#"{"label": "x"}"#] {
+        let got = sam.send("POST", "/v1/upload", body).await.ok();
+        assert_eq!(got.json()["bytes"], body.len());
+    }
+}
+
 #[tokio::test]
 async fn an_upload_belongs_to_whoever_started_it() {
     let server = Server::start().await;

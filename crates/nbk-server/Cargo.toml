@@ -32,8 +32,9 @@ uuid = "1"
 webauthn-rs = { version = "0.6.3", features = ["conditional-ui"] }
 
 [dev-dependencies]
+base64 = "0.23.1"
 hyper = { version = "1", features = ["client"] }
-passkey = { version = "0.6.0", features = ["rust-crypto"] }
+p256 = "0.14.0"
 tokio = { workspace = true, features = ["macros", "signal"] }
 
 [lints]

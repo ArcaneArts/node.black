@@ -1,10 +1,12 @@
 //! Taking connections, and which address leads where.
 
+use crate::contents::WORTH_IT;
 use crate::door::Door;
-use crate::reply::Fail;
+use crate::reply::Reply;
 use crate::{kinds, operations, sign_in, uploads};
 use axum::extract::{Request, State};
-use axum::http::{Extensions, HeaderMap, StatusCode, Version, header};
+use axum::http::{Extensions, HeaderMap, header};
+use axum::response::Response;
 use axum::routing::{any, post};
 use axum::{Extension, Router};
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
@@ -18,6 +20,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tower_http::compression::CompressionLayer;
+use tower_http::compression::predicate::Predicate;
 
 /// How long someone may take to say what they want.
 const ASKING: Duration = Duration::from_secs(15);
@@ -45,27 +48,32 @@ pub(crate) fn from(extensions: &Extensions, headers: &HeaderMap) -> IpAddr {
     told.unwrap_or(peer)
 }
 
+/// Compresses what gets smaller by it, if there is enough of it.
+#[derive(Clone, Copy)]
+struct WorthIt;
+
+impl Predicate for WorthIt {
+    fn should_compress<B: hyper::body::Body>(&self, response: &Response<B>) -> bool {
+        let mime = response.headers().get(header::CONTENT_TYPE);
+        let mime = mime.and_then(|mime| mime.to_str().ok());
+        // The length is not in the headers yet, so the body has to say.
+        let bytes = response.body().size_hint().exact();
+        mime.is_some_and(kinds::shrinks) && bytes.is_none_or(|bytes| bytes >= WORTH_IT)
+    }
+}
+
 fn routes(door: Arc<Door>) -> Router {
-    let shrink = |_: StatusCode, _: Version, headers: &HeaderMap, _: &Extensions| {
-        let text = |name| headers.get(name).and_then(|h| h.to_str().ok());
-        let small = text(header::CONTENT_LENGTH).and_then(|text| text.parse::<u64>().ok());
-        text(header::CONTENT_TYPE).is_some_and(kinds::shrinks)
-            && small.is_none_or(|bytes| bytes >= crate::contents::WORTH_IT)
-    };
     Router::new()
         .route("/v1/{operation}", any(operations::operation))
         .route("/uploads/{id}", any(uploads::upload))
         .route("/auth/{step}", post(sign_in::step))
         .fallback(other)
-        .layer(CompressionLayer::new().compress_when(shrink))
+        .layer(CompressionLayer::new().compress_when(WorthIt))
         .with_state(door)
 }
 
 /// Everything else is the web app, except where programs look for something.
-async fn other(
-    State(door): State<Arc<Door>>,
-    request: Request,
-) -> Result<axum::response::Response, Fail> {
+async fn other(State(door): State<Arc<Door>>, request: Request) -> Reply {
     let path = request.uri().path();
     if ["/v1/", "/auth/", "/uploads/"]
         .iter()

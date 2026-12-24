@@ -1,7 +1,8 @@
 //! The doors on a small made-up organization that keeps nothing, for building
 //! a client before the real core is there:
 //!
-//! `cargo run -p nbk-server --example stand_in`
+//! `cargo run -p nbk-server --example stand_in`, with another port after `--`
+//! if 4747 is taken.
 //!
 //! Then sign in with an invitation, `invite-sam` or `invite-dana`.
 
@@ -21,8 +22,9 @@ async fn main() -> std::io::Result<()> {
         ..Settings::default()
     };
     let door = Door::new(core.clone(), core, settings)?;
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:4747").await?;
-    println!("http://{}", listener.local_addr()?);
+    let port = std::env::args().nth(1).unwrap_or_else(|| "4747".into());
+    let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{port}")).await?;
+    println!("http://localhost:{}", listener.local_addr()?.port());
     println!("Sign in with POST /auth/accept and invite-sam or invite-dana.");
     serve(listener, door, async {
         let _ = tokio::signal::ctrl_c().await;

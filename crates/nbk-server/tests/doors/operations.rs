@@ -7,9 +7,13 @@ async fn every_operation_is_there() {
     let server = Server::start().await;
     let sam = server.program("sam");
     for op in OPERATIONS {
-        let got = sam
-            .post(&format!("/v1/{}", op.id), json!({"nonsense": 1}))
-            .await;
+        let path = format!("/v1/{}", op.id);
+        let got = if op.body == Body::BytesIn {
+            // The body would be the contents.
+            sam.send("POST", &format!("{path}?nonsense=1"), "").await
+        } else {
+            sam.post(&path, json!({"nonsense": 1})).await
+        };
         // The input is wrong, so the operation was found and looked at it.
         // Watching needs a connection that stays open.
         let want = if op.body == Body::Events {
