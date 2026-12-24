@@ -1,10 +1,11 @@
 use crate::{Fields, Time};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use tokio::io::AsyncRead;
 
 /// One record inside a node, such as an event.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Record {
     /// The type of record, from the manifest.
     pub kind: String,
@@ -54,7 +55,7 @@ impl Record {
 }
 
 /// A file as it is, or would be, on disk.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct File {
     /// Its name, with the ending.
     pub name: String,
@@ -63,7 +64,7 @@ pub struct File {
 }
 
 /// Saved bytes. Returned by [`Cx::put_blob`](crate::Cx::put_blob).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Blob {
     /// The hash of the contents.
     pub id: String,
@@ -73,7 +74,7 @@ pub struct Blob {
 
 /// Something a driver lists below its node without storing it as a record, such
 /// as a branch or a file in a repository.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Thing {
     /// Its path below the node: `main/src/lib.rs`. Never starts with a `/`.
     pub path: String,
@@ -88,7 +89,7 @@ pub struct Thing {
 }
 
 /// What a [`Thing`] is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum What {
     /// Has more things in it.

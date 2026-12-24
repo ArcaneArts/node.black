@@ -10,6 +10,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | --- | --- | --- |
 | [async-trait](https://github.com/dtolnay/async-trait) | MIT or Apache-2.0 | Async functions in the driver contract |
 | [rusqlite](https://github.com/rusqlite/rusqlite), with SQLite inside | MIT, public domain | All databases |
+| [schemars](https://github.com/GREsau/schemars) | MIT | Describing our types as JSON Schema, for MCP and the generated client |
 | [serde](https://serde.rs), [serde_json](https://github.com/serde-rs/json) | MIT or Apache-2.0 | Data in and out |
 | [sha2](https://github.com/RustCrypto/hashes) | MIT or Apache-2.0 | Naming blobs |
 | [thiserror](https://github.com/dtolnay/thiserror) | MIT or Apache-2.0 | Error types |

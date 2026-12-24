@@ -1,9 +1,10 @@
 use crate::{Blob, Fields, Record, Time};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Someone using an action.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Call {
     /// The action's ID from the manifest.
     pub action: String,
@@ -18,7 +19,7 @@ pub struct Call {
 
 /// What a driver wants to happen. The core checks it, then saves all of it or
 /// none of it.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Outcome {
     /// The answer for the caller.
     pub reply: Value,
@@ -38,7 +39,7 @@ pub struct Outcome {
 }
 
 /// One change.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Change {
     /// Add a record, or replace all of its fields.
@@ -58,7 +59,7 @@ pub enum Change {
 }
 
 /// One line in the activity list.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Activity {
     /// Which line, from the manifest.
     pub id: String,
@@ -69,7 +70,7 @@ pub struct Activity {
 /// Tells somebody that something happened. The core shows it, keeps it until it
 /// was seen, sends it to their devices, and leaves it out for people who
 /// silenced this node, cannot open it, or did the thing themselves.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Notice {
     /// Who.
     pub to: To,
@@ -82,7 +83,7 @@ pub struct Notice {
 }
 
 /// A record, by type and ID.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct About {
     /// The type of record.
     pub kind: String,
@@ -91,7 +92,7 @@ pub struct About {
 }
 
 /// Who gets a [`Notice`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum To {
     /// One user, by ID.
@@ -105,7 +106,7 @@ pub enum To {
 /// Asks for a runner to run at a moment. If the runner was already going to run
 /// sooner, that stays. When it runs, the wake is used up, so a runner with more
 /// to do asks again.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Wake {
     /// The runner's ID from the manifest.
     pub runner: String,

@@ -1,4 +1,5 @@
 use crate::{Record, Value};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 
@@ -7,7 +8,7 @@ use std::cmp::Ordering;
 /// Every store answers a query the way [`holds`](Query::holds) and
 /// [`order`](Query::order) say, however it gets there. A test on, or a sort by,
 /// an indexed field is fast. Anything else looks at every record of the type.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Query {
     /// The type of record.
@@ -24,7 +25,7 @@ pub struct Query {
 }
 
 /// One test on a field.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Only {
     /// The field.
     pub field: String,
@@ -36,7 +37,7 @@ pub struct Only {
 }
 
 /// How a field is compared with a value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Is {
     /// The same. Text has to match exactly.
@@ -60,7 +61,7 @@ pub enum Is {
 }
 
 /// One field to sort by.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Sort {
     /// The field.
     pub field: String,
@@ -72,7 +73,7 @@ pub struct Sort {
 /// Where a record stood in sorted results. It stays valid when that record is
 /// changed or removed, so reading page by page never starts over, and never
 /// skips or repeats a record that stayed where it was.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Place {
     /// The values of the fields the results are sorted by.
     pub values: Vec<Value>,
@@ -81,7 +82,7 @@ pub struct Place {
 }
 
 /// How many records have one value, and what some of their numbers add up to.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Tally {
     /// The value they share. Null for those without one, and for everything
     /// together when nothing was asked to group by.
