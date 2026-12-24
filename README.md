@@ -10,6 +10,8 @@ Open source and self-hostable, including on a machine that never touches the int
 
 **Status: starting on the foundation.** The driver contract exists as code, with a test kit and two example drivers. There is nothing to run yet beyond `cargo test`.
 
+The first screens can be opened in a browser. They use made-up data. [How to open them](drafts/README.md).
+
 - [Decisions and notes](docs/DECISIONS.md): what is settled, what is assumed, and the open questions. Start here.
 - [Design](docs/DESIGN.md): what we build first, how it works and in what order
 - [Drivers](docs/DRIVERS.md): the contract for adding a kind of node
