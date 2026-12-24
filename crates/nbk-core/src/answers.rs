@@ -662,7 +662,7 @@ answers! {
     }
 
     /// Something that happens while you watch.
-    #[serde(tag = "event", rename_all = "snake_case")]
+    #[serde(tag = "type", rename_all = "snake_case")]
     enum Event {
         /// Something changed. Ask again for whatever you show of it.
         Changed {
