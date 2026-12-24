@@ -276,3 +276,72 @@ pub struct Version {
     /// The contents.
     pub blob: Blob,
 }
+
+/// Somebody opened something.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opened {
+    /// The node.
+    pub node: String,
+    /// What in it, such as one record, if it was not the node itself.
+    pub item: Option<String>,
+    /// Who, and when.
+    pub by: By,
+}
+
+/// Which part of the logs to read. Newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Ask {
+    /// Only about this node. What is in its children is not included.
+    pub node: Option<String>,
+    /// Only by this user.
+    pub user: Option<String>,
+    /// Only what comes after this one in the list, which is older: the time and
+    /// number of the last line on the page before.
+    pub before: Option<(Time, i64)>,
+    /// How many at most.
+    pub limit: usize,
+}
+
+/// One line of the activity list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Logged {
+    /// Its number. Later changes have higher ones.
+    pub number: i64,
+    /// The node.
+    pub node: String,
+    /// Who, and when.
+    pub by: By,
+    /// What they did.
+    pub line: Line,
+}
+
+/// One line of the access log. Opening the same thing again within five minutes
+/// is the same line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opening {
+    /// Its number within the month.
+    pub number: i64,
+    /// The node.
+    pub node: String,
+    /// What in it.
+    pub item: Option<String>,
+    /// Who.
+    pub user: Option<String>,
+    /// The app or AI they used.
+    pub through: Option<String>,
+    /// The first time.
+    pub first: Time,
+    /// The last time.
+    pub last: Time,
+    /// How many times in all.
+    pub times: i64,
+}
+
+/// What cleaning up removed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Cleaned {
+    /// How many blobs.
+    pub blobs: u64,
+    /// How many bytes they took.
+    pub bytes: u64,
+}

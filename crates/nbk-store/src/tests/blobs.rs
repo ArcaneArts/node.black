@@ -2,6 +2,7 @@
 //! every step.
 
 use super::disk::{Did, Forgetful, after_losing_power};
+use super::faults::QUICK;
 use super::kill::{Journal, die_at, journal, kill_after_a_while, places, side_by_side, start};
 use crate::blobs::{Blobs, Hash};
 use crate::disk::ThisDisk;
@@ -228,7 +229,7 @@ fn dying_at_any_step_loses_nothing() {
     assert!(places.len() > 40, "{places:?}");
     side_by_side(&places, |place| {
         let folder = tempfile::tempdir_in(home.path()).unwrap();
-        die_at(place, "blobs", folder.path(), &[]);
+        die_at(place, "blobs", folder.path(), &[QUICK]);
         assert_eq!(look(folder.path()), Vec::<String>::new(), "at {place}");
     });
 }

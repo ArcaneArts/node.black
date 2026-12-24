@@ -1,0 +1,125 @@
+//! Nodes with a file of their own: making them, saving inside them and removing
+//! them. Each touches two files, in an order that can be picked up from
+//! anywhere.
+
+use super::Store;
+use crate::central::{self, Begun, Floor};
+use crate::types::*;
+use crate::{Held, Result, hold};
+
+impl Store {
+    pub(super) fn create_with_file(&self, create: Create) -> Result<Saved> {
+        let mut alone = self.files.alone(&create.id);
+        let there = alone.is_there()?;
+        let new = create.clone();
+        let begun = self
+            .central
+            .write(move |conn| central::begin(conn, &new, there))?;
+        let again = match begun {
+            Begun::Before(saved) => return Ok(saved),
+            Begun::Marked { again } => again,
+        };
+        passed!("a new node is marked");
+        if again {
+            alone.remove()?;
+        }
+        let file = alone.make()?;
+        let first = first_save(&create);
+        let notes = file
+            .save(first, Floor::default())
+            .and_then(|_| file.notes(0));
+        let notes = match notes {
+            Ok(notes) => notes,
+            Err(e) => {
+                // Nothing mentions the file yet. If this fails too, the mark
+                // has it removed at the next start.
+                let _ = alone.remove();
+                return Err(e);
+            }
+        };
+        passed!("a new node's file is filled");
+        let last = notes.last().map_or(0, |note| note.number);
+        let (id, held) = (create.id.clone(), create.blobs.clone());
+        let created = self
+            .central
+            .write(move |conn| central::create(conn, create, Some(notes)));
+        match &created {
+            Ok(saved) if !saved.repeated => {
+                *hold(&alone.open()?.heard) = last;
+                hold(&self.marked).insert(id, Floor::default());
+            }
+            // Someone else made it first, or it cannot be made. Not after an
+            // error from the disk: then the node may still turn up after a
+            // crash, and it must not be without its file.
+            Ok(_) => drop(alone.remove()),
+            Err(e) if e.is_refusal() => drop(alone.remove()),
+            Err(_) => alone.close(),
+        }
+        let_go(held, &created);
+        created
+    }
+
+    pub(super) fn save_inside(&self, save: Save) -> Result<Saved> {
+        let floor = self.mark(&save.node)?;
+        let held = save.blobs.clone();
+        let file = self.files.get(&save.node)?;
+        let saved = file.save(save, floor);
+        if saved.is_err() {
+            let_go(held, &saved);
+            return saved;
+        }
+        let mut saved = saved?;
+        passed!("a change is in its node file");
+        // From here on the change is safe, whatever happens. So this is not an
+        // error for whoever made it.
+        saved.shown = self.pass_on(&file, &held).is_ok();
+        Ok(saved)
+    }
+
+    pub(super) fn delete_with_file(&self, delete: Delete) -> Result<Saved> {
+        let mut alone = self.files.alone(&delete.node);
+        self.pass_on(alone.open()?, &[])?;
+        let node = delete.node.clone();
+        if broken!("removes a file before its node") {
+            alone.remove()?;
+            passed!("a file is gone before its node");
+        }
+        let saved = self
+            .central
+            .write(move |conn| central::delete(conn, delete))?;
+        passed!("a node is removed from the tree");
+        // The node is gone, which is what was asked. If its file cannot be
+        // removed now, the mark has that done at the next start.
+        let _ = alone.remove();
+        hold(&self.marked).remove(&node);
+        Ok(saved)
+    }
+}
+
+/// Ends the hold on blobs, now that a change was saved or refused.
+///
+/// Not after an error from the disk. Then the change may still turn up when the
+/// store is next opened, so its blobs stay held for as long as this program
+/// runs.
+pub(super) fn let_go(held: Vec<Held>, saved: &Result<Saved>) {
+    if saved.as_ref().is_err_and(|e| !e.is_refusal()) {
+        std::mem::forget(held);
+    }
+}
+
+/// What goes in the file of a new node. The request is remembered with the node
+/// and not in its file, because a second try would come with another ID.
+fn first_save(create: &Create) -> Save {
+    Save {
+        node: create.id.clone(),
+        kind: create.kind.clone(),
+        by: By {
+            request: None,
+            ..create.by.clone()
+        },
+        base: Base::Whole(0),
+        runner: None,
+        outcome: create.outcome.clone(),
+        blobs: create.blobs.clone(),
+    }
+}

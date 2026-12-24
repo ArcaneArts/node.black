@@ -28,7 +28,9 @@ tokio = { version = "1.55.0", features = ["macros", "rt"] }
 unsafe_code = "forbid"
 missing_docs = "warn"
 
-# Other people's code, such as SQLite and SHA-256, at full speed while testing.
-# Our own keeps every check of a debug build.
+# Tests spend their time in SQLite, SHA-256 and the test kit. Making those faster
+# keeps every check of a debug build.
 [profile.dev.package."*"]
 opt-level = 3
+[profile.dev.package.nbk-driver-test]
+opt-level = 1

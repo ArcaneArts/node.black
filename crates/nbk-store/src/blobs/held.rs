@@ -49,6 +49,13 @@ pub(super) struct Hold {
 }
 
 impl Holds {
+    /// Does something about a blob while nobody can start to hold it. Not at
+    /// all if it is held already.
+    pub fn unless_held<T>(&self, hash: Hash, act: impl FnOnce() -> T) -> Option<T> {
+        let all = hold(&self.0);
+        let held = all.contains_key(&hash) && !broken!("cleans up blobs that are held");
+        (!held).then(act)
+    }
     pub fn take(self: &Arc<Self>, hash: Hash) -> Hold {
         *hold(&self.0).entry(hash).or_default() += 1;
         let all = self.clone();

@@ -66,7 +66,11 @@ fn expect(mine: &mut Mine, who: usize, n: usize) {
 fn act(store: &Store, who: usize, n: usize) -> Result<Saved> {
     let by = By {
         user: Some(format!("w{who}")),
-        ..by(1_798_000_000_000 + n as i64, &format!("{who} {n}"))
+        // Six hours at a time, so months go by.
+        ..by(
+            1_798_000_000_000 + n as i64 * 21_600_000,
+            &format!("{who} {n}"),
+        )
     };
     let shared = SHARED[n / 8 % 3];
     let record = format!("w{who}-{}", n / 8 % 5);
@@ -164,6 +168,13 @@ pub fn scenario(folder: &Path) {
     let next: Vec<_> = (0..WRITERS).map(|who| progress(folder, who).0).collect();
     let journal = Journal::open(&folder.join("journal"));
     std::thread::scope(|scope| {
+        // All the while, somebody tidies and cleans up.
+        scope.spawn(|| {
+            loop {
+                store.tidy().unwrap();
+                store.clean_up().unwrap();
+            }
+        });
         for (who, next) in next.into_iter().enumerate() {
             let (store, journal) = (&store, &journal);
             scope.spawn(move || {
