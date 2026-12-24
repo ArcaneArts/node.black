@@ -190,7 +190,7 @@ impl Driver for Calendars {
                 out = out.say("soon", event);
             }
             match page.last() {
-                Some(last) if page.len() == query.limit => query.after = Some(last.id.clone()),
+                Some(last) if page.len() == query.limit => query.after = Some(query.place(last)),
                 _ => return Ok(out),
             }
         }

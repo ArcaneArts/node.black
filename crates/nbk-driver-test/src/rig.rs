@@ -192,10 +192,8 @@ impl Rig {
             def.ok_or_else(|| Error::broken(format!("{} is not in the manifest", record.kind)))?;
         check_fields(&def.fields, &record.fields)?;
         record.fields.retain(|_, v| !v.is_null());
-        for f in def.fields.iter().filter(|f| f.holds == Holds::Blob) {
-            if let Some(id) = record.fields.get(&f.id).and_then(Value::as_str) {
-                self.has_blob(id)?;
-            }
+        for id in def.blobs(&record.fields) {
+            self.has_blob(id)?;
         }
         let key = (record.kind.clone(), record.id.clone());
         next.records.insert(key.clone(), record);
@@ -281,7 +279,10 @@ impl Rig {
             used.insert("records".to_owned(), records as u64);
         }
         for (id, (label, bytes)) in blobs.iter() {
-            let named = |r: &Record| r.fields.values().any(|v| v.as_str() == Some(id));
+            let named = |r: &Record| {
+                let def = self.kind.record(&r.kind);
+                def.is_some_and(|d| d.blobs(&r.fields).contains(id.as_str()))
+            };
             if state.contents.as_ref().is_some_and(|c| c.id == *id)
                 || state.records.values().any(named)
             {
@@ -354,11 +355,7 @@ impl Host for Memory {
             found.sort_by_key(|r| (r.number(by), r.id.clone()));
         }
         if let Some(after) = &q.after {
-            let skip = found
-                .iter()
-                .position(|r| r.id == *after)
-                .map_or(0, |i| i + 1);
-            found.drain(..skip);
+            found.retain(|r| q.place(r) > *after);
         }
         found.truncate(q.limit);
         Ok(found)

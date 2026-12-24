@@ -26,7 +26,7 @@ impl Record {
     }
 }
 
-/// Which records to fetch. Sorted by `by` if given, otherwise by ID.
+/// Which records to fetch. Sorted by `by` and then by ID, or by ID alone.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Query {
     /// The type of record.
@@ -37,10 +37,32 @@ pub struct Query {
     pub from: Option<i64>,
     /// The highest value of `by`, not included.
     pub to: Option<i64>,
-    /// Skip everything up to and including this record ID in the results.
-    pub after: Option<String>,
+    /// Skip everything up to and including this place. For the next page, use
+    /// the [`place`](Query::place) of the last record on this one.
+    pub after: Option<Place>,
     /// How many at most.
     pub limit: usize,
+}
+
+/// Where a record stood in sorted results. It stays valid when that record is
+/// changed or removed, so reading page by page never starts over, and never
+/// skips or repeats a record that stayed where it was.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+pub struct Place {
+    /// The value of the field the results are sorted by, if there is one.
+    pub value: Option<i64>,
+    /// The record's ID.
+    pub id: String,
+}
+
+impl Query {
+    /// Where a record stands in the results of this query.
+    pub fn place(&self, record: &Record) -> Place {
+        Place {
+            value: self.by.as_ref().and_then(|by| record.number(by)),
+            id: record.id.clone(),
+        }
+    }
 }
 
 /// A file as it is, or would be, on disk.
