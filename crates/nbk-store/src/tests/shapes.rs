@@ -57,8 +57,10 @@ async fn a_calendar_fits() {
             by: by(3, ""),
             base: Base::Whole(store.entry("launch").unwrap().inside.unwrap()),
             runner: None,
+            woken: None,
             outcome,
             blobs: vec![],
+            tell: vec![],
         };
         store.save(save).unwrap().reply
     };
@@ -133,12 +135,14 @@ async fn a_note_fits() {
             by: by(3, ""),
             base: Base::Whole(before.rev),
             runner: None,
+            woken: None,
             outcome: Outcome {
                 changes: vec![Change::Contents(held.blob().clone())],
                 activity: vec![said],
                 ..Outcome::default()
             },
             blobs: vec![held],
+            tell: vec![],
         };
         store.save(save).unwrap();
     }

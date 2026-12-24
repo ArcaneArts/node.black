@@ -2,12 +2,14 @@
 
 use super::common::{answer, first_answer, list, read_json, row, say, write_json};
 use super::node::free;
+use super::tell::tell;
+use crate::seal::{Seal, Secret};
 use crate::types::{Account, Edit, Saved, Share, To};
 use crate::{Error, Result};
 use nbk_driver::{Level, Value, json};
 use rusqlite::{Connection, OptionalExtension, params};
 
-pub(crate) fn edit(conn: &Connection, edit: Edit) -> Result<Saved> {
+pub(crate) fn edit(conn: &Connection, edit: Edit, seal: &Seal) -> Result<Saved> {
     if let Some(before) = first_answer(conn, &edit.by)? {
         return Ok(before);
     }
@@ -34,6 +36,13 @@ pub(crate) fn edit(conn: &Connection, edit: Edit) -> Result<Saved> {
             let was = account(conn, node, new)?;
             ("account", (was != new).then(|| json!({ "account": was })))
         }
+        To::Secret { name, secret: new } => {
+            let had = secret(conn, node, &name, new.as_ref(), seal)?;
+            // Not what it was. Only that there was one.
+            let changed = had || new.is_some();
+            let was = changed.then(|| json!({ "secret": name, "had": had }));
+            ("secret", was)
+        }
     };
     let mut rev = current;
     if let Some(was) = was {
@@ -44,6 +53,7 @@ pub(crate) fn edit(conn: &Connection, edit: Edit) -> Result<Saved> {
         list(conn, node, by, what, (current, rev), &was)?;
     }
     say(conn, node, by, edit.said)?;
+    tell(conn, node, by, &edit.tell)?;
     answer(conn, by, node, rev, Value::Null)
 }
 
@@ -126,6 +136,26 @@ fn account(conn: &Connection, node: &str, new: Option<Account>) -> Result<Option
         }
     }
     Ok(was)
+}
+
+/// Keeps a secret, sealed, or forgets it. Returns whether there was one.
+fn secret(
+    conn: &Connection,
+    node: &str,
+    name: &str,
+    new: Option<&Secret>,
+    seal: &Seal,
+) -> Result<bool> {
+    let sql = "DELETE FROM secrets WHERE node = ?1 AND name = ?2";
+    let had = conn.prepare_cached(sql)?.execute([node, name])? > 0;
+    if let Some(new) = new {
+        let others = had || conn.prepare("SELECT 1 FROM secrets")?.exists([])?;
+        let sealed = seal.close(node, name, new, others)?;
+        let sql = "INSERT INTO secrets VALUES (?1, ?2, ?3)";
+        conn.prepare_cached(sql)?
+            .execute(params![node, name, sealed])?;
+    }
+    Ok(had)
 }
 
 /// Levels are kept as the words people see.

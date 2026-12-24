@@ -38,6 +38,11 @@ pub fn page() -> Arc<Kind> {
     kind("page", SyncWay::File, vec![])
 }
 
+/// A page that can have things too, the way any file can have comments.
+pub fn page_with_things() -> Arc<Kind> {
+    kind("page", SyncWay::File, vec![thing_def()])
+}
+
 pub fn fields(value: Value) -> Fields {
     value.as_object().cloned().unwrap()
 }
@@ -68,6 +73,7 @@ pub fn by(at: i64, request: &str) -> By {
     By {
         user: Some("sam".into()),
         through: None,
+        really: None,
         at,
         request: (!request.is_empty()).then(|| request.into()),
     }
@@ -83,6 +89,7 @@ pub fn create(id: &str, parent: Option<&str>, kind: Arc<Kind>, by: By) -> Create
         outcome: Outcome::default(),
         blobs: vec![],
         said: vec![],
+        tell: vec![],
     }
 }
 
@@ -93,7 +100,9 @@ pub fn save(node: &str, kind: Arc<Kind>, by: By, base: Base, changes: Vec<Change
         by,
         base,
         runner: None,
+        woken: None,
         outcome: outcome(changes),
         blobs: vec![],
+        tell: vec![],
     }
 }

@@ -3,7 +3,7 @@
 use super::Store;
 use crate::central::{self, Floor};
 use crate::inside::NodeFile;
-use crate::{Held, Result, hold};
+use crate::{Held, Result, Storage, hold};
 
 impl Store {
     /// Finishes what was left halfway: passes on notes, and removes files of
@@ -15,9 +15,10 @@ impl Store {
         let mut done = Vec::new();
         for (node, in_the_tree) in self.central.read(central::marks)? {
             let picked_up = if in_the_tree {
-                self.files.get(&node).and_then(|f| self.pass_on(&f, &[]))
+                self.pick_up_notes(&node)
             } else {
-                self.files.alone(&node).remove()
+                let file = self.files.alone(&node).remove();
+                file.and_then(|()| self.remove_folder(&node))
             };
             // One damaged calendar must not keep everybody else out. Its mark
             // stays, so it is tried again next time.
@@ -30,6 +31,21 @@ impl Store {
             passed!("everything left halfway is picked up");
             self.central
                 .write(move |conn| central::clear_marks(conn, &done))?;
+        }
+        Ok(())
+    }
+
+    fn pick_up_notes(&self, node: &str) -> Result<()> {
+        let mut alone = self.files.alone(node);
+        if !alone.is_there()? && self.entry(node)?.inside.is_none() {
+            // It was marked, and then the program died before making it.
+            return Ok(());
+        }
+        let file = alone.open()?;
+        self.pass_on(file, &[])?;
+        if file.is_empty()? && self.entry(node)?.inside.is_none() {
+            // It was made for a first change that never came.
+            alone.remove()?;
         }
         Ok(())
     }

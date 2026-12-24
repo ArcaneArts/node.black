@@ -5,7 +5,7 @@
 use super::Store;
 use crate::central::{self, Begun, Floor};
 use crate::types::*;
-use crate::{Held, Result, hold};
+use crate::{Error, Held, Result, Storage, hold};
 
 impl Store {
     pub(super) fn create_with_file(&self, create: Create) -> Result<Saved> {
@@ -62,7 +62,12 @@ impl Store {
     pub(super) fn save_inside(&self, save: Save) -> Result<Saved> {
         let floor = self.mark(&save.node)?;
         let held = save.blobs.clone();
-        let file = self.files.get(&save.node)?;
+        let file = match self.files.get(&save.node) {
+            Err(Error::Missing { .. }) if self.entry(&save.node)?.inside.is_none() => {
+                return self.save_first(save, floor);
+            }
+            file => file?,
+        };
         let saved = file.save(save, floor);
         if saved.is_err() {
             let_go(held, &saved);
@@ -76,9 +81,45 @@ impl Store {
         Ok(saved)
     }
 
-    pub(super) fn delete_with_file(&self, delete: Delete) -> Result<Saved> {
+    /// Makes the file of a node that had none, with the first change in it.
+    fn save_first(&self, save: Save, floor: Floor) -> Result<Saved> {
+        let mut alone = self.files.alone(&save.node);
+        // Nobody can make or remove it from here on, so ask again.
+        let expected = self.entry(&save.node)?.inside.is_some();
+        let new = !expected && !alone.is_there()?;
+        if new {
+            alone.make()?;
+        }
+        let held = save.blobs.clone();
+        let saved = alone.open()?.save(save, floor);
+        match saved {
+            Ok(mut saved) => {
+                passed!("a first change is in its new file");
+                saved.shown = self.pass_on(alone.open()?, &held).is_ok();
+                Ok(saved)
+            }
+            Err(e) => {
+                let saved = Err(e.clone());
+                let_go(held, &saved);
+                // Not after an error from the disk, because then the change may
+                // still turn up after a crash.
+                if new && e.is_refusal() {
+                    let _ = alone.remove();
+                }
+                saved
+            }
+        }
+    }
+
+    /// Removes a node, its file and its folder.
+    pub(super) fn delete_all(&self, delete: Delete) -> Result<Saved> {
         let mut alone = self.files.alone(&delete.node);
-        self.pass_on(alone.open()?, &[])?;
+        let folder = self.folders.join(&delete.node);
+        let has_file = alone.is_there()?;
+        let on_disk = has_file || folder.is_dir();
+        if has_file {
+            self.pass_on(alone.open()?, &[])?;
+        }
         let node = delete.node.clone();
         if broken!("removes a file before its node") {
             alone.remove()?;
@@ -86,11 +127,14 @@ impl Store {
         }
         let saved = self
             .central
-            .write(move |conn| central::delete(conn, delete))?;
+            .write(move |conn| central::delete(conn, delete, on_disk))?;
         passed!("a node is removed from the tree");
-        // The node is gone, which is what was asked. If its file cannot be
+        // The node is gone, which is what was asked. If the rest cannot be
         // removed now, the mark has that done at the next start.
-        let _ = alone.remove();
+        if on_disk {
+            let _ = alone.remove();
+            let _ = self.remove_folder(&node);
+        }
         hold(&self.marked).remove(&node);
         Ok(saved)
     }
@@ -119,7 +163,10 @@ fn first_save(create: &Create) -> Save {
         },
         base: Base::Whole(0),
         runner: None,
+        woken: None,
         outcome: create.outcome.clone(),
         blobs: create.blobs.clone(),
+        // Told together with the node being made.
+        tell: vec![],
     }
 }

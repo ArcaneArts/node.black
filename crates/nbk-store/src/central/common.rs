@@ -10,20 +10,18 @@ use std::collections::BTreeMap;
 /// What a change needs to know about the node it is for.
 pub(super) struct Row {
     pub kind: String,
-    pub own_file: bool,
     pub rev: Rev,
     pub contents: Option<Rev>,
 }
 
 pub(super) fn row(conn: &Connection, node: &str) -> Result<Row> {
-    let sql = "SELECT kind, own_file, rev, contents FROM nodes WHERE id = ?1";
+    let sql = "SELECT kind, rev, contents FROM nodes WHERE id = ?1";
     let mut find = conn.prepare_cached(sql)?;
     let found = find.query_row([node], |r| {
         Ok(Row {
             kind: r.get(0)?,
-            own_file: r.get(1)?,
-            rev: r.get(2)?,
-            contents: r.get(3)?,
+            rev: r.get(1)?,
+            contents: r.get(2)?,
         })
     });
     found
@@ -84,8 +82,9 @@ pub(super) fn list(
     (before, after): (Rev, Rev),
     was: &Value,
 ) -> Result<()> {
-    let sql = "INSERT INTO changes (node, at, user, through, what, rev_before, rev_after, was)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
+    let sql = "INSERT INTO changes
+                 (node, at, user, through, what, rev_before, rev_after, was, really)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)";
     let mut add = conn.prepare_cached(sql)?;
     add.execute(params![
         node,
@@ -95,7 +94,8 @@ pub(super) fn list(
         what,
         before,
         after,
-        was.to_string()
+        was.to_string(),
+        by.really
     ])?;
     Ok(())
 }
@@ -114,35 +114,55 @@ pub(super) fn say(conn: &Connection, node: &str, by: &By, lines: Vec<Line>) -> R
     Ok(())
 }
 
-/// Replaces what a node uses, under every label.
+/// Who counted: the central database for contents, or the node's own file for
+/// what is inside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Counted {
+    Here,
+    Inside,
+}
+
+/// Replaces what a node uses, under every label, as far as this one counts.
 pub(super) fn set_usage(
     conn: &Connection,
     node: &str,
+    by: Counted,
     usage: &BTreeMap<String, Usage>,
 ) -> Result<()> {
-    conn.prepare_cached("DELETE FROM usage WHERE node = ?1")?
-        .execute([node])?;
-    let mut add = conn.prepare_cached("INSERT INTO usage VALUES (?1, ?2, ?3, ?4)")?;
+    let inside = by == Counted::Inside;
+    conn.prepare_cached("DELETE FROM usage WHERE node = ?1 AND inside = ?2")?
+        .execute(params![node, inside])?;
+    let mut add = conn.prepare_cached("INSERT INTO usage VALUES (?1, ?2, ?3, ?4, ?5)")?;
     for (label, usage) in usage {
         if *usage != Usage::default() {
-            add.execute(params![node, label, usage.now as i64, usage.old as i64])?;
+            let (now, old) = (usage.now as i64, usage.old as i64);
+            add.execute(params![node, inside, label, now, old])?;
         }
     }
     Ok(())
 }
 
+/// What a node uses of the contents it has here.
+pub(super) fn usage_here(conn: &Connection, node: &str) -> Result<BTreeMap<String, Usage>> {
+    let sql = "SELECT label, now, old FROM usage WHERE node = ?1 AND inside = 0";
+    usage(conn, sql, node)
+}
+
+/// Everything a node uses. The size of its folder is under `folder`.
 pub(crate) fn usage_of(conn: &Connection, node: &str) -> Result<BTreeMap<String, Usage>> {
-    let sql = "SELECT label, now, old FROM usage WHERE node = ?1";
+    let sql = "SELECT label, sum(now), sum(old) FROM (
+                 SELECT label, now, old FROM usage WHERE node = ?1
+                 UNION ALL SELECT 'folder', bytes, 0 FROM folders WHERE node = ?1
+               ) GROUP BY label";
+    usage(conn, sql, node)
+}
+
+fn usage(conn: &Connection, sql: &str, node: &str) -> Result<BTreeMap<String, Usage>> {
     let mut find = conn.prepare_cached(sql)?;
     let found = find.query_map([node], |r| {
         let bytes = |n| r.get::<_, i64>(n).map(|b| b as u64);
-        Ok((
-            r.get(0)?,
-            Usage {
-                now: bytes(1)?,
-                old: bytes(2)?,
-            },
-        ))
+        let (now, old) = (bytes(1)?, bytes(2)?);
+        Ok((r.get(0)?, Usage { now, old }))
     })?;
     Ok(found.collect::<rusqlite::Result<_>>()?)
 }
