@@ -30,6 +30,27 @@ export function useAsk<O extends OpId>(op: O, input: Input<O> | null): State<Ans
   return useSyncExternalStore(subscribe, () => (same === null ? NOTHING : client.state(op, same)));
 }
 
+/** The same question about several things, such as the events of every calendar.
+ * The answers come in the order of the inputs. */
+export function useAskAll<O extends OpId>(op: O, inputs: readonly Input<O>[]): readonly State<Answer<O>>[] {
+  const client = useClient();
+  const key = JSON.stringify(inputs);
+  const same = useMemo(() => inputs, [key]);
+  const last = useRef<readonly State<Answer<O>>[]>([]);
+  const subscribe = useCallback((tell: () => void) => {
+    const stops = same.map((one) => client.subscribe(op, one, tell));
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [client, op, same]);
+  return useSyncExternalStore(subscribe, () => {
+    const now = same.map((one) => client.state(op, one));
+    // The same list as long as nothing in it changed.
+    if (now.length !== last.current.length || now.some((one, i) => one !== last.current[i])) last.current = now;
+    return last.current;
+  });
+}
+
 type Item<O extends OpId> = Answer<O> extends { items: (infer T)[]; next: string | null } ? T : never;
 /** The operations that answer with a long list, in parts. */
 type Listed = { [O in OpId]: Item<O> extends never ? never : O }[OpId];

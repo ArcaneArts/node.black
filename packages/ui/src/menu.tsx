@@ -100,6 +100,10 @@ export function MenuHost() {
   );
 }
 
+/** Fingers that already belong to a thing, so a hold on a row is not also a
+ * hold on the page around it. */
+const taken = new WeakSet<Event>();
+
 /** Everything that opens the menu on one thing, and keeps the tap that ends a
  * hold from doing anything else. */
 export function useMenuOn(open: ((at: At) => void) | undefined) {
@@ -118,7 +122,8 @@ export function useMenuOn(open: ((at: At) => void) | undefined) {
     on: {
       onPointerDown: (e: PointerEvent) => {
         was.current = false;
-        if (!open || e.pointerType === 'mouse') return;
+        if (!open || e.pointerType === 'mouse' || taken.has(e.nativeEvent)) return;
+        taken.add(e.nativeEvent);
         const at = { x: e.clientX, y: e.clientY };
         from.current = at;
         stop();

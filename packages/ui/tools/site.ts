@@ -14,24 +14,25 @@ export interface Site {
   close: () => Promise<void>;
 }
 
-/** Serves the built workbench and starts a browser nobody sees. */
-export async function start(): Promise<Site> {
+/** Serves what was built in this folder, and starts a browser nobody sees.
+ * `address` turns the name of a place into the end of an address. */
+export async function start(address: (to: string) => string = (to) => `#${to}`): Promise<Site> {
   const server = await preview({ logLevel: 'warn', preview: { port: 0, host: '127.0.0.1' } });
   const base = server.resolvedUrls?.local[0];
-  if (!base) throw new Error('the workbench did not start');
+  if (!base) throw new Error('it did not start. Was it built?');
   const browser = await chromium.launch();
   return {
     browser,
     base,
     async open(to, options, wrong) {
       const page = await (await browser.newContext(options)).newPage();
-      const at = () => page.url().split('#')[1] ?? to;
+      const at = () => decodeURI(page.url().replace(base, '/'));
       page.on('console', (m) => ['error', 'warning'].includes(m.type()) && wrong.push(`${at()}: console: ${m.text()}`));
       page.on('pageerror', (e) => wrong.push(`${at()}: ${e.message}`));
       page.on('request', (r) => {
-        if (!r.url().startsWith(base) && !r.url().startsWith('data:')) wrong.push(`${at()}: asked for ${r.url()}`);
+        if (!r.url().startsWith(base) && !/^(data|blob):/.test(r.url())) wrong.push(`${at()}: asked for ${r.url()}`);
       });
-      await page.goto(`${base}#${to}`);
+      await page.goto(`${base}${address(to)}`);
       await page.locator('#root > *').first().waitFor();
       return page;
     },
