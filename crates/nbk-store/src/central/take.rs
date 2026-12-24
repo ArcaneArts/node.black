@@ -143,6 +143,13 @@ pub(crate) fn marks(conn: &Connection) -> Result<Vec<(String, bool)>> {
     Ok(found.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Whether a node is marked, and whether it is in the tree.
+pub(crate) fn is_marked(conn: &Connection, node: &str) -> Result<(bool, bool)> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM marks WHERE node = ?1),
+                      EXISTS (SELECT 1 FROM nodes WHERE id = ?1)";
+    Ok(conn.query_row(sql, [node], |r| Ok((r.get(0)?, r.get(1)?)))?)
+}
+
 /// Every node that may have a file: the ones in the tree, and marked ones.
 pub(crate) fn with_file(conn: &Connection) -> Result<HashSet<String>> {
     let sql = "SELECT id FROM nodes WHERE own_file = 1 UNION SELECT node FROM marks";

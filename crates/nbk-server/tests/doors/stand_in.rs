@@ -192,6 +192,7 @@ impl State {
             rev: level.map(|_| node.rev),
             inside: None,
             bytes: bytes.filter(|_| level.is_some()),
+            total: None,
             made: None,
             changed: None,
             changed_by: None,
