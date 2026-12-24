@@ -236,11 +236,12 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const level = levelOf(node.id, user);
     const way = chain(node.id).slice(0, -1);
     const from = way.findIndex((one) => levelOf(one.id, user) !== null);
-    const empty = { rev: null, inside: null, bytes: null, made: null, changed: null, changed_by: null, link: null, trashed: null, total: null };
+    const empty = { rev: null, inside: null, bytes: null, hash: null, made: null, changed: null, changed_by: null, link: null, trashed: null, total: null };
     const base = { ref: refOf(node.id), name: node.name, kind: node.kind, holds_nodes: holds(node), level, above: from < 0 ? [] : way.slice(from).map(crumb), limited: node.limited, facts: {} };
     if (level === null) return { ...base, ...empty };
     return {
       ...base, rev: node.rev, inside: node.records.size > 0 || node.inside > 0 ? node.inside : null, bytes: holds(node) ? null : (node.versions.at(-1)?.bytes ?? null), total: totals(node),
+      hash: holds(node) || node.versions.at(-1)?.bytes === undefined ? null : `${node.id}-${node.versions.at(-1)?.rev}`,
       made: node.made, changed: node.changed, changed_by: whoIs(node.by), link: node.link ? refOf(node.link) : null, trashed: node.trashed ? { by: whoIs(node.trashed.by), at: node.trashed.at } : null,
     };
   };
@@ -407,13 +408,14 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return page(hits.sort((a, b) => a.title.toLowerCase().indexOf(like) - b.title.toLowerCase().indexOf(like) || names.compare(a.title, b.title)), after, limit);
     },
     kinds: () => world.drivers.map((one) => one.manifest),
-    create: ({ in: into, name, kind, text, rename }, _, bytes) => {
+    create: ({ in: into, id, name, kind, text, rename }, _, bytes) => {
       const folder = need(into, 'write');
+      if (id && nodes.has(id)) fail({ error: 'refused', why: 'something else has this ID' });
       if (!holds(folder)) fail({ error: 'unsupported', what: `putting something in a ${folder.kind}` });
       checkName(name);
       const free = freeName(folder.id, name, rename ?? false);
       const ending = free.slice(free.lastIndexOf('.') + 1).toLowerCase();
-      const node = add({ id: `made${(made += 1)}`, name: free, kind: kind ?? [...kinds.values()].find((one) => one.kind.extensions.includes(ending))?.kind.id ?? 'file', parent: folder.id, by: caller, at: now(), text: bytes?.text ?? text ?? undefined, bytes: bytes?.size, picture: bytes?.picture });
+      const node = add({ id: id ?? `made${(made += 1)}`, name: free, kind: kind ?? [...kinds.values()].find((one) => one.kind.extensions.includes(ending))?.kind.id ?? 'file', parent: folder.id, by: caller, at: now(), text: bytes?.text ?? text ?? undefined, bytes: bytes?.size, picture: bytes?.picture });
       node.rev = 0;
       did(node, 'made', 'added {name}', { name: free }, () => { node.trashed = { by: caller, at: now() }; });
       return { entry: entryOf(node), reply: null };
@@ -444,8 +446,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       });
       return entryOf(node);
     },
-    trash: ({ ref }) => {
+    trash: ({ ref, base }) => {
       const node = need(ref, 'write');
+      if (base !== undefined && base !== null && base !== node.rev) fail({ error: 'conflict', what: node.name, current: node.rev });
       if (node.parent === null || node.kind === 'user') fail({ error: 'refused', why: 'this cannot go in the trash' });
       node.trashed = { by: caller, at: now() };
       did(node, 'trashed', 'put {name} in the trash', { name: node.name }, () => { node.trashed = undefined; });

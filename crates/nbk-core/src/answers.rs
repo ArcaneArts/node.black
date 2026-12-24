@@ -89,6 +89,8 @@ answers! {
         pub inside: Option<Rev>,
         /// The size of its contents, if it has any.
         pub bytes: Option<u64>,
+        /// The hash of its contents, so that a device knows whether it has them.
+        pub hash: Option<String>,
         /// When it was made.
         pub made: Option<Time>,
         /// When it, or something in it, last changed.
@@ -200,6 +202,37 @@ answers! {
         pub rev: Rev,
         /// Whether there are more after the last one.
         pub more: bool,
+    }
+
+    /// Records that changed, for a device that keeps a copy.
+    struct ChangedRecords {
+        /// The records.
+        pub items: Vec<ChangedRecord>,
+        /// The revision this has everything up to. Send it as `after` for what
+        /// comes next.
+        pub rev: Rev,
+        /// Whether there is more already.
+        pub more: bool,
+    }
+
+    /// A record that changed.
+    struct ChangedRecord {
+        /// The type of record.
+        pub kind: String,
+        /// Its ID.
+        pub id: String,
+        /// The revision that changed it last.
+        pub rev: Rev,
+        /// What it is now. Null if it was removed.
+        pub record: Option<Record>,
+    }
+
+    /// How far an upload in parts has come.
+    struct Uploaded {
+        /// How many bytes are there. Send what comes after them.
+        pub have: u64,
+        /// What to mention it by, once all of it is there.
+        pub blob: Option<Blob>,
     }
 
     /// What an action did.
@@ -424,6 +457,24 @@ answers! {
         pub said: Vec<Said>,
         /// Whether you can take it back.
         pub can_undo: bool,
+    }
+
+    /// What happened while a device was away.
+    struct CaughtUp {
+        /// What happened.
+        pub items: Vec<Happened>,
+        /// Every node in `items`, once, as it is now. One that is missing is
+        /// gone, or closed to you.
+        pub entries: Vec<Entry>,
+        /// The number this has everything up to, also if the last ones are not
+        /// for you to see. Send it as `after` for what comes next.
+        pub last: i64,
+        /// Whether there is more already.
+        pub more: bool,
+        /// Whether something may have been opened or closed to you since, also
+        /// because time ran out or it was moved. `items` cannot say what, so look
+        /// again at everything you keep.
+        pub access: bool,
     }
 
     /// What a change changed.

@@ -27,6 +27,18 @@ export type Access = {
 
 /** Something that can be done to a node. Start from `ActionDef::new`. */
 export type ActionDef = {
+  /**
+   * The one type of record that an action for `anyone`
+   * may add. It cannot change or remove anything.
+   */
+  adds: string | null;
+  /**
+   * Whether people here who cannot open the node may use it too, once an
+   * Admin of the node has switched that on. It may only reply, such as with
+   * when somebody is free. A form that adds something is the exception, see
+   * `adds`.
+   */
+  anyone: boolean;
   /** Whether it works on something the driver lists, given by its path. */
   below: boolean;
   /** Whether it may wait until a device is online again. */
@@ -39,7 +51,8 @@ export type ActionDef = {
   name: string;
   /**
    * The lowest level that may use it. An action that needs Read may only
-   * change records that are `personal`.
+   * change records that are `personal` or
+   * `of` whoever uses it.
    */
   needs: Level;
   /** The type of record it works on, or `None` for the node itself. */
@@ -107,6 +120,30 @@ export type Called = {
   rev: number;
 };
 
+/** What happened while a device was away. */
+export type CaughtUp = {
+  /**
+   * Whether something may have been opened or closed to you since, also
+   * because time ran out or it was moved. `items` cannot say what, so look
+   * again at everything you keep.
+   */
+  access: boolean;
+  /**
+   * Every node in `items`, once, as it is now. One that is missing is
+   * gone, or closed to you.
+   */
+  entries: Entry[];
+  /** What happened. */
+  items: Happened[];
+  /**
+   * The number this has everything up to, also if the last ones are not
+   * for you to see. Send it as `after` for what comes next.
+   */
+  last: number;
+  /** Whether there is more already. */
+  more: boolean;
+};
+
 /** One change. */
 export type Change = {
   put: NodeRecord;
@@ -121,6 +158,31 @@ export type Change = {
   };
 } | {
   contents: StoredBlob;
+};
+
+/** A record that changed. */
+export type ChangedRecord = {
+  /** Its ID. */
+  id: string;
+  /** The type of record. */
+  kind: string;
+  /** What it is now. Null if it was removed. */
+  record: NodeRecord | null;
+  /** The revision that changed it last. */
+  rev: number;
+};
+
+/** Records that changed, for a device that keeps a copy. */
+export type ChangedRecords = {
+  /** The records. */
+  items: ChangedRecord[];
+  /** Whether there is more already. */
+  more: boolean;
+  /**
+   * The revision this has everything up to. Send it as `after` for what
+   * comes next.
+   */
+  rev: number;
 };
 
 /** A new connection, with the key to use it. */
@@ -219,6 +281,8 @@ export type Entry = {
    * lists.
    */
   facts: { [name: string]: unknown };
+  /** The hash of its contents, so that a device knows whether it has them. */
+  hash: string | null;
   /** Whether other nodes can be in it. */
   holds_nodes: boolean;
   /** The revision of the records in it, if it keeps any. */
@@ -299,12 +363,18 @@ export type FieldDef = {
   holds: Holds;
   /** Permanent ID. */
   id: string;
-  /** Whether records can be filtered and sorted by it. */
+  /** Whether finding and sorting records by it is fast. */
   indexed: boolean;
   /** What people see. */
   name: string;
   /** Whether it must be there. */
   required: boolean;
+  /**
+   * Whether it is not stored, and `Driver::show` works
+   * it out when somebody looks. Nobody can write it, and no query can ask for
+   * it.
+   */
+  worked_out: boolean;
 };
 
 /** One record, and when it was that way. */
@@ -441,6 +511,12 @@ export type Kind = {
   /** Where the truth is. */
   backing: Backing;
   /**
+   * For `SyncWay::Own`: names at the top of the folder that a backup copies
+   * last, because the rest points at them. No action or runner runs on the
+   * node during the copy.
+   */
+  copy_last: string[];
+  /**
    * For a kind whose fields people define: the type of record that says what
    * they are. `Driver::kind` turns those records into
    * the kind of that one node.
@@ -451,6 +527,11 @@ export type Kind = {
    * this kind when somebody brings it in.
    */
   extensions: string[];
+  /**
+   * Whether other nodes can be put in one of these, as in a folder. A kind that
+   * does may have no records of its own.
+   */
+  holds_nodes: boolean;
   /** Unique across all drivers, such as `calendar`. */
   id: string;
   /** Messages between people who have the node open that nobody saves. */
@@ -465,8 +546,18 @@ export type Kind = {
   records: RecordDef[];
   /** Work it does by itself. */
   runners: RunnerDef[];
+  /**
+   * What an Admin of the node can set, checked and drawn like the input of an
+   * action. Read with `Cx::settings`.
+   */
+  settings: FieldDef[];
   /** How copies on devices stay in step. */
   sync: SyncWay;
+  /**
+   * Whether nodes of this kind stay out of lists such as "Shared with me",
+   * because an app of their own shows them, such as a direct message.
+   */
+  tucked: boolean;
 };
 
 /** Bytes under one label. */
@@ -612,6 +703,11 @@ export type NoticeDef = {
   /** Unique inside the kind, such as `mentioned`. */
   id: string;
   /**
+   * Whether it also reaches somebody who cannot open the node, such as an
+   * invitation. They get what is in the notice and nothing else.
+   */
+  reaches: boolean;
+  /**
    * What people see: `{who} mentioned you: {text}`. A value that holds a
    * user is shown as their name.
    */
@@ -641,7 +737,7 @@ export type NoticeSettings = {
 
 /** One test on a field. */
 export type Only = {
-  /** The field. */
+  /** The field, or `ID`. */
   field: string;
   /** How to compare. */
   is: Is;
@@ -733,7 +829,7 @@ export type Query = {
   /** How many at most. */
   limit?: number | undefined;
   /** All of these must hold. */
-  only?: Only[] | undefined;
+  only?: Test[] | undefined;
   /** Sorted by the first, then the next, and by ID in the end. */
   sort?: Sort[] | undefined;
 };
@@ -762,6 +858,13 @@ export type RecordDef = {
   file: string | null;
   /** Unique inside the kind, such as `event`. */
   id: string;
+  /**
+   * The field with the user that each of these is about, for what everyone
+   * sees and only that user says: whether they come, a vote, a reaction, a
+   * review. That user may add, change and remove it with no more than Read,
+   * as long as the field names them before and after.
+   */
+  of: string | null;
   /**
    * Whether each of these belongs to one person and nobody else sees it,
    * such as how far they have read, or a draft. A driver only ever gets the
@@ -904,8 +1007,13 @@ export type Skipped = {
 
 /** One field to sort by. */
 export type Sort = {
-  /** Highest or newest first. */
+  /** Highest or newest first. What has no value comes last then. */
   down?: boolean | undefined;
+  /**
+   * What has no value comes last, also when sorting upward. Otherwise it
+   * comes first there.
+   */
+  empty_last?: boolean | undefined;
   /** The field. */
   field: string;
 };
@@ -961,6 +1069,18 @@ export type Target = string;
 /** What someone is told about a node. */
 export type Tell = "all" | "mine" | "nothing";
 
+/** Something that holds for a record or not. */
+export type Test = Only | {
+  /** The tests. */
+  all: Test[];
+} | {
+  /** The tests. */
+  any: Test[];
+} | {
+  /** The tests. */
+  none: Test[];
+};
+
 /** A conversation about a node, or about a place in one. */
 export type Thread = {
   /** Its ID. */
@@ -1005,7 +1125,7 @@ export type Trashed = {
 };
 
 /** Whether an action can be taken back. */
-export type Undo = "automatic" | "never";
+export type Undo = "automatic" | "driver" | "never";
 
 /** What came of taking changes back. */
 export type Undone = {
@@ -1018,6 +1138,14 @@ export type Undone = {
   changes: number[];
   /** What was left as it is, and why. */
   skipped: Skipped[];
+};
+
+/** How far an upload in parts has come. */
+export type Uploaded = {
+  /** What to mention it by, once all of it is there. */
+  blob: StoredBlob | null;
+  /** How many bytes are there. Send what comes after them. */
+  have: number;
 };
 
 /** What a node takes up, with everything in it. */
@@ -1083,7 +1211,7 @@ export type What = "made" | "contents" | "records" | "place" | "settings" | "acc
 /** When a runner runs. */
 export type When = {
   every: number;
-} | "changed" | "asked";
+} | "changed" | "asked" | "always";
 
 /** Who did something: "Sam", "Sam, through Claude" or "Dana, as Sam". */
 export type Who = {
@@ -1241,6 +1369,12 @@ export interface Operations {
     input: {
       /** Its contents, if they were uploaded before. */
       blob?: string | null | undefined;
+      /**
+       * An ID for it, if a device made it without a connection and other
+       * things there point at it already. A random one, as long as a UUID.
+       * Refused if it is in use.
+       */
+      id?: NodeId | null | undefined;
       /** The folder to make it in. */
       in: Target;
       /** What the kind asks for. */
@@ -1289,6 +1423,11 @@ export interface Operations {
   /** Puts a node in the trash, with everything in it. */
   trash: {
     input: {
+      /**
+       * Refuse if the node is not at this revision any more, so that nobody
+       * throws away what they have not seen.
+       */
+      base?: number | null | undefined;
       /** The node. */
       ref: Target;
     };
@@ -1382,7 +1521,7 @@ export interface Operations {
     };
     answer: Contents;
   };
-  /** Replaces the contents of a node, or of a record as the file it is on disk. Send bytes, text or a blob. Every earlier version is kept. */
+  /** Replaces the contents of a node, or of a record as the file it is on disk. Send bytes, text or a blob. Every earlier version is kept. A record that is not there yet is made from the file, with the ID in the ref. */
   write: {
     input: {
       /**
@@ -1407,6 +1546,23 @@ export interface Operations {
     };
     answer: StoredBlob;
   };
+  /** Stores one part of something large, so that a cut connection does not start it over. Send the parts in order. Without bytes, this only says how much is there. Once all of it is, and the hash is right, it can be used like something that was uploaded in one go. Parts are kept for a week. */
+  upload_part: {
+    input: {
+      /** How big the whole is. */
+      bytes: number;
+      /** The SHA-256 of the whole, in lowercase hex. */
+      hash: string;
+      /** What people see when they ask what takes up the space. */
+      label?: string | null | undefined;
+      /**
+       * How many bytes come before this part. If that is not how many are
+       * there, nothing is stored.
+       */
+      start?: number | undefined;
+    };
+    answer: Uploaded;
+  };
   /** One record. */
   get_record: {
     input: {
@@ -1424,6 +1580,21 @@ export interface Operations {
       ref: Target;
     };
     answer: NodeRecords;
+  };
+  /** Records that changed after a revision, earliest change first, each once as it is now. A device that keeps a copy reads this to catch up, and to get all of them the first time. */
+  record_changes: {
+    input: {
+      /** The revision you have. With 0 you get every record there is. */
+      after: number;
+      /**
+       * About how many. A page never ends in the middle of a revision, so it
+       * can have more.
+       */
+      limit?: number | null | undefined;
+      /** The node. */
+      ref: Target;
+    };
+    answer: ChangedRecords;
   };
   /** Counts records, for each value of a field or all together, and adds up other fields. */
   tally: {
@@ -1772,15 +1943,18 @@ export interface Operations {
     };
     answer: Usage;
   };
-  /** Every change to anything you can open, oldest first. A device that was away reads this to catch up. */
+  /** Every change to anything you can open, oldest first, and what it was done to as it is now. A device that was away reads this to catch up. */
   changes: {
     input: {
-      /** Where the last page ended. */
-      after?: string | null | undefined;
+      /**
+       * The number of the last change you know. Left out, you get no changes
+       * and only learn the number of the last one there is.
+       */
+      after?: number | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
     };
-    answer: HappenedPage;
+    answer: CaughtUp;
   };
   /** What people wrote about a node, a record, or a place in one. */
   comments: {
@@ -1966,8 +2140,10 @@ export const OPERATIONS = {
   read: { does: 'looks', body: 'bytes_out' },
   write: { does: 'changes', body: 'bytes_in' },
   upload: { does: 'changes', body: 'bytes_in' },
+  upload_part: { does: 'changes', body: 'bytes_in' },
   get_record: { does: 'looks', body: 'none' },
   query: { does: 'looks', body: 'none' },
+  record_changes: { does: 'looks', body: 'none' },
   tally: { does: 'looks', body: 'none' },
   call: { does: 'changes', body: 'none' },
   merge: { does: 'changes', body: 'none' },
