@@ -1,13 +1,13 @@
 # Building the foundation
 
-Status: step 0 is done, and the first half of step 2, `nbk-core`. This is stage 0 of the [build order](DESIGN.md#build-order), split into pieces of work. When it is finished, drivers can be built side by side.
+Status: steps 0 and 1 are done, and the first half of step 2, `nbk-core`. Step 2 is next. This is stage 0 of the [build order](DESIGN.md#build-order), split into pieces of work. When it is finished, drivers can be built side by side.
 
 ## The steps
 
 | Step | What | Needs | Done when |
 | --- | --- | --- | --- |
 | 0 | **The contract.** What a driver is, a test kit, two examples. | | Done. See [DRIVERS.md](DRIVERS.md). |
-| 1 | **Storage.** The central database, node files, blobs, logs, and the handoff between them. | 0 | Killing it at every step of a save never loses a confirmed change and never leaves half of one |
+| 1 | **Storage.** The central database, node files, blobs, logs, and the handoff between them. | 0 | Done. [What is proven and what is trusted](DESIGN.md#what-is-proven-and-what-is-trusted). |
 | 2 | **The tree.** Nodes, access, users, history, undo, storage totals. Runs drivers for real. | 1 | Both example drivers pass every check on the real core |
 | 3 | **Doors.** HTTP, CLI and MCP, sign-in, and both ways to connect an AI. | 2 | An avatar can edit a file in a shared folder and gets "no access" next door |
 | 4 | **Sync.** What a device holds, for files and records. A small command keeps a folder in step. | 2 | Two copies edited apart for a thousand random rounds end up the same, with nothing lost |
