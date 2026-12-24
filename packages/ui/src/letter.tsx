@@ -5,6 +5,7 @@ import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useRef
 import './letter.css';
 import { type Acts, Act, ActMenu } from './acts.tsx';
 import { type Address, Addresses, type Reachable, wrongAddress } from './addresses.tsx';
+import { useHost } from './host.tsx';
 import { PickOne } from './pick.tsx';
 import { Status } from './marks.tsx';
 import type { Live } from './types.ts';
@@ -40,7 +41,7 @@ export interface LetterHandle {
   focus: () => void;
 }
 
-/** Writes one letter. What is written belongs to whoever draws this: keep it on
+/** Writes one letter. Give another one another `key`. What is written belongs to whoever draws this: keep it on
  * every `onChange`, so closing it loses nothing. */
 export function Letter({ value, onChange, as, onSize, onSend, onClose, senders = [], suggest, files = [], onFiles, onNoFile, more = [], quoted, state, busy = false, ref }: {
   value: LetterText;
@@ -76,7 +77,9 @@ export function Letter({ value, onChange, as, onSize, onSend, onClose, senders =
   const box = useRef<HTMLFormElement>(null);
   const to = useRef<{ focus: () => void }>(null);
   const subject = useRef<HTMLInputElement>(null);
+  const { Writing } = useHost();
   const text = useRef<HTMLTextAreaElement>(null);
+  const writing = useRef<{ focus: () => void; clear: () => void; put: (text: string) => void }>(null);
   const pick = useRef<HTMLInputElement>(null);
   const id = useId();
   const set = (change: Partial<LetterText>) => onChange({ ...value, ...change });
@@ -88,6 +91,7 @@ export function Letter({ value, onChange, as, onSize, onSend, onClose, senders =
   const focus = () => {
     if (value.to.length === 0) to.current?.focus();
     else if (value.subject === '') subject.current?.focus();
+    else if (writing.current) writing.current.focus();
     else text.current?.focus({ preventScroll: as === 'corner' });
   };
   useImperativeHandle(ref, () => ({ focus }));
@@ -98,6 +102,11 @@ export function Letter({ value, onChange, as, onSize, onSend, onClose, senders =
     if (why || busy) return focus();
     onSend();
   };
+  // The editor may hold on to the functions it got first.
+  const setNow = useRef(set);
+  const sendNow = useRef(send);
+  setNow.current = set;
+  sendNow.current = send;
   const add = (all: FileList | null) => { if (all && all.length > 0) onFiles?.([...all]); };
   return (
     <form
@@ -130,12 +139,17 @@ export function Letter({ value, onChange, as, onSize, onSend, onClose, senders =
           <label htmlFor={`${id}-subject`}>Subject</label>
           <input ref={subject} id={`${id}-subject`} type="text" autoComplete="off" value={value.subject} onChange={(e) => set({ subject: e.target.value })} />
         </div>
-        <div className="nb-write-text" data-value={value.text}>
-          <textarea
-            ref={text} aria-label="Text" rows={6} value={value.text} onChange={(e) => set({ text: e.target.value })}
-            onPaste={(e) => { if (onFiles && e.clipboardData.files.length > 0) { e.preventDefault(); add(e.clipboardData.files); } }}
-          />
-        </div>
+        {Writing ? (
+          // It reads the text only when it appears. Another letter needs a `key`.
+          <div className="nb-write-rich"><Writing ref={writing} label="Text" start={value.text} enter="breaks" onText={(to) => setNow.current({ text: to })} onSend={() => sendNow.current()} onFiles={onFiles} /></div>
+        ) : (
+          <div className="nb-write-text" data-value={value.text}>
+            <textarea
+              ref={text} aria-label="Text" rows={6} value={value.text} onChange={(e) => set({ text: e.target.value })}
+              onPaste={(e) => { if (onFiles && e.clipboardData.files.length > 0) { e.preventDefault(); add(e.clipboardData.files); } }}
+            />
+          </div>
+        )}
         {quoted && (
           <div className="nb-write-quoted">
             <button type="button" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}><ChevronDown size={14} aria-hidden />What it answers</button>

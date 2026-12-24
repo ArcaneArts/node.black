@@ -19,6 +19,7 @@
 .nb-write-line > input { flex: 1; min-width: 0; height: 34px; padding: 0; border: 0; background: none; outline: none; font-weight: 600; }
 .nb-write-line > .nb-addresses { flex: 1; }
 .nb-write-from .nb-pick { height: 30px; background: none; padding: 0; }
+.nb-write-rich { min-height: 152px; padding: 8px 0 12px; }
 .nb-write-text { display: grid; padding: 8px 0 12px; }
 .nb-write-text::after { content: attr(data-value) ' '; visibility: hidden; white-space: pre-wrap; }
 .nb-write-text > textarea, .nb-write-text::after { grid-area: 1 / 1; min-width: 0; min-height: 132px; padding: 0; line-height: 21px; overflow-wrap: anywhere; }
