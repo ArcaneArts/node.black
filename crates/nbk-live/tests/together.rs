@@ -38,7 +38,12 @@ impl Server {
     fn start(folder: &Path) -> Self {
         // Next to the test itself, in the folder for examples.
         let here = std::env::current_exe().unwrap();
-        let example = here.parent().unwrap().parent().unwrap().join("examples/try");
+        let example = here
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("examples/try");
         let mut child = Command::new(example)
             .arg(folder)
             .envs([("QUIET", "15"), ("MOST", "60"), ("LINGER", "40")])
@@ -92,7 +97,9 @@ struct Editor {
 impl Editor {
     fn text(&self) -> String {
         let text = self.known.clone();
-        self.mine.iter().fold(text, |text, change| change.apply(&text).unwrap())
+        self.mine
+            .iter()
+            .fold(text, |text, change| change.apply(&text).unwrap())
     }
 
     /// Somebody else's change, or one of its own coming back.
@@ -138,7 +145,12 @@ impl Editor {
                 (self.waiting, self.ready) = (false, true);
             }
             "updates" => {
-                assert_eq!(say["version"].as_u64().unwrap(), self.version, "{} missed something", self.client);
+                assert_eq!(
+                    say["version"].as_u64().unwrap(),
+                    self.version,
+                    "{} missed something",
+                    self.client
+                );
                 let updates = updates();
                 if updates.iter().any(|update| update.client == self.client) {
                     self.waiting = false;
@@ -223,7 +235,10 @@ impl World {
     fn hear(&mut self, message: &Value) {
         let to = message["to"].as_str();
         // What is still on its way to a connection that is gone is gone too.
-        let editor = self.editors.iter_mut().find(|one| to.is_some() && one.connection.as_deref() == to);
+        let editor = self
+            .editors
+            .iter_mut()
+            .find(|one| to.is_some() && one.connection.as_deref() == to);
         if let Some(editor) = editor {
             editor.hear(&message["say"]);
         }
@@ -277,10 +292,18 @@ impl World {
         let change = if self.dice.roll(4) == 0 {
             let letters: Vec<u16> = text.encode_utf16().collect();
             let plain = |unit: &&u16| **unit != u16::from(b'<') && **unit < 0xd800;
-            let many = letters[at..].iter().take(1 + self.dice.roll(5)).take_while(plain).count();
+            let many = letters[at..]
+                .iter()
+                .take(1 + self.dice.roll(5))
+                .take_while(plain)
+                .count();
             Change::replace(whole, at, at + many, "")
         } else {
-            let word = format!("<{i}.{}{}>", self.words.len(), ["", "é", "👍", "\n"][self.dice.roll(4)]);
+            let word = format!(
+                "<{i}.{}{}>",
+                self.words.len(),
+                ["", "é", "👍", "\n"][self.dice.roll(4)]
+            );
             self.words.push(word.clone());
             Change::replace(whole, at, at, &word)
         };
@@ -299,7 +322,8 @@ impl World {
             1 => text.replacen("\r\n", &format!(" {word}\r\n"), 1),
             _ => text + &word,
         };
-        self.server.say(&json!({ "write": "page", "text": text, "by": "claude" }));
+        self.server
+            .say(&json!({ "write": "page", "text": text, "by": "claude" }));
         // It is refused if somebody typed in that moment, as for any program.
         if text_has(&text, &word) && self.wait_for("wrote")["revision"].is_i64() {
             self.words.push(word);
@@ -333,7 +357,10 @@ impl World {
             assert!(Instant::now() < end, "somebody still waits");
         }
         self.server.say(&json!({ "settle": "page" }));
-        let file = self.wait_for("file")["text"].as_str().unwrap().replace("\r\n", "\n");
+        let file = self.wait_for("file")["text"]
+            .as_str()
+            .unwrap()
+            .replace("\r\n", "\n");
         for editor in &self.editors {
             assert_eq!(editor.text(), file, "{} sees something else", editor.client);
         }
@@ -345,7 +372,9 @@ impl World {
         assert!(wrong.is_empty(), "{wrong:?} in {file}");
         self.server.say(&json!({ "stop": true }));
         self.wait_for("stopped");
-        let left = std::fs::read_dir(self.folder.join("live")).unwrap().flatten();
+        let left = std::fs::read_dir(self.folder.join("live"))
+            .unwrap()
+            .flatten();
         let logs = left.filter(|entry| entry.path().extension().is_some_and(|end| end == "log"));
         assert_eq!(logs.count(), 0, "a journal is left");
         self.server.kill();
@@ -358,7 +387,10 @@ fn text_has(text: &str, word: &str) -> bool {
 
 /// `ROUNDS=2000 SEED=9 cargo test -p nbk-live --test together` looks further.
 fn from_env(name: &str, usual: u64) -> u64 {
-    std::env::var(name).ok().and_then(|text| text.parse().ok()).unwrap_or(usual)
+    std::env::var(name)
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(usual)
 }
 
 fn live_through(part: u64, kills: bool) {

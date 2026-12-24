@@ -1,7 +1,7 @@
 //! Every text that is open, and everybody in them. Each has a thread of its own
 //! that may wait for the disk.
 
-use crate::journal::{self, Journal};
+use crate::journal::{self, Journal, Unsure};
 use crate::room::{Refused, Room, State};
 use crate::say::{Ask, Join, Tell, Update, Who, Why};
 use std::collections::{BTreeMap, HashMap};
@@ -321,6 +321,10 @@ enum End {
 
 /// When a text was last changed and when it has to be saved.
 struct Clock {
+    /// A save that got no clear answer. It may be in the file, so it is asked for
+    /// again, just as it was, before anything else is saved. Otherwise our own
+    /// words would come back as somebody else's.
+    unsure: Option<Unsure>,
     first: Option<Instant>,
     last: Instant,
     /// After a save that did not work.
@@ -427,6 +431,7 @@ impl Keeper {
             last: now,
             not_before: None,
             empty: Some(now),
+            unsure: None,
         };
         loop {
             let wait = self.wait(&clock);
@@ -530,9 +535,16 @@ impl Keeper {
                 Note::Stop => stop = true,
             }
         }
-        if newer {
+        // Somebody else's version is compared with the one we know, so both are
+        // written down in one step. Between two steps the server could die, and
+        // would take the same version in twice.
+        let mut whole = false;
+        if newer && clock.unsure.is_none() {
             match self.catch_up(room) {
-                Ok(updates) => fresh.extend(updates),
+                Ok(updates) => {
+                    fresh.extend(updates);
+                    whole = true;
+                }
                 Err(Trouble::Gone) => return Err(Why::Gone),
                 Err(trouble) => self.all(&Tell::Trouble {
                     why: trouble.to_string(),
@@ -540,7 +552,7 @@ impl Keeper {
             }
         }
         let now = Instant::now();
-        self.pass_on(room, journal, start, fresh, &welcome)?;
+        self.pass_on(room, journal, start, fresh, whole, &welcome)?;
         if room.state.version != start {
             clock.first = clock.first.or(Some(now));
             clock.last = now;
@@ -601,14 +613,20 @@ impl Keeper {
         journal: &mut Journal,
         version: u64,
         updates: Vec<Update>,
+        whole: bool,
         except: &[(u64, Option<String>, u64)],
     ) -> Result<(), Why> {
+        // Nobody hears of a change that is not on disk. If it cannot be, everybody
+        // starts again from what is, and their editors still have the rest.
+        let written = if whole {
+            journal.again(&room.state)
+        } else {
+            journal.add(&updates)
+        };
+        written.map_err(|_| Why::Stopped)?;
         if updates.is_empty() {
             return Ok(());
         }
-        // Nobody hears of a change that is not on disk. If it cannot be, everybody
-        // starts again from what is, and their editors still have the rest.
-        journal.add(&updates).map_err(|_| Why::Stopped)?;
         debug_assert_eq!(version + updates.len() as u64, room.state.version);
         let tell = Tell::Updates { version, updates };
         if let Ok(text) = serde_json::to_string(&tell) {
@@ -632,12 +650,24 @@ impl Keeper {
                 clock.not_before = None;
                 return Ok(());
             }
-            let was = room.state.clone();
-            let request = format!("live-{}-{}-{}", was.session, was.version, was.revision);
-            journal
-                .saving(was.version, &request)
-                .map_err(|_| Why::Stopped)?;
-            match self.inner.files.write(&self.node, &save_of(&was, request)) {
+            let Unsure {
+                state: was,
+                request,
+            } = match clock.unsure.take() {
+                Some(unsure) => unsure,
+                None => {
+                    let state = room.state.clone();
+                    let request = format!(
+                        "live-{}-{}-{}",
+                        state.session, state.version, state.revision
+                    );
+                    let written = journal.saving(state.version, &request);
+                    written.map_err(|_| Why::Stopped)?;
+                    Unsure { state, request }
+                }
+            };
+            let save = save_of(&was, request.clone());
+            match self.inner.files.write(&self.node, &save) {
                 Ok(revision) => {
                     room.saved(&was, revision);
                     journal.again(&room.state).map_err(|_| Why::Stopped)?;
@@ -648,8 +678,7 @@ impl Keeper {
                     let version = room.state.version;
                     match self.catch_up(room) {
                         Ok(updates) => {
-                            self.pass_on(room, journal, version, updates, &[])?;
-                            journal.again(&room.state).map_err(|_| Why::Stopped)?;
+                            self.pass_on(room, journal, version, updates, true, &[])?;
                         }
                         Err(Trouble::Gone) => return Err(Why::Gone),
                         Err(trouble) => {
@@ -660,6 +689,10 @@ impl Keeper {
                 }
                 Err(Trouble::Gone) => return Err(Why::Gone),
                 Err(trouble) => {
+                    clock.unsure = Some(Unsure {
+                        state: was,
+                        request,
+                    });
                     self.later(clock, &trouble);
                     return Ok(());
                 }

@@ -982,6 +982,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-live"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "nbk-repository"
 version = "0.0.0"
 dependencies = [

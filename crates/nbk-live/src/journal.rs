@@ -91,6 +91,9 @@ impl Journal {
         for update in updates {
             bytes.extend(line(&Line::Update(update.clone()))?);
         }
+        if bytes.is_empty() {
+            return Ok(());
+        }
         self.write(&bytes)
     }
 
