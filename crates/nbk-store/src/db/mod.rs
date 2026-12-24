@@ -15,7 +15,15 @@ use writer::Writer;
 /// how many it has been through. Steps are only ever added at the end.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Layout {
-    pub steps: &'static [&'static str],
+    pub steps: &'static [Step],
+}
+
+/// From one version to the next.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Step {
+    Sql(&'static str),
+    /// For what SQL cannot say.
+    Code(fn(&Connection) -> Result<()>),
 }
 
 /// An open file, with one writer and a few readers.

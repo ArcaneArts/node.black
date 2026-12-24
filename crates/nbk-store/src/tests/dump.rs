@@ -106,7 +106,9 @@ fn rows(file: &str, conn: &Connection, skip: &[&str], out: &mut Vec<String>) {
             continue;
         }
         let sql = format!("SELECT name FROM pragma_table_info('{table}')");
-        let columns = all(conn, &sql, |r| r.get::<_, String>(0));
+        let mut columns = all(conn, &sql, |r| r.get::<_, String>(0));
+        // Older versions did not write this down.
+        columns.retain(|column| table != "changes" || column != "request");
         let quoted: Vec<_> = columns.iter().map(|c| format!("quote({c})")).collect();
         let sql = format!("SELECT {} FROM {table}", quoted.join(" || ', ' || "));
         let mut found = all(conn, &sql, |r| r.get::<_, String>(0));
@@ -163,6 +165,44 @@ pub fn recount(folder: &Path) -> Vec<String> {
         if what == "deleted" {
             last.retain(|(gone, _), _| *gone != node);
         }
+    }
+
+    let mut names = BTreeSet::new();
+    let sql = "SELECT parent, name, name_key, trashed IS NOT NULL FROM nodes";
+    for (parent, name, key, trashed) in all(&central, sql, |r| {
+        let (parent, name): (Option<String>, String) = (r.get(0)?, r.get(1)?);
+        Ok((parent, name, r.get::<_, String>(2)?, r.get::<_, bool>(3)?))
+    }) {
+        expect(
+            key == nbk_core::name_key(&name),
+            format!("{name} has the key {key}"),
+        );
+        let free = trashed || names.insert((parent, key));
+        expect(free, format!("{name} is there twice"));
+    }
+
+    // What each node says it uses with everything below it, and what that is.
+    let sql = "WITH RECURSIVE below (top, id) AS (
+                 SELECT id, id FROM nodes
+                 UNION ALL SELECT top, nodes.id FROM below JOIN nodes ON nodes.parent = below.id
+               ), own (node, now, old) AS (
+                 SELECT node, now, old FROM usage UNION ALL SELECT node, bytes, 0 FROM folders
+               )
+               SELECT nodes.id, total_now = coalesce(sum(own.now), 0)
+                            AND total_old = coalesce(sum(own.old), 0)
+               FROM nodes JOIN below ON top = nodes.id LEFT JOIN own ON own.node = below.id
+               GROUP BY nodes.id";
+    for (node, right) in all(&central, sql, |r| Ok((r.get::<_, String>(0)?, r.get(1)?))) {
+        expect(right, format!("the total of {node} is wrong"));
+    }
+    let sql = "SELECT DISTINCT lower(hex(blob)), bytes FROM notices WHERE blob IS NOT NULL";
+    let in_notices = all(&central, sql, |r| {
+        Ok((r.get(0)?, r.get::<_, i64>(1)? as u64))
+    });
+    mentioned.extend(in_notices);
+    let sql = "SELECT source FROM points WHERE node NOT IN (SELECT id FROM nodes)";
+    for source in all(&central, sql, |r| r.get::<_, String>(0)) {
+        expect(false, format!("{source} points somewhere and is gone"));
     }
 
     let sql = "SELECT id, own_file, rev, inside FROM nodes";

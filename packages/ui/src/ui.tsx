@@ -3,6 +3,7 @@ import './base.css';
 import { DialogHost } from './dialog.tsx';
 import { type Host, HostProvider } from './host.tsx';
 import { MenuHost } from './menu.tsx';
+import { SignHost } from './sign.tsx';
 import { NoticeHost } from './tell.tsx';
 
 export type Theme = 'system' | 'light' | 'dark';
@@ -18,6 +19,7 @@ export function Ui({ host, theme = 'system', children }: { host: Host; theme?: T
       {children}
       <DialogHost />
       <MenuHost />
+      <SignHost />
       <NoticeHost />
     </HostProvider>
   );

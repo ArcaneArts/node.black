@@ -1,10 +1,11 @@
 //! What people are told, and when runners are asked to run.
 
 use super::common::{read_json, write_json};
+use super::save::named;
 use crate::note::Wakes;
 use crate::types::{By, Due, Notice, Tell, Which};
-use crate::{Error, Result};
-use nbk_driver::{Outcome, Time};
+use crate::{Error, Hash, Held, Result};
+use nbk_driver::{Blob, Outcome, Time};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// A driver says who to tell in words that only the core can turn into people.
@@ -18,13 +19,31 @@ pub(crate) fn nobody_is_forgotten(outcome: &Outcome) -> Result<()> {
     }
 }
 
+/// Checks that the blobs of notices are there, and will be. `has` says whether
+/// this node has a blob.
+pub(crate) fn blobs_are_known(
+    tell: &[Tell],
+    held: &[Held],
+    has: impl Fn(Hash) -> Result<bool>,
+) -> Result<()> {
+    for blob in tell.iter().filter_map(|tell| tell.blob.as_ref()) {
+        let hash = named(&blob.id)?;
+        let comes_along = held.iter().any(|held| held.hash() == hash);
+        if !comes_along && !has(hash)? {
+            let why = format!("blob {hash} was never saved for this node");
+            return Err(Error::refused(why));
+        }
+    }
+    Ok(())
+}
+
 /// Keeps what people are told until they have seen it.
 pub(crate) fn tell(conn: &Connection, node: &str, by: &By, all: &[Tell]) -> Result<()> {
     let sql = "DELETE FROM notices WHERE seen IS NULL AND user = ?1 AND node = ?2 AND grouped = ?3
                RETURNING times";
     let mut find = conn.prepare_cached(sql)?;
-    let sql = "INSERT INTO notices (user, node, grouped, times, value, because)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+    let sql = "INSERT INTO notices (user, node, grouped, times, value, because, blob, bytes)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
     let mut add = conn.prepare_cached(sql)?;
     for tell in all {
         let before = find
@@ -37,7 +56,9 @@ pub(crate) fn tell(conn: &Connection, node: &str, by: &By, all: &[Tell]) -> Resu
             tell.group,
             before.unwrap_or(0) + 1,
             write_json(&tell.value)?,
-            write_json(by)?
+            write_json(by)?,
+            tell.blob.as_ref().map(|b| named(&b.id)).transpose()?,
+            tell.blob.as_ref().map(|b| b.bytes as i64)
         ])?;
     }
     Ok(())
@@ -53,7 +74,7 @@ pub(crate) fn notices(
 ) -> Result<Vec<Notice>> {
     let only = if unseen { "AND seen IS NULL" } else { "" };
     let sql = format!(
-        "SELECT number, node, grouped, times, value, because, seen FROM notices
+        "SELECT number, node, grouped, times, value, because, seen, blob, bytes FROM notices
          WHERE user = ?1 AND number < ?2 {only} ORDER BY number DESC LIMIT ?3"
     );
     let mut find = conn.prepare_cached(&sql)?;
@@ -61,7 +82,13 @@ pub(crate) fn notices(
     let mut found = find.query(params![user, before.unwrap_or(i64::MAX), limit])?;
     let mut out = Vec::new();
     while let Some(r) = found.next()? {
+        let blob: Option<Hash> = r.get(7)?;
+        let bytes: Option<i64> = r.get(8)?;
         out.push(Notice {
+            blob: blob.zip(bytes).map(|(hash, bytes)| Blob {
+                id: hash.to_string(),
+                bytes: bytes as u64,
+            }),
             number: r.get(0)?,
             node: r.get(1)?,
             group: r.get(2)?,
@@ -100,13 +127,14 @@ pub(crate) fn see(conn: &Connection, user: &str, which: &Which, at: Time) -> Res
     Ok(())
 }
 
-/// Forgets everything about a node that is gone, and what it was told if it was
-/// a user.
+/// Forgets when to run something in a node that is gone, and what it was told if
+/// it was a user. What others were told about it stays, because that may be all
+/// they have, such as that something was called off.
 pub(super) fn forget(conn: &Connection, node: &str) -> Result<()> {
     for sql in [
-        "DELETE FROM notices WHERE node = ?1",
         "DELETE FROM notices WHERE user = ?1",
         "DELETE FROM wakes WHERE node = ?1",
+        "DELETE FROM wakes WHERE user = ?1",
     ] {
         conn.prepare_cached(sql)?.execute([node])?;
     }
@@ -117,27 +145,41 @@ pub(super) fn forget(conn: &Connection, node: &str) -> Result<()> {
 ///
 /// Wakes are told apart by number and not by time. So one that is asked for
 /// while the runner is working is kept, even if the clock was set back.
-pub(super) fn wake(conn: &Connection, node: &str, at: Time, wakes: &Wakes) -> Result<()> {
+pub(super) fn wake(conn: &Connection, node: &str, by: &By, wakes: &Wakes) -> Result<()> {
+    let at = by.at;
     if let Some((runner, number)) = &wakes.ran {
-        let sql = "DELETE FROM wakes WHERE node = ?1 AND runner = ?2 AND number <= ?3";
-        conn.prepare_cached(sql)?
-            .execute(params![node, runner, number])?;
+        // Of the same person, or of the node. If that wake is gone already,
+        // nothing else may go in its place.
+        let sql = "SELECT user FROM wakes WHERE number = ?1 AND node = ?2 AND runner = ?3";
+        let user: Option<Option<String>> = conn
+            .prepare_cached(sql)?
+            .query_row(params![number, node, runner], |r| r.get(0))
+            .optional()?;
+        if let Some(user) = user {
+            let sql = "DELETE FROM wakes
+                       WHERE node = ?1 AND runner = ?2 AND user IS ?3 AND number <= ?4";
+            conn.prepare_cached(sql)?
+                .execute(params![node, runner, user, number])?;
+        }
     }
     for wake in &wakes.asked {
         // Whoever will run sooner asks again if there is more to do. That is
         // not so for one that is due by now, because it may be running already.
-        let sql = "SELECT 1 FROM wakes WHERE node = ?1 AND runner = ?2 AND at > ?3 AND at <= ?4";
-        let sooner = conn
-            .prepare_cached(sql)?
-            .exists(params![node, wake.runner, at, wake.at])?;
+        let user = by.user.as_ref().filter(|_| wake.mine);
+        let sql = "SELECT 1 FROM wakes
+                   WHERE node = ?1 AND runner = ?2 AND user IS ?3 AND at > ?4 AND at <= ?5";
+        let sooner =
+            conn.prepare_cached(sql)?
+                .exists(params![node, wake.runner, user, at, wake.at])?;
         if !sooner {
             // This one takes the place of any that would run later.
-            let sql = "DELETE FROM wakes WHERE node = ?1 AND runner = ?2 AND at > max(?3, ?4)";
+            let sql = "DELETE FROM wakes
+                       WHERE node = ?1 AND runner = ?2 AND user IS ?3 AND at > max(?4, ?5)";
             conn.prepare_cached(sql)?
-                .execute(params![node, wake.runner, at, wake.at])?;
-            let sql = "INSERT INTO wakes (node, runner, at) VALUES (?1, ?2, ?3)";
+                .execute(params![node, wake.runner, user, at, wake.at])?;
+            let sql = "INSERT INTO wakes (node, runner, user, at) VALUES (?1, ?2, ?3, ?4)";
             conn.prepare_cached(sql)?
-                .execute(params![node, wake.runner, wake.at])?;
+                .execute(params![node, wake.runner, user, wake.at])?;
         }
     }
     Ok(())
@@ -146,8 +188,8 @@ pub(super) fn wake(conn: &Connection, node: &str, at: Time, wakes: &Wakes) -> Re
 /// Runners that were asked to run by this time, longest waiting first. One run
 /// is enough for everything a runner was asked for by then.
 pub(crate) fn due(conn: &Connection, by: Time, limit: usize) -> Result<Vec<Due>> {
-    let sql = "SELECT node, runner, min(at), max(number) FROM wakes WHERE at <= ?1
-               GROUP BY node, runner ORDER BY min(at), max(number) LIMIT ?2";
+    let sql = "SELECT node, runner, min(at), max(number), user FROM wakes WHERE at <= ?1
+               GROUP BY node, runner, user ORDER BY min(at), max(number) LIMIT ?2";
     let mut find = conn.prepare_cached(sql)?;
     let limit = i64::try_from(limit).unwrap_or(i64::MAX);
     let found = find.query_map([by, limit], |r| {
@@ -156,6 +198,7 @@ pub(crate) fn due(conn: &Connection, by: Time, limit: usize) -> Result<Vec<Due>>
             runner: r.get(1)?,
             at: r.get(2)?,
             number: r.get(3)?,
+            user: r.get(4)?,
         })
     })?;
     Ok(found.collect::<rusqlite::Result<_>>()?)
