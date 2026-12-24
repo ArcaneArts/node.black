@@ -1,0 +1,37 @@
+// Pointing at things. A ref survives renaming and moving, a path does not.
+// Everything that is saved uses refs.
+
+import type { Entry, Ref } from './generated.ts';
+
+export type Part = { kind: 'node' } | { kind: 'path'; path: string } | { kind: 'record'; type: string; id: string };
+
+/** `node:k29x`, from the ID of a node or a user. */
+export const refOf = (id: string): Ref => (isRef(id) ? id : `node:${id}`);
+export const isRef = (text: string): text is Ref => text.startsWith('node:');
+
+/** The ID of the node that a ref leads to or into. */
+export function nodeOf(ref: string): string {
+  const rest = ref.replace(/^node:/, '');
+  const end = rest.search(/[/#]/);
+  return end < 0 ? rest : rest.slice(0, end);
+}
+
+/** What in the node it is. */
+export function partOf(ref: string): Part {
+  const rest = ref.replace(/^node:/, '').slice(nodeOf(ref).length);
+  if (rest.startsWith('/')) return { kind: 'path', path: decodeURIComponent(rest.slice(1)) };
+  const found = /^#([^/]+)\/(.*)$/.exec(rest);
+  return found ? { kind: 'record', type: found[1] ?? '', id: decodeURIComponent(found[2] ?? '') } : { kind: 'node' };
+}
+
+// The same characters that `nbk-core` leaves as they are.
+const escape = (text: string) => [...text].map((c) => (/[A-Za-z0-9\-._~/@+=,]/.test(c) ? c : [...new TextEncoder().encode(c)].map((byte) => `%${byte.toString(16).toUpperCase().padStart(2, '0')}`).join(''))).join('');
+
+/** Something a driver lists: `node:k29x/src/main.rs` */
+export const refInto = (node: string, path: string): Ref => `node:${nodeOf(node)}/${escape(path)}`;
+/** A record: `node:k29x#event/ev1` */
+export const refToRecord = (node: string, type: string, id: string): Ref => `node:${nodeOf(node)}#${type}/${escape(id)}`;
+
+/** The path of a node for people, starting at the highest folder they can open.
+ * The organization itself is `/`. */
+export const pathOf = (entry: Pick<Entry, 'above' | 'name'>): string => (entry.above.length === 0 ? '/' : `/${[...entry.above.slice(1).map((one) => one.name), entry.name].join('/')}`);

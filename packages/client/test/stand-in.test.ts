@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Input, OpId } from '../src/generated.ts';
+import { nodeOf, partOf, pathOf, refInto, refToRecord } from '../src/refs.ts';
+import { LONG, standIn } from '../src/stand-in/index.ts';
+import { Problem } from '../src/wire.ts';
+
+const wrong = async (run: Promise<unknown>): Promise<string> => run.then(() => 'fine', (e: unknown) => (e instanceof Problem ? e.wrong.error : String(e)));
+
+test('refs are written the way nbk-core writes them', () => {
+  assert.equal(refInto('node:k29x', 'src/my file é.rs'), 'node:k29x/src/my%20file%20%C3%A9.rs');
+  assert.deepEqual(partOf('node:k29x/src/my%20file%20%C3%A9.rs'), { kind: 'path', path: 'src/my file é.rs' });
+  assert.equal(refToRecord('k29x', 'event', 'a b'), 'node:k29x#event/a%20b');
+  assert.deepEqual(partOf('node:k29x#event/a%20b'), { kind: 'record', type: 'event', id: 'a b' });
+  assert.equal(nodeOf('node:k29x#event/ev1'), 'k29x');
+  assert.deepEqual(partOf('node:k29x'), { kind: 'node' });
+});
+
+/** What each person may do, by the rules in docs/DESIGN.md. */
+const MAY: [node: string, dana: string | null, sam: string | null, lee: string | null, claude: string | null][] = [
+  ['root', 'admin', 'write', 'read', null],
+  ['projects', 'admin', 'admin', 'read', null],
+  ['api', 'admin', 'admin', 'write', 'write'],
+  ['brief', 'admin', 'admin', 'write', 'write'],
+  // Limited, and shared with Claude alone.
+  ['contracts', 'admin', 'admin', null, 'read'],
+  ['lease', 'admin', 'admin', null, 'read'],
+  ['legal', 'admin', null, null, null],
+  // Running the organization does not open what is somebody's own.
+  ['sam', null, 'admin', null, null],
+  ['taxes-2025', null, 'admin', null, null],
+  ['claude', 'admin', null, 'admin', 'write'],
+];
+
+test('everybody gets the level that the rules give them', async () => {
+  const wire = standIn();
+  for (const [node, ...levels] of MAY) {
+    for (const [i, user] of ['dana', 'sam', 'lee', 'claude'].entries()) {
+      const level = await wire.other(user, 'get', { ref: `node:${node}` }).then((one) => one.level, () => null);
+      assert.equal(level, levels[i], `${user} on ${node}`);
+    }
+  }
+});
+
+test('nobody gets past their level with any operation', async () => {
+  const wire = standIn();
+  const refused: [user: string, op: OpId, input: Record<string, unknown>, error: string][] = [
+    ['lee', 'write', { ref: 'node:handbook', text: 'x' }, 'no_access'],
+    ['lee', 'create', { in: 'node:projects', name: 'x.md' }, 'no_access'],
+    ['lee', 'share', { ref: 'node:api', user: 'claude', level: 'read' }, 'no_access'],
+    ['lee', 'list', { ref: 'node:contracts' }, 'no_access'],
+    ['lee', 'read', { ref: 'node:lease' }, 'not_found'],
+    ['sam', 'list', { ref: 'node:legal' }, 'no_access'],
+    ['dana', 'list', { ref: 'node:sam' }, 'no_access'],
+    ['dana', 'read', { ref: 'node:taxes-2025' }, 'not_found'],
+    ['claude', 'get', { ref: 'node:handbook' }, 'not_found'],
+    ['sam', 'delete', { ref: 'node:support' }, 'no_access'],
+  ];
+  for (const [user, op, input, error] of refused) assert.equal(await wrong(wire.other(user, op, input as Input<OpId>)), error, `${user}: ${op} ${JSON.stringify(input)}`);
+});
+
+test('searching and finding show only what somebody can open', async () => {
+  const wire = standIn();
+  const found = async (user: string, text: string) => (await wire.other(user, 'search', { text })).items.map((one) => one.title);
+  assert.deepEqual(await found('sam', 'taxes'), ['taxes', 'taxes 2025.pdf']);
+  assert.deepEqual(await found('dana', 'taxes'), []);
+  assert.deepEqual(await found('claude', 'handbook'), []);
+  assert.deepEqual((await wire.other('claude', 'find', { shape: 'events' })).items.map((one) => one.name), ['launch']);
+});
+
+test('names follow the rules of the tree', async () => {
+  const wire = standIn();
+  const create = (name: string, rename = false) => wire.run('create', { in: 'node:api', name, rename });
+  assert.equal(await wrong(create('readme.MD')), 'taken');
+  assert.equal((await create('README.md', true)).entry.name, 'README 2.md');
+  assert.equal(await wrong(create('a/b')), 'bad_input');
+  assert.equal(await wrong(create('  ')), 'bad_input');
+  assert.equal(await wrong(create('é'.repeat(200))), 'bad_input');
+  assert.equal(await wrong(wire.run('move', { ref: 'node:projects', to: 'node:api' })), 'refused');
+});
+
+test('it holds the awkward things the screens are tried with', async () => {
+  const wire = standIn();
+  const archive = await wire.run('list', { ref: '/photos/archive' });
+  assert.equal(archive.items.length, 1000);
+  assert.ok(archive.next !== null);
+  assert.equal(LONG.length, 200);
+  const minutes = await wire.run('get', { ref: `/projects/boathouse/${LONG}` });
+  assert.equal(pathOf(minutes), `/projects/boathouse/${LONG}`);
+  assert.equal((await wire.run('history', { ref: 'node:handbook', limit: 1000 })).items.length, 342);
+});
