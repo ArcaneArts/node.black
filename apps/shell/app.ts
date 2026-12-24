@@ -69,7 +69,8 @@ function iphone(): string {
     '-destination', device ? 'generic/platform=iOS' : 'generic/platform=iOS Simulator',
     '-derivedDataPath', out,
     '-quiet',
-    'CODE_SIGNING_ALLOWED=NO',
+    // A simulator takes a signature from nobody, and needs one for anything shared between apps.
+    device ? 'CODE_SIGNING_ALLOWED=NO' : 'CODE_SIGN_IDENTITY=-',
     'build',
   ]);
   return join(out, 'Build', 'Products', `${profile}-${device ? 'iphoneos' : 'iphonesimulator'}`, `${config.productName}.app`);
