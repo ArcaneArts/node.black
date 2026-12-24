@@ -142,6 +142,7 @@ impl Room {
             blobs: vec![],
             said: vec![],
             tell: vec![],
+            also: vec![],
         };
         store.create(create("room", None)).unwrap();
         Self {
@@ -190,6 +191,7 @@ impl Room {
             blobs: vec![],
             tell: vec![],
             woken: None,
+            only_for: None,
         };
         self.store.save(save).map(drop)
     }

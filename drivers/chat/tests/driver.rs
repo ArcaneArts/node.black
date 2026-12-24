@@ -654,7 +654,10 @@ async fn files_are_kept_with_the_message() {
 async fn an_admin_sets_it_up() {
     let rig = room(CHANNEL, json!({ "people": ["dana"], "topic": "All" })).await;
     let about = rig.records("about").remove(0);
-    assert_eq!((about.text("topic"), about.texts("people").len()), ("All", 0));
+    assert_eq!(
+        (about.text("topic"), about.texts("people").len()),
+        ("All", 0)
+    );
     let section = json!({ "section": " Work ", "position": 3, "main": true });
     let refused = rig.act_as("dana", Level::Write, "arrange", None, section.clone());
     assert_eq!(refused.await, no_admin());
