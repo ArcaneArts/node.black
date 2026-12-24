@@ -7,6 +7,7 @@ use crate::central::{self, Begun, Floor};
 use crate::inside::NodeFile;
 use crate::types::*;
 use crate::{Error, Held, Result, Storage, hold};
+use nbk_driver::Undo;
 
 impl Store {
     /// Removes what an earlier node with this ID left on disk, if that could not
@@ -129,6 +130,27 @@ impl Store {
         saved
     }
 
+    /// The answer a request got, without doing anything.
+    pub(super) fn first_answer(&self, node: &str, request: &str) -> Result<Option<Saved>> {
+        let by = By {
+            request: Some(request.to_owned()),
+            ..By::default()
+        };
+        if let Some(saved) = self.central.read(|conn| central::first_answer(conn, &by))? {
+            return Ok(Some(saved));
+        }
+        let found = self.inside(node, |file| file.answered(request))?;
+        let Some(mut saved) = found else {
+            return Ok(None);
+        };
+        self.central.read(|conn| {
+            saved.change = central::changed_by_request(conn, request)?.pop();
+            let heard = central::entry(conn, node)?.inside;
+            saved.shown = heard.is_some_and(|heard| heard >= saved.rev);
+            Ok(Some(saved))
+        })
+    }
+
     /// Makes the file of a node that had none, with the first change in it.
     fn save_first(&self, save: Save, floor: Floor) -> Result<Saved> {
         let mut alone = self.files.alone(&save.node);
@@ -217,5 +239,6 @@ fn first_save(create: &Create) -> Save {
         // Told together with the node being made.
         tell: vec![],
         only_for: None,
+        undo: Undo::Automatic,
     }
 }

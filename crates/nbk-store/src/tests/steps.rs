@@ -11,7 +11,7 @@ use super::kill::{Journal, die_at, journal, places, run, side_by_side};
 use super::kinds::*;
 use crate::types::*;
 use crate::{Held, Result, Secret, Storage, Store};
-use nbk_driver::{Activity, Change, Level, Value, Wake, json};
+use nbk_driver::{Activity, Change, Level, Undo, Value, Wake, json};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::io::Write;
@@ -319,6 +319,7 @@ const STEPS: &[Step] = &[
         let changes = vec![Change::Put(thing("read by sam", json!({ "rank": 5 })))];
         let mut save = save("list", things(), by, inside(s, "list"), changes);
         save.only_for = Some("sam".into());
+        save.undo = Undo::Never;
         s.save(save)
     },
     // The same place and the same ID again.
@@ -883,7 +884,7 @@ fn first_version(files: &Files) -> Files {
     };
     sql(
         &folder.path().join("org.db"),
-        "DROP TABLE kept; DROP TABLE points;
+        "DROP TABLE kept; DROP TABLE points; ALTER TABLE changes DROP COLUMN undo;
          ALTER TABLE nodes DROP COLUMN total_now; ALTER TABLE nodes DROP COLUMN total_old;
          ALTER TABLE requests DROP COLUMN others;
          DROP INDEX changes_by_user; DROP INDEX changes_by_request;

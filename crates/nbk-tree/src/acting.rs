@@ -8,7 +8,7 @@ use crate::{Inner, hold, not_yet};
 use nbk_core::*;
 use nbk_driver::{
     Activity, Call, Change, Cx, Driver, Edit, FieldDef, Fields, Holds, Kind, Outcome, Query,
-    Record, RecordDef, SyncWay, Value, check_change, check_fields,
+    Record, RecordDef, SyncWay, Undo, Value, check_change, check_fields,
 };
 use nbk_store::{Base, By, Save, Saved};
 use std::collections::{BTreeMap, HashMap};
@@ -121,6 +121,7 @@ impl Inner {
                 outcome,
                 blobs: eyes.held(),
                 only_for: personal.then(|| me.id().to_string()),
+                undo: Undo::Automatic,
             });
             match saved {
                 Ok(saved) => {

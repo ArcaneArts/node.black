@@ -132,7 +132,7 @@ impl Store {
 
     /// Asks a node's own file. If there is none, nothing was ever put in this
     /// node, so the answer is nothing.
-    fn inside<T: Default>(
+    pub(super) fn inside<T: Default>(
         &self,
         node: &str,
         ask: impl FnOnce(&NodeFile) -> Result<T>,
@@ -562,5 +562,13 @@ impl Storage for Store {
         limit: usize,
     ) -> Result<Seen<Vec<Moved>>> {
         self.inside(node, |file| file.changed(kind, after, limit))
+    }
+
+    fn answered(&self, node: &str, request: &str) -> Result<Option<Saved>> {
+        self.first_answer(node, request)
+    }
+
+    fn change(&self, number: i64) -> Result<Option<Changed>> {
+        self.central.read(|conn| central::change(conn, number))
     }
 }

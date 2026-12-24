@@ -2,7 +2,8 @@
 
 use crate::types::*;
 use nbk_driver::{
-    ActivityDef, Change, FieldDef, Fields, Holds, Kind, Outcome, Record, RecordDef, SyncWay, Value,
+    ActivityDef, Change, FieldDef, Fields, Holds, Kind, Outcome, Record, RecordDef, SyncWay, Undo,
+    Value,
 };
 use std::sync::Arc;
 
@@ -107,5 +108,6 @@ pub fn save(node: &str, kind: Arc<Kind>, by: By, base: Base, changes: Vec<Change
         blobs: vec![],
         tell: vec![],
         only_for: None,
+        undo: Undo::Automatic,
     }
 }
