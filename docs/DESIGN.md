@@ -104,6 +104,10 @@ node:k29x/src/main.rs        ref into something a driver produces
 
 Anything saved, such as a share link or an embed, stores a ref.
 
+A ref can also point at a record, as `node:k29x#event/ev1`. Spaces and other characters that could end a word are written as in a web address, so a ref can be found in the middle of a text.
+
+**Names.** Two names in one folder cannot differ only by letter case, or by how an accent is written, because a Mac would take them for one file and lose one. A name has at most 255 bytes, which is what every computer can keep, and no invisible characters.
+
 Every node has exactly one parent. To show it in a second place, create a link node. The target decides who has access.
 
 Because saved pointers are refs, the server knows what points at what. Before you delete a file, it can list the documents that embed it.
@@ -170,22 +174,25 @@ CI fails if a generated client is out of date.
 
 ## Operations
 
-Every door maps to this set. Adding a driver never adds an operation.
+Every door maps to one list, and adding a driver never adds to it. The list is code, in [`crates/nbk-core/src/op.rs`](../crates/nbk-core/src/op.rs), with the input, the answer and the level each one needs. HTTP, MCP, the command line and the TypeScript client get made from it, so nothing can be missing from one of them.
 
-| Operation | Does |
+| Operations | Do |
 | --- | --- |
-| `get`, `describe` | Metadata, revision, actions, and what the caller may do |
-| `list`, `search` | Children, or nodes by name, text and type |
-| `read`, `write` | Content, in a requested format |
-| `query` | Filter and sort records |
-| `create`, `move`, `link`, `delete` | Change the tree |
-| `call` | Use an action |
-| `watch` | Stream changes |
-| `share` | Change who has access |
+| `get`, `describe`, `list`, `find`, `search`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. |
+| `create`, `link`, `move`, `trash`, `restore`, `delete` | Change the tree. `delete` is for good, and only works on what is in the trash. |
+| `read`, `write`, `upload`, `query`, `tally`, `get_record`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, and `call` uses an action. |
+| `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
+| `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
+| `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `get_usage`, `changes` | See what happened, and take it back |
+| `comments`, `comment`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
+| `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
 
+- An operation is about a ref or a path. Both work everywhere.
+- A request in a protocol of a node's own, such as cloning a repository, is not an operation. Doors pass it on through `Core::answer`, behind the same access check.
+- Input that does not fit is refused with the name of the field, so that an AI can correct itself.
 - Writes carry the revision they were based on. A stale write is rejected with the current revision, and [the way that node syncs](#three-ways-to-sync) decides what happens next.
 - Writes accept a request ID, so a retry cannot create two of something.
-- Slow actions return a task you can watch and cancel.
+- Slow actions return a task you can watch and cancel. *Not built yet.*
 - There is one error list across all doors.
 - The same node can be read in several formats, requested with `Accept` over HTTP or `--as` in the CLI. A document gives Markdown, HTML or RTF.
 
@@ -216,6 +223,19 @@ nbk share /legal           claude  --as read  --only-this-folder
 - To hide a folder from people who can see its parent, an Admin limits it to its own list. They see it greyed out, which is [how Google does it](https://support.google.com/drive/answer/14254362?hl=en&co=GENIE.Platform%3DDesktop). Admins from above keep access, so a folder cannot be lost.
 - Two extra choices on any share: **only this folder**, which leaves subfolders closed, and **until**, which ends it by itself.
 - There are no "deny" rules, because working out why someone cannot see a file should take one look.
+
+The fine print, which is code in [`access.rs`](../crates/nbk-core/src/access.rs). Its test compares it with a second, plainer version of the same rules, on every mix of three nodes above each other:
+
+- "Only this folder" opens the folder and the files straight in it. It passes nothing on to the folders in it.
+- A limited folder lets in Admins from above and nobody else from above. Someone's personal folder lets in nobody from above at all.
+- A person is always Admin of their own folder. An avatar has Write on its own, so it cannot share it, and cannot connect another AI to itself.
+- A share that ends is simply over at that moment. Nothing has to run for it.
+- What a folder gives is worked out once and kept, for each user. It says how long each level lasts and not what applies now, so time passing never makes it wrong.
+
+Two more rules belong to the tree, which is being built next:
+
+- Asking for a path that leads through a folder you cannot see says "no access", whether or not there is something. Otherwise the answer would tell.
+- Only someone with Admin on the folder above can set a quota, so nobody lifts their own.
 
 Search results are filtered by access before they are counted. A count is a leak.
 
@@ -529,7 +549,7 @@ The program includes the web UI. It loads nothing from a CDN and sends no teleme
 crates/
   nbk-driver      The driver contract. Exists.
   nbk-driver-test Plays the core, to test a driver. Exists.
-  nbk-core        Nodes, refs, operations, access rules. No I/O.
+  nbk-core        Refs, operations, access rules, errors. No I/O. Exists.
   nbk-store       The central database, node files, blobs, logs. Being built.
   nbk-tree        The tree, accounts, access checks, logs, storage use
   nbk-sync        What a device holds, and the three ways to sync

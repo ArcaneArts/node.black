@@ -11,6 +11,7 @@ repository = "https://github.com/ArcaneArts/node.black"
 publish = false
 
 [workspace.dependencies]
+nbk-core = { path = "crates/nbk-core" }
 nbk-driver = { path = "crates/nbk-driver" }
 nbk-driver-test = { path = "crates/nbk-driver-test" }
 nbk-store = { path = "crates/nbk-store" }
@@ -20,10 +21,12 @@ rustix = { version = "1.1.7", features = ["process"] }
 schemars = "1.2.3"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+serde_path_to_error = "0.1.20"
 sha2 = "0.11.3"
 tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio = { version = "1.55.0", features = ["macros", "rt"] }
+unicode-normalization = "0.1.26"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
