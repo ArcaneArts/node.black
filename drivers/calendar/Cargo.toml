@@ -1,0 +1,25 @@
+[package]
+name = "nbk-calendar"
+description = "The calendar of node.black"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nbk-driver.workspace = true
+nbk-formats = { path = "../../crates/nbk-formats" }
+serde_json.workspace = true
+# Its own copy of the time zones, so every computer gives the same answer.
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-fat", "tzdb-bundle-always"] }
+jiff-tzdb = "1.0.0"
+tokio = { workspace = true, features = ["io-util"] }
+
+[dev-dependencies]
+nbk-driver-test.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

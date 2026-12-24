@@ -12,7 +12,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [chacha20poly1305](https://github.com/RustCrypto/AEADs) | MIT or Apache-2.0 | Encrypting secrets |
 | [chardetng](https://github.com/hsivonen/chardetng) | MIT or Apache-2.0 | Guessing the encoding of a text |
 | [encoding_rs](https://github.com/hsivonen/encoding_rs) | MIT or Apache-2.0, and BSD-3-Clause | Text in other encodings than UTF-8 |
-| [jiff](https://github.com/BurntSushi/jiff) | MIT or Unlicense | Dates and times |
+| [jiff](https://github.com/BurntSushi/jiff), with the [time zone database](https://www.iana.org/time-zones) inside | MIT or Unlicense, public domain | Dates, times and time zones |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
 | [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |
 | [rusqlite](https://github.com/rusqlite/rusqlite), with SQLite inside | MIT, public domain | All databases |
@@ -24,6 +24,8 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [tokio](https://tokio.rs) | MIT | Waiting for many things at once |
 | [unicode-normalization](https://github.com/unicode-rs/unicode-normalization) | MIT or Apache-2.0, and Unicode-3.0 | Telling when two names are the same |
 | [zeroize](https://github.com/RustCrypto/utils) | MIT or Apache-2.0 | Clearing secrets from memory |
+
+The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/cldr) (Unicode-3.0) with what Windows calls each time zone.
 
 ## Web
 
@@ -42,3 +44,4 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [Playwright](https://playwright.dev) | Apache-2.0 |
 | [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |
 | [Vite](https://vite.dev) and its React plugin | MIT |
+| [python-dateutil](https://github.com/dateutil/dateutil), only for the results in `drivers/calendar/tests/known` | Apache-2.0 and BSD-3-Clause |

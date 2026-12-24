@@ -27,6 +27,16 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
 
+## Calendar
+
+- An invitation to one time of a series, without the series, is an event by itself. If the rest arrives later, that is a second event.
+- Tasks in a calendar file (`VTODO`) are left out, and the import says so.
+- A file that repeats in two ways at once, with two rules or with `EXRULE`, is refused. Programs stopped writing those long ago.
+- Reminders by mail, or counted from the end of an event, are kept in the file and do nothing here.
+- One event with a reminder of its own has it for all its times.
+- Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
+- `understand` and `quick_add` know English only.
+
 ## Client
 
 - Answers that are kept on a device stay there until the browser clears them. Nothing removes old ones yet.
