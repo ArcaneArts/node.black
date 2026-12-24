@@ -15,6 +15,11 @@ pub(crate) struct Note {
     #[serde(skip)]
     pub number: i64,
     pub by: By,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<String>,
+    /// The user, if this is only about their own records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_for: Option<String>,
     /// The revision of the inside, before and after. Equal if nothing changed
     /// and there is only something to say.
     pub before: Rev,
