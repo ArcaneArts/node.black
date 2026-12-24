@@ -1,6 +1,6 @@
 use crate::types::*;
 use crate::{Held, Result, Secret};
-use nbk_driver::{Blob, Query, Record, Tally, Time, Value};
+use nbk_driver::{Blob, Moved, Query, Record, Tally, Time, Value};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::PathBuf;
@@ -70,6 +70,9 @@ pub trait Storage: Send + Sync {
     fn accounts(&self) -> Result<BTreeMap<String, Account>>;
     /// Bytes in use by a node, by label. What is in its children is not in it.
     fn usage(&self, node: &str) -> Result<BTreeMap<String, Usage>>;
+    /// Bytes in use by a node and everything below it. Always up to date, so it
+    /// can be asked at every save.
+    fn total(&self, node: &str) -> Result<Usage>;
     /// The list of changes, starting after a number.
     fn changes(&self, after: i64, limit: usize) -> Result<Vec<Changed>>;
     /// The changes of one node, newest first, starting before a number.
@@ -113,6 +116,23 @@ pub trait Storage: Send + Sync {
         by: Option<&str>,
         sums: &[&str],
     ) -> Result<Seen<Vec<Tally>>>;
+    /// Says where the text of something points: the contents of a node, or one
+    /// record. Replaces what was said before. Fields that hold a node, and links,
+    /// are followed without being told.
+    fn point(&self, from: &str, to: Vec<String>) -> Result<()>;
+    /// Everything that points at a node or something in it, starting after one.
+    fn pointing_at(
+        &self,
+        node: &str,
+        after: Option<&Pointer>,
+        limit: usize,
+    ) -> Result<Vec<Pointer>>;
+
+    /// Records of one type that changed since a revision: each one once, with
+    /// its last change, the earliest first. Never ends in the middle of a
+    /// revision, so the next question can start after the last one here.
+    fn changed(&self, node: &str, kind: &str, after: Rev, limit: usize)
+    -> Result<Seen<Vec<Moved>>>;
     /// Whether a node has this blob, now or in any version.
     fn mentions(&self, node: &str, blob: &str) -> Result<bool>;
     /// Everything that one revision of the inside of a node did, as the kind and

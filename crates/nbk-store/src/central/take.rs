@@ -1,8 +1,10 @@
 //! Hearing from node files.
 
 use super::common::{Counted, Happened, changed_by, list, read_json, say, set_usage};
+use super::point::note_points;
 use super::save::set_memo;
 use super::tell::{tell, wake};
+use super::total::keep_up;
 use crate::logs::Numbered;
 use crate::note::Note;
 use crate::types::{By, Rev};
@@ -72,7 +74,9 @@ pub(crate) fn take(conn: &Connection, node: &str, notes: Vec<Note>) -> Result<()
             if note.only_for.is_none() {
                 changed_by(conn, node, &by)?;
             }
-            set_usage(conn, node, Counted::Inside, &note.usage)?;
+            keep_up(conn, node, || {
+                set_usage(conn, node, Counted::Inside, &note.usage)
+            })?;
         }
         let sql = "INSERT INTO attached VALUES (?1, ?2) ON CONFLICT DO NOTHING";
         let mut attach = conn.prepare_cached(sql)?;
@@ -81,7 +85,8 @@ pub(crate) fn take(conn: &Connection, node: &str, notes: Vec<Note>) -> Result<()
         }
         say(conn, node, &note.by, note.lines)?;
         tell(conn, node, &note.by, &note.tell)?;
-        wake(conn, node, note.by.at, &note.wakes)?;
+        wake(conn, node, &note.by, &note.wakes)?;
+        note_points(conn, node, &note.points)?;
         if let Some((runner, memo)) = &note.memo {
             set_memo(conn, node, runner, memo)?;
         }
@@ -121,10 +126,11 @@ pub(crate) fn logged(conn: &Connection, last: i64) -> Result<()> {
     Ok(())
 }
 
-/// Whether any version of any node mentions this blob.
+/// Whether any version of any node mentions this blob, or any notice.
 pub(crate) fn mentions(conn: &Connection, blob: Hash) -> Result<bool> {
     let sql = "SELECT 1 FROM contents WHERE blob = ?1
-               UNION ALL SELECT 1 FROM attached WHERE blob = ?1";
+               UNION ALL SELECT 1 FROM attached WHERE blob = ?1
+               UNION ALL SELECT 1 FROM notices WHERE blob = ?1";
     Ok(conn.prepare_cached(sql)?.exists([blob])?)
 }
 
