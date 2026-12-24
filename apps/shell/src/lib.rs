@@ -19,11 +19,14 @@ fn about(app: tauri::AppHandle) -> Result<About, String> {
         .and_then(|db| db.query_row("select sqlite_version()", [], |row| row.get(0)))
         .map_err(|error| error.to_string())?;
     let config = app.config();
-    Ok(About {
+    let about = About {
         name: config.product_name.clone().unwrap_or_default(),
         version: config.version.clone().unwrap_or_default(),
         sqlite,
-    })
+    };
+    // Proof that a page came up and reached Rust. The checks on GitHub look for this line.
+    println!("{} {} has a page, and SQLite {}", about.name, about.version, about.sqlite);
+    Ok(about)
 }
 
 /// Runs an app until someone quits it.

@@ -7,6 +7,8 @@
 use std::{env, fs, path::Path};
 
 const LINKS: &str = "DEP_NBK_SHELL_PLUGINS";
+/// Settings of every app, seen from the folder of one.
+const SETTINGS: &str = "../shell/shell.json";
 
 /// The shell's build step.
 pub fn shell() {
@@ -43,5 +45,22 @@ pub fn app() {
             unsafe { env::set_var(name, value) };
         }
     }
+    settings();
     tauri_build::build();
+}
+
+/// Adds `shell.json` to the app's own settings.
+///
+/// The `tauri` command does this when it runs the build. Xcode and plain Cargo do not use that
+/// command, and without this the page could not reach Rust in what they build.
+fn settings() {
+    println!("cargo:rerun-if-changed={SETTINGS}");
+    if env::var_os("TAURI_CONFIG").is_none() {
+        let settings = fs::read_to_string(SETTINGS).expect("apps sit next to the shell");
+        // Cargo takes one line, and JSON has no line breaks inside its texts.
+        let line = settings.replace(['\r', '\n'], " ");
+        println!("cargo:rustc-env=TAURI_CONFIG={line}");
+        // SAFETY: as above.
+        unsafe { env::set_var("TAURI_CONFIG", line) };
+    }
 }
