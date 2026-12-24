@@ -1,6 +1,7 @@
 .nb-compose { position: relative; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 2px; padding: 4px; border-radius: 12px; background: var(--fill-1); }
 .nb-compose:focus-within { box-shadow: inset 0 0 0 1.5px var(--text); }
 .nb-compose-text { flex: 1 1 60%; display: grid; min-width: 0; max-height: 40dvh; overflow-y: auto; }
+.nb-compose-writing { flex: 1 1 60%; min-width: 0; }
 .nb-compose-text::after { content: attr(data-value) ' '; visibility: hidden; white-space: pre-wrap; }
 .nb-compose-text > textarea, .nb-compose-text::after { grid-area: 1 / 1; min-width: 0; line-height: 20px; padding: 5px 8px; overflow-wrap: anywhere; }
 .nb-compose textarea { resize: none; border: 0; outline: none; background: none; overflow: hidden; }

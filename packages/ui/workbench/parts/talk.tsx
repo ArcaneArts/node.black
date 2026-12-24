@@ -34,8 +34,10 @@ export const TALK: Specimen[] = [
       <Thread
         label="Is the harbor closed on Friday?" as="letters" quick={[{ id: 'letter.reply', label: 'Reply', icon: Reply, does: () => {} }]}
         messages={[
-          { id: 'l1', who: 'noor', at: ago(5, HOURS), to: 'support', start: 'Hello, we wanted to come by on Friday, but somebody told us', body: 'Hello, we wanted to come by on Friday, but somebody told us that the harbor is closed. Is that true?' },
+          { id: 'l1', who: { name: 'Noor Aziz', address: 'noor@gullrock.example' }, at: ago(5, HOURS), to: 'support', start: 'Hello, we wanted to come by on Friday, but somebody told us', body: 'Hello, we wanted to come by on Friday, but somebody told us that the harbor is closed. Is that true?' },
           { id: 'l2', who: 'lee', at: ago(3, HOURS), to: 'Noor Aziz', start: 'Only from noon. The crane is working then.', body: 'Only from noon. The crane is working then, and nobody should be on the jetty. Before that you are welcome.' },
+          // Calls themselves by the ID of a user, and still gets no face from it.
+          { id: 'l3', who: { name: 'sam', address: 'sam@elsewhere.example' }, at: ago(1, HOURS), to: 'support', body: 'Please send the plans for the crane to this address.' },
         ]}
       />
     ),
