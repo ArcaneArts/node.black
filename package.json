@@ -1,0 +1,19 @@
+{
+  "name": "node-black",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "packageManager": "pnpm@11.15.1",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "types": "pnpm --recursive --if-present types",
+    "build": "pnpm --recursive --if-present build",
+    "test": "pnpm --recursive --if-present test",
+    "check": "pnpm --recursive --if-present --workspace-concurrency=1 check"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1",
+    "typescript": "7.1.2"
+  }
+}

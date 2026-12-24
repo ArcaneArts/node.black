@@ -9,6 +9,18 @@ The running memory of this project. If you are picking up the work, read this fi
 
 ## Settled
 
+### 2026-12-24, round 5 answers
+
+| # | Topic | Decision |
+| --- | --- | --- |
+| S45 | Scope | Build all of the features discussed, as far as they can go, without waiting for the owner. The owner tests everything afterwards and answers with one long list. Substantial improvements, and no endless fixing. |
+| S46 | File formats | More formats that we support directly, without heavy libraries. |
+| S47 | Sync | Take it further. |
+| S48 | Calendar, mail, Git | More of their features. This moves calendar and mail out of later. |
+| S49 | Tables | Tables people define, a bit like Excel and more like ClickUp. |
+| S50 | Phone apps | One app per job, such as a full calendar app, a full notes app and a full code app, next to the app that holds everything. |
+| S51 | Messaging | What Slack, Microsoft Teams and Discord do. Perhaps a folder is a channel. Its own app, and also inside the main one. |
+
 ### 2026-12-24, round 4 answers
 
 | # | Topic | Decision |
@@ -73,6 +85,12 @@ The running memory of this project. If you are picking up the work, read this fi
 | S13 | UI style | The existing `$ux` style is right. The problem is that agents do not reproduce it consistently, so it becomes a rigid shared system. |
 | S14 | License | No strong preference, and the switch was approved. AGPL-3.0. |
 
+### What round 5 changed
+
+- S45 ends "nothing outside stages 1 to 4". Calendar, mail, chat, tables and the separate apps are being built now. [LATER.md](LATER.md) lists what still waits.
+- S45 also moves the owner's approval of screens to the end. The four drafts are taken as the look, and components are made from them now.
+- S50 settles what S42 left open.
+
 ### What round 4 changed
 
 - The owner asked what was decided for databases. Draft 4 split the tree over many files. That was measured against one central file and dropped. It is now one central database for the tree, a small file for the inside of each node that has one, and a search file that can be rebuilt. [DESIGN.md](DESIGN.md#one-central-database-and-small-ones-for-what-is-inside) has the numbers.
@@ -124,6 +142,17 @@ The running memory of this project. If you are picking up the work, read this fi
 | A22 | The contract is version 0 until files, records and repositories have all been built on it. |
 | A23 | SQLite comes in through `rusqlite`, compiled into our program, so nothing has to be installed. It is MIT and SQLite is public domain. |
 | A24 | Storage is plain Rust that waits for the disk, with no async and no threads of its own. The server calls it from threads that are allowed to wait. |
+
+| A40 | A channel is a node, and whoever has access to it is in it. A folder of channels works like a server in Discord. Any folder can also have a channel of its own. |
+| A41 | Access cannot be changed without a connection, and neither can cutting off an AI. A change that arrives hours late is worse than an error. |
+| A42 | "Only this folder" exists on folders, and not on repositories, inboxes or files. |
+| A43 | The last Admin of something cannot step down. |
+| A44 | Opening a user shows the account. Their folder is one press away. |
+| A45 | Someone who manages users sees what a person's AI can reach and what it did in shared folders, and nothing from the person's own folder. The Admins of a folder see what an avatar did in it. |
+| A46 | An AI that reaches everything and then loses one folder gets a list of folders in its place. New folders are closed to it. |
+| A47 | A Markdown file stays the text people wrote. The editor hides the marks and shows the result, and never rewrites what nobody touched. |
+| A48 | Web packages live in one pnpm workspace, with each version named once in `pnpm-workspace.yaml`. |
+| A49 | GitHub runs the same checks as our own computers, on Linux and macOS. Nothing is blocked by them. |
 
 ## Open questions
 

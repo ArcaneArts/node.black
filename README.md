@@ -18,6 +18,7 @@ The first screens can be opened in a browser. They use made-up data. [How to ope
 - [Foundation](docs/FOUNDATION.md): the next steps, and what can be built in parallel
 - [Interface](docs/UI.md): how screens get made and turned into components
 - [Later](docs/LATER.md): notes on everything that waits
+- [Known problems](docs/KNOWN.md), [what needs the owner](docs/NEEDS-YOU.md) and [what we use from others](docs/LICENSES.md)
 - [Cloud](docs/CLOUD.md): research on running our own machines, parked
 
 Licensed under [AGPL-3.0](LICENSE).

@@ -1,0 +1,32 @@
+# What we use from others
+
+Every library that ships in the program or its apps, and why it is there. node.black is AGPL-3.0, so each one needs a license that fits. Tools that only run while building are listed at the end.
+
+Add a line in the pull request that adds the library. Before adding one, ask whether a small piece of our own would do.
+
+## Rust
+
+| Library | License | For |
+| --- | --- | --- |
+| [async-trait](https://github.com/dtolnay/async-trait) | MIT or Apache-2.0 | Async functions in the driver contract |
+| [rusqlite](https://github.com/rusqlite/rusqlite), with SQLite inside | MIT, public domain | All databases |
+| [serde](https://serde.rs), [serde_json](https://github.com/serde-rs/json) | MIT or Apache-2.0 | Data in and out |
+| [sha2](https://github.com/RustCrypto/hashes) | MIT or Apache-2.0 | Naming blobs |
+| [thiserror](https://github.com/dtolnay/thiserror) | MIT or Apache-2.0 | Error types |
+| [tokio](https://tokio.rs) | MIT | Waiting for many things at once |
+
+## Web
+
+| Library | License | For |
+| --- | --- | --- |
+| [Lucide](https://lucide.dev) | ISC | Icons |
+| [Radix](https://www.radix-ui.com/primitives) | MIT | Focus, menus and dialogs under our components |
+| [React](https://react.dev) | MIT | Screens |
+
+## Only while building or testing
+
+| Tool | License |
+| --- | --- |
+| [Playwright](https://playwright.dev) | Apache-2.0 |
+| [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |
+| [Vite](https://vite.dev) and its React plugin | MIT |
