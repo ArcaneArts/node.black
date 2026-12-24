@@ -250,6 +250,15 @@ Search results are filtered by access before they are counted. A count is a leak
 - **Watching** is checked for each thing that happens, at that moment. If something moves where you cannot follow, you hear that it is gone, and not its new name.
 - **What was remembered** about a folder is forgotten before whoever changed access hears that it is done.
 
+### Trash and undo
+
+- **The trash.** Something in it stays a node in its place, and gives up its name. People who may change it can look at it and put it back. For everybody else it is gone. Deleting for good needs Admin, and only works on what is in the trash.
+- **Taking something back** looks at each part by itself: every field of a record, the contents, the place, what each person was given. If somebody changed that part afterwards, it stays the way they left it and is listed. Half an undo is never saved, because it would leave something nobody ever wrote.
+- **What counts is the change, not the name on it.** An AI on your account has your name on what it does. If you went on with something it made, undoing the AI leaves that alone.
+- **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
+- **Undoing an undo** puts everything back. It is a change like any other.
+- Undo needs what the change itself needed. Taking back a share takes Admin.
+
 ### When a driver does something wrong
 
 It is asked on the thread of the one call it is for. If it panics, that call fails. If it takes too long, the call fails and whatever it returns later is not saved. Everything it returns is checked before anything is saved: the types of all fields, blobs that nobody stored, refs that are none, sentences without their values, and changes to what others see by somebody who only has Read.
