@@ -4,11 +4,11 @@
 import { ChevronDown } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import './list.css';
-import { type Acts, ActMenu, readyAll } from './acts.tsx';
+import { type Acts, More, readyAll } from './acts.tsx';
 import { useHost, useLink } from './host.tsx';
 import { FaceAt, Ago, type Lead, LeadMark, Status } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
-import type { Live, Tint } from './types.ts';
+import type { At, Live, Tint } from './types.ts';
 
 /** One line of a short list. */
 export interface Row extends Lead {
@@ -77,10 +77,11 @@ function RowView<R extends Row>({ row, acts, chosen, onPress, open, children }: 
   const link = useLink();
   const [menu, setMenu] = useState(false);
   const has = readyAll(acts, row).length > 0;
-  const { ended, on } = useMenuOn(has ? (at) => {
+  const openRowMenu = (at: At) => {
     setMenu(true);
     openMenu({ at, about: row.name, acts, on: row, onClose: () => setMenu(false) });
-  } : undefined);
+  };
+  const { ended, on } = useMenuOn(has ? openRowMenu : undefined);
   const inner = (
     <>
       <LeadMark lead={row} size={row.face ? 26 : 18} />
@@ -98,7 +99,7 @@ function RowView<R extends Row>({ row, acts, chosen, onPress, open, children }: 
           : <div className="nb-row-main">{inner}</div>}
         {row.end !== undefined && <span className="nb-row-end">{row.end}</span>}
         {open !== undefined && <ChevronDown className="nb-row-turn" size={15} aria-hidden />}
-        {has && <ActMenu acts={acts} on={row} about={row.name} />}
+        {has && <More about={row.name} onPress={openRowMenu} />}
       </div>
       {children && <div className="nb-row-more">{children}</div>}
     </div>
