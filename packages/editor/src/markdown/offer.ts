@@ -111,9 +111,9 @@ function asking(context: CompletionContext): { from: number; query: string; want
 }
 
 async function links(context: CompletionContext): Promise<CompletionResult | null> {
-  const { find } = context.state.facet(hosts);
+  const { find, suggest } = context.state.facet(hosts);
   const asked = asking(context);
-  if (!find || !asked) return null;
+  if (!find || !asked || (asked.want === 'people' && suggest?.['@'])) return null;
   const { from, query, want } = asked;
   const all = await find(query, want);
   if (context.aborted || all.length === 0) return null;
@@ -144,7 +144,7 @@ function early(view: EditorView): boolean {
     first.apply(view, first, found.from, state.selection.main.head);
     return true;
   };
-  const now = things(context);
+  const now = state.facet(hosts).suggest ? signs(context) : things(context);
   if (now) return take(now);
   const asked = asking(context);
   const { find } = state.facet(hosts);
@@ -166,11 +166,38 @@ function early(view: EditorView): boolean {
   return true;
 }
 
-export const offers: Extension = [Prec.highest(keymap.of([{ key: 'Enter', run: early }])), autocompletion({
-  override: [things, links],
+/** What the bar around a small editor offers after a sign of its own. */
+function signs(context: CompletionContext): CompletionResult | null {
+  const { suggest } = context.state.facet(hosts);
+  const found = suggest ? context.matchBefore(/(?:^|[\s(])([@/:#])[\p{L}\d._+-]{0,40}$/u) : null;
+  if (!suggest || !found || !inWords(context)) return null;
+  const from = found.from + (/^[\s(]/.test(found.text) ? 1 : 0);
+  const sign = context.state.sliceDoc(from, from + 1);
+  const typed = context.state.sliceDoc(from + 1, context.pos);
+  // A command only counts at the very beginning, and one letter after a colon is a smile.
+  if ((sign === '/' && from > 0) || (sign === ':' && typed.length < 2)) return null;
+  const options = suggest[sign]?.(typed).slice(0, 8).map((one): Completion => ({
+    label: one.name,
+    ...(one.note ? { detail: one.note } : {}),
+    apply: (view, _completion, start, end) => {
+      if (one.address) return view.dispatch(linked(view.state, { address: one.address, name: one.text ?? one.name, person: sign === '@' }, start, end));
+      const insert = `${sign === ':' ? '' : sign}${one.text ?? one.name} `;
+      view.dispatch({ changes: { from: start, to: end, insert }, selection: { anchor: start + insert.length }, annotations: exact.of(true), userEvent: 'input.complete', scrollIntoView: true });
+    },
+  })) ?? [];
+  return options.length > 0 ? { from, options, filter: false } : null;
+}
+
+const menu = (sources: ((context: CompletionContext) => CompletionResult | null | Promise<CompletionResult | null>)[], tooltipClass: string): Extension => autocompletion({
+  override: sources,
   icons: false,
   activateOnTypingDelay: 0,
   interactionDelay: 0,
   maxRenderedOptions: 20,
-  tooltipClass: () => 'ed-offers',
-})];
+  tooltipClass: () => tooltipClass,
+});
+
+const quick = Prec.highest(keymap.of([{ key: 'Enter', run: early }]));
+export const offers: Extension = [quick, menu([things, links], 'ed-offers')];
+/** Without the menu of things to put in, which is for pages. */
+export const smallOffers: Extension = [quick, menu([signs, links], 'ed-offers')];

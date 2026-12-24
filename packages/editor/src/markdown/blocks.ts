@@ -5,7 +5,8 @@
 import { ChangeSet, type ChangeSpec, EditorSelection, type EditorState, type Line, Transaction, type TransactionSpec } from '@codemirror/state';
 import type { SyntaxNode } from '@lezer/common';
 import { type Defined, format, join, linkTo, literal, read, shown, split, type Wrap, wrapFor, wrapsAt } from './inline.ts';
-import { bodyOf, columnAt, definedIn, describe, excess, type Flat, flatAt, infoAt, isEmptyParagraph, isOpen, isOpenBreak, type Item, itemWidth, type LineInfo, rawLine, sameLead, setRaw, spaces, toFile, toFlat, top, treeTo } from './lines.ts';
+import { bodyOf, breaking, columnAt, definedIn, describe, excess, type Flat, flatAt, infoAt, isEmptyParagraph, isOpen, isOpenBreak, type Item, itemWidth, type LineInfo, namesIn, rawLine, sameLead, setRaw, spaces, toFile, toFlat, top, treeTo } from './lines.ts';
+import { addressOf } from './outline.ts';
 import { exact, guarded, landed, looksAt, openBreak, pending, restingPlace, rewrite, setPending } from './settle.ts';
 
 /** Several changes after each other that end up as one. */
@@ -211,6 +212,7 @@ export function enter(state: EditorState): TransactionSpec | null {
     }
   }
   if (empty && info.quotes > 0 && info.kind === 'blank') return leaveQuote(draft, info).done('input');
+  if (draft.state.facet(breaking)) return newLine(draft, flat, first).done('input');
   const lead = sameLead(draft.state, first);
   const gap = `\n${gapOf(lead)}\n${lead}`;
   if (first.kind === 'heading') {
@@ -223,6 +225,21 @@ export function enter(state: EditorState): TransactionSpec | null {
   if (at === 0 && !empty && !first.footnote) return above(draft, first, lead).done('input');
   divide(draft, flat, at, gap);
   return draft.done('input');
+}
+
+/** One new line, in a message. */
+function newLine(draft: Draft, flat: Flat, info: LineInfo): Draft {
+  const { head } = draft;
+  const between = `\n${sameLead(draft.state, info)}`;
+  const at = toFlat(flat, head);
+  const atoms = read(flat.text, definedIn(draft.state));
+  // Next to a line break there is nothing to cut in two.
+  const before = atoms.some((atom) => atom.at + atom.src.length <= at && atom.kind !== 'soft') && flat.text[at - 1] !== '\n';
+  const after = atoms.some((atom) => atom.at >= at) && flat.text[at] !== '\n';
+  if (before && after) divide(draft, flat, at, between);
+  else if (before) draft.apply({ from: flatEnd(flat), insert: between }, flatEnd(flat) + between.length);
+  else draft.apply({ from: head, insert: between }, head + between.length);
+  return draft;
 }
 
 /** An empty paragraph over a block. The cursor stays with the words. */
@@ -296,6 +313,7 @@ function leaveQuote(draft: Draft, info: LineInfo): Draft {
   const lead = line.text.replace(/>[ \t]?(?=[^>]*$)/, '').replace(/^[ \t]+$/, '');
   const above = line.number > 1 ? draft.state.doc.line(line.number - 1) : null;
   // The ">" that kept it apart from the words above goes with it.
+  if (above && describe(draft.state, above).quotes > 0 && describe(draft.state, above).kind !== 'blank') return draft.apply({ from: line.from, to: line.to, insert: `${gapOf(lead)}\n${lead}` }, line.from + gapOf(lead).length + 1 + lead.length);
   if (above && describe(draft.state, above).kind === 'blank') return draft.apply({ from: above.from, to: line.to, insert: `${gapOf(lead)}\n${lead}` }, above.from + gapOf(lead).length + 1 + lead.length);
   return draft.apply({ from: line.from, to: line.to, insert: lead }, line.from + lead.length);
 }
@@ -306,6 +324,7 @@ export function softBreak(state: EditorState): TransactionSpec | null {
   const draft = new Draft(state).clear();
   const info = infoAt(draft.state, draft.head);
   const flat = info.kind === 'words' ? flatAt(draft.state, info) : null;
+  if (flat && state.facet(breaking)) return newLine(draft, flat, info).done('input');
   const open = isOpenBreak(draft.state, info.line);
   if (!flat || (!open && !flat.text.trim())) return enter(state);
   const lead = sameLead(draft.state, info);
@@ -334,6 +353,8 @@ export function backspace(state: EditorState): TransactionSpec | null {
   if (!flat) return null;
   const at = toFlat(flat, main.head);
   if (at > 0 && read(flat.text, definedIn(state)).some((atom) => atom.at + atom.src.length <= at)) return null;
+  // The line above is in the same paragraph, so only the break between them goes.
+  if (info.leaf && !info.first && state.facet(breaking)) return { changes: { from: state.doc.line(info.line.number - 1).to, to: flatStart(flat) }, selection: { anchor: state.doc.line(info.line.number - 1).to }, userEvent: 'delete.backward', scrollIntoView: true };
   const draft = new Draft(state);
   const first = top(state, info);
   const item = first.items.at(-1);
@@ -415,6 +436,7 @@ export function deleteForward(state: EditorState): TransactionSpec | null {
   if (read(flat.text, definedIn(state)).some((atom) => atom.at >= at)) return null;
   const { doc } = state;
   const last = doc.lineAt(info.leaf?.to ?? info.line.to);
+  if (info.leaf && state.facet(breaking) && doc.lineAt(flatEnd(flat)).number < last.number) return { changes: { from: main.head, to: describe(state, doc.line(doc.lineAt(flatEnd(flat)).number + 1)).start }, userEvent: 'delete.forward', scrollIntoView: true };
   for (let number = last.number + 1; number <= doc.lines; number++) {
     const next = describe(state, doc.line(number));
     if (next.kind === 'blank' && !isEmptyParagraph(state, next)) continue;
@@ -644,8 +666,14 @@ export function chosen(state: EditorState): LineInfo[] {
   const last = state.doc.lineAt(main.to);
   for (let number = state.doc.lineAt(main.from).number; number <= last.number; number++) {
     const info = describe(state, state.doc.line(number));
-    if (info.leaf && (info.kind === 'words' || info.kind === 'heading') && !info.first && out.length > 0) continue;
-    if (info.kind === 'words' || info.kind === 'heading') out.push(top(state, info));
+    const words = info.kind === 'words' || info.kind === 'heading';
+    if (words && state.facet(breaking)) {
+      const flat = flatAt(state, info);
+      if (flat && flatEnd(flat) >= info.line.from && !out.some((one) => one.line.from >= flatStart(flat))) out.push(info);
+      continue;
+    }
+    if (info.leaf && words && !info.first && out.length > 0) continue;
+    if (words) out.push(top(state, info));
     else if (info.kind === 'blank' && isEmptyParagraph(state, info) && main.empty) out.push(info);
   }
   return out;
@@ -679,7 +707,9 @@ function overAll(state: EditorState, event: string, each: (draft: Draft, info: L
   }
   const spec = draft.done(event);
   const place = (at: number) => restingPlace(draft.state, draft.changes.mapPos(at, 1), 1);
-  return { ...spec, selection: anchor === head ? EditorSelection.single(place(head)) : EditorSelection.single(draft.changes.mapPos(anchor, 1), draft.changes.mapPos(head, 1)) };
+  /** What is put in around the words is not selected with them. */
+  const edge = (at: number, other: number) => draft.changes.mapPos(at, at < other ? 1 : -1);
+  return { ...spec, selection: anchor === head ? EditorSelection.single(place(head)) : EditorSelection.single(edge(anchor, head), edge(head, anchor)) };
 }
 
 /** Level 0 is an ordinary paragraph. */
@@ -721,14 +751,15 @@ export function toggleList(state: EditorState, kind: ListKind): TransactionSpec 
     if (info.kind === 'heading' && info.leaf) changes.push({ from: flatEnd(flat), to: draft.state.doc.lineAt(info.leaf.to).to });
     // Paragraphs that become items of one list need no blank lines between them.
     const next = all[i + 1];
-    const last = draft.state.doc.lineAt(info.leaf?.to ?? info.line.to);
+    const lines = draft.state.facet(breaking);
+    const last = lines ? info.line : draft.state.doc.lineAt(info.leaf?.to ?? info.line.to);
     if (next && !next.items.at(-1)?.starts) {
       let end = last;
       while (end.number < draft.state.doc.lines && draft.state.doc.line(end.number + 1).text.replace(/[\s>]/g, '') === '') end = draft.state.doc.line(end.number + 1);
       if (end.number > last.number) changes.push({ from: last.to, to: end.to });
     } else if (last.number < draft.state.doc.lines && draft.state.doc.line(last.number + 1).text.replace(/[\s>]/g, '') !== '') changes.push({ from: last.to, insert: `\n${gapOf(lead)}` });
     const above = info.line.number > 1 ? describe(draft.state, draft.state.doc.line(info.line.number - 1)) : null;
-    if (above && above.kind === 'words' && above.items.length === 0) changes.push({ from: info.line.from, insert: `${gapOf(lead)}\n` });
+    if (!lines && above && above.kind === 'words' && above.items.length === 0) changes.push({ from: info.line.from, insert: `${gapOf(lead)}\n` });
     draft.apply(changes);
   });
 }
@@ -813,7 +844,7 @@ export function toggleCodeBlock(state: EditorState): TransactionSpec | null {
   const defined = definedIn(state);
   const lead = sameLead(state, first);
   const lines = all.flatMap((info) => (shown(read(flatAt(state, info)?.text ?? '', defined).map((atom) => (atom.kind === 'soft' ? { ...atom, show: '\n' } : atom)))).split('\n'));
-  const to = state.doc.lineAt(last.leaf?.to ?? last.line.to).to;
+  const to = state.facet(breaking) ? last.line.to : state.doc.lineAt(last.leaf?.to ?? last.line.to).to;
 
   const fence = '`'.repeat(Math.max(3, ...lines.map((line) => (/^\s*(`{3,})/.exec(line)?.[1]?.length ?? 2) + 1)));
   const text = `${fence}\n${lines.map((line) => lead + line).join('\n')}\n${lead}${fence}`;
@@ -855,8 +886,7 @@ export function linkAt(state: EditorState, at = state.selection.main.head): { fr
   if (!flat) return null;
   const wrap = wrapsAt(read(flat.text, definedIn(state)), toFlat(flat, at)).find((one) => one.format === 'link');
   if (!wrap) return null;
-  const inside = /^\]\(\s*(?:<([^>]*)>|(\S*?))(?:\s+["'(][^]*)?\s*\)$/.exec(wrap.close);
-  const address = inside ? (inside[1] ?? inside[2] ?? '') : wrap.open === '<' || wrap.open === '' ? flat.text.slice(wrap.from, wrap.to) : '';
+  const address = addressOf(wrap, flat.text.slice(wrap.from, wrap.to), namesIn(state));
   return { from: toFile(flat, wrap.from), to: toFile(flat, wrap.to), address };
 }
 

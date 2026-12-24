@@ -7,7 +7,7 @@ export const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 84
 
 export interface Site {
   /** Opens a case of the workbench. Whatever goes wrong on it is written down. */
-  open: (browser: string, id: string, options: BrowserContextOptions, wrong: string[]) => Promise<Page>;
+  open: (browser: string, id: string, options: BrowserContextOptions, wrong: string[], slow?: RegExp) => Promise<Page>;
   close: () => Promise<void>;
 }
 
@@ -23,7 +23,7 @@ export async function start(names: readonly string[]): Promise<Site> {
     browsers.set(name, await type.launch());
   }));
   return {
-    async open(name, id, options, wrong) {
+    async open(name, id, options, wrong, slow) {
       const browser = browsers.get(name);
       if (!browser) throw new Error(`${name} was not started`);
       const context = await browser.newContext(options);
@@ -33,8 +33,12 @@ export async function start(names: readonly string[]): Promise<Site> {
       page.on('request', (r) => {
         if (!r.url().startsWith(base) && !/^(?:data|blob):/.test(r.url())) wrong.push(`asked for ${r.url()}`);
       });
+      if (slow) await page.route(slow, async (route) => {
+        await new Promise((done) => setTimeout(done, 1500));
+        await route.continue();
+      });
       await page.goto(`${base}#/${id}`);
-      await page.locator('.cm-content').first().waitFor();
+      await page.locator(slow ? 'textarea' : '.cm-content').first().waitFor();
       return page;
     },
     async close() {

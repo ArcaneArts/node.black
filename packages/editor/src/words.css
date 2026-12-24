@@ -1,0 +1,30 @@
+/* What the editor and shown text have in common: colors for code, and the place
+ * to write in before the editor is there. */
+
+.ed-editor, .ed-said {
+  --code-key: light-dark(#8b3bb8, #cf9bff);
+  --code-text: light-dark(#2b7a3d, #93d3a2);
+  --code-value: light-dark(#b0590d, #f0ad72);
+  --code-name: light-dark(#1f5fbf, #8bbcff);
+  --code-type: light-dark(#0c7488, #7fd0e0);
+  --code-odd: light-dark(#b3303c, #ff9a9a);
+}
+:is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-keyword, :is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-operator + .tok-keyword, :is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-modifier { color: var(--code-key); }
+:is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-string, :is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-string2 { color: var(--code-text); }
+:is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-number, :is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-bool, :is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-atom, :is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-literal { color: var(--code-value); }
+:is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-variableName.tok-definition, :is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-propertyName.tok-definition, :is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-labelName { color: var(--code-name); }
+:is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-typeName, :is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-className, :is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-namespace { color: var(--code-type); }
+:is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-macroName, :is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-invalid, :is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-deleted { color: var(--code-odd); }
+:is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-inserted { color: var(--code-text); }
+:is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-comment { color: var(--muted); font-style: italic; }
+:is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-meta { color: var(--muted); }
+
+.ed-writing { flex: 1; min-width: 0; max-height: 40dvh; overflow-y: auto; }
+.ed-writing-plain { display: grid; }
+.ed-writing-plain::after { content: attr(data-value) ' '; visibility: hidden; white-space: pre-wrap; }
+.ed-writing-plain > textarea, .ed-writing-plain::after { grid-area: 1 / 1; min-width: 0; line-height: 20px; padding: 5px 8px; font: inherit; line-height: 20px; overflow-wrap: anywhere; }
+.ed-writing-plain > textarea { resize: none; border: 0; outline: none; overflow: hidden; color: inherit; background: none; }
+.ed-writing-plain > textarea::placeholder { color: var(--muted); opacity: 1; }
+/* The editor is put in while the plain field is still there. */
+.ed-writing-plain:not(:last-child) { display: none; }
+@media (max-width: 699px) { .ed-writing-plain > textarea, .ed-writing-plain::after { font-size: 16px; line-height: 24px; padding: 7px 8px; } }

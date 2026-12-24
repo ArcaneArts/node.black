@@ -3,6 +3,8 @@ import './bench.css';
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Compare, type Editor, EditorBar, TextEditor } from '../src/index.ts';
+import { Compose, type Host, Ui } from '@node-black/ui';
+import { writing } from '../src/small.tsx';
 import { type Case, CASES } from './cases.ts';
 import { add, find, NODES, opened, picture } from './world.ts';
 
@@ -55,8 +57,47 @@ function Two({ one }: { one: Extract<Case, { is: 'compare' }> }) {
   return <div className="bench-code" ref={parent} />;
 }
 
+const { Writing, Said } = writing({ find, picture, Card, open: (to) => void opened.push(to) });
+const COMMANDS = ['remind', 'poll', 'away'].map((name) => ({ id: name, name, note: 'Command' }));
+const SIGNS = [['\u{1F44D}', 'yes good thumbs'], ['\u{1F602}', 'laugh tears'], ['\u{26F5}', 'boat sail']].map(([sign = '', words = '']) => ({ sign, words }));
+const suggest = {
+  '@': (typed: string) => NODES.filter((one) => one.person && one.name.toLowerCase().startsWith(typed.toLowerCase())).map(({ address, name, about }) => ({ id: address, name, address, note: about })),
+  '/': (typed: string) => COMMANDS.filter((one) => one.name.startsWith(typed)),
+  ':': (typed: string) => SIGNS.filter((one) => one.words.split(' ').some((word) => word.startsWith(typed))).map(({ sign, words }) => ({ id: sign, name: `${sign} ${words}`, text: sign })),
+};
+
+const host: Host = {
+  now: () => Date.UTC(2026, 11, 24, 12),
+  timeZone: 'UTC',
+  hour12: false,
+  go: () => {},
+  href: (to) => to,
+  person: (id) => ({ id, name: id, is: 'person' }),
+  me: 'sam',
+  device: 'this computer',
+  Writing,
+  Said,
+};
+
+/** With the real bar of the component library, which has the editor in it. */
+function Small({ one }: { one: Extract<Case, { is: 'small' }> }) {
+  const [all, setAll] = useState(one.said);
+  const say = (text: string) => setAll((now) => [...now, { who: 'Sam', text }]);
+  const told = (now: string) => Object.assign(window, { written: now });
+  return (
+    <Ui host={host}>
+      <div className="bench-chat">
+        {all.map(({ who, text }, i) => <article key={i}><b>{who}</b><Said text={text} /></article>)}
+        <Compose label="Message #harbor" files suggest={suggest} onText={told} onUp={() => void said.push('up')} onSend={(text, files) => void (files.length > 0 ? said.push(...files.map((file) => file.name)) : say(text))} />
+        <Compose label="Write a longer comment" enter="breaks" onText={told} onSend={say} />
+      </div>
+    </Ui>
+  );
+}
+
 function Shown({ one }: { one: Case }) {
   if (one.is === 'page') return <Page one={one} />;
+  if (one.is === 'small') return <Small one={one} />;
   if (one.is === 'compare') return <Two one={one} />;
   return <CodeFile one={one} />;
 }
