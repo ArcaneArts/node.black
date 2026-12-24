@@ -1,0 +1,2 @@
+.bench-list { display: grid; gap: 6px; align-content: start; padding: 60px; }
+.bench-page { height: 100%; overflow-y: auto; padding: 40px max(24px, calc(50vw - 330px)); }

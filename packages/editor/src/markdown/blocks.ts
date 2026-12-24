@@ -5,7 +5,7 @@
 import { ChangeSet, type ChangeSpec, EditorSelection, type EditorState, type Line, Transaction, type TransactionSpec } from '@codemirror/state';
 import type { SyntaxNode } from '@lezer/common';
 import { type Defined, format, join, linkTo, literal, read, shown, split, type Wrap, wrapFor, wrapsAt } from './inline.ts';
-import { bodyOf, columnAt, definedIn, describe, excess, type Flat, flatAt, infoAt, isEmptyParagraph, isOpenBreak, type Item, itemWidth, type LineInfo, rawLine, sameLead, setRaw, spaces, toFile, toFlat, top, treeTo } from './lines.ts';
+import { bodyOf, columnAt, definedIn, describe, excess, type Flat, flatAt, infoAt, isEmptyParagraph, isOpen, isOpenBreak, type Item, itemWidth, type LineInfo, rawLine, sameLead, setRaw, spaces, toFile, toFlat, top, treeTo } from './lines.ts';
 import { exact, guarded, landed, looksAt, openBreak, pending, restingPlace, rewrite, setPending } from './settle.ts';
 
 /** Several changes after each other that end up as one. */
@@ -753,7 +753,7 @@ function remark(draft: Draft, at: number, kind: 'bullet' | 'number'): void {
   }
 }
 
-/** A list is quoted as a whole, since half of one would be two lists. */
+/** A list or a footnote is quoted as a whole, since half of one would be two. */
 export function toggleQuote(state: EditorState): TransactionSpec | null {
   if (state.readOnly) return null;
   const { main } = state.selection;
@@ -761,7 +761,11 @@ export function toggleQuote(state: EditorState): TransactionSpec | null {
   const draft = new Draft(state);
   const a = top(state, infoAt(state, main.from));
   const z = infoAt(state, main.to);
-  const lists = (info: LineInfo) => info.items[0]?.node.parent ?? info.leaf;
+  const lists = (info: LineInfo) => {
+    let whole = info.leaf;
+    for (let node = info.leaf ?? info.items.at(-1)?.node ?? null; node && node.name !== 'Blockquote'; node = node.parent) if (/List$|^Footnote$/.test(node.name)) whole = node;
+    return whole;
+  };
   const first = doc.lineAt(Math.min(a.line.from, lists(a)?.from ?? a.line.from)).number;
   const last = doc.lineAt(Math.max(z.line.to, lists(z)?.to ?? 0)).number;
   const inside = a.quotes > 0 && z.quotes > 0;
@@ -797,7 +801,9 @@ export function toggleCodeBlock(state: EditorState): TransactionSpec | null {
       if (info.kind === 'code') lines.push(state.sliceDoc(info.start, info.line.to));
     }
     const words = lines.map((line) => guarded(literal(line.trim()))).filter(Boolean).join(`\n${gapOf(lead)}\n${lead}`);
-    return draft.apply({ from: first.line.from, to: state.doc.lineAt(here.leaf.to).to, insert: lead + words }, first.line.from + lead.length).done('input.format');
+    const end = state.doc.lineAt(here.leaf.to);
+    const next = end.number < state.doc.lines && state.doc.line(end.number + 1).text.replace(/[\s>]/g, '') ? `\n${gapOf(lead)}` : '';
+    return draft.apply({ from: bodyOf(first), to: end.to, insert: words + next }, bodyOf(first)).done('input.format');
   }
   const all = chosen(state);
   const [first] = all;
@@ -917,6 +923,21 @@ export function insertRule(state: EditorState): TransactionSpec {
 export function paragraphBelow(state: EditorState, at = state.selection.main.head): TransactionSpec {
   const draft = new Draft(state);
   return below(draft, infoAt(state, at), '').done('input');
+}
+
+/** The place right under or over a table or the like. Makes a paragraph there if
+ * there is none. */
+export function besideBlock(state: EditorState, at: number, under: boolean): TransactionSpec {
+  const { doc } = state;
+  for (let number = doc.lineAt(at).number + (under ? 1 : -1); number >= 1 && number <= doc.lines; number += under ? 1 : -1) {
+    const info = describe(state, doc.line(number));
+    if (info.kind === 'blank' && !isEmptyParagraph(state, info)) continue;
+    if (isOpen(state, info)) return { selection: { anchor: under ? info.start : info.line.to }, userEvent: 'select', scrollIntoView: true };
+    break;
+  }
+  if (under) return paragraphBelow(state, at);
+  const { from } = doc.lineAt(at);
+  return { changes: { from, insert: '\n\n' }, selection: { anchor: from }, annotations: exact.of(true), userEvent: 'input', scrollIntoView: true };
 }
 
 /** Pastes Markdown: its first and last paragraphs join the words around it. */

@@ -254,6 +254,11 @@ export function sameLead(state: EditorState, info: LineInfo): string {
 export function bodyOf(info: LineInfo): number {
   if (info.task) return info.task.from;
   const mark = info.kind === 'heading' && info.leaf?.name.startsWith('ATX') ? info.leaf.from : null;
+  if (info.leaf?.name === 'CodeBlock') {
+    // The four spaces are what makes it code.
+    const before = info.line.text.slice(0, info.start - info.line.from);
+    return info.start - (/(?:\t| {1,4})$/.exec(before)?.[0].length ?? 0);
+  }
   return mark ?? info.start;
 }
 
@@ -353,24 +358,27 @@ export function toFile({ parts }: Pick<Flat, 'parts'>, at: number): number {
   return part ? Math.min(part.to, part.from + at - part.at) : 0;
 }
 
-/** Whether "[words]" is a link because some line says where it goes. */
-export function definedIn(state: EditorState): Defined {
-  const { doc } = state;
-  let known = LABELS.get(doc);
-  if (!known) {
-    known = new Set();
-    // One look for all, since most files have none.
-    let open = true;
-    for (const iter = doc.iterLines(); !iter.next().done;) {
-      const found: RegExpExecArray | null = open && iter.value.includes(']:') ? /^[\s>]*\[([^\]^][^\]]*)\]:\s*\S/.exec(iter.value) : null;
-      if (found?.[1]) known.add(labelOf(found[1]));
-      // In the middle of a paragraph it is only words.
-      open = found !== null || !/[^\s>]/.test(iter.value) || /^#{1,6}\s/.test(iter.value);
-    }
-    LABELS.set(doc, known);
+/** The names that some line gives an address to. */
+export function definitions(doc: EditorState['doc']): ReadonlySet<string> {
+  const old = KNOWN.get(doc);
+  if (old) return old;
+  const known = new Set<string>();
+  let open = true;
+  for (const iter = doc.iterLines(); !iter.next().done;) {
+    const line = iter.value;
+    const found: RegExpExecArray | null = open && line.includes(']:') ? /^[\s>]*\[([^\]^][^\]]*)\]:\s*\S/.exec(line) : null;
+    if (found?.[1]) known.add(labelOf(found[1]));
+    // In the middle of a paragraph it is only words.
+    open = found !== null || !/[^\s>]/.test(line) || /^#{1,6}\s/.test(line);
   }
-  const labels = known;
-  return (label) => labels.has(label);
+  KNOWN.set(doc, known);
+  return known;
 }
 
-const LABELS = new WeakMap<object, Set<string>>();
+const KNOWN = new WeakMap<object, ReadonlySet<string>>();
+
+/** Whether "[words]" is a link because some line says where it goes. */
+export function definedIn(state: EditorState): Defined {
+  const known = definitions(state.doc);
+  return (label) => known.has(label);
+}

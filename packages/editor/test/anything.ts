@@ -1,6 +1,7 @@
 // Random pages and random keys. Whatever happens, the words on the page change
 // only by what the key does, and no mark turns into a word.
-//   ROUNDS=20000 SEED=5 node --test test/anything.test.ts   for a longer look
+// Three files run it side by side. For a longer look, with other pages:
+//   ROUNDS=5000 SEED=50 node --test 'test/anything-*.test.ts'
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -44,11 +45,11 @@ const replaced = (a: string, b: string, by: string) => {
 };
 
 const REPLACES: Record<string, string> = { z: 'z', space: '', 'z z': 'zz', back: '', delete: '', enter: '', softBreak: '', rule: '' };
-const ROUNDS = Number(process.env['ROUNDS'] ?? 500);
+const ROUNDS = Number(process.env['ROUNDS'] ?? 170);
 const SEED = Number(process.env['SEED'] ?? 1);
 
-test(`${ROUNDS} random pages with six random keys each`, () => {
-  const roll = dice(SEED);
+export const anything = (part: number) => test(`${ROUNDS} random pages with six random keys each, part ${part}`, () => {
+  const roll = dice(SEED * 100 + part);
   const wrong = new Map<string, string>();
   let pressed = 0;
   for (let round = 0; round < ROUNDS; round++) {

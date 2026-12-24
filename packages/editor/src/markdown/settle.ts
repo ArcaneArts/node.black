@@ -128,7 +128,7 @@ function across(state: EditorState, piece: Piece, a: LineInfo, b: LineInfo, defi
   const first = flatAt(state, a);
   const last = flatAt(state, b);
   const setext = (info: LineInfo) => info.leaf?.name.startsWith('Setext') ?? false;
-  if (first && !piece.insert && (a.kind === 'blank' || (a.first && piece.from <= (first.parts[0]?.from ?? 0) && piece.to <= b.start))) {
+  if (first && !piece.insert && (last || b.first) && (a.kind === 'blank' || (a.first && piece.from <= (first.parts[0]?.from ?? 0) && piece.to <= b.start))) {
     // Nothing is left of the first one, so the next one stays what it is.
     const changes: Piece[] = [{ from: a.line.from, to: b.line.from, insert: '' }, ...raised(state, a, b), ...recounted(state, a, b)];
     if (last) changes.push(...rewrite(last, edit(last.text, { from: 0, to: toFlat(last, piece.to), insert: '', typed: false }, defined).text));
