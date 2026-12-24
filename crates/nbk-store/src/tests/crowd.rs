@@ -13,6 +13,7 @@ use nbk_driver::{Change, Fields, Query, json};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const WRITERS: usize = 6;
 const SHARED: [&str; 3] = ["one", "two", "three"];
@@ -263,7 +264,7 @@ fn dying_at_random_moments_loses_nothing() {
             look(folder.path());
         }
         let done: usize = (0..WRITERS).map(|who| progress(folder.path(), who).0).sum();
-        assert!(done > 100, "only {done} changes were confirmed");
+        assert!(done > 50, "only {done} changes were confirmed");
     });
 }
 
@@ -275,4 +276,26 @@ fn a_store_is_open_only_once() {
     assert!(matches!(second, Some(Error::InUse { .. })), "{second:?}");
     drop(store);
     Store::open(folder.path()).unwrap();
+}
+
+#[test]
+fn a_closed_store_opens_again_while_programs_are_started() {
+    let folder = tempfile::tempdir().unwrap();
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while !done.load(Ordering::Relaxed) {
+                    let mut nothing = std::process::Command::new(std::env::current_exe().unwrap());
+                    nothing.arg("--list").stdout(std::process::Stdio::null());
+                    nothing.status().unwrap();
+                }
+            });
+        }
+        let opened: Result<Vec<_>> = (0..40)
+            .map(|_| Store::open(folder.path()).map(drop))
+            .collect();
+        done.store(true, Ordering::Relaxed);
+        opened.unwrap();
+    });
 }

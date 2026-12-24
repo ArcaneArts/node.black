@@ -37,9 +37,8 @@ pub struct Store {
     /// Nodes with a note that could not be passed on, and the blobs it
     /// mentions. Those stay held, because nothing else says they are in use.
     behind: Mutex<HashMap<String, Vec<Held>>>,
-    /// Keeps other programs out. The system lets go of it when this one ends,
-    /// however that happens.
-    _lock: File,
+    /// Let go of last, when every file is closed.
+    _lock: Lock,
 }
 
 /// How much the store may have open.
@@ -150,7 +149,19 @@ impl Drop for Store {
     }
 }
 
-fn lock(folder: &Path) -> Result<File> {
+/// Keeps other programs out. The system lets go of it when this one ends,
+/// however that happens.
+struct Lock(File);
+
+impl Drop for Lock {
+    /// Closing the file is not enough. A program that another thread is just
+    /// starting has a copy of it for a moment, and would keep the lock.
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+fn lock(folder: &Path) -> Result<Lock> {
     let path = folder.join("lock");
     let file = File::options()
         .create(true)
@@ -159,7 +170,7 @@ fn lock(folder: &Path) -> Result<File> {
         .open(&path);
     let file = file.map_err(|e| Error::io(&path, &e))?;
     match file.try_lock() {
-        Ok(()) => Ok(file),
+        Ok(()) => Ok(Lock(file)),
         Err(TryLockError::WouldBlock) => Err(Error::InUse {
             folder: folder.display().to_string(),
         }),
