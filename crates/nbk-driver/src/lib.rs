@@ -15,6 +15,7 @@ mod manifest;
 mod outcome;
 mod query;
 mod report;
+pub mod secret;
 pub mod shapes;
 
 pub use async_trait::async_trait;
@@ -57,8 +58,8 @@ pub trait Driver: Send + Sync + 'static {
     ///
     /// `defined` is every record of the type in
     /// [`Kind::defined_by`], by ID. The same records must always give the same
-    /// kind. Only the fields of record types and the input of actions may
-    /// differ from `base`.
+    /// kind. Only the fields of record types, the input of actions and what it
+    /// provides may differ from `base`.
     fn kind(&self, base: &Kind, _defined: &[Record]) -> Result<Kind> {
         Ok(base.clone())
     }
@@ -69,21 +70,72 @@ pub trait Driver: Send + Sync + 'static {
     }
 
     /// Someone used an action from the manifest. Their level has been checked.
+    ///
+    /// If somebody else saved something in the meantime, the core asks again,
+    /// and throws away the first answer. For [`SyncWay::Own`] that cannot
+    /// happen: actions, runners and [`settle`](Driver::settle) take turns there.
     async fn act(&self, _cx: &Cx, call: &Call) -> Result<Outcome> {
         Err(Error::unsupported(format!("action {}", call.action)))
     }
 
     /// Work that happens with nobody looking. `memo` is whatever the last run
     /// left in [`Outcome::memo`], or null the first time.
+    ///
+    /// The caller has no user, unless somebody asked for this run with
+    /// [`Wake::mine`]. Then it is them, and there is no memo.
+    ///
+    /// One runner of a node never runs twice at once. Different ones may run
+    /// side by side, and a wake that arrives during a run leads to another. A
+    /// run may take minutes and save on the way with [`Cx::save`]. When the
+    /// program ends it is cut off, wherever it is.
     async fn run(&self, _cx: &Cx, runner: &str, _memo: Value) -> Result<Outcome> {
         Err(Error::unsupported(format!("runner {runner}")))
     }
 
     /// A last look at a change before it is saved, whoever made it: an action,
     /// a form, or a device that was offline. Field types are already checked.
-    /// `after` is the record as it would be, or `None` if it is being removed.
-    async fn check(&self, _cx: &Cx, _kind: &str, _after: Option<&Record>) -> Result<()> {
+    /// `edits` is everything that is saved in this one step, each record once.
+    /// Reading through `cx` still gives what was there before it.
+    ///
+    /// Undo asks too, with nobody as the caller. So a rule about who may do
+    /// something should let nobody through, and a rule about what is valid
+    /// should not.
+    async fn check(&self, _cx: &Cx, _edits: &[Edit]) -> Result<()> {
         Ok(())
+    }
+
+    /// What else has to happen because of changes that did not come from an
+    /// action, such as those of a device that was offline. The outcome is saved
+    /// in the same step. For actions, the driver does this itself.
+    async fn follow(&self, _cx: &Cx, _edits: &[Edit]) -> Result<Outcome> {
+        Ok(Outcome::default())
+    }
+
+    /// Adds what is not stored but worked out, such as the result of a formula,
+    /// to records on their way out to a person or a program. Only fields that are
+    /// [`worked_out`](FieldDef::worked_out) may change.
+    async fn show(&self, _cx: &Cx, records: Vec<Record>) -> Result<Vec<Record>> {
+        Ok(records)
+    }
+
+    /// For actions with [`Undo::Driver`]: takes back what happened in the folder.
+    ///
+    /// `back` is what would put the records back. Return those changes, or others
+    /// if that is what it takes, or [`Error::Conflict`] if something else has
+    /// come to depend on it.
+    async fn undo(&self, _cx: &Cx, _back: Vec<Change>) -> Result<Outcome> {
+        Err(Error::unsupported("undo"))
+    }
+
+    /// Whether the caller wants to be told this.
+    ///
+    /// Asked for each person a notice is for, once the change is saved, with a
+    /// [`Cx`] in which that person is the caller. So it can look at a
+    /// [`personal`](RecordDef::personal) record where they chose, say, to hear
+    /// only when they are mentioned. An error counts as yes. It has to be quick,
+    /// because [`To::Everyone`] can be a lot of people.
+    async fn wants(&self, _cx: &Cx, _notice: &Notice) -> Result<bool> {
+        Ok(true)
     }
 
     /// What is below a path in this node, by path, without storing it. The top
@@ -115,8 +167,11 @@ pub trait Driver: Send + Sync + 'static {
 
     /// Answers a request in a protocol of the driver's own. The level has been
     /// checked. If that was Write or more, the core calls
-    /// [`settle`](Driver::settle) with the same caller once the answer has been
-    /// sent, to save what came of it.
+    /// [`settle`](Driver::settle) with the same caller when the answer has been
+    /// sent, or whoever asked has gone away.
+    ///
+    /// These never wait for each other or for anything else, because one can
+    /// take as long as a slow connection. The folder has to cope with that.
     async fn answer(&self, _cx: &Cx, _ask: Ask) -> Result<Answer> {
         Err(Error::unsupported("requests"))
     }
@@ -124,9 +179,11 @@ pub trait Driver: Send + Sync + 'static {
     /// For [`SyncWay::Own`]: looks at the folder and returns what the records
     /// have not heard yet, such as commits that were pushed.
     ///
-    /// The folder and the records are not saved in one step, so this also runs
-    /// at the start of the program and after a backup was restored. Doing it
-    /// twice must change nothing the second time.
+    /// The folder and the records are not saved in one step. So this also runs
+    /// at the start of the program, after a backup was restored, and after an
+    /// action whose outcome could not be saved. It takes turns with actions and
+    /// runners of the same node, and runs again if something was saved in the
+    /// meantime. Doing it twice must change nothing the second time.
     async fn settle(&self, _cx: &Cx) -> Result<Outcome> {
         Ok(Outcome::default())
     }

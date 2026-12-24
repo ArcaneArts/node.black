@@ -1,0 +1,42 @@
+[package]
+name = "nbk-formats"
+description = "Reads and writes file formats, in a process of its own"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+default = ["apart"]
+# Starting the readers in a process of their own. Phones cannot do that, and
+# call the readers directly.
+apart = ["dep:nix", "dep:rustix", "dep:tokio"]
+
+[dependencies]
+nbk-driver.workspace = true
+chardetng = "1.0.0"
+encoding_rs = "0.8.44"
+jiff = { version = "1.1.1", default-features = false, features = ["std", "serde"] }
+mail-parser = { version = "0.11.9", features = ["full_encoding"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "process", "sync", "time"], optional = true }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, optional = true }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+nix = { version = "0.32.0", features = ["resource"], optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[bin]]
+name = "nbk-formats"
+required-features = ["apart"]
+
+[lints]
+workspace = true

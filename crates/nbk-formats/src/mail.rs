@@ -1,0 +1,351 @@
+//! Mail, `.eml`: who, what, when, the text, and the parts.
+//!
+//! The hairy work, which is MIME and forty kinds of text encoding, is done by
+//! [`mail_parser`]. This turns its answer into plain data and keeps its types
+//! to ourselves.
+
+use crate::{Error, Result, name::safe_name};
+use mail_parser::{
+    Address, HeaderValue, Message, MessageParser, MessagePart, MimeHeaders, PartType,
+};
+use mail_parser::{Encoding, decoders};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+/// One message.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Mail {
+    /// The subject, or nothing.
+    pub subject: String,
+    /// Who wrote it. Anybody can write anything here.
+    pub from: Vec<Person>,
+    /// Who sent it, if that is somebody else.
+    pub sender: Vec<Person>,
+    /// Where an answer should go, if not to `from`.
+    pub reply_to: Vec<Person>,
+    /// Who it is for.
+    pub to: Vec<Person>,
+    /// Who gets a copy.
+    pub cc: Vec<Person>,
+    /// Who gets a copy in secret. Only in mail we sent.
+    pub bcc: Vec<Person>,
+    /// When it was written, by the writer's own clock.
+    pub sent: Option<Sent>,
+    /// Its ID, without the angle brackets.
+    pub id: Option<String>,
+    /// The IDs it answers.
+    pub in_reply_to: Vec<String>,
+    /// The IDs of the conversation so far, oldest first.
+    pub references: Vec<String>,
+    /// The text to read. Made from the HTML if there is nothing else.
+    pub text: String,
+    /// The HTML as it was sent. **Not safe to show**: clean it first.
+    pub html: Option<String>,
+    /// Everything it is made of, in order. The first is the message itself.
+    pub parts: Vec<Part>,
+    /// Every header, in order, with folded lines joined.
+    pub headers: Vec<Header>,
+}
+
+/// A name and an address.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Person {
+    /// Their name, if the mail gives one.
+    pub name: Option<String>,
+    /// Such as `dana@example.org`.
+    pub address: String,
+}
+
+/// When something was written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sent {
+    /// Milliseconds since 1970, UTC.
+    pub at: i64,
+    /// How many minutes the writer's clock was ahead of UTC.
+    pub ahead: i32,
+}
+
+/// One header.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Header {
+    /// Such as `List-Unsubscribe`, as the mail has it.
+    pub name: String,
+    /// Its value.
+    pub value: String,
+}
+
+/// One part of a message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Part {
+    /// Its number, for [`part`].
+    pub index: usize,
+    /// The number of the part it is in.
+    pub inside: Option<usize>,
+    /// Such as `image/png`. Only what the sender says it is.
+    pub media: String,
+    /// Its file name, made safe.
+    pub name: Option<String>,
+    /// What `cid:` links in the HTML call it.
+    pub content_id: Option<String>,
+    /// What it is for.
+    pub role: Role,
+    /// How big it is when saved as a file.
+    pub bytes: u64,
+}
+
+/// What a part is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    /// The text of the message. It is in [`Mail::text`] and [`Mail::html`].
+    Body,
+    /// Something the HTML shows, such as a picture.
+    Inline,
+    /// A file that came with it.
+    Attachment,
+    /// Only holds other parts.
+    Holder,
+}
+
+impl Mail {
+    /// The first header with this name.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        let mut all = self.headers.iter();
+        all.find(|h| h.name.eq_ignore_ascii_case(name))
+            .map(|h| h.value.as_str())
+    }
+    /// The files that came with it.
+    pub fn attachments(&self) -> impl Iterator<Item = &Part> {
+        self.parts.iter().filter(|p| p.role == Role::Attachment)
+    }
+}
+
+/// Reads a message.
+pub fn read(file: &[u8]) -> Result<Mail> {
+    let message = parse(file)?;
+    let mut mail = head_of(&message, file);
+    let html = |id: &u32| match &message.part(*id)?.body {
+        PartType::Html(html) => Some(html.to_string()),
+        PartType::Text(text) => Some(decoders::html::text_to_html(text)),
+        _ => None,
+    };
+    let text = |id: &u32| match &message.part(*id)?.body {
+        PartType::Html(html) => Some(decoders::html::html_to_text(html)),
+        PartType::Text(text) => Some(text.to_string()),
+        _ => None,
+    };
+    let styled = |id: &u32| message.part(*id).is_some_and(MessagePart::is_text_html);
+    if message.html_body.iter().any(styled) {
+        let all: Vec<_> = message.html_body.iter().filter_map(html).collect();
+        mail.html = Some(all.join("\n"));
+    }
+    let bodies = match message.text_body.is_empty() {
+        true => &message.html_body,
+        false => &message.text_body,
+    };
+    let all: Vec<_> = bodies.iter().filter_map(text).collect();
+    mail.text = all.join("\n").replace("\r\n", "\n");
+    mail.parts = parts(&message, file, mail.html.as_deref());
+    Ok(mail)
+}
+
+/// Reads only the headers, which is much less work. The text and the parts
+/// stay empty. The file may stop anywhere after the headers.
+pub fn head(file: &[u8]) -> Result<Mail> {
+    let message = MessageParser::default().parse_headers(file);
+    let message = message.filter(|m| looks_like_mail(m));
+    let message = message.ok_or_else(|| Error::not_that("a mail"))?;
+    Ok(head_of(&message, file))
+}
+
+/// One part as a file, byte for byte as the sender attached it.
+pub fn part(file: &[u8], index: usize) -> Result<Vec<u8>> {
+    let message = parse(file)?;
+    let part = message.parts.get(index);
+    let part = part.filter(|p| !p.is_multipart());
+    let part = part.ok_or_else(|| Error::missing(format!("part {index}")))?;
+    Ok(contents(part, file))
+}
+
+fn parse(file: &[u8]) -> Result<Message<'_>> {
+    // The parser counts places in 32 bits.
+    if u32::try_from(file.len()).is_err() {
+        return Err(Error::too_much(crate::Limit::Input));
+    }
+    let message = MessageParser::default().parse(file);
+    let message = message.filter(|m| looks_like_mail(m));
+    message.ok_or_else(|| Error::not_that("a mail"))
+}
+
+/// Any text with a colon in it can be read as a mail, so ask for a header that
+/// a mail would have.
+fn looks_like_mail(message: &Message<'_>) -> bool {
+    let known = [
+        "from",
+        "to",
+        "cc",
+        "subject",
+        "date",
+        "message-id",
+        "received",
+        "return-path",
+        "mime-version",
+        "content-type",
+        "delivered-to",
+        "sender",
+    ];
+    let mut names = message.headers().iter().map(|h| h.name());
+    names.any(|name| known.iter().any(|k| name.eq_ignore_ascii_case(k)))
+}
+
+fn head_of(message: &Message<'_>, file: &[u8]) -> Mail {
+    let date = message.date().filter(|d| d.is_valid());
+    Mail {
+        subject: message.subject().unwrap_or_default().trim().to_owned(),
+        from: people(message.from()),
+        sender: people(message.sender()),
+        reply_to: people(message.reply_to()),
+        to: message.all_to().flat_map(|a| people(Some(a))).collect(),
+        cc: message.all_cc().flat_map(|a| people(Some(a))).collect(),
+        bcc: message.all_bcc().flat_map(|a| people(Some(a))).collect(),
+        sent: date.map(|d| {
+            let ahead = i32::from(d.tz_hour) * 60 + i32::from(d.tz_minute);
+            Sent {
+                at: d.to_timestamp().saturating_mul(1000),
+                ahead: if d.tz_before_gmt { -ahead } else { ahead },
+            }
+        }),
+        id: message.message_id().map(str::to_owned),
+        in_reply_to: ids(message.in_reply_to()),
+        references: ids(message.references()),
+        headers: message.headers().iter().map(|h| header(h, file)).collect(),
+        ..Mail::default()
+    }
+}
+
+fn header(header: &mail_parser::Header<'_>, file: &[u8]) -> Header {
+    let range = header.offset_start() as usize..header.offset_end() as usize;
+    let value = match header.value() {
+        HeaderValue::Text(text) => text.to_string(),
+        _ => String::from_utf8_lossy(file.get(range).unwrap_or_default()).into_owned(),
+    };
+    let lines = value.lines().map(str::trim).filter(|l| !l.is_empty());
+    Header {
+        name: header.name().to_owned(),
+        value: lines.collect::<Vec<_>>().join(" "),
+    }
+}
+
+fn people(address: Option<&Address<'_>>) -> Vec<Person> {
+    let one = |a: &mail_parser::Addr<'_>| {
+        let name = a.name.as_deref().map(str::trim).filter(|n| !n.is_empty());
+        let address = a.address.as_deref().unwrap_or_default().trim();
+        (name.is_some() || !address.is_empty()).then(|| Person {
+            name: name.map(str::to_owned),
+            address: address.to_owned(),
+        })
+    };
+    match address {
+        Some(Address::List(all)) => all.iter().filter_map(one).collect(),
+        Some(Address::Group(groups)) => {
+            let all = groups.iter().flat_map(|g| &g.addresses);
+            all.filter_map(one).collect()
+        }
+        None => Vec::new(),
+    }
+}
+
+fn ids(value: &HeaderValue<'_>) -> Vec<String> {
+    match value {
+        HeaderValue::Text(one) => vec![one.to_string()],
+        HeaderValue::TextList(all) => all.iter().map(|id| id.to_string()).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn parts(message: &Message<'_>, file: &[u8], html: Option<&str>) -> Vec<Part> {
+    let mut inside = vec![None; message.parts.len()];
+    for (index, part) in message.parts.iter().enumerate() {
+        for child in part.sub_parts().unwrap_or_default() {
+            if let Some(slot) = inside.get_mut(*child as usize) {
+                *slot = Some(index);
+            }
+        }
+    }
+    // Sets, since a mail made to be slow has a million parts.
+    let shown = shown(html.unwrap_or_default());
+    let attachments: HashSet<u32> = message.attachments.iter().copied().collect();
+    let one = |(index, part): (usize, &MessagePart<'_>)| {
+        let attached = attachments.contains(&(index as u32));
+        let content_id = part.content_id().map(|id| id.trim_matches(['<', '>']));
+        let asked = part
+            .content_disposition()
+            .is_some_and(|d| d.is_attachment());
+        let role = match &part.body {
+            PartType::Multipart(_) => Role::Holder,
+            _ if content_id.is_some_and(|id| shown.contains(id)) && !asked => Role::Inline,
+            _ if attached || asked => Role::Attachment,
+            _ => Role::Body,
+        };
+        Part {
+            index,
+            inside: inside[index],
+            media: media(part),
+            name: file_name(part),
+            content_id: content_id.map(str::to_owned),
+            role,
+            bytes: match &part.body {
+                PartType::Multipart(_) => 0,
+                PartType::Binary(bytes) | PartType::InlineBinary(bytes) => bytes.len() as u64,
+                _ => contents(part, file).len() as u64,
+            },
+        }
+    };
+    message.parts.iter().enumerate().map(one).collect()
+}
+
+/// The parts that the HTML shows, by the ID it uses for them.
+fn shown(html: &str) -> HashSet<&str> {
+    let end = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | ')' | '&');
+    let links = html.split("cid:").skip(1);
+    links.filter_map(|rest| rest.split(end).next()).collect()
+}
+
+fn media(part: &MessagePart<'_>) -> String {
+    match (part.content_type(), &part.body) {
+        (Some(kind), _) => match kind.subtype() {
+            Some(sub) => format!("{}/{sub}", kind.ctype()).to_lowercase(),
+            None => kind.ctype().to_lowercase(),
+        },
+        (None, PartType::Html(_)) => "text/html".into(),
+        (None, PartType::Text(_)) => "text/plain".into(),
+        (None, PartType::Message(_)) => "message/rfc822".into(),
+        (None, PartType::Multipart(_)) => "multipart/mixed".into(),
+        (None, _) => "application/octet-stream".into(),
+    }
+}
+
+/// A forwarded message often has no name, and is called after its subject.
+fn file_name(part: &MessagePart<'_>) -> Option<String> {
+    part.attachment_name().and_then(safe_name).or_else(|| {
+        let subject = part.message()?.subject()?;
+        safe_name(&format!("{}.eml", subject.trim()))
+    })
+}
+
+/// The parser turns every text into UTF-8. That is right for reading and wrong
+/// for a file, so texts are decoded again from what was sent.
+fn contents(part: &MessagePart<'_>, file: &[u8]) -> Vec<u8> {
+    let range = part.raw_body_offset() as usize..part.raw_end_offset() as usize;
+    let sent = file.get(range).unwrap_or_default();
+    match &part.body {
+        PartType::Binary(bytes) | PartType::InlineBinary(bytes) => bytes.to_vec(),
+        _ => match part.encoding {
+            Encoding::Base64 => decoders::base64::base64_decode(sent),
+            Encoding::QuotedPrintable => decoders::quoted_printable::quoted_printable_decode(sent),
+            Encoding::None => None,
+        }
+        .unwrap_or_else(|| sent.to_vec()),
+    }
+}
