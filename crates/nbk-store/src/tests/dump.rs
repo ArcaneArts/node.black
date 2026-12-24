@@ -106,7 +106,9 @@ fn rows(file: &str, conn: &Connection, skip: &[&str], out: &mut Vec<String>) {
             continue;
         }
         let sql = format!("SELECT name FROM pragma_table_info('{table}')");
-        let columns = all(conn, &sql, |r| r.get::<_, String>(0));
+        let mut columns = all(conn, &sql, |r| r.get::<_, String>(0));
+        // Older versions did not write this down.
+        columns.retain(|column| table != "changes" || column != "request");
         let quoted: Vec<_> = columns.iter().map(|c| format!("quote({c})")).collect();
         let sql = format!("SELECT {} FROM {table}", quoted.join(" || ', ' || "));
         let mut found = all(conn, &sql, |r| r.get::<_, String>(0));
@@ -163,6 +165,20 @@ pub fn recount(folder: &Path) -> Vec<String> {
         if what == "deleted" {
             last.retain(|(gone, _), _| *gone != node);
         }
+    }
+
+    let mut names = BTreeSet::new();
+    let sql = "SELECT parent, name, name_key, trashed IS NOT NULL FROM nodes";
+    for (parent, name, key, trashed) in all(&central, sql, |r| {
+        let (parent, name): (Option<String>, String) = (r.get(0)?, r.get(1)?);
+        Ok((parent, name, r.get::<_, String>(2)?, r.get::<_, bool>(3)?))
+    }) {
+        expect(
+            key == nbk_core::name_key(&name),
+            format!("{name} has the key {key}"),
+        );
+        let free = trashed || names.insert((parent, key));
+        expect(free, format!("{name} is there twice"));
     }
 
     let sql = "SELECT id, own_file, rev, inside FROM nodes";

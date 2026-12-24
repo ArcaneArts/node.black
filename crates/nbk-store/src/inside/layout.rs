@@ -1,10 +1,11 @@
-use crate::db::Layout;
+use crate::db::{Layout, Step};
 
 /// A node's own file. New versions add a step at the end. Never change a step
 /// that has been released.
 pub(super) const LAYOUT: Layout = Layout {
     steps: &[
-        "
+        Step::Sql(
+            "
 -- One row: the revision of what is in here, and the number of the last note.
 CREATE TABLE about (
   rev   INTEGER NOT NULL,
@@ -82,9 +83,18 @@ CREATE TABLE outbox (
   note   TEXT NOT NULL
 ) STRICT;
 ",
-        "
+        ),
+        Step::Sql(
+            "
 -- The person behind it, when somebody acts as somebody else.
 ALTER TABLE saves ADD COLUMN really TEXT;
 ",
+        ),
+        Step::Sql(
+            "
+-- For everything that one revision did.
+CREATE INDEX changes_by_rev ON changes (rev);
+",
+        ),
     ],
 };
