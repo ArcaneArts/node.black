@@ -1,0 +1,50 @@
+//! The doors of node.black: how browsers, apps and scripts reach the core.
+//!
+//! A door translates and decides nothing. Who may do what is the core's
+//! business, behind [`Core`](nbk_core::Core) and
+//! [`Accounts`](nbk_core::Accounts). What a door does decide is who is calling,
+//! and it finds that out in one place, [`door`].
+//!
+//! - `operations` is every operation over HTTP, made from the one list.
+//! - `contents` sends files, in a way that they cannot act as the app.
+//! - `uploads` lets a large one go on after a break.
+//! - `sign_in` has passwords, passkeys, invitations and cookies.
+//! - `guard` slows down guessing.
+
+mod arriving;
+mod contents;
+mod cookies;
+mod door;
+mod guard;
+mod input;
+mod kinds;
+mod operations;
+mod origin;
+mod passkeys;
+mod password;
+mod reply;
+mod serve;
+mod sign_in;
+mod uploads;
+mod web;
+
+pub use door::{Door, Settings};
+pub use serve::serve;
+pub use web::Web;
+
+/// Does something that waits for the disk or the processor, on a thread that
+/// may.
+pub(crate) async fn wait<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> nbk_core::Result<T> {
+    let done = tokio::task::spawn_blocking(work).await;
+    done.map_err(|e| nbk_core::Error::broken(format!("work in the background: {e}")))
+}
+
+/// Finishes something even if whoever asked for it hangs up halfway.
+pub(crate) async fn see_through<T: Send + 'static>(
+    work: impl Future<Output = T> + Send + 'static,
+) -> nbk_core::Result<T> {
+    let done = tokio::spawn(work).await;
+    done.map_err(|e| nbk_core::Error::broken(format!("work in the background: {e}")))
+}

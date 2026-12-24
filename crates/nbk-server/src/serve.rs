@@ -1,0 +1,135 @@
+//! Taking connections, and which address leads where.
+
+use crate::door::Door;
+use crate::reply::Fail;
+use crate::{kinds, operations, sign_in, uploads};
+use axum::extract::{Request, State};
+use axum::http::{Extensions, HeaderMap, StatusCode, Version, header};
+use axum::routing::{any, post};
+use axum::{Extension, Router};
+use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
+use hyper_util::server::conn::auto::Builder;
+use hyper_util::server::graceful::GracefulShutdown;
+use hyper_util::service::TowerToHyperService;
+use nbk_core::Error;
+use std::io;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::net::TcpListener;
+use tower_http::compression::CompressionLayer;
+
+/// How long someone may take to say what they want.
+const ASKING: Duration = Duration::from_secs(15);
+/// How long requests that are being answered get when the program ends.
+const ENDING: Duration = Duration::from_secs(10);
+/// How often old uploads are looked for.
+const TIDY: Duration = Duration::from_secs(3600);
+
+/// The computer at the other end of the connection.
+#[derive(Debug, Clone, Copy)]
+struct Peer(SocketAddr);
+
+/// Where a request comes from. A proxy on this computer says for whom it asks,
+/// and is believed. Anybody else could write anything there.
+pub(crate) fn from(extensions: &Extensions, headers: &HeaderMap) -> IpAddr {
+    let peer = extensions
+        .get::<Peer>()
+        .map(|peer| peer.0.ip().to_canonical());
+    let peer = peer.unwrap_or(IpAddr::from([0, 0, 0, 0]));
+    if !peer.is_loopback() {
+        return peer;
+    }
+    let told = headers.get_all("x-forwarded-for").iter().next_back();
+    let told = told.and_then(|all| all.to_str().ok()?.rsplit(',').next()?.trim().parse().ok());
+    told.unwrap_or(peer)
+}
+
+fn routes(door: Arc<Door>) -> Router {
+    let shrink = |_: StatusCode, _: Version, headers: &HeaderMap, _: &Extensions| {
+        let text = |name| headers.get(name).and_then(|h| h.to_str().ok());
+        let small = text(header::CONTENT_LENGTH).and_then(|text| text.parse::<u64>().ok());
+        text(header::CONTENT_TYPE).is_some_and(kinds::shrinks)
+            && small.is_none_or(|bytes| bytes >= crate::contents::WORTH_IT)
+    };
+    Router::new()
+        .route("/v1/{operation}", any(operations::operation))
+        .route("/uploads/{id}", any(uploads::upload))
+        .route("/auth/{step}", post(sign_in::step))
+        .fallback(other)
+        .layer(CompressionLayer::new().compress_when(shrink))
+        .with_state(door)
+}
+
+/// Everything else is the web app, except where programs look for something.
+async fn other(
+    State(door): State<Arc<Door>>,
+    request: Request,
+) -> Result<axum::response::Response, Fail> {
+    let path = request.uri().path();
+    if ["/v1/", "/auth/", "/uploads/"]
+        .iter()
+        .any(|ours| path.starts_with(ours))
+    {
+        return Err(Error::not_found(path).into());
+    }
+    door.settings
+        .web
+        .send(request.method(), request.uri(), request.headers())
+}
+
+/// Answers whoever connects, until `end` is done. Then it finishes what it is
+/// doing.
+pub async fn serve(
+    listener: TcpListener,
+    door: Arc<Door>,
+    end: impl Future<Output = ()> + Send,
+) -> io::Result<()> {
+    let app = routes(door.clone());
+    let mut http = Builder::new(TokioExecutor::new());
+    http.http1()
+        .timer(TokioTimer::new())
+        .header_read_timeout(ASKING)
+        .max_buf_size(64 << 10);
+    http.http2()
+        .timer(TokioTimer::new())
+        .keep_alive_interval(Duration::from_secs(30))
+        .keep_alive_timeout(Duration::from_secs(20))
+        .max_concurrent_streams(200)
+        .max_header_list_size(64 << 10);
+    let ending = GracefulShutdown::new();
+    let mut tidy = tokio::time::interval(TIDY);
+    let mut end = std::pin::pin!(end);
+    loop {
+        let (stream, peer) = tokio::select! {
+            () = &mut end => break,
+            _ = tidy.tick() => {
+                let door = door.clone();
+                // One that fails is tried again in an hour.
+                tokio::task::spawn_blocking(move || door.uploads.tidy());
+                continue;
+            }
+            next = listener.accept() => match next {
+                Ok(next) => next,
+                // Too many open files, or someone who hung up at once. The next
+                // one may work, and stopping would throw everybody out.
+                Err(_) => {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    continue;
+                }
+            },
+        };
+        // Small answers should not wait for more to come.
+        let _ = stream.set_nodelay(true);
+        let service = TowerToHyperService::new(app.clone().layer(Extension(Peer(peer))));
+        let connection = http.serve_connection_with_upgrades(TokioIo::new(stream), service);
+        let connection = ending.watch(connection.into_owned());
+        tokio::spawn(async move {
+            // Whoever broke it off does not want to hear about it.
+            let _ = connection.await;
+        });
+    }
+    drop(listener);
+    let _ = tokio::time::timeout(ENDING, ending.shutdown()).await;
+    Ok(())
+}

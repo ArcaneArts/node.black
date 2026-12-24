@@ -1,0 +1,40 @@
+[package]
+name = "nbk-server"
+description = "The doors of node.black: HTTP and signing in."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+argon2 = { version = "0.6.0", features = ["password-hash"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "tokio"] }
+bytes = "1"
+futures-util = { version = "0.3", default-features = false }
+getrandom = "0.4"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "http2", "server"] }
+hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
+nbk-core.workspace = true
+nbk-driver.workspace = true
+percent-encoding = "2"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "net", "rt-multi-thread", "sync", "time"] }
+tower-http = { version = "0.6", features = ["compression-br", "compression-gzip"] }
+unicode-normalization.workspace = true
+url = "2"
+uuid = "1"
+webauthn-rs = { version = "0.6.3", features = ["conditional-ui"] }
+
+[dev-dependencies]
+hyper = { version = "1", features = ["client"] }
+passkey = { version = "0.6.0", features = ["rust-crypto"] }
+tokio = { workspace = true, features = ["macros", "signal"] }
+
+[lints]
+workspace = true

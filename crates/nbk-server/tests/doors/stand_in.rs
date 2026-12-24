@@ -1,0 +1,590 @@
+//! A small core in memory, to try the doors on. It follows the same access
+//! rules, because those come from `nbk-core`. It keeps nothing.
+
+use nbk_core::op::{Answer, Op, Read, Watch};
+use nbk_core::*;
+use nbk_driver::{Blob, Value, async_trait};
+use std::collections::BTreeMap;
+use std::io::{Cursor, Read as _};
+use std::sync::{Mutex, MutexGuard};
+
+struct Node {
+    name: String,
+    parent: Option<NodeId>,
+    folder: bool,
+    /// Whose folder it is.
+    owner: Option<NodeId>,
+    versions: Vec<Vec<u8>>,
+    shares: BTreeMap<NodeId, Share>,
+    rev: Rev,
+    trashed: bool,
+}
+
+struct Held {
+    key: String,
+    it: Connection,
+}
+
+#[derive(Default)]
+struct State {
+    nodes: BTreeMap<NodeId, Node>,
+    users: BTreeMap<NodeId, User>,
+    connections: Vec<Held>,
+    invites: BTreeMap<String, NodeId>,
+    secrets: BTreeMap<(NodeId, String), Value>,
+    blobs: BTreeMap<String, Vec<u8>>,
+    /// Requests that were done, with who sent them.
+    done: BTreeMap<(NodeId, String), Answer>,
+    last: u64,
+}
+
+/// The core that is not one.
+#[derive(Default)]
+pub struct StandIn(Mutex<State>);
+
+pub fn id(text: &str) -> NodeId {
+    text.parse().expect("an ID")
+}
+
+fn name_of(user: &User) -> UserName {
+    UserName {
+        id: user.id.clone(),
+        name: user.name.clone(),
+        avatar: user.avatar,
+    }
+}
+
+impl State {
+    fn next(&mut self, what: &str) -> String {
+        self.last += 1;
+        format!("{what}{}", self.last)
+    }
+
+    fn put(&mut self, at: &str, parent: Option<&str>, name: &str, folder: bool) -> NodeId {
+        let node = Node {
+            name: name.into(),
+            parent: parent.map(id),
+            folder,
+            owner: None,
+            versions: Vec::new(),
+            shares: BTreeMap::new(),
+            rev: 1,
+            trashed: false,
+        };
+        self.nodes.insert(id(at), node);
+        id(at)
+    }
+
+    fn add_user(&mut self, handle: &str, name: &str, avatar: bool) -> NodeId {
+        let user = self.put(&format!("u-{handle}"), Some("users"), handle, true);
+        self.nodes.get_mut(&user).expect("just made").owner = Some(user.clone());
+        let new = User {
+            id: user.clone(),
+            handle: handle.into(),
+            name: name.into(),
+            avatar,
+            state: if avatar {
+                UserState::On
+            } else {
+                UserState::New
+            },
+            picture: None,
+            made: 0,
+        };
+        self.users.insert(user.clone(), new);
+        user
+    }
+
+    /// The node and everything above it, from the top.
+    fn way(&self, node: &NodeId) -> Vec<NodeId> {
+        let (mut out, mut at) = (Vec::new(), Some(node.clone()));
+        while let Some(next) = at {
+            at = self.nodes.get(&next).and_then(|node| node.parent.clone());
+            out.push(next);
+        }
+        out.reverse();
+        out
+    }
+
+    fn level(&self, caller: &Caller, node: &NodeId) -> Option<Level> {
+        let way = self.way(node);
+        let spots = way.iter().map(|one| {
+            let node = &self.nodes[one];
+            let gate = match &node.owner {
+                Some(owner) => Gate::Personal {
+                    owner,
+                    avatar: self.users[owner].avatar,
+                },
+                None => Gate::Open,
+            };
+            let (shares, holds_nodes) = (&node.shares, node.folder);
+            Spot {
+                shares,
+                gate,
+                holds_nodes,
+            }
+        });
+        let level = Reach::walk(spots, &caller.user)?.here.level(1);
+        let through = caller.connection.as_ref();
+        let through = through.and_then(|id| self.connections.iter().find(|c| c.it.id == *id));
+        match through {
+            Some(c) => {
+                c.it.limits
+                    .cap(level, c.it.kind == ConnectionKind::Ai, &way)
+            }
+            None => level,
+        }
+    }
+
+    fn find(&self, caller: &Caller, target: &Target, needs: Level) -> Result<NodeId> {
+        let no = Err(Error::NoAccess { needs });
+        let found = match target {
+            Target::Ref(at) => at.node.clone(),
+            Target::Path(path) => {
+                let mut at = id("top");
+                for name in path.names() {
+                    let mut inside = self.nodes.iter();
+                    let next = inside.find(|(_, node)| {
+                        node.parent.as_ref() == Some(&at) && node.name == *name && !node.trashed
+                    });
+                    match next {
+                        Some((next, _)) => at = next.clone(),
+                        None if self.level(caller, &at).is_none() => return no,
+                        None => return Err(Error::not_found(path.to_string())),
+                    }
+                }
+                at
+            }
+        };
+        if !self.nodes.contains_key(&found) {
+            return Err(Error::not_found(target.to_string()));
+        }
+        match self.level(caller, &found) {
+            Some(level) if level >= needs => Ok(found),
+            _ => no,
+        }
+    }
+
+    fn entry(&self, caller: &Caller, at: &NodeId) -> Entry {
+        let node = &self.nodes[at];
+        let level = self.level(caller, at);
+        let bytes = node.versions.last().map(|all| all.len() as u64);
+        Entry {
+            r#ref: at.clone().into(),
+            name: node.name.clone(),
+            kind: if node.folder { "folder" } else { "file" }.into(),
+            holds_nodes: node.folder,
+            level,
+            above: Vec::new(),
+            rev: level.map(|_| node.rev),
+            inside: None,
+            bytes: bytes.filter(|_| level.is_some()),
+            made: None,
+            changed: None,
+            changed_by: None,
+            limited: false,
+            link: None,
+            trashed: None,
+            facts: Default::default(),
+        }
+    }
+
+    fn user(&self, text: &str) -> Result<User> {
+        let mut all = self.users.values();
+        let found = all.find(|user| user.handle == text || user.id.as_str() == text);
+        found.cloned().ok_or_else(|| Error::not_found(text))
+    }
+
+    fn keep(&mut self, bytes: Vec<u8>) -> Blob {
+        let blob = Blob {
+            id: hash(&bytes),
+            bytes: bytes.len() as u64,
+        };
+        self.blobs.insert(blob.id.clone(), bytes);
+        blob
+    }
+
+    fn connect(&mut self, user: &NodeId, new: Admit, by: &NodeId) -> (Connection, String) {
+        let key = self.next("key-");
+        let connection = Connection {
+            id: self.next("c"),
+            user: name_of(&self.users[user]),
+            name: new.name,
+            kind: new.kind,
+            limits: new.limits,
+            made_by: name_of(&self.users[by]),
+            made: 0,
+            used: None,
+            until: new.until,
+            on: true,
+        };
+        let (key, it) = (key, connection.clone());
+        self.connections.push(Held {
+            key: key.clone(),
+            it,
+        });
+        (connection, key)
+    }
+
+    fn bytes(
+        &mut self,
+        sent: Option<Vec<u8>>,
+        text: Option<String>,
+        blob: Option<String>,
+    ) -> Result<Option<Vec<u8>>> {
+        match (sent, text, blob) {
+            (Some(bytes), ..) => Ok(Some(bytes)),
+            (_, Some(text), _) => Ok(Some(text.into_bytes())),
+            (_, _, Some(blob)) => {
+                let found = self.blobs.get(&blob).cloned();
+                found.map(Some).ok_or_else(|| Error::not_found("this blob"))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn act(&mut self, caller: &Caller, op: Op, sent: Option<Vec<u8>>) -> Result<Answer> {
+        Ok(match op {
+            Op::Get(it) => {
+                let at = self.find(caller, &it.r#ref, Level::Read)?;
+                Answer::Get(self.entry(caller, &at))
+            }
+            Op::List(it) => {
+                let at = self.find(caller, &it.r#ref, Level::Read)?;
+                let inside = self.nodes.iter();
+                let inside = inside.filter(|(_, n)| n.parent.as_ref() == Some(&at) && !n.trashed);
+                let items = inside.map(|(id, _)| self.entry(caller, id)).collect();
+                Answer::List(Page { items, next: None })
+            }
+            Op::Create(it) => {
+                let folder = self.find(caller, &it.r#in, Level::Write)?;
+                check_name(&it.name)?;
+                let key = name_key(&it.name);
+                let taken =
+                    |n: &&Node| n.parent.as_ref() == Some(&folder) && name_key(&n.name) == key;
+                if let Some(there) = self.nodes.values().find(taken) {
+                    let name = there.name.clone();
+                    return Err(Error::Taken { name });
+                }
+                let is_folder = it.kind.as_deref() == Some("folder");
+                if is_folder && sent.is_some() {
+                    return Err(Error::bad_input("kind", "a folder has no contents"));
+                }
+                let bytes = self.bytes(sent, it.text, it.blob)?;
+                let new = self.next("n");
+                let new = self.put(&new, Some(folder.as_str()), &it.name, is_folder);
+                if !is_folder {
+                    let node = self.nodes.get_mut(&new).expect("just made");
+                    node.versions.push(bytes.unwrap_or_default());
+                }
+                let entry = self.entry(caller, &new);
+                let reply = Value::Null;
+                Answer::Create(Made { entry, reply })
+            }
+            Op::Write(it) => {
+                let at = self.find(caller, &it.r#ref, Level::Write)?;
+                let bytes = self.bytes(sent, it.text, it.blob)?;
+                let bytes = bytes.ok_or_else(|| Error::bad_input("text", "is required"))?;
+                let node = self.nodes.get_mut(&at).expect("found");
+                if it.base.is_some_and(|base| base != node.rev) {
+                    let (what, current) = (node.name.clone(), Some(node.rev));
+                    return Err(Error::Conflict { what, current });
+                }
+                node.versions.push(bytes);
+                node.rev += 1;
+                Answer::Write(self.entry(caller, &at))
+            }
+            Op::Upload(_) => Answer::Upload(self.keep(sent.unwrap_or_default())),
+            Op::Trash(it) => {
+                let at = self.find(caller, &it.r#ref, Level::Write)?;
+                self.nodes.get_mut(&at).expect("found").trashed = true;
+                Answer::Trash(Done {})
+            }
+            Op::Share(it) => {
+                let at = self.find(caller, &it.r#ref, Level::Admin)?;
+                let user = self.user(&it.user)?.id;
+                let share = Share {
+                    level: it.level,
+                    only_here: it.only_here,
+                    until: it.until,
+                };
+                let node = self.nodes.get_mut(&at).expect("found");
+                node.shares.insert(user, share);
+                Answer::Share(Access {
+                    r#ref: at.into(),
+                    rev: node.rev,
+                    users: Vec::new(),
+                    limited: false,
+                    kept_out: Vec::new(),
+                    asked: Vec::new(),
+                })
+            }
+            Op::GetMe(_) => {
+                let through = self.connections.iter();
+                let mut through = through.filter(|c| Some(&c.it.id) == caller.connection.as_ref());
+                Answer::GetMe(Me {
+                    user: self.users[&caller.user].clone(),
+                    through: through.next().map(|c| c.it.clone()),
+                    really: caller
+                        .really
+                        .as_ref()
+                        .map(|user| name_of(&self.users[user])),
+                    top: Crumb {
+                        r#ref: id("top").into(),
+                        name: "/".into(),
+                    },
+                    level: self.level(caller, &id("top")),
+                    users: id("users").into(),
+                    unseen: 0,
+                })
+            }
+            Op::Connections(_) => {
+                let all = self.connections.iter();
+                let own = all.filter(|c| c.it.user.id == caller.user);
+                Answer::Connections(own.map(|c| c.it.clone()).collect())
+            }
+            Op::Connect(it) => {
+                let new = Admit {
+                    name: it.name,
+                    kind: it.kind,
+                    limits: Limits {
+                        level: it.level,
+                        only: None,
+                    },
+                    until: it.until,
+                };
+                let user = match it.user {
+                    Some(user) => self.user(&user)?.id,
+                    None => caller.user.clone(),
+                };
+                let (connection, key) = self.connect(&user, new, &caller.user);
+                Answer::Connect(Connected { connection, key })
+            }
+            Op::SetConnection(it) => {
+                let mut all = self.connections.iter_mut();
+                let own = all.find(|c| c.it.id == it.id && c.it.user.id == caller.user);
+                let own = own.ok_or_else(|| Error::not_found("this connection"))?;
+                own.it.on = it.on.unwrap_or(own.it.on);
+                Answer::SetConnection(own.it.clone())
+            }
+            other => return Err(Error::unsupported(format!("{} here", other.about().id))),
+        })
+    }
+}
+
+fn hash(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let hash = Sha256::digest(bytes);
+    hash.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+impl StandIn {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0.lock().expect("nobody panicked")
+    }
+
+    /// Sam runs it. Dana can write in `/projects`. Claude is an avatar that can
+    /// read there. Everybody has an invitation, `invite-sam` and so on.
+    pub fn organization() -> Self {
+        let mut state = State::default();
+        state.put("top", None, "", true);
+        state.put("users", Some("top"), "users", true);
+        state.put("projects", Some("top"), "projects", true);
+        state.put("legal", Some("top"), "legal", true);
+        for (handle, name) in [("sam", "Sam"), ("dana", "Dana")] {
+            let user = state.add_user(handle, name, false);
+            state.invites.insert(format!("invite-{handle}"), user);
+        }
+        state.add_user("claude", "Claude", true);
+        for (at, user, level) in [
+            ("top", "u-sam", Level::Admin),
+            ("projects", "u-dana", Level::Write),
+            ("projects", "u-claude", Level::Read),
+        ] {
+            let share = Share {
+                level,
+                only_here: false,
+                until: None,
+            };
+            let node = state.nodes.get_mut(&id(at)).expect("just made");
+            node.shares.insert(id(user), share);
+        }
+        for (at, folder, name, bytes) in [
+            ("readme", "projects", "README.md", &b"# Launch\n"[..]),
+            ("contract", "legal", "contract.md", b"secret"),
+        ] {
+            state.put(at, Some(folder), name, false);
+            let node = state.nodes.get_mut(&id(at)).expect("just made");
+            node.versions.push(bytes.to_vec());
+        }
+        Self(Mutex::new(state))
+    }
+
+    /// A key for a user, without signing in.
+    pub fn key(&self, handle: &str, kind: ConnectionKind) -> String {
+        let mut state = self.state();
+        let user = state.user(handle).expect("there is such a user").id;
+        let new = Admit {
+            name: "A test".into(),
+            kind,
+            limits: Limits::NONE,
+            until: None,
+        };
+        state.connect(&user, new, &user).1
+    }
+
+    /// Puts a file somewhere, whoever may.
+    pub fn file(&self, folder: &str, name: &str, bytes: &[u8]) -> NodeId {
+        let mut state = self.state();
+        let new = state.next("n");
+        let new = state.put(&new, Some(folder), name, false);
+        let node = state.nodes.get_mut(&new).expect("just made");
+        node.versions.push(bytes.to_vec());
+        new
+    }
+
+    /// How often anything with this name was made.
+    pub fn count(&self, name: &str) -> usize {
+        let state = self.state();
+        state.nodes.values().filter(|n| n.name == name).count()
+    }
+}
+
+#[async_trait]
+impl Core for StandIn {
+    async fn run(&self, caller: &Caller, request: Request) -> Result<Answer> {
+        self.send_or_run(caller, request, None)
+    }
+
+    async fn send(&self, caller: &Caller, request: Request, mut bytes: Bytes) -> Result<Answer> {
+        let mut all = Vec::new();
+        bytes
+            .read_to_end(&mut all)
+            .map_err(|e| Error::broken(e.to_string()))?;
+        self.send_or_run(caller, request, Some(all))
+    }
+
+    async fn open(&self, caller: &Caller, read: Read) -> Result<(Contents, Bytes)> {
+        let state = self.state();
+        let at = state.find(caller, &read.r#ref, Level::Read)?;
+        let node = &state.nodes[&at];
+        if let Some(other) = read.r#as {
+            return Err(Error::unsupported(format!("{} as {other}", node.name)));
+        }
+        let rev = read.rev.unwrap_or(node.versions.len() as Rev);
+        let version = usize::try_from(rev - 1)
+            .ok()
+            .and_then(|at| node.versions.get(at));
+        let all = version.ok_or_else(|| Error::not_found("this version"))?;
+        let from = (read.from.unwrap_or(0) as usize).min(all.len());
+        let to = read.to.map_or(all.len(), |to| to as usize).min(all.len());
+        let part = all[from..to].to_vec();
+        let contents = Contents {
+            name: node.name.clone(),
+            rev: Some(rev),
+            blob: Some(Blob {
+                id: hash(all),
+                bytes: all.len() as u64,
+            }),
+            bytes: Some(part.len() as u64),
+            text: None,
+        };
+        Ok((contents, Box::new(Cursor::new(part))))
+    }
+
+    async fn answer(
+        &self,
+        _: &Caller,
+        node: &Target,
+        _: nbk_driver::Ask,
+    ) -> Result<nbk_driver::Answer> {
+        Err(Error::unsupported(format!("requests to {node}")))
+    }
+
+    async fn watch(&self, _: &Caller, _: Watch) -> Result<Box<dyn Events>> {
+        Err(Error::unsupported("watching here"))
+    }
+}
+
+impl StandIn {
+    fn send_or_run(
+        &self,
+        caller: &Caller,
+        request: Request,
+        sent: Option<Vec<u8>>,
+    ) -> Result<Answer> {
+        let mut state = self.state();
+        let once = request.id.map(|id| (caller.user.clone(), id));
+        if let Some(before) = once.as_ref().and_then(|once| state.done.get(once)) {
+            return Ok(before.clone());
+        }
+        let answer = state.act(caller, request.op, sent)?;
+        if let Some(once) = once {
+            state.done.insert(once, answer.clone());
+        }
+        Ok(answer)
+    }
+}
+
+#[async_trait]
+impl Accounts for StandIn {
+    async fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller> {
+        let state = self.state();
+        let mut all = state.connections.iter();
+        let found = all.find(|c| c.key == key && c.it.on);
+        let found = found.ok_or(Error::SignedOut)?;
+        let user = found.it.user.id.clone();
+        let connection = Some(found.it.id.clone());
+        let mut caller = Caller {
+            user,
+            connection,
+            really: None,
+        };
+        if let Some(other) = act_as {
+            let ai = found.it.kind == ConnectionKind::Ai;
+            if ai || state.level(&caller, &id("top")) != Some(Level::Admin) {
+                let needs = Level::Admin;
+                return Err(Error::NoAccess { needs });
+            }
+            let other = state.user(other)?.id;
+            caller.really = Some(std::mem::replace(&mut caller.user, other));
+        }
+        Ok(caller)
+    }
+
+    async fn account(&self, handle: &str) -> Result<User> {
+        self.state().user(handle)
+    }
+
+    async fn invited(&self, code: &str) -> Result<User> {
+        let state = self.state();
+        let user = state.invites.get(code);
+        let user = user.ok_or_else(|| Error::not_found("this invitation"))?;
+        Ok(state.users[user].clone())
+    }
+
+    async fn accept(&self, code: &str) -> Result<User> {
+        let mut state = self.state();
+        let user = state.invites.remove(code);
+        let user = user.ok_or_else(|| Error::not_found("this invitation"))?;
+        let user = state.users.get_mut(&user).expect("invited");
+        user.state = UserState::On;
+        Ok(user.clone())
+    }
+
+    async fn admit(&self, user: &UserId, new: Admit) -> Result<(Connection, String)> {
+        Ok(self.state().connect(user, new, user))
+    }
+
+    async fn secret(&self, user: &UserId, name: &str) -> Result<Value> {
+        let state = self.state();
+        let found = state.secrets.get(&(user.clone(), name.into()));
+        Ok(found.cloned().unwrap_or_default())
+    }
+
+    async fn set_secret(&self, user: &UserId, name: &str, value: Value) -> Result<()> {
+        let mut state = self.state();
+        state.secrets.insert((user.clone(), name.into()), value);
+        Ok(())
+    }
+}
