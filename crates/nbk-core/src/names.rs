@@ -54,7 +54,7 @@ pub fn name_key(name: &str) -> String {
 
 /// A name nobody else has here: `plan.md` becomes `plan 2.md`. `taken` is asked
 /// for [keys](name_key).
-pub fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
+pub fn free_name(name: &str, mut taken: impl FnMut(&str) -> bool) -> String {
     if !taken(&name_key(name)) {
         return name.to_owned();
     }

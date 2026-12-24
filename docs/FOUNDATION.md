@@ -1,6 +1,6 @@
 # Building the foundation
 
-Status: step 0 is done, and the first half of step 2, `nbk-core`. This is stage 0 of the [build order](DESIGN.md#build-order), split into pieces of work. When it is finished, drivers can be built side by side.
+Status: step 0 is done. Step 1 lacks its last measurements. Step 2 has everything doors and drivers need to start: nodes, contents, records, actions, sharing, accounts and watching. What is still missing there answers "not built yet". This is stage 0 of the [build order](DESIGN.md#build-order), split into pieces of work. When it is finished, drivers can be built side by side.
 
 ## The steps
 
