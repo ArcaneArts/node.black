@@ -116,6 +116,13 @@ export const rawLine = StateField.define<number | null>({
   },
 });
 
+/** Whether the settings at the top of the file are open to be changed. */
+export const toggleFront = StateEffect.define<boolean>();
+export const frontOpen = StateField.define<boolean>({
+  create: () => false,
+  update: (open, tr) => tr.effects.reduce((value, effect) => (effect.is(toggleFront) ? effect.value : value), open),
+});
+
 /** Whether this is the empty line after a line break that has no words yet.
  * Markdown knows no such thing, so it lasts only while the cursor is there. */
 export function isOpenBreak(state: EditorState, line: Line): boolean {
@@ -303,6 +310,7 @@ export function excess(state: EditorState, info: LineInfo): { from: number; to: 
 export function isOpen(state: EditorState, info: LineInfo): boolean {
   if (state.field(rawLine, false) === info.line.from) return true;
   if (info.kind === 'blank') return isEmptyParagraph(state, info);
+  if (info.kind === 'front') return state.field(frontOpen, false) === true && !/^(?:---|\.\.\.)\s*$/.test(info.line.text);
   return info.kind === 'words' || info.kind === 'heading' || info.kind === 'code' || info.kind === 'raw';
 }
 

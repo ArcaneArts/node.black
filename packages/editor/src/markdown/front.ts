@@ -2,7 +2,27 @@
 // Shown as one quiet line that can be opened.
 
 import { type EditorView, WidgetType } from '@codemirror/view';
-import { toggleFront } from './structure.ts';
+import { toggleFront } from './lines.ts';
+
+/** Over the settings while they are open. */
+export class FrontTop extends WidgetType {
+  override eq(): boolean {
+    return true;
+  }
+  override toDOM(view: EditorView): HTMLElement {
+    const dom = document.createElement('span');
+    dom.className = 'nb-front';
+    const close = document.createElement('button');
+    close.type = 'button';
+    const title = document.createElement('b');
+    title.textContent = 'Properties';
+    close.append(title, 'Close');
+    close.addEventListener('mousedown', (event) => event.preventDefault());
+    close.addEventListener('click', () => view.dispatch({ effects: toggleFront.of(false) }));
+    dom.append(close);
+    return dom;
+  }
+}
 
 export class FrontMatter extends WidgetType {
   readonly source: string;

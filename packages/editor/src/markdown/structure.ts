@@ -4,10 +4,10 @@
 // looked at again.
 
 import { syntaxTree } from '@codemirror/language';
-import { type EditorState, type Extension, type Range, StateEffect, StateField, type Transaction } from '@codemirror/state';
+import { type EditorState, type Extension, type Range, StateField, type Transaction } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view';
 import type { SyntaxNode, Tree } from '@lezer/common';
-import { describe, isOpenBreak } from './lines.ts';
+import { describe, frontOpen, isOpenBreak, toggleFront } from './lines.ts';
 import { FrontMatter } from './front.ts';
 import { TableWidget } from './table.ts';
 
@@ -72,12 +72,6 @@ interface Structure {
   tree: Tree;
   decorations: DecorationSet;
 }
-
-export const toggleFront = StateEffect.define<boolean>();
-export const frontOpen = StateField.define<boolean>({
-  create: () => false,
-  update: (open, tr) => tr.effects.reduce((value, effect) => (effect.is(toggleFront) ? effect.value : value), open),
-});
 
 const blockAt = (tree: Tree, at: number): SyntaxNode | null => {
   const { topNode } = tree;

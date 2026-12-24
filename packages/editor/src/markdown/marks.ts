@@ -7,9 +7,9 @@ import { type EditorState, type Extension, type Range, RangeSet } from '@codemir
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import type { SyntaxNode, Tree } from '@lezer/common';
 import type { Atom, Format, Wrap } from './inline.ts';
-import { describe, type Flat, flatAt, isEmptyParagraph, isOpenBreak, type LineInfo, rawLine, toFile } from './lines.ts';
+import { describe, type Flat, flatAt, frontOpen, isEmptyParagraph, isOpenBreak, type LineInfo, rawLine, toFile } from './lines.ts';
 import { atomsOf } from './reading.ts';
-import { frontOpen } from './structure.ts';
+import { FrontTop } from './front.ts';
 import { Box, CodeTop, Letter, Named, Note, Picture, Point, Quiet, Rule } from './widgets.ts';
 
 const hide = Decoration.replace({});
@@ -58,7 +58,7 @@ class Drawing {
     else if (kind === 'heading') classes.push('nb-heading', `nb-h${info.level}`);
     else if (kind === 'code' || kind === 'fence') classes.push('nb-code', ...this.edges(info, raw));
     else if (kind === 'under' || (kind === 'rule' && !raw)) classes.push(kind === 'under' ? 'nb-under' : 'nb-rule-line');
-    else if (kind === 'raw' || kind === 'front') classes.push('nb-raw');
+    else if (kind === 'raw' || kind === 'front') classes.push('nb-raw', ...(kind === 'front' ? ['nb-front-open'] : []));
     else classes.push('nb-words');
     if (info.items.some((item) => item.starts)) classes.push('nb-item');
     if (info.footnote) classes.push('nb-footnote');
@@ -77,6 +77,7 @@ class Drawing {
     }
     if (kind === 'blank') return this.hide(line.from, info.quotes > 0 ? line.to : line.from);
     this.prefix(info, line.from);
+    if (kind === 'front' && /^(?:---|\.\.\.)\s*$/.test(line.text)) return info.first ? this.put(line.from, line.to, Decoration.replace({ widget: new FrontTop() })) : this.hide(line.from, line.to);
     if (kind === 'code' || kind === 'raw' || kind === 'front') return;
     // A paragraph on several lines is drawn at its first one.
     const flat = flatAt(this.state, info);

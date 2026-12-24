@@ -354,6 +354,21 @@ export const PAGE_CHECKS: Check[] = [
     },
   },
   {
+    name: 'page: the settings at the top open, change and close',
+    at: 'wrapped',
+    async run(page) {
+      await page.getByRole('button', { name: 'Properties' }).click();
+      await press(page, 'End');
+      await page.keyboard.type('!');
+      await press(page, 'Enter');
+      await page.keyboard.type('by: Sam');
+      must((await text(page)).startsWith('---\ntitle: Old readme!\nby: Sam\ntags: [boats, water]\n---\n'), await text(page));
+      must(!(await seen(page)).includes('---'), 'the dashes are showing');
+      await page.getByRole('button', { name: 'Properties' }).click();
+      must((await seen(page)).includes('title, by, tags'), 'it did not close');
+    },
+  },
+  {
     name: 'page: odd files stay as they were, byte for byte, and one new word is one new word',
     at: 'empty',
     async run(page) {
