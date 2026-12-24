@@ -2,7 +2,7 @@
 // screens are built from besides the components. See README.md.
 
 export { App, type AppProps } from './app.tsx';
-export { type AppScreen, type AppWeb, driver, type DriverWeb, type KindWeb, type Lazy } from './driver.ts';
+export { type AppScreen, type AppWeb, driver, type DriverWeb, type KindScreen, type KindWeb, type Lazy } from './driver.ts';
 export { browserTab, type Device, madeUpDevice } from './device.ts';
 export { go, replace, type Route, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
 export { endingOf, type Kinds, useAddress, useDevice, useKinds, useMe, useSync } from './setup.tsx';

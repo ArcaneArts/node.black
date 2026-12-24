@@ -626,6 +626,7 @@ packages/
   client          Generated TypeScript client
   ui              Components. See UI.md.
   app             The window, addresses, the tree and sharing, for every app
+  users           The screens for people and avatars, which are part of the core
   editor          Edits Markdown, code and plain text
 apps/
   web             The main app, in React and Vite
