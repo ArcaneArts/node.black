@@ -197,7 +197,7 @@ impl Inner {
     /// One change to a node somebody can open, for its history.
     pub fn happened(&self, me: &Me, changed: &Changed, name: String) -> Result<Happened> {
         let id = crate::stored::id(&changed.node)?;
-        let level = me.level(&*self.place(&id)?.0);
+        let level = me.level(&self.place(&id)?.0);
         let needs = match &*changed.what {
             "made" | "contents" | "inside" | "place" | "trashed" => Some(Level::Write),
             "share" | "limited" | "settings" => Some(Level::Admin),
