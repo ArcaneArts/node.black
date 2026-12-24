@@ -8,6 +8,8 @@ export interface Check {
   phone?: true;
   /** Needs something only this browser can be asked to do. */
   only?: 'chromium' | 'webkit';
+  /** Files that arrive late, as on a bad connection. */
+  slow?: RegExp;
   /** Throws if something is wrong. */
   run: (page: Page) => Promise<void>;
 }
