@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "drivers/*"]
+# These have screens and no Rust yet. Take one out when it gets some.
+exclude = ["drivers/files", "drivers/users"]
 
 [workspace.package]
 version = "0.0.0"
