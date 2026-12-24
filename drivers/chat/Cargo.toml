@@ -10,7 +10,7 @@ publish.workspace = true
 
 [dependencies]
 nbk-driver.workspace = true
-jiff = "0.2"
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 
 [dev-dependencies]
