@@ -23,11 +23,23 @@ export interface Live {
 export interface Person {
   id: string;
   name: string;
-  /** A person, or an avatar: an account for an AI. */
-  is: 'person' | 'avatar';
+  /** A person, an avatar, which is an account for an AI, or somebody without
+   * an account. */
+  is: 'person' | 'avatar' | 'stranger';
+  /** Where a stranger can be reached. */
+  address?: string | undefined;
   /** The address of their picture. */
   picture?: string | undefined;
 }
+
+/** Somebody without an account, such as whoever sent a mail. Their name is what
+ * they say it is. */
+export interface Stranger {
+  name: string;
+  address?: string | undefined;
+}
+/** The ID of a user, or somebody without an account. */
+export type Who = string | Stranger;
 
 /** The colors content may have, such as a calendar or a label. Give them out in
  * this order: neighbors stay apart for color-blind eyes. Always beside a name. */

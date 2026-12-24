@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import './look.css';
-import { useHost } from './host.tsx';
+import { useWho } from './host.tsx';
 import { FaceAt, LeadMark, type Lead, Status, SyncMark, useSyncWords, People } from './marks.tsx';
 import { Switch } from './choose.tsx';
 import type { Live, Sync, Tone } from './types.ts';
@@ -53,7 +53,8 @@ export function Summary({ name, note, look, lead, live, acts, children, path }: 
   name: string;
   /** `Picture, 8.4 MB` */
   note: string;
-  look: LookAt;
+  /** What it looks like, or a component that draws a `Look` by itself. */
+  look: LookAt | ReactElement;
   lead?: Lead;
   live?: Live | undefined;
   /** `<Act main do={open} …/>` and one more. */
@@ -64,7 +65,7 @@ export function Summary({ name, note, look, lead, live, acts, children, path }: 
 }) {
   return (
     <>
-      <Look of={look} {...(lead && { lead })} />
+      {isValidElement(look) ? look : <Look of={look as LookAt} {...(lead && { lead })} />}
       <div className="nb-summary">
         <h2>{name}</h2>
         <p>{note}</p>
@@ -93,12 +94,12 @@ export function Heading({ lead, name, children, grow }: {
   /** Its ID, so it grows out of the row it was opened from. */
   grow?: string;
 }) {
-  const { person } = useHost();
+  const who = useWho();
   return (
     <header className="nb-heading">
       {lead && (lead.face ? <FaceAt who={lead.face} px={56} /> : <span className="nb-heading-lead" style={grow ? growsPicture(grow) : undefined}><LeadMark lead={lead} size={26} /></span>)}
       <div>
-        <h2 style={grow ? grows(grow) : undefined}>{name || (lead?.face && person(lead.face).name)}</h2>
+        <h2 style={grow ? grows(grow) : undefined}>{name || (lead?.face && who(lead.face).name)}</h2>
         {children && <div>{children}</div>}
       </div>
     </header>

@@ -3,7 +3,8 @@ import './bench.css';
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Compare, type Editor, EditorBar, TextEditor } from '../src/index.ts';
-import { writing, type WritingHandle } from '../src/small.tsx';
+import { Compose, type Host, Ui } from '@node-black/ui';
+import { writing } from '../src/small.tsx';
 import { type Case, CASES } from './cases.ts';
 import { add, find, NODES, opened, picture } from './world.ts';
 
@@ -65,43 +66,32 @@ const suggest = {
   ':': (typed: string) => SIGNS.filter((one) => one.words.split(' ').some((word) => word.startsWith(typed))).map(({ sign, words }) => ({ id: sign, name: `${sign} ${words}`, text: sign })),
 };
 
-/** Stands in for the bar of the component library, which draws the frame. */
-function Bar({ label, enter, onSay }: { label: string; enter: 'sends' | 'breaks'; onSay: (text: string) => void }) {
-  const text = useRef('');
-  const place = useRef<WritingHandle>(null);
-  return (
-    <div className="bench-bar">
-      <Writing
-        ref={place}
-        label={label}
-        start=""
-        enter={enter}
-        suggest={suggest}
-        onText={(now) => {
-          text.current = now;
-          Object.assign(window, { written: now });
-        }}
-        onSend={() => {
-          if (!text.current.trim()) return;
-          onSay(text.current.trim());
-          place.current?.clear();
-        }}
-        onUp={() => void said.push('up')}
-        onFiles={(files) => void said.push(...files.map((file) => file.name))}
-      />
-    </div>
-  );
-}
+const host: Host = {
+  now: () => Date.UTC(2026, 11, 24, 12),
+  timeZone: 'UTC',
+  hour12: false,
+  go: () => {},
+  href: (to) => to,
+  person: (id) => ({ id, name: id, is: 'person' }),
+  me: 'sam',
+  device: 'this computer',
+  Writing,
+  Said,
+};
 
+/** With the real bar of the component library, which has the editor in it. */
 function Small({ one }: { one: Extract<Case, { is: 'small' }> }) {
   const [all, setAll] = useState(one.said);
   const say = (text: string) => setAll((now) => [...now, { who: 'Sam', text }]);
+  const told = (now: string) => Object.assign(window, { written: now });
   return (
-    <div className="bench-chat">
-      {all.map(({ who, text }, i) => <article key={i}><b>{who}</b><Said text={text} /></article>)}
-      <Bar label="Message #harbor" enter="sends" onSay={say} />
-      <Bar label="Write a longer comment" enter="breaks" onSay={say} />
-    </div>
+    <Ui host={host}>
+      <div className="bench-chat">
+        {all.map(({ who, text }, i) => <article key={i}><b>{who}</b><Said text={text} /></article>)}
+        <Compose label="Message #harbor" files suggest={suggest} onText={told} onUp={() => void said.push('up')} onSend={(text, files) => void (files.length > 0 ? said.push(...files.map((file) => file.name)) : say(text))} />
+        <Compose label="Write a longer comment" enter="breaks" onText={told} onSend={say} />
+      </div>
+    </Ui>
   );
 }
 

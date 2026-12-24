@@ -19,6 +19,10 @@
 .nb-strip b { color: var(--text); font-weight: 600; }
 .nb-strip > .nb-act { margin: 0; color: var(--text); }
 
+.nb-strip[data-who] { align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--fill-1); font-size: 13px; line-height: 18px; color: var(--text); }
+.nb-dialog-body > .nb-strip:not([data-who]), .nb-row-more > .nb-strip:not([data-who]) { padding: 0; }
+.nb-strip[data-who][data-tone='attention'] > p > em { font-style: normal; color: var(--attention); }
+
 .nb-loading i, .nb-loading span { display: block; height: 12px; border-radius: 6px; background: var(--fill-2); animation: nb-breathe 1.4s ease-in-out infinite alternate; }
 .nb-loading p { display: flex; align-items: center; gap: 14px; height: 36px; padding-left: 26px; }
 .nb-loading p i { width: 20px; height: 20px; }

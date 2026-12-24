@@ -97,6 +97,14 @@ A paragraph. `quiet` for what explains and is not the point. `small` in tight pl
 <Text quiet>You can see that this is here, and nothing else.</Text>
 ```
 
+## Prose
+
+Text with Markdown in it, for reading: a message, a comment, the beginning of a file. HTML in it is shown as text and never runs. `special` draws `@sam` and `node:k29x`. For a page people edit use the editor.
+
+```tsx
+<Prose text="Bring the **long** ropes, @sam" special={(word) => <Strong>{word}</Strong>} />
+```
+
 ## Strong
 
 A name or a word that matters inside a `Text`.

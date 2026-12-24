@@ -87,7 +87,7 @@ export const SMALL_CHECKS: Check[] = [
         data.items.add(new File(['x'], 'map.png', { type: 'image/png' }));
         document.activeElement?.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
       });
-      same(await page.evaluate(() => (window as unknown as Small).said), ['up', 'map.png']);
+      await page.getByText('map.png').waitFor();
       same(await written(page), '/poll and /po', 'after a file');
     },
   },
@@ -105,7 +105,7 @@ export const SMALL_CHECKS: Check[] = [
       await page.keyboard.type('er **now**');
       same(await written(page), 'faster **now**');
       same(await seen(page), 'faster now');
-      const line = page.locator('.ed-small .cm-line').nth(1);
+      const line = page.locator('.ed-small .cm-line').first();
       same(await line.evaluate((dom) => dom.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(dom).paddingLeft)), edge, 'the text jumped sideways');
     },
   },

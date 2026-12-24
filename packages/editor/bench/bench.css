@@ -9,5 +9,3 @@
 @media (max-width: 699px) { .bench-page { padding: 0 20px; } }
 .bench-chat { height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; max-width: 640px; margin: 0 auto; padding: 32px 20px; }
 .bench-chat article > b { font-weight: 600; }
-.bench-bar { display: flex; flex: none; padding: 4px; border-radius: 12px; background: var(--fill-1); }
-.bench-bar:focus-within { box-shadow: inset 0 0 0 1.5px var(--text); }
