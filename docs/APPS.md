@@ -12,7 +12,7 @@ It is not free. We write one phone plugin of our own, and we replace two pieces 
 
 ## What was seen
 
-"Yes" means it ran and we looked at it. The iPhone was a simulator with iOS 27.0, Android an emulator with Android 16. No real phone was used.
+"Yes" means it ran and we looked at it. The iPhone was a simulator with iOS 27.0, Android an emulator with Android 16 and an old web view, version 133. No real phone was used, and no iPad, not even a simulated one.
 
 | | Mac | Windows | Linux | iPhone | Android |
 | --- | --- | --- | --- | --- | --- |
@@ -65,7 +65,7 @@ One key in that file cost 8 ms. The list was TanStack Virtual, the editor CodeMi
 
 These have a placeholder page. The web app and the sync engine come on top. With what GitHub keeps from the last time, Windows takes 5 minutes and the iPhone 1.
 
-The page appeared 1.4 seconds after starting on the busy Mac, in a debug build. Release builds were not timed. After a change to the shell, a Mac build took 46 seconds and an iPhone build 27 to 95. A second app took 2 minutes, because only the app itself is compiled again.
+The page appeared 1.4 to 2.2 seconds after starting on the busy Mac, in a debug build. Release builds were not timed. After a change to the shell, a Mac build took 46 seconds and an iPhone build 27 to 95. A second app took 2 minutes, because only the app itself is compiled again.
 
 ## Layout
 
@@ -79,7 +79,7 @@ apps/
     app/            The three Rust files every app is made of
     build/          Lets an app depend on the shell alone
     ios/            The Xcode project of every app, and the step that builds Rust
-    page/           Stands in until apps/web is built
+    page/           Stands in for the web app
   main/             The app with everything
   web/              The main app's page, in React and Vite
 ```
@@ -87,6 +87,8 @@ apps/
 **Why a workspace of its own.** Work on the server then never compiles Tauri, and needs none of the system libraries it wants on Linux. The apps can still use any crate in `crates/`.
 
 **What is not in Git.** Xcode and Android projects and all sizes of the icon are about 120 files per app that differ only in a name. `app.ts` makes them again in seconds. Do not edit them: a change belongs in `shell/ios/project.yml`, in `shell.json` or in a plugin.
+
+**What comes next.** `apps/web` arrived while this was written, and nobody has tried it inside the shell. `frontendDist` in `main/tauri.conf.json` says which page an app shows. The page also has to learn where its server is.
 
 ## Building
 
@@ -173,7 +175,7 @@ Choosing a folder, notices, links and starting with the computer have official p
 
 **Desktop:** always, as long as the app is in the tray.
 
-**Android:** a job at least every 15 minutes, when the system likes. Seen: with the app dead, Android started it alone, our Rust ran without a page and wrote to SQLite. [The rules](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work).
+**Android:** a job, at most every 15 minutes, when the system likes. Seen: with the app dead, Android started it alone, our Rust ran without a page and wrote to SQLite. [The rules](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work).
 
 **iPhone:** [Apple's rules](https://developer.apple.com/documentation/backgroundtasks/choosing-background-strategies-for-your-app), not ours:
 
