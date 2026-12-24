@@ -1,0 +1,100 @@
+use std::path::Path;
+
+/// What can go wrong when storing something.
+///
+/// An error about the disk means a change was **not confirmed**. It is almost
+/// always not saved, but if the very last flush failed and the program then
+/// died, it can still turn up. Repeating it with the same request ID is safe
+/// either way.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// The file is not where it has to be.
+    #[error("{file} is missing")]
+    Missing {
+        /// Which file.
+        file: String,
+    },
+    /// The file was made by a newer version of this program. It was not
+    /// touched.
+    #[error("{file} has version {version}, and this program only knows versions up to {known}")]
+    Newer {
+        /// Which file.
+        file: String,
+        /// The file's version.
+        version: u32,
+        /// The newest version this program can use.
+        known: u32,
+    },
+    /// The file cannot be trusted.
+    #[error("{file} is damaged: {why}")]
+    Damaged {
+        /// Which file.
+        file: String,
+        /// What is wrong with it.
+        why: String,
+    },
+    /// The disk is full.
+    #[error("there is no room left for {file}")]
+    Full {
+        /// Which file could not grow.
+        file: String,
+    },
+    /// The disk or the operating system refused.
+    #[error("{file}: {why}")]
+    Disk {
+        /// Which file.
+        file: String,
+        /// What it said.
+        why: String,
+    },
+    /// A bug ended the write this one was grouped with.
+    #[error("the write was interrupted")]
+    Interrupted,
+}
+
+/// A result with the store's [`Error`].
+pub type Result<T> = std::result::Result<T, Error>;
+
+impl Error {
+    /// An error from the operating system, about one file.
+    pub(crate) fn io(path: &Path, e: &std::io::Error) -> Self {
+        let file = name(path);
+        match e.kind() {
+            std::io::ErrorKind::StorageFull => Self::Full { file },
+            std::io::ErrorKind::NotFound => Self::Missing { file },
+            _ => Self::Disk {
+                file,
+                why: e.to_string(),
+            },
+        }
+    }
+
+    /// Says which file it was about, if that was not known yet.
+    pub(crate) fn about(mut self, path: &Path) -> Self {
+        match &mut self {
+            Self::Damaged { file, .. } | Self::Full { file } | Self::Disk { file, .. }
+                if file.is_empty() =>
+            {
+                *file = name(path);
+            }
+            _ => {}
+        }
+        self
+    }
+}
+
+impl From<rusqlite::Error> for Error {
+    fn from(e: rusqlite::Error) -> Self {
+        use rusqlite::ErrorCode::{DatabaseCorrupt, DiskFull, NotADatabase};
+        let (file, why) = (String::new(), e.to_string());
+        match e.sqlite_error_code() {
+            Some(DiskFull) => Self::Full { file },
+            Some(DatabaseCorrupt | NotADatabase) => Self::Damaged { file, why },
+            _ => Self::Disk { file, why },
+        }
+    }
+}
+
+fn name(path: &Path) -> String {
+    path.display().to_string()
+}

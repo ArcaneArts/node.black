@@ -13,9 +13,13 @@ publish = false
 [workspace.dependencies]
 nbk-driver = { path = "crates/nbk-driver" }
 nbk-driver-test = { path = "crates/nbk-driver-test" }
+nbk-store = { path = "crates/nbk-store" }
 async-trait = "0.1.92"
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
+rustix = { version = "1.1.7", features = ["process"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio = { version = "1.55.0", features = ["macros", "rt"] }
 
