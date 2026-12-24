@@ -51,6 +51,14 @@ const BRIEFS = [
   [/## Who it is for[\s\S]*?(?=## What has)/, ''],
 ].reduce<string[]>((all, [now, before]) => [(all[0] ?? '').replace(now as string | RegExp, before as string), ...all], [BRIEF]);
 
+/** What is in the repository, below the name of its branch. */
+const CODE: Record<string, string> = {
+  'main/README.md': '# code\n\nBooks boats. `cargo run` starts it.\n',
+  'main/src/main.rs': 'fn main() {\n    let boats = harbor::boats();\n    println!("{} boats are free", boats.len());\n}\n',
+  'main/src/harbor/mod.rs': 'pub fn boats() -> Vec<Boat> {\n    Vec::new()\n}\n',
+  'main/docs/tide table, 2027 & later.md': '# Tides\n\nLow at six.\n',
+};
+
 const README = `# api
 
 The booking service. It runs on the server in the boathouse and nowhere else.
@@ -135,7 +143,7 @@ export function tidewater(now: number = THEN): World {
 
       folder('projects', 'projects', 'root', 'claude', ago(3, MINUTE), { shares: { sam: share('admin') } }),
       folder('api', 'api', 'projects', 'claude', ago(3, MINUTE), { shares: { lee: share('write'), claude: share('write', { until: now + 7 * DAY }) } }),
-      { id: 'code', name: 'code', kind: 'repository', parent: 'api', by: 'lee', at: ago(2, HOUR), bytes: 184_000_000, status: { health: { stuck: { why: '1 of 2 pull requests is failing', fix: null } }, stats: [{ id: 'open', name: 'open pull requests', count: 2 }] } },
+      { id: 'code', name: 'code', kind: 'repository', parent: 'api', by: 'lee', at: ago(2, HOUR), bytes: 184_000_000, status: { health: { stuck: { why: '1 of 2 pull requests is failing', fix: null } }, stats: [{ id: 'open', name: 'open pull requests', count: 2 }] }, lists: CODE },
       {
         id: 'launch', name: 'launch', kind: 'calendar', parent: 'api', by: 'dana', at: ago(26, MINUTE), bytes: 98_800,
         records: [event('ev1', 'Launch call', Date.UTC(2026, 11, 24, 15), 30 * MINUTE), event('ev2', 'Try it on the water', Date.UTC(2026, 11, 28, 9), 3 * HOUR), event('ev3', 'We open', Date.UTC(2027, 0, 14), DAY)],

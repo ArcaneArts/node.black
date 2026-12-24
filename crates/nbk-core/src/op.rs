@@ -329,6 +329,9 @@ operations! {
         r#ref: Target,
         /// An earlier revision.
         rev: Option<Rev>,
+        /// A blob that the record or node mentions, such as an attachment, in
+        /// place of the thing itself.
+        blob: Option<String>,
         /// The format to have it in, if its driver offers others.
         r#as: Option<String>,
         /// The first byte to send.
@@ -646,7 +649,12 @@ operations! {
     /// listed.
     Undo "undo" (Changes, Needs::SignIn) -> Undone {
         /// The changes, by number.
+        #[serde(default)]
         changes: Vec<i64>,
+        /// Everything these requests of yours changed, by the ID they were sent
+        /// with. This works before an answer has arrived.
+        #[serde(default)]
+        requests: Vec<String>,
         /// Only say what would happen.
         #[serde(default)]
         preview: bool,

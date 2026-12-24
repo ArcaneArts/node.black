@@ -1,0 +1,160 @@
+// The frame around any node: its path, who has it, what can be done, comments,
+// and what to show when it cannot be opened. A driver fills the middle.
+
+import { type Entry, type Part, pathOf, refInto, type Said, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
+import { type Acts, Comments, type Did, Feed, Keep, NoAccess, NotHere, Offline, type Panel, type PathPart, People, Screen, Strip, type Talk, Act, useWords } from '@node-black/ui';
+import { MessageSquare } from 'lucide-react';
+import { type ReactNode, useMemo, useState } from 'react';
+import { useNodeActs } from './node-acts.tsx';
+import { suggestIn } from './places.tsx';
+import { go, toPath, useRoute, withQuery } from './route.ts';
+import { useAddress, useDevice, useKinds, useMe } from './setup.tsx';
+
+/** The path of a node, each part ready to be pressed. A path in the node goes
+ * on after it. */
+export function usePath(node: Entry, at?: Part): readonly PathPart[] {
+  const address = useAddress();
+  return useMemo(() => [...node.above.map((one) => ({ id: one.ref, name: one.name, to: address({ ...one, above: node.above.slice(0, node.above.indexOf(one)), kind: 'folder' }) })), { id: node.ref, name: node.name, to: address(node) },
+    ...(at?.kind === 'path' ? at.path.split('/').map((name, i, all) => { const path = all.slice(0, i + 1).join('/'); return { id: refInto(node.ref, path), name, to: address(node, { at: { kind: 'path', path } }) }; }) : [])], [node, address, at?.kind === 'path' ? at.path : '']);
+}
+
+/** A sentence from the core or a driver, with the values in their places. */
+export function useSaid(): (said: Said) => string {
+  const { moment } = useWords();
+  return (said) => said.text.replace(/\{(\w+)\}/g, (_, name: string) => {
+    const value = said.values[name];
+    return said.holds[name] === 'time' && typeof value === 'number' ? moment(value) : value === undefined || value === null ? name : String(value);
+  });
+}
+
+/** What happened to a node lately, and everything in it. */
+export function Lately({ node, most }: { node: Entry; most?: number }) {
+  const said = useSaid();
+  const { items } = useList('activity', { under: node.ref, limit: 20 });
+  const here = useAsk('here', { ref: node.ref }).data ?? [];
+  const happened = useMemo((): Did[] => [
+    ...here.map((one) => ({ id: one.screen, who: one.user.id, did: 'is here', at: one.since, now: true })),
+    ...items.map((one, i) => ({ id: `${one.change ?? 'said'}-${one.at}-${i}`, who: one.who.user?.id ?? '', did: one.said.map(said).join(', '), at: one.at })),
+  ], [items, here]);
+  return <Feed happened={happened} {...(most !== undefined && { most })} />;
+}
+
+/** Who has a node, by face and name. Opens sharing. */
+export function WhoHas({ node }: { node: Entry }) {
+  const { data } = useAsk('get_access', { ref: node.ref });
+  const here = useAsk('here', { ref: node.ref }).data ?? [];
+  const { query } = useRoute();
+  return <People who={(data?.users ?? []).map((one) => one.user.id)} here={here.map((one) => one.user.id)} none="Only its owner" onPress={() => go(withQuery(query, { share: node.ref }))} />;
+}
+
+/** Where a node is on this device, and the switch that keeps it. Nothing where
+ * nothing can be kept. */
+export function KeepHere({ node }: { node: Entry }) {
+  const device = useDevice();
+  const sync = device.of(node.ref);
+  if (!sync || !device.keep) return null;
+  return <Keep sync={sync} onKeep={(always) => device.keep?.(node.ref, always ? 'always' : 'here')} />;
+}
+
+/** The conversations about a node, or about one thing in it. */
+export function useTalks(ref: string): readonly Talk[] {
+  const { items } = useList('comments', { ref });
+  return useMemo(() => items.flatMap((one): Talk[] => {
+    const [first, ...rest] = one.remarks.map((each) => ({ id: each.id, who: each.who.user?.id ?? '', at: each.at, text: each.text }));
+    const place = one.place as { quote?: unknown } | null;
+    return first ? [{ id: one.id, remarks: [first, ...rest], quote: typeof place?.quote === 'string' ? place.quote : undefined }] : [];
+  }), [items]);
+}
+
+/** The panel every node can have. */
+export function NodeComments({ node, about = node.ref }: { node: Entry; about?: string }) {
+  const client = useClient();
+  const talks = useTalks(about);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const { admins } = useAdmins(node);
+  return (
+    <Comments
+      talks={talks} chosen={chosen} onChoose={setChosen}
+      onWrite={(text) => client.do('comment', { ref: about, text })}
+      onReply={(thread, text) => client.do('comment', { ref: about, thread, text })}
+      onDone={(thread) => client.do('resolve', { ref: about, thread, on: true })}
+      not={node.level === 'read' ? <><span>You can read this. Commenting needs Write.</span><Act plain do={{ label: admins.length === 1 ? 'Ask' : 'Ask them', does: () => { client.do('ask_access', { ref: node.ref, level: 'write' }); } }} /></> : undefined}
+    />
+  );
+}
+
+export function useAdmins(node: Entry): { admins: readonly string[] } {
+  const { data } = useAsk('get_access', node.level === null ? null : { ref: node.ref });
+  return { admins: (data?.users ?? []).filter((one) => one.level === 'admin').map((one) => one.user.id) };
+}
+
+/** The strip at the top while there is no connection. */
+export function useOfflineStrip(): ReactNode {
+  const { online, since, moving } = useGoing();
+  if (online) return null;
+  const waiting = moving.filter((one) => one.waiting).length;
+  return <Offline since={since}>{waiting === 0 ? null : waiting === 1 ? 'One change goes out when you are back.' : `${waiting} changes go out when you are back.`}</Offline>;
+}
+
+/** A page for one node. Start every kind's screen from this:
+ * `<NodeScreen node={node} main={…}>…</NodeScreen>` */
+export function NodeScreen({ node, at, main, tools, acts, panel, foot, strip, room = 'normal', here = true, children }: {
+  node: Entry;
+  /** Which part of it, as the screen of the kind got it. A path is shown after
+   * the path of the node, and Back goes up in it. */
+  at?: Part;
+  /** The one thing people come here to do. */
+  main?: ReactNode;
+  tools?: ReactNode;
+  /** More for the menu, before the actions every node has. */
+  acts?: Acts<Entry>;
+  /** Comments, if left out. Null for none. */
+  panel?: Panel | null;
+  foot?: ReactNode;
+  strip?: ReactNode;
+  room?: 'normal' | 'reading' | 'full';
+  /** Says to others that this person is looking at it. */
+  here?: boolean;
+  children: ReactNode;
+}) {
+  const client = useClient();
+  const path = usePath(node, at);
+  const all = useNodeActs();
+  const { query } = useRoute();
+  const { nameOf } = useKinds();
+  const me = useMe();
+  const { online } = useGoing();
+  const offline = useOfflineStrip();
+  const { data: access } = useAsk('get_access', node.level === null ? null : { ref: node.ref });
+  const others = useHere(here && node.level !== null ? node.ref : null);
+  const talks = useTalks(node.ref);
+  const up = path.at(-2);
+  const suggest = useMemo(() => suggestIn(client), [client]);
+  const closed = node.level === null;
+  const mine: Panel | undefined = panel === null || closed ? undefined : (panel ?? {
+    name: 'Comments', icon: MessageSquare, count: talks.length,
+    children: <><NodeComments node={node} /><Lately node={node} most={4} /><KeepHere node={node} /><WhoHas node={node} /></>,
+  });
+  return (
+    <Screen
+      path={path} suggest={suggest} back={up ? { to: up.to, name: up.name } : undefined}
+      who={closed ? undefined : { ids: (access?.users ?? []).map((one) => one.user.id), here: online ? [...new Set(others.map((one) => one.user.id).filter((id) => id !== me?.user.id))] : [], onPress: () => go(withQuery(query, { share: node.ref })) }}
+      acts={[...(acts ?? []), ...(acts?.length ? ['-' as const] : []), ...all.filter((one) => one === '-' || (one.id !== 'node.open' && !(at?.kind === 'path' && one.id === 'node.rename')))]} on={node}
+      {...(tools !== undefined && { tools })} {...(main !== undefined && !closed && { main })}
+      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put it back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(toPath(pathOf(back))) }); } }} />}{strip}</>}
+      panel={mine} foot={closed ? undefined : foot} room={room}
+    >
+      {closed ? <Closed node={node} /> : children}
+    </Screen>
+  );
+}
+
+/** For something that can be seen and not opened. */
+export function Closed({ node }: { node: Entry }) {
+  const client = useClient();
+  // Only its folder can say who decides, and only to someone who can open that.
+  const { data } = useAsk('get_access', node.above.length > 0 ? { ref: node.above.at(-1)?.ref ?? '' } : null);
+  return <NoAccess name={node.name} admins={(data?.users ?? []).filter((one) => one.level === 'admin').map((one) => one.user.id)} onAsk={() => client.do('ask_access', { ref: node.ref })} />;
+}
+
+export { NotHere };

@@ -1,0 +1,84 @@
+// What a driver brings to the screen. Its folder has `web/index.ts`, which
+// exports one of these as its default. The main app loads all of them, and an
+// app for one job loads the ones it needs.
+
+import type { Entry, Part, Status } from '@node-black/client';
+import type { Acts, Icon, Lead, Live } from '@node-black/ui';
+import type { ComponentType } from 'react';
+
+/** Loaded when it is needed, so an app starts fast:
+ * `screen: () => import('./screen.tsx')`. The file exports it as its default. */
+export type Lazy<P> = () => Promise<{ default: ComponentType<P> }>;
+
+/** How one kind of node looks and opens. The words for it, such as its name and
+ * its actions, come from the driver's manifest and are not repeated here. */
+export interface KindWeb {
+  icon: Icon;
+  /** For a kind whose nodes do not all have the same one, such as files. */
+  iconOf?: (node: Entry) => Icon;
+  /** What stands in front of its name instead of an icon, such as a small
+   * picture or a face. */
+  lead?: (node: Entry, address: (options?: { rev?: number }) => string) => Lead | undefined;
+  /** Its page. Without one it opens as a folder if other nodes can be in it,
+   * and otherwise says that there is no preview. Start from `NodeScreen`. */
+  screen?: Lazy<KindScreen>;
+  /** A look at it, beside a list. Fill a `Look` from `@node-black/ui`. */
+  look?: Lazy<{ node: Entry }>;
+  /** People who cannot open one still see what it is and can open its page,
+   * such as somebody's account. The page gets a node whose `level` is null. */
+  open?: true;
+  /** A large picture, for a folder that is shown as pictures. */
+  cover?: (node: Entry, address: () => string) => string | undefined;
+  /** What is going on with it, in a few words, for its row: `4 unread`. It is
+   * made from the numbers and the health the driver reports. Without this, a
+   * node that is stuck still says why. */
+  now?: (status: Status, node: Entry) => Live | undefined;
+  /** More for its menu. The actions every node has are there already. */
+  acts?: Acts<Entry>;
+  /** What "Add" says for a new one, if people make them by hand. */
+  adds?: { label: string; icon?: Icon; name: string } | undefined;
+}
+
+export interface KindScreen {
+  node: Entry;
+  /** Which part of it somebody came for: the path of something its driver
+   * lists, or a record. Going from one part to the next keeps the screen, and
+   * asks nobody. `useAddress()(node, { at })` is where a part opens. */
+  at: Part;
+}
+
+/** An app: every node of one kind or shape, wherever it lives, side by side.
+ * It owns nothing. */
+export interface AppWeb {
+  /** Also its address: `/apps/calendar`. */
+  id: string;
+  name: string;
+  icon: Icon;
+  /** What it finds. Opening a node of this kind from the tree opens the app. */
+  finds: { kind: string } | { shape: string };
+  /** The whole app. */
+  screen: Lazy<AppScreen>;
+  /** How many are waiting, for the number beside its name. It is made from the
+   * status of everything the app finds. */
+  count?: (all: readonly { node: Entry; status: Status }[]) => { count: number; loud?: boolean };
+}
+
+export interface AppScreen {
+  /** The rest of the address: `week/2026-12-21`. Change it with `go` and
+   * `replace`, so Back works and a link leads to the same place. */
+  at: string;
+  /** The ref somebody came for, such as a calendar they opened in the tree, or
+   * one event in it. */
+  open: string | undefined;
+}
+
+export interface DriverWeb {
+  /** The ID from the manifest. */
+  id: string;
+  /** By the ID of the kind. */
+  kinds: Readonly<Record<string, KindWeb>>;
+  apps?: readonly AppWeb[];
+}
+
+/** `export default driver({ id: 'calendar', … })` */
+export const driver = (web: DriverWeb): DriverWeb => web;

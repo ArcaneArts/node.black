@@ -123,9 +123,10 @@ export type Called = {
 /** What happened while a device was away. */
 export type CaughtUp = {
   /**
-   * Whether something may have been opened or closed to you since, also
-   * because time ran out or it was moved. `items` cannot say what, so look
-   * again at everything you keep.
+   * Whether what you may open or change may be different since, also
+   * because time ran out, or because something was moved or put in the
+   * trash together with a folder you cannot see. `items` cannot say what,
+   * so look again at everything you keep.
    */
   access: boolean;
   /**
@@ -312,7 +313,12 @@ export type Entry = {
    * something a driver lists.
    */
   rev: number | null;
-  /** Set if it is in the trash. */
+  /**
+   * Its size with everything in it. Null if there is something in it that
+   * you may not open, because the number would tell.
+   */
+  total: number | null;
+  /** Set if it is in the trash, by itself or with a folder it is in. */
   trashed: Trashed | null;
 };
 
@@ -1510,6 +1516,11 @@ export interface Operations {
     input: {
       /** The format to have it in, if its driver offers others. */
       as?: string | null | undefined;
+      /**
+       * A blob that the record or node mentions, such as an attachment, in
+       * place of the thing itself.
+       */
+      blob?: string | null | undefined;
       /** The first byte to send. */
       from?: number | null | undefined;
       /** What to read. */
@@ -1867,9 +1878,14 @@ export interface Operations {
   undo: {
     input: {
       /** The changes, by number. */
-      changes: number[];
+      changes?: number[] | undefined;
       /** Only say what would happen. */
       preview?: boolean | undefined;
+      /**
+       * Everything these requests of yours changed, by the ID they were sent
+       * with. This works before an answer has arrived.
+       */
+      requests?: string[] | undefined;
     };
     answer: Undone;
   };

@@ -1,0 +1,41 @@
+import { createHash } from 'node:crypto';
+import { readdirSync } from 'node:fs';
+import react from '@vitejs/plugin-react';
+import { defineConfig, type Plugin } from 'vite';
+
+/** Writes the service worker with the names of all files in it, so the app
+ * opens without a connection, also the parts nobody has opened yet. */
+function offline(): Plugin {
+  return {
+    name: 'offline',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      const files = [...Object.keys(bundle), ...readdirSync(new URL('./public/', import.meta.url))].filter((one) => !one.endsWith('.map')).map((one) => `/${one}`).sort();
+      const version = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 12);
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source: worker(version, files.filter((one) => one !== '/index.html')) });
+    },
+  };
+}
+
+const worker = (version: string, files: string[]) => `// Made by vite.config.ts. Keeps the app itself on this device. What is in the
+// organization is kept by the app and never passes through here.
+const NAME = 'app-${version}';
+const FILES = ${JSON.stringify(files)};
+// What the server answers by itself.
+const SERVER = /^\\/(v1|auth|uploads|mcp|dav|git)(\\/|$)/;
+addEventListener('install', (e) => e.waitUntil(caches.open(NAME).then((cache) => cache.addAll(['/', ...FILES])).then(() => skipWaiting())));
+addEventListener('activate', (e) => e.waitUntil(caches.keys().then((all) => Promise.all(all.filter((one) => one.startsWith('app-') && one !== NAME).map((one) => caches.delete(one)))).then(() => clients.claim())));
+addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin || SERVER.test(url.pathname)) return;
+  // A new version is used as soon as it is there. Without a connection the last one opens.
+  if (e.request.mode === 'navigate') e.respondWith(fetch(e.request).catch(() => caches.match('/', { cacheName: NAME })));
+  else if (FILES.includes(url.pathname)) e.respondWith(caches.match(url.pathname, { cacheName: NAME }).then((had) => had ?? fetch(e.request)));
+});
+`;
+
+export default defineConfig({
+  plugins: [react(), offline()],
+  build: { chunkSizeWarningLimit: 900 },
+  server: { proxy: Object.fromEntries(['/v1', '/auth', '/uploads'].map((path) => [path, { target: 'http://127.0.0.1:8787', changeOrigin: false, ws: true }])) },
+});

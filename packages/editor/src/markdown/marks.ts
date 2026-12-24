@@ -7,7 +7,8 @@ import { type EditorState, type Extension, type Range, RangeSet } from '@codemir
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import type { SyntaxNode, Tree } from '@lezer/common';
 import type { Atom, Format, Wrap } from './inline.ts';
-import { describe, type Flat, flatAt, frontOpen, isEmptyParagraph, isOpenBreak, type LineInfo, rawLine, toFile } from './lines.ts';
+import { describe, type Flat, flatAt, frontOpen, isEmptyParagraph, isOpenBreak, type LineInfo, namesIn, rawLine, toFile } from './lines.ts';
+import { addressOf, pictureOf } from './outline.ts';
 import { atomsOf } from './reading.ts';
 import { FrontTop } from './front.ts';
 import { Box, CodeTop, Letter, Named, Note, Picture, Point, Quiet, Rule } from './widgets.ts';
@@ -180,9 +181,8 @@ class Drawing {
   private look(wrap: Wrap, flat: Flat): Decoration {
     const name = LOOKS[wrap.format];
     if (wrap.format === 'link') {
-      const inside = /^\]\(\s*(?:<([^>]*)>|(\S*?))(?:\s[^]*)?\)$/.exec(wrap.close);
-      const address = inside ? (inside[1] ?? inside[2] ?? '') : wrap.open === '<' || wrap.open === '' ? flat.text.slice(wrap.from, wrap.to) : '';
-      return Decoration.mark({ class: name, attributes: { 'data-address': address, 'data-label': wrap.close.startsWith('][') ? wrap.close.slice(2, -1) : '' }, inclusive: false });
+      const address = addressOf(wrap, flat.text.slice(wrap.from, wrap.to), namesIn(this.state));
+      return Decoration.mark({ class: name, attributes: { 'data-address': address }, inclusive: false });
     }
     const tag = wrap.format === 'html' ? /^<(\w+)/.exec(wrap.open)?.[1]?.toLowerCase() : undefined;
     return Decoration.mark({ class: name, ...(tag ? { tagName: tag } : {}), inclusive: true });
@@ -203,7 +203,7 @@ class Drawing {
       return;
     }
     if (src.startsWith('![')) {
-      const { address, words } = pictureOf(this.state, src);
+      const { address, words } = pictureOf(src, namesIn(this.state));
       this.put(from, to, Decoration.replace({ widget: new Picture(address, words, alone) }));
     } else if (src.startsWith('[^')) this.put(from, to, Decoration.replace({ widget: new Note(src.slice(2, -1)) }));
     else if (src.startsWith('[[')) this.put(from, to, Decoration.replace({ widget: new Named(src) }));
@@ -219,20 +219,6 @@ class Drawing {
   }
 }
 
-/** Where a picture is, and the words for people who cannot see it. */
-export function pictureOf(state: EditorState, src: string): { address: string; words: string } {
-  const found = /^!\[([^]*?)\](?:\(\s*(?:<([^>]*)>|([^\s)]*))[^]*\)|\[([^\]]*)\])?$/.exec(src);
-  const words = (found?.[1] ?? '').replace(/[*_`]/g, '');
-  const address = found?.[2] ?? found?.[3];
-  if (address !== undefined) return { address, words };
-  const name = (found?.[4] || found?.[1] || '').trim().toLowerCase();
-  for (const iter = state.doc.iterLines(); !iter.next().done;) {
-    const line = iter.value.includes(']:') ? /^\s*\[([^\]]+)\]:\s*<?([^\s>]+)/.exec(iter.value) : null;
-    if (line?.[1]?.trim().toLowerCase() === name) return { address: line[2] ?? '', words };
-  }
-  return { address: '', words };
-}
-
 export interface Drawn {
   marks: DecorationSet;
   hidden: DecorationSet;
@@ -241,6 +227,8 @@ export interface Drawn {
 export function draw(state: EditorState, ranges: readonly { from: number; to: number }[]): Drawn {
   const drawing = new Drawing(state);
   for (const { from, to } of ranges) drawing.range(from, to);
+  // An empty page has no range to see, and still has a line.
+  if (ranges.length === 0) drawing.range(0, 0);
   return { marks: RangeSet.of(drawing.marks, true), hidden: RangeSet.of(drawing.hidden, true) };
 }
 

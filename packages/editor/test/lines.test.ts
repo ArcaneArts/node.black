@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EditorState } from '@codemirror/state';
-import { markdownLanguage } from '../src/markdown/grammar.ts';
+import { markdownLanguage } from '../src/markdown/language.ts';
 import { describe, flatAt, isEmptyParagraph, isOpen } from '../src/markdown/lines.ts';
 
 const language = markdownLanguage([]);

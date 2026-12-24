@@ -91,6 +91,9 @@ answers! {
         pub bytes: Option<u64>,
         /// The hash of its contents, so that a device knows whether it has them.
         pub hash: Option<String>,
+        /// Its size with everything in it. Null if there is something in it that
+        /// you may not open, because the number would tell.
+        pub total: Option<u64>,
         /// When it was made.
         pub made: Option<Time>,
         /// When it, or something in it, last changed.
@@ -101,7 +104,7 @@ answers! {
         pub limited: bool,
         /// Where it leads, if it is a link.
         pub link: Option<Ref>,
-        /// Set if it is in the trash.
+        /// Set if it is in the trash, by itself or with a folder it is in.
         pub trashed: Option<Trashed>,
         /// What else its driver says about it. Only for something a driver
         /// lists.
@@ -471,9 +474,10 @@ answers! {
         pub last: i64,
         /// Whether there is more already.
         pub more: bool,
-        /// Whether something may have been opened or closed to you since, also
-        /// because time ran out or it was moved. `items` cannot say what, so look
-        /// again at everything you keep.
+        /// Whether what you may open or change may be different since, also
+        /// because time ran out, or because something was moved or put in the
+        /// trash together with a folder you cannot see. `items` cannot say what,
+        /// so look again at everything you keep.
         pub access: bool,
     }
 

@@ -14,6 +14,7 @@ use crate::db::{Db, IfMissing};
 use crate::note::Note;
 use crate::types::{Rev, Save, Saved, Seen, Was};
 use crate::{Result, hold};
+use nbk_driver::Moved;
 use nbk_driver::{Query, Record, Tally, Value};
 use rusqlite::params;
 use std::path::Path;
@@ -111,6 +112,11 @@ impl NodeFile {
             let steps = explain.query_map(rusqlite::params_from_iter(values), |r| r.get(3))?;
             Ok(steps.collect::<rusqlite::Result<Vec<String>>>()?.join("; "))
         })
+    }
+
+    pub fn changed(&self, kind: &str, after: Rev, limit: usize) -> Result<Seen<Vec<Moved>>> {
+        self.db
+            .read(|conn| history::changed(conn, kind, after, limit))
     }
 
     pub fn changed_in(&self, rev: Rev) -> Result<Vec<(String, String, Was)>> {
