@@ -1,0 +1,186 @@
+//! Saving what a driver returned for a node without a file of its own: its
+//! contents, a memo and what it said, in one write.
+
+use super::common::{answer, first_answer, list, row, say, set_usage, usage_of, write_json};
+use crate::types::{Base, By, Line, Rev, Save, Saved, Usage};
+use crate::{Error, Hash, Held, Result};
+use nbk_driver::{Blob, Change, Kind, Outcome, Value, json};
+use rusqlite::{Connection, OptionalExtension, params};
+use std::collections::BTreeMap;
+
+pub(crate) fn save(conn: &Connection, save: Save) -> Result<Saved> {
+    if let Some(before) = first_answer(conn, &save.by)? {
+        return Ok(before);
+    }
+    let found = row(conn, &save.node)?;
+    if found.own_file || found.kind != save.kind.id {
+        let (node, is, not) = (&save.node, &found.kind, &save.kind.id);
+        return Err(Error::refused(format!(
+            "node {node} is a {is}, not a {not}"
+        )));
+    }
+    let stale = match save.base {
+        Base::Whole(base) => base != found.rev,
+        // The only thing this can touch is the contents.
+        Base::Touched(base) => found.contents.is_some_and(|set| set > base),
+    };
+    if stale {
+        let (what, current) = (format!("node {}", save.node), found.rev);
+        return Err(Error::Stale { what, current });
+    }
+    let reply = save.outcome.reply.clone();
+    let changed = outcome(
+        conn,
+        &save.node,
+        &save.kind,
+        &save.by,
+        (found.rev, found.rev + 1),
+        save.runner.as_deref(),
+        save.outcome,
+        &save.blobs,
+    )?;
+    let rev = found.rev + Rev::from(changed);
+    answer(conn, &save.by, &save.node, rev, reply)
+}
+
+/// Saves an outcome in the given revision. Returns whether the contents are
+/// different now. If not, there is no new revision.
+#[expect(clippy::too_many_arguments, reason = "making a node shares this")]
+pub(super) fn outcome(
+    conn: &Connection,
+    node: &str,
+    kind: &Kind,
+    by: &By,
+    (before, after): (Rev, Rev),
+    runner: Option<&str>,
+    outcome: Outcome,
+    blobs: &[Held],
+) -> Result<bool> {
+    let mut new = None;
+    for change in outcome.changes {
+        match change {
+            Change::Contents(blob) => new = Some(blob),
+            _ => {
+                let why = format!("{} keeps no records", kind.id);
+                return Err(Error::refused(why));
+            }
+        }
+    }
+    let changed = match new {
+        Some(blob) => set_contents(conn, node, by, (before, after), &blob, blobs)?,
+        None => false,
+    };
+    if let Some(runner) = runner {
+        let sql = "INSERT INTO memos VALUES (?1, ?2, ?3)
+                   ON CONFLICT DO UPDATE SET memo = excluded.memo";
+        let memo = write_json(&outcome.memo)?;
+        conn.prepare_cached(sql)?
+            .execute(params![node, runner, memo])?;
+    }
+    let lines = outcome.activity.into_iter();
+    let lines = lines.map(|said| Line::from_driver(kind, said));
+    say(conn, node, by, lines.collect::<Result<_>>()?)?;
+    Ok(changed)
+}
+
+struct Version {
+    rev: Rev,
+    hash: Hash,
+    label: String,
+    bytes: u64,
+}
+
+fn set_contents(
+    conn: &Connection,
+    node: &str,
+    by: &By,
+    (before, after): (Rev, Rev),
+    blob: &Blob,
+    blobs: &[Held],
+) -> Result<bool> {
+    let hash = named(blob.id.as_str())?;
+    let old = current(conn, node)?;
+    if old.as_ref().is_some_and(|old| old.hash == hash) {
+        return Ok(false);
+    }
+    // Known to this node, or stored just now. Never just a name that somebody
+    // made up, or cleaning up could take it, or it could be another node's.
+    let sql = "SELECT rev, blob, label, bytes FROM contents WHERE blob = ?1 AND node = ?2
+               ORDER BY rev LIMIT 1";
+    let mut find = conn.prepare_cached(sql)?;
+    let known = find.query_row(params![hash, node], version).optional()?;
+    let had = known.is_some();
+    let new = match known {
+        Some(known) => Version {
+            rev: after,
+            ..known
+        },
+        None => {
+            let held = held(blobs, hash)?;
+            Version {
+                rev: after,
+                hash,
+                label: held.label().to_owned(),
+                bytes: held.blob().bytes,
+            }
+        }
+    };
+    let sql = "INSERT INTO contents VALUES (?1, ?2, ?3, ?4, ?5)";
+    conn.prepare_cached(sql)?.execute(params![
+        node,
+        new.rev,
+        new.hash,
+        new.label,
+        new.bytes as i64
+    ])?;
+    let sql = "UPDATE nodes SET rev = ?2, contents = ?2, changed_at = ?3 WHERE id = ?1";
+    conn.prepare_cached(sql)?
+        .execute(params![node, after, by.at])?;
+
+    let mut usage: BTreeMap<String, Usage> = usage_of(conn, node)?;
+    let mut was = Value::Null;
+    if let Some(old) = old {
+        let count = usage.entry(old.label).or_default();
+        count.now -= old.bytes;
+        count.old += old.bytes;
+        was = json!({ "contents": old.rev });
+    }
+    let count = usage.entry(new.label).or_default();
+    count.now += new.bytes;
+    if had {
+        count.old -= new.bytes;
+    }
+    set_usage(conn, node, &usage)?;
+    if before != after {
+        list(conn, node, by, "contents", (before, after), &was)?;
+    }
+    Ok(true)
+}
+
+fn current(conn: &Connection, node: &str) -> Result<Option<Version>> {
+    let sql = "SELECT rev, blob, label, bytes FROM contents WHERE node = ?1
+               ORDER BY rev DESC LIMIT 1";
+    let mut find = conn.prepare_cached(sql)?;
+    Ok(find.query_row([node], version).optional()?)
+}
+
+fn version(r: &rusqlite::Row<'_>) -> rusqlite::Result<Version> {
+    Ok(Version {
+        rev: r.get(0)?,
+        hash: r.get(1)?,
+        label: r.get(2)?,
+        bytes: r.get::<_, i64>(3)? as u64,
+    })
+}
+
+/// A blob's name, from text that a driver gave.
+pub(crate) fn named(id: &str) -> Result<Hash> {
+    let wrong = || Error::refused(format!("{id} is not the name of a blob"));
+    id.parse().map_err(|_| wrong())
+}
+
+/// The blob that was stored for this change.
+pub(crate) fn held(blobs: &[Held], hash: Hash) -> Result<&Held> {
+    let found = blobs.iter().find(|held| held.hash() == hash);
+    found.ok_or_else(|| Error::refused(format!("blob {hash} was never saved for this node")))
+}

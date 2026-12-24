@@ -1,0 +1,513 @@
+//! One long story, told step by step, and killed at every place in it.
+//!
+//! A clean run says what the files must hold after each step. After a kill they
+//! have to hold exactly that, for the last step that was confirmed or for the
+//! one that was being tried. Then the story goes on from there, with the same
+//! request IDs, and has to end the same.
+
+use super::dump::{everything, recount};
+use super::faults::QUICK;
+use super::kill::{Journal, die_at, journal, places, run, side_by_side};
+use super::kinds::*;
+use crate::types::*;
+use crate::{Held, Result, Storage, Store};
+use nbk_driver::{Activity, Change, Level, json};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+
+/// Where a child finds what a clean run gave.
+const CLEAN: &str = "NBK_CLEAN";
+
+type Step = fn(&Store, By) -> Result<Saved>;
+
+fn rev(store: &Store, node: &str) -> i64 {
+    store.entry(node).map_or(0, |entry| entry.rev)
+}
+fn inside(store: &Store, node: &str) -> Base {
+    Base::Whole(store.entry(node).map_or(0, |e| e.inside.unwrap_or(0)))
+}
+fn blob(store: &Store, label: &str, bytes: &[u8]) -> Held {
+    store.put_blob(label, &mut &bytes[..]).unwrap()
+}
+fn folder(store: &Store, id: &str, parent: Option<&str>, by: By) -> Result<Saved> {
+    store.create(create(id, parent, page(), by))
+}
+fn write(store: &Store, by: By, bytes: &[u8]) -> Result<Saved> {
+    let held = blob(store, "text", bytes);
+    let base = Base::Whole(rev(store, "readme"));
+    let changes = vec![Change::Contents(held.blob().clone())];
+    let mut save = save("readme", page(), by, base, changes);
+    save.blobs = vec![held];
+    save.runner = Some("preview".into());
+    save.outcome.memo = json!(bytes.len());
+    store.save(save)
+}
+fn said(what: &str) -> Activity {
+    let values = fields(json!({ "what": what, "title": "Tea", "secret": "not in the line" }));
+    Activity {
+        id: "said".into(),
+        values,
+    }
+}
+
+const STEPS: &[Step] = &[
+    |s, by| folder(s, "top", None, by),
+    |s, by| folder(s, "people", Some("top"), by),
+    |s, by| folder(s, "sam", Some("people"), by),
+    |s, by| {
+        let to = To::Account(Some(Account::default()));
+        edit(s, "sam", by, to)
+    },
+    // A page, two versions, and back to the first.
+    |s, by| {
+        let held = blob(s, "text", b"one");
+        let mut new = create("readme", Some("top"), page(), by);
+        new.outcome = outcome(vec![Change::Contents(held.blob().clone())]);
+        new.outcome.activity = vec![said("hello")];
+        new.blobs = vec![held];
+        s.create(new)
+    },
+    |s, by| write(s, by, b"two, which is longer"),
+    |s, by| write(s, by, b"one"),
+    // Something with records and blobs in it from the start.
+    |s, by| {
+        let held = blob(s, "covers", b"a cover");
+        let mut new = create("list", Some("top"), things(), by);
+        let cover = held.blob().id.clone();
+        new.outcome = outcome(vec![Change::Put(thing(
+            "a",
+            json!({ "title": "Tea", "cover": cover }),
+        ))]);
+        new.outcome.reply = json!({ "made": "a" });
+        new.outcome.activity = vec![said("hi")];
+        new.blobs = vec![held];
+        s.create(new)
+    },
+    |s, by| {
+        // One is shared with the page, one with another record.
+        let (one, two) = (blob(s, "files", b"one"), blob(s, "files", b"a big file"));
+        let cover = blob(s, "covers", b"a cover");
+        let ids = json!([one.blob().id, two.blob().id]);
+        let changes = vec![
+            Change::Put(thing(
+                "b",
+                json!({ "title": "Bread", "rank": 20, "files": ids }),
+            )),
+            Change::Put(thing(
+                "c",
+                json!({ "rank": 10, "score": 0.1, "cover": cover.blob().id }),
+            )),
+            Change::Patch(thing("c", json!({ "done": true }))),
+        ];
+        let mut save = save("list", things(), by, inside(s, "list"), changes);
+        save.outcome.reply = json!([1, 2, 3]);
+        save.outcome.activity = vec![said("one"), said("two")];
+        save.blobs = vec![one, two, cover];
+        s.save(save)
+    },
+    // Changes a field, clears one, and lets go of a blob.
+    |s, by| {
+        let patch = json!({ "title": "Rye", "rank": null, "files": [] });
+        let changes = vec![Change::Patch(thing("b", patch))];
+        s.save(save("list", things(), by, inside(s, "list"), changes))
+    },
+    // Removes one and brings an old blob back in another.
+    |s, by| {
+        let big = blob(s, "files", b"a big file");
+        let changes = vec![
+            remove("a"),
+            Change::Patch(thing("b", json!({ "files": [big.blob().id] }))),
+        ];
+        s.save(save("list", things(), by, inside(s, "list"), changes))
+    },
+    // Only a memo, and only something to say.
+    |s, by| {
+        let mut save = save("list", things(), by, inside(s, "list"), vec![]);
+        save.runner = Some("remind".into());
+        save.outcome.memo = json!({ "until": 5 });
+        s.save(save)
+    },
+    |s, by| {
+        let mut save = save("list", things(), by, inside(s, "list"), vec![]);
+        save.outcome.activity = vec![said("soon")];
+        s.save(save)
+    },
+    |s, by| edit(s, "list", by, To::Settings(json!({ "color": "red" }))),
+    |s, by| {
+        let share = Some(Share {
+            level: Level::Write,
+            only_here: true,
+            until: Some(9),
+        });
+        edit(
+            s,
+            "list",
+            by,
+            To::Share {
+                user: "sam".into(),
+                share,
+            },
+        )
+    },
+    |s, by| {
+        let to = To::Place {
+            parent: "people".into(),
+            name: "Our list".into(),
+        };
+        edit(s, "list", by, to)
+    },
+    // One that comes and goes, with things in it.
+    |s, by| s.create(create("brief", Some("top"), things(), by)),
+    |s, by| {
+        let held = blob(s, "files", b"soon gone");
+        let changes = vec![Change::Put(thing("x", json!({ "cover": held.blob().id })))];
+        let mut save = save("brief", things(), by, inside(s, "brief"), changes);
+        save.blobs = vec![held];
+        s.save(save)
+    },
+    |s, by| {
+        // The same request as before. Nothing may happen.
+        let by = By {
+            request: Some("step 17".into()),
+            ..by
+        };
+        let changes = vec![Change::Put(thing("y", json!({})))];
+        s.save(save("brief", things(), by, Base::Whole(0), changes))
+    },
+    |s, by| delete(s, "brief", by),
+    |s, by| delete(s, "readme", by),
+    // The same place and the same ID again.
+    |s, by| s.create(create("brief", Some("top"), things(), by)),
+    // Four that are refused.
+    |s, by| s.create(create("other", Some("nowhere"), things(), by)),
+    |s, by| {
+        let mut new = create("other", Some("top"), things(), by);
+        new.name = "My brief".into();
+        new.outcome = outcome(vec![Change::Put(thing("x", json!({})))]);
+        s.create(new)
+    },
+    |s, by| {
+        let changes = vec![Change::Put(thing("z", json!({}))), remove("nobody")];
+        s.save(save("list", things(), by, inside(s, "list"), changes))
+    },
+    |s, by| {
+        let changes = vec![Change::Put(thing("z", json!({})))];
+        s.save(save("list", things(), by, Base::Whole(1), changes))
+    },
+];
+
+fn edit(store: &Store, node: &str, by: By, to: To) -> Result<Saved> {
+    let base = rev(store, node);
+    let line = Line {
+        id: "edited".into(),
+        text: "edited this".into(),
+        values: fields(json!({})),
+    };
+    store.edit(Edit {
+        node: node.into(),
+        by,
+        base,
+        to,
+        said: vec![line],
+    })
+}
+
+fn delete(store: &Store, node: &str, by: By) -> Result<Saved> {
+    let base = rev(store, node);
+    store.delete(Delete {
+        node: node.into(),
+        by,
+        base,
+        said: vec![],
+    })
+}
+
+/// The store is closed and opened again before these, so the first change to a
+/// file after a start is in the story too.
+const OPEN_AGAIN: &[usize] = &[5, 9, 11, 17, 19];
+
+/// Does every step from a number on.
+fn tell(folder: &Path, mut store: Store, from: usize, mut each: impl FnMut(&Store, usize)) {
+    for i in from..STEPS.len() {
+        if OPEN_AGAIN.contains(&i) {
+            drop(store);
+            store = Store::open(folder).unwrap();
+        }
+        each(&store, i);
+    }
+}
+
+/// Does one step. Returns the answer as text, without whether it was repeated,
+/// because that is the one thing a retry may change.
+fn take(store: &Store, i: usize) -> String {
+    let by = by(1_798_000_000_000 + i as i64 * 1000, &format!("step {i}"));
+    let answer = STEPS[i](store, by).map(|mut saved| {
+        assert!(saved.shown, "at step {i}");
+        saved.repeated = false;
+        saved
+    });
+    format!("{answer:?}")
+}
+
+/// What a clean run gives: the answers, and the files before the first step and
+/// after each.
+#[derive(Serialize, Deserialize)]
+struct Clean {
+    answers: Vec<String>,
+    files: Vec<Vec<String>>,
+}
+
+fn clean() -> &'static Clean {
+    static CLEAN: OnceLock<Clean> = OnceLock::new();
+    CLEAN.get_or_init(run_clean)
+}
+
+fn run_clean() -> Clean {
+    let home = tempfile::tempdir().unwrap();
+    let store = Store::open(home.path()).unwrap();
+    let (mut answers, mut files) = (vec![], vec![everything(home.path())]);
+    tell(home.path(), store, 0, |store, i| {
+        answers.push(take(store, i));
+        files.push(everything(home.path()));
+        assert_eq!(recount(home.path()), Vec::<String>::new(), "after step {i}");
+    });
+    Clean { answers, files }
+}
+
+/// In the child: goes on from the last step that was confirmed.
+pub fn scenario(folder: &Path) {
+    let path = folder.join("journal");
+    let next = journal(&path).iter().filter(|(_, done)| *done).count();
+    let journal = Journal::open(&path);
+    let folder = folder.join("store");
+    let store = Store::open(&folder).unwrap();
+    tell(&folder, store, next, |store, i| {
+        journal.trying(&json!(i));
+        take(store, i);
+        journal.confirmed(&json!(i));
+    });
+}
+
+/// In the child: only opens the store and closes it again.
+pub fn just_open(folder: &Path) {
+    drop(Store::open(&folder.join("store")).unwrap());
+}
+
+/// In the child: whether what is there is right, and whether the story can go on
+/// from there.
+pub fn check(folder: &Path) {
+    let clean = std::fs::read(std::env::var(CLEAN).unwrap()).unwrap();
+    let clean: Clean = serde_json::from_slice(&clean).unwrap();
+    let store_folder = folder.join("store");
+    let steps = journal(&folder.join("journal"));
+    let done = steps.iter().filter(|(_, confirmed)| *confirmed).count();
+    let store = Store::open(&store_folder).unwrap();
+    let wrong = recount(&store_folder);
+    assert_eq!(wrong, Vec::<String>::new());
+    let found = everything(&store_folder);
+    let fine = found == clean.files[done] || steps.len() > done && found == clean.files[done + 1];
+    if !fine {
+        let differs = |a: &[String], b: &[String]| -> Vec<String> {
+            a.iter().filter(|row| !b.contains(row)).cloned().collect()
+        };
+        let expected = &clean.files[done];
+        let (more, less) = (differs(&found, expected), differs(expected, &found));
+        panic!("after step {done} there is too much: {more:#?} and too little: {less:#?}");
+    }
+    tell(&store_folder, store, done, |store, i| {
+        assert_eq!(take(store, i), clean.answers[i], "step {i}");
+    });
+    assert_eq!(everything(&store_folder), clean.files[STEPS.len()]);
+    assert_eq!(recount(&store_folder), Vec::<String>::new());
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let to = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &to);
+        } else {
+            std::fs::copy(entry.path(), to).unwrap();
+        }
+    }
+}
+
+/// Leaves out the 2nd to 256th time of the step that makes 256 folders.
+fn no_repeats(mut places: Vec<String>) -> Vec<String> {
+    places.retain(|p| !p.starts_with("make a folder for blobs#") || p.ends_with("#1"));
+    places
+}
+
+fn names(places: &[String]) -> Vec<String> {
+    places
+        .iter()
+        .map(|p| p.split('#').next().unwrap().to_owned())
+        .collect()
+}
+
+/// Something wrong with a store on purpose.
+struct Flaw {
+    how: &'static str,
+    /// What the test has to say about it.
+    reason: &'static str,
+    /// Where dying shows it. These places go first, only to save time.
+    where_: &'static str,
+}
+
+/// Kills the story at every place it passes, and says what was wrong
+/// afterwards. With a flaw, it stops when it has found that.
+fn kill_everywhere(flaw: Option<Flaw>) -> Vec<String> {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("clean");
+    std::fs::write(&path, serde_json::to_vec(clean()).unwrap()).unwrap();
+    let how = format!("{},{}", QUICK.1, flaw.as_ref().map_or("", |f| f.how));
+    let how = [(QUICK.0, how.as_str()), (CLEAN, path.to_str().unwrap())];
+    let wrong = Mutex::new(Vec::new());
+    let check = |folder: &Path, context: &str| {
+        if let Err(said) = run("store: check", folder, &how) {
+            wrong.lock().unwrap().push(format!("{context}: {said}"));
+        }
+    };
+    let whole = home.path().join("whole");
+    std::fs::create_dir(&whole).unwrap();
+    let mut all = no_repeats(places("store", &whole, &how));
+    assert!(all.len() > 200, "{}", all.len());
+    match &flaw {
+        Some(flaw) => all.sort_by_key(|place| !place.starts_with(flaw.where_)),
+        None => check(&whole, "without dying"),
+    }
+    let found = || match &flaw {
+        Some(flaw) => wrong
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|w: &String| w.contains(flaw.reason)),
+        None => false,
+    };
+
+    // Dying again while picking up what was left. Many places leave the same
+    // work behind, so each way that goes is tried once.
+    let ways = Mutex::new(HashSet::new());
+    side_by_side(&all, |place| {
+        if found() {
+            return;
+        }
+        let folder = tempfile::tempdir_in(home.path()).unwrap();
+        let died = folder.path().join("died");
+        std::fs::create_dir(&died).unwrap();
+        die_at(place, "store", &died, &how);
+
+        let again = folder.path().join("again");
+        copy(&died, &again);
+        let picking_up = no_repeats(places("store: open", &again, &how));
+        if flaw.is_none() && ways.lock().unwrap().insert(names(&picking_up)) {
+            for (i, second) in picking_up.iter().enumerate() {
+                let again = folder.path().join(format!("again {i}"));
+                copy(&died, &again);
+                die_at(second, "store: open", &again, &how);
+                check(&again, &format!("at {place} and then at {second}"));
+            }
+        }
+        check(&died, &format!("at {place}"));
+    });
+    let ways = ways.into_inner().unwrap();
+    assert!(flaw.is_some() || ways.len() > 3, "{ways:#?}");
+    wrong.into_inner().unwrap()
+}
+
+#[test]
+fn dying_at_any_step_loses_nothing() {
+    assert_eq!(kill_everywhere(None), Vec::<String>::new());
+}
+
+/// Runs the kill test on a store with a flaw, which it has to find.
+fn catches(how: &'static str, reason: &'static str, where_: &'static str) {
+    let flaw = Flaw {
+        how,
+        reason,
+        where_,
+    };
+    let wrong = kill_everywhere(Some(flaw)).join("\n");
+    assert!(wrong.contains(reason), "a store that {how}: {wrong:?}");
+}
+
+#[test]
+fn catches_a_store_that_confirms_before_saving() {
+    catches(
+        "confirms before saving",
+        "too little: [\n",
+        "a change is confirmed and not saved#1",
+    );
+}
+
+#[test]
+fn catches_a_store_that_counts_a_repeated_note_twice() {
+    catches(
+        "counts a repeated note twice",
+        "went 0 to 1 after",
+        "a note is passed on",
+    );
+}
+
+#[test]
+fn catches_a_store_that_mentions_a_blob_before_it_is_in_place() {
+    let how = "mentions a blob before it is in place";
+    catches(how, "is mentioned and not there", "a write is on disk#1");
+}
+
+#[test]
+fn catches_a_store_that_saves_records_and_their_note_separately() {
+    let how = "saves records and their note separately";
+    catches(how, "org.db heard", "a change is saved without its note");
+}
+
+#[test]
+fn catches_a_store_that_does_not_mark_a_file_before_changing_it() {
+    let how = "does not mark a file before changing it";
+    catches(how, "org.db heard", "a change is in its node file");
+}
+
+#[test]
+fn catches_a_store_that_removes_a_file_before_its_node() {
+    let how = "removes a file before its node";
+    catches(
+        how,
+        "nodes with a file are",
+        "a file is gone before its node",
+    );
+}
+
+#[test]
+fn the_story_covers_what_it_should() {
+    // If someone removes a step, the kill test gets weaker without failing.
+    let clean = clean();
+    let refused: Vec<_> = clean
+        .answers
+        .iter()
+        .filter(|a| a.starts_with("Err"))
+        .collect();
+    assert_eq!(refused.len(), 4, "{refused:#?}");
+    assert!(refused[0].contains("node nowhere"), "{refused:?}");
+    assert!(
+        refused[1].contains("something called My brief"),
+        "{refused:?}"
+    );
+    assert!(refused[2].contains("thing nobody"), "{refused:?}");
+    assert!(
+        refused[3].contains("Stale") && refused[3].contains("current: 4"),
+        "{refused:?}"
+    );
+    assert_eq!(
+        clean.answers[17], clean.answers[18],
+        "the same request, the same answer"
+    );
+    let end = clean.files.last().unwrap().join("\n");
+    assert!(
+        !end.contains("not in the line"),
+        "a line keeps only what it mentions"
+    );
+}

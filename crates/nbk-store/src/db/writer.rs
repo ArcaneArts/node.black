@@ -103,6 +103,11 @@ impl Writer {
         hold(&self.queue).waiting.len()
     }
 
+    #[cfg(test)]
+    pub fn save_late(&self) {
+        hold(&self.file).save_late();
+    }
+
     pub fn write<T: Send + 'static>(
         &self,
         work: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
@@ -146,14 +151,11 @@ impl File {
     /// Saves a whole group or none of it. Only when this returns `Ok` is
     /// anything on disk, and only then may anyone be told.
     fn save(&mut self, group: &mut [Box<dyn Job>]) -> Result<()> {
+        #[cfg(test)]
+        self.save_late();
         if !self.conn.is_autocommit() {
             // Left behind by a panic or a failed write.
-            let end = if broken!("confirms before saving") {
-                "COMMIT"
-            } else {
-                "ROLLBACK"
-            };
-            self.conn.execute_batch(end)?;
+            self.conn.execute_batch("ROLLBACK")?;
         }
         self.name_it()?;
         let saved = self.try_to_save(group);
@@ -188,6 +190,16 @@ impl File {
         conn.execute_batch("COMMIT")?;
         passed!("a write is on disk");
         Ok(())
+    }
+
+    /// Only for a store that is broken on purpose: saves what somebody was told
+    /// is saved.
+    #[cfg(test)]
+    fn save_late(&self) {
+        if broken!("confirms before saving") && !self.conn.is_autocommit() {
+            passed!("a change is confirmed and not saved");
+            self.conn.execute_batch("COMMIT").unwrap();
+        }
     }
 
     /// Before the first write, makes sure the names of the file and its log

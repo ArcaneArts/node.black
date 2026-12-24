@@ -11,13 +11,21 @@ publish.workspace = true
 [dependencies]
 nbk-driver.workspace = true
 rusqlite.workspace = true
+serde.workspace = true
+# Without this feature a decimal number can come back a tiny bit different.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-rustix.workspace = true
-serde_json.workspace = true
+nbk-driver-test.workspace = true
+nbk-example-calendar = { path = "../../drivers/example-calendar" }
+nbk-example-note = { path = "../../drivers/example-note" }
 tempfile.workspace = true
+tokio.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+rustix.workspace = true
 
 [lints]
 workspace = true

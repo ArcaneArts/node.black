@@ -12,6 +12,8 @@ pub(crate) use hash::Hash;
 pub use held::Held;
 
 use crate::disk::{Disk, NewFile};
+#[cfg(test)]
+use crate::hold;
 use crate::{Error, Result};
 use held::Holds;
 use nbk_driver::Blob;
@@ -30,6 +32,10 @@ pub(crate) struct Blobs {
     folder: PathBuf,
     holds: Arc<Holds>,
     next: AtomicU64,
+    /// Only for a store that is broken on purpose: blobs that were promised and
+    /// are not in place yet.
+    #[cfg(test)]
+    late: std::sync::Mutex<Vec<(PathBuf, PathBuf)>>,
 }
 
 impl Blobs {
@@ -42,6 +48,8 @@ impl Blobs {
             folder: folder.to_owned(),
             holds: Arc::default(),
             next: AtomicU64::new(0),
+            #[cfg(test)]
+            late: std::sync::Mutex::default(),
         };
         let unfinished = blobs.unfinished();
         let folders = (0..=255).map(|n| folder.join(format!("{n:02x}")));
@@ -88,8 +96,17 @@ impl Blobs {
         drop(to);
 
         // Held from before it has its name, so cleaning up cannot take it.
-        let hold = self.holds.take(hash);
+        let hold_on = self.holds.take(hash);
         let place = self.place(hash);
+        #[cfg(test)]
+        if broken!("mentions a blob before it is in place") {
+            for (file, place) in hold(&self.late).drain(..) {
+                self.disk.rename(&file, &place).map_err(about)?;
+            }
+            hold(&self.late).push((file.to_owned(), place));
+            let id = hash.to_string();
+            return Ok(Held::new(Blob { id, bytes }, label, hold_on));
+        }
         // Even if there is a file already. It has the same bytes, unless it was
         // damaged, and its name may not have been flushed yet.
         step!("put a blob in place");
@@ -99,7 +116,7 @@ impl Blobs {
         self.flush(&self.folder.join(&hash.to_string()[..2]))?;
         passed!("a blob is safe");
         let id = hash.to_string();
-        Ok(Held::new(Blob { id, bytes }, label, hold))
+        Ok(Held::new(Blob { id, bytes }, label, hold_on))
     }
 
     /// Reads a blob from the start. If the bytes turn out not to match the

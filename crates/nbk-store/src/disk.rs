@@ -71,7 +71,7 @@ impl Disk for ThisDisk {
     }
 
     fn flush_folder(&self, folder: &Path) -> io::Result<()> {
-        if cfg!(unix) {
+        if cfg!(unix) && !broken!("flushes only the ordinary way") {
             File::open(folder)?.sync_all()?;
         }
         Ok(())
@@ -80,6 +80,9 @@ impl Disk for ThisDisk {
 
 impl NewFile for File {
     fn flush_to_disk(&mut self) -> io::Result<()> {
+        if broken!("flushes only the ordinary way") {
+            return self.flush();
+        }
         self.sync_all()
     }
 }

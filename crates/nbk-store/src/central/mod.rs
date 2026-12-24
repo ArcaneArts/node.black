@@ -1,0 +1,31 @@
+//! The central database: users, every node in the tree, access, the list of
+//! changes, and totals.
+//!
+//! Every function here works inside a read or a write that its caller started,
+//! so what one of them finds is still true when the next one acts on it.
+
+mod common;
+mod edit;
+mod layout;
+mod node;
+mod read;
+mod save;
+mod take;
+
+pub(crate) use common::{first_answer, read_json, usage_of, write_json};
+pub(crate) use edit::edit;
+pub(crate) use node::{Begun, begin, create, delete};
+pub(crate) use read::*;
+pub(crate) use save::{held, named, save};
+pub(crate) use take::{Floor, clear_marks, mark, marks, take};
+
+use crate::Result;
+use crate::db::{Db, IfMissing};
+use std::path::Path;
+
+/// Everybody lists folders at the same time, so this file gets a few readers.
+const READERS: usize = 4;
+
+pub(crate) fn open(path: &Path) -> Result<Db> {
+    Db::open(path, layout::LAYOUT, IfMissing::Make, READERS)
+}

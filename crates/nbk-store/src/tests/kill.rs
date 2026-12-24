@@ -8,7 +8,6 @@
 use super::faults;
 use serde_json::Value;
 use std::io::{BufRead, Write};
-use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -80,6 +79,10 @@ fn child() {
         "blobs many" => super::blobs::many_uploads(&folder),
         "db" => super::db::scenario(&folder),
         "db many" => super::db::many_writers(&folder),
+        "store" => super::steps::scenario(&folder),
+        "store: check" => super::steps::check(&folder),
+        "store: crowd" => super::crowd::scenario(&folder),
+        "store: open" => super::steps::just_open(&folder),
         other => panic!("there is no scenario {other}"),
     }
 }
@@ -104,6 +107,17 @@ pub fn finish(child: Child) {
     assert!(done.status.success(), "{}: {said}", done.status);
 }
 
+/// Starts a child and runs it to its end. Returns what it said if that was not
+/// a good one.
+pub fn run(scenario: &str, folder: &Path, extra: &[(&str, &str)]) -> Result<(), String> {
+    let done = start(scenario, folder, extra).wait_with_output().unwrap();
+    let said = String::from_utf8_lossy(&done.stderr);
+    match done.status.success() {
+        true => Ok(()),
+        false => Err(format!("{}: {said}", done.status)),
+    }
+}
+
 /// Every place a scenario passes, in order.
 pub fn places(scenario: &str, folder: &Path, extra: &[(&str, &str)]) -> Vec<String> {
     let trace = folder.with_extension("trace");
@@ -120,7 +134,7 @@ pub fn die_at(place: &str, scenario: &str, folder: &Path, extra: &[(&str, &str)]
     extra.push((faults::DIE_AT, place));
     let done = start(scenario, folder, &extra).wait_with_output().unwrap();
     let said = String::from_utf8_lossy(&done.stderr);
-    assert_eq!(done.status.signal(), Some(9), "at {place}: {said}");
+    assert!(faults::was_killed(done.status), "at {place}: {said}");
 }
 
 /// Kills the child at a moment nobody chose, once it has got something done.
@@ -134,7 +148,10 @@ pub fn kill_after_a_while(mut child: Child, journal: &Path) {
     child.kill().unwrap();
     let done = child.wait_with_output().unwrap();
     let said = String::from_utf8_lossy(&done.stderr);
-    assert_eq!(done.status.signal(), Some(9), "it ended by itself: {said}");
+    assert!(
+        faults::was_killed(done.status),
+        "it ended by itself: {said}"
+    );
 }
 
 /// A number below `below` that is different every time.

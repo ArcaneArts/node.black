@@ -78,6 +78,8 @@ impl Db {
 
     /// Looks at the file as it is at one moment. Never waits for a write.
     pub fn read<T>(&self, look: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        #[cfg(test)]
+        self.writer.save_late();
         self.readers.read(look).map_err(|e| e.about(&self.path))
     }
 }
