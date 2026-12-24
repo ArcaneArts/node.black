@@ -76,6 +76,8 @@ fn child() {
     };
     let folder = PathBuf::from(std::env::var(FOLDER).unwrap());
     match scenario.as_str() {
+        "blobs" => super::blobs::scenario(&folder),
+        "blobs many" => super::blobs::many_uploads(&folder),
         "db" => super::db::scenario(&folder),
         "db many" => super::db::many_writers(&folder),
         other => panic!("there is no scenario {other}"),

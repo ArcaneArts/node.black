@@ -5,7 +5,7 @@
 //! safely on disk.** `docs/DESIGN.md` explains the layout, and lists what is
 //! proven here and what is trusted.
 //!
-//! Built so far: opening files, versions, and grouped writes.
+//! Built so far: opening files, versions, grouped writes, and blobs.
 
 #![cfg_attr(
     not(test),
@@ -15,12 +15,14 @@
 #[macro_use]
 mod faults;
 
+mod blobs;
 mod db;
 mod disk;
 mod error;
 #[cfg(test)]
 mod tests;
 
+pub use blobs::Held;
 pub use error::{Error, Result};
 
 use std::sync::{Mutex, MutexGuard};
