@@ -1,13 +1,14 @@
 // Everything the drafts remember while the page is open. A reload starts over.
 
 import { useSyncExternalStore } from 'react';
-import { SHARES } from '../data/access.ts';
+import { LIMITED, SHARES } from '../data/access.ts';
 import { ITEMS, makeArchive } from '../data/tree.ts';
 import type { Item, Level, Share, Sync } from '../data/types.ts';
 
 const items = new Map<string, Item>();
 const children = new Map<string, string[]>();
 let shares = [...SHARES];
+let limited: ReadonlySet<string> = new Set(LIMITED);
 let version = 0;
 const listeners = new Set<() => void>();
 
@@ -118,25 +119,51 @@ export function setSync(id: string, sync: Sync) {
   changed();
 }
 
-const RANK: Record<Level, number> = { read: 0, write: 1, admin: 2 };
+export const RANK: Record<Level, number> = { read: 0, write: 1, admin: 2 };
 
-/** Who has access here, and which node gave it to them. Personal folders do
- * not inherit. */
-export function sharesOn(id: string): Share[] {
-  const best = new Map<string, Share>();
+type Best = Map<string, Share>;
+
+function stronger(best: Best, share: Share) {
+  const had = best.get(share.who);
+  if (!had || RANK[share.level] >= RANK[had.level]) best.set(share.who, share);
+}
+
+/** What someone put on this thing itself. */
+export const sharesAt = (id: string): Share[] => shares.filter((one) => one.on === id);
+
+/** What everyone has from the folders above, before this thing limits it.
+ * Personal folders do not inherit. */
+export function sharesAbove(id: string): Share[] {
+  const best: Best = new Map();
   const path = above(id);
   const personal = path.findLastIndex((item) => item.kind === 'person' || item.kind === 'avatar');
-  for (const item of path.slice(Math.max(personal, 0))) {
-    for (const share of shares.filter((one) => one.on === item.id)) {
-      if (share.onlyThis && item.id !== id) continue;
-      const had = best.get(share.who);
-      if (!had || RANK[share.level] >= RANK[had.level]) best.set(share.who, share);
-    }
+  for (const item of path.slice(Math.max(personal, 0), -1)) {
+    if (limited.has(item.id)) for (const one of [...best.values()]) if (one.level !== 'admin') best.delete(one.who);
+    for (const share of sharesAt(item.id)) if (!share.onlyThis) stronger(best, share);
   }
+  return [...best.values()];
+}
+
+/** Who has access here, and which node gave it to them. */
+export function sharesOn(id: string): Share[] {
+  const best: Best = new Map();
+  for (const share of sharesAbove(id)) if (share.level === 'admin' || !limited.has(id)) stronger(best, share);
+  for (const share of sharesAt(id)) stronger(best, share);
   return [...best.values()].sort((a, b) => RANK[b.level] - RANK[a.level]);
 }
 
 export function setShares(change: (now: Share[]) => Share[]) {
   shares = change(shares);
+  changed();
+}
+
+/** Limited to its own list: only Admins get in from above. */
+export const isLimited = (id: string): boolean => limited.has(id);
+
+export function setLimited(id: string, on: boolean) {
+  const next = new Set(limited);
+  if (on) next.add(id);
+  else next.delete(id);
+  limited = next;
   changed();
 }

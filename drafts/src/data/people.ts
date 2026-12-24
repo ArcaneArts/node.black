@@ -12,6 +12,11 @@ export const USERS: User[] = [
 
 const byId = new Map(USERS.map((u) => [u.id, u]));
 
+/** Adds people only one screen needs. */
+export function know(more: User[]) {
+  for (const one of more) byId.set(one.id, one);
+}
+
 export function user(id: string): User {
   return byId.get(id) ?? { id, name: id, is: 'person' };
 }

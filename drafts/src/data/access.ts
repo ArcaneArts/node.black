@@ -11,7 +11,13 @@ export const SHARES: Share[] = [
   { on: 'contracts', who: 'claude', level: 'read', onlyThis: true },
   { on: 'support', who: 'lee', level: 'write' },
   { on: 'photos', who: 'lee', level: 'write' },
+  // Whoever is Admin on an avatar can connect AIs to it.
+  { on: 'u-claude', who: 'dana', level: 'admin' },
+  { on: 'u-claude', who: 'lee', level: 'admin' },
 ];
+
+/** Limited to their own list. Only Admins get in from above. */
+export const LIMITED: string[] = ['contracts', 'legal'];
 
 export const ACTIVITY: Happened[] = [
   { on: 'brief', who: 'claude', did: 'is editing this now', at: minutesAgo(0) },
