@@ -1,0 +1,87 @@
+/* One surface, no dividers, and no color unless something is happening.
+ * Every size, color and time in the product starts here. */
+
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#fbfbfa, #0e0e0f);
+  --panel: light-dark(#ffffff, #1a1a1c);
+  --text: light-dark(#19191a, #ededee);
+  --muted: light-dark(#66666a, #9b9ba1);
+  --faint: light-dark(#a3a3a8, #5c5c62);
+  --fill-1: light-dark(rgb(0 0 0 / 3.5%), rgb(255 255 255 / 5%));
+  --fill-2: light-dark(rgb(0 0 0 / 6.5%), rgb(255 255 255 / 9%));
+  --fill-3: light-dark(rgb(0 0 0 / 11%), rgb(255 255 255 / 15%));
+  --strong: light-dark(#19191a, #f2f2f3);
+  --on-strong: light-dark(#ffffff, #101011);
+  --glass: light-dark(rgb(255 255 255 / 78%), rgb(38 38 41 / 74%));
+  --shade: light-dark(rgb(0 0 0 / 16%), rgb(0 0 0 / 50%));
+
+  /* Something is happening. */
+  --moving: light-dark(#1769d2, #6cb0ff);
+  --trouble: light-dark(#c62d2d, #ff8080);
+  --attention: light-dark(#8f5b00, #efb343);
+  --someone: light-dark(#0b7a5c, #4fd3a8);
+
+  /* Content that has a color of its own, such as a calendar or a label. The
+   * steps and the order are checked for color-blind eyes. Some are light, so a
+   * name always stands beside them. */
+  --tint-blue: light-dark(#257de0, #338ced);
+  --tint-orange: light-dark(#f47230, #e76624);
+  --tint-teal: light-dark(#00b894, #00a888);
+  --tint-yellow: light-dark(#f2a600, #d28e05);
+  --tint-pink: light-dark(#ee7fac, #e24d8b);
+  --tint-green: light-dark(#008a17, #0aac23);
+  --tint-purple: light-dark(#6a4ce2, #9887ef);
+  --tint-red: light-dark(#ec4647, #eb6263);
+
+  --round: 10px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; scrollbar-width: thin; scrollbar-color: var(--fill-3) transparent; }
+html, body, #root { height: 100%; }
+body { background: var(--ground); color: var(--text); overflow: hidden; overscroll-behavior: none; }
+button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
+button { background: none; border: 0; padding: 0; cursor: default; }
+a { color: inherit; text-decoration: none; }
+h1, h2, h3, h4, h5 { font-size: inherit; font-weight: 600; }
+small { font-size: 12px; }
+svg { flex: none; display: block; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 6px; }
+
+.nb-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.nb-glass { background: var(--glass); backdrop-filter: blur(26px) saturate(1.5); box-shadow: 0 12px 40px -8px var(--shade), 0 2px 8px -2px var(--shade); }
+
+/* A bar that content scrolls under. The blur gets weaker toward the edge. */
+.nb-feather { position: absolute; inset: 0 0 -12px; z-index: -1; pointer-events: none; --to: to bottom; }
+.nb-feather i { position: absolute; inset: 0; backdrop-filter: blur(var(--b)); mask: linear-gradient(var(--to), #000 var(--s), transparent var(--e)); }
+.nb-feather i:nth-child(1) { --b: 2px; --s: 60%; --e: 100%; }
+.nb-feather i:nth-child(2) { --b: 6px; --s: 40%; --e: 86%; }
+.nb-feather i:nth-child(3) { --b: 14px; --s: 20%; --e: 74%; background: linear-gradient(var(--to), var(--ground) 40%, transparent); }
+.nb-feather[data-up] { --to: to top; inset: -40px 0 0; }
+.nb-feather[data-up] i:nth-child(1) { --s: calc(100% - 26px); --e: 100%; }
+.nb-feather[data-up] i:nth-child(2) { --s: calc(100% - 40px); --e: calc(100% - 12px); }
+.nb-feather[data-up] i:nth-child(3) { --s: calc(100% - 50px); --e: calc(100% - 22px); background: color-mix(in srgb, var(--ground) 92%, transparent); }
+
+@keyframes nb-appear { from { opacity: 0; } }
+@keyframes nb-fade-up { from { opacity: 0; translate: 0 10px; } }
+@keyframes nb-pop { from { opacity: 0; scale: 0.96; translate: 0 -4px; } }
+@keyframes nb-breathe { to { opacity: 0.4; } }
+@keyframes nb-beat { to { opacity: 0.35; } }
+
+/* Something growing out of its row into a page, and back. */
+::view-transition-group(*) { animation-duration: 380ms; animation-timing-function: var(--ease); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 240ms; animation-timing-function: var(--ease); }
+::view-transition-old(grows), ::view-transition-new(grows) { height: 100%; width: auto; object-fit: contain; object-position: left center; }
+::view-transition-old(grows-picture), ::view-transition-new(grows-picture) { height: 100%; width: 100%; object-fit: cover; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

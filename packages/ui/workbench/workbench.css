@@ -1,0 +1,12 @@
+/* The page around the components. Nothing here changes one of them. */
+.wb { height: 100%; overflow-y: auto; padding: 0 clamp(18px, 4vw, 56px) 80px; }
+.wb > nav { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 22px 0 10px; color: var(--muted); }
+.wb > nav b { color: var(--text); } .wb > nav a[aria-current] { color: var(--text); font-weight: 600; } .wb > nav span { display: contents; }
+.wb > section > article { padding-top: 44px; }
+.wb > section > article > h2 { font: 600 15px var(--mono); margin-bottom: 14px; }
+.wb-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 34px 48px; align-items: start; }
+.wb-row > figure { margin: 0; min-width: 0; }
+.wb-row > figure[data-wide] { grid-column: 1 / -1; }
+.wb-row > figure > figcaption { margin-bottom: 12px; font-size: 12px; color: var(--faint); }
+.wb-wrong { color: var(--trouble); white-space: pre-wrap; }
+.wb-window { position: relative; height: 460px; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px var(--fill-2); }

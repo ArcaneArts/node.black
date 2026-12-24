@@ -1,0 +1,206 @@
+import { ArrowLeft, PanelRight } from 'lucide-react';
+import { type ReactNode, useRef, useState } from 'react';
+import './screen.css';
+import { type Acts, ActMenu, useOffer } from './acts.tsx';
+import { Dialog } from './dialog.tsx';
+import { useLink } from './host.tsx';
+import { useUnder } from './lines.ts';
+import { openMenu, useMenuOn } from './menu.tsx';
+import { Count, Faces, type Lead, LeadMark } from './marks.tsx';
+import { PathBar, type PathPart, type Suggest } from './path.tsx';
+import type { Icon } from './types.ts';
+import { useWidth } from './width.ts';
+
+/** What stands beside the contents: a look at what is chosen, or comments. */
+export interface Panel {
+  /** Such as `Preview` or `Comments`. */
+  name: string;
+  icon?: Icon;
+  /** Shown beside the icon, such as how many comments there are. */
+  count?: number;
+  children: ReactNode;
+  /** `button` puts it behind a button where there is no room, and it opens as
+   * a flyout. `gone` leaves it out, for a look at what opens anyway. */
+  narrow?: 'button' | 'gone';
+  /** Closed until someone asks for it. */
+  closed?: boolean;
+  /** To open and close it from outside. */
+  open?: boolean;
+  onOpen?: (open: boolean) => void;
+}
+
+/** One screen: a bar that says where you are, the contents, and what belongs
+ * beside or under them. Everything scrolls under the bar. */
+export function Screen<T = void>(props: {
+  /** Where this is in the tree. Each part can be pressed, and one can be typed. */
+  path?: readonly PathPart[];
+  suggest?: Suggest;
+  /** For a screen that is not in the tree, such as an app. */
+  title?: string;
+  lead?: Lead;
+  /** Where the arrow goes. Always shown on a phone, and next to a `title`. */
+  back?: { to: string; name: string } | undefined;
+  /** Everyone who has access, as faces. Pressing them opens sharing. */
+  who?: { ids: readonly string[]; here?: readonly string[]; onPress: () => void } | undefined;
+  /** Everything that can be done here: the three dots, right-click on the
+   * page, keys and the command bar. */
+  acts?: Acts<T>;
+  on?: T;
+  /** Up to three icons that are used all the time: `<Act quiet …/>` */
+  tools?: ReactNode;
+  /** The one thing this screen is for: `<Act main …/>` or `<ActMenu main …/>` */
+  main?: ReactNode;
+  /** `Strip` or `Offline`, above the contents. */
+  strip?: ReactNode;
+  panel?: Panel | undefined;
+  /** Stays at the bottom while the rest scrolls, such as `Compose`. */
+  foot?: ReactNode;
+  /** `reading` keeps lines short. `full` has no edges, for `Split` and
+   * `Canvas`. */
+  room?: 'normal' | 'reading' | 'full';
+  children: ReactNode;
+}) {
+  const { path, suggest, title, lead, back, who, acts = [], on, tools, main, strip, panel, foot, room = 'normal', children } = props;
+  const width = useWidth();
+  const link = useLink();
+  const scroller = useRef<HTMLDivElement>(null);
+  const [beside, setBeside] = useState(!panel?.closed);
+  const [flyout, setFlyout] = useState(false);
+  const name = title ?? path?.at(-1)?.name ?? '';
+  const roomy = width === 'desktop';
+  const narrow = panel?.narrow ?? 'button';
+  const isOpen = panel?.open ?? (roomy ? beside : flyout);
+  const setOpen = (to: boolean) => {
+    if (roomy) setBeside(to);
+    else setFlyout(to);
+    panel?.onOpen?.(to);
+  };
+  useOffer(acts, on as T, name);
+  useUnder(scroller, room);
+  const { on: menu } = useMenuOn(acts.length > 0 ? (at) => openMenu({ at, about: name, acts, on: on as T }) : undefined);
+  const showsPanel = panel && isOpen && roomy;
+  const PanelIcon = panel?.icon ?? PanelRight;
+
+  return (
+    <div className="nb-screen" data-room={room} data-beside={showsPanel || undefined}>
+      <div className="nb-screen-main" {...menu}>
+        <div className="nb-scroll" data-scroll data-head="64" data-foot={foot ? 120 : width === 'phone' ? 74 : 0} ref={scroller}>
+          <header className="nb-bar">
+            <div className="nb-feather" aria-hidden><i /><i /><i /></div>
+            {back && (
+              <a className="nb-act nb-back" data-kind="icon" data-always={title !== undefined || undefined} {...link(back.to, path?.at(-1)?.id)} aria-label={`Back to ${back.name}`}><ArrowLeft size={18} /></a>
+            )}
+            {lead && <LeadMark lead={lead} />}
+            {path && title === undefined ? <PathBar path={path} {...(suggest && { suggest })} /> : <h1 className="nb-title" title={name.length > 40 ? name : undefined}>{name}</h1>}
+            <div className="nb-bar-does">
+              {who && <button type="button" className="nb-who" aria-label="Who has access" onClick={who.onPress}><Faces who={who.ids} here={who.here ?? []} /></button>}
+              {acts.length > 0 && <ActMenu acts={acts} on={on as T} about={name} />}
+              {tools}
+              {panel && (roomy || narrow === 'button') && (
+                <button
+                  type="button"
+                  className="nb-act nb-panel-button"
+                  data-kind="icon"
+                  data-counted={panel.count ? '' : undefined}
+                  aria-label={panel.count ? `${panel.name}, ${panel.count}` : panel.name}
+                  title={panel.name}
+                  aria-pressed={isOpen}
+                  onClick={() => setOpen(!isOpen)}
+                >
+                  <PanelIcon size={18} aria-hidden />
+                  {panel.count !== undefined && <Count of={panel.count} />}
+                </button>
+              )}
+              {main}
+            </div>
+          </header>
+          {strip}
+          {children}
+        </div>
+        {foot && (
+          <div className="nb-foot">
+            <div className="nb-feather" data-up aria-hidden><i /><i /><i /></div>
+            {foot}
+          </div>
+        )}
+      </div>
+      {showsPanel && <aside className="nb-panel" aria-label={panel.name} data-scroll>{panel.children}</aside>}
+      {panel && !roomy && narrow === 'button' && isOpen && <Dialog title={panel.name} onClose={() => setOpen(false)}><div className="nb-panel-in">{panel.children}</div></Dialog>}
+    </div>
+  );
+}
+
+/** A list with whatever is chosen from it next to it. On a phone it is one or
+ * the other, and the screen's back arrow returns to the list. For mail, chat
+ * and notes. Give the `Screen` around it `room="full"`. */
+export function Split({ list, label, children }: {
+  list: ReactNode;
+  /** What the list is, such as `Messages`. */
+  label: string;
+  /** What is chosen, or null for only the list. */
+  children: ReactNode;
+}) {
+  const open = children !== null && children !== undefined && children !== false;
+  return (
+    <div className="nb-split" data-open={open || undefined}>
+      <section className="nb-split-list" aria-label={label} data-scroll>{list}</section>
+      <section className="nb-split-page" data-scroll>{children}</section>
+    </div>
+  );
+}
+
+/** A part of a page with a short name. */
+export function Section({ title, act, quiet = false, children }: {
+  title?: string;
+  /** At the other end of the title: `<Act plain …/>` */
+  act?: ReactNode;
+  /** A small gray name, for parts that are looked at and seldom changed. */
+  quiet?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section className="nb-section" data-quiet={quiet || undefined}>
+      {(title || act) && <header>{title && <h2>{title}</h2>}{act}</header>}
+      {children}
+    </section>
+  );
+}
+
+/** Two or three parts beside each other, and under each other where it is
+ * narrow. */
+export function Beside({ children }: { children: ReactNode }) {
+  return <div className="nb-beside">{children}</div>;
+}
+
+export interface Tab<Id extends string = string> {
+  id: Id;
+  name: string;
+  count?: number;
+}
+
+/** Different sides of one thing, such as a pull request's talk and its
+ * changes. Not for going somewhere else. */
+export function Tabs<Id extends string>({ label, tabs, at, onGo }: { label: string; tabs: readonly Tab<Id>[]; at: Id; onGo: (to: Id) => void }) {
+  return (
+    <div
+      className="nb-tabs"
+      role="tablist"
+      aria-label={label}
+      onKeyDown={(e) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (!step) return;
+        const i = tabs.findIndex((one) => one.id === at);
+        const to = tabs[(i + step + tabs.length) % tabs.length];
+        if (to) onGo(to.id);
+        e.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')[(i + step + tabs.length) % tabs.length]?.focus();
+        e.preventDefault();
+      }}
+    >
+      {tabs.map((one) => (
+        <button key={one.id} type="button" role="tab" aria-selected={one.id === at} tabIndex={one.id === at ? 0 : -1} onClick={() => onGo(one.id)}>
+          {one.name}{one.count !== undefined && one.count > 0 && <small>{one.count.toLocaleString('en')}</small>}
+        </button>
+      ))}
+    </div>
+  );
+}

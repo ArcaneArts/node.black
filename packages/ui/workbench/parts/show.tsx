@@ -1,0 +1,125 @@
+import { GitBranch, Laptop, NotebookText, Smartphone } from 'lucide-react';
+import { useState } from 'react';
+import { Ago, Beside, Board, Browse, Checklist, Count, Face, Faces, Facts, Feed, Figure, Heading, History, Keep, Largest, List, Look, People, Section, type Sort, Status, Summary, SyncMark, Tabs, Tag, TINTS, Trend, Used, Act, ActRow, Go, Headline, Mark, Text, Strong, Code, Copy, Canvas, useWords, size } from '../../src/index.ts';
+import { Art } from '../art.tsx';
+import type { Specimen } from '../bench.ts';
+import { ago, DAY, drawNode, HOURS, host, node, nodeActs, type Node, NOW, PICTURES, TREE } from '../sample.tsx';
+
+function Tree({ as = 'rows', lines = 1 }: { as?: 'rows' | 'pictures'; lines?: 1 | 2 }) {
+  const { ago: said } = useWords();
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set(['code']));
+  const [chosen, setChosen] = useState('hero');
+  const [sort, setSort] = useState<Sort>({ by: 'name', down: false });
+  return (
+    <Browse
+      label="Contents" things={as === 'pictures' ? PICTURES.slice(0, 8) : TREE} draw={drawNode} as={as} lines={lines} looks
+      columns={[
+        { id: 'now', name: 'Right now', size: 'long', matters: 9, of: (one: Node) => { const { live } = drawNode(one); return live && <Status live={live} />; } },
+        { id: 'at', name: 'Changed', sorts: true, of: (one) => (one.closed ? '' : `${host.person(one.by).name}, ${said(one.at)}`) },
+        { id: 'bytes', name: 'Size', size: 'number', sorts: true, of: (one) => (one.closed ? '' : size(one.bytes)) },
+      ]}
+      acts={nodeActs} many={[]} onOpen={(one) => node.open.does(one)} chosen={chosen} onChoose={(one) => setChosen(one.id)}
+      inside={(one) => one.inside} open={open} onOpenInside={(one, to) => setOpen((was) => { const next = new Set(was); if (to) next.add(one.id); else next.delete(one.id); return next; })}
+      sort={sort} onSort={setSort}
+    />
+  );
+}
+
+const VERSIONS = [
+  { id: 'v1', who: 'lee', at: ago(26, DAY), did: 'added it', much: 1 },
+  { id: 'v2', who: 'claude', at: ago(21, DAY), did: 'took out the dust', much: 0.12 },
+  { id: 'v3', who: 'dana', at: ago(12, DAY), did: 'made it warmer', much: 0.5 },
+  { id: 'v4', who: 'dana', at: ago(5, HOURS), did: 'replaced the picture', much: 1 },
+];
+const MANY = Array.from({ length: 342 }, (_, i) => ({ id: `m${i}`, who: ['dana', 'sam', 'lee', 'claude'][i % 4] ?? 'sam', at: ago((342 - i) * 2.2, DAY), did: 'changed a few words', much: ((i * 37) % 100) / 100 }));
+function Past({ start, many = false }: { start: number; many?: boolean }) {
+  const [at, setAt] = useState(start);
+  return <History versions={many ? MANY : VERSIONS} at={at} onAt={setAt} onBring={() => setAt(3)} />;
+}
+
+function Lanes() {
+  type Task = { id: string; name: string; in: string };
+  const [tasks, setTasks] = useState<Task[]>([
+    { id: 't1', name: 'Book a slot from a phone', in: 'doing' }, { id: 't2', name: 'Message when the harbor closes', in: 'todo' }, { id: 't3', name: 'Show who has the boat right now', in: 'todo' }, { id: 't4', name: 'Retry failed uploads', in: 'doing' }, { id: 't5', name: 'New sign for the jetty', in: 'done' },
+  ]);
+  return (
+    <Board
+      label="Tasks by status"
+      lanes={[{ id: 'todo', name: 'To do' }, { id: 'doing', name: 'Doing', tint: 'blue' as const }, { id: 'done', name: 'Done', tint: 'green' as const }].map((lane) => ({ ...lane, cards: tasks.filter((one) => one.in === lane.id) }))}
+      draw={(one) => ({ id: one.id, name: one.name, who: one.id === 't4' ? ['claude', 'lee'] : ['sam'], tags: one.id === 't1' ? [{ name: 'phone', tint: 'orange' }] : undefined, live: one.id === 't4' ? { tone: 'trouble', text: 'Tests are failing' } : undefined, note: one.id === 't2' ? 'Due tomorrow' : undefined })}
+      onOpen={() => {}} onAdd={() => {}}
+      onMove={(one, to, before) => setTasks((all) => {
+        const rest = all.filter((other) => other.id !== one.id);
+        const at = before === null ? rest.length : rest.findIndex((other) => other.id === before);
+        return rest.toSpliced(at, 0, { ...one, in: to });
+      })}
+    />
+  );
+}
+
+export const LISTS: Specimen[] = [
+  { of: 'Browse', state: 'a tree, with one chosen', wide: true, draw: () => <Tree /> },
+  { of: 'Browse', state: 'two lines for each row', draw: () => <Tree lines={2} /> },
+  { of: 'Browse', state: 'as pictures', wide: true, draw: () => <Tree as="pictures" /> },
+  { of: 'Board', state: 'three lanes', wide: true, draw: () => <Lanes /> },
+  { of: 'List', state: 'with a menu, a link and something gone', draw: () => <List label="Devices" acts={[{ id: 'device.out', label: 'Sign out', does: () => {} }]} rows={[{ id: 'mac', name: 'MacBook', aside: 'This one', note: 'Keeps 20 GB', icon: Laptop }, { id: 'phone', name: 'Phone', note: '35 min ago, keeps 1.1 GB', icon: Smartphone, to: '/' }, { id: 'old', name: 'Old laptop', note: 'Signed out', icon: Laptop, gone: true }]} /> },
+  { of: 'List', state: 'rows that unfold', draw: () => <List label="People" rows={[{ id: 'dana', name: 'Dana', face: 'dana', end: 'Admin' }, { id: 'claude', name: 'Claude', face: 'claude', note: 'Ends in 7 days', end: 'Write' }]} unfold={(one) => <Text quiet>What {one.name} can do here.</Text>} /> },
+  { of: 'Checklist', state: 'some done', draw: () => <Ticks /> },
+  { of: 'Facts', state: 'names and values', draw: () => <Facts facts={[{ name: 'Status', value: <Tag tint="blue">Doing</Tag> }, { name: 'Owner', value: <People who={['dana']} /> }, { name: 'Due', value: 'Mon 28 Dec' }, { name: 'Commit', value: <Code>4cc534b</Code> }]} /> },
+  { of: 'Feed', state: 'with someone here now', draw: () => <Feed happened={[{ id: '1', who: 'claude', did: 'is editing this', at: NOW, now: true }, { id: '2', who: 'dana', did: 'moved Launch call to 15:00', at: ago(26) }, { id: '3', who: 'lee', did: 'pushed 2 commits to code', at: ago(2, HOURS) }, { id: '4', who: 'sam', did: 'commented on "Who it is for"', at: ago(5, HOURS) }, { id: '5', who: 'dana', did: 'changed the title', at: ago(20, HOURS) }]} chosen="3" onPress={() => {}} /> },
+];
+
+export const LOOKS: Specimen[] = [
+  { of: 'Summary', state: 'a picture', draw: () => <Panelled><Summary name="harbor at dusk.png" note="Picture, 8.4 MB" path="/projects/api/harbor at dusk.png" look={{ as: 'picture', picture: <Art seed={7} /> }} acts={<><Act main do={{ label: 'Open', does: () => {} }} /><Act do={{ label: 'Share', does: () => {} }} /></>}><Kept /><People who={['dana', 'sam', 'lee', 'claude']} here={['claude']} onPress={() => {}} /></Summary></Panelled> },
+  { of: 'Summary', state: 'something in trouble', draw: () => <Panelled><Summary name="code" note="Repository, 184 MB" live={{ tone: 'trouble', text: '1 of 2 pull requests is failing' }} look={{ as: 'inside', inside: [{ name: 'Retry failed uploads', note: 'Claude, tests failing', tone: 'trouble' }, { name: 'Show who has the boat', note: 'Lee, ready to merge' }, { name: '3 changed files on the laptop', note: 'You, not pushed yet', tone: 'attention' }] }} /></Panelled> },
+  { of: 'Look', state: 'a text', draw: () => <Look of={{ as: 'page', page: <><h1>Launch brief</h1><p>We open the boathouse booking service on 14 January. This page says what has to be true by then and who is looking after it.</p><h3>Who it is for</h3><p>People who already rent a boat from us, about 140 of them.</p></> }} /> },
+  { of: 'Look', state: 'pictures inside', draw: () => <Look of={{ as: 'pictures', pictures: Array.from({ length: 12 }, (_, i) => <Art seed={i * 3} />) }} /> },
+  { of: 'Look', state: 'nothing to show', draw: () => <Look of={{ as: 'nothing' }} lead={{ icon: NotebookText }} /> },
+  { of: 'Heading', state: 'a person and a thing', draw: () => <Panelled><Heading lead={{ face: 'sam' }} name="Sam">Here since 3 Mar 2024</Heading><Heading lead={{ icon: GitBranch }} name="code">Repository, 184 MB</Heading></Panelled> },
+  { of: 'Keep', state: 'on this device', draw: () => <Kept /> },
+  { of: 'History', state: 'now', wide: true, draw: () => <Past start={3} /> },
+  { of: 'History', state: 'an older version', wide: true, draw: () => <Past start={1} /> },
+  { of: 'History', state: '342 versions', wide: true, draw: () => <Past start={210} many /> },
+  { of: 'Largest', state: 'what uses the space', draw: () => <Look of={{ as: 'chart', chart: <Largest parts={[{ id: 'photos', name: 'photos', size: 214e9 }, { id: 'users', name: 'users', size: 70e9 }, { id: 'support', name: 'support', size: 3.8e9 }, { id: 'projects', name: 'projects', size: 256e6 }]} /> }} /> },
+  { of: 'Used', state: 'with room', draw: () => <Used limit={50e9} parts={[{ id: 'scans', name: 'scans', size: 13.8e9, to: '/' }, { id: 'taxes', name: 'taxes', size: 312e6, to: '/' }, { id: 'journal', name: 'journal', size: 14e6, to: '/' }, { id: 'old', name: 'Old versions', size: 3.1e9, old: true }, { id: 'trash', name: 'Trash', size: 1.2e9, old: true }]}><Go quiet to="/">Open folder</Go></Used> },
+  { of: 'Used', state: 'almost full', draw: () => <Used limit={20e9} parts={[{ id: 'files', name: 'Files', size: 14.2e9 }, { id: 'old', name: 'Old versions', size: 4.9e9, old: true }]} /> },
+  { of: 'Trend', state: 'changes per day', wide: true, draw: () => <Trend name="Changes" points={Array.from({ length: 60 }, (_, i) => ({ at: ago(59 - i, DAY), value: Math.round(Math.abs(Math.sin(i / 4) * 40 + ((i * 17) % 23))) }))} /> },
+  { of: 'Figure', state: 'numbers by themselves', draw: () => <Beside><Figure name="Open pull requests" value="12" note="3 wait for you" /><Figure name="Stored" value="288 GB" /></Beside> },
+];
+
+export const MARKS: Specimen[] = [
+  { of: 'Tabs', state: 'the second one', draw: () => <Sides /> },
+  { of: 'Section', state: 'with something at its end', draw: () => <Section title="Devices" act={<Go quiet to="/">See all</Go>}><Text>Three devices keep a copy.</Text></Section> },
+  { of: 'Face', state: 'a person, an avatar, here now', draw: () => <ActRow><Face who="sam" /><Face who="claude" /><Face who="dana" here /><Face who="lee" size="large" /></ActRow> },
+  { of: 'Faces', state: 'more than four', draw: () => <Faces who={['dana', 'sam', 'lee', 'claude', 'mika', 'noor']} here={['claude']} /> },
+  { of: 'People', state: 'who has it', draw: () => <People who={['dana', 'sam', 'lee', 'claude']} onPress={() => {}} /> },
+  { of: 'SyncMark', state: 'online, here, always, moving', draw: () => <ActRow><SyncMark sync="online" /><SyncMark sync="here" /><SyncMark sync="always" /><SyncMark sync="here" progress={0.64} /></ActRow> },
+  { of: 'Status', state: 'every tone', draw: () => <Panelled><Status live={{ tone: 'quiet', text: 'Launch call today at 15:00' }} /><Status live={{ tone: 'moving', text: 'Sending, 31 of 48 MB' }} /><Status live={{ tone: 'attention', text: 'Two versions, pick one', from: 'budget.md' }} /><Status live={{ tone: 'trouble', text: '1 of 2 pull requests is failing' }} /><Status live={{ tone: 'someone', text: 'Claude is writing' }} /></Panelled> },
+  { of: 'Tag', state: 'every tint', draw: () => <ActRow>{TINTS.map((one) => <Tag key={one} tint={one}>{one}</Tag>)}<Tag>plain</Tag><Tag onRemove={() => {}}>removable</Tag></ActRow> },
+  { of: 'Count', state: 'some, many, and loud', draw: () => <ActRow><Count of={4} /><Count of={1200} /><Count of={2} loud /></ActRow> },
+  { of: 'Ago', state: 'near and far', draw: () => <ActRow><Ago at={ago(3)} /><Ago at={ago(30, HOURS)} /><Ago at={ago(400, DAY)} /><Ago at={NOW + 2 * DAY} /></ActRow> },
+  { of: 'Headline', state: 'with what matters marked', wide: true, draw: () => <Headline><b>Claude on my laptop</b> can open and change <Mark>everything you can</Mark>. In 30 days it <Mark full>opened things 259 times</Mark>, in 4 folders.</Headline> },
+  { of: 'Text', state: 'plain, strong and quiet', draw: () => <><Text>Paste this address into <Strong>your AI app</Strong>. It brings you back here.</Text><Text quiet>For a script, <Go to="/">make a key</Go>.</Text></> },
+  { of: 'Strong', state: 'in a line', draw: () => <Text>Paste this into <Strong>your AI app</Strong>.</Text> },
+  { of: 'Code', state: 'in a line', draw: () => <Text>Lee merged <Code>4cc534b</Code> into <Code>main</Code>.</Text> },
+  { of: 'Go', state: 'in a line, and at the end of a section', draw: () => <ActRow><Go to="/">Dana</Go><Go quiet to="/">See all</Go></ActRow> },
+  { of: 'Beside', state: 'two parts', wide: true, draw: () => <Beside><Section title="Devices"><Text quiet>Three keep a copy.</Text></Section><Section title="Signing in"><Text quiet>With a passkey.</Text></Section></Beside> },
+  { of: 'Copy', state: 'an address', draw: () => <Copy text="https://tidewater.example/mcp/claude" /> },
+  { of: 'Canvas', state: 'an empty frame', draw: () => <Canvas reason="Shows the frame in the workbench" label="A drawing"><Art seed={3} /></Canvas> },
+];
+
+function Panelled({ children }: { children: React.ReactNode }) {
+  return <div className="nb-panel-in">{children}</div>;
+}
+function Kept() {
+  const [always, setAlways] = useState(false);
+  return <Keep sync={always ? 'always' : 'here'} onKeep={setAlways} />;
+}
+function Ticks() {
+  const [items, setItems] = useState([{ id: 'a', name: 'Bring the ropes', done: true }, { id: 'b', name: 'Check the life jackets', done: false }, { id: 'c', name: 'Call the harbor about Friday', done: false }]);
+  return <Checklist label="Before leaving" items={items} onTick={(item, done) => setItems((all) => all.map((one) => (one.id === item.id ? { ...one, done } : one)))} />;
+}
+function Sides() {
+  const [at, setAt] = useState<'talk' | 'changes' | 'checks'>('changes');
+  return <Tabs label="Pull request" at={at} onGo={setAt} tabs={[{ id: 'talk', name: 'Talk', count: 4 }, { id: 'changes', name: 'Changes', count: 12 }, { id: 'checks', name: 'Checks' }]} />;
+}

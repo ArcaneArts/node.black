@@ -1,0 +1,43 @@
+import { Crosshair, Reply } from 'lucide-react';
+import { Act, Comments, Compose, Thread } from '../../src/index.ts';
+import type { Specimen } from '../bench.ts';
+import { ago, EVERYONE, HOURS, host } from '../sample.tsx';
+
+const TALKS = [
+  { id: 'boats', remarks: [{ id: 'r1', who: 'lee', at: ago(4, HOURS), text: 'Can we lose these two? They are not our boats.' }, { id: 'r2', who: 'dana', at: ago(3, HOURS), text: 'They were there. I would leave them.' }] as const },
+  { id: 'count', quote: 'about 140 of them', remarks: [{ id: 'r3', who: 'sam', at: ago(48), text: 'Is that people or boats? I count 128 people.', waiting: true }] as const },
+  { id: 'mast', note: 'On the version from 12 Dec', remarks: [{ id: 'r4', who: 'claude', at: ago(260, HOURS), text: 'On a phone the headline runs into this mast.' }] as const },
+];
+
+export const TALK: Specimen[] = [
+  { of: 'Comments', state: 'one chosen', draw: () => <Comments talks={TALKS} chosen="boats" onChoose={() => {}} onWrite={() => {}} onReply={() => {}} onDone={() => {}} tools={<Act quiet do={{ label: 'Point at a spot', icon: Crosshair, does: () => {} }} />} /> },
+  { of: 'Comments', state: 'none yet', draw: () => <Comments talks={[]} onWrite={() => {}} onReply={() => {}} onDone={() => {}} /> },
+  { of: 'Comments', state: 'only Read', draw: () => <Comments talks={TALKS.slice(0, 1)} onWrite={() => {}} onReply={() => {}} onDone={() => {}} not={<><span>You can read this. Commenting needs Write.</span><Act plain do={{ label: 'Ask Dana', does: () => {} }} /></>} /> },
+  { of: 'Compose', state: 'empty, and with files', draw: () => <div className="nb-panel-in"><Compose label="Write a comment" onSend={() => {}} /><Compose label="Message #harbor" files start="Is the crane free on Friday? @Le" onSend={() => {}} about="The lease ends in March" onNotAbout={() => {}} suggest={{ '@': (typed) => EVERYONE.map((id) => ({ id, name: host.person(id).name, face: id })).filter((one) => one.name.toLowerCase().startsWith(typed.toLowerCase())) }} /></div> },
+  {
+    of: 'Thread', state: 'a chat', wide: true, draw: () => (
+      <Thread
+        label="Messages in #harbor" newFrom="m5" typing={['dana']} onReact={() => {}}
+        messages={[
+          { id: 'm1', who: 'lee', at: ago(26, HOURS), body: 'The crane is booked for Friday, but only until noon.' },
+          { id: 'm2', who: 'lee', at: ago(26 * 60 - 1), body: 'After that it goes to the fishing boats.' },
+          { id: 'm3', who: 'dana', at: ago(80), body: 'Then we do the two heavy ones first.', reactions: [{ sign: '👍', who: ['sam', 'lee'] }, { sign: '⚓', who: ['claude'] }], replies: { count: 3, who: ['sam', 'lee'], last: ago(40) } },
+          { id: 'm4', who: 'claude', at: ago(62), body: 'I moved both to 8:00 in the launch calendar and told the harbor office.', edited: true },
+          { id: 'm5', who: 'dana', at: ago(12), body: '@Sam can you bring the long ropes?', loud: true },
+          { id: 'm6', who: 'sam', at: ago(1), body: 'Yes. They are still in the old boathouse.', answers: { who: 'dana', text: '@Sam can you bring the long ropes?' }, state: 'failed' },
+        ]}
+      />
+    ),
+  },
+  {
+    of: 'Thread', state: 'letters', wide: true, draw: () => (
+      <Thread
+        label="Is the harbor closed on Friday?" as="letters" quick={[{ id: 'letter.reply', label: 'Reply', icon: Reply, does: () => {} }]}
+        messages={[
+          { id: 'l1', who: 'noor', at: ago(5, HOURS), to: 'support', start: 'Hello, we wanted to come by on Friday, but somebody told us', body: 'Hello, we wanted to come by on Friday, but somebody told us that the harbor is closed. Is that true?' },
+          { id: 'l2', who: 'lee', at: ago(3, HOURS), to: 'Noor Aziz', start: 'Only from noon. The crane is working then.', body: 'Only from noon. The crane is working then, and nobody should be on the jetty. Before that you are welcome.' },
+        ]}
+      />
+    ),
+  },
+];
