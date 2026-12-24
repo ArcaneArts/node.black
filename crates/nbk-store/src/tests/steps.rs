@@ -10,8 +10,8 @@ use super::faults::{QUICK, TRACE};
 use super::kill::{Journal, die_at, journal, places, run, side_by_side};
 use super::kinds::*;
 use crate::types::*;
-use crate::{Held, Result, Storage, Store};
-use nbk_driver::{Activity, Change, Level, Value, json};
+use crate::{Held, Result, Secret, Storage, Store};
+use nbk_driver::{Activity, Change, Level, Value, Wake, json};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -46,6 +46,17 @@ fn write(store: &Store, by: By, bytes: &[u8]) -> Result<Saved> {
     save.outcome.memo = json!(bytes.len());
     store.save(save)
 }
+fn wake(runner: &str, at: i64) -> Wake {
+    let runner = runner.into();
+    Wake { runner, at }
+}
+fn tell(user: &str, group: Option<&str>) -> Tell {
+    Tell {
+        user: user.into(),
+        group: group.map(Into::into),
+        value: json!({ "news": 1 }),
+    }
+}
 fn said(what: &str) -> Activity {
     let values = fields(json!({ "what": what, "title": "Tea", "secret": "not in the line" }));
     Activity {
@@ -73,6 +84,30 @@ const STEPS: &[Step] = &[
     },
     |s, by| write(s, by, b"two, which is longer"),
     |s, by| write(s, by, b"one"),
+    // A page gets a file of its own with its first comment, and not with one that
+    // is refused.
+    |s, by| {
+        let changes = vec![Change::Patch(thing("nobody", json!({})))];
+        s.save(save(
+            "readme",
+            page_with_things(),
+            by,
+            Base::Whole(0),
+            changes,
+        ))
+    },
+    |s, by| {
+        let held = blob(s, "files", b"a big file");
+        let changes = vec![Change::Put(thing(
+            "a",
+            json!({ "files": [held.blob().id] }),
+        ))];
+        let mut save = save("readme", page_with_things(), by, Base::Whole(0), changes);
+        save.blobs = vec![held];
+        save.runner = Some("preview".into());
+        save.outcome.memo = json!("from inside");
+        s.save(save)
+    },
     // Something with records and blobs in it from the start.
     |s, by| {
         let held = blob(s, "covers", b"a cover");
@@ -106,6 +141,8 @@ const STEPS: &[Step] = &[
         let mut save = save("list", things(), by, inside(s, "list"), changes);
         save.outcome.reply = json!([1, 2, 3]);
         save.outcome.activity = vec![said("one"), said("two")];
+        save.outcome.wakes = vec![wake("remind", 5), wake("remind", i64::MAX)];
+        save.tell = vec![tell("sam", Some("news")), tell("lee", None)];
         save.blobs = vec![one, two, cover];
         s.save(save)
     },
@@ -135,13 +172,17 @@ const STEPS: &[Step] = &[
     // Only a memo, and only something to say.
     |s, by| {
         let mut save = save("list", things(), by, inside(s, "list"), vec![]);
+        // It was asked to run, and asks to run again.
         save.runner = Some("remind".into());
+        save.woken = s.due(i64::MAX, 1).unwrap().pop().map(|due| due.number);
         save.outcome.memo = json!({ "until": 5 });
+        save.outcome.wakes = vec![wake("remind", i64::MAX)];
         s.save(save)
     },
     |s, by| {
         let mut save = save("list", things(), by, inside(s, "list"), vec![]);
         save.outcome.activity = vec![said("soon")];
+        save.tell = vec![tell("sam", Some("news"))];
         s.save(save)
     },
     |s, by| edit(s, "list", by, To::Settings(json!({ "color": "red" }))),
@@ -168,19 +209,35 @@ const STEPS: &[Step] = &[
         };
         edit(s, "list", by, to)
     },
-    // One that comes and goes, with things in it.
+    |s, by| {
+        let secret = Some(Secret::new("do not print this"));
+        edit(
+            s,
+            "list",
+            by,
+            To::Secret {
+                name: "mail".into(),
+                secret,
+            },
+        )
+    },
+    // One that comes and goes, with things in it and a folder.
     |s, by| s.create(create("brief", Some("top"), things(), by)),
     |s, by| {
         let held = blob(s, "files", b"soon gone");
         let changes = vec![Change::Put(thing("x", json!({ "cover": held.blob().id })))];
         let mut save = save("brief", things(), by, inside(s, "brief"), changes);
         save.blobs = vec![held];
+        let folder = s.folder("brief").unwrap();
+        std::fs::create_dir_all(folder.join("objects/pack")).unwrap();
+        std::fs::write(folder.join("objects/pack/one"), "12345").unwrap();
+        assert_eq!(s.measure("brief").unwrap(), 5);
         s.save(save)
     },
     |s, by| {
         // The same request as before. Nothing may happen.
         let by = By {
-            request: Some("step 17".into()),
+            request: Some("step 20".into()),
             ..by
         };
         let changes = vec![Change::Put(thing("y", json!({})))];
@@ -225,6 +282,7 @@ fn edit(store: &Store, node: &str, by: By, to: To) -> Result<Saved> {
         base,
         to,
         said: vec![line],
+        tell: vec![],
     })
 }
 
@@ -240,7 +298,7 @@ fn delete(store: &Store, node: &str, by: By) -> Result<Saved> {
 
 /// Where chapters start. The store is closed before each and opened again, so
 /// the first change to a file after a start is in the story too.
-const CHAPTERS: &[usize] = &[0, 5, 9, 11, 17, 19];
+const CHAPTERS: &[usize] = &[0, 5, 8, 12, 14, 20, 22];
 
 /// The steps of the chapter that starts here.
 fn chapter(start: usize) -> std::ops::Range<usize> {
@@ -366,7 +424,19 @@ pub fn check(folder: &Path) {
     let store = Store::open(&folder).unwrap();
     assert_eq!(recount(&folder), Vec::<String>::new());
     let found = everything(&folder);
-    if found != clean.files[done] && found != clean.files[tried] {
+    // A folder is made and measured by itself, before the save that comes with
+    // it. So what is said about folders may be from before that save or after.
+    let is_folder = |row: &&String| row.starts_with("folder ") || row.starts_with("org folders:");
+    let saved = |rows: &[String]| -> Vec<String> {
+        rows.iter().filter(|r| !is_folder(r)).cloned().collect()
+    };
+    let (before, after) = (&clean.files[done], &clean.files[tried]);
+    let known = |row: &String| before.contains(row) || after.contains(row);
+    let fine = found.iter().filter(is_folder).all(known)
+        && [before, after]
+            .iter()
+            .any(|rows| saved(rows) == saved(&found));
+    if !fine {
         let differs = |a: &[String], b: &[String]| -> Vec<String> {
             a.iter().filter(|row| !b.contains(row)).cloned().collect()
         };
@@ -567,6 +637,39 @@ fn catches_a_store_that_cleans_up_blobs_that_are_held() {
     catches(how, "is mentioned and not there", "a blob is removed");
 }
 
+/// Makes the files of a closed store the way version 1 made them. The clean run
+/// is from this version, so this takes back what version 2 did.
+fn first_version(files: &Files) -> Files {
+    let folder = tempfile::tempdir().unwrap();
+    unpack(files, folder.path());
+    let sql = |path: &Path, sql: &str| {
+        let conn = rusqlite::Connection::open(path).unwrap();
+        conn.execute_batch(sql).unwrap();
+    };
+    sql(
+        &folder.path().join("org.db"),
+        "DROP TABLE folders; DROP TABLE secrets; DROP TABLE notices; DROP TABLE wakes;
+         ALTER TABLE changes DROP COLUMN really;
+         ALTER TABLE usage RENAME TO usage_now;
+         CREATE TABLE usage (node TEXT NOT NULL, label TEXT NOT NULL, now INTEGER NOT NULL,
+           old INTEGER NOT NULL, PRIMARY KEY (node, label)) STRICT, WITHOUT ROWID;
+         INSERT INTO usage SELECT node, label, now, old FROM usage_now;
+         DROP TABLE usage_now;
+         PRAGMA user_version = 1;",
+    );
+    for (kind, table) in [("nodes", "saves"), ("logs", "opens")] {
+        for (path, _) in files.iter().filter(|(p, _)| p.starts_with(kind)) {
+            if path.extension().is_some_and(|e| e == "db") {
+                let back =
+                    format!("ALTER TABLE {table} DROP COLUMN really; PRAGMA user_version = 1;");
+                sql(&folder.path().join(path), &back);
+            }
+        }
+    }
+    std::fs::remove_dir(folder.path().join("folders")).unwrap();
+    pack(folder.path())
+}
+
 #[test]
 fn the_story_covers_what_it_should() {
     // If someone removes a step, the kill test gets weaker without failing.
@@ -576,19 +679,20 @@ fn the_story_covers_what_it_should() {
         .iter()
         .filter(|a| a.starts_with("Err"))
         .collect();
-    assert_eq!(refused.len(), 4, "{refused:#?}");
-    assert!(refused[0].contains("node nowhere"), "{refused:?}");
+    assert_eq!(refused.len(), 5, "{refused:#?}");
+    assert!(refused[0].contains("thing nobody"), "{refused:?}");
+    assert!(refused[1].contains("node nowhere"), "{refused:?}");
     assert!(
-        refused[1].contains("something called My brief"),
+        refused[2].contains("something called My brief"),
         "{refused:?}"
     );
-    assert!(refused[2].contains("thing nobody"), "{refused:?}");
+    assert!(refused[3].contains("thing nobody"), "{refused:?}");
     assert!(
-        refused[3].contains("Stale") && refused[3].contains("current: 4"),
+        refused[4].contains("Stale") && refused[4].contains("current: 4"),
         "{refused:?}"
     );
     assert_eq!(
-        clean.answers[17], clean.answers[18],
+        clean.answers[20], clean.answers[21],
         "the same request, the same answer"
     );
     let end = clean.files.last().unwrap().join("\n");
@@ -596,4 +700,73 @@ fn the_story_covers_what_it_should() {
         !end.contains("not in the line"),
         "a line keeps only what it mentions"
     );
+}
+
+/// An older store is brought up to date when it is opened, and so is each file in
+/// it. Dying anywhere in that is no different from any other death.
+#[test]
+fn an_older_store_is_upgraded_even_if_it_dies() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("clean");
+    std::fs::write(&path, serde_json::to_vec(clean()).unwrap()).unwrap();
+    // The last moment without a folder or a secret, which version 1 did not have.
+    let start = CHAPTERS[1];
+    let number = start.to_string();
+    let how = [QUICK, (CLEAN, path.to_str().unwrap()), (CHAPTER, &number)];
+    let old = first_version(&clean().starts[&start]);
+    let begin = || {
+        let folder = tempfile::tempdir_in(home.path()).unwrap();
+        unpack(&old, &folder.path().join("store"));
+        folder
+    };
+    let whole = begin();
+    let all = no_repeats(places("store: open", whole.path(), &how));
+    let upgrades = all
+        .iter()
+        .filter(|p| p.starts_with("a file is one version further"));
+    assert!(upgrades.count() > 0, "{all:?}");
+    run("store: check", whole.path(), &how).unwrap();
+    side_by_side(&all, |place| {
+        let folder = begin();
+        die_at(place, "store: open", folder.path(), &how);
+        if let Err(said) = run("store: check", folder.path(), &how) {
+            panic!("at {place}: {said}");
+        }
+    });
+}
+
+#[test]
+fn a_store_from_a_newer_version_is_left_alone() {
+    let folder = tempfile::tempdir().unwrap();
+    unpack(&clean().starts[CHAPTERS.last().unwrap()], folder.path());
+    let newer = |file: &str, version: u32| {
+        let conn = rusqlite::Connection::open(folder.path().join(file)).unwrap();
+        conn.pragma_update(None, "user_version", version).unwrap();
+    };
+    // One node from a newer version. Everything else still works.
+    newer("nodes/list.db", 99);
+    let before = std::fs::read(folder.path().join("nodes/list.db")).unwrap();
+    let store = Store::open(folder.path()).unwrap();
+    let refused = store.record("list", "thing", "b").unwrap_err();
+    assert!(
+        refused.to_string().contains("nodes/list.db has version 99"),
+        "{refused}"
+    );
+    assert!(!store.children("top", None, 100).unwrap().is_empty());
+    drop(store);
+    assert!(before == std::fs::read(folder.path().join("nodes/list.db")).unwrap());
+
+    newer("org.db", 99);
+    let files = pack(folder.path());
+    let refused = Store::open(folder.path()).err().unwrap();
+    assert!(
+        refused.to_string().contains("org.db has version 99"),
+        "{refused}"
+    );
+    let mut after = pack(folder.path());
+    // SQLite makes these two while it looks. They say nothing.
+    after.retain(|path, _| files.contains_key(path) || !path.starts_with("org.db"));
+    after.remove(Path::new("org.db-wal"));
+    after.remove(Path::new("org.db-shm"));
+    assert!(files == after, "something was changed");
 }

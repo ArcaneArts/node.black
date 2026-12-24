@@ -278,10 +278,12 @@ impl Disk for Forgetful {
         Ok(Box::new(Writing(self.clone(), number)))
     }
 
-    fn open(&self, file: &Path) -> io::Result<Box<dyn Read + Send>> {
+    fn open(&self, file: &Path, from: u64) -> io::Result<Box<dyn Read + Send>> {
         let state = self.0.lock().unwrap();
         let number = state.files.get(&text(file)).ok_or_else(missing)?;
-        Ok(Box::new(io::Cursor::new(state.bytes[*number].clone())))
+        let bytes = state.bytes[*number].iter().skip(from as usize);
+        let bytes: Vec<u8> = bytes.copied().collect();
+        Ok(Box::new(io::Cursor::new(bytes)))
     }
 
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {

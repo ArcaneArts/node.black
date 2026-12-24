@@ -58,6 +58,14 @@ impl NodeFile {
         Ok(saved)
     }
 
+    /// Whether nothing was ever saved in here.
+    pub fn is_empty(&self) -> Result<bool> {
+        self.db.read(|conn| {
+            let sql = "SELECT noted = 0 FROM about";
+            Ok(conn.query_row(sql, [], |r| r.get(0))?)
+        })
+    }
+
     /// Notes with a higher number than this, oldest first.
     pub fn notes(&self, heard: i64) -> Result<Vec<Note>> {
         self.db.read(|conn| {

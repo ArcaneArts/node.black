@@ -22,6 +22,7 @@ mod error;
 mod inside;
 mod logs;
 mod note;
+mod seal;
 mod storage;
 mod store;
 #[cfg(test)]
@@ -30,6 +31,7 @@ mod types;
 
 pub use blobs::Held;
 pub use error::{Error, Result};
+pub use seal::Secret;
 pub use storage::Storage;
 pub use store::{Limits, Store};
 pub use types::*;

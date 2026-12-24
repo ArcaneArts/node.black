@@ -1,6 +1,7 @@
 //! Making and removing nodes.
 
 use super::common::{answer, first_answer, list, row, say};
+use super::tell::{forget, tell};
 use super::{save, take};
 use crate::note::Note;
 use crate::types::{Create, Delete, Rev, Saved};
@@ -58,6 +59,7 @@ pub(crate) fn create(conn: &Connection, new: Create, notes: Option<Vec<Note>>) -
     ])?;
     list(conn, &new.id, &new.by, "made", (0, 1), &Value::Null)?;
     say(conn, &new.id, &new.by, new.said)?;
+    tell(conn, &new.id, &new.by, &new.tell)?;
     let reply = new.outcome.reply.clone();
     match notes {
         Some(notes) => take(conn, &new.id, notes)?,
@@ -117,8 +119,9 @@ pub(super) fn exists(conn: &Connection, node: &str) -> Result<bool> {
 }
 
 /// Removes a node and everything the central database has about it, except that
-/// it was there. If it has its own file, a mark says that has to go too.
-pub(crate) fn delete(conn: &Connection, gone: Delete) -> Result<Saved> {
+/// it was there. If it has a file or a folder on disk, a mark says that has to go
+/// too.
+pub(crate) fn delete(conn: &Connection, gone: Delete, on_disk: bool) -> Result<Saved> {
     if let Some(before) = first_answer(conn, &gone.by)? {
         return Ok(before);
     }
@@ -136,7 +139,7 @@ pub(crate) fn delete(conn: &Connection, gone: Delete) -> Result<Saved> {
     let (parent, name) = conn.query_row(sql, [node], |r| {
         Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?))
     })?;
-    if found.own_file {
+    if on_disk {
         let sql = "INSERT INTO marks VALUES (?1) ON CONFLICT DO NOTHING";
         conn.execute(sql, [node])?;
     }
@@ -147,12 +150,15 @@ pub(crate) fn delete(conn: &Connection, gone: Delete) -> Result<Saved> {
         "DELETE FROM settings WHERE node = ?1",
         "DELETE FROM memos WHERE node = ?1",
         "DELETE FROM users WHERE node = ?1",
+        "DELETE FROM folders WHERE node = ?1",
+        "DELETE FROM secrets WHERE node = ?1",
         "DELETE FROM access WHERE node = ?1",
         "DELETE FROM access WHERE user = ?1",
         "DELETE FROM nodes WHERE id = ?1",
     ] {
         conn.prepare_cached(sql)?.execute([node])?;
     }
+    forget(conn, node)?;
     let was = json!({ "parent": parent, "name": name, "kind": found.kind });
     let after: Rev = found.rev + 1;
     list(conn, node, &gone.by, "deleted", (found.rev, after), &was)?;

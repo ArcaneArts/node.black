@@ -273,7 +273,8 @@ pub(super) fn did_name(did: Did) -> &'static str {
 }
 
 pub(super) fn history(conn: &Connection, kind: &str, id: &str) -> Result<Vec<Was>> {
-    let sql = "SELECT rev, did, before, at, user, through FROM changes JOIN saves USING (rev)
+    let sql = "SELECT rev, did, before, at, user, through, really
+               FROM changes JOIN saves USING (rev)
                WHERE kind = ?1 AND id = ?2 ORDER BY rev DESC";
     let mut find = conn.prepare_cached(sql)?;
     let mut found = find.query([kind, id])?;
@@ -294,6 +295,7 @@ pub(super) fn history(conn: &Connection, kind: &str, id: &str) -> Result<Vec<Was
                 at: r.get(3)?,
                 user: r.get(4)?,
                 through: r.get(5)?,
+                really: r.get(6)?,
                 request: None,
             },
             did,
