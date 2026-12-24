@@ -67,7 +67,8 @@ jobs:
       - if: matrix.platform == 'android'
         run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile --filter @node-black/shell
-      - run: node apps/shell/app.ts main ${{ matrix.platform }} --release
+      # What a release build prints on an iPhone does not reach the log, and a check below reads it.
+      - run: node apps/shell/app.ts main ${{ matrix.platform }} ${{ matrix.platform != 'iphone' && '--release' || '' }}
       - if: matrix.platform == 'iphone'
         name: Build for a real phone, unsigned
         run: rustup target add aarch64-apple-ios && node apps/shell/app.ts main iphone --device --release
@@ -96,13 +97,12 @@ jobs:
           cd apps && mkdir -p picture
           id=$(xcrun simctl list devices available --json | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')
           xcrun simctl boot "$id" && xcrun simctl bootstatus "$id"
-          xcrun simctl install "$id" target/xcode/main/Build/Products/release-iphonesimulator/node.black.app
-          xcrun simctl launch --console-pty "$id" black.node.main > said.txt 2>&1 &
+          xcrun simctl install "$id" target/xcode/main/Build/Products/debug-iphonesimulator/node.black.app
+          xcrun simctl launch "$id" black.node.main
           sleep 40
           xcrun simctl io "$id" screenshot picture/iphone.png
-          # Tauri sends what an app prints to the system log, at least in some builds.
-          xcrun simctl spawn "$id" log show --last 5m --style compact --predicate 'process == "node.black"' >> said.txt || true
-          tail -40 said.txt | cut -c1-300
+          # Tauri sends what an app prints to the system log.
+          xcrun simctl spawn "$id" log show --last 5m --style compact --predicate 'process == "node.black"' > said.txt
           grep 'has a page' said.txt
       - if: always() && matrix.platform != 'android'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
