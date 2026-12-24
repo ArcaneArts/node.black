@@ -10,9 +10,14 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | --- | --- | --- |
 | [async-trait](https://github.com/dtolnay/async-trait) | MIT or Apache-2.0 | Async functions in the driver contract |
 | [chacha20poly1305](https://github.com/RustCrypto/AEADs) | MIT or Apache-2.0 | Encrypting secrets |
-| [jiff](https://github.com/BurntSushi/jiff) | MIT or Unlicense | Dates and time zones |
+| [chardetng](https://github.com/hsivonen/chardetng) | MIT or Apache-2.0 | Guessing the encoding of a text |
+| [encoding_rs](https://github.com/hsivonen/encoding_rs) | MIT or Apache-2.0, and BSD-3-Clause | Text in other encodings than UTF-8 |
+| [jiff](https://github.com/BurntSushi/jiff) | MIT or Unlicense | Dates and times |
+| [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
+| [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |
 | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Finding mentions and links in a message |
 | [rusqlite](https://github.com/rusqlite/rusqlite), with SQLite inside | MIT, public domain | All databases |
+| [rustix](https://github.com/bytecodealliance/rustix) | MIT or Apache-2.0 | Limits on the process that reads files |
 | [schemars](https://github.com/GREsau/schemars) | MIT | Describing our types as JSON Schema, for MCP and the generated client |
 | [serde](https://serde.rs), [serde_json](https://github.com/serde-rs/json), [serde_path_to_error](https://github.com/dtolnay/path-to-error) | MIT or Apache-2.0 | Data in and out |
 | [sha2](https://github.com/RustCrypto/hashes) | MIT or Apache-2.0 | Naming blobs |
