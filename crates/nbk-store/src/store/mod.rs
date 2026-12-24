@@ -232,6 +232,7 @@ fn check_id(id: &str) -> Result<()> {
 impl Storage for Store {
     fn create(&self, create: Create) -> Result<Saved> {
         check_id(&create.id)?;
+        self.clear_leftovers(&create.id)?;
         let made = if has_file(&create.kind) {
             self.create_with_file(create)
         } else {

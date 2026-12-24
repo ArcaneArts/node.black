@@ -67,6 +67,12 @@ impl Files {
         waited.unwrap_or_else(|broken| broken.into_inner())
     }
 
+    /// Whether a node has a file on disk.
+    pub fn is_there(&self, node: &str) -> Result<bool> {
+        let path = self.path(node);
+        path.try_exists().map_err(|e| Error::io(&path, &e))
+    }
+
     /// Opens a node's file, or shares it if it is open. Waits if too many
     /// others are in use, so do not ask for a second one while holding a first.
     pub fn get(&self, node: &str) -> Result<Lease<'_>> {
@@ -252,16 +258,21 @@ impl Alone<'_> {
 
     /// Whether there is a file on disk.
     pub fn is_there(&self) -> Result<bool> {
-        let path = self.files.path(&self.node);
-        path.try_exists().map_err(|e| Error::io(&path, &e))
+        self.files.is_there(&self.node)
     }
 
-    /// Makes the file. It must not be there yet.
+    /// Makes the file. It must not be there yet. If that does not work out, what
+    /// was made of it is removed again. If that fails too, the mark has it
+    /// removed at the next start.
     pub fn make(&mut self) -> Result<&NodeFile> {
         let path = self.files.path(&self.node);
         step!("make a node file");
         std::fs::File::create_new(&path).map_err(|e| Error::io(&path, &e))?;
         passed!("a node file is made");
+        if let Err(e) = self.open() {
+            let _ = self.remove();
+            return Err(e);
+        }
         self.open()
     }
 
