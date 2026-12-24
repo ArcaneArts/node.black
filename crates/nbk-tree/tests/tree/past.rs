@@ -1,0 +1,570 @@
+//! The trash, undo, history, the logs, finding things, and quotas.
+
+use crate::stage::Stage;
+use nbk_core::{Caller, Core, Error, Level, Op, Request};
+use nbk_driver::{Value, json};
+
+async fn write(stage: &Stage, who: &Caller, at: &str, text: &str) -> Value {
+    stage
+        .ok(who, "write", json!({ "ref": at, "text": text }))
+        .await
+}
+
+async fn text(stage: &Stage, at: &str) -> String {
+    let read = stage.ok(&stage.dana, "read", json!({ "ref": at })).await;
+    read["text"].as_str().unwrap().to_owned()
+}
+
+/// Does something with a request ID, as a client does.
+async fn send(stage: &Stage, who: &Caller, request: &str, id: &str, input: Value) -> Value {
+    let op = Op::parse(id, input).unwrap();
+    let id = Some(request.to_owned());
+    let answer = stage.tree.run(who, Request { op, id }).await.unwrap();
+    serde_json::to_value(answer).unwrap()
+}
+
+fn whys(undone: &Value) -> Vec<String> {
+    let all = undone["skipped"].as_array().unwrap().iter();
+    all.map(|it| {
+        format!(
+            "{}: {}",
+            it["name"].as_str().unwrap(),
+            it["why"]["why"].as_str().unwrap()
+        )
+    })
+    .collect()
+}
+
+async fn office() -> (Stage, Caller) {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    stage.make("/", "work", "folder").await;
+    stage.make("/work", "plan.txt", "text").await;
+    stage.share("/work", "sam", "write").await;
+    (stage, sam)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_trash_gives_back_what_went_in() {
+    let (stage, sam) = office().await;
+    let lee = stage.person("Lee").await;
+    stage.share("/work", "lee", "read").await;
+    stage.make("/work", "old", "folder").await;
+    stage.make("/work/old", "deep.txt", "text").await;
+    let old = stage.ok(&sam, "get", json!({ "ref": "/work/old" })).await["ref"].clone();
+    let deep = stage
+        .ok(&sam, "get", json!({ "ref": "/work/old/deep.txt" }))
+        .await["ref"]
+        .clone();
+    stage.ok(&sam, "trash", json!({ "ref": old })).await;
+
+    assert_eq!(stage.names(&sam, "/work").await, ["plan.txt"]);
+    for at in [&old, &deep] {
+        // With Read it is gone.
+        let gone = stage.run(&lee, "get", json!({ "ref": at })).await;
+        assert!(matches!(gone, Err(Error::NotFound { .. })), "{gone:?}");
+        // Whoever may put it back can look, and do nothing else.
+        stage.ok(&sam, "get", json!({ "ref": at })).await;
+        let rename = stage
+            .run(&sam, "move", json!({ "ref": at, "name": "x" }))
+            .await;
+        assert!(matches!(rename, Err(Error::Refused { .. })), "{rename:?}");
+    }
+    let into = stage
+        .run(&sam, "move", json!({ "ref": "/work/plan.txt", "to": old }))
+        .await;
+    assert!(matches!(into, Err(Error::Refused { .. })), "{into:?}");
+    let trash = stage.ok(&sam, "list_trash", json!({})).await;
+    assert_eq!(trash["items"].as_array().unwrap().len(), 1);
+    assert_eq!(trash["items"][0]["trashed"]["by"]["user"]["name"], "Sam");
+    assert_eq!(
+        stage.ok(&lee, "list_trash", json!({})).await["items"],
+        json!([])
+    );
+    let found = stage.ok(&sam, "find", json!({ "kind": "text" })).await;
+    assert_eq!(
+        found["items"].as_array().unwrap().len(),
+        1,
+        "it found something in the trash"
+    );
+
+    // Its name was taken in the meantime.
+    stage.make("/work", "old", "folder").await;
+    let back = stage.ok(&sam, "restore", json!({ "ref": old })).await;
+    assert_eq!(
+        (&back["name"], &back["trashed"]),
+        (&json!("old 2"), &json!(null))
+    );
+    assert_eq!(stage.names(&lee, "/work/old 2").await, ["deep.txt"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_for_good_needs_admin_and_the_trash() {
+    let (stage, sam) = office().await;
+    let folder = stage.make("/work", "old", "folder").await;
+    for n in 0..5 {
+        stage.make("/work/old", &format!("{n}"), "folder").await;
+        stage.make(&format!("/work/old/{n}"), "x.txt", "text").await;
+    }
+    let one = stage
+        .ok(&sam, "get", json!({ "ref": "/work/old/3/x.txt" }))
+        .await["ref"]
+        .clone();
+    stage.ok(&sam, "trash", json!({ "ref": one })).await;
+    let delete = json!({ "ref": folder });
+    let early = stage.run(&stage.dana, "delete", delete.clone()).await;
+    assert!(matches!(early, Err(Error::Refused { .. })), "{early:?}");
+    stage.ok(&sam, "trash", delete.clone()).await;
+    let no = Err(Error::NoAccess {
+        needs: Level::Admin,
+    });
+    assert_eq!(stage.run(&sam, "delete", delete.clone()).await, no);
+    stage.ok(&stage.dana, "delete", delete.clone()).await;
+    for at in [&json!(folder), &one] {
+        let gone = stage.run(&stage.dana, "get", json!({ "ref": at })).await;
+        assert!(matches!(gone, Err(Error::NotFound { .. })), "{gone:?}");
+    }
+    assert_eq!(
+        stage.ok(&stage.dana, "list_trash", json!({})).await["items"],
+        json!([])
+    );
+    for fixed in ["/", "/users", "/users/sam"] {
+        let answer = stage
+            .run(&stage.dana, "trash", json!({ "ref": fixed }))
+            .await;
+        assert!(answer.is_err(), "{fixed} went to the trash");
+    }
+}
+
+/// "Undo everything Claude did since 14:00."
+#[tokio::test(flavor = "multi_thread")]
+async fn everything_an_ai_did_is_taken_back_except_what_others_changed() {
+    let (stage, sam) = office().await;
+    let list = stage.make("/work", "list", "list").await;
+    stage.make("/work", "archive", "folder").await;
+    write(&stage, &sam, "/work/plan.txt", "by Sam").await;
+    stage.wait(60_000);
+    let since = stage.now();
+    let ai = stage.connected(&sam, None, "write", None).await;
+    let through = stage.ok(&ai, "me", json!({})).await["through"]["id"].clone();
+
+    write(&stage, &ai, "/work/plan.txt", "by an AI").await;
+    write(&stage, &ai, "/work/plan.txt", "by an AI, twice").await;
+    let add = |title: &str| json!({ "ref": list, "action": "add", "input": { "title": title } });
+    stage.ok(&ai, "call", add("from the AI")).await;
+    stage
+        .ok(
+            &ai,
+            "create",
+            json!({ "in": "/work", "name": "new.txt", "text": "x" }),
+        )
+        .await;
+    stage
+        .ok(
+            &ai,
+            "create",
+            json!({ "in": "/work", "name": "liked.txt", "text": "x" }),
+        )
+        .await;
+    stage
+        .ok(
+            &ai,
+            "move",
+            json!({ "ref": "/work/list", "to": "/work/archive", "name": "moved" }),
+        )
+        .await;
+    stage.wait(1000);
+    // Sam works on, partly on what the AI made.
+    stage.ok(&sam, "call", add("from Sam")).await;
+    write(&stage, &stage.dana, "/work/liked.txt", "Dana likes it").await;
+
+    let undo = |preview| json!({ "since": since, "through": through, "preview": preview });
+    let plan = stage.ok(&sam, "undo_since", undo(true)).await;
+    assert_eq!(
+        text(&stage, "/work/plan.txt").await,
+        "by an AI, twice",
+        "a preview did it"
+    );
+    let done = stage.ok(&sam, "undo_since", undo(false)).await;
+    assert_eq!(
+        (&plan["changes"], &plan["skipped"]),
+        (&done["changes"], &done["skipped"])
+    );
+    assert_eq!(whys(&done), ["liked.txt: changed_since"]);
+    assert_eq!(done["skipped"][0]["why"]["who"]["user"]["name"], "Dana");
+
+    assert_eq!(text(&stage, "/work/plan.txt").await, "by Sam");
+    assert_eq!(
+        stage.names(&sam, "/work").await,
+        ["archive", "liked.txt", "list", "plan.txt"]
+    );
+    let query = json!({ "ref": list, "query": { "kind": "thing" } });
+    let things = stage.ok(&sam, "query", query.clone()).await;
+    let titles: Vec<_> = things["items"].as_array().unwrap().iter().collect();
+    assert_eq!(titles.len(), 1);
+    assert_eq!(titles[0]["fields"]["title"], "from Sam");
+
+    // Undoing the undo puts all of it back.
+    let back = stage
+        .ok(&sam, "undo", json!({ "changes": done["by"] }))
+        .await;
+    assert_eq!(back["skipped"], json!([]));
+    assert_eq!(text(&stage, "/work/plan.txt").await, "by an AI, twice");
+    let names = stage.names(&sam, "/work").await;
+    assert_eq!(names, ["archive", "liked.txt", "new.txt", "plan.txt"]);
+    assert_eq!(stage.names(&sam, "/work/archive").await, ["moved"]);
+    let things = stage.ok(&sam, "query", query).await;
+    assert_eq!(things["items"].as_array().unwrap().len(), 2);
+}
+
+/// An AI on Sam's account has Sam's name on everything. What Sam did by hand is
+/// still Sam's.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_somebody_did_by_hand_does_not_go_with_their_ai() {
+    let (stage, sam) = office().await;
+    let since = stage.now();
+    let ai = stage.connected(&sam, None, "write", None).await;
+    let through = stage.ok(&ai, "me", json!({})).await["through"]["id"].clone();
+    let new = |folder: &str, name: &str| json!({ "in": folder, "name": name, "kind": "folder" });
+    let file = |folder: &str, name: &str| json!({ "in": folder, "name": name, "text": "AI" });
+    stage.ok(&ai, "create", new("/work", "empty")).await;
+    stage
+        .ok(&ai, "create", file("/work/empty", "inside.txt"))
+        .await;
+    stage.ok(&ai, "create", new("/work", "used")).await;
+    stage.ok(&ai, "create", file("/work", "edited.txt")).await;
+    stage.wait(1000);
+    stage
+        .ok(&sam, "create", file("/work/used", "by hand.txt"))
+        .await;
+    write(&stage, &sam, "/work/edited.txt", "by hand").await;
+
+    let undo = |preview| json!({ "since": since, "through": through, "preview": preview });
+    let plan = stage.ok(&sam, "undo_since", undo(true)).await;
+    let done = stage.ok(&sam, "undo_since", undo(false)).await;
+    assert_eq!(
+        (&plan["changes"], &plan["skipped"]),
+        (&done["changes"], &done["skipped"])
+    );
+    let mut whys = whys(&done);
+    whys.sort();
+    assert_eq!(whys, ["edited.txt: changed_since", "used: changed_since"]);
+    assert_eq!(
+        stage.names(&sam, "/work").await,
+        ["edited.txt", "plan.txt", "used"]
+    );
+    assert_eq!(text(&stage, "/work/edited.txt").await, "by hand");
+}
+
+/// A client knows its request, and perhaps never heard the answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn anything_can_be_taken_back_by_its_request() {
+    let (stage, sam) = office().await;
+    let undo = |request: &str| json!({ "requests": [request] });
+    let limited = |on| json!({ "ref": "/work", "on": on });
+    let lee = stage.person("Lee").await;
+    let dana = &stage.dana;
+    send(
+        &stage,
+        dana,
+        "a",
+        "share",
+        json!({ "ref": "/work", "user": "lee", "level": "read" }),
+    )
+    .await;
+    send(&stage, dana, "b", "limit", limited(true)).await;
+    send(
+        &stage,
+        dana,
+        "c",
+        "move",
+        json!({ "ref": "/work/plan.txt", "name": "b.txt" }),
+    )
+    .await;
+    send(&stage, dana, "d", "trash", json!({ "ref": "/work/b.txt" })).await;
+    // Somebody else's request with the same ID is somebody else's.
+    let other = stage.ok(&sam, "undo", undo("d")).await;
+    assert_eq!(
+        (&other["changes"], &other["skipped"]),
+        (&json!([]), &json!([]))
+    );
+    for request in ["d", "c", "b", "a"] {
+        let done = stage.ok(dana, "undo", undo(request)).await;
+        assert_eq!(
+            done["changes"].as_array().unwrap().len(),
+            1,
+            "{request}: {done}"
+        );
+    }
+    assert_eq!(stage.names(&sam, "/work").await, ["plan.txt"]);
+    assert_eq!(stage.level(&lee, "/work").await, None);
+    let entry = stage.ok(dana, "get", json!({ "ref": "/work" })).await;
+    assert_eq!(entry["limited"], false);
+}
+
+/// Undo is no way around access.
+#[tokio::test(flavor = "multi_thread")]
+async fn undo_needs_what_the_change_needed() {
+    let (stage, sam) = office().await;
+    let lee = stage.person("Lee").await;
+    stage.make("/", "closed", "folder").await;
+    let before = stage
+        .ok(&stage.dana, "changes", json!({ "limit": 1000 }))
+        .await["next"]
+        .clone();
+    stage.share("/work", "lee", "admin").await;
+    stage.make("/closed", "secret plan.txt", "text").await;
+    write(&stage, &stage.dana, "/work/plan.txt", "x").await;
+    let after = json!({ "after": before, "limit": 1000 });
+    let all = stage.ok(&stage.dana, "changes", after).await;
+    let all = all["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|it| it["change"].clone());
+    let undo = json!({ "changes": all.collect::<Vec<_>>() });
+    let done = stage.ok(&sam, "undo", undo).await;
+    // Sam may write in the folder, and neither share it nor look elsewhere.
+    let mut whys = whys(&done);
+    whys.sort();
+    whys.dedup();
+    assert_eq!(
+        whys,
+        ["Something closed: no_access", "work: no_access"],
+        "{done}"
+    );
+    assert_eq!(stage.level(&lee, "/work").await.as_deref(), Some("admin"));
+    assert_eq!(done["changes"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn history_says_what_happened_in_words() {
+    let (stage, sam) = office().await;
+    let list = stage.make("/work", "list", "list").await;
+    let add = json!({ "ref": list, "action": "add", "input": { "title": "Boat" } });
+    let made = stage.ok(&sam, "call", add).await;
+    stage.wait(1000);
+    stage
+        .ok(&sam, "move", json!({ "ref": list, "name": "boats" }))
+        .await;
+    let read_to = json!({ "ref": list, "action": "read_to", "input": { "at": 1 } });
+    stage.wait(1000);
+    stage.ok(&sam, "call", read_to).await;
+
+    let said = |page: &Value| -> Vec<String> {
+        let items = page["items"].as_array().unwrap().iter();
+        items
+            .map(|it| {
+                let said: nbk_core::Said = serde_json::from_value(it["said"][0].clone()).unwrap();
+                let who = it["who"]["user"]["name"].as_str().unwrap();
+                format!(
+                    "{who} {}",
+                    said.read(|value, _| value.as_str().unwrap_or("?").into())
+                )
+            })
+            .collect()
+    };
+    let history = stage
+        .ok(&stage.dana, "history", json!({ "ref": list }))
+        .await;
+    let expected = [
+        "Sam renamed it from list",
+        "Sam added Boat",
+        "Dana added it",
+    ];
+    // What Sam did alone is not in there.
+    assert_eq!(said(&history), expected);
+    assert_eq!(history["items"][1]["change"], made["change"]);
+    let record = format!("{list}#thing/{}", made["reply"].as_str().unwrap());
+    let history = stage.ok(&sam, "history", json!({ "ref": record })).await;
+    assert_eq!(said(&history), ["Sam added Boat"]);
+
+    // Somebody who can open less hears less.
+    let lee = stage.person("Lee").await;
+    stage.share(&list, "lee", "read").await;
+    let activity = stage.ok(&lee, "activity", json!({ "user": "sam" })).await;
+    assert_eq!(
+        said(&activity),
+        ["Sam renamed it from list", "Sam added Boat"]
+    );
+    let activity = stage.ok(&sam, "activity", json!({ "limit": 1 })).await;
+    let next = json!({ "limit": 1000, "after": activity["next"] });
+    let rest = stage.ok(&sam, "activity", next).await;
+    let all = stage.ok(&sam, "activity", json!({ "limit": 1000 })).await;
+    let count = |page: &Value| page["items"].as_array().unwrap().len();
+    assert_eq!(count(&activity) + count(&rest), count(&all));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_catches_up_on_what_it_may_know() {
+    let (stage, sam) = office().await;
+    let first = stage.ok(&sam, "changes", json!({ "limit": 1000 })).await;
+    let after = first["next"].clone();
+    stage.make("/", "closed", "folder").await;
+    stage.make("/work", "a.txt", "text").await;
+    stage.make("/closed", "b.txt", "text").await;
+    let next = stage.ok(&sam, "changes", json!({ "after": after })).await;
+    let names: Vec<_> = next["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|it| &it["name"])
+        .collect();
+    assert_eq!(names, ["a.txt"]);
+    let again = stage
+        .ok(&sam, "changes", json!({ "after": next["next"] }))
+        .await;
+    assert_eq!(
+        (&again["items"], &again["next"]),
+        (&json!([]), &next["next"])
+    );
+}
+
+/// A folder's Admins see who opened what in it. Whoever manages users sees what
+/// somebody's AI opened, but only as far as they can open it themselves.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_access_log_tells_no_more_than_it_should() {
+    let (stage, sam) = office().await;
+    let max = stage.person("Max").await;
+    stage.share("/users", "max", "admin").await;
+    let new = json!({ "in": "/users/sam", "name": "diary.txt", "text": "x" });
+    let diary = stage.ok(&sam, "create", new).await["entry"]["ref"].clone();
+    stage.ok(&sam, "read", json!({ "ref": diary })).await;
+    for _ in 0..3 {
+        stage
+            .ok(&sam, "read", json!({ "ref": "/work/plan.txt" }))
+            .await;
+    }
+    let log = stage
+        .ok(&stage.dana, "opened", json!({ "ref": "/work" }))
+        .await;
+    let lines = log["items"].as_array().unwrap();
+    assert_eq!((lines.len(), &lines[0]["times"]), (1, &json!(3)));
+    let names = |log: Value| -> Vec<Value> {
+        let mut names: Vec<_> = log["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|it| it["name"].clone())
+            .collect();
+        names.sort_by_key(Value::to_string);
+        names
+    };
+    let by = |user: Value| json!({ "user": user });
+    let own = stage.ok(&sam, "opened_by", by(Value::Null)).await;
+    assert_eq!(names(own), ["diary.txt", "plan.txt"]);
+    let dana = stage.ok(&stage.dana, "opened_by", by(json!("sam"))).await;
+    assert_eq!(
+        names(dana),
+        ["plan.txt"],
+        "Dana looked into Sam's own folder"
+    );
+    let max = stage.ok(&max, "opened_by", by(json!("sam"))).await;
+    assert_eq!(names(max), Vec::<Value>::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_with_a_quota_fills_up() {
+    let (stage, sam) = office().await;
+    stage.make("/work", "deep", "folder").await;
+    let quota = |at: &str, bytes: Value| json!({ "ref": at, "bytes": bytes });
+    stage
+        .ok(&stage.dana, "set_quota", quota("/work", json!(5000)))
+        .await;
+    let new = |name: &str, bytes: usize| json!({ "in": "/work/deep", "name": name, "text": "x".repeat(bytes) });
+    stage.ok(&sam, "create", new("a.txt", 3000)).await;
+    let full = Err(Error::Full {
+        what: "work".into(),
+    });
+    assert_eq!(stage.run(&sam, "create", new("b.txt", 3000)).await, full);
+    let write = json!({ "ref": "/work/deep/a.txt", "text": "x".repeat(2500) });
+    // The old version is kept, so it counts.
+    assert_eq!(stage.run(&sam, "write", write.clone()).await, full);
+    let usage = stage
+        .ok(&stage.dana, "get_usage", json!({ "ref": "/work" }))
+        .await;
+    assert_eq!(
+        (&usage["now"], &usage["quota"]),
+        (&json!(3000), &json!(5000))
+    );
+    assert_eq!(usage["inside"][0]["name"], "deep");
+
+    // Whoever is Admin of the folder itself cannot lift it.
+    stage.share("/work", "sam", "admin").await;
+    let no = Err(Error::NoAccess {
+        needs: Level::Admin,
+    });
+    assert_eq!(
+        stage
+            .run(&sam, "set_quota", quota("/work", Value::Null))
+            .await,
+        no
+    );
+    stage
+        .ok(&stage.dana, "set_quota", quota("/users/sam", json!(10)))
+        .await;
+    assert_eq!(
+        stage
+            .run(&sam, "set_quota", quota("/users/sam", Value::Null))
+            .await,
+        no
+    );
+    stage
+        .ok(&stage.dana, "set_quota", quota("/work", Value::Null))
+        .await;
+    stage.ok(&sam, "write", write).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn apps_find_what_they_show_wherever_it_is() {
+    let (stage, sam) = office().await;
+    stage.make("/work", "launch", "example_calendar").await;
+    stage.make("/", "private", "example_calendar").await;
+    stage.make("/", "deep", "folder").await;
+    stage.make("/deep", "deeper", "folder").await;
+    stage
+        .make("/deep/deeper", "trips", "example_calendar")
+        .await;
+    stage.share("/deep/deeper/trips", "sam", "read").await;
+    stage.make("/work", "list", "list").await;
+    let names = |page: &Value| -> Vec<String> {
+        let items = page["items"].as_array().unwrap().iter();
+        let mut names: Vec<_> = items
+            .map(|it| it["name"].as_str().unwrap().to_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let found = stage.ok(&sam, "find", json!({ "shape": "events" })).await;
+    assert_eq!(names(&found), ["launch", "trips"]);
+    let under = json!({ "shape": "events", "under": "/work" });
+    assert_eq!(names(&stage.ok(&sam, "find", under).await), ["launch"]);
+    let all = stage
+        .ok(&stage.dana, "find", json!({ "shape": "events" }))
+        .await;
+    assert_eq!(names(&all), ["launch", "private", "trips"]);
+    let first = stage
+        .ok(
+            &stage.dana,
+            "find",
+            json!({ "shape": "events", "limit": 2 }),
+        )
+        .await;
+    let rest = json!({ "shape": "events", "limit": 2, "after": first["next"] });
+    let rest = stage.ok(&stage.dana, "find", rest).await;
+    assert_eq!(names(&first).len() + names(&rest).len(), 3);
+
+    // Shared with Sam: the two tops, and nothing that is inside one of them.
+    stage.share("/work/list", "sam", "admin").await;
+    let shared = stage.ok(&sam, "shared", json!({})).await;
+    assert_eq!(names(&shared), ["trips", "work"]);
+    assert_eq!(
+        shared["items"][0]["above"],
+        json!([]),
+        "it told what is above"
+    );
+    assert_eq!(
+        names(&stage.ok(&stage.dana, "shared", json!({})).await),
+        [""; 0]
+    );
+}

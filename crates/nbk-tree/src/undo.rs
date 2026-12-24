@@ -77,6 +77,8 @@ struct Undoing {
     done: Vec<i64>,
     by: Vec<i64>,
     skipped: Vec<Skipped>,
+    /// Nodes that went to the trash, or would.
+    unmade: BTreeSet<String>,
 }
 
 impl Inner {
@@ -245,31 +247,36 @@ impl Inner {
         preview: bool,
         undoing: &mut Undoing,
     ) -> Result<()> {
-        let mut skip = |why| undoing.skipped.push(skipped(made, &at.entry.name, why));
+        let name = &at.entry.name;
         if at.level < Some(Level::Write) || at.place.is_fixed() {
-            skip(Skip::NoAccess);
+            undoing.skipped.push(skipped(made, name, Skip::NoAccess));
             return Ok(());
         }
-        let user = made.by.user.as_ref();
+        // Whoever it was. An AI on somebody's account has the same name on it as
+        // they do, and what they did themselves is not to go with it.
         let since = self.storage.changes_of(&at.entry.id, None, 1000);
         let since = since.map_err(|e| self.wrong(e))?;
         let mut others = since.iter().filter(|changed| {
-            changed.by.user.as_ref() != user && !theirs.contains(&changed.number)
+            let taken_back = changed.number == made.number || theirs.contains(&changed.number);
+            !taken_back && changed.only_for.is_none()
         });
         if let Some(other) = others.next() {
-            skip(self.changed_since(&other.by));
+            let why = self.changed_since(&other.by);
+            undoing.skipped.push(skipped(made, name, why));
             return Ok(());
         }
         if at.place.holds_nodes {
-            // What others put in it is theirs.
+            // What was made in it by the same changes went before it.
             let inside = self.storage.children(&at.entry.id, None, 1000);
             let inside = inside.map_err(|e| self.wrong(e))?;
-            let mut others = inside.iter().filter(|e| e.changed_by.user.as_ref() != user);
+            let mut others = inside.iter().filter(|e| !undoing.unmade.contains(&e.id));
             if let Some(other) = others.next() {
-                skip(self.changed_since(&other.changed_by));
+                let why = self.changed_since(&other.changed_by);
+                undoing.skipped.push(skipped(made, name, why));
                 return Ok(());
             }
         }
+        undoing.unmade.insert(at.entry.id.clone());
         undoing.done.push(made.number);
         undoing.done.extend(theirs);
         if !preview && at.place.trashed.is_none() {
@@ -339,6 +346,7 @@ impl Inner {
             by,
             at,
             puts,
+            vec![],
             Base::Whole(base.unwrap_or(0)),
             personal,
             work,
@@ -381,15 +389,23 @@ impl Inner {
             let by = last.map_or(&at.entry.changed_by, |last| &last.by);
             return Ok(Err(self.changed_since(by)));
         }
-        let Some(then) = versions.iter().find(|version| !back.contains(&version.rev)) else {
-            return Ok(Err(Skip::CannotBeUndone));
-        };
+        let then = versions.iter().find(|version| !back.contains(&version.rev));
         if preview {
             return Ok(Ok(None));
         }
-        let puts = vec![Change::Contents(then.blob.clone())];
+        let (blob, held) = match then {
+            Some(then) => (then.blob.clone(), vec![]),
+            // There was nothing in it.
+            None => {
+                let empty = self.storage.put_blob("contents", &mut std::io::empty());
+                let empty = empty.map_err(|e| self.wrong(e))?;
+                (empty.blob().clone(), vec![empty])
+            }
+        };
+        let puts = vec![Change::Contents(blob)];
         let base = Base::Touched(now.rev);
-        self.put_back(me, by, at, puts, base, false, work).map(Ok)
+        self.put_back(me, by, at, puts, held, base, false, work)
+            .map(Ok)
     }
 
     /// Saves what was there before.
@@ -403,6 +419,7 @@ impl Inner {
         by: &By,
         at: &Found,
         changes: Vec<Change>,
+        held: Vec<nbk_store::Held>,
         base: Base,
         personal: bool,
         work: &Work,
@@ -429,7 +446,7 @@ impl Inner {
             runner: None,
             woken: None,
             outcome: vetted.outcome,
-            blobs: vec![],
+            blobs: held,
             tell: vec![],
             only_for: personal.then(|| me.id().to_string()),
         });

@@ -5,8 +5,8 @@ use crate::people::{Me, Rights};
 use crate::place::Place;
 use crate::{Inner, limit, stored};
 use nbk_core::{
-    Error, Event, Happened, Label, Level, NodeId, Opened, Page, Part, Ref, Result, Rev, Said,
-    Settings, Size, Time, Usage, What, Who, op,
+    Error, Event, Happened, Label, Level, Opened, Page, Part, Result, Rev, Said, Settings, Size,
+    Time, Usage, What, Who, op,
 };
 use nbk_driver::{Fields, Holds, Value};
 use nbk_store::{Changed, Entry, Line, Logged, Opening};
