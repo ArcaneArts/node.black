@@ -37,7 +37,8 @@ export function Preview({ item, isPlace, offline, onOpen, onShare }: {
   const happened = ACTIVITY.filter((one) => one.on === item.id && !(offline && one.did.includes('now'))).toSorted((a, b) => b.at - a.at);
   const things = inside(item.id).length;
   const always = item.sync === 'always';
-  const names = shares.map((one) => user(one.who).name);
+  const all = shares.map((one) => user(one.who).name);
+  const names = all.length > 6 ? [...all.slice(0, 4), `${all.length - 4} others`] : all;
 
   return (
     <aside className="preview" aria-label="Preview" key={item.id}>
