@@ -246,6 +246,7 @@ impl Inner {
             outcome: vetted.outcome,
             blobs: host.held(),
             said: vec![said("_made", "added it")],
+            tell: vec![],
         });
         let made = match made {
             Ok(made) => made,
@@ -278,6 +279,7 @@ impl Inner {
             outcome: Default::default(),
             blobs: vec![],
             said: vec![said("_made", "added it")],
+            tell: vec![],
         });
         let made = made.map_err(|e| self.wrong(e))?;
         self.tell();

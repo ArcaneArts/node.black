@@ -113,13 +113,11 @@ impl Me {
     /// How storage writes them down.
     pub fn by(&self, request: Option<&str>) -> By {
         let named = |c: &&Conn| matches!(c.kind, ConnectionKind::Ai | ConnectionKind::Key);
-        let through = match &self.really {
-            Some(really) => Some(format!("{REALLY}{really}")),
-            None => self.connection.as_ref().filter(named).map(|c| c.id.clone()),
-        };
+        let through = self.connection.as_ref().filter(named);
         By {
             user: Some(self.id().to_string()),
-            through,
+            through: through.map(|c| c.id.clone()),
+            really: self.really.as_ref().map(NodeId::to_string),
             at: self.now,
             // Somebody else's request may have the same ID, and must not get
             // the answer to this one.
@@ -127,9 +125,6 @@ impl Me {
         }
     }
 }
-
-/// Until storage has a field for who it really was.
-const REALLY: &str = "as ";
 
 /// What somebody may do about an account.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -219,6 +214,7 @@ impl Inner {
             base,
             to,
             said: vec![],
+            tell: vec![],
         };
         let saved = self.storage.edit(edit);
         self.places.forget();
@@ -372,9 +368,8 @@ impl Inner {
             )
         };
         let user = by.user.as_deref().and_then(name);
-        let through = by.through.as_deref();
-        let really = through.and_then(|t| t.strip_prefix(REALLY)).and_then(name);
-        let through = through.filter(|_| really.is_none()).map(|id| {
+        let really = by.really.as_deref().and_then(name);
+        let through = by.through.as_deref().map(|id| {
             let of = user.as_ref().and_then(|u| everybody.all.get(&u.id));
             let one = of.and_then(|p| p.connection(id));
             Through {

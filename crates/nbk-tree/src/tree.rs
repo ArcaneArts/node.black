@@ -101,6 +101,7 @@ impl Inner {
                 outcome: Default::default(),
                 blobs: vec![],
                 said: vec![],
+                tell: vec![],
             });
             match made {
                 Ok(_) => {}

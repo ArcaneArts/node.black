@@ -1,7 +1,7 @@
 //! What goes in and comes out. Plain data, with nothing in it about files or
 //! SQLite.
 
-use crate::Held;
+use crate::{Held, Secret};
 use nbk_driver::{Blob, Fields, Kind, Level, Outcome, Time, Value};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -17,6 +17,9 @@ pub struct By {
     pub user: Option<String>,
     /// The app or AI they use, if it has a name.
     pub through: Option<String>,
+    /// The person behind it, when somebody acts as this user: "Dana, as Sam".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub really: Option<String>,
     /// The time.
     pub at: Time,
     /// A unique ID for this one request. If a request with the same ID was
@@ -50,6 +53,23 @@ pub struct Line {
     pub values: Fields,
 }
 
+/// Tells a user something, saved together with the change it is about.
+///
+/// A driver says "everyone" or "admins" in its [`Outcome`]. Who that is, and who
+/// does not want to know, are questions about access, so the core answers them
+/// before it saves.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Tell {
+    /// The user, by ID.
+    pub user: String,
+    /// If they were told something with the same group in this node and have
+    /// not seen it, this takes its place and counts up. Ten refused calls are
+    /// one notice.
+    pub group: Option<String>,
+    /// What they are told. The store does not look inside.
+    pub value: Value,
+}
+
 /// Makes a node, together with what its driver wants in it.
 #[derive(Debug, Clone)]
 pub struct Create {
@@ -69,9 +89,14 @@ pub struct Create {
     pub blobs: Vec<Held>,
     /// Lines for the activity list that are not from the driver.
     pub said: Vec<Line>,
+    /// Whom to tell.
+    pub tell: Vec<Tell>,
 }
 
 /// Saves what a driver returned: all of it or nothing.
+///
+/// Contents and records are kept in different files, so one save cannot change
+/// both. Any node can have records, also one with contents.
 #[derive(Debug, Clone)]
 pub struct Save {
     /// The node.
@@ -80,14 +105,20 @@ pub struct Save {
     pub kind: Arc<Kind>,
     /// Who changes it.
     pub by: By,
-    /// What the change was based on.
+    /// What the change was based on: for records, the revision of the inside.
     pub base: Base,
     /// The runner that did this, if one did. Its memo is saved as well.
     pub runner: Option<String>,
+    /// If it ran because it was asked to, the number from the list of what is
+    /// [due](crate::Storage::due). That one is used up with this save.
+    pub woken: Option<i64>,
     /// What the driver returned.
     pub outcome: Outcome,
     /// The blobs it mentions that this node did not have before.
     pub blobs: Vec<Held>,
+    /// Whom to tell. Instead of the notices in the outcome, which are refused if
+    /// they are still there, so none can get lost.
+    pub tell: Vec<Tell>,
 }
 
 /// Changes a node's place in the tree, or something else about it that has
@@ -104,6 +135,8 @@ pub struct Edit {
     pub to: To,
     /// Lines for the activity list.
     pub said: Vec<Line>,
+    /// Whom to tell.
+    pub tell: Vec<Tell>,
 }
 
 /// What an [`Edit`] changes.
@@ -127,6 +160,14 @@ pub enum To {
     },
     /// Makes the node a user, changes the account, or removes it.
     Account(Option<Account>),
+    /// A password or key for another service, or `None` to forget it. It is
+    /// encrypted on disk, and history only says that it changed.
+    Secret {
+        /// What it is called in this node.
+        name: String,
+        /// The secret.
+        secret: Option<Secret>,
+    },
 }
 
 /// What one user may do in a node.
@@ -168,8 +209,8 @@ pub struct Delete {
 pub struct Saved {
     /// The node.
     pub node: String,
-    /// Its revision now. For a [`Save`] in a node with a file of its own, the
-    /// revision of what is inside it.
+    /// Its revision now. For a [`Save`] that changes records, the revision of
+    /// what is inside it.
     pub rev: Rev,
     /// The driver's answer for the caller.
     pub reply: Value,
@@ -193,8 +234,10 @@ pub struct Entry {
     pub kind: String,
     /// The revision of its place, settings, access and contents.
     pub rev: Rev,
-    /// The revision of what is inside, if that has a file of its own. It has
-    /// its own number because one number cannot be kept in two files.
+    /// The revision of what is inside, if there is a file for that. It has its
+    /// own number because one number cannot be kept in two files. A node that
+    /// is not made of records gets its file with the first one, such as a
+    /// comment.
     pub inside: Option<Rev>,
     /// The size of its contents, if it has any.
     pub bytes: Option<u64>,
@@ -206,7 +249,7 @@ pub struct Entry {
 
 /// Something that was read, and the revision it was read at. Base a change on
 /// the lowest one you saw.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Seen<T> {
     /// The node's revision at that moment.
     pub rev: Rev,
@@ -223,8 +266,8 @@ pub struct Changed {
     pub node: String,
     /// Who changed it and when.
     pub by: By,
-    /// `made`, `contents`, `inside`, `place`, `settings`, `share`, `account` or
-    /// `deleted`.
+    /// `made`, `contents`, `inside`, `place`, `settings`, `share`, `account`,
+    /// `secret` or `deleted`.
     pub what: String,
     /// The revision before. For `inside`, of what is inside.
     pub before: Rev,
@@ -329,6 +372,8 @@ pub struct Opening {
     pub user: Option<String>,
     /// The app or AI they used.
     pub through: Option<String>,
+    /// The person behind it, when somebody acted as this user.
+    pub really: Option<String>,
     /// The first time.
     pub first: Time,
     /// The last time.
@@ -344,4 +389,48 @@ pub struct Cleaned {
     pub blobs: u64,
     /// How many bytes they took.
     pub bytes: u64,
+}
+
+/// Something a user was told.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Notice {
+    /// Its number. Later ones have higher numbers.
+    pub number: i64,
+    /// The node.
+    pub node: String,
+    /// Its group, if it has one.
+    pub group: Option<String>,
+    /// How often it happened before it was seen.
+    pub times: u64,
+    /// What they were told, the last time.
+    pub value: Value,
+    /// Who did it, and when, the last time.
+    pub by: By,
+    /// When it was seen, if it was.
+    pub seen: Option<Time>,
+}
+
+/// Which notices somebody has seen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Which {
+    /// All of them.
+    All,
+    /// These, by number.
+    These(Vec<i64>),
+    /// Everything about one node, because they opened it.
+    Node(String),
+}
+
+/// A runner that was asked to run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Due {
+    /// The node.
+    pub node: String,
+    /// The runner.
+    pub runner: String,
+    /// When.
+    pub at: Time,
+    /// Its number, for [`Save::woken`]. Unique, so it also makes a good request
+    /// ID. Then a run that is repeated after a crash changes nothing.
+    pub number: i64,
 }

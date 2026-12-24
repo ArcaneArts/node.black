@@ -1,0 +1,2014 @@
+// Made from the list of operations in nbk-core by tools/generate.ts. Do not
+// change it by hand.
+
+/** Access that comes from a folder above. */
+export type Above = {
+  /** The folder. Null if you cannot open it. */
+  from: Crumb | null;
+  /** What was given there. */
+  share: Share;
+};
+
+/** Who can open a node, and why. */
+export type Access = {
+  /** Who asked for access. Only told to Admins. */
+  asked: Asked[];
+  /** Who would come in from above if it was not limited. */
+  kept_out: Has[];
+  /** Whether only Admins come in from above. */
+  limited: boolean;
+  /** The node. */
+  ref: Ref;
+  /** Its revision. */
+  rev: number;
+  /** Everybody who has access, highest level first. */
+  users: Has[];
+};
+
+/** Something that can be done to a node. Start from `ActionDef::new`. */
+export type ActionDef = {
+  /** Whether it works on something the driver lists, given by its path. */
+  below: boolean;
+  /** Whether it may wait until a device is online again. */
+  can_wait: boolean;
+  /** Unique inside the kind, such as `move`. */
+  id: string;
+  /** What it asks for. */
+  input: FieldDef[];
+  /** The words on the button. */
+  name: string;
+  /**
+   * The lowest level that may use it. An action that needs Read may only
+   * change records that are `personal`.
+   */
+  needs: Level;
+  /** The type of record it works on, or `None` for the node itself. */
+  on: string | null;
+  /** Whether it can be taken back. */
+  undo: Undo;
+};
+
+/** One kind of line in the activity list. */
+export type ActivityDef = {
+  /** Unique inside the kind, such as `moved`. */
+  id: string;
+  /**
+   * The line, after the person's name: `moved {title} to {start}`. Stored as
+   * data so old lines still read well if the driver is gone.
+   */
+  text: string;
+};
+
+/** Someone who would like access. */
+export type Asked = {
+  /** When they last tried. */
+  at: number;
+  /** The level that would be enough. */
+  level: Level;
+  /** What they wrote, if they did. */
+  message: string;
+  /** The connection that was refused, if an AI ran into it. */
+  through: Through | null;
+  /** How often. */
+  times: number;
+  /** Who. */
+  user: UserName;
+};
+
+/** Decides what deleting a node means. */
+export type Backing = "owned" | "reference";
+
+/** Something that points at a node. */
+export type Backlink = {
+  /** The node it is in, or is. */
+  entry: Entry;
+  /** The exact place, such as one record. */
+  ref: Ref;
+};
+
+/** One part of a long list. */
+export type BacklinkPage = {
+  /** What is on this page. */
+  items: Backlink[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
+};
+
+/** What an action did. */
+export type Called = {
+  /**
+   * The number of the change, for taking it back. Null if nothing
+   * changed.
+   */
+  change: number | null;
+  /** The driver's answer. */
+  reply: unknown;
+  /** The revision now. */
+  rev: number;
+};
+
+/** One change. */
+export type Change = {
+  put: NodeRecord;
+} | {
+  patch: NodeRecord;
+} | {
+  remove: {
+    /** Its ID. */
+    id: string;
+    /** The type of record. */
+    kind: string;
+  };
+} | {
+  contents: StoredBlob;
+};
+
+/** A new connection, with the key to use it. */
+export type Connected = {
+  /** The connection. */
+  connection: Connection;
+  /** The key. It is shown once. */
+  key: string;
+};
+
+/** Something that acts as a user: an AI, a script, a device or a browser. */
+export type Connection = {
+  /** Its ID. */
+  id: string;
+  /** What it is. */
+  kind: ConnectionKind;
+  /** What it may use. */
+  limits: Limits;
+  /** When. */
+  made: number;
+  /** Who connected it, which can be someone else for an avatar. */
+  made_by: UserName;
+  /** The name it was given. */
+  name: string;
+  /** Whether it works. One that was cut off can be let in again. */
+  on: boolean;
+  /** When it ends by itself. */
+  until: number | null;
+  /** When it was last used. */
+  used: number | null;
+  /** Whose account it uses. */
+  user: UserName;
+};
+
+/** What a connection is. */
+export type ConnectionKind = "ai" | "key" | "device" | "browser";
+
+/** The contents of a node, or of something in one. */
+export type Contents = {
+  /** The hash and full size, if they are stored as they are. */
+  blob: StoredBlob | null;
+  /** How many bytes follow. */
+  bytes: number | null;
+  /** A name for it as a file, with the ending. */
+  name: string;
+  /** The revision these are from. */
+  rev: number | null;
+  /**
+   * The contents, if they are text, were not too long, and are not sent
+   * next to this.
+   */
+  text: string | null;
+};
+
+/** A node, by name. */
+export type Crumb = {
+  /** Its name. */
+  name: string;
+  /** The node. */
+  ref: Ref;
+};
+
+/** Everything there is to know about using a node. */
+export type Description = {
+  /** The actions you may use on it. */
+  actions: string[];
+  /** The node. */
+  entry: Entry;
+  /**
+   * Its kind: records, actions with their input, and shapes. Null if the
+   * driver is gone.
+   */
+  kind: Kind | null;
+  /** The operations you may use on it. */
+  operations: string[];
+};
+
+/** It worked, and there is nothing more to say. */
+export type Done = { [none: string]: never };
+
+/** A node, or something a driver lists inside one. */
+export type Entry = {
+  /**
+   * The way to it, starting at the highest folder you can open. Names
+   * above that are not told.
+   */
+  above: Crumb[];
+  /** The size of its contents, if it has any. */
+  bytes: number | null;
+  /** When it, or something in it, last changed. */
+  changed: number | null;
+  /** Who changed it last. */
+  changed_by: Who | null;
+  /**
+   * What else its driver says about it. Only for something a driver
+   * lists.
+   */
+  facts: { [name: string]: unknown };
+  /** Whether other nodes can be in it. */
+  holds_nodes: boolean;
+  /** The revision of the records in it, if it keeps any. */
+  inside: number | null;
+  /**
+   * Its kind, from a driver's manifest. For something a driver lists,
+   * `folder`, `file` or a word of the driver's own.
+   */
+  kind: string;
+  /**
+   * What you may do with it. Null if you can only see that it is there.
+   * Then everything below is empty as well.
+   */
+  level: Level | null;
+  /** Whether it is limited to its own list of people. */
+  limited: boolean;
+  /** Where it leads, if it is a link. */
+  link: Ref | null;
+  /** When it was made. */
+  made: number | null;
+  /** Its name. */
+  name: string;
+  /** What to point at it with. */
+  ref: Ref;
+  /**
+   * The revision of its place, settings, access and contents. Null for
+   * something a driver lists.
+   */
+  rev: number | null;
+  /** Set if it is in the trash. */
+  trashed: Trashed | null;
+};
+
+/** One part of a long list. */
+export type EntryPage = {
+  /** What is on this page. */
+  items: Entry[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
+};
+
+/** Something that happens while you watch. */
+export type Event = {
+  /** The change. */
+  it: Happened;
+  /** The folder it is in now, if you can open that. */
+  parent: NodeId | null;
+  type: "changed";
+} | {
+  /** Where. */
+  ref: Ref;
+  type: "here";
+  /** Who. */
+  who: Present[];
+} | {
+  /** Which message, from the manifest. */
+  message: string;
+  /** Where. */
+  ref: Ref;
+  type: "live";
+  /** What it says. */
+  values: { [name: string]: unknown };
+  /** Who sent it. */
+  who: Who;
+} | {
+  /** The notice. */
+  it: Notice;
+  type: "notice";
+} | {
+  type: "access";
+} | {
+  type: "behind";
+};
+
+/** One field of a record or of an action's input. */
+export type FieldDef = {
+  /** What it can hold. */
+  holds: Holds;
+  /** Permanent ID. */
+  id: string;
+  /** Whether records can be filtered and sorted by it. */
+  indexed: boolean;
+  /** What people see. */
+  name: string;
+  /** Whether it must be there. */
+  required: boolean;
+};
+
+/** One record, and when it was that way. */
+export type Found = {
+  /** The record. */
+  record: NodeRecord;
+  /** The revision of the records it is from. */
+  rev: number;
+};
+
+/**
+ * Something that happened: one entry in the history of a node, in the list
+ * of activity, and in what a device reads to catch up.
+ */
+export type Happened = {
+  /** When. */
+  at: number;
+  /** Whether you can take it back. */
+  can_undo: boolean;
+  /**
+   * The number of the change, which only goes up. Null if something was
+   * said and nothing changed.
+   */
+  change: number | null;
+  /** What that was called. */
+  name: string;
+  /** What it happened to. */
+  ref: Ref;
+  /** The revision it made, for looking at how things were. */
+  rev: number | null;
+  /** The same in words. */
+  said: Said[];
+  /** What was changed. */
+  what: What;
+  /** Who did it. */
+  who: Who;
+};
+
+/** One part of a long list. */
+export type HappenedPage = {
+  /** What is on this page. */
+  items: Happened[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
+};
+
+/** Someone who has access. */
+export type Has = {
+  /** What they have from above. */
+  above: Above | null;
+  /** For an avatar, who can connect AIs to it and so sees what it sees. */
+  connects: UserName[];
+  /** What they were given at this very node. */
+  here: Share | null;
+  /** What they may do, all things together. */
+  level: Level;
+  /** This is their own folder, or is in it. */
+  owner: boolean;
+  /** Who. */
+  user: UserName;
+};
+
+/** Whether a node is working. */
+export type Health = "fine" | {
+  working: {
+    /** Such as `fetching mail`. */
+    what: string;
+  };
+} | {
+  stuck: {
+    /** The ID of an action that would fix it. */
+    fix: string | null;
+    /** What is wrong, written for the person who can fix it. */
+    why: string;
+  };
+};
+
+/**
+ * Text that must not end up in a log. It is sent like any other, so it belongs
+ * in the input of an operation and never in an answer.
+ */
+export type Hidden = string;
+
+/** Something that was found by its text. */
+export type Hit = {
+  /** The node it is in, or is. */
+  entry: Entry;
+  /** Where in that text the words are, as first and last character. */
+  marks: [number, number][];
+  /** Where it is. */
+  ref: Ref;
+  /** The text around what was found. */
+  text: string;
+  /** What to show as its title. */
+  title: string;
+  /** When it happened or was written, if that means something. */
+  when: number | null;
+};
+
+/** One part of a long list. */
+export type HitPage = {
+  /** What is on this page. */
+  items: Hit[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
+};
+
+/** What a field can hold. */
+export type Holds = "text" | "number" | "bool" | "time" | "date" | "user" | "node" | "blob" | {
+  one_of: string[];
+} | {
+  many: Holds;
+} | "any" | "secret";
+
+/** A way in for someone who cannot sign in yet. */
+export type Invitation = {
+  /** The secret part of the link. It is shown once and works once. */
+  code: string;
+  /** When it stops working. */
+  until: number;
+  /** Whose account it opens. */
+  user: User;
+};
+
+/** How a field is compared with a value. */
+export type Is = "equal" | "not" | "one_of" | "below" | "at_least" | "has" | "missing" | "there";
+
+/** One kind of node. Start from `Kind::new` and fill in what it has. */
+export type Kind = {
+  /** What people, programs and AIs can do to it. */
+  actions: ActionDef[];
+  /** What can show up in its activity. */
+  activity: ActivityDef[];
+  /** Where the truth is. */
+  backing: Backing;
+  /**
+   * For a kind whose fields people define: the type of record that says what
+   * they are. `Driver::kind` turns those records into
+   * the kind of that one node.
+   */
+  defined_by: string | null;
+  /**
+   * File endings this kind owns. A file with one of them becomes a node of
+   * this kind when somebody brings it in.
+   */
+  extensions: string[];
+  /** Unique across all drivers, such as `calendar`. */
+  id: string;
+  /** Messages between people who have the node open that nobody saves. */
+  live: LiveDef[];
+  /** What people call one of these. */
+  name: string;
+  /** What it can tell people. */
+  notices: NoticeDef[];
+  /** The shared shapes it fits, which is how apps find it. */
+  provides: Provides[];
+  /** The records kept inside. Only for `SyncWay::Records`. */
+  records: RecordDef[];
+  /** Work it does by itself. */
+  runners: RunnerDef[];
+  /** How copies on devices stay in step. */
+  sync: SyncWay;
+};
+
+/** Bytes under one label. */
+export type Label = {
+  /** What the driver called them. */
+  label: string;
+  /** What is there now. */
+  now: number;
+  /** What only older versions still have. */
+  old: number;
+};
+
+/** Access levels, lowest first. */
+export type Level = "read" | "write" | "admin";
+
+/**
+ * What someone chose for one of their connections: an AI, a script or a
+ * device. It never has more than the account it belongs to.
+ */
+export type Limits = {
+  /** The most it may do anywhere. */
+  level: Level;
+  /**
+   * The folders it may use, with everything in them. `None` is everything the
+   * account can reach, now and later.
+   */
+  only: NodeId[] | null;
+};
+
+/**
+ * A message between people who have the same node open, such as "typing".
+ * Nobody saves it, and the driver never sees it. The core passes it on.
+ */
+export type LiveDef = {
+  /** Unique inside the kind, such as `typing`. */
+  id: string;
+  /**
+   * The lowest level that may send it. Everyone who can open the node gets
+   * it.
+   */
+  needs: Level;
+};
+
+/** Something that was made. */
+export type Made = {
+  /** The new node. */
+  entry: Entry;
+  /** What its driver had to say. */
+  reply: unknown;
+};
+
+/**
+ * Everything a driver adds, as plain data. The API, CLI, MCP tools, menus and
+ * logs are built from this without calling the driver.
+ */
+export type Manifest = {
+  /** The `CONTRACT` it was written for. */
+  contract: number;
+  /** A short unique ID, such as `calendar`. */
+  id: string;
+  /** The kinds of node it adds. */
+  kinds: Kind[];
+  /** The driver's own version. */
+  version: string;
+};
+
+/** Who you are here. */
+export type Me = {
+  /** What you may do at the top. Null if you can only open things deeper. */
+  level: Level | null;
+  /** Who you really are, while you act as someone else. */
+  really: UserName | null;
+  /** What you are using. */
+  through: Connection | null;
+  /** The top of the tree. */
+  top: Crumb;
+  /** Notices you have not seen. */
+  unseen: number;
+  /** Your account. */
+  user: User;
+  /** The folder everybody's account is in. */
+  users: Ref;
+};
+
+/** What came of changes that were made somewhere else. */
+export type Merged = {
+  /**
+   * Values that somebody else had changed in the meantime. The ones that
+   * were sent took their place, because they came last.
+   */
+  replaced: Replaced[];
+  /** The revision now. */
+  rev: number;
+};
+
+/** The permanent ID of a node or a user. */
+export type NodeId = string;
+
+/** One record inside a node, such as an event. */
+export type NodeRecord = {
+  /** Its values. */
+  fields: { [name: string]: unknown };
+  /** Unique inside the node. */
+  id: string;
+  /** The type of record, from the manifest. */
+  kind: string;
+};
+
+/** Some records. */
+export type NodeRecords = {
+  /** The records. */
+  items: NodeRecord[];
+  /** Whether there are more after the last one. */
+  more: boolean;
+  /** The revision they are from. */
+  rev: number;
+};
+
+/** Something you should know. */
+export type Notice = {
+  /** When it last happened. */
+  at: number;
+  /** Its ID. */
+  id: string;
+  /** What that is called. */
+  name: string | null;
+  /** What it is about. */
+  ref: Ref | null;
+  /** The same in words. */
+  said: Said;
+  /** Whether you have seen it. */
+  seen: boolean;
+  /** How often. Ten times the same is one notice. */
+  times: number;
+  /** What happened. */
+  what: NoticeKind;
+  /** Who caused it, if someone did. */
+  who: Who | null;
+};
+
+/** Something a node can tell people. */
+export type NoticeDef = {
+  /** Unique inside the kind, such as `mentioned`. */
+  id: string;
+  /**
+   * What people see: `{who} mentioned you: {text}`. A value that holds a
+   * user is shown as their name.
+   */
+  text: string;
+};
+
+/** What a notice is about. */
+export type NoticeKind = "asked" | "shared" | "mentioned" | "commented" | "impersonated" | "transferred" | "filling" | "stuck" | "driver";
+
+/** One part of a long list. */
+export type NoticePage = {
+  /** What is on this page. */
+  items: Notice[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
+};
+
+/** What someone is told about, and when. */
+export type NoticeSettings = {
+  /** The hours that are quiet every day. */
+  hours: QuietHours | null;
+  /** Nodes with a choice of their own. */
+  nodes: Silenced[];
+  /** Quiet until then. */
+  until: number | null;
+};
+
+/** One test on a field. */
+export type Only = {
+  /** The field. */
+  field: string;
+  /** How to compare. */
+  is: Is;
+  /** What to compare with. Not used by `Is::Missing` and `Is::There`. */
+  value?: unknown | undefined;
+};
+
+/**
+ * Someone opened something. Opening it again within a few minutes counts
+ * in the same line.
+ */
+export type Opened = {
+  /** When first. */
+  at: number;
+  /** When last. */
+  last: number;
+  /** What it is called. */
+  name: string;
+  /** What was opened. */
+  ref: Ref;
+  /** How often. */
+  times: number;
+  /** Who opened it. */
+  who: Who;
+};
+
+/** One part of a long list. */
+export type OpenedPage = {
+  /** What is on this page. */
+  items: Opened[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
+};
+
+/**
+ * Where a record stood in sorted results. It stays valid when that record is
+ * changed or removed, so reading page by page never starts over, and never
+ * skips or repeats a record that stayed where it was.
+ */
+export type Place = {
+  /** The record's ID. */
+  id: string;
+  /** The values of the fields the results are sorted by. */
+  values: unknown[];
+};
+
+/** Someone who is looking at a node right now. */
+export type Present = {
+  /** Where in it they are, such as a place in a text. */
+  place: unknown;
+  /** One screen. The same person can have two. */
+  screen: string;
+  /** Since when. */
+  since: number;
+  /** The AI, script or device, if it has a name. */
+  through: Through | null;
+  /** Who. */
+  user: UserName;
+};
+
+/**
+ * Says that a type of record fits a shape other code knows, such as `events`.
+ * The Calendar app looks for `events` and never for a particular driver.
+ */
+export type Provides = {
+  /** The shape's field on the left, this record's field on the right. */
+  fields: { [name: string]: string };
+  /** The type of record that fits it. */
+  record: string;
+  /** The shape, such as `events`. */
+  shape: string;
+};
+
+/**
+ * Which records to fetch, in what order.
+ *
+ * Every store answers a query the way `holds` and
+ * `order` say, however it gets there. A test on, or a sort by,
+ * an indexed field is fast. Anything else looks at every record of the type.
+ */
+export type Query = {
+  /**
+   * Skip everything up to and including this place. For the next page, use
+   * the `place` of the last record on this one.
+   */
+  after?: Place | null | undefined;
+  /** The type of record. */
+  kind?: string | undefined;
+  /** How many at most. */
+  limit?: number | undefined;
+  /** All of these must hold. */
+  only?: Only[] | undefined;
+  /** Sorted by the first, then the next, and by ID in the end. */
+  sort?: Sort[] | undefined;
+};
+
+/**
+ * Hours that are quiet every day, by the clock of whichever device would
+ * make the noise.
+ */
+export type QuietHours = {
+  /** When they start, in minutes after midnight. */
+  from: number;
+  /** When they end. Earlier than `from` means the next morning. */
+  to: number;
+};
+
+/** One type of record inside a node, such as an event in a calendar. */
+export type RecordDef = {
+  /** Its fields. IDs are permanent, names are not. */
+  fields: FieldDef[];
+  /**
+   * The ending of the file that stands for one of these on disk, such as
+   * `ics`. The driver then turns records into files and back with
+   * `export` and
+   * `import`.
+   */
+  file: string | null;
+  /** Unique inside the kind, such as `event`. */
+  id: string;
+  /**
+   * Whether each of these belongs to one person and nobody else sees it,
+   * such as how far they have read, or a draft. A driver only ever gets the
+   * caller's own. Changing them needs no more than Read, and is not
+   * mentioned in the activity list.
+   */
+  personal: boolean;
+};
+
+/** A stable pointer to a node, or to something in it. Survives renaming and moving. */
+export type Ref = `node:${string}`;
+
+/** One thing somebody said. */
+export type Remark = {
+  /** When. */
+  at: number;
+  /** When it was last changed. */
+  edited: number | null;
+  /** Its ID. */
+  id: string;
+  /** The text. Refs in it are links, and a ref to a user mentions them. */
+  text: string;
+  /** Who said it. */
+  who: Who;
+};
+
+/** A value that gave way to a later one. */
+export type Replaced = {
+  /** Who had set it. */
+  by: Who;
+  /** The field. */
+  field: string;
+  /** The record. */
+  ref: Ref;
+  /** What it was. */
+  was: unknown;
+};
+
+/** Who marked a conversation as done. */
+export type Resolved = {
+  /** When. */
+  at: number;
+  /** Who. */
+  who: Who;
+};
+
+/** Work a node does by itself. */
+export type RunnerDef = {
+  /** Unique inside the kind, such as `fetch`. */
+  id: string;
+  /** When it runs. */
+  when: When;
+};
+
+/**
+ * A sentence about something that happened, in parts, so that every reader
+ * sees times in their own time zone and people by their name now.
+ */
+export type Said = {
+  /** What the values are, where that is known and not plain text. */
+  holds: { [name: string]: Holds };
+  /** Which sentence, for programs. */
+  id: string;
+  /**
+   * What follows after the name of whoever did it, with places for
+   * values: `moved {title} to {start}`.
+   */
+  text: string;
+  /** The values. */
+  values: { [name: string]: unknown };
+};
+
+/** The settings of a node. */
+export type Settings = {
+  /** What its driver uses. */
+  own: unknown;
+  /** The most that may be in it, in bytes. Null for no limit of its own. */
+  quota: number | null;
+  /** The revision they belong to. */
+  rev: number;
+};
+
+/** What one user was given at one node. */
+export type Share = {
+  /** Their level. */
+  level: Level;
+  /**
+   * Only this folder. What is straight inside is open too, and folders in it
+   * stay closed.
+   */
+  only_here: boolean;
+  /** When it ends by itself. */
+  until: number | null;
+};
+
+/** A choice about one node and everything in it. */
+export type Silenced = {
+  /** The node. */
+  node: Crumb;
+  /** What still gets through. */
+  tell: Tell;
+};
+
+/** Something in a folder, and what it takes up. */
+export type Size = {
+  /** Everything in it together, old versions too. */
+  bytes: number;
+  /** Its name. */
+  name: string;
+  /** The node. */
+  ref: Ref;
+};
+
+/** Why something was not undone. */
+export type Skip = {
+  /** When. */
+  at: number;
+  /** Who. */
+  who: Who;
+  why: "changed_since";
+} | {
+  why: "cannot_be_undone";
+} | {
+  why: "no_access";
+} | {
+  why: "gone";
+};
+
+/** Something that was not undone. */
+export type Skipped = {
+  /** The change. */
+  change: number;
+  /** What that is called. */
+  name: string;
+  /** What it had changed. */
+  ref: Ref;
+  /** Why it was left alone. */
+  why: Skip;
+};
+
+/** One field to sort by. */
+export type Sort = {
+  /** Highest or newest first. */
+  down?: boolean | undefined;
+  /** The field. */
+  field: string;
+};
+
+/** A number only the driver knows. */
+export type Stat = {
+  /** How many. */
+  count: number;
+  /** A permanent ID, such as `unread`. */
+  id: string;
+  /** What people see. */
+  name: string;
+};
+
+/** How a node is doing. */
+export type Status = {
+  /** Whether it works. */
+  health: Health;
+  /** Numbers its driver knows, such as how much is unread. */
+  stats: Stat[];
+};
+
+/** Saved bytes. Returned by `Cx::put_blob`. */
+export type StoredBlob = {
+  /** How big it is. */
+  bytes: number;
+  /** The hash of the contents. */
+  id: string;
+};
+
+/** How copies on devices stay in step. */
+export type SyncWay = "file" | "records" | "own";
+
+/** How many records have one value, and what some of their numbers add up to. */
+export type Tally = {
+  /** How many there are. */
+  count: number;
+  /**
+   * The sums, in the order they were asked for. Anything that is not a
+   * number counts as nothing.
+   */
+  sums: number[];
+  /**
+   * The value they share. Null for those without one, and for everything
+   * together when nothing was asked to group by.
+   */
+  value: unknown;
+};
+
+/** A ref, such as node:k29x, or a path, such as /projects/api. */
+export type Target = string;
+
+/** What someone is told about a node. */
+export type Tell = "all" | "mine" | "nothing";
+
+/** A conversation about a node, or about a place in one. */
+export type Thread = {
+  /** Its ID. */
+  id: string;
+  /**
+   * Where in the contents: a passage, a point in a picture. Its meaning
+   * is agreed between the screens that show this kind.
+   */
+  place: unknown;
+  /** What it is about. */
+  ref: Ref;
+  /** What was said, oldest first. */
+  remarks: Remark[];
+  /** Set once somebody marked it as done. */
+  resolved: Resolved | null;
+  /** The revision it was written about. The place may be gone since. */
+  rev: number | null;
+};
+
+/** One part of a long list. */
+export type ThreadPage = {
+  /** What is on this page. */
+  items: Thread[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
+};
+
+/** A connection, by name. */
+export type Through = {
+  /** The connection. */
+  id: string;
+  /** The name it was given, such as `Claude on my laptop`. */
+  name: string;
+};
+
+/** How something got into the trash. */
+export type Trashed = {
+  /** When. */
+  at: number;
+  /** Who put it there. */
+  by: Who;
+};
+
+/** Whether an action can be taken back. */
+export type Undo = "automatic" | "never";
+
+/** What came of taking changes back. */
+export type Undone = {
+  /**
+   * The changes this made in turn. Undoing those puts everything back.
+   * Empty if it was only a preview.
+   */
+  by: number[];
+  /** The changes that were taken back, by number. */
+  changes: number[];
+  /** What was left as it is, and why. */
+  skipped: Skipped[];
+};
+
+/** What a node takes up, with everything in it. */
+export type Usage = {
+  /** What is straight inside, largest first. */
+  inside: Size[];
+  /** The same by label, such as `attachments`, largest first. */
+  labels: Label[];
+  /** What is there now, in bytes. */
+  now: number;
+  /** What only older versions still have. */
+  old: number;
+  /** The most it may take up. Null for no limit of its own. */
+  quota: number | null;
+  /** The node. */
+  ref: Ref;
+  /** What is in the trash. */
+  trash: number;
+};
+
+/** Someone in the organization. */
+export type User = {
+  /** Whether this is an avatar, the account of an AI. */
+  avatar: boolean;
+  /** The name of their folder, which is also what they sign in with. */
+  handle: string;
+  /** Their ID. Their folder is the node with the same ID. */
+  id: NodeId;
+  /** When the account was made. */
+  made: number;
+  /** What people call them. */
+  name: string;
+  /** A picture, as a blob. */
+  picture: string | null;
+  /** Whether they can use their account. */
+  state: UserState;
+};
+
+/** A user, by name. */
+export type UserName = {
+  /** Whether this is an avatar, the account of an AI. */
+  avatar: boolean;
+  /** The user. */
+  id: NodeId;
+  /** What people call them. */
+  name: string;
+};
+
+/** One part of a long list. */
+export type UserPage = {
+  /** What is on this page. */
+  items: User[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
+};
+
+/** Whether someone can use their account. */
+export type UserState = "new" | "on" | "off";
+
+/** What a change changed. */
+export type What = "made" | "contents" | "records" | "place" | "settings" | "access" | "account" | "trashed" | "restored" | "deleted" | "nothing";
+
+/** When a runner runs. */
+export type When = {
+  every: number;
+} | "changed" | "asked";
+
+/** Who did something: "Sam", "Sam, through Claude" or "Dana, as Sam". */
+export type Who = {
+  /** Who it really was, if someone acted as this user. */
+  really: UserName | null;
+  /** The AI, script or device they used, if it has a name. */
+  through: Through | null;
+  /** The user. Null when a node did it by itself. */
+  user: UserName | null;
+};
+
+/**
+ * The one error list, the same through every door. A driver's
+ * `Error` is written the same way, and has fewer.
+ */
+export type Wrong = {
+  error: "signed_out";
+} | {
+  error: "not_found";
+  /** What was looked for. */
+  what: string;
+} | {
+  error: "no_access";
+  /** The level that would be enough. */
+  needs: Level;
+} | {
+  error: "bad_input";
+  /** Which field is wrong. */
+  field: string;
+  /** What is wrong with it, written for the person who sent it. */
+  why: string;
+} | {
+  error: "refused";
+  /** Why, written for the person who tried. */
+  why: string;
+} | {
+  error: "taken";
+  /** The name that is in the way, as it is written there. */
+  name: string;
+} | {
+  /** Its revision now, to look at before trying again. */
+  current: number | null;
+  error: "conflict";
+  /** What changed. */
+  what: string;
+} | {
+  error: "full";
+  /** The folder with the quota, or the server. */
+  what: string;
+} | {
+  error: "unsupported";
+  /** What was asked for. */
+  what: string;
+} | {
+  error: "unavailable";
+  /** What did not answer. */
+  what: string;
+} | {
+  error: "broken";
+  /** What went wrong, written for whoever can fix it. */
+  why: string;
+};
+
+/** Every operation, with what it takes and what it answers. */
+export interface Operations {
+  /** One node: what it is, where it is, and what you may do with it. */
+  get: {
+    input: {
+      /** The node. */
+      ref: Target;
+    };
+    answer: Entry;
+  };
+  /** Everything about using one node: its records, its actions with the input they take, and which of them you may use. Read this before the first call on a kind you do not know. */
+  describe: {
+    input: {
+      /** The node. */
+      ref: Target;
+    };
+    answer: Description;
+  };
+  /** What is in a node, by name. Something you cannot open is listed without its details. */
+  list: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** The node, or a folder that its driver lists. */
+      ref: Target;
+    };
+    answer: EntryPage;
+  };
+  /** Every node of one kind or shape that you can open, wherever it is. This is how an app finds what it shows. */
+  find: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** Only this kind. */
+      kind?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** Only kinds with records of this shape, such as `events`. */
+      shape?: string | null | undefined;
+      /** Only what is somewhere below this. */
+      under?: Target | null | undefined;
+    };
+    answer: EntryPage;
+  };
+  /** Nodes and records by their text, best first. Finds only what you can open. */
+  search: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /**
+       * Only what happened or was written at this time or later, in
+       * milliseconds since 1970.
+       */
+      from?: number | null | undefined;
+      /** Only in this kind of node. */
+      kind?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** The words to look for. */
+      text: string;
+      /**
+       * Only what happened or was written before this time, in milliseconds
+       * since 1970.
+       */
+      to?: number | null | undefined;
+      /** Only what is somewhere below this. */
+      under?: Target | null | undefined;
+    };
+    answer: HitPage;
+  };
+  /** What points at a node: text that mentions it, records with a field that leads there, and links. Only what you can open. */
+  backlinks: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** The node, or something in it. */
+      ref: Target;
+    };
+    answer: BacklinkPage;
+  };
+  /** Every kind of node there is, with its records and actions. */
+  kinds: {
+    input: { [none: string]: never };
+    answer: Manifest[];
+  };
+  /** Makes a node. Send bytes, text or a blob to make a file that has them. */
+  create: {
+    input: {
+      /** Its contents, if they were uploaded before. */
+      blob?: string | null | undefined;
+      /** The folder to make it in. */
+      in: Target;
+      /** What the kind asks for. */
+      input?: { [name: string]: unknown } | undefined;
+      /** Its kind. Left out, the ending of the name decides. */
+      kind?: string | null | undefined;
+      /** Its name. */
+      name: string;
+      /** If the name is taken, use a free one, such as `plan 2.md`. */
+      rename?: boolean | undefined;
+      /** Its contents, if they are short text. */
+      text?: string | null | undefined;
+    };
+    answer: Made;
+  };
+  /** Shows a node in a second place. The node itself still decides who can open it. */
+  link: {
+    input: {
+      /** The folder to put the link in. */
+      in: Target;
+      /** Its name. Left out, the name of what it leads to. */
+      name?: string | null | undefined;
+      /** If the name is taken, use a free one. */
+      rename?: boolean | undefined;
+      /** The node to lead to. You need Read there. */
+      to: Target;
+    };
+    answer: Entry;
+  };
+  /** Moves or renames a node, with everything in it. Refs to it keep working. */
+  move: {
+    input: {
+      /** Refuse if the node is not at this revision any more. */
+      base?: number | null | undefined;
+      /** Its new name. */
+      name?: string | null | undefined;
+      /** The node. */
+      ref: Target;
+      /** If the name is taken, use a free one. */
+      rename?: boolean | undefined;
+      /** The folder to move it to. You need Write there. */
+      to?: Target | null | undefined;
+    };
+    answer: Entry;
+  };
+  /** Puts a node in the trash, with everything in it. */
+  trash: {
+    input: {
+      /** The node. */
+      ref: Target;
+    };
+    answer: Done;
+  };
+  /** What is in the trash and yours to put back, newest first. */
+  list_trash: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** Only what was somewhere below this. */
+      under?: Target | null | undefined;
+    };
+    answer: EntryPage;
+  };
+  /** Takes a node out of the trash, back to where it was. */
+  restore: {
+    input: {
+      /** The node. */
+      ref: Target;
+      /** Another folder to put it in, for when the old one is gone. */
+      to?: Target | null | undefined;
+    };
+    answer: Entry;
+  };
+  /** Removes something in the trash for good, with everything in it and all of its history. This cannot be undone. */
+  delete: {
+    input: {
+      /** The node. It has to be in the trash. */
+      ref: Target;
+    };
+    answer: Done;
+  };
+  /** The settings of a node. */
+  get_settings: {
+    input: {
+      /** The node. */
+      ref: Target;
+    };
+    answer: Settings;
+  };
+  /** Changes what a node's driver uses as its settings. */
+  set_settings: {
+    input: {
+      /** Refuse if the node is not at this revision any more. */
+      base?: number | null | undefined;
+      /** The new settings, all of them. */
+      own: unknown;
+      /** The node. */
+      ref: Target;
+    };
+    answer: Settings;
+  };
+  /** Limits how much can be in a folder. A user's quota is the one on their folder. */
+  set_quota: {
+    input: {
+      /** The most it may take up, or null for no limit. */
+      bytes?: number | null | undefined;
+      /** The folder. */
+      ref: Target;
+    };
+    answer: Settings;
+  };
+  /** Keeps a password or key that a node uses for another server. Nobody can read it again, and neither can the node's driver. */
+  set_secret: {
+    input: {
+      /** Which one, by the field that asks for it. */
+      name: string;
+      /** The node. */
+      ref: Target;
+      /** The secret, or null to forget it. */
+      secret?: Hidden | null | undefined;
+    };
+    answer: Done;
+  };
+  /** The contents of a node. Also of a record, as the file it would be on disk, and of something its driver lists. */
+  read: {
+    input: {
+      /** The format to have it in, if its driver offers others. */
+      as?: string | null | undefined;
+      /** The first byte to send. */
+      from?: number | null | undefined;
+      /** What to read. */
+      ref: Target;
+      /** An earlier revision. */
+      rev?: number | null | undefined;
+      /** The byte to stop before. */
+      to?: number | null | undefined;
+    };
+    answer: Contents;
+  };
+  /** Replaces the contents of a node, or of a record as the file it is on disk. Send bytes, text or a blob. Every earlier version is kept. */
+  write: {
+    input: {
+      /**
+       * Refuse if the contents changed after this revision. Without it, the
+       * last one to write wins.
+       */
+      base?: number | null | undefined;
+      /** The new contents, if they were uploaded before. */
+      blob?: string | null | undefined;
+      /** What to write. */
+      ref: Target;
+      /** The new contents, if they are short text. */
+      text?: string | null | undefined;
+    };
+    answer: Entry;
+  };
+  /** Stores bytes, to be mentioned in something that follows: a file field, an action, a new node. Bytes that nothing mentions are cleaned up. */
+  upload: {
+    input: {
+      /** What people see when they ask what takes up the space. */
+      label?: string | null | undefined;
+    };
+    answer: StoredBlob;
+  };
+  /** One record. */
+  get_record: {
+    input: {
+      /** The record, such as `node:k29x#event/ev1`. */
+      ref: Target;
+    };
+    answer: Found;
+  };
+  /** Records in a node, filtered and sorted. */
+  query: {
+    input: {
+      /** Which ones. */
+      query: Query;
+      /** The node. */
+      ref: Target;
+    };
+    answer: NodeRecords;
+  };
+  /** Counts records, for each value of a field or all together, and adds up other fields. */
+  tally: {
+    input: {
+      /** The field to count each value of. Left out, all together. */
+      by?: string | null | undefined;
+      /** Which ones. Sorting and the limit do not matter. */
+      query: Query;
+      /** The node. */
+      ref: Target;
+      /** Fields to add up. */
+      sums?: string[] | undefined;
+    };
+    answer: Tally[];
+  };
+  /** Uses an action of a node. Which ones there are is in `describe`. */
+  call: {
+    input: {
+      /** The action. */
+      action: string;
+      /** Refuse if anything in the node changed after this revision. */
+      base?: number | null | undefined;
+      /** What the action asks for. */
+      input?: { [name: string]: unknown } | undefined;
+      /** The ID of the record to use it on, if it works on records. */
+      on?: string | null | undefined;
+      /** The node, or something its driver lists. */
+      ref: Target;
+    };
+    answer: Called;
+  };
+  /** Saves changes to records that were made on a device, perhaps a while ago. They are merged field by field, and the later value stays. Records that are yours alone, such as how far you have read, need no more than Read. */
+  merge: {
+    input: {
+      /**
+       * When they were made by the clock of the device, in milliseconds since
+       * 1970.
+       */
+      at?: number | null | undefined;
+      /** The revision the device had when it made them. */
+      base: number;
+      /** The changes, in order. */
+      changes: Change[];
+      /** The node. */
+      ref: Target;
+    };
+    answer: Merged;
+  };
+  /** Whether a node works, and the numbers its driver knows. */
+  get_status: {
+    input: {
+      /** The node. */
+      ref: Target;
+    };
+    answer: Status;
+  };
+  /** Who can open a node, what they may do, and where that comes from. */
+  get_access: {
+    input: {
+      /** The node. */
+      ref: Target;
+    };
+    answer: Access;
+  };
+  /** Gives a user access to a node and to everything in it, or changes what they were given there. This cannot take away what they have from above. */
+  share: {
+    input: {
+      /** What they may do. */
+      level: Level;
+      /** Only this folder. Folders in it stay closed. */
+      only_here?: boolean | undefined;
+      /** The node. */
+      ref: Target;
+      /** When it ends by itself, in milliseconds since 1970. */
+      until?: number | null | undefined;
+      /** The user. */
+      user: string;
+    };
+    answer: Access;
+  };
+  /** Takes back what a user was given at a node. */
+  unshare: {
+    input: {
+      /** The node. */
+      ref: Target;
+      /** The user. */
+      user: string;
+    };
+    answer: Access;
+  };
+  /** Limits a folder to its own list of people. Only Admins still come in from above. Everybody else there sees its name and nothing more. */
+  limit: {
+    input: {
+      /** Whether it is limited. */
+      on: boolean;
+      /** The folder. */
+      ref: Target;
+    };
+    answer: Access;
+  };
+  /** Asks the Admins of something for access to it. However often this is used, they get one notice. */
+  ask_access: {
+    input: {
+      /** The level you need. Left out, Read. */
+      level?: Level | null | undefined;
+      /** A few words to go with it. */
+      message?: string | undefined;
+      /** What you would like to open. */
+      ref: Target;
+    };
+    answer: Done;
+  };
+  /** Says no to someone who asked for access. To say yes, share it with them. */
+  refuse_access: {
+    input: {
+      /** The node. */
+      ref: Target;
+      /** Who asked. */
+      user: string;
+    };
+    answer: Access;
+  };
+  /** Everything that was shared with you and is not in a folder you can open. */
+  shared: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+    };
+    answer: EntryPage;
+  };
+  /** Who you are here, and what you are connected through. */
+  me: {
+    input: { [none: string]: never };
+    answer: Me;
+  };
+  /** Everybody in the organization, by name. */
+  users: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** Only names with this in them. */
+      text?: string | null | undefined;
+    };
+    answer: UserPage;
+  };
+  /** Adds a person, or an avatar for an AI. Both get a folder of their own and nothing else. A person needs an invitation next. */
+  add_user: {
+    input: {
+      /** Whether this is an avatar. */
+      avatar?: boolean | undefined;
+      /**
+       * The name of their folder, which they also sign in with. Left out, it
+       * is made from their name.
+       */
+      handle?: string | null | undefined;
+      /** What people call them. */
+      name: string;
+    };
+    answer: User;
+  };
+  /** Changes a user's name or picture. What is left out stays. */
+  set_user: {
+    input: {
+      /** The name of their folder. */
+      handle?: string | null | undefined;
+      /** What people call them. */
+      name?: string | null | undefined;
+      /** A picture, as an uploaded blob. */
+      picture?: string | null | undefined;
+      /** The user. Left out, you. */
+      user?: string | null | undefined;
+    };
+    answer: User;
+  };
+  /** Makes a link that lets a person in for the first time, or back in if they lost every way to sign in. It replaces an earlier link. For somebody who has signed in before this needs Admin on the whole organization, because the link opens everything they have. */
+  invite: {
+    input: {
+      /** How many days it works. Left out, 7. */
+      days?: number | null | undefined;
+      /** The person. */
+      user: string;
+    };
+    answer: Invitation;
+  };
+  /** Turns an account off or back on. Nothing they have is lost. */
+  turn_user: {
+    input: {
+      /** Whether they can use it. */
+      on: boolean;
+      /** The user. */
+      user: string;
+    };
+    answer: User;
+  };
+  /** Removes a user and gives what they have to someone else. Their folder arrives as "From Sam", and where they were Admin the other person is. */
+  remove_user: {
+    input: {
+      /** Who gets what they have. */
+      to: string;
+      /** Who to remove. */
+      user: string;
+    };
+    answer: Entry;
+  };
+  /** The AIs, scripts, devices and browsers that act as a user. */
+  connections: {
+    input: {
+      /** The user. Left out, you. */
+      user?: string | null | undefined;
+    };
+    answer: Connection[];
+  };
+  /** Connects an AI, a script or a device to an account, with what it may use. The answer has its key, once. An AI cannot do this. */
+  connect: {
+    input: {
+      /** What it is. */
+      kind: ConnectionKind;
+      /** The most it may do. An AI on a person's account gets Write at most. */
+      level: Level;
+      /** A name to recognize it by. */
+      name: string;
+      /**
+       * The folders it may use, with everything in them. Left out,
+       * everything the account can reach.
+       */
+      only?: Target[] | null | undefined;
+      /** When it ends by itself, in milliseconds since 1970. */
+      until?: number | null | undefined;
+      /** Whose account it uses. Left out, yours. */
+      user?: string | null | undefined;
+    };
+    answer: Connected;
+  };
+  /** Changes a connection, cuts it off, or lets it back in. What is left out stays. */
+  set_connection: {
+    input: {
+      /** Its ID. */
+      id: string;
+      /** The most it may do. */
+      level?: Level | null | undefined;
+      /** Its new name. */
+      name?: string | null | undefined;
+      /** Whether it works. */
+      on?: boolean | null | undefined;
+      /**
+       * The folders it may use, with everything in them. `/` is everything
+       * the account can reach.
+       */
+      only?: Target[] | null | undefined;
+    };
+    answer: Connection;
+  };
+  /** Everything that was changed in one node or record, newest first. */
+  history: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** The node, or a record in it. */
+      ref: Target;
+    };
+    answer: HappenedPage;
+  };
+  /** Takes changes back. What somebody else changed afterwards stays, and is listed. */
+  undo: {
+    input: {
+      /** The changes, by number. */
+      changes: number[];
+      /** Only say what would happen. */
+      preview?: boolean | undefined;
+    };
+    answer: Undone;
+  };
+  /** Takes back everything a user or one of their connections did since a moment. What somebody else changed afterwards stays, and is listed. */
+  undo_since: {
+    input: {
+      /** Only say what would happen. */
+      preview?: boolean | undefined;
+      /** The moment, in milliseconds since 1970. */
+      since: number;
+      /** Only through this connection. */
+      through?: string | null | undefined;
+      /** Only what is somewhere below this. */
+      under?: Target | null | undefined;
+      /** The user. Left out, you. */
+      user?: string | null | undefined;
+    };
+    answer: Undone;
+  };
+  /** What happened lately in everything you can open, newest first. */
+  activity: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** Only through this connection. */
+      through?: string | null | undefined;
+      /** Only what is somewhere below this. */
+      under?: Target | null | undefined;
+      /** Only what this user did. */
+      user?: string | null | undefined;
+    };
+    answer: HappenedPage;
+  };
+  /** Who opened something in a folder, newest first. */
+  opened: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** The folder or node. */
+      ref: Target;
+      /** Only this user. */
+      user?: string | null | undefined;
+    };
+    answer: OpenedPage;
+  };
+  /** What a user or one of their connections opened, newest first. */
+  opened_by: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** Only since this moment, in milliseconds since 1970. */
+      since?: number | null | undefined;
+      /** Only through this connection. */
+      through?: string | null | undefined;
+      /** The user. Left out, you. */
+      user?: string | null | undefined;
+    };
+    answer: OpenedPage;
+  };
+  /** What a node takes up, by label and by what is in it. */
+  get_usage: {
+    input: {
+      /** The node. */
+      ref: Target;
+    };
+    answer: Usage;
+  };
+  /** Every change to anything you can open, oldest first. A device that was away reads this to catch up. */
+  changes: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+    };
+    answer: HappenedPage;
+  };
+  /** What people wrote about a node, a record, or a place in one. */
+  comments: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** The node, or something in it. */
+      ref: Target;
+      /** Also conversations that were marked as done. */
+      resolved?: boolean | undefined;
+    };
+    answer: ThreadPage;
+  };
+  /** Writes a comment, or a reply. */
+  comment: {
+    input: {
+      /** Where in the contents it is about. */
+      place?: unknown | undefined;
+      /** The node, or something in it. */
+      ref: Target;
+      /** The text. A ref to a user in it mentions them. */
+      text: string;
+      /** The conversation to reply in. Left out, this starts one. */
+      thread?: string | null | undefined;
+    };
+    answer: Thread;
+  };
+  /** Changes something you wrote, or removes it. Admins can remove what others wrote. */
+  set_comment: {
+    input: {
+      /** The ID of the remark. */
+      id: string;
+      /** The node, or something in it. */
+      ref: Target;
+      /** The new text, or null to remove it. */
+      text?: string | null | undefined;
+    };
+    answer: Done;
+  };
+  /** Marks a conversation as done, or opens it again. */
+  resolve: {
+    input: {
+      /** Whether it is done. */
+      on: boolean;
+      /** The node, or something in it. */
+      ref: Target;
+      /** The conversation. */
+      thread: string;
+    };
+    answer: Thread;
+  };
+  /** What you should know: who shared something with you, mentioned you, or wants access. Newest first. */
+  notices: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** Only the ones you have not seen. */
+      unseen?: boolean | undefined;
+    };
+    answer: NoticePage;
+  };
+  /** Marks notices as seen. */
+  see_notices: {
+    input: {
+      /** Which ones. Left out, all of them. */
+      ids?: string[] | null | undefined;
+    };
+    answer: Done;
+  };
+  /** What you are told about: your quiet hours, and the nodes you silenced. */
+  get_notice_settings: {
+    input: { [none: string]: never };
+    answer: NoticeSettings;
+  };
+  /** Sets when your devices stay quiet. Notices still arrive, without a sound. */
+  set_quiet: {
+    input: {
+      /** The same hours every day, or null for none. */
+      hours?: QuietHours | null | undefined;
+      /** Quiet from now until this time, in milliseconds since 1970. */
+      until?: number | null | undefined;
+    };
+    answer: NoticeSettings;
+  };
+  /** Chooses what you are told about a node and everything in it. */
+  silence: {
+    input: {
+      /** The node. */
+      ref: Target;
+      /** What still gets through. Null goes back to what applies above. */
+      tell?: Tell | null | undefined;
+    };
+    answer: NoticeSettings;
+  };
+  /** Who is looking at a node right now. */
+  here: {
+    input: {
+      /** The node. */
+      ref: Target;
+    };
+    answer: Present[];
+  };
+  /** Says that you are looking at a node, and where in it. Say it again when the place changes, and at least once a minute. */
+  arrive: {
+    input: {
+      /** Where in it you are. */
+      place?: unknown | undefined;
+      /** The node. */
+      ref: Target;
+      /** A name for this screen, because you can have several. */
+      screen: string;
+    };
+    answer: Present[];
+  };
+  /** Says that you stopped looking. */
+  leave: {
+    input: {
+      /** The node. */
+      ref: Target;
+      /** The name of the screen. */
+      screen: string;
+    };
+    answer: Done;
+  };
+  /** Sends a message to everybody who is watching a node. It is not kept. */
+  signal: {
+    input: {
+      /** Which message, from the manifest. */
+      message: string;
+      /** The node. */
+      ref: Target;
+      /** What it says. */
+      values?: { [name: string]: unknown } | undefined;
+    };
+    answer: Done;
+  };
+  /** Tells you when something changes, as it happens. */
+  watch: {
+    input: {
+      /**
+       * The number of the last change you know, to hear about later ones
+       * first.
+       */
+      after?: number | null | undefined;
+      /**
+       * What to watch, each with everything in it. Left out, everything you
+       * can open. Who is there and messages come only for nodes named here.
+       */
+      on?: Target[] | undefined;
+    };
+    answer: Event;
+  };
+}
+
+export type OpId = keyof Operations;
+export type Input<O extends OpId> = Operations[O]['input'];
+export type Answer<O extends OpId> = Operations[O]['answer'];
+
+/** Whether each one only looks, and what travels next to it. */
+export const OPERATIONS = {
+  get: { does: 'looks', body: 'none' },
+  describe: { does: 'looks', body: 'none' },
+  list: { does: 'looks', body: 'none' },
+  find: { does: 'looks', body: 'none' },
+  search: { does: 'looks', body: 'none' },
+  backlinks: { does: 'looks', body: 'none' },
+  kinds: { does: 'looks', body: 'none' },
+  create: { does: 'changes', body: 'bytes_in' },
+  link: { does: 'changes', body: 'none' },
+  move: { does: 'changes', body: 'none' },
+  trash: { does: 'changes', body: 'none' },
+  list_trash: { does: 'looks', body: 'none' },
+  restore: { does: 'changes', body: 'none' },
+  delete: { does: 'changes', body: 'none' },
+  get_settings: { does: 'looks', body: 'none' },
+  set_settings: { does: 'changes', body: 'none' },
+  set_quota: { does: 'changes', body: 'none' },
+  set_secret: { does: 'changes', body: 'none' },
+  read: { does: 'looks', body: 'bytes_out' },
+  write: { does: 'changes', body: 'bytes_in' },
+  upload: { does: 'changes', body: 'bytes_in' },
+  get_record: { does: 'looks', body: 'none' },
+  query: { does: 'looks', body: 'none' },
+  tally: { does: 'looks', body: 'none' },
+  call: { does: 'changes', body: 'none' },
+  merge: { does: 'changes', body: 'none' },
+  get_status: { does: 'looks', body: 'none' },
+  get_access: { does: 'looks', body: 'none' },
+  share: { does: 'changes', body: 'none' },
+  unshare: { does: 'changes', body: 'none' },
+  limit: { does: 'changes', body: 'none' },
+  ask_access: { does: 'changes', body: 'none' },
+  refuse_access: { does: 'changes', body: 'none' },
+  shared: { does: 'looks', body: 'none' },
+  me: { does: 'looks', body: 'none' },
+  users: { does: 'looks', body: 'none' },
+  add_user: { does: 'changes', body: 'none' },
+  set_user: { does: 'changes', body: 'none' },
+  invite: { does: 'changes', body: 'none' },
+  turn_user: { does: 'changes', body: 'none' },
+  remove_user: { does: 'changes', body: 'none' },
+  connections: { does: 'looks', body: 'none' },
+  connect: { does: 'changes', body: 'none' },
+  set_connection: { does: 'changes', body: 'none' },
+  history: { does: 'looks', body: 'none' },
+  undo: { does: 'changes', body: 'none' },
+  undo_since: { does: 'changes', body: 'none' },
+  activity: { does: 'looks', body: 'none' },
+  opened: { does: 'looks', body: 'none' },
+  opened_by: { does: 'looks', body: 'none' },
+  get_usage: { does: 'looks', body: 'none' },
+  changes: { does: 'looks', body: 'none' },
+  comments: { does: 'looks', body: 'none' },
+  comment: { does: 'changes', body: 'none' },
+  set_comment: { does: 'changes', body: 'none' },
+  resolve: { does: 'changes', body: 'none' },
+  notices: { does: 'looks', body: 'none' },
+  see_notices: { does: 'changes', body: 'none' },
+  get_notice_settings: { does: 'looks', body: 'none' },
+  set_quiet: { does: 'changes', body: 'none' },
+  silence: { does: 'changes', body: 'none' },
+  here: { does: 'looks', body: 'none' },
+  arrive: { does: 'changes', body: 'none' },
+  leave: { does: 'changes', body: 'none' },
+  signal: { does: 'changes', body: 'none' },
+  watch: { does: 'looks', body: 'events' },
+} as const satisfies { [O in OpId]: { does: 'looks' | 'changes'; body: 'none' | 'bytes_in' | 'bytes_out' | 'events' } };

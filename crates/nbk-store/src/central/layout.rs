@@ -3,7 +3,8 @@ use crate::db::Layout;
 /// The central database, `org.db`. New versions add a step at the end. Never
 /// change a step that has been released.
 pub(super) const LAYOUT: Layout = Layout {
-    steps: &["
+    steps: &[
+        "
 CREATE TABLE nodes (
   id         TEXT PRIMARY KEY,
   parent     TEXT REFERENCES nodes (id),
@@ -111,5 +112,66 @@ CREATE TABLE outbox (
   at     INTEGER NOT NULL,
   entry  TEXT NOT NULL
 ) STRICT;
-"],
+",
+        "
+-- A node can have contents and, since this version, also a file for what is
+-- inside. Those are counted by two different writers.
+ALTER TABLE usage RENAME TO usage_before;
+CREATE TABLE usage (
+  node   TEXT NOT NULL,
+  inside INTEGER NOT NULL, -- 1 if this was counted by the node's own file
+  label  TEXT NOT NULL,
+  now    INTEGER NOT NULL,
+  old    INTEGER NOT NULL,
+  PRIMARY KEY (node, inside, label)
+) STRICT, WITHOUT ROWID;
+INSERT INTO usage
+  SELECT node, own_file, label, now, old
+  FROM usage_before JOIN nodes ON nodes.id = usage_before.node;
+DROP TABLE usage_before;
+
+-- Nodes with a folder on disk, and its size when it was last measured.
+CREATE TABLE folders (
+  node  TEXT PRIMARY KEY,
+  bytes INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+-- Passwords and keys for other services. Encrypted, with a key that is not in
+-- this file.
+CREATE TABLE secrets (
+  node   TEXT NOT NULL,
+  name   TEXT NOT NULL,
+  sealed BLOB NOT NULL,
+  PRIMARY KEY (node, name)
+) STRICT, WITHOUT ROWID;
+
+-- What people are told, until some time after they have seen it.
+CREATE TABLE notices (
+  number  INTEGER PRIMARY KEY AUTOINCREMENT,
+  user    TEXT NOT NULL,    -- who is told
+  node    TEXT NOT NULL,
+  grouped TEXT,             -- the same again before it was seen counts up
+  times   INTEGER NOT NULL,
+  value   TEXT NOT NULL,
+  because TEXT NOT NULL,    -- who did it, and when
+  seen    INTEGER           -- when it was seen
+) STRICT;
+CREATE INDEX notices_by_user ON notices (user, number);
+CREATE INDEX notices_by_node ON notices (node);
+CREATE INDEX notices_not_seen ON notices (user, node, grouped) WHERE seen IS NULL;
+
+-- When runners were asked to run again.
+CREATE TABLE wakes (
+  number INTEGER PRIMARY KEY AUTOINCREMENT,
+  node   TEXT NOT NULL,
+  runner TEXT NOT NULL,
+  at     INTEGER NOT NULL
+) STRICT;
+CREATE INDEX wakes_by_runner ON wakes (node, runner, number);
+CREATE INDEX wakes_by_time ON wakes (at);
+
+-- The person behind it, when somebody acts as somebody else.
+ALTER TABLE changes ADD COLUMN really TEXT;
+",
+    ],
 };

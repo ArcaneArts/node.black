@@ -17,6 +17,7 @@ nbk-driver-test = { path = "crates/nbk-driver-test" }
 nbk-store = { path = "crates/nbk-store" }
 nbk-tree = { path = "crates/nbk-tree" }
 async-trait = "0.1.92"
+chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
 getrandom = "0.4.4"
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
 rustix = { version = "1.1.7", features = ["process"] }
@@ -27,6 +28,7 @@ serde_path_to_error = "0.1.20"
 sha2 = "0.11.3"
 tempfile = "3.27.0"
 thiserror = "2.0.24"
+zeroize = "1.9.2"
 tokio = { version = "1.55.0", features = ["macros", "rt"] }
 unicode-normalization = "0.1.26"
 

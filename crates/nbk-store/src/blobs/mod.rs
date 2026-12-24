@@ -123,9 +123,22 @@ impl Blobs {
     /// Reads a blob from the start. If the bytes turn out not to match the
     /// hash, the last read fails, so damage is never taken for the real thing.
     pub fn read(&self, hash: Hash) -> Result<Box<dyn Read + Send>> {
+        Ok(Box::new(reader::Checked::new(self.open_at(hash, 0)?, hash)))
+    }
+
+    /// Reads a blob from somewhere in the middle, for video and downloads that
+    /// go on. The hash is about the whole blob, so this cannot check it.
+    pub fn read_from(&self, hash: Hash, from: u64) -> Result<Box<dyn Read + Send>> {
+        match from {
+            0 => self.read(hash),
+            _ => self.open_at(hash, from),
+        }
+    }
+
+    fn open_at(&self, hash: Hash, from: u64) -> Result<Box<dyn Read + Send>> {
         let place = self.place(hash);
-        let file = self.disk.open(&place).map_err(|e| Error::io(&place, &e))?;
-        Ok(Box::new(reader::Checked::new(file, hash)))
+        let opened = self.disk.open(&place, from);
+        opened.map_err(|e| Error::io(&place, &e))
     }
 
     /// Removes every blob that is not held and that `mentioned` says no to.

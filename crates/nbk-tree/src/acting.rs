@@ -60,16 +60,14 @@ impl Inner {
         Ok(kind)
     }
 
-    /// The revision a driver is about to look at.
-    fn rev_now(&self, at: &Found) -> Result<Rev> {
-        let node = at.entry.id.as_str();
-        let rev = if at.entry.inside.is_some() {
-            let nothing = Query::of("", 0);
-            self.storage.records(node, &nothing).map(|seen| seen.rev)
-        } else {
-            self.storage.contents(node).map(|seen| seen.rev)
-        };
-        rev.map_err(|e| self.wrong(e))
+    /// The revisions a driver is about to look at: of the contents, and of the
+    /// records. They are kept apart, and one save is about one of them.
+    fn revs_now(&self, node: &str) -> Result<(Rev, Rev)> {
+        let contents = self.storage.contents(node).map(|seen| seen.rev);
+        let records = self.storage.records(node, &Query::of("", 0));
+        let records = records.map(|seen| seen.rev);
+        let wrong = |e| self.wrong(e);
+        Ok((contents.map_err(wrong)?, records.map_err(wrong)?))
     }
 
     /// Works out a change and saves it. If somebody else changes the node in the
@@ -95,16 +93,24 @@ impl Inner {
                 part: None,
                 level,
             };
-            let rev = self.rev_now(&at)?;
+            let (contents, records) = self.revs_now(node.as_str())?;
             let eyes = self.eyes(me, &at)?;
             let cx = self.cx_with(me, &at, eyes.clone());
             let Vetted { outcome, kind } = work_out(&at, &eyes, &cx)?;
+            let writes = |c: &Change| matches!(c, Change::Contents(_));
+            let rev = if outcome.changes.iter().any(writes) {
+                contents
+            } else {
+                records
+            };
             let saved = self.storage.save(Save {
                 node: node.to_string(),
                 kind,
                 by: by.clone(),
                 base: base.unwrap_or(Base::Whole(rev)),
                 runner: None,
+                woken: None,
+                tell: vec![],
                 outcome,
                 blobs: eyes.held(),
             });
@@ -339,7 +345,7 @@ impl Inner {
             let def = def.ok_or_else(|| missing("notice", &notice.id))?;
             all_there(&def.text, &notice.values)?;
         }
-        for wake in std::mem::take(&mut outcome.wakes) {
+        for wake in &outcome.wakes {
             if kind.runners.iter().all(|def| def.id != wake.runner) {
                 return Err(missing("runner", &wake.runner));
             }

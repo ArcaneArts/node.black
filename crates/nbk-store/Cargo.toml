@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+chacha20poly1305.workspace = true
 nbk-driver.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
@@ -16,6 +17,7 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2.workspace = true
 thiserror.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 nbk-driver-test.workspace = true

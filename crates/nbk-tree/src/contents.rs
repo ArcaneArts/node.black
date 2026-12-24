@@ -168,15 +168,21 @@ impl Inner {
         }
         let known = self.drivers.get(&at.entry.kind)?;
         let name = at.entry.name.clone();
+        // Storage can start in the middle. Everything else is read from the
+        // start, up to there.
+        let from = ask.from.unwrap_or(0);
+        let mut started = false;
         let (mut contents, bytes): (Contents, Bytes) = match (&at.part, &ask.blob) {
             (_, Some(blob)) => {
                 if !self.has_blob(me, at, blob)? {
                     return Err(Error::not_found(format!("blob {blob}")));
                 }
-                (of(name, None), self.blob(blob)?)
+                started = true;
+                (of(name, None), self.blob(blob, from)?)
             }
             (None, None) if known.kind.sync == SyncWay::File && !at.place.holds_nodes => {
-                self.version(at, name, ask.rev)?
+                started = true;
+                self.version(at, name, ask.rev, from)?
             }
             (Some(Part::Record { kind, id }), None) => {
                 if ask.rev.is_some() {
@@ -217,12 +223,18 @@ impl Inner {
             item: at.part.as_ref().map(|_| at.at().to_string()),
             by: me.by(None),
         });
-        let bytes = part(&mut contents, bytes, ask)?;
+        let bytes = part(&mut contents, bytes, ask, started)?;
         Ok((contents, bytes))
     }
 
     /// The contents of a node, now or as they were.
-    fn version(&self, at: &Found, name: String, rev: Option<Rev>) -> Result<(Contents, Bytes)> {
+    fn version(
+        &self,
+        at: &Found,
+        name: String,
+        rev: Option<Rev>,
+        from: u64,
+    ) -> Result<(Contents, Bytes)> {
         let node = at.entry.id.as_str();
         let blob = match rev {
             None => {
@@ -241,14 +253,19 @@ impl Inner {
             contents.bytes = Some(0);
             return Ok((contents, Box::new(io::empty())));
         };
-        let bytes = self.blob(&blob.id)?;
+        let bytes = self.blob(&blob.id, from)?;
         contents.bytes = Some(blob.bytes);
         contents.blob = Some(blob);
         Ok((contents, bytes))
     }
 
-    fn blob(&self, id: &str) -> Result<Bytes> {
-        self.storage.read_blob(id).map_err(|e| self.wrong(e))
+    fn blob(&self, id: &str, from: u64) -> Result<Bytes> {
+        let bytes = match from {
+            // From the start, damage is noticed.
+            0 => self.storage.read_blob(id),
+            from => self.storage.read_blob_from(id, from),
+        };
+        bytes.map_err(|e| self.wrong(e))
     }
 
     /// Whether what somebody may read mentions a blob.
@@ -302,12 +319,12 @@ fn of(name: String, rev: Option<Rev>) -> Contents {
 }
 
 /// Only the part that was asked for.
-fn part(contents: &mut Contents, mut bytes: Bytes, ask: &op::Read) -> Result<Bytes> {
+fn part(contents: &mut Contents, mut bytes: Bytes, ask: &op::Read, started: bool) -> Result<Bytes> {
     let from = ask.from.unwrap_or(0);
     if ask.to.is_some_and(|to| to < from) {
         return Err(Error::bad_input("to", "is before the start"));
     }
-    if from > 0 {
+    if from > 0 && !started {
         let skipped = io::copy(&mut bytes.by_ref().take(from), &mut io::sink());
         skipped.map_err(|e| Error::broken(format!("reading stopped: {e}")))?;
     }

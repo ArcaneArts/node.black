@@ -1,6 +1,8 @@
 //! Hearing from node files.
 
-use super::common::{list, read_json, say, set_usage};
+use super::common::{Counted, list, read_json, say, set_usage};
+use super::save::set_memo;
+use super::tell::{tell, wake};
 use crate::logs::Numbered;
 use crate::note::Note;
 use crate::types::Rev;
@@ -19,23 +21,19 @@ pub(crate) struct Floor {
     pub inside: Rev,
 }
 
-/// Marks a node file before the first change to it, so its notes are looked for
-/// if the program dies.
+/// Marks a node file before it is made or first changed, so its notes are looked
+/// for if the program dies.
 pub(crate) fn mark(conn: &Connection, node: &str) -> Result<Floor> {
-    let sql = "SELECT told, inside, own_file FROM nodes WHERE id = ?1";
+    let sql = "SELECT told, inside FROM nodes WHERE id = ?1";
     let found = conn.query_row(sql, [node], |r| {
         let (told, inside) = (r.get(0)?, r.get(1)?);
-        Ok((Floor { told, inside }, r.get::<_, bool>(2)?))
+        Ok(Floor { told, inside })
     });
-    match found.optional()? {
-        None => Err(Error::not_found(format!("node {node}"))),
-        Some((_, false)) => Err(Error::refused(format!("node {node} keeps no records"))),
-        Some((floor, true)) => {
-            let sql = "INSERT INTO marks VALUES (?1) ON CONFLICT DO NOTHING";
-            conn.prepare_cached(sql)?.execute([node])?;
-            Ok(floor)
-        }
-    }
+    let missing = || Error::not_found(format!("node {node}"));
+    let floor = found.optional()?.ok_or_else(missing)?;
+    let sql = "INSERT INTO marks VALUES (?1) ON CONFLICT DO NOTHING";
+    conn.prepare_cached(sql)?.execute([node])?;
+    Ok(floor)
 }
 
 /// Takes in notes from a node's file, oldest first. The ones that were heard
@@ -60,7 +58,7 @@ pub(crate) fn take(conn: &Connection, node: &str, notes: Vec<Note>) -> Result<()
             let sql = "UPDATE nodes SET inside = ?2, changed_at = ?3 WHERE id = ?1";
             conn.prepare_cached(sql)?
                 .execute(params![node, note.after, note.by.at])?;
-            set_usage(conn, node, &note.usage)?;
+            set_usage(conn, node, Counted::Inside, &note.usage)?;
         }
         let sql = "INSERT INTO attached VALUES (?1, ?2) ON CONFLICT DO NOTHING";
         let mut attach = conn.prepare_cached(sql)?;
@@ -68,7 +66,13 @@ pub(crate) fn take(conn: &Connection, node: &str, notes: Vec<Note>) -> Result<()
             attach.execute(params![node, blob])?;
         }
         say(conn, node, &note.by, note.lines)?;
-        let sql = "UPDATE nodes SET told = ?2 WHERE id = ?1";
+        tell(conn, node, &note.by, &note.tell)?;
+        wake(conn, node, note.by.at, &note.wakes)?;
+        if let Some((runner, memo)) = &note.memo {
+            set_memo(conn, node, runner, memo)?;
+        }
+        // The first note is also how the tree learns that there is a file.
+        let sql = "UPDATE nodes SET told = ?2, own_file = 1 WHERE id = ?1";
         conn.prepare_cached(sql)?
             .execute(params![node, note.number])?;
     }
