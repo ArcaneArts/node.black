@@ -232,7 +232,15 @@ export const CHECKS: Check[] = [
       must(await page.getByRole('option', { name: 'Never' }).isDisabled(), 'Never can be picked');
       await page.getByRole('combobox', { name: 'Find status' }).fill('harbor');
       await page.keyboard.press('Enter');
-      same(await field.innerText(), 'Waiting for the harbor', 'picked');
+      await field.filter({ hasText: 'Waiting for the harbor' }).waitFor();
+      // Typed and entered in one go, faster than anybody types.
+      await field.click();
+      await page.getByRole('combobox', { name: 'Find status' }).evaluate((el: HTMLInputElement) => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, 'done');
+        el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      await field.filter({ hasText: 'Done' }).waitFor();
     },
   },
   {
@@ -243,7 +251,7 @@ export const CHECKS: Check[] = [
       await page.getByRole('dialog').getByRole('button', { name: 'Thu 31 Dec' }).click();
       await page.getByRole('textbox', { name: 'Time' }).fill('3:30pm');
       await page.keyboard.press('Enter');
-      same(await field.innerText(), 'Thu 31 Dec, 15:30', 'picked');
+      await field.filter({ hasText: 'Thu 31 Dec, 15:30' }).waitFor();
     },
   },
   {
@@ -467,7 +475,66 @@ export const CHECKS: Check[] = [
       must((await ground()) !== light, 'the background stayed the same');
     },
   },
-  ...['tree', 'letter', 'chat', 'board', 'note', 'code', 'settings'].map((id): Check => ({
+  {
+    name: 'addresses: typing, offers, pasting and taking back', at: '/sheet/ask', on: desktop,
+    async run(page) {
+      const box = page.locator('article[id="Addresses"]');
+      const field = box.getByRole('combobox', { name: 'Guests' });
+      const pieces = () => box.locator('.nb-address > span:first-child').allInnerTexts();
+      same(await box.locator('.nb-address[data-wrong]').count(), 1, 'marked as wrong');
+      await field.click();
+      await page.keyboard.press('Backspace');
+      same(await pieces(), ['Noor Aziz'], 'after Backspace');
+      await page.keyboard.type('mi');
+      await box.getByRole('option', { name: 'Milo Brandt' }).waitFor();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('lee@tidewater.example,');
+      await page.keyboard.type('noor@example.org ');
+      same(await pieces(), ['Noor Aziz', 'Milo Brandt', 'lee@tidewater.example'], 'nobody twice');
+      await field.evaluate((el) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text', '"Holm, Mika" <mika@holm.example>, kim@example.org; Pat <pat@example.org>');
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+      });
+      same((await pieces()).slice(3), ['Holm, Mika', 'kim@example.org', 'Pat'], 'pasted');
+      await page.keyboard.type('mik');
+      same(await box.getByRole('option').count(), 0, 'offers for somebody who is there');
+    },
+  },
+  {
+    name: 'letter: sends with the keyboard, says why it cannot, and loses nothing', at: '/screen/writing', on: desktop,
+    async run(page) {
+      const letter = page.locator('.nb-write');
+      const text = letter.getByRole('textbox', { name: 'Text' });
+      await text.evaluate((el: HTMLTextAreaElement) => { el.focus(); el.setSelectionRange(el.value.length, el.value.length); });
+      await page.keyboard.type(' P.S. Bring a coat.');
+      await letter.getByRole('button', { name: 'Whole page' }).click();
+      must((await text.inputValue()).endsWith('Bring a coat.'), 'the text is gone after a change of size');
+      same((await letter.boundingBox())?.width, page.viewportSize()?.width, 'width as a page');
+      await letter.getByRole('button', { name: 'Smaller' }).click();
+      await text.press('ControlOrMeta+Enter');
+      await page.getByText('Goes to 1').waitFor();
+      await letter.getByRole('button', { name: 'Leave out Noor Aziz' }).click();
+      must(await letter.getByRole('button', { name: 'Send', exact: true }).isDisabled(), 'it can be sent to nobody');
+      await page.keyboard.press('Escape');
+      same(await letter.count(), 0, 'letters after Escape');
+    },
+  },
+  {
+    name: 'letter: is the whole page on a phone', at: '/screen/writing', on: phone,
+    async run(page) {
+      // It comes in from below.
+      await page.locator('.nb-write').evaluate((el) => Promise.all(el.getAnimations().map((one) => one.finished)).then(() => undefined));
+      const box = await boxOf(page, '.nb-write');
+      const size = page.viewportSize();
+      same([box.x, box.y, box.width, box.height], [0, 0, size?.width, size?.height], 'the letter');
+      same(await page.locator('.nb-write').getByRole('button', { name: 'Whole page' }).count(), 0, 'buttons for its size');
+      const send = await boxOf(page, '.nb-write footer .nb-act[data-main]');
+      must(send.y + send.height <= (size?.height ?? 0), 'Send is out of sight');
+    },
+  },
+  ...['tree', 'letter', 'writing', 'chat', 'board', 'note', 'code', 'settings'].map((id): Check => ({
     name: `${id}: fits a small phone`, at: `/screen/${id}`, on: { ...phone, viewport: { width: 320, height: 568 } },
     async run(page) {
       same(await page.evaluate(() => document.documentElement.scrollWidth), 320, 'width');
