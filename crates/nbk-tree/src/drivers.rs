@@ -4,7 +4,7 @@ use crate::Setup;
 use nbk_core::{Error, Result};
 use nbk_driver::{ActivityDef, Driver, FieldDef, Holds, Kind, Manifest, SyncWay};
 use std::any::Any;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -24,6 +24,8 @@ pub(crate) const LINK: &str = "link";
 #[derive(Clone)]
 pub(crate) struct Known {
     pub driver: Arc<dyn Driver>,
+    /// The ID of that driver.
+    pub brought_by: String,
     /// As the driver described it.
     pub kind: Arc<Kind>,
     /// The same with what the core adds. This is what storage gets.
@@ -35,7 +37,6 @@ pub(crate) struct Drivers {
     kinds: BTreeMap<String, Known>,
     /// The kind a file becomes, by its ending.
     endings: BTreeMap<String, String>,
-    folders: BTreeSet<String>,
     link: Arc<Kind>,
 }
 
@@ -54,6 +55,7 @@ impl Drivers {
             for kind in &manifest.kinds {
                 let known = Known {
                     driver: driver.clone(),
+                    brought_by: manifest.id.clone(),
                     kind: Arc::new(kind.clone()),
                     stored: Arc::new(stored(kind)),
                 };
@@ -78,14 +80,17 @@ impl Drivers {
                 return Err(Error::broken(why));
             }
         }
-        let mut folders: BTreeSet<_> = needed.folders.iter().cloned().collect();
-        folders.extend([&needed.top, &needed.users, &needed.user].map(Clone::clone));
+        for kind in [&needed.top, &needed.users, &needed.user] {
+            if !kinds.get(kind).is_some_and(|known| known.kind.holds_nodes) {
+                let why = format!("nodes have to fit in the kind {kind}");
+                return Err(Error::broken(why));
+            }
+        }
         let link = Arc::new(Kind::file(LINK, "Link"));
         Ok(Self {
             manifests,
             kinds,
             endings,
-            folders,
             link,
         })
     }
@@ -112,7 +117,8 @@ impl Drivers {
 
     /// Whether other nodes can be in one of these.
     pub fn holds_nodes(&self, kind: &str) -> bool {
-        self.folders.contains(kind)
+        let known = self.kinds.get(kind);
+        known.is_some_and(|known| known.kind.holds_nodes)
     }
 }
 

@@ -67,8 +67,6 @@ pub struct Kinds {
     pub user: String,
     /// A file whose ending no driver knows.
     pub file: String,
-    /// Other kinds that nodes can be put in.
-    pub folders: Vec<String>,
 }
 
 /// What is behind a [`Tree`].

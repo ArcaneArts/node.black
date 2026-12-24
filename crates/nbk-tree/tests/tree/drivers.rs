@@ -30,11 +30,11 @@ async fn a_bad_driver_hurts_only_its_own_call() {
         ("wait forever", "is not answering"),
         ("never pause", "is not answering"),
         ("change with read", ""),
-        ("unknown record", "has no nothing"),
+        ("unknown record", "has no records called nothing"),
         ("unknown field", "there is no such field"),
         ("unknown line", "no line called invented"),
         ("half a line", "has no value for title"),
-        ("contents", "has no contents"),
+        ("contents", "has no contents of its own"),
         ("one good and one bad", "expected Text"),
     ] {
         let input = call(&list, "misbehave", Value::Null, json!({ "how": how }));
@@ -348,7 +348,7 @@ async fn changes_made_apart_come_together() {
     let late = stage.ok(&stage.dana, "merge", late).await;
     assert_eq!(late["replaced"][0]["was"], "Ship");
     assert_eq!(late["replaced"][0]["by"]["user"]["name"], "Dana");
-    let fields = json!({ "title": "Raft", "count": 2 });
+    let fields = json!({ "title": "Raft", "count": 2, "double": 4 });
     assert_eq!(things(&stage, &list).await[0]["fields"], fields);
 
     // One removed it, the other went on writing. The writing is worth more.
@@ -368,7 +368,7 @@ async fn changes_made_apart_come_together() {
     stage.ok(&stage.dana, "merge", edit).await;
     assert_eq!(
         things(&stage, &list).await[0]["fields"],
-        json!({ "title": "Canoe", "count": 2 })
+        json!({ "title": "Canoe", "count": 2, "double": 4 })
     );
 }
 
@@ -422,4 +422,118 @@ async fn the_examples_work() {
     stage.ok(&stage.dana, "call", line).await;
     let read = stage.ok(&stage.dana, "read", json!({ "ref": at })).await;
     assert_eq!(read["text"], "Milk\nBread\n");
+}
+
+/// What the driver works out is added on the way out, and is nowhere else.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_worked_out_is_only_shown() {
+    let (stage, list) = list().await;
+    let add = call(
+        &list,
+        "add",
+        Value::Null,
+        json!({ "title": "x", "count": 21 }),
+    );
+    stage.ok(&stage.dana, "call", add).await;
+    let expected = json!({ "title": "x", "count": 21, "double": 42 });
+    assert_eq!(things(&stage, &list).await[0]["fields"], expected);
+    let put =
+        json!([{ "put": { "kind": "thing", "id": "a", "fields": { "title": "a", "double": 1 } } }]);
+    let merge = json!({ "ref": list, "base": 0, "changes": put });
+    let answer = stage.run(&stage.dana, "merge", merge).await;
+    assert!(
+        matches!(&answer, Err(Error::BadInput { field, .. }) if field == "double"),
+        "{answer:?}"
+    );
+    let only = json!([{ "none": [{ "field": "double", "is": "equal", "value": 42 }] }]);
+    let query = json!({ "ref": list, "query": { "kind": "thing", "only": only } });
+    let answer = stage.run(&stage.dana, "query", query).await;
+    assert!(
+        matches!(&answer, Err(Error::BadInput { field, .. }) if field == "double"),
+        "{answer:?}"
+    );
+}
+
+/// Everybody sees a vote, and with Read each may change their own.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_vote_is_for_whoever_it_is_of() {
+    let (stage, list) = list().await;
+    let (sam, lee) = (stage.person("Sam").await, stage.person("Lee").await);
+    for user in ["sam", "lee"] {
+        stage.share(&list, user, "read").await;
+    }
+    let merge = |change: Value| json!({ "ref": list, "base": 0, "changes": [change] });
+    let put = |id: &str, by: &nbk_core::Caller| {
+        merge(
+            json!({ "put": { "kind": "vote", "id": id, "fields": { "by": by.user, "yes": true } } }),
+        )
+    };
+    let patch = |id: &str, fields: Value| {
+        merge(json!({ "patch": { "kind": "vote", "id": id, "fields": fields } }))
+    };
+    let remove = |id: &str| merge(json!({ "remove": { "kind": "vote", "id": id } }));
+    stage.ok(&sam, "merge", put("s", &sam)).await;
+    stage.ok(&lee, "merge", put("l", &lee)).await;
+    stage
+        .ok(&sam, "merge", patch("s", json!({ "yes": false })))
+        .await;
+    let no = Err(Error::NoAccess {
+        needs: Level::Write,
+    });
+    for (what, change) in [
+        ("for somebody else", put("x", &lee)),
+        ("somebody else's", patch("l", json!({ "yes": false }))),
+        ("taking it over", put("l", &sam)),
+        ("giving it away", patch("s", json!({ "by": lee.user }))),
+        ("removing it", remove("l")),
+    ] {
+        assert_eq!(stage.run(&sam, "merge", change).await, no, "{what}");
+    }
+    stage.ok(&sam, "merge", remove("s")).await;
+    let votes = json!({ "ref": list, "query": { "kind": "vote" } });
+    let left = stage.ok(&stage.dana, "query", votes).await;
+    assert_eq!(left["items"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_driver_adds_what_follows_from_a_device() {
+    let (stage, list) = list().await;
+    let put = json!([{ "put": { "kind": "thing", "id": "p", "fields": { "title": "a pair" } } }]);
+    stage
+        .ok(
+            &stage.dana,
+            "merge",
+            json!({ "ref": list, "base": 0, "changes": put }),
+        )
+        .await;
+    assert_eq!(things(&stage, &list).await.len(), 2);
+}
+
+/// Attaching a file from the tree is naming it. It has to be one you can open.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_in_the_tree_can_be_attached() {
+    let (stage, list) = list().await;
+    let sam = stage.person("Sam").await;
+    stage.share(&list, "sam", "write").await;
+    let new = |name: &str| json!({ "in": "/", "name": name, "text": name });
+    stage.ok(&stage.dana, "create", new("open.txt")).await;
+    stage.ok(&stage.dana, "create", new("closed.txt")).await;
+    stage.share("/open.txt", "sam", "read").await;
+    let add = |at: &str| {
+        call(
+            &list,
+            "add",
+            Value::Null,
+            json!({ "title": "a", "file": at }),
+        )
+    };
+    let made = stage.ok(&sam, "call", add("/open.txt")).await;
+    let closed = stage.run(&sam, "call", add("/closed.txt")).await;
+    assert_eq!(closed, Err(Error::NoAccess { needs: Level::Read }));
+    let blob = things(&stage, &list).await[0]["fields"]["file"].clone();
+    let record = format!("{list}#thing/{}", made["reply"].as_str().unwrap());
+    let read = stage
+        .ok(&stage.dana, "read", json!({ "ref": record, "blob": blob }))
+        .await;
+    assert_eq!(read["text"], "open.txt");
 }

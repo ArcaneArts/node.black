@@ -11,9 +11,11 @@ use nbk_driver::{Activity, Blob, Change, Fields, File, Outcome, Stream, SyncWay}
 use nbk_store::{Base, By, Held};
 use std::collections::HashMap;
 use std::io::{self, Cursor, Read};
+use std::pin::Pin;
 use std::sync::Mutex;
+use std::task::{Context, Poll};
 use std::time::Duration;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncRead, AsyncReadExt, ReadBuf};
 use tokio::runtime::Handle;
 
 /// Blobs that somebody uploaded and that nothing mentions yet. Only whoever
@@ -113,11 +115,12 @@ impl Inner {
                         changes: vec![Change::Contents(held.blob().clone())],
                         activity: vec![Activity {
                             id: WROTE.into(),
+                            by: None,
                             values: Fields::new(),
                         }],
                         ..Outcome::default()
                     };
-                    self.vet(cx, eyes, known, &known.kind, outcome, work)
+                    self.vet(cx, eyes, known, &known.kind, outcome, false, work)
                 })?;
             }
             None => {
@@ -147,7 +150,7 @@ impl Inner {
                         };
                         let import = known.driver.import(cx, &file, Some(&existing));
                         let outcome = work.ask(self.patience, &shape.name, import)?;
-                        self.vet(cx, eyes, known, &shape, outcome, work)
+                        self.vet(cx, eyes, known, &shape, outcome, false, work)
                     },
                 )?;
             }
@@ -338,10 +341,10 @@ fn part(contents: &mut Contents, mut bytes: Bytes, ask: &op::Read, started: bool
 }
 
 /// Bytes from a driver, for a thread that may wait.
-struct Slowly {
-    from: Stream,
-    patience: Duration,
-    runtime: Handle,
+pub(crate) struct Slowly {
+    pub from: Stream,
+    pub patience: Duration,
+    pub runtime: Handle,
 }
 
 impl Read for Slowly {
@@ -349,5 +352,21 @@ impl Read for Slowly {
         let (from, patience) = (&mut self.from, self.patience);
         let next = async { tokio::time::timeout(patience, from.read(into)).await };
         self.runtime.block_on(next)?
+    }
+}
+
+/// Bytes from storage, for a driver. Drivers run on threads that may wait, so
+/// this may too.
+pub(crate) struct Waiting(pub Bytes);
+
+impl AsyncRead for Waiting {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        into: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let read = self.0.read(into.initialize_unfilled())?;
+        into.advance(read);
+        Poll::Ready(Ok(()))
     }
 }

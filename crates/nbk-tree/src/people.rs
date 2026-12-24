@@ -38,6 +38,17 @@ impl Person {
         }
     }
 
+    /// Where to reach them. If they gave no address, one that leads nowhere, for
+    /// programs that need one.
+    pub fn email(&self) -> String {
+        let made_up = || format!("{}@users.invalid", self.handle);
+        self.account.email.clone().unwrap_or_else(made_up)
+    }
+
+    pub fn zone(&self) -> String {
+        self.account.zone.clone().unwrap_or_else(|| "UTC".into())
+    }
+
     fn connection(&self, id: &str) -> Option<&Conn> {
         self.account.connections.iter().find(|c| c.id == id)
     }
@@ -554,6 +565,8 @@ impl Inner {
                 UserState::New
             },
             picture: None,
+            email: None,
+            zone: None,
             invited: None,
             connections: vec![],
             secrets: BTreeMap::new(),

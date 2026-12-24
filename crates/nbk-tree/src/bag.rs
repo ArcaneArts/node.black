@@ -40,6 +40,11 @@ pub(crate) struct Account {
     pub state: UserState,
     #[serde(default)]
     pub picture: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    /// Such as `Europe/Berlin`.
+    #[serde(default)]
+    pub zone: Option<String>,
     /// The hash of the code in their invitation, and when it ends.
     #[serde(default)]
     pub invited: Option<(String, Time)>,

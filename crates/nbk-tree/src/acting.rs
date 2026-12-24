@@ -7,8 +7,8 @@ use crate::people::Me;
 use crate::{Inner, hold, not_yet};
 use nbk_core::*;
 use nbk_driver::{
-    Activity, Call, Change, Cx, Driver, FieldDef, Fields, Holds, Kind, Outcome, Query, Record,
-    SyncWay, Value, check_fields,
+    Activity, Call, Change, Cx, Driver, Edit, FieldDef, Fields, Holds, Kind, Outcome, Query,
+    Record, RecordDef, SyncWay, Value, check_change, check_fields,
 };
 use nbk_store::{Base, By, Save, Saved};
 use std::collections::{BTreeMap, HashMap};
@@ -199,7 +199,7 @@ impl Inner {
             }
             let act = known.driver.act(cx, &call);
             let outcome = work.ask(self.patience, &kind.name, act)?;
-            self.vet(cx, eyes, known, &kind, outcome, work)
+            self.vet(cx, eyes, known, &kind, outcome, false, work)
         })?;
         Ok(Called {
             change,
@@ -210,7 +210,13 @@ impl Inner {
 
     /// Checks what somebody sent for an action, and puts IDs where they used
     /// names and paths.
-    fn input(&self, me: &Me, defs: &[FieldDef], mut input: Fields, eyes: &Eyes) -> Result<Fields> {
+    pub fn input(
+        &self,
+        me: &Me,
+        defs: &[FieldDef],
+        mut input: Fields,
+        eyes: &Eyes,
+    ) -> Result<Fields> {
         for def in defs {
             if let Some(value) = input.get_mut(&def.id).filter(|v| !v.is_null()) {
                 self.value(me, &def.id, &def.holds, value, eyes)?;
@@ -256,9 +262,13 @@ impl Inner {
                 found.at().to_string()
             }
             Holds::Blob => {
-                // Not just any blob whose name somebody knows.
-                eyes.hold(self.uploads.find(me.id(), text)?);
-                return Ok(());
+                if text.starts_with('/') || text.starts_with("node:") {
+                    self.attached(me, field, text, eyes)?
+                } else {
+                    // Not just any blob whose name somebody knows.
+                    eyes.hold(self.uploads.find(me.id(), text)?);
+                    return Ok(());
+                }
             }
             Holds::Secret => return not_yet("typing a secret"),
             _ => return Ok(()),
@@ -268,7 +278,11 @@ impl Inner {
     }
 
     /// Checks everything a driver wants to happen, or a device. The driver has
-    /// its own say about each record as well.
+    /// its own say about the whole step as well.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each is another thing to check with"
+    )]
     pub fn vet(
         &self,
         cx: &Cx,
@@ -276,47 +290,37 @@ impl Inner {
         known: &Known,
         kind: &Arc<Kind>,
         mut outcome: Outcome,
+        from_device: bool,
         work: &Work,
     ) -> Result<Vetted> {
-        let mut kind = kind.clone();
-        let by = known.kind.defined_by.as_deref();
-        // What people define comes first, because the rest is checked by it.
-        if let Some(by) = by {
-            outcome
-                .changes
-                .sort_by_key(|change| kind_of(change) != Some(by));
-        }
-        let mut after = After {
+        let mut step = Step {
+            cx,
             eyes,
-            changed: BTreeMap::new(),
+            known,
+            kind: kind.clone(),
+            touched: BTreeMap::new(),
+            changes: Vec::new(),
         };
-        let mut changes = Vec::new();
-        let mut defining = by.is_some();
-        for change in std::mem::take(&mut outcome.changes) {
-            let of = kind_of(&change).map(str::to_owned);
-            if defining && of.as_deref() != by {
-                defining = false;
-                kind = after.kind(known, &kind)?;
-            }
-            let personal = of.as_deref().is_some_and(|of| eyes.is_personal(of));
-            if !personal && cx.caller.level < Level::Write {
-                let needs = Level::Write;
-                return Err(Error::NoAccess { needs });
-            }
-            let change = after.apply(&kind, change)?;
-            if let Some((of, id)) = record_of(&change) {
-                let record = after.changed.get(&(of.to_owned(), id.to_owned()));
-                let record = record.and_then(Option::as_ref);
-                let check = known.driver.check(cx, of, record);
-                work.ask(self.patience, &kind.name, check)?;
-            }
-            changes.push(eyes.stored(change)?);
+        step.apply(std::mem::take(&mut outcome.changes))?;
+        // A device has only changed records. What follows from that is the
+        // driver's to say, and saved with it.
+        if from_device {
+            let edits = step.edits();
+            let follow = known.driver.follow(cx, &edits);
+            let more = work.ask(self.patience, &step.kind.name, follow)?;
+            step.apply(more.changes)?;
+            outcome.activity.extend(more.activity);
+            outcome.notices.extend(more.notices);
+            outcome.wakes.extend(more.wakes);
         }
-        if defining {
-            kind = after.kind(known, &kind)?;
+        let edits = step.edits();
+        if !edits.is_empty() {
+            let check = known.driver.check(cx, &edits);
+            work.ask(self.patience, &step.kind.name, check)?;
         }
-        outcome.changes = changes;
-        self.vet_words(&kind, &mut outcome)?;
+        outcome.changes = std::mem::take(&mut step.changes);
+        let kind = step.kind;
+        self.vet_words(cx, &kind, &mut outcome)?;
         // Only the kind of a node with fields of its own is different from the
         // one that is there already.
         let kind = if Arc::ptr_eq(&kind, &known.kind) {
@@ -328,11 +332,15 @@ impl Inner {
     }
 
     /// Checks what a driver wants to say, and to whom.
-    fn vet_words(&self, kind: &Kind, outcome: &mut Outcome) -> Result<()> {
+    fn vet_words(&self, cx: &Cx, kind: &Kind, outcome: &mut Outcome) -> Result<()> {
         let missing =
             |what: &str, id: &str| Error::broken(format!("{} has no {what} called {id}", kind.id));
         for line in &outcome.activity {
             let ours = line.id.starts_with('_');
+            if line.by.is_some() {
+                let why = "only something that was found out later can be by somebody else";
+                return Err(Error::broken(why));
+            }
             let def = kind.activity.iter().find(|def| def.id == line.id);
             match def {
                 Some(def) => all_there(&def.text, &line.values)?,
@@ -349,8 +357,31 @@ impl Inner {
             if kind.runners.iter().all(|def| def.id != wake.runner) {
                 return Err(missing("runner", &wake.runner));
             }
+            if wake.mine && cx.caller.user.is_none() {
+                return Err(Error::broken("a wake of nobody"));
+            }
         }
         Ok(())
+    }
+
+    /// The contents of a file somebody can open, to go with something else.
+    fn attached(&self, me: &Me, field: &str, text: &str, eyes: &Eyes) -> Result<String> {
+        let target: Target = text.parse()?;
+        let found = self.find(me, &target, true)?;
+        if found.level.is_none() {
+            let needs = Level::Read;
+            return Err(Error::NoAccess { needs });
+        }
+        found.whole()?;
+        let contents = self.storage.contents(&found.entry.id);
+        let contents = contents.map_err(|e| self.wrong(e))?.it;
+        let empty = || Error::bad_input(field, format!("{text} is not a file with contents"));
+        let id = contents.ok_or_else(empty)?.id;
+        // Storing it again takes no room, and holds it for this node.
+        let mut bytes = self.storage.read_blob(&id).map_err(|e| self.wrong(e))?;
+        let held = self.storage.put_blob("attachments", &mut bytes);
+        eyes.hold(held.map_err(|e| self.wrong(e))?);
+        Ok(id)
     }
 
     /// Saves changes a device made while it was away.
@@ -383,10 +414,11 @@ impl Inner {
             if shared && !outcome.changes.is_empty() {
                 outcome.activity.push(Activity {
                     id: EDITED.into(),
+                    by: None,
                     values: Fields::new(),
                 });
             }
-            self.vet(cx, eyes, known, &kind, outcome, work)
+            self.vet(cx, eyes, known, &kind, outcome, true, work)
         })?;
         let rev = saved.rev;
         Ok(Merged { rev, replaced })
@@ -496,48 +528,80 @@ fn part_of(record: &Record) -> Option<Part> {
     })
 }
 
-/// The records as they will be, for checks that look at a whole record.
-struct After<'a> {
+/// What one save does to records, worked out before it is saved.
+struct Step<'a> {
+    cx: &'a Cx,
     eyes: &'a Eyes,
-    changed: BTreeMap<(String, String), Option<Record>>,
+    known: &'a Known,
+    kind: Arc<Kind>,
+    /// Every record that is touched, as it was and as it will be.
+    touched: BTreeMap<(String, String), Edit>,
+    /// The changes, the way storage wants them.
+    changes: Vec<Change>,
 }
 
-impl After<'_> {
-    fn now(&self, kind: &str, id: &str) -> Result<Option<Record>> {
-        match self.changed.get(&(kind.to_owned(), id.to_owned())) {
-            Some(record) => Ok(record.clone()),
-            None => Ok(self.eyes.one(kind, id)?.1),
+impl Step<'_> {
+    /// Makes changes, after everything the core checks by itself.
+    fn apply(&mut self, mut changes: Vec<Change>) -> Result<()> {
+        let by = self.known.kind.defined_by.clone();
+        let defines = |change: &Change| by.is_some() && kind_of(change) == by.as_deref();
+        // What people define comes first, because the rest is checked by it.
+        changes.sort_by_key(|change| !defines(change));
+        let mut defined = false;
+        for change in changes {
+            if defined && !defines(&change) {
+                self.define()?;
+                defined = false;
+            }
+            defined |= defines(&change);
+            self.one(&change)?;
+            self.changes.push(self.eyes.stored(change)?);
         }
+        if defined {
+            self.define()?;
+        }
+        Ok(())
     }
 
-    /// Checks one change and remembers what comes of it.
-    fn apply(&mut self, kind: &Kind, change: Change) -> Result<Change> {
-        let after = match &change {
-            Change::Contents(_) => {
-                if kind.sync != SyncWay::File {
-                    let why = format!("{} keeps records and has no contents", kind.id);
-                    return Err(Error::broken(why));
-                }
-                return Ok(change);
+    fn one(&mut self, change: &Change) -> Result<()> {
+        let kind = self.kind.clone();
+        let Some((of, id)) = record_of(change) else {
+            if kind.sync != SyncWay::File || kind.holds_nodes {
+                let why = format!("a {} has no contents of its own", kind.name);
+                return Err(Error::broken(why));
             }
+            return self.may_write();
+        };
+        let missing = || Error::broken(format!("{} has no records called {of}", kind.id));
+        let def = kind.record(of).ok_or_else(missing)?;
+        let key = (of.to_owned(), id.to_owned());
+        if !self.touched.contains_key(&key) {
+            let before = self.eyes.one(of, id)?.1;
+            let after = before.clone();
+            self.touched.insert(key.clone(), Edit { before, after });
+        }
+        let now = self.touched.get(&key).and_then(|edit| edit.after.clone());
+        if !self.eyes.is_personal(of) && !self.is_of(def, now.as_ref(), change) {
+            self.may_write()?;
+        }
+        let gone = || Error::not_found(format!("{of} {id}"));
+        let after = match change {
             Change::Put(record) => Some(record.clone()),
             Change::Patch(patch) => {
-                let missing = || Error::not_found(format!("{} {}", patch.kind, patch.id));
-                let mut record = self.now(&patch.kind, &patch.id)?.ok_or_else(missing)?;
+                let mut record = now.clone().ok_or_else(gone)?;
                 record.fields.extend(patch.fields.clone());
                 Some(record)
             }
-            Change::Remove { kind, id } => {
-                let missing = || Error::not_found(format!("{kind} {id}"));
-                self.now(kind, id)?.ok_or_else(missing)?;
+            _ => {
+                now.as_ref().ok_or_else(gone)?;
                 None
             }
         };
         let after = match after {
+            None => None,
             Some(mut record) => {
-                let missing = || Error::broken(format!("{} has no {}", kind.id, record.kind));
-                let def = kind.record(&record.kind).ok_or_else(missing)?;
-                check_fields(&def.fields, &record.fields)?;
+                let before = now.map(|record| record.fields).unwrap_or_default();
+                check_change(&def.fields, &before, &record.fields)?;
                 for field in &def.fields {
                     if let Some(value) = record.fields.get(&field.id) {
                         points_somewhere(&field.holds, value)
@@ -547,33 +611,69 @@ impl After<'_> {
                 record.fields.retain(|_, value| !value.is_null());
                 Some(record)
             }
-            None => None,
         };
-        if let Some((of, id)) = record_of(&change) {
-            self.changed.insert((of.to_owned(), id.to_owned()), after);
+        if let Some(edit) = self.touched.get_mut(&key) {
+            edit.after = after;
         }
-        Ok(change)
+        Ok(())
     }
 
-    /// The kind as the changes so far define it.
-    fn kind(&self, known: &Known, now: &Arc<Kind>) -> Result<Arc<Kind>> {
-        let Some(by) = known
-            .kind
-            .defined_by
-            .as_deref()
-            .filter(|_| !self.changed.is_empty())
-        else {
-            return Ok(now.clone());
+    fn may_write(&self) -> Result<()> {
+        if self.cx.caller.level < Level::Write {
+            let needs = Level::Write;
+            return Err(Error::NoAccess { needs });
+        }
+        Ok(())
+    }
+
+    /// Whether a change is to something about the caller, before and after, such
+    /// as their own vote. They may do that with Read.
+    fn is_of(&self, def: &RecordDef, now: Option<&Record>, change: &Change) -> bool {
+        let (Some(of), Some(me)) = (&def.of, self.cx.caller.user.as_deref()) else {
+            return false;
+        };
+        let theirs = |record: &Record| record.text(of) == me;
+        let was = now.is_none_or(theirs);
+        match change {
+            Change::Put(record) => was && theirs(record),
+            Change::Patch(record) => {
+                let stays = record
+                    .fields
+                    .get(of)
+                    .is_none_or(|to| to.as_str() == Some(me));
+                now.is_some_and(theirs) && stays
+            }
+            Change::Remove { .. } => now.is_some_and(theirs),
+            Change::Contents(_) => false,
+        }
+    }
+
+    /// Everything that is different after this step, each record once.
+    fn edits(&self) -> Vec<Edit> {
+        let all = self.touched.values();
+        all.filter(|edit| edit.before != edit.after)
+            .cloned()
+            .collect()
+    }
+
+    /// Works out the kind again, now that what people define has changed.
+    fn define(&mut self) -> Result<()> {
+        let Some(by) = &self.known.kind.defined_by else {
+            return Ok(());
         };
         let there = all(self.eyes, by)?.into_iter();
         let mut there: BTreeMap<_, _> = there.map(|r| (r.id.clone(), r)).collect();
-        for ((_, id), record) in &self.changed {
-            match record {
-                Some(record) => drop(there.insert(id.clone(), record.clone())),
-                None => drop(there.remove(id)),
+        for ((of, id), edit) in &self.touched {
+            if of == by {
+                match &edit.after {
+                    Some(record) => drop(there.insert(id.clone(), record.clone())),
+                    None => drop(there.remove(id)),
+                }
             }
         }
-        defined(known, there.into_values().collect()).map(Arc::new)
+        let kind = defined(self.known, there.into_values().collect())?;
+        self.kind = Arc::new(kind);
+        Ok(())
     }
 }
 

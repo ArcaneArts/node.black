@@ -7,7 +7,7 @@ use crate::people::Me;
 use crate::place::Place;
 use crate::{Inner, TOP, USERS, ids, limit, not_yet, stored};
 use nbk_core::*;
-use nbk_driver::{Change, Kind, SyncWay, Thing};
+use nbk_driver::{Change, Fields, Kind, SyncWay, Thing, Value};
 use nbk_store::{By, Create, Entry as Stored, Line, To};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -221,7 +221,7 @@ impl Inner {
             name: name.clone(),
         };
         let level = folder.level.unwrap_or(Level::Read);
-        let host = self.host(&new.id, known, Some(me.id().as_str()), true);
+        let host = self.host(&new.id, known, Some(me), true);
         let cx = self.context(me, new, level, host.clone());
         let mut outcome = work.ask(
             self.patience,
@@ -236,7 +236,7 @@ impl Inner {
             }
             host.hold(held);
         }
-        let vetted = self.vet(&cx, &host, known, &known.kind, outcome, work)?;
+        let vetted = self.vet(&cx, &host, known, &known.kind, outcome, false, work)?;
         let made = self.storage.create(Create {
             id: id.clone(),
             parent: Some(folder_id.to_string()),
@@ -389,10 +389,23 @@ impl Inner {
         })
     }
 
-    pub fn set_settings(&self, by: &By, at: &Found, ask: op::SetSettings) -> Result<Settings> {
+    pub fn set_settings(
+        &self,
+        me: &Me,
+        by: &By,
+        at: &Found,
+        ask: op::SetSettings,
+    ) -> Result<Settings> {
         at.whole()?;
+        let kind = &self.drivers.get(&at.entry.kind)?.kind;
+        let own = match ask.own {
+            Value::Object(own) => own,
+            Value::Null => Fields::new(),
+            _ => return Err(Error::bad_input("own", "send named values")),
+        };
+        let own = self.input(me, &kind.settings, own, &*self.eyes(me, at)?)?;
         let mut bag = at.place.bag.clone();
-        bag.own = ask.own;
+        bag.own = own.into();
         let base = ask.base.unwrap_or(at.entry.rev);
         let rev = self.set_bag(&at.place.id, by, base, &bag)?;
         Ok(Settings {

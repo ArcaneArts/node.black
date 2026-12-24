@@ -39,7 +39,6 @@ fn open(
             users: "folder".into(),
             user: "person".into(),
             file: "file".into(),
-            folders: vec!["folder".into()],
         },
         clock: Arc::new(move || clock.load(Ordering::SeqCst)),
         patience: Duration::from_millis(700),
@@ -202,8 +201,14 @@ impl Driver for Basics {
             version: "0".into(),
             contract: CONTRACT,
             kinds: vec![
-                Kind::file("folder", "Folder"),
-                Kind::file("person", "Person"),
+                Kind {
+                    holds_nodes: true,
+                    ..Kind::file("folder", "Folder")
+                },
+                Kind {
+                    holds_nodes: true,
+                    ..Kind::file("person", "Person")
+                },
                 Kind {
                     extensions: vec!["txt".into()],
                     ..Kind::file("text", "Text")
@@ -231,17 +236,24 @@ impl Driver for Lists {
             FieldDef::new("who", "Who", Holds::User),
             FieldDef::new("about", "About", Holds::Node),
             FieldDef::new("file", "File", Holds::Blob),
+            FieldDef::new("double", "Double", Holds::Number).worked_out(),
+        ];
+        let input = thing.iter().filter(|f| !f.worked_out).cloned().collect();
+        let vote = vec![
+            FieldDef::new("by", "By", Holds::User).required(),
+            FieldDef::new("yes", "Yes", Holds::Bool),
         ];
         let mark = vec![FieldDef::new("at", "At", Holds::Number).indexed()];
         let column = vec![FieldDef::new("holds", "Holds", Holds::Text).required()];
         let misdeed = vec![FieldDef::new("how", "How", Holds::Text).required()];
         let list = Kind {
             records: vec![
-                RecordDef::new("thing", thing.clone()),
+                RecordDef::new("thing", thing),
+                RecordDef::new("vote", vote).of("by"),
                 RecordDef::new("mark", mark).personal(),
             ],
             actions: vec![
-                ActionDef::new("add", "Add").input(thing),
+                ActionDef::new("add", "Add").input(input),
                 ActionDef::new("count", "Count").on("thing"),
                 ActionDef::new("read_to", "Read up to")
                     .needs(Level::Read)
@@ -256,6 +268,7 @@ impl Driver for Lists {
                 id: "typing".into(),
                 needs: Level::Write,
             }],
+            settings: vec![FieldDef::new("n", "N", Holds::Number)],
             ..Kind::records("list", "List")
         };
         let grid = Kind {
@@ -327,13 +340,34 @@ impl Driver for Lists {
         }
     }
 
-    async fn check(&self, _cx: &Cx, _kind: &str, after: Option<&Record>) -> Did<()> {
-        match after {
-            Some(record) if record.text("title") == "forbidden" => {
-                Err(nbk_driver::Error::bad_input("title", "is forbidden"))
-            }
-            _ => Ok(()),
+    async fn check(&self, _cx: &Cx, edits: &[Edit]) -> Did<()> {
+        let mut after = edits.iter().filter_map(|edit| edit.after.as_ref());
+        match after.any(|record| record.text("title") == "forbidden") {
+            true => Err(nbk_driver::Error::bad_input("title", "is forbidden")),
+            false => Ok(()),
         }
+    }
+
+    /// A device that adds "a pair" gets the other one as well.
+    async fn follow(&self, _cx: &Cx, edits: &[Edit]) -> Did<Outcome> {
+        let mut out = Outcome::default();
+        for edit in edits {
+            if let Some(it) = edit.after.as_ref().filter(|r| r.text("title") == "a pair") {
+                out = out.put(Record::new("thing", format!("{}2", it.id)).with("title", "other"));
+            }
+        }
+        Ok(out)
+    }
+
+    async fn show(&self, _cx: &Cx, records: Vec<Record>) -> Did<Vec<Record>> {
+        let double = |record: Record| {
+            let count = record.number("count").unwrap_or_default();
+            // It may only add what is worked out, and not change the title.
+            record
+                .with("double", count * 2)
+                .with("title", "changed on the way out")
+        };
+        Ok(records.into_iter().map(double).collect())
     }
 }
 

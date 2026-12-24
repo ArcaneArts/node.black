@@ -1,25 +1,28 @@
 //! Asking for records.
 
 use crate::Inner;
+use crate::drivers::Work;
 use crate::find::Found;
 use crate::people::Me;
 use nbk_core::*;
-use nbk_driver::{Kind, Query, Tally};
+use nbk_driver::{ID, Kind, Query, Record, Tally, Test};
 use std::sync::Arc;
 
 /// The most records in one answer.
 const MOST: usize = 1000;
 
 impl Inner {
-    pub fn get_record(&self, me: &Me, at: &Found) -> Result<nbk_core::Found> {
+    pub fn get_record(&self, me: &Me, at: &Found, work: &Work) -> Result<nbk_core::Found> {
         let Some(Part::Record { kind, id }) = &at.part else {
             let why = "name a record, as in node:k29x#kind/id";
             return Err(Error::bad_input("ref", why));
         };
-        self.asks_for(at, kind)?;
+        let shape = self.asks_for(at, kind)?;
         let (rev, record) = self.eyes(me, at)?.one(kind, id)?;
         let missing = || Error::not_found(format!("{kind} {id}"));
-        let record = record.ok_or_else(missing)?;
+        let record = vec![record.ok_or_else(missing)?];
+        let mut shown = self.shown(me, at, &shape, kind, record, work)?;
+        let record = shown.pop().ok_or_else(missing)?;
         self.storage.opened(nbk_store::Opened {
             node: at.entry.id.clone(),
             item: Some(at.at().to_string()),
@@ -28,9 +31,9 @@ impl Inner {
         Ok(nbk_core::Found { record, rev })
     }
 
-    pub fn query(&self, me: &Me, at: &Found, mut query: Query) -> Result<Records> {
+    pub fn query(&self, me: &Me, at: &Found, mut query: Query, work: &Work) -> Result<Records> {
         at.whole()?;
-        self.fields_exist(at, &query, &[])?;
+        let kind = self.fields_exist(at, &query, &[])?;
         // Nothing for a limit that was forgotten would look like there is
         // nothing.
         let limit = match query.limit {
@@ -41,6 +44,7 @@ impl Inner {
         let (rev, mut items) = self.eyes(me, at)?.several(&query)?;
         let more = items.len() > limit;
         items.truncate(limit);
+        let items = self.shown(me, at, &kind, &query.kind, items, work)?;
         Ok(Records { items, rev, more })
     }
 
@@ -66,19 +70,62 @@ impl Inner {
 
     /// A field that is not there would only ever be missing, and whoever asked
     /// would look for the mistake in the wrong place.
-    fn fields_exist(&self, at: &Found, query: &Query, more: &[&str]) -> Result<()> {
+    fn fields_exist(&self, at: &Found, query: &Query, more: &[&str]) -> Result<Arc<Kind>> {
         let kind = self.asks_for(at, &query.kind)?;
         let def = kind.record(&query.kind);
         let known = def.into_iter().flat_map(|def| &def.fields);
+        // What is worked out is not stored, so nothing can be found by it.
+        let known = known.filter(|field| !field.worked_out);
         let known: Vec<_> = known.map(|field| field.id.as_str()).collect();
-        let only = query.only.iter().map(|only| only.field.as_str());
-        let sort = query.sort.iter().map(|sort| sort.field.as_str());
-        for field in only.chain(sort).chain(more.iter().copied()) {
-            if !known.contains(&field) {
+        let mut asked = more.to_vec();
+        query.only.iter().for_each(|test| named(test, &mut asked));
+        asked.extend(query.sort.iter().map(|sort| sort.field.as_str()));
+        for field in asked {
+            if field != ID && !known.contains(&field) {
                 let why = format!("there is no such field. There are {}", known.join(", "));
                 return Err(Error::bad_input(field, why));
             }
         }
-        Ok(())
+        Ok(kind)
+    }
+
+    /// Adds what the driver works out, and takes nothing else from it.
+    fn shown(
+        &self,
+        me: &Me,
+        at: &Found,
+        kind: &Kind,
+        of: &str,
+        mut records: Vec<Record>,
+        work: &Work,
+    ) -> Result<Vec<Record>> {
+        let def = kind.record(of);
+        let fields = def.into_iter().flat_map(|def| &def.fields);
+        let worked_out: Vec<_> = fields.filter(|f| f.worked_out).collect();
+        if worked_out.is_empty() || records.is_empty() {
+            return Ok(records);
+        }
+        let known = self.drivers.get(&at.entry.kind)?;
+        let cx = self.cx(me, at)?;
+        let show = known.driver.show(&cx, records.clone());
+        let shown = work.ask(self.patience, &kind.name, show)?;
+        for (record, mut shown) in records.iter_mut().zip(shown) {
+            for field in worked_out.iter().filter(|_| record.id == shown.id) {
+                if let Some(value) = shown.fields.remove(&field.id) {
+                    record.fields.insert(field.id.clone(), value);
+                }
+            }
+        }
+        Ok(records)
+    }
+}
+
+/// The fields a test looks at.
+fn named<'a>(test: &'a Test, out: &mut Vec<&'a str>) {
+    match test {
+        Test::Only(only) => out.push(&only.field),
+        Test::All { all: tests } | Test::Any { any: tests } | Test::None { none: tests } => {
+            tests.iter().for_each(|test| named(test, out));
+        }
     }
 }
