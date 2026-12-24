@@ -2,7 +2,7 @@
 // words begin, which lists and quotes it is in, and whether it shows at all.
 
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import { type EditorState, type Line, StateEffect, StateField } from '@codemirror/state';
+import { type EditorState, type Line, StateEffect, StateField, type Transaction } from '@codemirror/state';
 import type { SyntaxNode, Tree } from '@lezer/common';
 import { type Defined, labelOf } from './inline.ts';
 
@@ -386,8 +386,31 @@ export function definitions(doc: EditorState['doc']): ReadonlySet<string> {
 const DEFINITION = /^[\s>]*\[((?!\^)(?:[^\]\\]|\\.)+)\]:\s*(<[^>]*>|\S+)?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/;
 const KNOWN = new WeakMap<object, ReadonlySet<string>>();
 
+const same = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((one) => b.has(one));
+
+const touches = (tr: Transaction) => {
+  let found = false;
+  tr.changes.iterChangedRanges((fromA, toA, fromB, toB) => {
+    const lines = (doc: EditorState['doc'], from: number, to: number) => doc.sliceString(doc.lineAt(from).from, Math.min(doc.length, doc.lineAt(to).to + 400));
+    found ||= lines(tr.startState.doc, fromA, toA).includes(']:') || lines(tr.newDoc, fromB, toB).includes(']:');
+  });
+  return found;
+};
+
+/** The names that some line gives an address to, for "[words][name]". */
+export const names = StateField.define<ReadonlySet<string>>({
+  create: (state) => definitions(state.doc),
+  update(old, tr) {
+    if (!tr.docChanged || !touches(tr)) return old;
+    const now = definitions(tr.newDoc);
+    return same(old, now) ? old : now;
+  },
+});
+
+export const namesIn = (state: EditorState): ReadonlySet<string> => state.field(names, false) ?? definitions(state.doc);
+
 /** Whether "[words]" is a link because some line says where it goes. */
 export function definedIn(state: EditorState): Defined {
-  const known = definitions(state.doc);
+  const known = namesIn(state);
   return (label) => known.has(label);
 }

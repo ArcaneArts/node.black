@@ -121,6 +121,14 @@ function standing(state: EditorState, { line, items }: LineInfo): Piece[] {
   return [{ from: line.from, to: line.from, insert: `${/^[\s>]*/.exec(line.text)?.[0].trimEnd() ?? ''}\n` }];
 }
 
+/** Whether these letters are only in the file: in an address, or in part of a
+ * comment. Nobody deletes those by hand, but replacing a word everywhere does. */
+function unseen(text: string, from: number, to: number, defined: Defined): boolean {
+  const touched = read(text, defined).filter((atom) => atom.at < to && atom.at + atom.src.length > from);
+  const [only] = touched;
+  return !only || (touched.length === 1 && only.kind === 'object' && (from > only.at || to < only.at + only.src.length));
+}
+
 const firstLine = (text: string) => text.split('\n', 1)[0] ?? '';
 
 /** Removing from one paragraph into another joins what is left of both. */
@@ -294,6 +302,8 @@ function onWords(state: EditorState, piece: Piece): Piece {
   }
   // A rule or a table is one thing.
   const solid = (info: LineInfo) => info.kind === 'rule' || info.kind === 'table' || info.kind === 'front';
+  // Within one of them it is a change somebody means, such as replacing a word.
+  if (solid(a) && a.leaf && b.leaf && a.leaf.from === b.leaf.from) return piece;
   if (solid(a) && a.leaf) from = Math.min(from, a.leaf.from);
   if (solid(b) && b.leaf && to > b.leaf.from) to = Math.max(to, b.leaf.to);
   if (a.kind === 'code' && from < a.start) from = a.start;
@@ -339,6 +349,7 @@ function longerFence(state: EditorState, info: LineInfo, piece: Piece): Piece[] 
 function settle(tr: Transaction): TransactionSpec | null {
   const { startState: state } = tr;
   const typed = tr.isUserEvent('input.type') || tr.isUserEvent('input.complete');
+  const replacing = tr.isUserEvent('input.replace');
   const pieces: Piece[] = [];
   tr.changes.iterChanges((from, to, _a, _b, insert) => pieces.push({ from, to, insert: insert.toString() }));
   if (pieces.some((piece) => piece.insert.includes('\n'))) return null;
@@ -361,6 +372,7 @@ function settle(tr: Transaction): TransactionSpec | null {
     if (one && ((piece.from <= end && piece.to <= end) || a.line.number === b.line.number)) {
       const within = (at: number) => Math.min(end, Math.max(start, at));
       const words = { ...piece, from: within(piece.from), to: within(piece.to) };
+      if (replacing && unseen(one.text, toFlat(one, words.from), toFlat(one, words.to), defined)) return null;
       return inOne(state, one, words, typed, look, defined) ?? left(words);
     }
     const same = a.line.number === b.line.number || (a.leaf && b.leaf && a.leaf.from === b.leaf.from && a.leaf.name === b.leaf.name);
@@ -427,12 +439,29 @@ const settling = EditorState.transactionFilter.of((tr) => {
   const ranges = next.ranges.map((range) => {
     if (!range.empty) return range;
     const at = restingPlace(state, range.head, range.head >= state.selection.main.head ? 1 : -1);
-    if (at === range.head) return range;
+    const side = lean(state, at) || range.assoc;
+    if (at === range.head && side === range.assoc) return range;
     moved = true;
-    return EditorSelection.cursor(at, range.assoc, range.bidiLevel ?? undefined, range.goalColumn);
+    return EditorSelection.cursor(at, side, range.bidiLevel ?? undefined, range.goalColumn);
   });
   return moved ? [tr, { selection: EditorSelection.create(ranges, next.mainIndex), sequential: true }] : tr;
 });
+
+/** Which side of a hidden mark the cursor is drawn on. Only the edges of code
+ * can be told apart. */
+export function lean(state: EditorState, at: number): -1 | 0 | 1 {
+  const flat = flatAt(state, infoAt(state, at));
+  if (!flat || flat.text.length > MOST) return 0;
+  const here = toFlat(flat, at);
+  for (const atom of read(flat.text, definedIn(state))) {
+    for (const wrap of atom.wraps) {
+      if (wrap.format !== 'code') continue;
+      if (here === wrap.to || here === wrap.from - wrap.open.length) return -1;
+      if (here === wrap.from || here === wrap.to + wrap.close.length) return 1;
+    }
+  }
+  return 0;
+}
 
 /** The line break before this empty line, with the line itself. */
 export const openBreak = (state: EditorState, line: Line): { from: number; to: number } => ({ from: state.doc.line(line.number - 1).to - 1, to: line.to });

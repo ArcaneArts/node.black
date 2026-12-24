@@ -2,7 +2,7 @@
 
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
+import { bracketMatching, codeFolding, foldGutter, foldKeymap, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { crosshairCursor, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection } from '@codemirror/view';
 import { classHighlighter } from '@lezer/highlight';
@@ -26,6 +26,19 @@ function fold(open: boolean): HTMLElement {
   dom.title = open ? 'Fold' : 'Unfold';
   return dom;
 }
+
+/** Reacts to the press. Safari forgets the click when the line is drawn again in between. */
+const folding = codeFolding({
+  placeholderDOM(_view, open) {
+    const dom = document.createElement('span');
+    dom.className = 'cm-foldPlaceholder';
+    dom.textContent = '\u2026';
+    dom.title = 'Unfold';
+    dom.ariaLabel = 'Folded code';
+    dom.addEventListener('mousedown', open);
+    return dom;
+  },
+});
 
 /** Everything both the editor and the comparison show code with. */
 export function codeLook(text: string, name: string, wrap: boolean): Extension {
@@ -56,7 +69,7 @@ export function code({ name, wrap = false, bare = false, ...rest }: CodeOptions,
     codeLook(text, name, wrap || bare),
     bare ? [] : [lineNumbers(), highlightActiveLineGutter()],
     beside(rest),
-    bare ? [] : [foldGutter({ markerDOM: fold }), highlightActiveLine()],
+    bare ? [] : [folding, foldGutter({ markerDOM: fold }), highlightActiveLine()],
     history(),
     fine ? drawSelection() : [],
     dropCursor(),

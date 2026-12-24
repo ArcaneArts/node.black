@@ -1,9 +1,9 @@
 // What the page offers while somebody types: "/" for things to put in, and "[["
 // or "@" for things to link to.
 
-import { autocompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
-import { type EditorState, type Extension, type TransactionSpec } from '@codemirror/state';
-import type { EditorView } from '@codemirror/view';
+import { autocompletion, closeCompletion, type Completion, CompletionContext, type CompletionResult, completionStatus, selectedCompletion } from '@codemirror/autocomplete';
+import { type EditorState, type Extension, Prec, type TransactionSpec } from '@codemirror/state';
+import { type EditorView, keymap } from '@codemirror/view';
 import { addFiles } from './clip.ts';
 import { type Command, type CommandName, COMMANDS } from './commands.ts';
 import { type Found, hosts } from './hosts.ts';
@@ -100,16 +100,22 @@ export function pickPicture(view: EditorView): void {
   pick.click();
 }
 
-async function links(context: CompletionContext): Promise<CompletionResult | null> {
-  const { find } = context.state.facet(hosts);
-  if (!find || !inWords(context)) return null;
+/** What somebody is looking for, after "[[" or "@". */
+function asking(context: CompletionContext): { from: number; query: string; want: 'anything' | 'people' } | null {
+  if (!inWords(context)) return null;
   const named = context.matchBefore(/\[\[[^\]\n]{0,60}$/);
-  const person = named ? null : context.matchBefore(/(?:^|[\s(])@[\p{L}\d.-]{0,40}$/u);
-  const found = named ?? person;
+  const found = named ?? context.matchBefore(/(?:^|[\s(])@[\p{L}\d.-]{0,40}$/u);
   if (!found) return null;
   const from = named ? found.from + found.text.lastIndexOf('[[') : found.from + found.text.indexOf('@');
-  const query = context.state.sliceDoc(from + (named ? 2 : 1), context.pos);
-  const all = await find(query, named ? 'anything' : 'people');
+  return { from, query: context.state.sliceDoc(from + (named ? 2 : 1), context.pos), want: named ? 'anything' : 'people' };
+}
+
+async function links(context: CompletionContext): Promise<CompletionResult | null> {
+  const { find } = context.state.facet(hosts);
+  const asked = asking(context);
+  if (!find || !asked) return null;
+  const { from, query, want } = asked;
+  const all = await find(query, want);
   if (context.aborted || all.length === 0) return null;
   const options = all.slice(0, 12).map((one): Completion => ({
     label: one.name,
@@ -126,11 +132,45 @@ function linked(state: EditorState, { address, name, person }: Found, from: numb
   return { changes: { from, to, insert }, selection: { anchor: from + insert.length + (/^\s/.test(after) ? 1 : 0) }, annotations: exact.of(true), userEvent: 'input.complete', scrollIntoView: true };
 }
 
-export const offers: Extension = autocompletion({
+/** Somebody who types fast presses Enter before the menu has caught up. */
+function early(view: EditorView): boolean {
+  const { state } = view;
+  if (completionStatus(state) === null || (completionStatus(state) === 'active' && selectedCompletion(state))) return false;
+  const context = new CompletionContext(state, state.selection.main.head, false, view);
+  const take = (found: CompletionResult | null) => {
+    const [first] = found?.options ?? [];
+    if (!found || !first || typeof first.apply !== 'function' || view.state.doc !== state.doc) return false;
+    closeCompletion(view);
+    first.apply(view, first, found.from, state.selection.main.head);
+    return true;
+  };
+  const now = things(context);
+  if (now) return take(now);
+  const asked = asking(context);
+  const { find } = state.facet(hosts);
+  if (!asked || !find) return false;
+  const { from, query, want } = asked;
+  const to = state.selection.main.head;
+  const typed = state.sliceDoc(from, to);
+  void find(query, want).then(([first]) => {
+    // Whatever was typed in the meantime stays where it is, after the link.
+    const now = view.state;
+    if (now.sliceDoc(from, to) !== typed) return;
+    if (!first) return void (now.doc === state.doc && view.dispatch(COMMANDS.enter(now) ?? {}));
+    closeCompletion(view);
+    const spec = linked(now, first, from, to);
+    if (now.selection.main.head === to) return view.dispatch(spec);
+    const changes = now.changes(spec.changes ?? []);
+    view.dispatch({ ...spec, selection: now.selection.map(changes, 1) });
+  });
+  return true;
+}
+
+export const offers: Extension = [Prec.highest(keymap.of([{ key: 'Enter', run: early }])), autocompletion({
   override: [things, links],
   icons: false,
   activateOnTypingDelay: 0,
   interactionDelay: 0,
   maxRenderedOptions: 20,
   tooltipClass: () => 'nb-offers',
-});
+})];

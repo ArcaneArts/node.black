@@ -38,6 +38,7 @@ export function TextEditor({ file, id, show, locked = false, onChange, onSave, C
     if (latest.current.show.kind !== 'page') host.style.height = '100%';
     parent.current.append(host);
     const options = latest.current.show;
+    const start = performance.now();
     const made: Editor = new Editor({
       parent: host,
       file,
@@ -53,6 +54,7 @@ export function TextEditor({ file, id, show, locked = false, onChange, onSave, C
       onChange: () => latest.current.onChange?.(made),
       onSave: () => latest.current.onSave?.(),
     });
+    performance.measure('opened', { start });
     setEditor(made);
     if (focus) made.focus();
     return () => {

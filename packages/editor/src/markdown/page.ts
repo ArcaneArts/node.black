@@ -14,7 +14,7 @@ import { pageKeys } from './keys.ts';
 import { links } from './links.ts';
 import { marks } from './marks.ts';
 import { offers } from './offer.ts';
-import { reading } from './reading.ts';
+import { names } from './lines.ts';
 import { settled } from './settle.ts';
 import { structure } from './structure.ts';
 
@@ -38,7 +38,7 @@ export function page({ hint, breaks = false, covered = {}, ...all }: PageOptions
     hosts.of({ ...all, languages: COMMON }),
     language,
     history(),
-    reading,
+    names,
     settled,
     structure({ breaks }),
     marks,

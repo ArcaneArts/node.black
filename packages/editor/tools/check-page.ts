@@ -1,0 +1,388 @@
+import { type Bench, type Check, goTo, must, paste, press, same, seen, text } from './try.ts';
+
+const MOD = 'ControlOrMeta';
+/** Files in several styles, to open and change one word in. */
+const ODD = [
+  '# T\r\n\r\na *b*\r\n- c\n\n\n\n\nend', 'Title\n===\n\n* a\n+ b\n1) c\n\n\n---\n***\n', '\n\n  text  \nmore\t\n\n\n', '- a\n\n\n  - b\n\t- c\n\n10. x\n10. y', '> a\nlazy\n>b\n\n>> c',
+  '|a|b\n|-|:-:|\n|c\n| d | e | f |\n', '```\nopen\n\n# not a title', '~~~ js\n~~~\n\n    code\n\tcode\n', '<div>\n*x*\n</div>\n\n<!-- a\n\nb -->\n', '[a]: /b "c"\n[^1]: d\n    e\n\n[a] [^1] ![x][a]',
+  '---\na: 1\n---\n# T', '\\*a\\* &amp; &copy; <b>x</b> `` a`b ``', '__a__ _b_ ***c*** **d*e*f**', 'a  \nb\\\nc', 'tab\there\u00a0and \u200bhere', '- [ ] a\n- [X] b\n  - [x] c', '#no\n#\n# \n####### x', '***\n---\n___',
+];
+
+export const PAGE_CHECKS: Check[] = [
+  {
+    name: 'page: writing with the bar never shows a mark',
+    at: 'empty',
+    async run(page) {
+      const clean = async () => must(!/[*#`~]|\[ \]|^- /m.test(await seen(page)), `a mark is showing: ${JSON.stringify(await seen(page))}`);
+      const tool = (name: string) => page.getByRole('button', { name, exact: true }).click();
+      await page.locator('.cm-content').click();
+      await page.getByRole('button', { name: 'Text' }).click();
+      await page.getByRole('menuitem', { name: 'Title' }).click();
+      await page.keyboard.type('Launch');
+      await clean();
+      await press(page, 'Enter');
+      await page.keyboard.type('We open ');
+      await tool('Bold');
+      await page.keyboard.type('very soon');
+      await clean();
+      await tool('Italic');
+      await page.keyboard.type(' indeed');
+      await clean();
+      await tool('Bold');
+      await tool('Italic');
+      await page.keyboard.type('. Bring');
+      await press(page, 'Enter');
+      await tool('Checklist');
+      await page.keyboard.type('ropes');
+      await press(page, 'Enter');
+      await page.keyboard.type('oars');
+      await clean();
+      await press(page, 'Enter', 'Enter');
+      await tool('Quote');
+      await page.keyboard.type('Said Sam');
+      await clean();
+      same(await text(page), '# Launch\n\nWe open **very soon *indeed***. Bring\n\n- [ ] ropes\n- [ ] oars\n\n> Said Sam');
+      for (let i = 0; i < 3; i++) await press(page, 'Shift+ArrowLeft');
+      await tool('Strike through');
+      same((await text(page)).split('\n').at(-1), '> Said ~~Sam~~');
+      await clean();
+    },
+  },
+  {
+    name: 'page: writing in Markdown gives what it says',
+    at: 'empty',
+    async run(page) {
+      await page.locator('.cm-content').click();
+      await page.keyboard.type('# Title\nSome **bold**, *thin* and `code`.\n- one\ntwo\n\n1. first\nsecond\n\n> quoted\n\n[ ] not a box\n');
+      await page.keyboard.type('```js\nconst a = 1;');
+      same(await text(page), '# Title\n\nSome **bold**, *thin* and `code`.\n\n- one\n- two\n\n1. first\n2. second\n\n> quoted\n\n[ ] not a box\n\n```js\nconst a = 1;\n```');
+      must(!/[*#`]/.test(await seen(page)), 'a mark is showing');
+      same(await page.locator('.nb-pick').inputValue(), 'js');
+    },
+  },
+  {
+    name: 'page: every press of an arrow moves the cursor',
+    at: 'empty',
+    async run(page) {
+      await page.evaluate(() => (window as unknown as Bench).editor.replace('ab **cd** *e***f** [gh](/i) \\*j &amp; `k` l'));
+      await page.evaluate(() => (window as unknown as Bench).editor.goTo(1));
+      const place = () => page.evaluate(() => {
+        const { view } = (window as unknown as Bench).editor;
+        const { head, assoc } = view.state.selection.main;
+        return { x: Math.round((view.coordsAtPos(head, assoc < 0 ? -1 : 1)?.left ?? 0) * 10), at: head };
+      });
+      const words = 'ab cd ef gh *j & k l';
+      const there: number[] = [(await place()).x];
+      // Both edges of code are a place of their own.
+      for (let i = 0; i < words.length + 2; i++) {
+        await press(page, 'ArrowRight');
+        there.push((await place()).x);
+      }
+      must(there.every((x, i) => i === 0 || x > (there[i - 1] ?? 0)), `went ${there.join(' ')}`);
+      const end = await place();
+      await press(page, 'ArrowRight');
+      same(await place(), end, 'past the end');
+      const back: number[] = [end.x];
+      for (let i = 0; i < words.length + 2; i++) {
+        await press(page, 'ArrowLeft');
+        back.push((await place()).x);
+      }
+      must(back.every((x, i) => i === 0 || x < (back[i - 1] ?? 0)), `came back ${back.join(' ')}`);
+    },
+  },
+  {
+    name: 'page: up and down stay in their column and skip what is hidden',
+    at: 'empty',
+    async run(page) {
+      await page.evaluate(() => (window as unknown as Bench).editor.replace('first line here\n\n## Second line\n\n- third line here\n\n---\n\nlast line here'));
+      await goTo(page, 'first li');
+      const line = () => page.evaluate(() => {
+        const { state } = (window as unknown as Bench).editor.view;
+        return state.doc.lineAt(state.selection.main.head).number;
+      });
+      const went: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        await press(page, 'ArrowDown');
+        went.push(await line());
+      }
+      same(went, [3, 5, 9]);
+      for (let i = 0; i < 3; i++) await press(page, 'ArrowUp');
+      await page.keyboard.type('|');
+      same((await text(page)).split('\n')[0], 'first li|ne here');
+    },
+  },
+  {
+    name: 'page: Backspace takes one letter at a time through bold and links',
+    at: 'empty',
+    async run(page) {
+      await page.evaluate(() => (window as unknown as Bench).editor.replace('a **bc** [de](/f)'));
+      await page.evaluate(() => (window as unknown as Bench).editor.goTo(1));
+      await press(page, 'End');
+      const all: string[] = [];
+      for (let i = 0; i < 7; i++) {
+        await press(page, 'Backspace');
+        all.push(await text(page));
+      }
+      same(all, ['a **bc** [d](/f)', 'a **bc** ', 'a **bc**', 'a **b**', 'a ', 'a', '']);
+    },
+  },
+  {
+    name: 'page: a box is ticked with a click and nothing else changes',
+    at: 'brief',
+    async run(page) {
+      const before = await text(page);
+      await page.getByRole('checkbox').nth(1).click();
+      same(await text(page), before.replace('- [ ] Ask', '- [x] Ask'));
+      await page.getByRole('checkbox').nth(1).click();
+      same(await text(page), before);
+    },
+  },
+  {
+    name: 'page: a file for reading cannot be changed',
+    at: 'locked',
+    async run(page) {
+      const before = await text(page);
+      await page.locator('.cm-content').click();
+      await page.keyboard.type('x');
+      await press(page, 'Delete', 'Enter');
+      await page.getByRole('checkbox').nth(1).click({ force: true });
+      await page.locator('td').first().click();
+      await page.keyboard.type('x');
+      same(await text(page), before);
+      same(await page.locator('.nb-bar').count(), 0, 'bars');
+      await page.locator('.nb-link', { hasText: 'the handbook' }).click();
+      same(await page.evaluate(() => (window as unknown as Bench).opened), [{ address: 'node:h4ndb' }]);
+    },
+  },
+  {
+    name: 'page: a table is edited as a table',
+    at: 'brief',
+    async run(page) {
+      const table = async () => (await text(page)).split('## Prices\n\n')[1]?.split('\n\n```')[0]?.split('\n') ?? [];
+      const before = await table();
+      await page.locator('td').first().click();
+      await press(page, 'End');
+      await page.keyboard.type('est');
+      same(await table(), ['| Boat  | People | Half a day |', '| :---- | -----: | ---------: |', '| Smallest |      4 |        120 |', '| Big   |      9 |        210 |']);
+      await press(page, 'Tab', `${MOD}+a`);
+      await page.keyboard.type('a | b');
+      await press(page, 'Enter', `${MOD}+a`);
+      await page.keyboard.type('12');
+      await press(page, 'Tab', 'Tab');
+      await page.keyboard.type('new ');
+      await press(page, `${MOD}+b`);
+      await page.keyboard.type('bold');
+      same((await table()).slice(2), ['| Smallest | a \\| b |        120 |', '| Big   |     12 |        210 |', '| new **bold** |        |            |']);
+      await page.getByRole('button', { name: 'Rows and columns' }).click();
+      await page.getByRole('menuitem', { name: 'Delete the row' }).click();
+      same((await table()).length, 4);
+      await page.keyboard.type('!');
+      for (let i = 0; i < 40; i++) await press(page, `${MOD}+z`);
+      same(await table(), before, 'after undoing everything');
+      await press(page, 'Escape');
+      await page.keyboard.type('under');
+      same((await table()).slice(-2), ['', 'under']);
+      await press(page, 'ArrowUp');
+      await page.keyboard.type('Z');
+      same((await table())[3], '| ZBig  |      9 |        210 |');
+    },
+  },
+  {
+    name: 'page: replacing a word everywhere, also in tables, code and bold',
+    at: 'empty',
+    async run(page) {
+      await page.evaluate(() => (window as unknown as Bench).editor.replace('---\nboat: one\n---\n\nA **boat** and [boat](/boat)\n\n| boat | b |\n| ---- | - |\n| c    | boat |\n\n```\nboat\n```'));
+      await page.evaluate(() => (window as unknown as Bench).editor.do('find'));
+      await page.getByRole('textbox', { name: 'Find' }).fill('boat');
+      await page.getByRole('textbox', { name: 'Replace with' }).fill('*raft');
+      await page.getByRole('button', { name: 'Replace all of them' }).click();
+      const now = await text(page);
+      must(now.startsWith('---\n*raft: one\n---\n') && now.includes('| c    | *raft |') && now.includes('```\n*raft\n```') && /A \*\*\\?\*raft\*\* and \[\\?\*raft\]\(\/\*raft\)/.test(now), now);
+    },
+  },
+  {
+    name: 'page: cells from a spreadsheet land in cells',
+    at: 'brief',
+    async run(page) {
+      await page.locator('td').nth(3).click();
+      await paste(page, { 'text/plain': 'Raft\t2\nCanoe\t3\n' });
+      const all = await page.locator('.nb-table tr').evaluateAll((rows) => rows.map((row) => [...row.children].map((cell) => cell.textContent)));
+      same(all, [['Boat', 'People', 'Half a day'], ['Small', '4', '120'], ['Raft', '2', '210'], ['Canoe', '3', '']]);
+    },
+  },
+  {
+    name: 'page: the slash menu, a mention, a link and a new table',
+    at: 'empty',
+    async run(page) {
+      await page.locator('.cm-content').click();
+      // Too fast for any menu to open.
+      await page.keyboard.type('/tit\n');
+      await page.keyboard.type('Plan\nAsk @da');
+      await page.locator('.nb-offers li', { hasText: 'Dana' }).waitFor();
+      await press(page, 'Enter');
+      // Going on before the search has answered.
+      await page.keyboard.type('about [[hand\ntoday.');
+      await page.waitForFunction(() => (window as unknown as Bench).editor.text.includes('h4ndb'));
+      await page.keyboard.type('\n/tab');
+      await page.locator('.nb-offers li', { hasText: 'Table' }).waitFor();
+      await press(page, 'Enter');
+      await page.locator('.nb-cell-on').waitFor();
+      await page.keyboard.type('Who');
+      same((await text(page)).split('\n').slice(0, 5), ['# Plan', '', 'Ask [@Dana](node:dana) about [Handbook](node:h4ndb) today.', '', '| Who |     |     |']);
+      must(!/node:|\]\(/.test(await seen(page)), 'an address is showing');
+    },
+  },
+  {
+    name: 'page: a link is made, changed, opened and removed',
+    at: 'empty',
+    async run(page) {
+      await page.locator('.cm-content').click();
+      await page.keyboard.type('see the tides');
+      await goTo(page, 'the tides', true);
+      await press(page, `${MOD}+k`);
+      await page.getByRole('textbox', { name: 'Address' }).fill('example.org/tides');
+      await press(page, 'Enter');
+      same(await text(page), 'see [the tides](https://example.org/tides)');
+      await goTo(page, 'the ti');
+      await page.getByRole('button', { name: 'example.org/tides' }).click();
+      same(await page.evaluate(() => (window as unknown as Bench).opened), [{ address: 'https://example.org/tides' }]);
+      await page.getByRole('button', { name: 'Remove' }).click();
+      same(await text(page), 'see the tides');
+    },
+  },
+  {
+    name: 'page: pictures and nodes are drawn, and a pasted picture is kept',
+    at: 'things',
+    async run(page) {
+      same(await page.locator('.bench-card b').innerText(), 'Harbor calendar');
+      must(await page.locator('.nb-picture img').count() >= 2, 'no pictures');
+      same(await page.locator('.nb-missing').innerText(), 'Old map');
+      await goTo(page, 'A picture on its own:');
+      await page.evaluate(() => {
+        const data = new DataTransfer();
+        data.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'the harbor.png', { type: 'image/png' }));
+        document.activeElement?.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+      });
+      await page.waitForFunction(() => (window as unknown as Bench).editor.text.includes('node:new1'));
+      must((await text(page)).includes('A picture on its own:\n\n![the harbor](node:new1)\n\n![The small boat'), 'it landed somewhere else');
+    },
+  },
+  {
+    name: 'page: web pages, mail and Word come in as clean Markdown',
+    at: 'empty',
+    async run(page) {
+      const from = async (html: string, plain = 'x') => {
+        await page.locator('.cm-content').click();
+        await press(page, `${MOD}+a`, 'Backspace');
+        await paste(page, { 'text/html': html, 'text/plain': plain });
+        return text(page);
+      };
+      same(await from('<meta charset="utf-8"><b style="font-weight:normal" id="docs-internal-guid-1"><h1><span style="font-weight:400">Plan</span></h1><p><span>One </span><span style="font-weight:700">bold</span><span style="font-style:italic"> thin</span></p><ul><li><p><span>a</span></p></li><ul><li><p><span>b</span></p></li></ul><li><p><span>c</span></p></li></ul></b>'), '# Plan\n\nOne **bold** *thin*\n\n- a\n  - b\n- c');
+      same(await from('<html xmlns:o="x"><head><style>p{color:red}</style></head><body><!--StartFragment--><p class=MsoNormal>Dear&nbsp;<b>Sam</b>,<o:p></o:p></p><p class=MsoListParagraph style="text-indent:-.25in;mso-list:l0 level1 lfo1"><![if !supportLists]><span style="mso-list:Ignore">\u00b7<span>&nbsp;&nbsp;</span></span><![endif]>first</p><p class=MsoListParagraph style="mso-list:l0 level2 lfo1"><span style="mso-list:Ignore">1.<span>&nbsp;</span></span>second</p><!--EndFragment--></body></html>'), 'Dear\u00a0**Sam**,\n\n- first\n  1. second');
+      same(await from('<div>Hi,</div><div><br></div><div>see <a href="https://a.b/c">this</a> and <a href="javascript:alert(1)">that</a></div><script>x()</script><pre><code class="language-js">a &lt; b\n  c</code></pre>'), 'Hi,\n\nsee [this](https://a.b/c) and that\n\n```js\na < b\n  c\n```');
+      same(await from('<table><tr><th>A</th><th>B</th></tr><tr><td>1 | 2</td><td><b>x</b></td></tr></table>'), '| A      | B     |\n| ------ | ----- |\n| 1 \\| 2 | **x** |');
+      same(await from('<p>5 * 3 * 2 and snake_case, 1. not a list</p><p>- nor this</p><p># nor this</p>'), '5 * 3 * 2 and snake_case, 1. not a list\n\n\\- nor this\n\n\\# nor this');
+      same(await from('', '12 Harbor Road\nTidewater\n\nRing twice'), '12 Harbor Road\\\nTidewater\n\nRing twice');
+      same(await from('', '# Title\n\n- a\n- **b**'), '# Title\n\n- a\n- **b**');
+    },
+  },
+  {
+    name: 'page: copying gives a page to pages and words to everything else',
+    at: 'brief',
+    async run(page) {
+      const copied = () => page.evaluate(() => {
+        const data = new DataTransfer();
+        document.activeElement?.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data }));
+        return Object.fromEntries(['text/plain', 'text/html', 'text/markdown'].map((kind) => [kind, data.getData(kind)]));
+      });
+      await goTo(page, 'on **14 Jan', true);
+      same(await copied(), { 'text/plain': 'on 14 Jan', 'text/html': '<p>on <strong>14 Jan</strong></p>\n', 'text/markdown': 'on **14 Jan**' });
+      await page.locator('.cm-content').click();
+      await press(page, `${MOD}+a`);
+      const all = await copied();
+      same(all['text/markdown'], (await text(page)).trimEnd() === all['text/markdown'] ? all['text/markdown'] : await text(page), 'the whole page');
+      must(!/\*\*|^#|`|\]\(/m.test(all['text/plain'] ?? '**'), 'plain words have marks in them');
+      must(/<h1>Launch brief<\/h1>[^]*<table>[^]*<pre><code class="language-js">/.test(all['text/html'] ?? ''), 'the HTML is missing something');
+    },
+  },
+  {
+    name: 'page: a change from outside leaves the cursor and the undo alone',
+    at: 'empty',
+    async run(page) {
+      await page.locator('.cm-content').click();
+      await page.keyboard.type('mine');
+      const theirs = (words: string) => page.evaluate((all) => (window as unknown as Bench).editor.replace(all), words);
+      await theirs('theirs\n\nmine');
+      await page.keyboard.type('!');
+      same(await text(page), 'theirs\n\nmine!');
+      for (let i = 0; i < 9; i++) await press(page, `${MOD}+z`);
+      must((await text(page)).startsWith('theirs'), 'undo took back their words');
+    },
+  },
+  {
+    name: 'page: letters that are put together, as in Japanese, arrive whole',
+    at: 'empty',
+    only: 'chromium',
+    async run(page) {
+      await page.locator('.cm-content').click();
+      await page.keyboard.type('**a**');
+      await press(page, 'ArrowLeft', 'ArrowRight');
+      const client = await page.context().newCDPSession(page);
+      for (const words of ['k', 'か', 'かn', 'かん']) await client.send('Input.imeSetComposition', { text: words, selectionStart: words.length, selectionEnd: words.length });
+      await client.send('Input.insertText', { text: '缶' });
+      await page.keyboard.type(' x');
+      same(await text(page), '**a缶 x**');
+    },
+  },
+  {
+    name: 'page: on a phone, a tap, a suggested word and Backspace',
+    at: 'brief',
+    phone: true,
+    async run(page) {
+      const before = await text(page);
+      await page.getByRole('checkbox').nth(1).tap();
+      same(await text(page), before.replace('- [ ] Ask', '- [x] Ask'));
+      await goTo(page, '**14 January');
+      await page.keyboard.insertText(' at noon');
+      await page.keyboard.insertText(' ');
+      await page.keyboard.insertText('sharp');
+      must((await text(page)).includes('**14 January at noon sharp**.'), 'a suggested word broke the bold');
+      await press(page, 'Backspace');
+      must((await text(page)).includes('**14 January at noon shar**.'), 'Backspace took something else');
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      same(wide, 0, 'scrolls sideways');
+    },
+  },
+  {
+    name: 'page: odd files stay as they were, byte for byte, and one new word is one new word',
+    at: 'empty',
+    async run(page) {
+      const wrong = await page.evaluate(async (files) => {
+        const out: string[] = [];
+        const { editor } = window as unknown as Bench;
+        const Same = editor.constructor as new (options: ConstructorParameters<typeof import('../src/index.ts').Editor>[0]) => typeof editor;
+        const bytes = (words: string) => new TextEncoder().encode(words).join();
+        for (const file of files) {
+          const parent = document.createElement('div');
+          document.body.append(parent);
+          const one = new Same({ parent, file: new TextEncoder().encode(file), show: { kind: 'page' } });
+          one.focus();
+          for (let at = 0; at <= one.view.state.doc.length; at += 1) one.view.dispatch({ selection: { anchor: at }, userEvent: 'select' });
+          await new Promise(requestAnimationFrame);
+          if (one.bytes.join() !== bytes(file)) out.push(`changed by looking at it: ${JSON.stringify(file)}`);
+          const word = /[a-z]{4,}|\b[a-z]\b/.exec(one.text);
+          if (word) {
+            one.view.dispatch({ changes: { from: word.index, to: word.index + word[0].length, insert: 'new' }, userEvent: 'input.type' });
+            const at = file.replace(/\r\n/g, '\n').indexOf(word[0]);
+            const want = file.replace(word[0], 'new');
+            if (at === word.index && one.bytes.join() !== bytes(want)) out.push(`${JSON.stringify(file)} became ${JSON.stringify(new TextDecoder().decode(one.bytes))}`);
+          }
+          one.destroy();
+          parent.remove();
+        }
+        return out;
+      }, ODD);
+      same(wrong, []);
+    },
+  },
+];

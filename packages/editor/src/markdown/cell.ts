@@ -10,7 +10,7 @@ import { type Hosts, hosts } from './hosts.ts';
 import { pageKeys, run } from './keys.ts';
 import { COMMANDS } from './commands.ts';
 import { marks } from './marks.ts';
-import { reading } from './reading.ts';
+import { names } from './lines.ts';
 import { settled } from './settle.ts';
 
 const language = new Language(defineLanguageFacet({}), inlineParser, [], 'markdown-cell');
@@ -90,7 +90,7 @@ export function cellEditor({ parent, text, page, onText, onLeave, at }: CellOpti
       extensions: [
         hosts.of(all),
         language,
-        reading,
+        names,
         inside,
         settled,
         marks,

@@ -170,6 +170,11 @@
 @media (max-width: 699px) {
   .nb-bar { overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; gap: 6px; }
   .nb-bar button { min-width: 44px; height: 44px; }
+  .nb-source .cm-foldGutter { display: none !important; }
+  .nb-source .cm-lineNumbers .cm-gutterElement { min-width: 22px; padding: 0 4px 0 6px; }
+  .nb-talk { width: 22px; }
+  .nb-face { margin-left: 2px; }
+  .nb-source .cm-line { padding-left: 4px; }
 }
 
 /* Code and plain text */
