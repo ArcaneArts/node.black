@@ -363,18 +363,27 @@ export function definitions(doc: EditorState['doc']): ReadonlySet<string> {
   const old = KNOWN.get(doc);
   if (old) return old;
   const known = new Set<string>();
+  /** The start of one whose address is on the next line. */
+  let begun: string | null = null;
   let open = true;
   for (const iter = doc.iterLines(); !iter.next().done;) {
     const line = iter.value;
-    const found: RegExpExecArray | null = open && line.includes(']:') ? /^[\s>]*\[([^\]^][^\]]*)\]:\s*\S/.exec(line) : null;
-    if (found?.[1]) known.add(labelOf(found[1]));
-    // In the middle of a paragraph it is only words.
-    open = found !== null || !/[^\s>]/.test(line) || /^#{1,6}\s/.test(line);
+    if (begun !== null) {
+      if (/^[\s>]*(?:<[^>]*>|\S+)/.test(line)) known.add(labelOf(begun));
+      begun = null;
+      continue;
+    }
+    const found: RegExpExecArray | null = open && line.includes(']:') ? DEFINITION.exec(line) : null;
+    if (found?.[1] && found[2]) known.add(labelOf(found[1]));
+    else if (found?.[1]) begun = found[1];
+    // In the middle of a paragraph it is only words. A title may have its own line.
+    open = found !== null || !/[^\s>]/.test(line) || /^#{1,6}\s/.test(line) || (open && /^\s*(?:"[^"]*"|'[^']*'|\([^)]*\))\s*$/.test(line));
   }
   KNOWN.set(doc, known);
   return known;
 }
 
+const DEFINITION = /^[\s>]*\[((?!\^)(?:[^\]\\]|\\.)+)\]:\s*(<[^>]*>|\S+)?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/;
 const KNOWN = new WeakMap<object, ReadonlySet<string>>();
 
 /** Whether "[words]" is a link because some line says where it goes. */

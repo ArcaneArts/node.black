@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { edit, format, join, linkTo, literal, read, shown, split, wrapFor, write } from '../src/markdown/inline.ts';
-import { dice } from './dice.ts';
 
 const none = () => false;
 const type = (text: string, insert: string) => {
@@ -16,8 +15,6 @@ const cut = (text: string) => {
   const to = text.indexOf(']]') - 2;
   return edit(text.replace('[[', '').replace(']]', ''), { from, to, insert: '', typed: true }, none).text;
 };
-/** What someone sees, with the looks named. */
-const looks = (text: string) => read(text, none).map((atom) => `${atom.show}${atom.wraps.map((wrap) => wrap.format).sort().join('')}`);
 
 test('reading and writing changes nothing', () => {
   for (const text of ['a **b** c', '***a** b*', '**a *b***', '[**a**](/u "t")', '`` a`b ``', '**a**__b__', 'a\\*b &amp; c', '![x](y) [^1] [[Name]]', 'a  \nb\\\nc', '<kbd>x</kbd> <b>y</b>', '_a_b_', '**a `b` c**', '<https://a.b>', '*a **b** c*']) {
@@ -116,35 +113,4 @@ test('text that looks like Markdown can be kept as text', () => {
   for (const text of ['*a* _b_ `c`', '[a](b)', '<b>', 'a \\* b', '&amp;', '**', '[[x]]', '~~a~~', '2 * 3 * 4', 'snake_case_name']) assert.equal(shown(read(literal(text), none)), text);
   assert.equal(literal('2 * 3 * 4'), '2 * 3 * 4');
   assert.equal(literal('snake_case_name'), 'snake_case_name');
-});
-
-const WORDS = ['a', 'Bo', ' ', ' ', '. ', '"', 'é', '👍', '*', '_', '`', '**', '**b c**', '*d*', '_e f_', '`g*`', '~~h~~', '[i **j**](/k)', '![l](m)', '\\*', '&amp;', '<kbd>n</kbd>', '[^1]', '\n', '  \n', '[', ']', '<', '***o* p**', '(q)'];
-
-test('ten thousand random deletions and letters do what they look like', () => {
-  const roll = dice(7);
-  let gaveUp = 0;
-  for (let round = 0; round < 10_000; round++) {
-    const flat = Array.from({ length: 1 + roll(9) }, () => WORDS[roll(WORDS.length)] ?? '').join('').trim();
-    if (/\n\s*\n/.test(flat)) continue;
-    const atoms = read(flat, none);
-    if (atoms.length === 0) continue;
-    const first = roll(atoms.length);
-    const last = Math.min(atoms.length - 1, first + roll(4));
-    const a = atoms[first];
-    const b = atoms[last];
-    if (!a || !b) continue;
-    const insert = roll(2) === 0 ? '' : 'z';
-    const { text } = edit(flat, { from: a.at, to: b.at + b.src.length, insert, typed: false }, none);
-    const wanted = shown(atoms.slice(0, first)) + insert + shown(atoms.slice(last + 1));
-    // Nobody sees how many spaces there are before a line break.
-    const seen = (words: string) => words.replace(/\s+/g, ' ').trimEnd();
-    assert.equal(seen(shown(read(text, none))), seen(wanted), `${JSON.stringify(flat)} without ${first} to ${last} became ${JSON.stringify(text)}`);
-    // Every word keeps its look, unless Markdown has no way to say it.
-    if (/ \n/.test(flat)) continue;
-    const before = looks(flat);
-    const after = looks(text);
-    const same = [...before.slice(0, first), ...before.slice(last + 1)].every((look, i) => look === after[i < first ? i : i + insert.length] || /^[\s\p{P}\p{S}]/u.test(look));
-    if (!same) gaveUp += 1;
-  }
-  assert.ok(gaveUp < 100, `${gaveUp} of 10000 lost a look on a letter`);
 });

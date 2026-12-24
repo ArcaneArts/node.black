@@ -79,3 +79,20 @@ make a real new line.
 
 Text with \\*stars\\*, an &amp; and a <kbd>Ctrl</kbd> key. ~~Gone.~~ <!-- a note to self -->
 `;
+
+export const THINGS = `# Things in a page
+
+A picture on its own:
+
+![The small boat on the water](pictures/boat.jpg)
+
+A node as a card, and one that is a picture:
+
+![Harbor calendar](node:c4l)
+
+![The small boat](node:ph0to)
+
+One that is gone: ![Old map](maps/old.png) and a link by name, [[Handbook]].
+
+Ask [@Dana](node:dana) or look at https://example.org/tides before you go.
+`;

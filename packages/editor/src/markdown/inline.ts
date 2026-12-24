@@ -97,6 +97,8 @@ export function read(flat: string, defined: Defined): Atom[] {
       const pad = /^[ \n]/.test(code) && /[ \n]$/.test(code) && /[^ \n]/.test(code) ? 1 : 0;
       return chars(first.to + pad, last.from - pad, [...wraps, inside('code', node, first.to + pad, last.from - pad)]);
     }
+    // A bare address looks like a link, though nothing marks it as one.
+    if (name === 'URL') return chars(from, to, [...wraps, { format: 'link', open: '', close: '', from, to }]);
     if (name === 'Autolink' && first && last) return chars(first.to, last.from, [...wraps, inside('link', node, first.to, last.from)]);
     if (name === 'Link' && first) {
       const { end, known } = linkText(flat, node, defined);
@@ -299,9 +301,36 @@ function inOrder(atoms: readonly Atom[], from: number, wraps: Wrap[]): Wrap[] {
   return [...wraps].sort((a, b) => (far.get(b) ?? 0) - (far.get(a) ?? 0) || wraps.indexOf(a) - wraps.indexOf(b));
 }
 
-/** Two spaces before a line break would make it a hard one. They are kept in the
- * list with nothing to write, so that places in it stay the same. */
-function noSpacesBeforeBreaks(atoms: Atom[]): Atom[] {
+/** "_" only works at the edge of a word. */
+function starred(atoms: Atom[]): Atom[] {
+  const fresh = new Map<Wrap, Wrap>();
+  const letter = (atom: Atom | undefined) => atom?.kind === 'char' && /^[\p{L}\p{N}]$/u.test(atom.show);
+  atoms.forEach((atom, i) => {
+    for (const wrap of atom.wraps) {
+      if (!wrap.open.startsWith('_') || fresh.has(wrap)) continue;
+      // Another mark in between makes it the edge of a word.
+      const touches = (other: Atom | undefined) => letter(other) && other?.wraps.every((one) => atom.wraps.includes(one)) && atom.wraps.every((one) => one === wrap || other.wraps.includes(one));
+      const [before, after] = [atoms[i - 1], atoms[i + 1]];
+      if ((!before?.wraps.includes(wrap) && touches(before)) || (!after?.wraps.includes(wrap) && touches(after))) {
+        const stars = '*'.repeat(wrap.open.length);
+        fresh.set(wrap, { ...wrap, open: stars, close: stars });
+      }
+    }
+  });
+  return fresh.size === 0 ? atoms : atoms.map((atom) => ({ ...atom, wraps: atom.wraps.map((wrap) => fresh.get(wrap) ?? wrap) }));
+}
+
+/** Two spaces before a line break would make it a hard one, and an empty line
+ * would end the paragraph. They are kept in the list with nothing to write, so
+ * that places in it stay the same. */
+function noSpacesBeforeBreaks(all: Atom[]): Atom[] {
+  let broken = true;
+  const atoms = all.map((atom) => {
+    const empty = broken && atom.kind === 'soft' && !has(atom, 'code');
+    const bare = broken && atom.kind === 'hard' && atom.src.startsWith(' ');
+    if (atom.kind !== 'char' || atom.show !== ' ') broken = atom.kind === 'soft' || atom.kind === 'hard';
+    return empty ? { ...atom, src: '', show: '' } : bare ? { ...atom, src: '\\\n' } : atom;
+  });
   return atoms.map((atom, i) => (atom.src === ' ' && atoms[i + 1]?.src === ' ' && !has(atom, 'code') && atoms.slice(i + 1).find((one) => one.src !== ' ')?.kind === 'soft' ? { ...atom, src: '', show: '' } : atom));
 }
 
@@ -320,7 +349,8 @@ function joined(atoms: readonly Atom[], seam: number): Atom[] {
   return out;
 }
 
-const formatsOf = (atom: Atom) => [...new Set(atom.wraps.map((wrap) => wrap.format))].sort().join(' ');
+const isWritten = (wrap: Wrap) => wrap.open !== '';
+const formatsOf = (atom: Atom) => [...new Set(atom.wraps.filter(isWritten).map((wrap) => wrap.format))].sort().join(' ');
 
 /** Whether reading it back gives the same words with the same looks. */
 function reads(atoms: readonly Atom[], written: Written, defined: Defined): { ok: true } | { ok: false; at: number; found: Atom[] } {
@@ -341,7 +371,8 @@ const PUNCTUATION = /^[\p{P}\p{S}]$/u;
 /** Writes these words with these looks, changing marks where Markdown needs
  * other ones. Gives up a look before it shows a mark to anyone. */
 export function compose(wanted: readonly Atom[], defined: Defined): { atoms: Atom[]; written: Written } {
-  let atoms = noSpacesBeforeBreaks(fencesFit(trimmed(untangled(trimmed(untangled(wanted))))));
+  const plain = wanted.map((atom) => (atom.wraps.every(isWritten) ? atom : { ...atom, wraps: atom.wraps.filter(isWritten) }));
+  let atoms = noSpacesBeforeBreaks(starred(fencesFit(trimmed(untangled(trimmed(untangled(plain)))))));
   const change = (from: Wrap, to: Wrap | null, only?: (i: number) => boolean) => {
     atoms = atoms.map((atom, i) => {
       if (!atom.wraps.includes(from) || (only && !only(i))) return atom;
@@ -382,6 +413,14 @@ export function compose(wanted: readonly Atom[], defined: Defined): { atoms: Ato
       const start = atoms[from];
       if (!start) break;
       atoms[from] = { ...start, src: `\\${start.show}` };
+      continue;
+    }
+    // Two italics beside each other look the same as one.
+    const start = atoms.findIndex((atom) => atom.wraps.includes(missing));
+    const stop = atoms.findLastIndex((atom) => atom.wraps.includes(missing));
+    const twin = TRIMMED.includes(missing.format) ? [atoms[start - 1], atoms[stop + 1]].flatMap((atom) => atom?.wraps ?? []).find((wrap) => wrap.format === missing.format && wrap !== missing && !wrap.open.startsWith('<')) : undefined;
+    if (twin) {
+      change(missing, twin);
       continue;
     }
     if (missing.open.startsWith('_')) {
@@ -538,7 +577,7 @@ function asTyped(flat: string, atoms: readonly Atom[], { from, to, insert }: { f
       if (!SPECIAL.test(atom.show) && !isSpace(atom)) return null;
       continue;
     }
-    if (!marking) for (const wrap of atom.wraps) if (!now.wraps.some((one) => one.format === wrap.format)) return null;
+    if (!marking) for (const wrap of atom.wraps) if (isWritten(wrap) && !now.wraps.some((one) => one.format === wrap.format)) return null;
   }
   for (const [at, atom] of found) if (!old.has(at) && (at + atom.src.length <= from || at >= mid)) return null;
   return { text, cursor: mid, carry: null };

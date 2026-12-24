@@ -856,7 +856,7 @@ export function linkAt(state: EditorState, at = state.selection.main.head): { fr
   const wrap = wrapsAt(read(flat.text, definedIn(state)), toFlat(flat, at)).find((one) => one.format === 'link');
   if (!wrap) return null;
   const inside = /^\]\(\s*(?:<([^>]*)>|(\S*?))(?:\s+["'(][^]*)?\s*\)$/.exec(wrap.close);
-  const address = inside ? (inside[1] ?? inside[2] ?? '') : wrap.open === '<' ? flat.text.slice(wrap.from, wrap.to) : '';
+  const address = inside ? (inside[1] ?? inside[2] ?? '') : wrap.open === '<' || wrap.open === '' ? flat.text.slice(wrap.from, wrap.to) : '';
   return { from: toFile(flat, wrap.from), to: toFile(flat, wrap.to), address };
 }
 

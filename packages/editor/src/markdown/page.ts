@@ -6,10 +6,13 @@ import { languages } from '@codemirror/language-data';
 import type { Extension } from '@codemirror/state';
 import { drawSelection, dropCursor, EditorView, keymap, placeholder } from '@codemirror/view';
 import { classHighlighter } from '@lezer/highlight';
+import { clip } from './clip.ts';
 import { markdownLanguage } from './grammar.ts';
 import { type Hosts, hosts } from './hosts.ts';
 import { pageKeys } from './keys.ts';
+import { links } from './links.ts';
 import { marks } from './marks.ts';
+import { offers } from './offer.ts';
 import { reading } from './reading.ts';
 import { settled } from './settle.ts';
 import { structure } from './structure.ts';
@@ -23,9 +26,12 @@ export interface PageOptions extends Omit<Hosts, 'languages'> {
   hint?: string;
   /** Every line break in the file is one on the page, as in a chat. */
   breaks?: boolean;
+  /** How much of the top and bottom is covered, by a bar for example. The cursor
+   * stays out from under it. */
+  covered?: { top?: number; bottom?: number };
 }
 
-export function page({ hint, breaks = false, ...all }: PageOptions): Extension {
+export function page({ hint, breaks = false, covered = {}, ...all }: PageOptions): Extension {
   const fine = typeof matchMedia === 'undefined' || matchMedia('(pointer: fine)').matches;
   return [
     hosts.of({ ...all, languages: COMMON }),
@@ -35,7 +41,10 @@ export function page({ hint, breaks = false, ...all }: PageOptions): Extension {
     settled,
     structure({ breaks }),
     marks,
+    offers,
     pageKeys,
+    links,
+    clip,
     keymap.of(standardKeymap),
     syntaxHighlighting(classHighlighter),
     // On a phone the system draws the selection, with its handles.
@@ -43,6 +52,7 @@ export function page({ hint, breaks = false, ...all }: PageOptions): Extension {
     dropCursor(),
     hint ? placeholder(hint) : [],
     EditorView.lineWrapping,
+    EditorView.scrollMargins.of(() => ({ top: (covered.top ?? 0) + 12, bottom: (covered.bottom ?? 0) + 24 })),
     EditorView.editorAttributes.of({ class: 'nb-page' }),
     EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }),
   ];

@@ -121,9 +121,22 @@
 .nb-menu .nb-apart { margin-top: 7px; }
 @keyframes nb-pop { from { opacity: 0; scale: 0.97; translate: 0 -4px; } }
 
+.nb-editor .cm-tooltip { z-index: 60; border: 0; border-radius: 13px; color: var(--text); font: 14px/1.45 system-ui, sans-serif; background: var(--glass); backdrop-filter: blur(26px) saturate(1.5); box-shadow: 0 12px 40px -8px var(--shade), 0 2px 8px -2px var(--shade); animation: nb-pop 180ms var(--ease, ease-out); }
+.nb-editor .nb-offers.cm-tooltip-autocomplete > ul { min-width: 250px; max-width: min(380px, calc(100vw - 24px)); max-height: 296px; padding: 5px; font: inherit; scrollbar-width: thin; }
+.nb-editor .nb-offers.cm-tooltip-autocomplete > ul > li { display: flex; align-items: baseline; gap: 14px; padding: 5px 9px; border-radius: 8px; line-height: 21px; }
+.nb-editor .nb-offers.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--fill-2); color: inherit; }
+.nb-offers .cm-completionLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-offers .cm-completionDetail { margin: 0; flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: 12px; color: var(--muted); }
+.nb-offers .cm-completionMatchedText { text-decoration: none; }
+.nb-bubble { display: flex; align-items: center; gap: 1px; padding: 4px; }
+.nb-bubble button { height: 28px; padding: 0 9px; border: 0; border-radius: 8px; font: inherit; font-size: 13px; color: var(--muted); background: none; cursor: default; white-space: nowrap; }
+.nb-bubble .nb-bubble-open { color: var(--text); font-weight: 500; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.nb-bubble input { width: min(300px, calc(100vw - 60px)); height: 30px; padding: 0 9px; border: 0; border-radius: 8px; outline: none; font: inherit; color: inherit; background: var(--fill-1); }
+@media (hover: hover) { .nb-bubble button:hover { background: var(--fill-2); color: var(--text); } }
+
 .nb-picture { display: inline-block; vertical-align: bottom; max-width: 100%; border-radius: 6px; cursor: default; }
 .nb-picture img { display: block; max-width: 100%; max-height: 520px; border-radius: inherit; }
-.nb-picture.nb-wide { display: block; border-radius: 12px; }
+.nb-picture.nb-wide { width: 100%; vertical-align: top; border-radius: 12px; }
 .nb-picture.nb-missing { padding: 10px 14px; color: var(--muted); background: var(--fill-1); font-size: 14px; }
 
 :is(.nb-code, .nb-front-open, .nb-source) .tok-keyword, :is(.nb-code, .nb-front-open, .nb-source) .tok-operator + .tok-keyword, :is(.nb-code, .nb-front-open, .nb-source) .tok-modifier { color: var(--code-key); }
@@ -139,7 +152,22 @@
 @media (max-width: 699px) {
   .nb-page { font-size: 17px; }
   .nb-h1 { font-size: 27px; }
-  .nb-menu button { height: 44px; font-size: 16px; }
+  .nb-menu button, .nb-bubble button { height: 44px; font-size: 16px; }
+  .nb-bubble input { height: 44px; font-size: 16px; }
+  .nb-editor .nb-offers.cm-tooltip-autocomplete > ul > li { padding: 11px 12px; font-size: 16px; }
   .nb-add-column { right: -6px; }
 }
 @media (prefers-reduced-motion: reduce) { .nb-editor *, .nb-menu { transition: none !important; animation: none !important; } }
+
+.nb-bar { display: flex; align-items: center; gap: 10px; color: var(--muted); user-select: none; -webkit-user-select: none; }
+.nb-bar span { display: flex; gap: 1px; }
+.nb-bar button { display: inline-grid; grid-auto-flow: column; place-items: center; flex: none; min-width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; color: inherit; background: none; cursor: default; transition: background 160ms var(--ease, ease-out), color 160ms var(--ease, ease-out); }
+.nb-bar .nb-bar-style { gap: 6px; padding: 0 8px 0 10px; font: inherit; font-weight: 500; color: var(--text); min-width: 104px; justify-content: space-between; }
+.nb-bar button[aria-pressed='true'] { background: var(--fill-2); color: var(--text); }
+.nb-bar button:disabled { opacity: 0.35; }
+.nb-bar .nb-bar-end { margin-left: auto; }
+@media (hover: hover) { .nb-bar button:enabled:hover { background: var(--fill-2); color: var(--text); } }
+@media (max-width: 699px) {
+  .nb-bar { overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; gap: 6px; }
+  .nb-bar button { min-width: 44px; height: 44px; }
+}

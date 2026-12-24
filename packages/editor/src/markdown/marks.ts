@@ -180,7 +180,7 @@ class Drawing {
     const name = LOOKS[wrap.format];
     if (wrap.format === 'link') {
       const inside = /^\]\(\s*(?:<([^>]*)>|(\S*?))(?:\s[^]*)?\)$/.exec(wrap.close);
-      const address = inside ? (inside[1] ?? inside[2] ?? '') : wrap.open === '<' ? flat.text.slice(wrap.from, wrap.to) : '';
+      const address = inside ? (inside[1] ?? inside[2] ?? '') : wrap.open === '<' || wrap.open === '' ? flat.text.slice(wrap.from, wrap.to) : '';
       return Decoration.mark({ class: name, attributes: { 'data-address': address, 'data-label': wrap.close.startsWith('][') ? wrap.close.slice(2, -1) : '' }, inclusive: false });
     }
     const tag = wrap.format === 'html' ? /^<(\w+)/.exec(wrap.open)?.[1]?.toLowerCase() : undefined;
