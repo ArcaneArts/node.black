@@ -15,23 +15,16 @@ impl Driver for Things {
             version: "0".into(),
             contract: CONTRACT,
             kinds: vec![Kind {
-                id: "things".into(),
-                name: "Things".into(),
-                backing: Backing::Owned,
-                sync: SyncWay::Records,
-                extensions: vec![],
-                records: vec![RecordDef {
-                    id: "thing".into(),
-                    fields: vec![
+                records: vec![RecordDef::new(
+                    "thing",
+                    vec![
                         FieldDef::new("rank", "Rank", Holds::Time).indexed(),
+                        FieldDef::new("name", "Name", Holds::Text),
                         FieldDef::new("cover", "Cover", Holds::Blob),
                         FieldDef::new("files", "Files", files),
                     ],
-                }],
-                actions: vec![],
-                activity: vec![],
-                runners: vec![],
-                provides: vec![],
+                )],
+                ..Kind::records("things", "Things")
             }],
         }
     }
@@ -59,12 +52,7 @@ async fn ranked(rig: &Rig) {
 }
 
 fn by_rank(limit: usize) -> Query {
-    Query {
-        kind: "thing".into(),
-        by: Some("rank".into()),
-        limit,
-        ..Query::default()
-    }
+    Query::of("thing", limit).up("rank")
 }
 
 async fn ids(rig: &Rig, query: &Query) -> Vec<String> {
@@ -81,7 +69,7 @@ async fn the_next_page_starts_after_the_last_record_seen() {
     query.after = Some(query.place(&thing("b", json!({ "rank": 20 }))));
     assert_eq!(ids(&rig, &query).await, ["c", "a"]);
 
-    query.by = None;
+    query.sort.clear();
     query.after = Some(query.place(&thing("b", json!({ "rank": 20 }))));
     assert_eq!(ids(&rig, &query).await, ["c", "d"]);
 }
