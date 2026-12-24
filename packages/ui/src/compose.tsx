@@ -19,15 +19,21 @@ export interface ComposeHandle {
 
 /** A bar for writing: a comment, a reply, a chat message. For a whole document
  * use the editor. */
-export function Compose({ label, onSend, start = '', onText, enter = 'sends', files = false, suggest, about, onNotAbout, tools, busy = false, not, ref }: {
+export function Compose({ label, onSend, start = '', onText, onTyping, onUp, enter = 'sends', files = false, suggest, about, onNotAbout, tools, busy = false, not, ref }: {
   /** Shown while it is empty: `Write a comment`, `Message #harbor`. */
   label: string;
   /** Return false to keep what was written. */
   onSend: (text: string, files: readonly File[]) => void | boolean;
-  /** An unfinished text from before. */
+  /** An unfinished text from before. Only read when the bar appears. */
   start?: string;
   /** Called for every change, to keep it or to say that someone is typing. */
   onText?: (text: string) => void;
+  /** Somebody is writing. Called at most every three seconds, so it can be sent
+   * to others as it is. */
+  onTyping?: () => void;
+  /** Up, while nothing is written: usually to edit the last message. Show its
+   * text by giving the bar another `key` and `start`. */
+  onUp?: () => void;
   /** `breaks` for longer texts: Enter makes a new line, and Command+Enter
    * sends. */
   enter?: 'sends' | 'breaks';
@@ -52,6 +58,7 @@ export function Compose({ label, onSend, start = '', onText, enter = 'sends', fi
   const box = useRef<HTMLTextAreaElement>(null);
   const pick = useRef<HTMLInputElement>(null);
   const list = useId();
+  const typed = useRef(Number.NEGATIVE_INFINITY);
   /** Where the cursor goes once the chosen word has been drawn. */
   const caret = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -69,6 +76,10 @@ export function Compose({ label, onSend, start = '', onText, enter = 'sends', fi
   const write = (to: string) => {
     setText(to);
     onText?.(to);
+    if (onTyping && to.trim() !== '' && performance.now() - typed.current > 3000) {
+      typed.current = performance.now();
+      onTyping();
+    }
   };
   /** Looks back from the cursor for a sign that starts a word. */
   const look = (el: HTMLTextAreaElement) => {
@@ -92,6 +103,8 @@ export function Compose({ label, onSend, start = '', onText, enter = 'sends', fi
   const send = () => {
     if (!can || onSend(text.trim(), added) === false) return;
     write('');
+    // The next message says so again at once.
+    typed.current = Number.NEGATIVE_INFINITY;
     setAdded([]);
     setCut(null);
   };
@@ -161,6 +174,10 @@ export function Compose({ label, onSend, start = '', onText, enter = 'sends', fi
                 e.stopPropagation();
                 return setCut(null);
               }
+            }
+            if (e.key === 'ArrowUp' && onUp && text === '' && !e.shiftKey && !e.metaKey && !e.altKey) {
+              e.preventDefault();
+              return onUp();
             }
             if (e.key !== 'Enter' || e.shiftKey || (enter === 'breaks' && !e.metaKey && !e.ctrlKey)) return;
             e.preventDefault();

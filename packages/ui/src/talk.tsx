@@ -1,14 +1,15 @@
 // What people say to each other: comments on a thing, a chat, a mail thread.
 
-import { Check, ChevronDown, CornerDownRight } from 'lucide-react';
-import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowDown, Check, ChevronDown, CornerDownRight, SmilePlus } from 'lucide-react';
+import { type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import './talk.css';
-import { type Action, type Acts, Act, ActMenu, readyAll } from './acts.tsx';
+import { type Action, type Acts, Act, ActMenu, readyAll, under } from './acts.tsx';
 import { Compose, type ComposeHandle } from './compose.tsx';
 import { useHost, useWords } from './host.tsx';
-import { scrollerOf } from './lines.ts';
 import { Ago, FaceAt, Faces, Status } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
+import { pickSign } from './sign.tsx';
+import { useHeld } from './hold.ts';
 import { count } from './words.ts';
 
 export interface Remark {
@@ -122,65 +123,66 @@ export interface Message {
   answers?: { who: string; text: string } | undefined;
   /** It means whoever is looking. */
   loud?: boolean | undefined;
+  /** Something that happened and nobody said: `pushed 2 commits`. A quiet line
+   * with the name, the body and the time, and nothing else. */
+  note?: boolean | undefined;
+}
+
+export interface ThreadHandle {
+  /** Shows a message in the middle and marks it for a moment. If it is not in
+   * `messages` yet, it goes there as soon as it is. */
+  goTo: (id: string) => void;
+  /** Shows the newest. While there is more below, it asks for the end first. */
+  goToEnd: () => void;
 }
 
 const TOGETHER = 5 * 60_000;
 
 /** Messages in the order they were written. `talk` is a chat, close together
  * and by day. `letters` is mail, one block each, with the old ones closed. */
-export function Thread<M extends Message>({ label, messages, as = 'talk', acts = [], quick = [], onReact, onReplies, onOlder, newFrom, typing = [] }: {
+export function Thread<M extends Message>({ label, messages, as = 'talk', acts = [], quick = [], signs = ['👍', '✅'], onReact, onReplies, onOlder, onNewer, onEnd, onRead, newFrom, at, below = 0, typing = [], ref }: {
   label: string;
+  /** Keep a few hundred, and drop some at the far end while someone reads on.
+   * What is in sight stays where it is. */
   messages: readonly M[];
   as?: 'talk' | 'letters';
   acts?: Acts<M>;
   /** The two or three shown when a message is pointed at. */
   quick?: readonly Action<M>[];
-  onReact?: (message: M, sign: string) => void;
+  /** The marks that take one press. Any other is behind the button next to
+   * them. */
+  signs?: readonly string[];
+  onReact?: ((message: M, sign: string) => void) | undefined;
   /** Opens the answers to a message. */
-  onReplies?: (message: M) => void;
-  /** Called near the top, to bring what came before. */
-  onOlder?: () => void;
-  /** The ID of the first one that is new to this person. */
+  onReplies?: ((message: M) => void) | undefined;
+  /** Brings what came before. Leave it out once the first message is here. */
+  onOlder?: (() => void) | undefined;
+  /** Brings what comes after. Give it only while there is more below: without
+   * it the last message is the newest, and the thread stays at the end. */
+  onNewer?: (() => void) | undefined;
+  /** Brings the newest ones, for the button that goes there. Only needed with
+   * `onNewer`. */
+  onEnd?: (() => void) | undefined;
+  /** How far somebody has read: the last message that was in sight while they
+   * were looking at this window. Only ever goes forward. */
+  onRead?: ((id: string) => void) | undefined;
+  /** The ID of the first one that is new to this person. It opens there. */
   newFrom?: string | undefined;
+  /** Opens at this message instead, such as one from a search. */
+  at?: string | undefined;
+  /** How many new ones are below what is in sight, for the button. */
+  below?: number;
   /** Who is writing right now. */
   typing?: readonly string[];
+  ref?: Ref<ThreadHandle>;
 }) {
   const { person } = useHost();
   const { heading, midnight } = useWords();
-  const box = useRef<HTMLDivElement>(null);
-  const kept = useRef<{ first: string | undefined; height: number; end: boolean }>({ first: undefined, height: 0, end: true });
   const letters = as === 'letters';
   const last = messages.at(-1)?.id;
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-
-  // Stays at the end while someone reads the end, and stays put when older
-  // ones arrive above.
-  useLayoutEffect(() => {
-    const outer = scrollerOf(box.current);
-    if (!outer || letters) return;
-    const was = kept.current;
-    const older = was.first !== undefined && was.first !== messages[0]?.id;
-    if (older && !was.end) outer.scrollTop += outer.scrollHeight - was.height;
-    else if (was.end || was.first === undefined) outer.scrollTop = outer.scrollHeight;
-    kept.current = { first: messages[0]?.id, height: outer.scrollHeight, end: was.end };
-  }, [messages, letters]);
-  useEffect(() => {
-    const outer = scrollerOf(box.current);
-    if (!outer || letters) return;
-    const look = () => {
-      kept.current.end = outer.scrollHeight - outer.scrollTop - outer.clientHeight < 60;
-      kept.current.height = outer.scrollHeight;
-      if (outer.scrollTop < 400) onOlder?.();
-    };
-    outer.addEventListener('scroll', look, { passive: true });
-    const size = new ResizeObserver(() => { if (kept.current.end) outer.scrollTop = outer.scrollHeight; });
-    size.observe(outer);
-    if (box.current) size.observe(box.current);
-    return () => {
-      outer.removeEventListener('scroll', look);
-      size.disconnect();
-    };
-  }, [onOlder, letters]);
+  const { box, away, marked, goTo, goToEnd } = useHeld({ ids: useMemo(() => messages.map((one) => one.id), [messages]), on: !letters, start: at ?? undefined, newFrom, onOlder, onNewer, onEnd, onRead });
+  useImperativeHandle(ref, () => ({ goTo, goToEnd }), [goTo, goToEnd]);
 
   return (
     <div ref={box} className="nb-thread" data-as={as} role="log" aria-label={label}>
@@ -188,18 +190,32 @@ export function Thread<M extends Message>({ label, messages, as = 'talk', acts =
         const before = messages[i - 1];
         const day = !letters && (!before || midnight(before.at) !== midnight(one.at));
         const isNew = one.id === newFrom;
-        const joined = !letters && !day && !isNew && before?.who === one.who && one.at - before.at < TOGETHER && !one.answers;
+        const joined = !letters && !day && !isNew && !before?.note && before?.who === one.who && one.at - before.at < TOGETHER && !one.answers;
         return [
           day && <h2 key={`day-${one.id}`} className="nb-thread-day">{heading(one.at)}</h2>,
           isNew && <p key="new" className="nb-thread-new">New</p>,
           letters
             ? <Letter key={one.id} message={one} acts={acts} quick={quick} open={one.id === last || open.has(one.id) || newFrom === one.id} onOpen={() => setOpen((now) => { const next = new Set(now); if (!next.delete(one.id)) next.add(one.id); return next; })} fixed={one.id === last} />
-            : <Said key={one.id} message={one} joined={joined} acts={acts} quick={quick} onReact={onReact} onReplies={onReplies} />,
+            : one.note
+              ? <Noted key={one.id} message={one} marked={marked === one.id} />
+              : <Said key={one.id} message={one} joined={joined} marked={marked === one.id} acts={acts} quick={quick} signs={signs} onReact={onReact} onReplies={onReplies} />,
         ];
       })}
-      {typing.length > 0 && <p className="nb-thread-typing" role="status"><Faces who={typing} size="small" /><span>{typing.length > 2 ? 'Several people are' : `${typing.map((id) => person(id).name).join(' and ')} ${typing.length > 1 ? 'are' : 'is'}`} writing</span></p>}
+      {typing.length > 0 && !onNewer && <p className="nb-thread-typing" role="status"><Faces who={typing} size="small" /><span>{typing.length > 2 ? 'Several people are' : `${typing.map((id) => person(id).name).join(' and ')} ${typing.length > 1 ? 'are' : 'is'}`} writing</span></p>}
+      {away && !letters && (
+        <div className="nb-thread-down">
+          <button type="button" className="nb-act nb-glass" data-kind="button" aria-label={below > 0 ? `${count(below, 'new message')} below` : 'Go to the newest'} onClick={goToEnd}><ArrowDown size={16} aria-hidden />{below > 0 && <span>{below > 99 ? '99+' : below} new</span>}</button>
+        </div>
+      )}
     </div>
   );
+}
+
+/** Something that happened, between the messages. */
+function Noted({ message, marked }: { message: Message; marked: boolean }) {
+  const { person } = useHost();
+  const { clock, weekday } = useWords();
+  return <p className="nb-noted" data-message={message.id} data-marked={marked || undefined}><b>{person(message.who).name}</b> <span>{message.body}</span> <time title={weekday(message.at)}>{clock(message.at)}</time></p>;
 }
 
 const STATE = {
@@ -208,11 +224,13 @@ const STATE = {
   failed: { tone: 'trouble', text: 'Not sent' },
 } as const;
 
-function Said<M extends Message>({ message, joined, acts, quick, onReact, onReplies }: {
+function Said<M extends Message>({ message, joined, marked, acts: given, quick, signs, onReact, onReplies }: {
   message: M;
   joined: boolean;
+  marked: boolean;
   acts: Acts<M>;
   quick: readonly Action<M>[];
+  signs: readonly string[];
   onReact: ((message: M, sign: string) => void) | undefined;
   onReplies: ((message: M) => void) | undefined;
 }) {
@@ -220,14 +238,18 @@ function Said<M extends Message>({ message, joined, acts, quick, onReact, onRepl
   const { clock, weekday, ago } = useWords();
   const { name, is } = person(message.who);
   const [menu, setMenu] = useState(false);
+  const spot = useRef({ x: 0, y: 0 });
+  // A finger has no bar to point at, so reacting is in the menu as well.
+  const acts: Acts<M> = onReact ? [{ id: 'message.react', label: 'React', icon: SmilePlus, does: () => pickSign(spot.current, (sign) => onReact(message, sign)) }, ...given] : given;
   const has = readyAll(acts, message).length > 0;
   const { on } = useMenuOn(has ? (at) => {
+    spot.current = at;
     // Selected words get the browser's own menu.
     setMenu(true);
     openMenu({ at, about: `${name}, ${clock(message.at)}`, acts, on: message, onClose: () => setMenu(false) });
   } : undefined);
   return (
-    <article className="nb-said" data-joined={joined || undefined} data-menu={menu || undefined} data-loud={message.loud || undefined} data-state={message.state} aria-label={`${name}, ${clock(message.at)}`} {...on}>
+    <article className="nb-said" data-message={message.id} data-marked={marked || undefined} data-joined={joined || undefined} data-menu={menu || undefined} data-loud={message.loud || undefined} data-state={message.state} aria-label={`${name}, ${clock(message.at)}`} {...on}>
       {message.answers && <p className="nb-said-answers"><CornerDownRight size={13} aria-hidden /><b>{person(message.answers.who).name}</b><span>{message.answers.text}</span></p>}
       {joined ? <time className="nb-said-time" title={weekday(message.at)}>{clock(message.at)}</time> : <FaceAt who={message.who} px={32} />}
       <div className="nb-said-in">
@@ -239,6 +261,7 @@ function Said<M extends Message>({ message, joined, acts, quick, onReact, onRepl
             {message.reactions.map((one) => (
               <button key={one.sign} type="button" aria-pressed={one.who.includes(me)} title={one.who.map((id) => person(id).name).join(', ')} onClick={() => onReact?.(message, one.sign)}><span>{one.sign}</span>{one.who.length}</button>
             ))}
+            {onReact && <button type="button" aria-label="React with something else" onClick={(e) => pickSign(under(e.currentTarget), (sign) => onReact(message, sign))}><SmilePlus size={14} /></button>}
           </div>
         )}
         {message.replies && message.replies.count > 0 && (
@@ -247,9 +270,10 @@ function Said<M extends Message>({ message, joined, acts, quick, onReact, onRepl
       </div>
       {(has || quick.length > 0 || onReact) && (
         <div className="nb-said-does nb-glass">
-          {onReact && ['👍', '✅'].map((sign) => <button key={sign} type="button" className="nb-act" data-kind="icon" aria-label={`React with ${sign}`} onClick={() => onReact(message, sign)}>{sign}</button>)}
+          {onReact && signs.map((sign) => <button key={sign} type="button" className="nb-act" data-kind="icon" aria-label={`React with ${sign}`} onClick={() => onReact(message, sign)}>{sign}</button>)}
+          {onReact && <button type="button" className="nb-act" data-kind="icon" aria-label="React with something else" onClick={(e) => pickSign(under(e.currentTarget), (sign) => onReact(message, sign))}><SmilePlus size={16} /></button>}
           {quick.map((one) => <Act key={one.id} do={one as Action<unknown>} on={message as unknown} quiet />)}
-          {has && <ActMenu acts={acts} on={message} about={`${name}, ${clock(message.at)}`} />}
+          {given.length > 0 && <ActMenu acts={given} on={message} about={`${name}, ${clock(message.at)}`} />}
         </div>
       )}
     </article>
