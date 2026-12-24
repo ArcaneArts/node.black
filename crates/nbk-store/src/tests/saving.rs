@@ -5,7 +5,7 @@ use super::kinds::*;
 use super::settings;
 use crate::types::*;
 use crate::{Error, Storage, Store};
-use nbk_driver::{Change, Driver, Kind, Level, Manifest, Query, Record, Value, json};
+use nbk_driver::{Change, Driver, Is, Kind, Level, Manifest, Query, Record, Value, json};
 use nbk_driver_test::Rig;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Barrier};
@@ -40,11 +40,7 @@ fn write(store: &Store, base: Base, request: &str, bytes: &str) -> crate::Result
 }
 
 fn all() -> Query {
-    Query {
-        kind: "thing".into(),
-        limit: 1000,
-        ..Query::default()
-    }
+    Query::of("thing", 1000)
 }
 
 #[test]
@@ -422,6 +418,12 @@ impl Driver for Things {
 /// A small generator, so a failure can be repeated.
 struct Dice(u64);
 
+/// Few enough that many are the same but for letter case.
+fn title(dice: &mut Dice) -> String {
+    let word = ["title", "Title", "TITLE", "t", "É", "é%_"][dice.roll(6) as usize];
+    format!("{word} {}", dice.roll(9))
+}
+
 impl Dice {
     fn roll(&mut self, sides: u64) -> u64 {
         self.0 = self
@@ -440,7 +442,7 @@ async fn queries_give_what_the_stand_in_gives() {
         .unwrap();
     let mut dice = Dice(7);
     let mut changes = Vec::new();
-    for n in 0..300 {
+    for _ in 0..300 {
         let score = match dice.roll(6) {
             0 => json!(dice.roll(10) as f64 + 0.5),
             1 => json!(u64::MAX - dice.roll(5)),
@@ -449,9 +451,13 @@ async fn queries_give_what_the_stand_in_gives() {
             _ => json!(dice.roll(20) as i64 - 10),
         };
         let mut fields =
-            json!({ "score": score, "done": dice.roll(2) == 0, "title": format!("{n}") });
+            json!({ "score": score, "done": dice.roll(2) == 0, "title": title(&mut dice) });
         if dice.roll(5) > 0 {
             fields["rank"] = json!(dice.roll(40));
+        }
+        if dice.roll(3) > 0 {
+            let tags: Vec<_> = (0..dice.roll(4)).map(|_| title(&mut dice)).collect();
+            fields["tags"] = json!(tags);
         }
         let id = format!("{:x}", dice.roll(1 << 30));
         changes.push(Change::Put(thing(&id, fields)));
@@ -464,24 +470,50 @@ async fn queries_give_what_the_stand_in_gives() {
         .unwrap();
 
     let cx = rig.cx("sam", Level::Read);
-    for _ in 0..400 {
-        let fields = ["rank", "score", "done", "title"];
-        let mut maybe = |sides: u64| (dice.roll(3) > 0).then(|| dice.roll(sides) as i64 - 5);
-        let (from, to, by) = (maybe(30), maybe(50), maybe(4 + 5));
-        let mut query = Query {
-            kind: if dice.roll(20) == 0 {
-                "nothing".into()
+    let fields = ["rank", "score", "done", "title", "tags", "cover"];
+    let field = |dice: &mut Dice| fields[dice.roll(fields.len() as u64) as usize];
+    for _ in 0..500 {
+        let kind = ["thing", "nothing"][usize::from(dice.roll(20) == 0)];
+        let mut query = Query::of(kind, dice.roll(60) as usize);
+        for _ in 0..dice.roll(3) {
+            let is = [
+                Is::Equal,
+                Is::Not,
+                Is::OneOf,
+                Is::Below,
+                Is::AtLeast,
+                Is::Has,
+                Is::Missing,
+                Is::There,
+            ][dice.roll(8) as usize];
+            let mut value = || match dice.roll(9) {
+                0 => Value::Null,
+                1 => true.into(),
+                2 => false.into(),
+                3 => json!(["t 1"]),
+                4 => (dice.roll(40) as f64 / 4.0).into(),
+                5 => ["t", "T 1", "title 7", "É 2", "%", ""][dice.roll(6) as usize].into(),
+                _ => (dice.roll(50) as i64 - 5).into(),
+            };
+            let value = match is {
+                Is::OneOf => Value::Array(vec![value(), value(), value()]),
+                _ => value(),
+            };
+            query = query.only(field(&mut dice), is, value);
+        }
+        for _ in 0..dice.roll(4) {
+            let by = field(&mut dice);
+            query = if dice.roll(2) == 0 {
+                query.up(by)
             } else {
-                "thing".into()
-            },
-            by: by
-                .and_then(|b| fields.get(b.max(0) as usize))
-                .map(|&f| f.into()),
-            from,
-            to,
-            after: None,
-            limit: dice.roll(60) as usize,
-        };
+                query.down(by)
+            };
+        }
+        let by = (dice.roll(4) > 0).then(|| field(&mut dice));
+        let sums = [field(&mut dice), "score"];
+        let expected = cx.tally(&query, by, &sums).await.unwrap();
+        let found = store.tally("list", &query, by, &sums).unwrap().it;
+        assert_eq!(found, expected, "{by:?} {sums:?} {query:?}");
         // Page by page, so where each one starts is compared too.
         for _ in 0..4 {
             let expected: Vec<Record> = cx.records(&query).await.unwrap();
@@ -497,18 +529,17 @@ async fn queries_give_what_the_stand_in_gives() {
 fn an_indexed_field_is_looked_up_and_not_searched_for() {
     let (_folder, store) = store();
     put(&store, Base::Whole(0), "", "a", json!({ "rank": 1 })).unwrap();
-    let mut query = Query {
-        by: Some("rank".into()),
-        from: Some(1),
-        to: Some(5),
-        ..all()
-    };
+    let mut query = all()
+        .only("rank", Is::AtLeast, 1)
+        .only("rank", Is::Below, 5)
+        .up("rank");
     let expected = "SEARCH records USING INDEX records by rank (kind=? AND <expr>>? AND <expr><?)";
     assert_eq!(store.plan("list", &query).unwrap(), expected);
     // Nor does the next page start by going over the ones before it.
     query.after = Some(query.place(&thing("a", json!({ "rank": 3 }))));
     assert_eq!(store.plan("list", &query).unwrap(), expected);
-    query.by = None;
+    query.sort.clear();
+    query.only.clear();
     let expected = "SEARCH records USING INDEX sqlite_autoindex_records_1 (kind=? AND id>?)";
     assert_eq!(store.plan("list", &query).unwrap(), expected);
 }

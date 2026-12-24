@@ -10,7 +10,9 @@ pub struct Sample {
     pub kind: &'static str,
     /// What to make it with.
     pub create: Value,
-    /// Actions and their input, in order. Every action needs at least one.
+    /// Actions and their input, in order. Every action needs at least one. An
+    /// action that works on something the driver lists gets its path from
+    /// `"at"` in the input, which is taken out again.
     pub steps: Vec<(&'static str, Value)>,
 }
 
@@ -71,26 +73,34 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
         Err(e) => return vec![format!("{me}: could not be made: {e}")],
     };
     let mut found_text = look(&rig, kind, &mut out).await;
-    for (action, input) in sample.steps {
+    for (action, mut input) in sample.steps {
+        // People may have defined something in the step before.
+        let kind = &rig.kind().unwrap_or_else(|_| kind.clone());
         let Some(def) = kind.action(action) else {
             out.push(format!(
                 "{me}: a sample uses action {action}, which is not in the manifest"
             ));
             continue;
         };
-        let newest = def
-            .on
-            .as_ref()
-            .and_then(|on| rig.records(on).pop())
-            .map(|r| r.id);
+        let on = match &def.on {
+            Some(on) => rig.records(on).pop().map(|r| r.id),
+            None if def.below => input
+                .as_object_mut()
+                .and_then(|input| input.remove("at"))
+                .and_then(|at| at.as_str().map(str::to_owned)),
+            None => None,
+        };
+        let cx = rig.cx("sam", def.needs);
         let (before, ids) = (rig.state(), rig.ids());
-        let first = rig
-            .try_act(def.needs, action, newest.as_deref(), input.clone())
-            .await;
-        rig.set_ids(ids);
-        let second = rig
-            .try_act(def.needs, action, newest.as_deref(), input)
-            .await;
+        let first = rig.try_act(&cx, action, on.as_deref(), input.clone()).await;
+        // What reaches outside, or changes a folder, cannot be tried twice.
+        let twice = def.undo == Undo::Automatic && kind.sync != SyncWay::Own;
+        let second = if twice {
+            rig.set_ids(ids);
+            rig.try_act(&cx, action, on.as_deref(), input).await
+        } else {
+            first.clone()
+        };
         if first != second {
             out.push(format!(
                 "{me}: action {action} gives a different answer the second time"
@@ -103,12 +113,18 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
                 continue;
             }
         };
-        if !outcome.changes.is_empty() && outcome.activity.is_empty() {
+        let seen_by_others = outcome.changes.iter().any(|c| !is_personal(kind, c));
+        if seen_by_others && outcome.activity.is_empty() {
             out.push(format!(
                 "{me}: action {action} changes something and does not say so"
             ));
         }
-        if let Err(e) = rig.save(None, outcome.clone()).await {
+        if !seen_by_others && !outcome.changes.is_empty() && !outcome.activity.is_empty() {
+            out.push(format!(
+                "{me}: action {action} tells everyone about something personal"
+            ));
+        }
+        if let Err(e) = rig.save_as(&cx, None, outcome.clone()).await {
             out.push(format!(
                 "{me}: what action {action} returned was refused: {e}"
             ));
@@ -119,7 +135,7 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
             if rig.state() != before {
                 out.push(format!("{me}: action {action} cannot be undone"));
             }
-            let _ = rig.save(None, outcome).await;
+            let _ = rig.save_as(&cx, None, outcome).await;
         }
         found_text |= look(&rig, kind, &mut out).await;
     }
@@ -127,6 +143,18 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
         out.push(format!(
             "{me}: scrape finds no text anywhere, so search will never find it"
         ));
+    }
+    if kind.sync == SyncWay::Own {
+        // The first brings the records up to date. The second finds nothing.
+        for again in [false, true] {
+            let before = rig.state();
+            if let Err(e) = rig.settle().await {
+                out.push(format!("{me}: settle failed: {e}"));
+            }
+            if again && rig.state() != before {
+                out.push(format!("{me}: settling twice changes something twice"));
+            }
+        }
     }
     for runner in &kind.runners {
         for _ in 0..2 {
@@ -156,6 +184,7 @@ async fn look(rig: &Rig, kind: &Kind, out: &mut Vec<String>) -> bool {
         Err(e) => out.push(format!("{me}: health failed: {e}")),
         Ok(_) => {}
     }
+    below(rig, me, &cx, out).await;
     let records: Vec<_> = kind
         .records
         .iter()
@@ -182,9 +211,10 @@ async fn look(rig: &Rig, kind: &Kind, out: &mut Vec<String>) -> bool {
             ));
         }
     }
-    if kind.sync == SyncWay::Records && !kind.extensions.is_empty() {
-        for record in &records {
-            on_disk(rig, kind, record, &cx, out).await;
+    for record in &records {
+        let def = kind.record(&record.kind);
+        if let Some(ending) = def.and_then(|d| d.file.as_deref()) {
+            on_disk(rig, me, ending, record, &cx, out).await;
         }
     }
     if rig.state() != before {
@@ -193,20 +223,92 @@ async fn look(rig: &Rig, kind: &Kind, out: &mut Vec<String>) -> bool {
     found
 }
 
+fn is_personal(kind: &Kind, change: &Change) -> bool {
+    let of = match change {
+        Change::Put(r) | Change::Patch(r) => &r.kind,
+        Change::Remove { kind, .. } => kind,
+        Change::Contents(_) => return false,
+    };
+    kind.record(of).is_some_and(|r| r.personal)
+}
+
+/// Walks through what the driver lists: every folder can be listed, every file
+/// can be read, page by page gives the same as all at once, and a path that
+/// tries to get out finds nothing.
+async fn below(rig: &Rig, me: &str, cx: &Cx, out: &mut Vec<String>) {
+    let driver = rig.driver();
+    let mut folders = vec![String::new()];
+    let mut seen = 0;
+    while let Some(at) = folders.pop() {
+        let all = match driver.list(cx, &at, None, 200).await {
+            Ok(all) => all,
+            Err(e) => {
+                out.push(format!("{me}: could not list {at:?}: {e}"));
+                continue;
+            }
+        };
+        let mut paged: Vec<Thing> = Vec::new();
+        while paged.len() < all.len() {
+            let after = paged.last().map(|t| t.path.clone());
+            match driver.list(cx, &at, after.as_deref(), 2).await {
+                Ok(page) if !page.is_empty() => paged.extend(page),
+                _ => break,
+            }
+        }
+        if paged != all {
+            out.push(format!(
+                "{me}: {at:?} is different when listed page by page"
+            ));
+        }
+        for thing in all {
+            let inside = at.is_empty() || thing.path.starts_with(&format!("{at}/"));
+            if !inside || thing.path.starts_with('/') {
+                out.push(format!("{me}: listing {at:?} gave {:?}", thing.path));
+                continue;
+            }
+            seen += 1;
+            match thing.what {
+                What::Folder if seen < 100 => folders.push(thing.path),
+                What::File if seen < 100 => {
+                    if let Err(e) = driver.read(cx, &thing.path).await {
+                        out.push(format!("{me}: could not read {:?}: {e}", thing.path));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    for path in ["..", "../..", "a/../../b", "/etc/passwd", "no such thing"] {
+        if driver.read(cx, path).await.is_ok() {
+            out.push(format!("{me}: read something at {path:?}"));
+        }
+        if driver
+            .list(cx, path, None, 10)
+            .await
+            .is_ok_and(|l| !l.is_empty())
+        {
+            out.push(format!("{me}: listed something at {path:?}"));
+        }
+    }
+}
+
 /// A record has to survive becoming a file and coming back.
-async fn on_disk(rig: &Rig, kind: &Kind, record: &Record, cx: &Cx, out: &mut Vec<String>) {
-    let (me, driver) = (&kind.id, rig.driver());
+async fn on_disk(
+    rig: &Rig,
+    me: &str,
+    ending: &str,
+    record: &Record,
+    cx: &Cx,
+    out: &mut Vec<String>,
+) {
+    let driver = rig.driver();
     let file = match driver.export(cx, record).await {
         Ok(file) => file,
         Err(e) => return out.push(format!("{me}: export failed: {e}")),
     };
-    if !kind
-        .extensions
-        .iter()
-        .any(|e| file.name.ends_with(&format!(".{e}")))
-    {
+    if !file.name.ends_with(&format!(".{ending}")) || file.name.contains('/') {
         out.push(format!(
-            "{me}: export named a file {:?}, which has none of its endings",
+            "{me}: export named a file {:?}, which should end in .{ending}",
             file.name
         ));
     }

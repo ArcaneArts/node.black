@@ -79,11 +79,7 @@ fn act(store: &Store, who: usize, n: usize) -> Result<Saved> {
     let page_id = format!("page-{who}");
     // Everybody is busy in the shared nodes, and only touches their own records.
     let now = |node: &str| -> Result<Base> {
-        let query = Query {
-            kind: "thing".into(),
-            limit: 0,
-            ..Query::default()
-        };
+        let query = Query::of("thing", 0);
         Ok(Base::Touched(store.records(node, &query)?.rev))
     };
     let blob = |bytes: &str| store.put_blob("files", &mut bytes.as_bytes());
@@ -207,11 +203,7 @@ fn found(store: &Store, who: usize) -> Mine {
     };
     let mut mine = Mine::default();
     for node in SHARED {
-        let query = Query {
-            kind: "thing".into(),
-            limit: 1000,
-            ..Query::default()
-        };
+        let query = Query::of("thing", 1000);
         for mut record in store.records(node, &query).unwrap().it {
             if record.id.starts_with(&format!("w{who}-")) {
                 if let Some(files) = record.fields.get_mut("files") {

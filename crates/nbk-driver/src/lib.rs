@@ -13,7 +13,9 @@ mod cx;
 mod error;
 mod manifest;
 mod outcome;
+mod query;
 mod report;
+pub mod shapes;
 
 pub use async_trait::async_trait;
 pub use content::*;
@@ -21,6 +23,7 @@ pub use cx::*;
 pub use error::*;
 pub use manifest::*;
 pub use outcome::*;
+pub use query::*;
 pub use report::*;
 pub use serde_json::{Value, json};
 
@@ -50,6 +53,16 @@ pub trait Driver: Send + Sync + 'static {
     /// What this driver adds. Must not change while the program runs.
     fn manifest(&self) -> Manifest;
 
+    /// For a kind whose fields people define: the kind of one particular node.
+    ///
+    /// `defined` is every record of the type in
+    /// [`Kind::defined_by`], by ID. The same records must always give the same
+    /// kind. Only the fields of record types and the input of actions may
+    /// differ from `base`.
+    fn kind(&self, base: &Kind, _defined: &[Record]) -> Result<Kind> {
+        Ok(base.clone())
+    }
+
     /// Someone made a new node of one of this driver's kinds.
     async fn create(&self, _cx: &Cx, _input: Fields) -> Result<Outcome> {
         Ok(Outcome::default())
@@ -71,6 +84,51 @@ pub trait Driver: Send + Sync + 'static {
     /// `after` is the record as it would be, or `None` if it is being removed.
     async fn check(&self, _cx: &Cx, _kind: &str, _after: Option<&Record>) -> Result<()> {
         Ok(())
+    }
+
+    /// What is below a path in this node, by path, without storing it. The top
+    /// is an empty path. Starts after `after`, and gives at most `limit`.
+    /// Records are listed by the core and do not belong here.
+    async fn list(
+        &self,
+        _cx: &Cx,
+        at: &str,
+        _after: Option<&str>,
+        _limit: usize,
+    ) -> Result<Vec<Thing>> {
+        if at.is_empty() {
+            return Ok(Vec::new());
+        }
+        Err(Error::not_found(at))
+    }
+
+    /// Reads something this driver lists.
+    async fn read(&self, _cx: &Cx, at: &str) -> Result<Body> {
+        Err(Error::not_found(at))
+    }
+
+    /// The level someone needs for a request in a protocol of the driver's own,
+    /// or `None` if it does not answer that. Looks at everything but the body.
+    fn answers(&self, _ask: &Ask) -> Option<Level> {
+        None
+    }
+
+    /// Answers a request in a protocol of the driver's own. The level has been
+    /// checked. If that was Write or more, the core calls
+    /// [`settle`](Driver::settle) with the same caller once the answer has been
+    /// sent, to save what came of it.
+    async fn answer(&self, _cx: &Cx, _ask: Ask) -> Result<Answer> {
+        Err(Error::unsupported("requests"))
+    }
+
+    /// For [`SyncWay::Own`]: looks at the folder and returns what the records
+    /// have not heard yet, such as commits that were pushed.
+    ///
+    /// The folder and the records are not saved in one step, so this also runs
+    /// at the start of the program and after a backup was restored. Doing it
+    /// twice must change nothing the second time.
+    async fn settle(&self, _cx: &Cx) -> Result<Outcome> {
+        Ok(Outcome::default())
     }
 
     /// Turn a record into the file that stands for it on disk.

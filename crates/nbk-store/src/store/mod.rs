@@ -12,7 +12,7 @@ use crate::inside::{Files, NodeFile};
 use crate::logs::Logs;
 use crate::types::*;
 use crate::{Error, Held, Result, Storage, hold};
-use nbk_driver::{Blob, Kind, Query, Record, SyncWay, Value};
+use nbk_driver::{Blob, Kind, Query, Record, SyncWay, Tally, Value};
 use nodes::let_go;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{File, TryLockError};
@@ -20,6 +20,7 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// Everything in one folder.
 pub struct Store {
@@ -169,12 +170,21 @@ fn lock(folder: &Path) -> Result<Lock> {
         .write(true)
         .open(&path);
     let file = file.map_err(|e| Error::io(&path, &e))?;
-    match file.try_lock() {
-        Ok(()) => Ok(Lock(file)),
-        Err(TryLockError::WouldBlock) => Err(Error::InUse {
-            folder: folder.display().to_string(),
-        }),
-        Err(TryLockError::Error(e)) => Err(Error::io(&path, &e)),
+    // If the last program was killed while it was starting another one, that one
+    // still has the lock, and loses it within moments.
+    let give_up = Instant::now() + Duration::from_secs(2);
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(Lock(file)),
+            Err(TryLockError::WouldBlock) if Instant::now() < give_up => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(TryLockError::WouldBlock) => {
+                let folder = folder.display().to_string();
+                return Err(Error::InUse { folder });
+            }
+            Err(TryLockError::Error(e)) => return Err(Error::io(&path, &e)),
+        }
     }
 }
 
@@ -307,6 +317,16 @@ impl Storage for Store {
 
     fn records(&self, node: &str, query: &Query) -> Result<Seen<Vec<Record>>> {
         self.inside(node, |file| file.records(query))
+    }
+
+    fn tally(
+        &self,
+        node: &str,
+        query: &Query,
+        by: Option<&str>,
+        sums: &[&str],
+    ) -> Result<Seen<Vec<Tally>>> {
+        self.inside(node, |file| file.tally(query, by, sums))
     }
 
     fn history(&self, node: &str, kind: &str, id: &str) -> Result<Vec<Was>> {
