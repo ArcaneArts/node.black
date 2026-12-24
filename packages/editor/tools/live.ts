@@ -1,7 +1,7 @@
 // Several people in one text, with the real server in Rust. First without a
 // browser and with everything that goes wrong, then in two browsers.
 //   pnpm live
-//   ROUNDS=1000 SEED=5 pnpm live      looks further
+//   ROUNDS=1000 SEED=5 pnpm live storm      looks further, and only at storms
 
 import { mkdir } from 'node:fs/promises';
 import { history } from '@codemirror/commands';
@@ -110,9 +110,10 @@ async function storms(part: number): Promise<string> {
         const many = /^[^<\ud800-\udfff]{0,4}/.exec(page.text.slice(at))?.[0].length ?? 0;
         if (many > 0) page.dispatch({ changes: { from: at, to: at + many }, userEvent: 'delete' });
       } else {
-        const word = `<${person.name}${words.length}${['', 'é', '👍', '\n'][roll(4)]}>`;
+        const word = `<${person.name}${words.length}${['', 'é', '👍'][roll(3)]}>`;
         words.push(word);
-        page.dispatch({ changes: { from: at, insert: word }, selection: { anchor: at + word.length }, userEvent: 'input.type' });
+        const insert = roll(4) === 0 ? `\n${word}` : word;
+        page.dispatch({ changes: { from: at, insert }, selection: { anchor: at + insert.length }, userEvent: 'input.type' });
       }
     } else if (did < 15) {
       person.online = !person.online;
@@ -162,7 +163,11 @@ async function storms(part: number): Promise<string> {
   }
   const became = wrong.map((word) => {
     const times = flat.split(word).length - 1;
-    return [word, times > 1 ? `there ${times} times` : found.has(word) ? 'split' : 'LOST'];
+    if (times > 1 || !found.has(word)) return [word, times > 1 ? `there ${times} times` : 'LOST'];
+    // What stands inside of it: any letters may come between any two of its own.
+    const letters = Array.from(word, (letter) => letter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const inside = letters.map((_, i) => new RegExp(`${letters.slice(0, i + 1).join('')}[^]{1,400}?${letters.slice(i + 1).join('')}`).exec(flat)?.[0] ?? '').filter(Boolean);
+    return [word, 'split', inside.sort((a, b) => a.length - b.length)[0]?.slice(0, 160)];
   });
   same(became, [], 'words that are not there exactly once');
   must((file.match(/\r\n/g)?.length ?? 0) > 2, 'the line ends of the file changed');
@@ -263,8 +268,9 @@ const jobs: [string, () => Promise<string>][] = [
   ['storm 1', () => storms(1)], ['storm 2', () => storms(2)], ['storm 3', () => storms(3)],
   ['chromium', () => browsers('chromium')], ['webkit', () => browsers('webkit')],
 ];
+const only = process.argv.slice(2);
 let failed = 0;
-await Promise.all(jobs.map(async ([name, run]) => {
+await Promise.all(jobs.filter(([name]) => only.length === 0 || only.some((part) => name.includes(part))).map(async ([name, run]) => {
   try {
     console.log(` ok  ${name}: ${await run()}`);
   } catch (e) {

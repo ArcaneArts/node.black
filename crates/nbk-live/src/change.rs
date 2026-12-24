@@ -232,32 +232,48 @@ struct Hunk {
     put: Range<usize>,
 }
 
+impl Hunk {
+    /// Leaves out the letters at both ends that are the same.
+    fn trim(&mut self, a: &[char], b: &[char]) {
+        let Self { gone, put } = self;
+        let same = |(a, b): &(&char, &char)| a == b;
+        let (old, new) = (&a[gone.clone()], &b[put.clone()]);
+        let first = old.iter().zip(new).take_while(same).count();
+        let (old, new) = (&old[first..], &new[first..]);
+        let last = old
+            .iter()
+            .rev()
+            .zip(new.iter().rev())
+            .take_while(same)
+            .count();
+        *gone = gone.start + first..gone.end - last;
+        *put = put.start + first..put.end - last;
+    }
+}
+
 /// What is different between two texts: whole lines first, then words, then the
 /// letters at both ends of what is left.
 fn hunks(a: &[char], b: &[char]) -> Vec<Hunk> {
     let mut out: Vec<Hunk> = Vec::new();
     let lines = |text: &[char]| ends(text, |before, _| before == '\n');
     for gap in gaps(a, b, 0..a.len(), 0..b.len(), lines) {
-        for Hunk { gone, put } in gaps(a, b, gap.gone, gap.put, |text| {
+        for next in gaps(a, b, gap.gone, gap.put, |text| {
             ends(text, |x, y| !(x.is_alphanumeric() && y.is_alphanumeric()))
         }) {
-            let same = a[gone.clone()]
-                .iter()
-                .zip(&b[put.clone()])
-                .take_while(|(a, b)| a == b)
-                .count();
-            let (gone, put) = (gone.start + same..gone.end, put.start + same..put.end);
-            let back = a[gone.clone()]
-                .iter()
-                .rev()
-                .zip(b[put.clone()].iter().rev());
-            let same = back.take_while(|(a, b)| a == b).count();
-            let (gone, put) = (gone.start..gone.end - same, put.start..put.end - same);
-            if !gone.is_empty() || !put.is_empty() {
-                out.push(Hunk { gone, put });
+            // A bracket that both texts happen to have says nothing.
+            match out.last_mut() {
+                Some(last) if chance(&a[last.gone.end..next.gone.start]) => {
+                    last.gone.end = next.gone.end;
+                    last.put.end = next.put.end;
+                }
+                _ => out.push(next),
             }
         }
     }
+    for hunk in &mut out {
+        hunk.trim(a, b);
+    }
+    out.retain(|Hunk { gone, put }| !gone.is_empty() || !put.is_empty());
     for i in 0..out.len() {
         let before = i.checked_sub(1).map_or(0, |i| out[i].gone.end);
         let after = out.get(i + 1).map_or(a.len(), |next| next.gone.start);
@@ -280,6 +296,15 @@ fn hunks(a: &[char], b: &[char]) -> Vec<Hunk> {
         };
     }
     out
+}
+
+/// Whether what two differences have between them is there by chance: a few
+/// signs, with no word and no space.
+fn chance(between: &[char]) -> bool {
+    between.len() < 4
+        && !between
+            .iter()
+            .any(|c| c.is_alphanumeric() || c.is_whitespace())
 }
 
 /// Cuts a text after every place where `cut` says so.

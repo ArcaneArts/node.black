@@ -44,12 +44,27 @@ function slide(text: string, start: number, end: number, left: number, right: nu
 
 const isHalf = (text: string, at: number) => at > 0 && at < text.length && /[\uDC00-\uDFFF]/.test(text.charAt(at)) && /[\uD800-\uDBFF]/.test(text.charAt(at - 1));
 
+/** Whether what two differences have between them is there by chance: a few
+ * signs, with no word and no space. */
+const chance = (text: string) => text.length < 4 && !/[\p{L}\p{N}\s]/u.test(text);
+
+/** Leaves out the letters at both ends that are the same, and never half of an
+ * emoji. */
+function trim(old: string, now: string, one: Hunk): void {
+  while (one.from < one.to && one.start < one.end && old[one.from] === now[one.start]) [one.from, one.start] = [one.from + 1, one.start + 1];
+  while (one.from < one.to && one.start < one.end && old[one.to - 1] === now[one.end - 1]) [one.to, one.end] = [one.to - 1, one.end - 1];
+  if (isHalf(old, one.from) || isHalf(now, one.start)) [one.from, one.start] = [one.from - 1, one.start - 1];
+  if (isHalf(old, one.to) || isHalf(now, one.end)) [one.to, one.end] = [one.to + 1, one.end + 1];
+}
+
 export function between(old: string, now: string): ChangeSet {
-  const all = presentableDiff(old, now, { scanLimit: 1000, timeout: 500 }).map(({ fromA, toA, fromB, toB }): Hunk => {
-    const first = isHalf(old, fromA) || isHalf(now, fromB) ? 1 : 0;
-    const last = isHalf(old, toA) || isHalf(now, toB) ? 1 : 0;
-    return { from: fromA - first, to: toA + last, start: fromB - first, end: toB + last };
-  });
+  const all: Hunk[] = [];
+  for (const { fromA, toA, fromB, toB } of presentableDiff(old, now, { scanLimit: 1000, timeout: 500 })) {
+    const before = all.at(-1);
+    if (before && chance(old.slice(before.to, fromA))) [before.to, before.end] = [toA, toB];
+    else all.push({ from: fromA, to: toA, start: fromB, end: toB });
+  }
+  for (const one of all) trim(old, now, one);
   all.forEach((one, i) => {
     const left = one.from - (all[i - 1]?.to ?? 0);
     const right = (all[i + 1]?.from ?? old.length) - one.to;

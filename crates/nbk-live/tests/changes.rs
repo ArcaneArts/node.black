@@ -87,6 +87,12 @@ fn what_is_between_two_texts() {
     assert_eq!(json("a <b><c>", "a <b><x><c>"), r#"[5,[0,"<x>"],3]"#);
     assert_eq!(json("<Kim><Sam>", "<Sam>"), "[[5],5]");
     assert_eq!(
+        json("> ab<Sam>", "><Kim><Lee><Sam>"),
+        r#"[1,[3,"<Kim><Lee>"],5]"#
+    );
+    // The brackets in the middle are the same by chance.
+    assert_eq!(json("<ab><cd>", "<ef><gh>"), r#"[1,[6,"ef><gh"],1]"#);
+    assert_eq!(
         json("one\n\ntwo", "one\n\nnew\n\ntwo"),
         r#"[5,[0,"new","",""],3]"#
     );
