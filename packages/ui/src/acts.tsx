@@ -217,6 +217,15 @@ export function ActMenu<T>({ acts: all, on, about, label, icon: Shape = Ellipsis
   );
 }
 
+/** The three dots, for a component that opens its own menu. */
+export function More({ about, onPress }: { about: string; onPress: (at: At) => void }) {
+  return (
+    <button type="button" className="nb-act" data-kind="icon" aria-label={`More for ${about.slice(0, 60)}`} aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); onPress(under(e.currentTarget)); }} onDoubleClick={(e) => e.stopPropagation()}>
+      <Ellipsis size={18} aria-hidden />
+    </button>
+  );
+}
+
 /** Actions beside each other. They share the width on a phone. */
 export function ActRow({ children }: { children: ReactNode }) {
   return <div className="nb-act-row">{children}</div>;

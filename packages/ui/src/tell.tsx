@@ -6,7 +6,7 @@ import { type ReactNode, useState } from 'react';
 import './tell.css';
 import { Act, type Action, type Once } from './acts.tsx';
 import { useHost, useWords } from './host.tsx';
-import { SyncMark } from './marks.tsx';
+import { Faces, SyncMark } from './marks.tsx';
 import { held } from './store.ts';
 import { listed } from './words.ts';
 
@@ -91,16 +91,18 @@ export function NotHere({ name }: { name: string }) {
 
 /** One line at the top of a page that something there needs, or that explains
  * what is on it. */
-export function Strip({ title, children, tone = 'attention', act }: {
+export function Strip({ title, children, tone = 'attention', act, who = [] }: {
   title?: string;
   children?: ReactNode;
   tone?: 'attention' | 'trouble' | 'quiet';
   act?: Action<void> | Once | undefined;
+  /** Whom it is about. Their faces take the place of the mark. */
+  who?: readonly string[];
 }) {
   const Shape = tone === 'trouble' ? CircleAlert : Diamond;
   return (
-    <div className="nb-strip" data-tone={tone} role="status">
-      <Shape size={tone === 'trouble' ? 14 : 12} aria-hidden />
+    <div className="nb-strip" data-tone={tone} data-who={who.length > 0 || undefined} role="status">
+      {who.length > 0 ? <Faces who={who} /> : <Shape size={tone === 'trouble' ? 14 : 12} aria-hidden />}
       <p>{title && <b>{title} </b>}{children}</p>
       {act && <Act do={act} plain />}
     </div>

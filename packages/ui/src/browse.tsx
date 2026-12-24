@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import './browse.css';
-import { type Acts, ActMenu, pressIn, readyAll } from './acts.tsx';
+import { type Acts, More, pressIn, readyAll } from './acts.tsx';
 import { dragProps, useDrops } from './drop.tsx';
 import { showLine, useLines, useWidthOf } from './lines.ts';
 import { type Lead, LeadMark, Status, SyncMark } from './marks.tsx';
@@ -402,7 +402,7 @@ function RowOf<T>({ line, acts, chosen, marked, menu, open, looks, onPress, onMe
         </span>
         {kept.map((column) => <span key={column.id} role="gridcell" data-size={column.size}>{column.of(one)}</span>)}
         {hasSync && <span role="gridcell" className="nb-browse-sync">{thing.sync && <SyncMark sync={thing.sync} progress={thing.live?.tone === 'moving' ? thing.live.progress : undefined} />}</span>}
-        {hasMenu && <span role="gridcell" className="nb-browse-more" onClick={(e) => e.stopPropagation()}><ActMenu acts={acts} on={one} about={thing.name} /></span>}
+        {hasMenu && <span role="gridcell" className="nb-browse-more" onClick={(e) => e.stopPropagation()}><More about={thing.name} onPress={onMenu} /></span>}
       </div>
     </>
   );
@@ -437,7 +437,7 @@ function Tile<T>({ line, acts, chosen, marked, menu, looks, onPress, onMenu, ids
     >
       <span className="nb-tile-cover" style={growsPicture(thing.id)}>{typeof thing.cover === 'string' ? <img src={thing.cover} alt="" loading="lazy" draggable={false} /> : (thing.cover ?? <LeadMark lead={thing} size={36} />)}</span>
       <span className="nb-tile-caption"><b style={grows(thing.id)}>{thing.name}</b>{thing.sync && <SyncMark sync={thing.sync} progress={thing.live?.tone === 'moving' ? thing.live.progress : undefined} />}</span>
-      {has && <span className="nb-tile-more" onClick={(e) => e.stopPropagation()}><ActMenu acts={acts} on={one} about={thing.name} /></span>}
+      {has && <span className="nb-tile-more" onClick={(e) => e.stopPropagation()}><More about={thing.name} onPress={onMenu} /></span>}
     </div>
   );
 }
