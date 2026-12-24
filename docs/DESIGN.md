@@ -324,11 +324,19 @@ Making a node with its own file goes mark, file, node. Removing one goes node an
 
 **Telling people, and running later.** A change can carry notices for people and times at which a runner should run again. They are saved with it and travel in the same note, so neither can get lost. The core says who gets a notice, because that depends on access. A notice that happens again before it was seen counts up and stays one. A runner stays due until its work is saved, and what it is asked for while it works is kept.
 
-**What came before.** Each change keeps the values it replaced and nothing more. Following those back from a record gives every earlier state and the revision that set each field, which is what undo, history and merging need. Every version of a file's contents is kept.
+**Names and the trash.** Two names in one place cannot differ only by letter case or by how an accent is written, because some computers take those for the same file. The check happens in the write that gives the name. Something in the trash keeps its place and frees its name, so taking it out again can fail if the name is in use.
+
+**Several changes in one step.** Edits of several nodes can be made together, all or none. A new user is their node, their account and their first share in one step.
+
+**What came before.** Each change keeps the values it replaced and nothing more. Following those back from a record gives every earlier state and the revision that set each field, which is what undo, history and merging need. The list of changes says which request made each one, so whoever made it can take it back. A change that is only about one person's own records, such as how far they have read, says so and does not count as a change for others. Every version of a file's contents is kept.
 
 **Totals.** Every record counts the full size of its own blobs, even if another record has the same one. What only older versions still have is counted once, on its own line. It is what clearing the history would free.
 
-**Logs.** A line for the activity list is written with the change it describes, into the central database, and moves on to the file of its month in groups. It is removed here only once it is safe there. Reading the list takes the last lines along first, so nothing is ever missing from it. The month is that of the line's own time, in UTC.
+Each node also has the total of everything below it. A change adds its difference to every node above, in the same write. So checking a quota is reading one number, and moving a folder takes its whole total along.
+
+**What points at what.** Fields that hold a node, and links, are followed by the store. The core adds refs it finds in text. So a node can always say what points at it, before somebody deletes it.
+
+**Logs.** A line for the activity list is written with the change it describes, into the central database, and moves on to the file of its month in groups. It is removed here only once it is safe there. Reading the list takes the last lines along first, so nothing is ever missing from it. Each line remembers every folder it was in at the time. So a folder can be asked what happened in it, and moving something later does not show its past to the Admins of its new folder. The month is that of the line's own time, in UTC.
 
 The access log is not that safe. Who opened what is kept in memory and written down every minute or so, and what was not written yet is lost if the program dies. Opening something is not a change, and waiting for the disk each time would make reading slow.
 
@@ -518,7 +526,7 @@ The first editor shows the finished result as you type, with no Markdown symbols
 
 - **The toolbar follows the file.** RTF can hold a font color and Markdown cannot, so a Markdown file does not offer one.
 - **Nothing is lost quietly.** If a file contains something the editor cannot keep, it says so at the top of the page before you type. The version from before your edit is always in history.
-- **Only what you touched changes.** Saving a Markdown file must not reformat the rest of it, or every edit to a README would show up as a rewrite.
+- **Only what you touched changes.** Saving a Markdown file must not reformat the rest of it, or every edit to a README would show up as a rewrite. So the editor works on the file's own text and only draws it as a page. [Its README](../packages/editor/README.md) says how.
 - **Two people in one file** edit it live while both are connected. Edits made apart follow the rule for files, and both versions are kept.
 
 Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write the saving half ourselves.
@@ -535,7 +543,7 @@ Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write t
 
 Running this on a private network removes a lot of exposure, and we stop depending on other companies' incident response. It does not remove zero-days. We will write our own, and fewer people will be looking for them. One break-in would reach everything at once, so:
 
-- The core is safe Rust, and everything that parses untrusted files runs in a separate sandboxed process.
+- The core is safe Rust, and everything that parses untrusted files runs in a separate process with limits. [FORMATS.md](FORMATS.md) says which ones, and what is still missing for a full sandbox.
 - Keys live in a separate process. The web server asks it to act and never holds them.
 - We do not write our own cryptography, TLS or image decoders.
 

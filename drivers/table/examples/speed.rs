@@ -152,6 +152,7 @@ impl Bench {
             outcome,
             blobs: vec![],
             tell: vec![],
+            only_for: None,
         };
         let start = Instant::now();
         self.host.store.save(save).map_err(wrong)?;
@@ -227,6 +228,7 @@ async fn main() -> Result<()> {
         by,
         outcome,
         blobs: vec![],
+        also: vec![],
         said: vec![],
         tell: vec![],
     };

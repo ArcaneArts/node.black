@@ -2,20 +2,25 @@
 
 use super::common::read_json;
 use super::edit::level;
-use crate::types::{Account, By, Changed, Entry, Rev, Seen, Share, Version};
+use super::total::keep_up;
+use crate::types::{Account, By, Changed, Entry, Rev, Seen, Share, Usage, Version};
 use crate::{Error, Hash, Result};
-use nbk_driver::{Blob, Value};
+use nbk_core::name_key;
+use nbk_driver::{Blob, Time, Value};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::collections::BTreeMap;
 
 const ENTRY: &str = "SELECT id, parent, name, kind, nodes.rev, inside, own_file, bytes,
-                            made_at, changed_at
+                            made_at, changed_at, limited, link, trashed,
+                            changed_user, changed_through, changed_really,
+                            total_now, total_old
                      FROM nodes LEFT JOIN contents
                        ON contents.node = nodes.id AND contents.rev = nodes.contents";
 
 fn read_entry(r: &Row<'_>) -> rusqlite::Result<Entry> {
     let own_file: bool = r.get(6)?;
     let bytes: Option<i64> = r.get(7)?;
+    let changed = r.get(9)?;
     Ok(Entry {
         id: r.get(0)?,
         parent: r.get(1)?,
@@ -24,8 +29,22 @@ fn read_entry(r: &Row<'_>) -> rusqlite::Result<Entry> {
         rev: r.get(4)?,
         inside: own_file.then(|| r.get(5)).transpose()?,
         bytes: bytes.map(|b| b as u64),
+        limited: r.get(10)?,
+        link: r.get(11)?,
+        trashed: r.get(12)?,
         made: r.get(8)?,
-        changed: r.get(9)?,
+        changed,
+        changed_by: By {
+            user: r.get(13)?,
+            through: r.get(14)?,
+            really: r.get(15)?,
+            at: changed,
+            request: None,
+        },
+        total: Usage {
+            now: r.get::<_, i64>(16)? as u64,
+            old: r.get::<_, i64>(17)? as u64,
+        },
     })
 }
 
@@ -35,25 +54,99 @@ pub(crate) fn entry(conn: &Connection, node: &str) -> Result<Entry> {
     found.ok_or_else(|| Error::not_found(format!("node {node}")))
 }
 
+/// Entries that a condition finds.
+fn entries(conn: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<Vec<Entry>> {
+    let mut find = conn.prepare_cached(&format!("{ENTRY} {sql}"))?;
+    let found = find.query_map(values, read_entry)?;
+    Ok(found.collect::<rusqlite::Result<_>>()?)
+}
+
+fn most(limit: usize) -> i64 {
+    i64::try_from(limit).unwrap_or(i64::MAX)
+}
+
+/// What is in a node and not in the trash, sorted by name.
 pub(crate) fn children(
     conn: &Connection,
     node: &str,
     after: Option<&str>,
     limit: usize,
 ) -> Result<Vec<Entry>> {
-    let and = if after.is_some() { "AND name > ?3" } else { "" };
-    let sql = format!("{ENTRY} WHERE parent = ?1 {and} ORDER BY name LIMIT ?2");
-    let mut find = conn.prepare_cached(&sql)?;
-    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-    let found = match after {
-        Some(after) => find.query_map(params![node, limit, after], read_entry)?,
-        None => find.query_map(params![node, limit], read_entry)?,
+    let and = if after.is_some() {
+        "AND name_key > ?3"
+    } else {
+        "AND ?3 IS NULL"
     };
-    let found = found.collect::<rusqlite::Result<Vec<_>>>()?;
+    let sql = format!("WHERE parent = ?1 AND trashed IS NULL {and} ORDER BY name_key LIMIT ?2");
+    let found = entries(conn, &sql, params![node, most(limit), after.map(name_key)])?;
     if found.is_empty() {
         entry(conn, node)?; // An error if there is no such node.
     }
     Ok(found)
+}
+
+/// Everything in a node, also what is in the trash, sorted by ID.
+pub(crate) fn all_children(
+    conn: &Connection,
+    node: &str,
+    after: Option<&str>,
+    limit: usize,
+) -> Result<Vec<Entry>> {
+    let sql = "WHERE parent = ?1 AND id > ?2 ORDER BY id LIMIT ?3";
+    entries(conn, sql, params![node, after.unwrap_or(""), most(limit)])
+}
+
+pub(crate) fn child(conn: &Connection, node: &str, name: &str) -> Result<Option<Entry>> {
+    let sql = "WHERE parent = ?1 AND name_key = ?2 AND trashed IS NULL";
+    Ok(entries(conn, sql, [node, &name_key(name)])?.pop())
+}
+
+pub(crate) fn trashed(
+    conn: &Connection,
+    before: Option<(Time, String)>,
+    limit: usize,
+) -> Result<Vec<Entry>> {
+    let (at, id) = before.unwrap_or((Time::MAX, String::new()));
+    let sql = "WHERE trashed IS NOT NULL AND (trashed < ?1 OR trashed = ?1 AND id > ?2)
+               ORDER BY trashed DESC, id LIMIT ?3";
+    entries(conn, sql, params![at, id, most(limit)])
+}
+
+/// Every node of some kinds that is not in the trash, by kind and then ID.
+pub(crate) fn of_kinds(
+    conn: &Connection,
+    kinds: &[&str],
+    after: Option<(&str, &str)>,
+    limit: usize,
+) -> Result<Vec<Entry>> {
+    let mut kinds = kinds.to_vec();
+    kinds.sort_unstable();
+    kinds.dedup();
+    let (from, after) = after.unwrap_or(("", ""));
+    let mut found = Vec::new();
+    for kind in kinds.into_iter().filter(|kind| *kind >= from) {
+        let after = if kind == from { after } else { "" };
+        let sql = "WHERE kind = ?1 AND id > ?2 AND trashed IS NULL ORDER BY id LIMIT ?3";
+        let missing = most(limit - found.len());
+        found.extend(entries(conn, sql, params![kind, after, missing])?);
+        if found.len() >= limit {
+            break;
+        }
+    }
+    Ok(found)
+}
+
+pub(crate) fn all_limited(conn: &Connection) -> Result<Vec<String>> {
+    let mut find = conn.prepare_cached("SELECT id FROM nodes WHERE limited = 1 ORDER BY id")?;
+    let found = find.query_map([], |r| r.get(0))?;
+    Ok(found.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Whether a node has this blob, now or in any version.
+pub(crate) fn node_mentions(conn: &Connection, node: &str, blob: Hash) -> Result<bool> {
+    let sql = "SELECT 1 FROM contents WHERE blob = ?1 AND node = ?2
+               UNION ALL SELECT 1 FROM attached WHERE blob = ?1 AND node = ?2";
+    Ok(conn.prepare_cached(sql)?.exists(params![blob, node])?)
 }
 
 pub(crate) fn settings(conn: &Connection, node: &str) -> Result<Value> {
@@ -63,18 +156,34 @@ pub(crate) fn settings(conn: &Connection, node: &str) -> Result<Value> {
     found.map_or(Ok(Value::Null), |text| read_json(&text))
 }
 
+/// A share, from the columns `level`, `only_here` and `until`.
+fn share(r: &Row<'_>) -> Result<Share> {
+    Ok(Share {
+        level: level(&r.get::<_, String>("level")?)?,
+        only_here: r.get("only_here")?,
+        until: r.get("until")?,
+    })
+}
+
 pub(crate) fn shares(conn: &Connection, node: &str) -> Result<BTreeMap<String, Share>> {
     let sql = "SELECT user, level, only_here, until FROM access WHERE node = ?1";
     let mut find = conn.prepare_cached(sql)?;
     let mut found = find.query([node])?;
     let mut out = BTreeMap::new();
     while let Some(r) = found.next()? {
-        let share = Share {
-            level: level(&r.get::<_, String>(1)?)?,
-            only_here: r.get(2)?,
-            until: r.get(3)?,
-        };
-        out.insert(r.get(0)?, share);
+        out.insert(r.get("user")?, share(r)?);
+    }
+    Ok(out)
+}
+
+/// Every node where a user was given access.
+pub(crate) fn shared_with(conn: &Connection, user: &str) -> Result<Vec<(String, Share)>> {
+    let sql = "SELECT node, level, only_here, until FROM access WHERE user = ?1 ORDER BY node";
+    let mut find = conn.prepare_cached(sql)?;
+    let mut found = find.query([user])?;
+    let mut out = Vec::new();
+    while let Some(r) = found.next()? {
+        out.push((r.get("node")?, share(r)?));
     }
     Ok(out)
 }
@@ -92,12 +201,14 @@ pub(crate) fn accounts(conn: &Connection) -> Result<BTreeMap<String, Account>> {
     Ok(found.collect::<rusqlite::Result<_>>()?)
 }
 
-pub(crate) fn changes(conn: &Connection, after: i64, limit: usize) -> Result<Vec<Changed>> {
-    let sql = "SELECT number, node, user, through, at, what, rev_before, rev_after, was, really
-               FROM changes WHERE number > ?1 ORDER BY number LIMIT ?2";
-    let mut find = conn.prepare_cached(sql)?;
-    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-    let mut found = find.query([after, limit])?;
+/// Changes that a condition finds.
+fn list(conn: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<Vec<Changed>> {
+    let sql = format!(
+        "SELECT number, node, user, through, at, what, rev_before, rev_after, was, really, only_for
+         FROM changes {sql}"
+    );
+    let mut find = conn.prepare_cached(&sql)?;
+    let mut found = find.query(values)?;
     let mut out = Vec::new();
     while let Some(r) = found.next()? {
         out.push(Changed {
@@ -114,9 +225,41 @@ pub(crate) fn changes(conn: &Connection, after: i64, limit: usize) -> Result<Vec
             before: r.get(6)?,
             after: r.get(7)?,
             was: read_json(&r.get::<_, String>(8)?)?,
+            only_for: r.get(10)?,
         });
     }
     Ok(out)
+}
+
+pub(crate) fn changes(conn: &Connection, after: i64, limit: usize) -> Result<Vec<Changed>> {
+    let sql = "WHERE number > ?1 ORDER BY number LIMIT ?2";
+    list(conn, sql, [after, most(limit)])
+}
+
+/// What happened to one node, newest first.
+pub(crate) fn changes_of(
+    conn: &Connection,
+    node: &str,
+    before: Option<i64>,
+    limit: usize,
+) -> Result<Vec<Changed>> {
+    let sql = "WHERE node = ?1 AND number < ?2 ORDER BY number DESC LIMIT ?3";
+    let before = before.unwrap_or(i64::MAX);
+    list(conn, sql, params![node, before, most(limit)])
+}
+
+/// What one user did since a time, newest first. If `through` is given, only
+/// what they did through that.
+pub(crate) fn changes_by(
+    conn: &Connection,
+    user: &str,
+    through: Option<&str>,
+    since: Time,
+    limit: usize,
+) -> Result<Vec<Changed>> {
+    let sql = "WHERE user = ?1 AND (?2 IS NULL OR through = ?2) AND at >= ?3
+               ORDER BY number DESC LIMIT ?4";
+    list(conn, sql, params![user, through, since, most(limit)])
 }
 
 fn blob(r: &Row<'_>) -> rusqlite::Result<Version> {
@@ -178,7 +321,9 @@ pub(crate) fn measured(conn: &Connection, node: &str, bytes: u64) -> Result<()> 
     entry(conn, node)?;
     let sql = "INSERT INTO folders VALUES (?1, ?2)
                ON CONFLICT DO UPDATE SET bytes = excluded.bytes";
-    conn.prepare_cached(sql)?
-        .execute(params![node, bytes as i64])?;
-    Ok(())
+    keep_up(conn, node, || {
+        conn.prepare_cached(sql)?
+            .execute(params![node, bytes as i64])?;
+        Ok(())
+    })
 }

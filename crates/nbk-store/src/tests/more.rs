@@ -28,6 +28,7 @@ fn tell(user: &str, group: Option<&str>, value: Value) -> Tell {
         user: user.into(),
         group: group.map(Into::into),
         value,
+        blob: None,
     }
 }
 
@@ -473,4 +474,106 @@ fn whoever_acts_as_somebody_else_is_always_named() {
         .collect();
     really.sort();
     assert_eq!(really, [None, Some("dana".into())], "two lines, not one");
+}
+
+#[test]
+fn a_wake_can_be_somebodys_own() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    for node in ["list", "page"] {
+        let ask = |user: &str, at: i64, mine: bool| {
+            on(&store, node, 10, |save| {
+                save.by.user = Some(user.into());
+                save.outcome.wakes = vec![Wake {
+                    runner: "send".into(),
+                    at,
+                    mine,
+                }];
+            });
+        };
+        let due = || -> Vec<(Option<String>, i64, i64)> {
+            let due = store.due(1000, 9).unwrap();
+            due.into_iter().map(|d| (d.user, d.at, d.number)).collect()
+        };
+        let run = |number: i64| {
+            on(&store, node, 1000, |save| {
+                save.runner = Some("send".into());
+                save.woken = Some(number);
+            });
+        };
+        ask("sam", 100, true);
+        ask("dana", 200, true);
+        ask("dana", 300, false);
+        // Sooner than Dana's, and still nobody else's business.
+        ask("sam", 50, true);
+        let found = due();
+        let who: Vec<_> = found
+            .iter()
+            .map(|(user, at, _)| (user.as_deref(), *at))
+            .collect();
+        assert_eq!(who, [(Some("sam"), 50), (Some("dana"), 200), (None, 300)]);
+
+        let (dana, sam) = (found[1].2, found[0].2);
+        run(dana);
+        assert_eq!(due().len(), 2);
+        // Twice, without a request ID. It may not use up another one.
+        run(dana);
+        run(sam);
+        let left = due();
+        assert_eq!((left.len(), left[0].0.as_deref()), (1, None));
+        run(left[0].2);
+        assert_eq!(due(), []);
+    }
+}
+
+#[test]
+fn a_file_stays_as_long_as_the_notice_does() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    let there = |id: &str| store.read_blob(id).is_ok();
+    let mut ids = Vec::new();
+    for node in ["list", "page"] {
+        let held = store.put_blob("files", &mut node.as_bytes()).unwrap();
+        ids.push(held.blob().id.clone());
+        on(&store, node, 5, |save| {
+            let blob = Some(held.blob().clone());
+            save.tell = vec![Tell {
+                blob,
+                ..tell("lee", None, json!(node))
+            }];
+            save.blobs = vec![held];
+        });
+        let base = store.entry(node).unwrap().rev;
+        let gone = Delete {
+            node: node.into(),
+            by: by(9, ""),
+            base,
+            said: vec![],
+        };
+        store.delete(gone).unwrap();
+    }
+    assert_eq!(store.clean_up().unwrap(), Cleaned::default());
+    let told = store.notices("lee", true, None, 9).unwrap();
+    let blobs: Vec<_> = told.iter().rev().map(|n| n.blob.clone().unwrap()).collect();
+    assert_eq!(blobs.iter().map(|b| b.id.clone()).collect::<Vec<_>>(), ids);
+    assert_eq!(blobs[0].bytes, 4);
+    assert!(ids.iter().all(|id| there(id)));
+    assert_eq!(recount(folder.path()), Vec::<String>::new());
+
+    // Not one that only somebody else has.
+    let blob = Some(blobs[0].clone());
+    let refused = store.tell(
+        "top",
+        by(9, ""),
+        vec![Tell {
+            blob,
+            ..tell("lee", None, json!(1))
+        }],
+    );
+    assert!(
+        refused
+            .unwrap_err()
+            .to_string()
+            .contains("was never saved for this node")
+    );
 }

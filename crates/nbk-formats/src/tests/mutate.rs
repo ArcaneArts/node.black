@@ -1,0 +1,203 @@
+//! Breaks good files at random and feeds them to every reader. An error is
+//! right. A crash or a file that takes long is not.
+//!
+//! Runs for a moment by default. `NBK_MUTATIONS=100000` looks longer, and
+//! `NBK_SEED` repeats a run.
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::time::{Duration, Instant};
+
+/// Numbers that look random and can be repeated.
+pub struct Chance(u64);
+
+impl Chance {
+    pub fn below(&mut self, most: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % most.max(1) as u64) as usize
+    }
+}
+
+fn setting(name: &str) -> Option<u64> {
+    std::env::var(name).ok()?.parse().ok()
+}
+
+/// Cuts, repeats, swaps and overwrites a few places.
+fn damage(good: &[u8], words: &[&[u8]], chance: &mut Chance) -> Vec<u8> {
+    let mut file = good.to_vec();
+    for _ in 0..=chance.below(4) {
+        let at = chance.below(file.len());
+        let long = chance.below(40).min(file.len() - at);
+        match chance.below(8) {
+            0 => file.truncate(at),
+            1 => drop(file.drain(at..at + long)),
+            2 => {
+                let piece = file[at..at + long].to_vec();
+                for _ in 0..=chance.below(50) {
+                    file.splice(at..at, piece.iter().copied());
+                }
+            }
+            3 => {
+                let word = words[chance.below(words.len())];
+                file.splice(at..at, word.iter().copied());
+            }
+            4 => file[at..at + long].fill(chance.below(256) as u8),
+            5 => file[at..at + long].reverse(),
+            _ if at < file.len() => file[at] = chance.below(256) as u8,
+            _ => {}
+        }
+        if file.is_empty() {
+            break;
+        }
+    }
+    file
+}
+
+/// Feeds damaged copies of `good` to a reader. `words` are bits that mean
+/// something in this format and are worth putting in odd places.
+pub fn mutate(name: &str, good: &[&[u8]], words: &[&[u8]], read: impl Fn(&[u8])) {
+    let seed = setting("NBK_SEED").unwrap_or_else(|| {
+        let now = std::time::SystemTime::UNIX_EPOCH.elapsed().unwrap();
+        now.as_nanos() as u64 | 1
+    });
+    let mut chance = Chance(seed);
+    let started = Instant::now();
+    let asked = setting("NBK_MUTATIONS");
+    for round in 0..asked.unwrap_or(4000) {
+        if asked.is_none() && started.elapsed() > Duration::from_secs(4) {
+            break;
+        }
+        let file = damage(good[round as usize % good.len()], words, &mut chance);
+        let before = Instant::now();
+        let fine = catch_unwind(AssertUnwindSafe(|| read(&file))).is_ok();
+        // Generous, since this also runs on busy computers in a debug build.
+        if fine && before.elapsed() < Duration::from_secs(3) {
+            continue;
+        }
+        let kept = std::env::temp_dir().join(format!("nbk-{name}-{seed}-{round}"));
+        std::fs::write(&kept, &file).unwrap();
+        let what = if fine { "is slow" } else { "crashed" };
+        panic!("{name} {what} with NBK_SEED={seed}, on {}", kept.display());
+    }
+}
+
+#[test]
+fn every_reader_survives_damaged_files() {
+    // One test per reader would hide which ones are missing. The readers run
+    // side by side.
+    std::thread::scope(|all| {
+        all.spawn(|| {
+            let words: [&[u8]; 6] = [
+                b"\xef\xbb\xbf",
+                b"\xff\xfe",
+                b"\xfe\xff",
+                b"\0",
+                b"\x1b$B",
+                b"\xe2\x82",
+            ];
+            let good = "Grüße, 世界 and plain words\r\n".repeat(4);
+            let latin = b"Caf\xe9 na\xefve d\xe9j\xe0 vu, na und?".as_slice();
+            mutate("text", &[good.as_bytes(), latin], &words, |file| {
+                crate::text::decode(file);
+            });
+        });
+        all.spawn(|| {
+            let words: [&[u8]; 9] = [
+                b"BEGIN:VEVENT\r\n",
+                b"END:VEVENT\r\n",
+                b"BEGIN:X\n",
+                b"\r\n ",
+                b"\"",
+                b";",
+                b":",
+                b"=\r\n",
+                b"VALUE=PERIOD:",
+            ];
+            mutate(
+                "calendar",
+                &[super::calendar::WHOLE.as_bytes()],
+                &words,
+                |file| {
+                    if let Ok(found) = crate::ics::read(file) {
+                        super::calendar::look_at_everything(&found.components);
+                        // Control characters are left out, so compare what is
+                        // written.
+                        let written = crate::ics::write(&found.components);
+                        let again = crate::ics::read(written.as_bytes()).unwrap();
+                        assert_eq!(crate::ics::write(&again.components), written);
+                    }
+                },
+            );
+        });
+        all.spawn(|| {
+            let words: [&[u8]; 8] = [
+                b"BEGIN:VCARD\r\n",
+                b"END:VCARD\r\n",
+                b";ENCODING=QUOTED-PRINTABLE",
+                b"=C3=",
+                b"=\r\n",
+                b";ENCODING=b",
+                b"\\",
+                b"item1.",
+            ];
+            let good = [
+                super::contact::NEW.as_bytes(),
+                super::contact::OLD,
+                super::contact::APPLE.as_bytes(),
+            ];
+            mutate("contact", &good, &words, |file| {
+                let _ = crate::vcf::contacts(file);
+                if let Ok(found) = crate::vcf::read(file) {
+                    super::calendar::look_at_everything(&found.components);
+                }
+            });
+        });
+        all.spawn(|| {
+            let words: [&[u8]; 9] = [
+                b"--outer\r\n",
+                b"--outer--\r\n",
+                b"--inner\r\n",
+                b"\r\n\r\n",
+                b"=?utf-8?Q?",
+                b"?=",
+                b"Content-Type: message/rfc822\r\n\r\n",
+                b"Content-Transfer-Encoding: base64\r\n",
+                b"Content-Type: multipart/mixed; boundary=\"outer\"\r\n",
+            ];
+            mutate("mail", &[super::mail::WHOLE], &words, |file| {
+                let _ = crate::mail::head(file);
+                if let Ok(mail) = crate::mail::read(file) {
+                    for part in &mail.parts {
+                        let _ = crate::mail::part(file, part.index);
+                    }
+                }
+            });
+        });
+        all.spawn(|| {
+            let words: [&[u8]; 5] = [
+                b"\nFrom ",
+                b"\n\nFrom a@b 12:00:00 2026\n",
+                b"\n>From ",
+                b"\n\n",
+                b"\r",
+            ];
+            mutate("mbox", &[super::mbox::BOX.as_bytes()], &words, |file| {
+                let mut from = 0;
+                while let Ok(page) = crate::mbox::list(std::io::Cursor::new(file), from, 2) {
+                    for entry in &page.messages {
+                        let whole = crate::mbox::one(std::io::Cursor::new(file), entry.at, 1 << 20);
+                        assert_eq!(whole.unwrap().len() as u64, entry.length);
+                    }
+                    match page.next {
+                        Some(next) => {
+                            assert!(next > from, "a page has to move on");
+                            from = next;
+                        }
+                        None => break,
+                    }
+                }
+            });
+        });
+    });
+}

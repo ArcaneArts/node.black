@@ -51,6 +51,10 @@ pub struct Line {
     pub text: String,
     /// The values the sentence mentions.
     pub values: Fields,
+    /// The user who did it, if that is not whoever makes the change. For things
+    /// that are found out later, such as what happened in a folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
 }
 
 /// Tells a user something, saved together with the change it is about.
@@ -68,6 +72,11 @@ pub struct Tell {
     pub group: Option<String>,
     /// What they are told. The store does not look inside.
     pub value: Value,
+    /// A blob that goes with it. One this node has, or one that comes with the
+    /// same change. It stays for as long as the notice does, even if the node
+    /// is deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blob: Option<Blob>,
 }
 
 /// Makes a node, together with what its driver wants in it.
@@ -77,7 +86,8 @@ pub struct Create {
     pub id: String,
     /// The node it is in. Only the top of the tree has none.
     pub parent: Option<String>,
-    /// Its name. No two in the same place may be equal.
+    /// Its name. No two in the same place may have the same
+    /// [key](nbk_core::name_key).
     pub name: String,
     /// Its kind.
     pub kind: Arc<Kind>,
@@ -87,6 +97,9 @@ pub struct Create {
     pub outcome: Outcome,
     /// The blobs the outcome mentions.
     pub blobs: Vec<Held>,
+    /// What else to set in the same step, such as the account and the first
+    /// share of a new user. All of it is part of the first revision.
+    pub also: Vec<To>,
     /// Lines for the activity list that are not from the driver.
     pub said: Vec<Line>,
     /// Whom to tell.
@@ -119,6 +132,10 @@ pub struct Save {
     /// Whom to tell. Instead of the notices in the outcome, which are refused if
     /// they are still there, so none can get lost.
     pub tell: Vec<Tell>,
+    /// The user, if this touches nothing but one person's own records, such as
+    /// how far they have read. Then the node does not count as changed for
+    /// others, and the list of changes says whose it was.
+    pub only_for: Option<String>,
 }
 
 /// Changes a node's place in the tree, or something else about it that has
@@ -140,6 +157,9 @@ pub struct Edit {
 }
 
 /// What an [`Edit`] changes.
+///
+/// Something that is in the trash keeps its place, and its name is free for
+/// others.
 #[derive(Debug, Clone, PartialEq)]
 pub enum To {
     /// Its name, the node it is in, or both.
@@ -160,6 +180,12 @@ pub enum To {
     },
     /// Makes the node a user, changes the account, or removes it.
     Account(Option<Account>),
+    /// Puts it in the trash, or takes it out again.
+    Trashed(bool),
+    /// Limits it to its own list of who has access, or stops that.
+    Limited(bool),
+    /// Makes it a link that leads somewhere, or stops that.
+    Link(Option<String>),
     /// A password or key for another service, or `None` to forget it. It is
     /// encrypted on disk, and history only says that it changed.
     Secret {
@@ -212,6 +238,9 @@ pub struct Saved {
     /// Its revision now. For a [`Save`] that changes records, the revision of
     /// what is inside it.
     pub rev: Rev,
+    /// Its number in the list of changes, for undo. None if nothing changed, or if
+    /// the list has not heard of it yet.
+    pub change: Option<i64>,
     /// The driver's answer for the caller.
     pub reply: Value,
     /// The request was saved before, and this is what it was told then.
@@ -241,10 +270,21 @@ pub struct Entry {
     pub inside: Option<Rev>,
     /// The size of its contents, if it has any.
     pub bytes: Option<u64>,
+    /// Whether it is limited to its own list of who has access.
+    pub limited: bool,
+    /// Where it leads, if it is a link.
+    pub link: Option<String>,
+    /// When it was put in the trash, if it was. Something in a folder that was
+    /// put there does not say so itself.
+    pub trashed: Option<Time>,
     /// When it was made.
     pub made: Time,
     /// When it, or something inside it, last changed.
     pub changed: Time,
+    /// Who did that.
+    pub changed_by: By,
+    /// Bytes it uses together with everything below it.
+    pub total: Usage,
 }
 
 /// Something that was read, and the revision it was read at. Base a change on
@@ -267,7 +307,7 @@ pub struct Changed {
     /// Who changed it and when.
     pub by: By,
     /// `made`, `contents`, `inside`, `place`, `settings`, `share`, `account`,
-    /// `secret` or `deleted`.
+    /// `trashed`, `limited`, `link`, `secret` or `deleted`.
     pub what: String,
     /// The revision before. For `inside`, of what is inside.
     pub before: Rev,
@@ -275,6 +315,9 @@ pub struct Changed {
     pub after: Rev,
     /// What it replaced, as far as that is not kept elsewhere.
     pub was: Value,
+    /// The user, if it is only about their own records. Nobody else needs to
+    /// know.
+    pub only_for: Option<String>,
 }
 
 /// Bytes a node uses under one label.
@@ -336,8 +379,15 @@ pub struct Opened {
 pub struct Ask {
     /// Only about this node. What is in its children is not included.
     pub node: Option<String>,
+    /// Only what happened in this folder or anywhere below it. What counts is
+    /// where something was at the time.
+    pub below: Option<String>,
     /// Only by this user.
     pub user: Option<String>,
+    /// Only through this app or AI.
+    pub through: Option<String>,
+    /// Only since this time.
+    pub since: Option<Time>,
     /// Only what comes after this one in the list, which is older: the time and
     /// number of the last line on the page before.
     pub before: Option<(Time, i64)>,
@@ -404,6 +454,8 @@ pub struct Notice {
     pub times: u64,
     /// What they were told, the last time.
     pub value: Value,
+    /// The blob that goes with it.
+    pub blob: Option<Blob>,
     /// Who did it, and when, the last time.
     pub by: By,
     /// When it was seen, if it was.
@@ -428,9 +480,47 @@ pub struct Due {
     pub node: String,
     /// The runner.
     pub runner: String,
+    /// The user it runs as, if it was asked for with [`Wake::mine`]. Make the
+    /// save it leads to as this user too.
+    ///
+    /// [`Wake::mine`]: nbk_driver::Wake::mine
+    pub user: Option<String>,
     /// When.
     pub at: Time,
     /// Its number, for [`Save::woken`]. Unique, so it also makes a good request
     /// ID. Then a run that is repeated after a crash changes nothing.
     pub number: i64,
+}
+
+/// Something the core keeps that is in no node, such as an invitation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Keep {
+    /// What sort of thing it is.
+    pub kind: String,
+    /// Its name among those.
+    pub key: String,
+    /// The node it goes with, if there is one. When that is deleted, so is this.
+    pub owner: Option<String>,
+    /// What to keep, or `None` to forget it.
+    pub value: Option<Value>,
+}
+
+/// Something that was kept with [`Keep`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Kept {
+    /// Its name.
+    pub key: String,
+    /// The node it goes with.
+    pub owner: Option<String>,
+    /// What was kept.
+    pub value: Value,
+}
+
+/// Something that points at something else. Both are refs, see [`nbk_core::Ref`].
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Pointer {
+    /// A node, or a record in one.
+    pub from: String,
+    /// What it points at.
+    pub to: String,
 }

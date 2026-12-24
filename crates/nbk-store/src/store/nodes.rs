@@ -4,6 +4,7 @@
 
 use super::Store;
 use crate::central::{self, Begun, Floor};
+use crate::inside::NodeFile;
 use crate::types::*;
 use crate::{Error, Held, Result, Storage, hold};
 
@@ -40,9 +41,10 @@ impl Store {
         passed!("a new node's file is filled");
         let last = notes.last().map_or(0, |note| note.number);
         let (id, held) = (create.id.clone(), create.blobs.clone());
+        let seal = self.seal.clone();
         let created = self
             .central
-            .write(move |conn| central::create(conn, create, Some(notes)));
+            .write(move |conn| central::create(conn, create, Some(notes), &seal));
         match &created {
             Ok(saved) if !saved.repeated => {
                 *hold(&alone.open()?.heard) = last;
@@ -55,7 +57,7 @@ impl Store {
             Err(e) if e.is_refusal() => drop(alone.remove()),
             Err(_) => alone.close(),
         }
-        let_go(held, &created);
+        let_go(held, created.as_ref().err());
         created
     }
 
@@ -68,17 +70,32 @@ impl Store {
             }
             file => file?,
         };
+        let request = save.by.request.clone();
         let saved = file.save(save, floor);
-        if saved.is_err() {
-            let_go(held, &saved);
-            return saved;
-        }
-        let mut saved = saved?;
+        let (saved, changed) = saved.inspect_err(|e| let_go(held.clone(), Some(e)))?;
         passed!("a change is in its node file");
-        // From here on the change is safe, whatever happens. So this is not an
-        // error for whoever made it.
-        saved.shown = self.pass_on(&file, &held).is_ok();
-        Ok(saved)
+        Ok(self.show(&file, &held, saved, changed, request))
+    }
+
+    /// Passes on the note about a change that is safe in its node file. If that
+    /// does not work the change still counts, so it is not an error for whoever
+    /// made it.
+    fn show(
+        &self,
+        file: &NodeFile,
+        held: &[Held],
+        mut saved: Saved,
+        changed: bool,
+        request: Option<String>,
+    ) -> Saved {
+        saved.shown = self.pass_on(file, held).is_ok();
+        let number = self.central.read(|conn| match &request {
+            Some(request) => Ok(central::changed_by_request(conn, request)?.pop()),
+            None if changed => central::change_of(conn, &saved.node, saved.rev),
+            None => Ok(None),
+        });
+        saved.change = number.unwrap_or_default();
+        saved
     }
 
     /// Makes the file of a node that had none, with the first change in it.
@@ -91,22 +108,21 @@ impl Store {
             alone.make()?;
         }
         let held = save.blobs.clone();
+        let request = save.by.request.clone();
         let saved = alone.open()?.save(save, floor);
         match saved {
-            Ok(mut saved) => {
+            Ok((saved, changed)) => {
                 passed!("a first change is in its new file");
-                saved.shown = self.pass_on(alone.open()?, &held).is_ok();
-                Ok(saved)
+                Ok(self.show(alone.open()?, &held, saved, changed, request))
             }
             Err(e) => {
-                let saved = Err(e.clone());
-                let_go(held, &saved);
+                let_go(held, Some(&e));
                 // Not after an error from the disk, because then the change may
                 // still turn up after a crash.
                 if new && e.is_refusal() {
                     let _ = alone.remove();
                 }
-                saved
+                Err(e)
             }
         }
     }
@@ -145,8 +161,8 @@ impl Store {
 /// Not after an error from the disk. Then the change may still turn up when the
 /// store is next opened, so its blobs stay held for as long as this program
 /// runs.
-pub(super) fn let_go(held: Vec<Held>, saved: &Result<Saved>) {
-    if saved.as_ref().is_err_and(|e| !e.is_refusal()) {
+pub(super) fn let_go(held: Vec<Held>, wrong: Option<&Error>) {
+    if wrong.is_some_and(|e| !e.is_refusal()) {
         std::mem::forget(held);
     }
 }
@@ -168,5 +184,6 @@ fn first_save(create: &Create) -> Save {
         blobs: create.blobs.clone(),
         // Told together with the node being made.
         tell: vec![],
+        only_for: None,
     }
 }

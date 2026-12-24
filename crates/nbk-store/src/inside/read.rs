@@ -1,9 +1,9 @@
 //! Questions to a node's own file.
 
 use super::revision;
+use crate::Result;
 use crate::central::read_json;
-use crate::types::{By, Did, Seen, Usage, Was};
-use crate::{Error, Result};
+use crate::types::{Seen, Usage};
 use nbk_driver::{Fields, ID, Is, Only, Place, Query, Record, Tally, Test, Value};
 use rusqlite::types::Value as Sql;
 use rusqlite::{Connection, OptionalExtension, params_from_iter};
@@ -305,47 +305,6 @@ pub(super) fn records(conn: &Connection, query: &Query) -> Result<Seen<Vec<Recor
     }
     let rev = revision(conn)?;
     Ok(Seen { rev, it })
-}
-
-pub(super) fn did_name(did: Did) -> &'static str {
-    match did {
-        Did::Added => "added",
-        Did::Changed => "changed",
-        Did::Removed => "removed",
-    }
-}
-
-pub(super) fn history(conn: &Connection, kind: &str, id: &str) -> Result<Vec<Was>> {
-    let sql = "SELECT rev, did, before, at, user, through, really
-               FROM changes JOIN saves USING (rev)
-               WHERE kind = ?1 AND id = ?2 ORDER BY rev DESC";
-    let mut find = conn.prepare_cached(sql)?;
-    let mut found = find.query([kind, id])?;
-    let mut out = Vec::new();
-    while let Some(r) = found.next()? {
-        let did = match r.get::<_, String>(1)?.as_str() {
-            "added" => Did::Added,
-            "changed" => Did::Changed,
-            "removed" => Did::Removed,
-            other => {
-                let (file, why) = (String::new(), format!("a change says {other}"));
-                return Err(Error::Damaged { file, why });
-            }
-        };
-        out.push(Was {
-            rev: r.get(0)?,
-            by: By {
-                at: r.get(3)?,
-                user: r.get(4)?,
-                through: r.get(5)?,
-                really: r.get(6)?,
-                request: None,
-            },
-            did,
-            before: read_json(&r.get::<_, String>(2)?)?,
-        });
-    }
-    Ok(out)
 }
 
 pub(super) fn memo(conn: &Connection, runner: &str) -> Result<Value> {

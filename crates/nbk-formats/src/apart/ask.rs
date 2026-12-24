@@ -1,0 +1,80 @@
+//! Every question that can be asked, in one list. A line here makes the method
+//! on [`Apart`], the message to the other process, and the answer there.
+
+use super::{Apart, wire};
+use crate::component::Components;
+use crate::{Result, Source, ics, mail, mbox, text, vcf};
+use serde::{Deserialize, Serialize};
+
+/// Bytes in an answer, such as an attachment. They travel as they are.
+pub struct Bytes(pub Vec<u8>);
+
+macro_rules! questions {
+    ($(
+        $(#[$doc:meta])*
+        $name:ident($($arg:ident: $kind:ty),*) -> $answer:ty { |$file:ident, $limits:ident| $run:expr }
+    )*) => {
+        #[derive(Debug, Serialize, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        #[allow(non_camel_case_types, reason = "named like the methods")]
+        pub(super) enum Question {
+            $($name { $($arg: $kind),* },)*
+        }
+
+        impl Question {
+            /// Answers it, in the process it was sent to.
+            pub(super) fn answer(self, file: Source, limits: &super::Limits) -> Result<wire::Packed> {
+                match self {
+                    $(Self::$name { $($arg),* } => {
+                        let ($file, $limits) = (file, limits);
+                        let answer: Result<$answer> = $run;
+                        wire::Answer::pack(answer?)
+                    })*
+                }
+            }
+        }
+
+        /// The readers. Each takes the bytes of a file, or an open
+        /// [`File`](std::fs::File) if it is large.
+        impl Apart {
+            $(
+                $(#[$doc])*
+                pub async fn $name(&self, file: impl Into<Source>, $($arg: $kind),*) -> Result<$answer> {
+                    let packed = self.ask(&Question::$name { $($arg),* }, file.into()).await?;
+                    wire::Answer::unpack(packed)
+                }
+            )*
+        }
+    };
+}
+
+questions! {
+    /// See [`text::decode`].
+    text() -> text::Text { |file, limits| Ok(text::decode(&file.bytes(limits.input)?)) }
+
+    /// See [`mail::read`].
+    mail() -> mail::Mail { |file, limits| mail::read(&file.bytes(limits.input)?) }
+    /// See [`mail::head`].
+    mail_head() -> mail::Mail { |file, limits| mail::head(&file.bytes(limits.input)?) }
+    /// See [`mail::part`].
+    mail_part(index: usize) -> Bytes {
+        |file, limits| mail::part(&file.bytes(limits.input)?, index).map(Bytes)
+    }
+
+    /// See [`mbox::list`].
+    mbox(from: u64, most: usize) -> mbox::Page { |file, _limits| mbox::list(file.parts(), from, most) }
+    /// See [`mbox::one`].
+    mbox_one(at: u64) -> Bytes {
+        |file, limits| {
+            let most = usize::try_from(limits.output).unwrap_or(usize::MAX);
+            mbox::one(file.parts(), at, most).map(Bytes)
+        }
+    }
+
+    /// See [`ics::read`].
+    calendar() -> Components { |file, limits| ics::read(&file.bytes(limits.input)?) }
+    /// See [`vcf::contacts`].
+    contacts() -> Vec<vcf::Contact> { |file, limits| vcf::contacts(&file.bytes(limits.input)?) }
+    /// See [`vcf::read`].
+    contact_cards() -> Components { |file, limits| vcf::read(&file.bytes(limits.input)?) }
+}

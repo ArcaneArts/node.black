@@ -137,20 +137,26 @@ impl Logs {
 
     /// Writes down everything that was opened. If that fails it is kept, to be
     /// tried again.
-    pub fn write_visits(&self) -> Result<()> {
+    ///
+    /// `above` says what a node is in, for asking about a folder later.
+    pub fn write_visits(&self, above: impl Fn(&str) -> Result<Vec<String>>) -> Result<()> {
         // Held until it is done, so nothing is written twice.
         let mut visits = hold(&self.visits);
-        let mut months: BTreeMap<String, Vec<(Visitor, Visit)>> = BTreeMap::new();
+        type Group = Vec<(Visitor, Visit, Vec<String>)>;
+        let mut months: BTreeMap<String, Group> = BTreeMap::new();
         for (visitor, visits) in &*visits {
+            let above = above(&visitor.node)?;
             for visit in visits {
                 let month = month::month(visit.first);
                 let month = months.entry(month).or_default();
-                month.push((visitor.clone(), *visit));
+                month.push((visitor.clone(), *visit, above.clone()));
             }
         }
         for (name, group) in months {
-            self.month(&name)?
-                .write(move |conn| group.iter().try_for_each(|(who, v)| visit(conn, who, v)))?;
+            self.month(&name)?.write(move |conn| {
+                let mut group = group.iter();
+                group.try_for_each(|(who, its, above)| visit(conn, who, its, above))
+            })?;
             visits.retain(|_, visits| {
                 visits.retain(|visit| month::month(visit.first) != name);
                 !visits.is_empty()
@@ -166,9 +172,12 @@ impl Logs {
         read: impl Fn(&Connection, usize) -> Result<Vec<T>>,
     ) -> Result<Vec<T>> {
         let newest = ask.before.map(|(at, _)| month::month(at));
+        // A visit is in the month it started in, so one month earlier as well.
+        let a_month = 31 * 24 * 60 * 60 * 1000;
+        let oldest = ask.since.map(|at| month::month(at.saturating_sub(a_month)));
         let mut out = Vec::new();
         for month in self.months()? {
-            if out.len() >= ask.limit {
+            if out.len() >= ask.limit || oldest.as_ref().is_some_and(|oldest| month < *oldest) {
                 break;
             }
             if newest.as_ref().is_some_and(|newest| month > *newest) {
@@ -182,8 +191,14 @@ impl Logs {
 
     pub fn activity(&self, ask: &Ask) -> Result<Vec<Logged>> {
         self.look(ask, |conn, limit| {
-            let (ending, values) = ending(ask, "at", limit);
-            let mut find = conn.prepare(&format!("SELECT number, entry FROM activity {ending}"))?;
+            let lines = Lines {
+                table: "activity",
+                time: "at",
+                until: "at",
+                below: "activity_below AS its JOIN activity AS line ON line.rowid = its.line",
+            };
+            let (from, values) = lines.ask(ask, limit);
+            let mut find = conn.prepare(&format!("SELECT line.number, entry {from}"))?;
             let mut found = find.query(params_from_iter(values))?;
             let mut out = Vec::new();
             while let Some(r) = found.next()? {
@@ -201,10 +216,15 @@ impl Logs {
 
     pub fn openings(&self, ask: &Ask) -> Result<Vec<Opening>> {
         self.look(ask, |conn, limit| {
-            let (ending, values) = ending(ask, "first", limit);
+            let lines = Lines {
+                table: "opens",
+                time: "first",
+                until: "last",
+                below: "opens_below AS its JOIN opens AS line ON line.number = its.number",
+            };
+            let (from, values) = lines.ask(ask, limit);
             let sql = format!(
-                "SELECT number, node, item, user, through, first, last, times, really
-                 FROM opens {ending}"
+                "SELECT line.number, node, item, user, through, line.first, last, times, really {from}"
             );
             let mut find = conn.prepare(&sql)?;
             let found = find.query_map(params_from_iter(values), |r| {
@@ -246,8 +266,10 @@ impl Visit {
 fn add(conn: &Connection, lines: &[Numbered]) -> Result<()> {
     let sql = "SELECT 1 FROM activity WHERE number = ?1 AND entry = ?2";
     let mut find = conn.prepare_cached(sql)?;
-    let sql = "INSERT INTO activity VALUES (?1, ?2, ?3, ?4, ?5)";
+    let sql = "INSERT INTO activity VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
     let mut add = conn.prepare_cached(sql)?;
+    let sql = "INSERT INTO activity_below VALUES (?1, ?2, ?3, ?4)";
+    let mut below = conn.prepare_cached(sql)?;
     for (number, entry) in lines {
         let text = write_json(entry)?;
         if find.exists(params![number, text])? && !broken!("logs a repeated line twice") {
@@ -258,14 +280,25 @@ fn add(conn: &Connection, lines: &[Numbered]) -> Result<()> {
             entry.by.at,
             entry.node,
             entry.by.user,
-            text
+            text,
+            entry.by.through
         ])?;
+        let line = conn.last_insert_rowid();
+        let itself = [entry.node.clone()];
+        let above = if entry.above.is_empty() {
+            &itself[..]
+        } else {
+            &entry.above
+        };
+        for folder in above {
+            below.execute(params![folder, entry.by.at, number, line])?;
+        }
     }
     Ok(())
 }
 
 /// Adds one visit to its month, or makes the last one longer.
-fn visit(conn: &Connection, who: &Visitor, visit: &Visit) -> Result<()> {
+fn visit(conn: &Connection, who: &Visitor, visit: &Visit, above: &[String]) -> Result<()> {
     let sql = "SELECT number, first, last, times FROM opens
                WHERE node = ?1 AND item = ?2 AND user IS ?3 AND through IS ?4 AND really IS ?5
                ORDER BY first DESC LIMIT 1";
@@ -282,7 +315,12 @@ fn visit(conn: &Connection, who: &Visitor, visit: &Visit) -> Result<()> {
     if let Some((number, mut known)) = known.optional()?
         && known.is_same(visit.first)
     {
+        let first = known.first;
         known.stretch(visit.first, visit.last, visit.times);
+        if known.first != first {
+            let sql = "UPDATE opens_below SET first = ?3 WHERE first = ?2 AND number = ?1";
+            conn.execute(sql, params![number, first, known.first])?;
+        }
         let sql = "UPDATE opens SET first = ?2, last = ?3, times = ?4 WHERE number = ?1";
         conn.prepare_cached(sql)?
             .execute(params![number, known.first, known.last, known.times])?;
@@ -300,27 +338,67 @@ fn visit(conn: &Connection, who: &Visitor, visit: &Visit) -> Result<()> {
         visit.times,
         who.really
     ])?;
+    let number = conn.last_insert_rowid();
+    let mut below = conn.prepare_cached("INSERT INTO opens_below VALUES (?1, ?2, ?3)")?;
+    for folder in above {
+        below.execute(params![folder, visit.first, number])?;
+    }
     Ok(())
 }
 
-/// The part of a question that both lists share: which lines, newest first.
-fn ending(ask: &Ask, time: &str, limit: usize) -> (String, Vec<Sql>) {
-    let mut conditions = vec!["true".to_owned()];
-    let mut values: Vec<Sql> = Vec::new();
-    if let Some(node) = &ask.node {
-        conditions.push("node = ?".into());
-        values.push(node.clone().into());
+/// One of the two lists, and how to ask about it.
+struct Lines {
+    table: &'static str,
+    /// What it is sorted by.
+    time: &'static str,
+    /// Until when a line goes on.
+    until: &'static str,
+    /// The list joined with the folders each line is in.
+    below: &'static str,
+}
+
+impl Lines {
+    /// Everything of a question after the columns, newest first, with its
+    /// values. The list is called `line` in it.
+    fn ask(&self, ask: &Ask, limit: usize) -> (String, Vec<Sql>) {
+        let mut conditions = vec!["true".to_owned()];
+        let mut values: Vec<Sql> = Vec::new();
+        let mut only = |condition: String, value: Sql| {
+            conditions.push(condition);
+            values.push(value);
+        };
+        // The folders are sorted the same way, so a folder with few lines is
+        // found without going through all of them.
+        let (from, its) = match &ask.below {
+            Some(folder) => {
+                only("its.folder = ?".into(), folder.clone().into());
+                (self.below.to_owned(), "its")
+            }
+            None => (format!("{} AS line", self.table), "line"),
+        };
+        if let Some(node) = &ask.node {
+            only("node = ?".into(), node.clone().into());
+        }
+        if let Some(user) = &ask.user {
+            only("user = ?".into(), user.clone().into());
+        }
+        if let Some(through) = &ask.through {
+            only("through = ?".into(), through.clone().into());
+        }
+        if let Some(since) = ask.since {
+            only(format!("line.{} >= ?", self.until), since.into());
+        }
+        let time = self.time;
+        if let Some((at, number)) = ask.before {
+            conditions.push(format!("({its}.{time}, {its}.number) < (?, ?)"));
+            values.extend([at.into(), number.into()]);
+        }
+        values.push(i64::try_from(limit).unwrap_or(i64::MAX).into());
+        let conditions = conditions.join(" AND ");
+        let from = format!(
+            "FROM {from} WHERE {conditions}
+             ORDER BY {its}.{time} DESC, {its}.number DESC LIMIT ?"
+        );
+        (from, values)
     }
-    if let Some(user) = &ask.user {
-        conditions.push("user = ?".into());
-        values.push(user.clone().into());
-    }
-    if let Some((at, number)) = ask.before {
-        conditions.push(format!("({time}, number) < (?, ?)"));
-        values.extend([at.into(), number.into()]);
-    }
-    values.push(i64::try_from(limit).unwrap_or(i64::MAX).into());
-    let conditions = conditions.join(" AND ");
-    let ending = format!("WHERE {conditions} ORDER BY {time} DESC, number DESC LIMIT ?");
-    (ending, values)
 }

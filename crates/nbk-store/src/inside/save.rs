@@ -1,12 +1,15 @@
 //! Saving what a driver returned for a node with a file of its own: records, a
 //! memo, history, totals and the note about it, in one write.
 
-use super::{leave_note, read};
-use crate::central::{Floor, held, named, nobody_is_forgotten, ran, read_json, write_json};
-use crate::note::{Note, Wakes};
+use super::{history, leave_note, read};
+use crate::central::{
+    Floor, blobs_are_known, held, named, nobody_is_forgotten, ran, read_json, write_json,
+};
+use crate::note::{Note, Points, Wakes};
 use crate::types::{Base, By, Did, Line, Rev, Save, Saved, Usage};
 use crate::{Error, Hash, Held, Result};
-use nbk_driver::{Change, Fields, Kind, SyncWay, Value};
+use nbk_core::Ref;
+use nbk_driver::{Change, Fields, Holds, Kind, RecordDef, SyncWay, Value};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,6 +30,7 @@ pub(super) fn save(conn: &Connection, save: Save, floor: Floor) -> Result<(Saved
 
     let mut saving = Saving {
         conn,
+        node: &save.node,
         kind: &save.kind,
         base: save.base,
         current,
@@ -34,6 +38,7 @@ pub(super) fn save(conn: &Connection, save: Save, floor: Floor) -> Result<(Saved
         touched: BTreeMap::new(),
         usage: read::usage(conn)?,
         new_blobs: Vec::new(),
+        points: Vec::new(),
     };
     if matches!(save.base, Base::Whole(base) if base != current) {
         return Err(saving.stale(format!("node {}", save.node)));
@@ -47,6 +52,9 @@ pub(super) fn save(conn: &Connection, save: Save, floor: Floor) -> Result<(Saved
         saving.apply(change)?;
     }
     let changed = saving.write(&save.by)?;
+    blobs_are_known(&save.tell, &save.blobs, |hash| {
+        Ok(saving.known(hash)?.is_some())
+    })?;
     let after = current + Rev::from(changed);
 
     let mut memo = None;
@@ -74,10 +82,13 @@ pub(super) fn save(conn: &Connection, save: Save, floor: Floor) -> Result<(Saved
     let note = worth_a_note.then(|| Note {
         number: noted + 1,
         by: save.by.clone(),
+        request: save.by.request.clone(),
+        only_for: save.only_for,
         before: current,
         after,
         usage: saving.usage,
         blobs: saving.new_blobs,
+        points: saving.points,
         memo,
         lines,
         tell: save.tell,
@@ -99,6 +110,7 @@ pub(super) fn save(conn: &Connection, save: Save, floor: Floor) -> Result<(Saved
     let saved = Saved {
         node: save.node,
         rev: after,
+        change: None, // The central database gives the number.
         reply: outcome.reply,
         repeated: false,
         shown: false,
@@ -118,6 +130,7 @@ fn first_answer(conn: &Connection, node: &str, by: &By) -> Result<Option<Saved>>
     Ok(Some(Saved {
         node: node.to_owned(),
         rev,
+        change: None,
         reply: read_json(&reply)?,
         repeated: true,
         shown: false,
@@ -128,6 +141,7 @@ fn first_answer(conn: &Connection, node: &str, by: &By) -> Result<Option<Saved>>
 /// that is changed twice is written once and has one entry in history.
 struct Saving<'a> {
     conn: &'a Connection,
+    node: &'a str,
     kind: &'a Kind,
     base: Base,
     current: Rev,
@@ -135,6 +149,7 @@ struct Saving<'a> {
     touched: BTreeMap<(String, String), Touched>,
     usage: BTreeMap<String, Usage>,
     new_blobs: Vec<Hash>,
+    points: Vec<Points>,
 }
 
 struct Touched {
@@ -260,6 +275,7 @@ impl Saving<'_> {
         }
 
         self.use_blobs(kind, id, record.after.as_ref())?;
+        self.point(kind, id, record.before.as_ref(), record.after.as_ref());
         let (did, replaced) = difference(record.before, record.after.as_ref());
         let replaced = write_json(&replaced)?;
         let usage = self.usage.entry(RECORDS.to_owned()).or_default();
@@ -272,10 +288,24 @@ impl Saving<'_> {
             kind,
             id,
             rev,
-            read::did_name(did),
+            history::did_name(did),
             replaced
         ])?;
         Ok(())
+    }
+
+    /// Notes where a record points, if that is not where it did, or if it is gone.
+    fn point(&mut self, kind: &str, id: &str, before: Option<&Fields>, after: Option<&Fields>) {
+        let def = self.kind.record(kind);
+        let to = |fields| def.map_or_else(Vec::new, |def| pointers(def, fields));
+        let (was, to) = (before.map_or_else(Vec::new, to), after.map(to));
+        if to.as_ref() == Some(&was) {
+            return;
+        }
+        if let Ok(node) = self.node.parse() {
+            let source = Ref::record(node, kind, id).to_string();
+            self.points.push(Points { source, to });
+        }
     }
 
     /// Counts the blobs a record mentions now, and stops counting the ones it
@@ -361,6 +391,28 @@ impl Saving<'_> {
         self.new_blobs.push(hash);
         Ok((label, bytes))
     }
+}
+
+/// What the fields of a record that hold a node point at.
+fn pointers(def: &RecordDef, fields: &Fields) -> Vec<String> {
+    fn walk(holds: &Holds, value: &Value, out: &mut Vec<String>) {
+        match holds {
+            Holds::Node => out.extend(value.as_str().map(str::to_owned)),
+            Holds::Many(one) => value
+                .as_array()
+                .into_iter()
+                .flatten()
+                .for_each(|value| walk(one, value, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for field in &def.fields {
+        if let Some(value) = fields.get(&field.id) {
+            walk(&field.holds, value, &mut out);
+        }
+    }
+    out
 }
 
 /// What happened to a record, and the values that were replaced.
