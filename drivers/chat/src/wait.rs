@@ -42,6 +42,15 @@ async fn next(cx: &Cx, kind: &str, field: &str) -> Result<Option<Time>> {
     Ok(next.first().and_then(|r| r.number(field)))
 }
 
+/// Whether trying again could not help. After anything else, such as a disk that
+/// did not answer, the core runs this again and nothing was lost.
+fn for_good(e: &Error) -> bool {
+    matches!(
+        e,
+        Error::BadInput { .. } | Error::NotFound { .. } | Error::NoAccess { .. }
+    )
+}
+
 /// Sends what one person wanted to send by now, as them.
 pub async fn send_due(cx: &Cx) -> Result<Outcome> {
     let mut sender = Sender::new(cx);
@@ -57,7 +66,10 @@ pub async fn send_due(cx: &Cx) -> Result<Outcome> {
         let sent = if cx.caller.level < Level::Write {
             Err("You cannot write here any more.".to_owned())
         } else {
-            sender.send(draft).await.map_err(|e| e.to_string())
+            match sender.send(draft).await {
+                Err(e) if !for_good(&e) => return Err(e),
+                sent => sent.map_err(|e| e.to_string()),
+            }
         };
         match sent {
             Ok(_) => sender.out.changes.push(Change::Remove {
@@ -134,4 +146,19 @@ pub async fn close_due(cx: &Cx) -> Result<Outcome> {
         Some(at) => out.wake("polls", at),
         None => out,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_short_failure_does_not_give_up_on_a_message() {
+        let what = || "the disk".to_owned();
+        assert!(!for_good(&Error::Unavailable { what: what() }));
+        assert!(!for_good(&Error::Conflict { what: what() }));
+        assert!(!for_good(&Error::broken("the disk")));
+        assert!(for_good(&Error::bad_input("text", "is empty")));
+        assert!(for_good(&Error::not_found("message m1")));
+    }
 }

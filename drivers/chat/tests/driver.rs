@@ -576,13 +576,24 @@ async fn two_ais_do_not_talk_forever() {
     for i in 0..6 {
         ai(["claude", "robin"][i % 2], None).await.unwrap();
     }
-    let waits = |minutes| {
+    let waits = |minutes: i64| {
         let why = format!(
             "only AIs have been talking here. Wait {minutes} minutes, or until a person says something"
         );
         Err(Error::bad_input("text", why))
     };
     assert_eq!(ai("claude", None).await, waits(10));
+    // Not by saving it the way a device does either.
+    let n = rig.records("message").len() as i64 + 1;
+    let saved = Record::new("message", "sneaky00")
+        .with("from", "claude")
+        .with("ai", true)
+        .with("at", rig.now())
+        .with("n", n)
+        .with("line", n)
+        .with("text", "Good point!");
+    let saved = rig.from_device_of("claude", Change::Put(saved)).await;
+    assert_eq!(saved, waits(10));
     rig.wait(10 * MINUTE);
     ai("claude", None).await.unwrap();
     // Longer every time.
@@ -641,7 +652,9 @@ async fn files_are_kept_with_the_message() {
 
 #[tokio::test]
 async fn an_admin_sets_it_up() {
-    let rig = channel().await;
+    let rig = room(CHANNEL, json!({ "people": ["dana"], "topic": "All" })).await;
+    let about = rig.records("about").remove(0);
+    assert_eq!((about.text("topic"), about.texts("people").len()), ("All", 0));
     let section = json!({ "section": " Work ", "position": 3, "main": true });
     let refused = rig.act_as("dana", Level::Write, "arrange", None, section.clone());
     assert_eq!(refused.await, no_admin());

@@ -330,6 +330,11 @@ impl<'a> Sender<'a> {
             "" => None,
             thread => Some(self.root(thread).await?),
         };
+        if message.yes("ai") {
+            let through = Some(message.text("through"));
+            let thread = root.as_ref().map(|r| r.id.as_str());
+            self.pause(message.text("from"), through, thread).await?;
+        }
         let answered = self.cx.find("message", message.text("answers")).await?;
         // Whom it calls follows from its text, and not from what a device says.
         let mut right = message.clone();

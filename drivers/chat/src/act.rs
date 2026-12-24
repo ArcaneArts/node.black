@@ -342,7 +342,9 @@ pub async fn set_up(cx: &Cx, input: &Fields, said: &str) -> Result<Outcome> {
 /// Makes a channel. A conversation belongs to whoever starts it, too.
 pub fn create(cx: &Cx, input: Fields, direct: bool) -> Result<Outcome> {
     let mut input = input;
-    if direct {
+    if !direct {
+        input.remove("people");
+    } else {
         let mut people = send::list(&input, "people");
         people.push(me(cx)?.to_owned());
         input.insert("people".into(), people.into());
