@@ -30,6 +30,21 @@ const [editor, setEditor] = useState<Editor | null>(null);
 
 `Compare` shows two versions of a file, beside each other or in one column.
 
+## Comments and messages
+
+`@node-black/editor/small` is for the bar somebody writes a comment or a message in, and for showing it afterwards. The app puts both parts into the host of `packages/ui`, so `Compose`, `Comments` and `Thread` use them and no screen has to.
+
+```tsx
+import { writing } from '@node-black/editor/small';
+
+const { Writing, Said } = writing({ find, open, picture, Card });
+<Ui host={{ ...host, Writing, Said }}>
+```
+
+- What is sent is Markdown. A new line is one new line. A mention is `[@Dana](node:dana)`. `mentionsIn(text)` and `linksIn(text)` find who and what a message points at.
+- `Said` shows text without an editor. It runs no HTML, and loads no picture unless `picture` says where from, because loading one tells its server who is reading.
+- It is on nearly every screen, so it is 39 KB packed. The other 146 KB arrive when there is a place to write in. Until then a plain field takes the text, and what was typed, the cursor and the focus move over.
+
 ## What a page asks of the program around it
 
 The editor knows nothing about nodes or servers. Each of these is optional, and what is missing is not offered.
@@ -73,13 +88,14 @@ Keys, phone keyboards, dictation, dragging and pasting all pass through `settle.
 | `blocks.ts` | Enter, Backspace, Tab, lists, headings, quotes, code |
 | `structure.ts`, `marks.ts`, `widgets.ts` | Drawing |
 | `table.ts`, `grid.ts`, `cell.ts` | Tables. The cell somebody is in has an editor of its own. |
+| `outline.ts` | What a text says, without an editor. HTML and messages are drawn from it. |
 | `fromhtml.ts`, `html.ts`, `clip.ts` | Paste, copy, and a page as HTML |
 | `../code` | Code, marks beside lines, find |
 
 Choices worth knowing:
 
 - Enter makes a paragraph, which is a blank line in the file. Shift and Enter makes a new line in the same paragraph.
-- Lines that another program wrapped at 80 letters are shown as one paragraph, as CommonMark says. `breaks` turns that off for chat.
+- Lines that another program wrapped at 80 letters are shown as one paragraph, as CommonMark says. In a message every new line is one.
 - Typing goes on being bold after bold, as in any word processor. After a link it does not.
 - Changing a list from bullets to numbers changes the whole list.
 - HTML in a file is shown as text and never run.

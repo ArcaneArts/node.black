@@ -5,7 +5,7 @@
 import { diff } from '@codemirror/merge';
 import { Annotation, type ChangeSet, EditorSelection, EditorState, type Extension, type Line, StateEffect, StateField, Transaction, type TransactionSpec } from '@codemirror/state';
 import { type Defined, edit, type Format, read, settleCursor, splice, type Wrap, wrapsAt } from './inline.ts';
-import { BARE_MARK, columnAt, definedIn, describe, excess, type Flat, flatAt, infoAt, isEmptyParagraph, isOpen, isOpenBreak, itemColumn, type LineInfo, rawLine, sameLead, setRaw, toFile, toFlat } from './lines.ts';
+import { BARE_MARK, breaking, columnAt, definedIn, describe, excess, type Flat, flatAt, infoAt, isEmptyParagraph, isOpen, isOpenBreak, itemColumn, type LineInfo, rawLine, sameLead, setRaw, toFile, toFlat } from './lines.ts';
 
 /** This change already says exactly what the file should say. */
 export const exact = Annotation.define<boolean>();
@@ -87,7 +87,7 @@ function inOne(state: EditorState, flat: Flat, piece: Piece, typed: boolean, loo
   const to = toFlat(flat, piece.to);
   // Four spaces at the start would turn a paragraph into code.
   if (typed && from === 0 && to === 0 && /^[ \t]+$/.test(piece.insert) && flat.info.kind !== 'heading') return { changes: [], cursor: () => piece.from, carry: null };
-  const done = edit(flat.text, { from, to, insert: piece.insert, typed, wraps: look ?? undefined }, defined);
+  const done = edit(flat.text, { from, to, insert: piece.insert, typed, wraps: look ?? undefined, lines: state.facet(breaking) }, defined);
   let { text, cursor } = done;
   if (!typed && flat.info.kind !== 'heading' && !STARTS.test(firstLine(flat.text)) && STARTS.test(firstLine(text))) ({ text, cursor } = guardedWith(text, cursor));
   const { leaf } = flat.info;
@@ -375,7 +375,7 @@ function settle(tr: Transaction): TransactionSpec | null {
       if (replacing && unseen(one.text, toFlat(one, words.from), toFlat(one, words.to), defined)) return null;
       return inOne(state, one, words, typed, look, defined) ?? left(words);
     }
-    const same = a.line.number === b.line.number || (a.leaf && b.leaf && a.leaf.from === b.leaf.from && a.leaf.name === b.leaf.name);
+    const same = a.line.number === b.line.number || (!one && a.leaf && b.leaf && a.leaf.from === b.leaf.from && a.leaf.name === b.leaf.name);
     if (same) {
       const fence = a.kind === 'code' ? longerFence(state, a, piece) : [];
       return fence.length > 0 ? { changes: [piece, ...fence], cursor: (set) => set.mapPos(piece.from, -1) + piece.insert.length, carry: null } : asIs;
