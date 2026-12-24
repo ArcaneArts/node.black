@@ -25,7 +25,8 @@ export { History, type Version } from './history.tsx';
 export { Ago, Count, Face, Faces, type Lead, People, Status, SyncMark, Tag } from './marks.tsx';
 
 // Talk
-export { Comments, type Message, type Remark, type Talk, Thread } from './talk.tsx';
+export { Comments, type Message, type Remark, type Talk, Thread, type ThreadHandle } from './talk.tsx';
+export { pickSign } from './sign.tsx';
 export { Compose, type ComposeHandle, type Offer } from './compose.tsx';
 
 // Do

@@ -5,6 +5,17 @@ const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
 const ENTRIES = ['Open', 'Share', 'Always sync', 'Copy link', 'Rename', 'Move', 'Move to trash'];
 const lanes = (page: import('playwright').Page) => page.locator('[data-lane]').evaluateAll((all) => Object.fromEntries(all.map((one) => [one.getAttribute('data-lane'), [...one.querySelectorAll('[data-card]')].map((card) => card.getAttribute('data-card'))])));
 
+/** The channel with 100,000 messages. */
+const channel = (page: import('playwright').Page) => ({
+  does: (what: 'older' | 'newer' | 'add' | 'goTo', to?: number) => page.evaluate(([name, number]) => (window as unknown as { channel: Record<string, (to?: number) => void> }).channel[String(name)]?.(number as number), [what, to] as const),
+  place: (id: string) => page.locator(`[data-message=${id}]`).boundingBox(),
+  /** Whatever is in the middle of the window. */
+  inSight: () => page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>('[data-message]')];
+    return all.find((one) => one.getBoundingClientRect().top > innerHeight / 3)?.dataset.message ?? '';
+  }),
+});
+
 export const CHECKS: Check[] = [
   {
     name: 'menu: right-click, the button and the keyboard open the same one', at: '/screen/tree', on: desktop,
@@ -256,6 +267,143 @@ export const CHECKS: Check[] = [
     async run(page) {
       const gap = await page.locator('.nb-scroll').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
       must(gap < 2, `${gap} pixels from the end`);
+    },
+  },
+  {
+    name: 'long thread: opens at the first unread one, with read ones above it', at: '/screen/channel', on: desktop,
+    async run(page) {
+      const { place } = channel(page);
+      const [first, view] = [await place('m99940'), await page.locator('.nb-scroll').boundingBox()];
+      must(first !== null && view !== null, 'it is not there');
+      const share = (first.y - view.y) / view.height;
+      must(share > 0.2 && share < 0.45, `it is ${Math.round(share * 100)}% of the way down`);
+    },
+  },
+  {
+    name: 'long thread: what is in sight stays put while messages come and go on both sides', at: '/screen/channel', on: desktop,
+    async run(page) {
+      const { does, inSight, place } = channel(page);
+      // In the middle, so both ends can come and go.
+      await does('goTo', 41_000);
+      await page.locator('[data-message=m41000]').waitFor();
+      await page.waitForTimeout(150);
+      let most = 0;
+      for (const step of ['older', 'newer', 'newer', 'older', 'older', 'newer'] as const) {
+        const id = await inSight();
+        const before = await place(id);
+        await does(step);
+        await page.waitForTimeout(120);
+        const after = await place(id);
+        must(before !== null && after !== null, `${id} is gone after ${step}`);
+        most = Math.max(most, Math.abs(after.y - before.y));
+      }
+      must(most <= 1, `it moved ${most} pixels`);
+      return `moved ${most} pixels at most`;
+    },
+  },
+  {
+    name: 'long thread: scrolling up goes on and on, without a jump', at: '/screen/channel', on: desktop,
+    async run(page) {
+      await page.mouse.move(700, 400);
+      let jump = 0;
+      // Every frame, whatever was in sight before may only move by what was
+      // scrolled.
+      await page.evaluate(() => {
+        const outer = document.querySelector('.nb-scroll');
+        const jumps: number[] = [];
+        let last = new Map<string, number>();
+        const tick = () => {
+          const now = new Map([...document.querySelectorAll<HTMLElement>('[data-message]')].map((el) => [el.dataset.message ?? '', el.getBoundingClientRect().top] as const).filter(([, top]) => top > 0 && top < innerHeight));
+          const shared = [...now].filter(([id]) => last.has(id)).map(([id, top]) => top - (last.get(id) ?? 0));
+          if (shared.length > 0) jumps.push(Math.max(...shared));
+          else if (last.size > 0 && now.size > 0) jumps.push(9999);
+          last = now;
+          requestAnimationFrame(tick);
+        };
+        tick();
+        Object.assign(window, { jumps, outer });
+      });
+      for (let i = 0; i < 200; i++) {
+        await page.mouse.wheel(0, -240);
+        await page.waitForTimeout(12);
+      }
+      await page.waitForTimeout(200);
+      jump = await page.evaluate(() => Math.max(...(window as unknown as { jumps: number[] }).jumps));
+      const first = await page.locator('[data-message]').first().getAttribute('data-message');
+      must(Number(first?.slice(1)) < 99_400, `it only got to ${first}`);
+      must(jump < 1000, `it jumped ${jump} pixels in one frame`);
+      return `to ${first}, ${Math.round(jump)} pixels at most in one frame`;
+    },
+  },
+  {
+    name: 'long thread: a new message does not move somebody who reads further up', at: '/screen/channel', on: desktop,
+    async run(page) {
+      const { does, inSight, place } = channel(page);
+      const id = await inSight();
+      const before = await place(id);
+      await does('add');
+      await page.waitForTimeout(100);
+      same(Math.round((await place(id))?.y ?? 0), Math.round(before?.y ?? -1), 'its place');
+      await page.getByRole('button', { name: /new messages? below|Go to the newest/ }).click();
+      await page.locator('[data-message=m100000]').waitFor();
+      await page.waitForTimeout(500);
+      await does('add');
+      await page.waitForTimeout(150);
+      const gap = await page.locator('.nb-scroll').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+      must(gap < 2, `at the end, it is ${gap} pixels from it`);
+      await page.locator('[data-message=m100001]').waitFor();
+    },
+  },
+  {
+    name: 'long thread: goes to a message that is not loaded, and marks it', at: '/screen/channel', on: desktop,
+    async run(page) {
+      const { does, place } = channel(page);
+      await does('goTo', 41_000);
+      await page.locator('[data-message=m41000][data-marked]').waitFor();
+      const spot = await place('m41000');
+      must(spot !== null && spot.y > 200 && spot.y < 650, `it is at ${spot?.y}`);
+    },
+  },
+  {
+    name: 'long thread: says how far somebody read, only forward', at: '/screen/channel', on: desktop,
+    async run(page) {
+      const read = () => page.evaluate(() => (window as unknown as { channel: { read: string[] } }).channel.read.map((one) => Number(one.slice(1))));
+      await page.waitForTimeout(700);
+      const [start = 0] = await read();
+      must(start >= 99_940, `it began with ${start}`);
+      await page.mouse.move(700, 400);
+      await page.mouse.wheel(0, -900);
+      await page.waitForTimeout(700);
+      await page.mouse.wheel(0, 2400);
+      await page.waitForTimeout(700);
+      const all = await read();
+      must(all.length >= 2 && all.every((one, i) => i === 0 || one > (all[i - 1] ?? 0)), `it said ${all.join(', ')}`);
+    },
+  },
+  {
+    name: 'signs: any emoji, by name or by typing it', at: '/screen/channel', on: desktop,
+    async run(page) {
+      await page.locator('[data-message]').filter({ hasText: '(99943)' }).hover();
+      await page.locator('[data-message]').filter({ hasText: '(99943)' }).getByRole('button', { name: 'React with something else' }).click();
+      await page.getByRole('textbox', { name: 'Find an emoji' }).fill('rocket');
+      await page.keyboard.press('Enter');
+      await page.getByText('🚀 on m99943').waitFor();
+      await page.locator('[data-message]').filter({ hasText: '(99943)' }).hover();
+      await page.locator('[data-message]').filter({ hasText: '(99943)' }).getByRole('button', { name: 'React with something else' }).click();
+      await page.getByRole('textbox', { name: 'Find an emoji' }).fill('🧑‍🚒');
+      await page.keyboard.press('Enter');
+      await page.getByText('🧑‍🚒 on m99943').waitFor();
+    },
+  },
+  {
+    name: 'compose: says that somebody writes, not too often, and Up edits', at: '/screen/channel', on: desktop,
+    async run(page) {
+      const box = page.getByRole('textbox', { name: 'Message #harbor' });
+      await box.click();
+      await page.keyboard.press('ArrowUp');
+      await page.getByText('Up in an empty bar').waitFor();
+      await page.keyboard.type('a longer message', { delay: 20 });
+      same(await page.evaluate(() => (window as unknown as { channel: { typed: number } }).channel.typed), 1, 'times it said so');
     },
   },
   {

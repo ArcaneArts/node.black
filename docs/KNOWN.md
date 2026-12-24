@@ -15,7 +15,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Components
 
 - Only tried in Chromium. Safari and Firefox have not been looked at.
-- `Thread` keeps every message it was given in the page. It skips drawing the ones out of sight, and was only tried with a handful.
+- `Thread` draws every message it is given. It was tried with 200 at a time out of 100,000.
+- On an iPhone, adding older messages while the page still glides may stop the glide. That was not tried on a real one.
 - `Board` draws all its cards, and was never measured with many.
 - A finger that holds a card on a `Board` lifts it, so on a phone its menu is only on the page of the card.
 
