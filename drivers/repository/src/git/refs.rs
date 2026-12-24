@@ -417,9 +417,15 @@ impl Repo {
         if input.is_empty() {
             return Ok(());
         }
-        let run = self
-            .run("update-ref")
-            .args(["--create-reflog", "-m", why, "-z", "--stdin"]);
+        // Nearly without a time limit. Git moves many names one after the other,
+        // and stopping it in the middle would leave half of them moved.
+        let run = self.run("update-ref").within(run::LONG).args([
+            "--create-reflog",
+            "-m",
+            why,
+            "-z",
+            "--stdin",
+        ]);
         match run.input(input).output() {
             Ok(_) => self.flush_refs(changes),
             Err(e @ Error::Git { .. }) => Err(self.why_not(changes)?.unwrap_or(e)),
