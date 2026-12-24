@@ -3,7 +3,8 @@ use crate::db::Layout;
 /// A node's own file. New versions add a step at the end. Never change a step
 /// that has been released.
 pub(super) const LAYOUT: Layout = Layout {
-    steps: &["
+    steps: &[
+        "
 -- One row: the revision of what is in here, and the number of the last note.
 CREATE TABLE about (
   rev   INTEGER NOT NULL,
@@ -80,5 +81,10 @@ CREATE TABLE outbox (
   number INTEGER PRIMARY KEY,
   note   TEXT NOT NULL
 ) STRICT;
-"],
+",
+        "
+-- The person behind it, when somebody acts as somebody else.
+ALTER TABLE saves ADD COLUMN really TEXT;
+",
+    ],
 };

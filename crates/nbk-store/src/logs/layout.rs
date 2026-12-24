@@ -3,7 +3,8 @@ use crate::db::Layout;
 /// One month of logs. New versions add a step at the end. Never change a step
 /// that has been released.
 pub(super) const LAYOUT: Layout = Layout {
-    steps: &["
+    steps: &[
+        "
 -- What changed, as people read it. The central database gives the numbers.
 CREATE TABLE activity (
   number INTEGER NOT NULL,
@@ -32,5 +33,10 @@ CREATE TABLE opens (
 CREATE INDEX opens_by_time ON opens (first, number);
 CREATE INDEX opens_by_node ON opens (node, first, number);
 CREATE INDEX opens_by_user ON opens (user, first, number);
-"],
+",
+        "
+-- The person behind it, when somebody acts as somebody else.
+ALTER TABLE opens ADD COLUMN really TEXT;
+",
+    ],
 };

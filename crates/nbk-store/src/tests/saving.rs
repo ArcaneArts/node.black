@@ -120,6 +120,7 @@ fn a_stale_save_is_refused_with_the_current_revision() {
         base: 2,
         to,
         said: vec![],
+        tell: vec![],
     };
     assert_eq!(store.edit(edit).unwrap().rev, 3);
     assert_eq!(
@@ -618,8 +619,8 @@ fn clear_answers_to_wrong_questions() {
     assert_eq!(answer(missing), "node nobody was not found");
     let outside = store.records("../org", &all()).unwrap_err();
     assert_eq!(answer(outside), "node ../org was not found");
-    let no_records = store.records("page", &all()).unwrap_err();
-    assert_eq!(answer(no_records), "node page keeps no records");
+    // Any node may have records. This one has none yet.
+    assert_eq!(store.records("page", &all()).unwrap(), Seen::default());
     for id in ["", "Ab", "../org", "a.b", "ü", &"a".repeat(65)] {
         let refused = store
             .create(create(id, Some("top"), page(), by(9, "")))
