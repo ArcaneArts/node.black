@@ -8,7 +8,7 @@ use crate::{Inner, hold, not_yet};
 use nbk_core::*;
 use nbk_driver::{
     Activity, Call, Change, Cx, Driver, Edit, FieldDef, Fields, Holds, Kind, Outcome, Query,
-    Record, RecordDef, SyncWay, Value, check_change, check_fields,
+    Record, RecordDef, SyncWay, Undo, Value, check_change, check_fields,
 };
 use nbk_store::{Base, By, Save, Saved};
 use std::collections::{BTreeMap, HashMap};
@@ -22,6 +22,9 @@ pub(crate) type Defined = Mutex<HashMap<NodeId, (Rev, Arc<Kind>)>>;
 
 /// One turn for each node that several want to change at once.
 pub(crate) type Turns = Mutex<HashMap<NodeId, Arc<tokio::sync::Mutex<()>>>>;
+
+/// What changes that cannot be taken back are kept under.
+const LASTS: &str = "lasts";
 
 /// How often to try again when somebody else was first.
 const TRIES: usize = 20;
@@ -156,10 +159,12 @@ impl Inner {
         let known = self.drivers.get(&at.entry.kind)?;
         let base = ask.base.map(Base::Whole);
         let node = &at.place.id;
+        let mut lasts = false;
         let saved = self.change(me, by, node, base, |now, eyes, cx| {
             let kind = self.kind_of(&now.place, &now.entry)?;
             let missing = || Error::not_found(format!("action {}", ask.action));
             let def = kind.action(&ask.action).ok_or_else(missing)?;
+            lasts = def.undo != Undo::Automatic;
             if now.level < Some(def.needs) {
                 let needs = def.needs;
                 return Err(Error::NoAccess { needs });
@@ -204,11 +209,33 @@ impl Inner {
             let outcome = work.ask(self.patience, &kind.name, act)?;
             self.vet(cx, eyes, known, &kind, outcome, false, work)
         })?;
+        if lasts && saved.change.is_some() {
+            self.keep_for_good(&saved)?;
+        }
         Ok(Called {
             change: saved.change,
             reply: saved.reply,
             rev: saved.rev,
         })
+    }
+
+    /// Remembers that a change cannot be taken back, because it was also made
+    /// somewhere else: a mail that was sent stays sent.
+    fn keep_for_good(&self, saved: &Saved) -> Result<()> {
+        let kept = self.storage.keep(vec![nbk_store::Keep {
+            kind: LASTS.into(),
+            key: format!("{}/{}", saved.node, saved.rev),
+            owner: Some(saved.node.clone()),
+            value: Some(true.into()),
+        }]);
+        kept.map_err(|e| self.wrong(e))
+    }
+
+    /// Whether a change to records cannot be taken back.
+    pub fn lasts(&self, changed: &nbk_store::Changed) -> Result<bool> {
+        let key = format!("{}/{}", changed.node, changed.after);
+        let kept = self.storage.kept(LASTS, &key);
+        Ok(changed.what == "inside" && kept.map_err(|e| self.wrong(e))?.is_some())
     }
 
     /// Checks what somebody sent for an action, and puts IDs where they used

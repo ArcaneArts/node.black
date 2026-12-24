@@ -309,6 +309,11 @@ impl Inner {
         if !personal && at.level < Some(Level::Write) {
             return Ok(Err(Skip::NoAccess));
         }
+        for changed in changes {
+            if self.lasts(changed)? {
+                return Ok(Err(Skip::CannotBeUndone));
+            }
+        }
         let back: BTreeSet<Rev> = changes.iter().map(|changed| changed.after).collect();
         let mut records = BTreeSet::new();
         for rev in &back {

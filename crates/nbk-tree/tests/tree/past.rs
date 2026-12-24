@@ -302,6 +302,28 @@ async fn anything_can_be_taken_back_by_its_request() {
     assert_eq!(entry["limited"], false);
 }
 
+/// What was sent is sent. Taking its record away would only hide that.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_reached_outside_cannot_be_taken_back() {
+    let (stage, sam) = office().await;
+    let list = stage.make("/work", "list", "list").await;
+    let sent = stage
+        .ok(&sam, "call", json!({ "ref": list, "action": "send" }))
+        .await;
+    let undone = stage
+        .ok(&sam, "undo", json!({ "changes": [sent["change"]] }))
+        .await;
+    assert_eq!(whys(&undone), ["list: cannot_be_undone"]);
+    let history = stage.ok(&sam, "history", json!({ "ref": list })).await;
+    let can: Vec<_> = history["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|it| &it["can_undo"])
+        .collect();
+    assert_eq!(can, [false, true]);
+}
+
 /// Undo is no way around access.
 #[tokio::test(flavor = "multi_thread")]
 async fn undo_needs_what_the_change_needed() {
