@@ -572,7 +572,15 @@ The first editor shows the finished result as you type, with no Markdown symbols
 - **The toolbar follows the file.** RTF can hold a font color and Markdown cannot, so a Markdown file does not offer one.
 - **Nothing is lost quietly.** If a file contains something the editor cannot keep, it says so at the top of the page before you type. The version from before your edit is always in history.
 - **Only what you touched changes.** Saving a Markdown file must not reformat the rest of it, or every edit to a README would show up as a rewrite. So the editor works on the file's own text and only draws it as a page. [Its README](../packages/editor/README.md) says how.
-- **Two people in one file** edit it live while both are connected. Edits made apart follow the rule for files, and both versions are kept.
+- **Several people in one text** see each other's cursors and words as they type. That goes for Markdown, code and plain text.
+
+The server holds a text while somebody has it open, in [`nbk-live`](../crates/nbk-live/src/lib.rs). It puts all changes in one order, and every editor moves its own over those that came first. Nothing is kept beside the file, so an AI or a script can write it at any time, and people who have it open see the difference arrive.
+
+- **A change is confirmed once it is on the server's disk**, in a journal. The file is saved as a whole two seconds after the last letter, and every ten while somebody goes on typing. So its history has versions that make sense, not one for each letter.
+- **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes.
+- **Files that are not text**, and texts above 8 MB, follow the rule for files. When two people changed them apart, both versions are kept.
+
+The tests kill the server before and after every step it takes on its disk, and at random moments under four people who type. Every word is in the file once.
 
 Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write the saving half ourselves.
 
@@ -617,6 +625,7 @@ crates/
   nbk-core        Refs, operations, access rules, errors. No I/O. Exists.
   nbk-store       The central database, node files, blobs, logs. Being built.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
+  nbk-live        Several people in one text at the same time. Exists.
   nbk-sync        What a device holds, and the three ways to sync
   nbk-server      Doors
   nbk-cli         The nbk program, including the server
