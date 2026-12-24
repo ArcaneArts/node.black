@@ -1,11 +1,12 @@
 use crate::{Error, Fields, Result};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Everything a driver adds, as plain data. The API, CLI, MCP tools, menus and
 /// logs are built from this without calling the driver.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Manifest {
     /// A short unique ID, such as `calendar`.
     pub id: String,
@@ -18,7 +19,7 @@ pub struct Manifest {
 }
 
 /// One kind of node.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Kind {
     /// Unique across all drivers, such as `calendar`.
     pub id: String,
@@ -50,7 +51,7 @@ pub struct Kind {
 }
 
 /// Decides what deleting a node means.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Backing {
     /// Our copy is the truth. Deleting goes to the trash.
@@ -60,7 +61,7 @@ pub enum Backing {
 }
 
 /// How copies on devices stay in step.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SyncWay {
     /// The node is one file. Two edits made apart keep both versions.
@@ -73,7 +74,9 @@ pub enum SyncWay {
 }
 
 /// Access levels, lowest first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Level {
     /// Open and download.
@@ -85,7 +88,7 @@ pub enum Level {
 }
 
 /// One type of record inside a node, such as an event in a calendar.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RecordDef {
     /// Unique inside the kind, such as `event`.
     pub id: String,
@@ -94,7 +97,7 @@ pub struct RecordDef {
 }
 
 /// One field of a record or of an action's input.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FieldDef {
     /// Permanent ID.
     pub id: String,
@@ -111,7 +114,7 @@ pub struct FieldDef {
 }
 
 /// What a field can hold.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Holds {
     /// Text of any length.
@@ -135,7 +138,7 @@ pub enum Holds {
 }
 
 /// Something that can be done to a node.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ActionDef {
     /// Unique inside the kind, such as `move`.
     pub id: String,
@@ -157,7 +160,7 @@ pub struct ActionDef {
 }
 
 /// Whether an action can be taken back.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Undo {
     /// It only changes records or contents, so the core can reverse it.
@@ -167,7 +170,7 @@ pub enum Undo {
 }
 
 /// One kind of line in the activity list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ActivityDef {
     /// Unique inside the kind, such as `moved`.
     pub id: String,
@@ -177,7 +180,7 @@ pub struct ActivityDef {
 }
 
 /// Work a node does by itself.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RunnerDef {
     /// Unique inside the kind, such as `fetch`.
     pub id: String,
@@ -186,7 +189,7 @@ pub struct RunnerDef {
 }
 
 /// When a runner runs.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum When {
     /// Every so many seconds.
@@ -197,7 +200,7 @@ pub enum When {
 
 /// Says that a type of record fits a shape other code knows, such as `events`.
 /// The Calendar app looks for `events` and never for a particular driver.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Provides {
     /// The shape, such as `events`.
     pub shape: String,

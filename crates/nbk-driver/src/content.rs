@@ -1,8 +1,9 @@
 use crate::Fields;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// One record inside a node, such as an event.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Record {
     /// The type of record, from the manifest.
     pub kind: String,
@@ -27,7 +28,7 @@ impl Record {
 }
 
 /// Which records to fetch. Sorted by `by` and then by ID, or by ID alone.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Query {
     /// The type of record.
     pub kind: String,
@@ -47,7 +48,9 @@ pub struct Query {
 /// Where a record stood in sorted results. It stays valid when that record is
 /// changed or removed, so reading page by page never starts over, and never
 /// skips or repeats a record that stayed where it was.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize, JsonSchema,
+)]
 pub struct Place {
     /// The value of the field the results are sorted by, if there is one.
     pub value: Option<i64>,
@@ -66,7 +69,7 @@ impl Query {
 }
 
 /// A file as it is, or would be, on disk.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct File {
     /// Its name, with the ending.
     pub name: String,
@@ -75,7 +78,7 @@ pub struct File {
 }
 
 /// Saved bytes. Returned by [`Cx::put_blob`](crate::Cx::put_blob).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Blob {
     /// The hash of the contents.
     pub id: String,

@@ -1,5 +1,6 @@
 use crate::{Blob, Error, Level, Query, Record, Result, Time};
 use async_trait::async_trait;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
@@ -17,7 +18,7 @@ pub struct Cx {
 }
 
 /// The node a call is about.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Node {
     /// Its permanent ID.
     pub id: String,
@@ -28,7 +29,7 @@ pub struct Node {
 }
 
 /// Who is asking.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Caller {
     /// The user's ID, or `None` when a runner is working by itself.
     pub user: Option<String>,

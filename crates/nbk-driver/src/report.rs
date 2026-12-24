@@ -1,8 +1,9 @@
 use crate::{Fields, Record, Time};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Something to scrape.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Item {
     /// The node's own contents, through [`Cx::contents`](crate::Cx::contents).
@@ -13,7 +14,7 @@ pub enum Item {
 
 /// Text worth finding. The core splits long text, indexes it, and applies the
 /// node's access to every result, so a driver never has to.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Piece {
     /// What to show as the result's title.
     pub title: String,
@@ -26,7 +27,7 @@ pub struct Piece {
 }
 
 /// A number only the driver knows.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Stat {
     /// A permanent ID, such as `unread`.
     pub id: String,
@@ -37,7 +38,7 @@ pub struct Stat {
 }
 
 /// Whether a node is working.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Health {
     /// Nothing to say.
