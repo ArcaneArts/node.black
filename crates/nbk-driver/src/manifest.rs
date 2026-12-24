@@ -243,6 +243,32 @@ impl Holds {
                 .is_some_and(|all| all.iter().all(|v| one.fits(v))),
         }
     }
+
+    fn blobs<'a>(&self, value: &'a Value, out: &mut BTreeSet<&'a str>) {
+        match self {
+            Self::Blob => out.extend(value.as_str()),
+            Self::Many(one) => value
+                .as_array()
+                .into_iter()
+                .flatten()
+                .for_each(|v| one.blobs(v, out)),
+            _ => {}
+        }
+    }
+}
+
+impl RecordDef {
+    /// The ID of every blob these values mention, in single fields and in
+    /// lists. A blob that is missed here would be cleaned up while in use.
+    pub fn blobs<'a>(&self, fields: &'a Fields) -> BTreeSet<&'a str> {
+        let mut out = BTreeSet::new();
+        for def in &self.fields {
+            if let Some(value) = fields.get(&def.id) {
+                def.holds.blobs(value, &mut out);
+            }
+        }
+        out
+    }
 }
 
 /// Checks named values against their definitions: nothing unknown, nothing

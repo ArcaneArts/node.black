@@ -46,6 +46,8 @@ Then it answers questions. Only the manifest is required.
 | `stats` | Someone looks at the node's numbers |
 | `health` | Monitoring asks whether it is working |
 
+To read a long list page by page, a driver passes the place of the last record it saw, which is that record's sort value and ID. The next page starts there, even if the record has been moved or removed since.
+
 A small calendar takes under 400 lines, a third of them for reading and writing `.ics` files. [`drivers/example-calendar`](../drivers/example-calendar/src/lib.rs) is the one to copy, and [`drivers/example-note`](../drivers/example-note/src/lib.rs) shows the smallest useful driver, for a kind that is one file.
 
 ## Stats, logs and search
