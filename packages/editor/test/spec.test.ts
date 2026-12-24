@@ -5,12 +5,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { EditorState } from '@codemirror/state';
 import { entity } from '../src/markdown/entities.ts';
-import { markdownLanguage } from '../src/markdown/grammar.ts';
 import { toHtml } from '../src/markdown/html.ts';
 
-const language = markdownLanguage([]);
 const spec = readFileSync(createRequire(import.meta.url).resolve('commonmark-spec/spec.txt'), 'utf8');
 
 interface Example {
@@ -35,7 +32,7 @@ const words = (html: string) => html
   .replace(/\s+/g, ' ')
   .trim();
 
-const ours = (markdown: string) => toHtml(EditorState.create({ doc: markdown.replace(/\n$/, ''), extensions: [language] }));
+const ours = (markdown: string) => toHtml(markdown.replace(/\n$/, ''));
 
 test('someone reading our page sees what CommonMark says', () => {
   assert.ok(examples.length > 640);

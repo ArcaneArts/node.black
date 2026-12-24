@@ -2,9 +2,10 @@
 // words begin, which lists and quotes it is in, and whether it shows at all.
 
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import { type EditorState, type Line, StateEffect, StateField, type Transaction } from '@codemirror/state';
+import { type EditorState, Facet, type Line, StateEffect, StateField, type Transaction } from '@codemirror/state';
 import type { SyntaxNode, Tree } from '@lezer/common';
-import { type Defined, labelOf } from './inline.ts';
+import { type Defined, read } from './inline.ts';
+import { type Addresses, definitions } from './outline.ts';
 
 export type Kind =
   /** Nothing on it but spaces and quote marks. */
@@ -115,6 +116,10 @@ export const rawLine = StateField.define<number | null>({
     return head < line.from || head > line.to ? null : line.from;
   },
 });
+
+/** Whether every new line in the text is one on the page, as in a message. Each
+ * line is then edited on its own. */
+export const breaking = Facet.define<boolean, boolean>({ combine: (all) => all.some(Boolean) });
 
 /** Whether the settings at the top of the file are open to be changed. */
 export const toggleFront = StateEffect.define<boolean>();
@@ -278,6 +283,7 @@ export const infoAt = (state: EditorState, at: number): LineInfo => describe(sta
  */
 export function isEmptyParagraph(state: EditorState, info: LineInfo): boolean {
   if (info.kind !== 'blank') return false;
+  if (state.facet(breaking)) return true;
   const { doc } = state;
   const alike = (number: number) => {
     if (number < 1 || number > doc.lines) return false;
@@ -342,7 +348,23 @@ export function flatAt(state: EditorState, info: LineInfo): Flat | null {
     parts.push({ at: text.length, from: Math.min(one.start, to), to });
     text += doc.sliceString(Math.min(one.start, to), to);
   }
-  return { text, parts, info: top };
+  const whole = { text, parts, info: top };
+  return parts.length > 1 && state.facet(breaking) ? oneLine(state, whole, info) : whole;
+}
+
+/** Only the line this is about, or a few if bold goes on from one to the next. */
+function oneLine(state: EditorState, { text, parts, info: top }: Flat, info: LineInfo): Flat {
+  const held = new Set(read(text, definedIn(state)).filter((atom) => atom.kind === 'soft' && atom.wraps.length > 0).map((atom) => atom.at));
+  const at = parts.findIndex((part) => info.line.from <= part.to && part.from <= info.line.to);
+  let first = Math.max(0, at);
+  let last = first;
+  const cut = (i: number) => !held.has((parts[i + 1]?.at ?? 0) - 1);
+  while (first > 0 && !cut(first - 1)) first--;
+  while (last < parts.length - 1 && !cut(last)) last++;
+  const start = parts[first]?.at ?? 0;
+  const own = parts.slice(first, last + 1).map((part) => ({ ...part, at: part.at - start }));
+  const end = own.at(-1);
+  return { text: text.slice(start, start + (end ? end.at + end.to - end.from : 0)), parts: own, info: first === 0 ? top : info };
 }
 
 /** "# Title ##" ends after "Title". */
@@ -366,35 +388,16 @@ export function toFile({ parts }: Pick<Flat, 'parts'>, at: number): number {
   return part ? Math.min(part.to, part.from + at - part.at) : 0;
 }
 
-/** The names that some line gives an address to. */
-export function definitions(doc: EditorState['doc']): ReadonlySet<string> {
-  const old = KNOWN.get(doc);
-  if (old) return old;
-  const known = new Set<string>();
-  /** The start of one whose address is on the next line. */
-  let begun: string | null = null;
-  let open = true;
-  for (const iter = doc.iterLines(); !iter.next().done;) {
-    const line = iter.value;
-    if (begun !== null) {
-      if (/^[\s>]*(?:<[^>]*>|\S+)/.test(line)) known.add(labelOf(begun));
-      begun = null;
-      continue;
-    }
-    const found: RegExpExecArray | null = open && line.includes(']:') ? DEFINITION.exec(line) : null;
-    if (found?.[1] && found[2]) known.add(labelOf(found[1]));
-    else if (found?.[1]) begun = found[1];
-    // In the middle of a paragraph it is only words. A title may have its own line.
-    open = found !== null || !/[^\s>]/.test(line) || /^#{1,6}\s/.test(line) || (open && /^\s*(?:"[^"]*"|'[^']*'|\([^)]*\))\s*$/.test(line));
-  }
-  KNOWN.set(doc, known);
+/** The names that some line gives an address to. Kept, because it reads the whole file. */
+function definitionsOf(doc: EditorState['doc']): Addresses {
+  let known = KNOWN.get(doc);
+  if (!known) KNOWN.set(doc, (known = definitions(doc.iterLines())));
   return known;
 }
 
-const DEFINITION = /^[\s>]*\[((?!\^)(?:[^\]\\]|\\.)+)\]:\s*(<[^>]*>|\S+)?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/;
-const KNOWN = new WeakMap<object, ReadonlySet<string>>();
+const KNOWN = new WeakMap<object, Addresses>();
 
-const same = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((one) => b.has(one));
+const same = (a: Addresses, b: Addresses) => a.size === b.size && [...a].every(([name, address]) => b.get(name) === address);
 
 const touches = (tr: Transaction) => {
   let found = false;
@@ -406,16 +409,16 @@ const touches = (tr: Transaction) => {
 };
 
 /** The names that some line gives an address to, for "[words][name]". */
-export const names = StateField.define<ReadonlySet<string>>({
-  create: (state) => definitions(state.doc),
+export const names = StateField.define<Addresses>({
+  create: (state) => definitionsOf(state.doc),
   update(old, tr) {
     if (!tr.docChanged || !touches(tr)) return old;
-    const now = definitions(tr.newDoc);
+    const now = definitionsOf(tr.newDoc);
     return same(old, now) ? old : now;
   },
 });
 
-export const namesIn = (state: EditorState): ReadonlySet<string> => state.field(names, false) ?? definitions(state.doc);
+export const namesIn = (state: EditorState): Addresses => state.field(names, false) ?? definitionsOf(state.doc);
 
 /** Whether "[words]" is a link because some line says where it goes. */
 export function definedIn(state: EditorState): Defined {
