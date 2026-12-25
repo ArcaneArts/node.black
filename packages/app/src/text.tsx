@@ -28,6 +28,15 @@ function decode(part: string): string {
   }
 }
 
+/** Markdown as one line of plain words, for where there is no room for more. It
+ * may be cut off anywhere, also in the middle of a link. */
+export const plainly = (markdown: string): string => markdown
+  .replace(/!?\[([^\]]*)\]\([^)]*\)?/g, '$1')
+  .replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+  .replace(/\*\*|__|~~|`/g, '')
+  .replace(/\s+/g, ' ')
+  .trim();
+
 /** For `TextEditor`, and without a node for comments and messages. Links and
  * pictures with a plain path start at the folder the node is in, and files that
  * are dropped into the text go there. */
