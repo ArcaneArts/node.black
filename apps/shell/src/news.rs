@@ -18,7 +18,7 @@ const AT_ONCE: usize = 3;
 /// the rest, and about these as well if that app is not on the phone.
 const APPS: &[(&str, &[&str])] = &[
     ("calendar", &["calendar"]),
-    ("chat", &["channel"]),
+    ("chat", &["channel", "direct"]),
     ("code", &["repository"]),
     ("mail", &["inbox"]),
     ("notes", &["note"]),
@@ -42,6 +42,9 @@ pub(crate) struct News {
     /// These are all the reminders from now on. Nothing if nobody could say, and then the ones the
     /// phone has stay.
     pub(crate) remind: Option<Vec<Remind>>,
+    /// The number on the icon of an app for one job: its notices that nobody has seen. Nothing for
+    /// the main app, or if nobody could say.
+    pub(crate) count: Option<usize>,
 }
 
 /// A notice at a moment, shown by the phone itself, also without a connection.
@@ -76,6 +79,12 @@ pub(crate) struct Whose<'a> {
 }
 
 impl Whose<'_> {
+    /// The kinds of node that an app for one job is about.
+    fn kinds(&self) -> Option<&'static [&'static str]> {
+        let mine = APPS.iter().find(|(app, _)| *app == self.app);
+        mine.map(|(_, kinds)| *kinds)
+    }
+
     /// Whether this app is the one that tells about something in a node of this kind.
     fn tells(&self, kind: Option<&str>) -> bool {
         let of = kind.and_then(|kind| APPS.iter().find(|(_, kinds)| kinds.contains(&kind)));
@@ -94,10 +103,14 @@ pub(crate) async fn all(server: &Server, folder: &Path, whose: Whose<'_>) -> New
         false => Some(Vec::new()),
     };
     let kept = remind.as_deref().unwrap_or_default();
-    let mut tell = look(server, folder, whose).await.unwrap_or_default();
+    let (mut tell, count) = look(server, folder, whose).await.unwrap_or_default();
     // The phone has shown these by itself, at the right moment.
     tell.retain(|it| !kept.iter().any(|mine| mine.is(it)));
-    News { tell, remind }
+    News {
+        tell,
+        remind,
+        count,
+    }
 }
 
 /// What the calendars of this person will remind them of. Anything with events can say so.
@@ -175,14 +188,26 @@ impl Remind {
 }
 
 /// Asks the server what is new since the last time.
-async fn look(server: &Server, folder: &Path, whose: Whose<'_>) -> Reply<Vec<Tell>> {
+async fn look(
+    server: &Server,
+    folder: &Path,
+    whose: Whose<'_>,
+) -> Reply<(Vec<Tell>, Option<usize>)> {
     #[derive(serde::Deserialize)]
     struct Page {
         items: Vec<Notice>,
     }
-    let ask = Map::from_iter([("unseen".into(), true.into()), ("limit".into(), 50.into())]);
+    let mut ask = Map::from_iter([
+        ("unseen".into(), true.into()),
+        ("limit".into(), 100.into()),
+    ]);
+    let kinds = whose.kinds();
+    if let Some(kinds) = kinds {
+        ask.insert("kinds".into(), json!(kinds));
+    }
     let page = server.run("notices", &ask).await?;
     let Page { items } = serde_json::from_value(page).map_err(Fail::here)?;
+    let count = kinds.map(|_| items.len());
     let file = folder.join(FILE);
     let last: Option<i64> = fs::read(&file)
         .ok()
@@ -191,18 +216,10 @@ async fn look(server: &Server, folder: &Path, whose: Whose<'_>) -> Reply<Vec<Tel
     // Somebody just signed in. What has been waiting there for weeks is in the app, and no news.
     let Some(last) = last else {
         keep(&file, newest.unwrap_or(0))?;
-        return Ok(Vec::new());
+        return Ok((Vec::new(), count));
     };
-    let mut new = Vec::new();
-    for it in items.into_iter().filter(|it| it.at > last) {
-        let kind = match &it.r#ref {
-            Some(at) => kind(server, at).await?,
-            None => None,
-        };
-        if whose.tells(kind.as_deref()) {
-            new.push(it);
-        }
-    }
+    let new = items.into_iter().filter(|it| it.at > last);
+    let new: Vec<_> = new.filter(|it| whose.tells(it.kind.as_deref())).collect();
     let show = if new.is_empty() {
         Vec::new()
     } else {
@@ -213,7 +230,7 @@ async fn look(server: &Server, folder: &Path, whose: Whose<'_>) -> Reply<Vec<Tel
     if let Some(newest) = newest.filter(|at| *at > last) {
         keep(&file, newest)?;
     }
-    Ok(show)
+    Ok((show, count))
 }
 
 /// Whoever signs in next starts from there.
@@ -223,20 +240,6 @@ pub(crate) fn forget(folder: &Path) {
 
 fn keep(file: &Path, last: i64) -> Reply<()> {
     fs::write(file, last.to_string()).map_err(Fail::here)
-}
-
-/// The kind of the node that something is about. None if this person cannot open it.
-async fn kind(server: &Server, at: &nbk_core::Ref) -> Reply<Option<String>> {
-    let at = at.to_string();
-    let node = at.split(['/', '#']).next().unwrap_or(&at);
-    let ask = Map::from_iter([("ref".into(), json!(node))]);
-    match server.run("get", &ask).await {
-        Ok(entry) => Ok(serde_json::from_value::<Entry>(entry)
-            .ok()
-            .map(|entry| entry.kind)),
-        Err(e @ Fail::Unreachable(_)) => Err(e),
-        Err(Fail::Said(_)) => Ok(None),
-    }
 }
 
 fn in_words(new: &[Notice], settings: &NoticeSettings, clock: Clock) -> Vec<Tell> {
@@ -281,7 +284,7 @@ mod tests {
     #[test]
     fn everything_is_told_by_exactly_one_app() {
         let both = ["calendar".to_owned(), "main".to_owned()];
-        for kind in [Some("calendar"), Some("channel"), Some("folder"), None] {
+        for kind in [Some("calendar"), Some("direct"), Some("folder"), None] {
             let main = whose("main", &both).tells(kind);
             let calendar = whose("calendar", &both).tells(kind);
             assert!(main != calendar, "{kind:?}");
@@ -315,7 +318,7 @@ mod tests {
 
     fn notice(id: &str) -> Notice {
         serde_json::from_value(json!({
-            "id": id, "who": null, "ref": "node:k29x#event/ev1", "name": "Harbor", "what": "mentioned",
+            "id": id, "who": null, "ref": "node:k29x#event/ev1", "name": "Harbor", "kind": "calendar", "what": "mentioned",
             "said": {"id": "begins", "text": "{title} is about to begin", "values": {"title": "Lunch"}, "holds": {}},
             "file": null, "at": 5, "times": 1, "seen": false, "quiet": false
         }))

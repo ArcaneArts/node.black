@@ -20,9 +20,10 @@ const encode = (path: string) => path.split('/').map(encodeURIComponent).join('/
 /** The address of a path in the tree. */
 export const toPath = (path: string, query = ''): string => `/at${path === '/' ? '' : encode(path)}${query && `?${query}`}`;
 export const toApp = (app: string, at = ''): string => `/apps/${encodeURIComponent(app)}${at && `/${encode(at)}`}`;
-/** The page with everything that a search finds, or only what is in `under`. */
-export function toSearch(text = '', under?: string | null): string {
-  const query = new URLSearchParams({ ...(text && { q: text }), ...(under && { in: under }) }).toString();
+/** The page with everything that a search finds, or only what is in `under`. In an
+ * app for one job that is what belongs to it, until somebody looks `everywhere`. */
+export function toSearch(text = '', under?: string | null, everywhere = false): string {
+  const query = new URLSearchParams({ ...(text && { q: text }), ...(under && { in: under }), ...(everywhere && { everywhere: '' }) }).toString().replace(/=$/, '');
   return `/search${query && `?${query}`}`;
 }
 /** For a link that somebody keeps. */
@@ -48,6 +49,14 @@ export function readRoute(address: string): Route {
 
 const listeners = new Set<() => void>();
 const here = () => `${location.pathname}${location.search}`;
+
+/** The pages behind this one, each at its number. A page that was loaded again
+ * knows its number, and not what is behind it. */
+const trail: string[] = [];
+const place = (): number => (history.state as { step?: number } | null)?.step ?? 0;
+/** Whether there is a page of ours to go back to. `history.length` also counts what
+ * is ahead. */
+export const isBehind = (): boolean => place() > 0;
 let now = { address: '/', route: readRoute('/') };
 function arrive() {
   now = { address: here(), route: readRoute(here()) };
@@ -55,6 +64,7 @@ function arrive() {
 }
 if (typeof window !== 'undefined') {
   now = { address: here(), route: readRoute(here()) };
+  trail[place()] = here();
   addEventListener('popstate', (e) => {
     // After a swipe, the browser or the app around us has moved the page already.
     travel(arrive, { still: still !== undefined || e.hasUAVisualTransition });
@@ -77,8 +87,11 @@ export const backStill = (): Promise<void> => new Promise((done) => {
 export function go(to: string, options?: { still?: boolean }): void {
   travel(() => {
     // Two quick presses on one thing are one step for Back.
-    const here = new URL(to, location.href).href === location.href;
-    history[here ? 'replaceState' : 'pushState'](null, '', to);
+    const same = new URL(to, location.href).href === location.href;
+    const step = place() + (same ? 0 : 1);
+    history[same ? 'replaceState' : 'pushState']({ step }, '', to);
+    trail.length = step;
+    trail[step] = here();
     arrive();
   }, options);
 }
@@ -89,8 +102,27 @@ export function replace(to: string): void {
   // Back was pressed and is being drawn. The address is the one of the page
   // before already, and the page that goes away has no say in it.
   if (here() !== now.address) return;
-  history.replaceState(null, '', to);
+  history.replaceState({ step: place() }, '', to);
+  trail[place()] = here();
   arrive();
+}
+
+/** The arrow at the top, in an app for one job, where nothing else leads around.
+ * It goes to where it says if that is behind this page, over whatever else was
+ * opened in the app since. Somebody who came from a search or a notice goes back to
+ * that first. Without a place it is one page. So the first page stays the first.
+ * `home` is where it ends if nothing is behind. */
+export function back(to: string | undefined, home: string): void {
+  const at = place();
+  const plain = (one: string) => (one === '/' || one === '/at' ? home : one);
+  const isOwn = (one: string) => plain(one).split('?')[0] === home || one.startsWith(`${home}/`);
+  for (let i = at - 1; to !== undefined && i >= 0; i -= 1) {
+    const one = trail[i];
+    if (one === undefined || !isOwn(one)) break;
+    if (plain(one) === to) return history.go(i - at);
+  }
+  if (at > 0) return history.back();
+  replace(to !== undefined && isOwn(to) ? to : home);
 }
 
 const listen = (tell: () => void) => {

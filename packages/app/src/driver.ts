@@ -87,6 +87,10 @@ export interface AppWeb {
   finds: { kind: string } | { shape: string };
   /** The whole app. */
   screen: Lazy<AppScreen>;
+  /** Its list has a field for searching at the top. Then an app that is only this
+   * one has no other button for it, and the list says how to look everywhere:
+   * `useEverywhere`. */
+  seeks?: true;
   /** Somebody shared something from another app of their phone. It is kept, and
    * then the app opens at `?new`, where it asks where that goes. Left out where
    * an app has no use for it. */

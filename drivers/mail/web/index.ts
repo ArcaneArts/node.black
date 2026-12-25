@@ -25,6 +25,7 @@ export default driver({
     name: 'Mail',
     icon: Mail,
     finds: { kind: 'inbox' },
+    seeks: true,
     screen: () => import('./src/app.tsx'),
     count: (all) => ({ count: all.reduce((sum, { status }) => sum + stat(status, 'unread'), 0) }),
   }],
