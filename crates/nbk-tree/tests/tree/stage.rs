@@ -1,6 +1,6 @@
 //! A small organization on real storage, and drivers to try things with.
 
-use crate::hooked::{AfterEdit, Hooked};
+use crate::hooked::{Hooked, Hooks};
 use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Error, Limits, Op};
 use nbk_driver::*;
 use nbk_store::Store;
@@ -18,8 +18,7 @@ pub struct Stage {
     pub dana: Caller,
     pub clock: Arc<AtomicI64>,
     pub trouble: Arc<Mutex<Vec<String>>>,
-    pub after_edit: AfterEdit,
-    pub after_look: AfterEdit,
+    pub hooks: Hooks,
     folder: tempfile::TempDir,
 }
 
@@ -27,15 +26,13 @@ fn open(
     folder: &std::path::Path,
     clock: &Arc<AtomicI64>,
     trouble: &Arc<Mutex<Vec<String>>>,
-    after_edit: &AfterEdit,
-    after_look: &AfterEdit,
+    hooks: &Hooks,
 ) -> Tree {
     let (clock, trouble) = (clock.clone(), trouble.clone());
     Tree::open(Setup {
         storage: Arc::new(Hooked {
             store: Store::open(folder).unwrap(),
-            after_edit: after_edit.clone(),
-            after_look: after_look.clone(),
+            hooks: hooks.clone(),
         }),
         drivers: vec![
             Arc::new(Basics),
@@ -73,9 +70,8 @@ impl Stage {
         let folder = tempfile::tempdir().unwrap();
         let clock = Arc::new(AtomicI64::new(1_798_128_000_000));
         let trouble = Arc::default();
-        let after_edit = AfterEdit::default();
-        let after_look = AfterEdit::default();
-        let tree = open(folder.path(), &clock, &trouble, &after_edit, &after_look);
+        let hooks = Hooks::default();
+        let tree = open(folder.path(), &clock, &trouble, &hooks);
         assert!(tree.is_new());
         let code = tree.found("Tidewater", "Dana").await.unwrap().code;
         let dana = enter(&tree, &code).await;
@@ -84,8 +80,7 @@ impl Stage {
             dana,
             clock,
             trouble,
-            after_edit,
-            after_look,
+            hooks,
             folder,
         }
     }
@@ -97,19 +92,17 @@ impl Stage {
             dana,
             clock,
             trouble,
-            after_edit,
-            after_look,
+            hooks,
             folder,
         } = self;
         drop(tree);
-        let tree = open(folder.path(), &clock, &trouble, &after_edit, &after_look);
+        let tree = open(folder.path(), &clock, &trouble, &hooks);
         Self {
             tree,
             dana,
             clock,
             trouble,
-            after_edit,
-            after_look,
+            hooks,
             folder,
         }
     }
@@ -312,7 +305,7 @@ impl Driver for Lists {
                 NoticeDef::new("new", "{title} is new"),
                 NoticeDef::new("invited", "you are invited to {title}").reaches(),
             ],
-            runners: ["later", "careful", "broken", "today"]
+            runners: ["later", "careful", "broken", "today", "hung_up"]
                 .map(|id| RunnerDef::new(id, When::Asked))
                 .into(),
             live: vec![LiveDef {
@@ -320,6 +313,11 @@ impl Driver for Lists {
                 needs: Level::Write,
             }],
             settings: vec![FieldDef::new("n", "N", Holds::Number)],
+            calls: Some(CallDef {
+                needs: Level::Write,
+                rings: true,
+                over: "hung_up".into(),
+            }),
             ..Kind::records("list", "List")
         };
         let grid = Kind {
@@ -351,6 +349,28 @@ impl Driver for Lists {
             row.fields = defined.iter().map(field).collect();
         }
         Ok(kind)
+    }
+
+    /// What happened to `log/old.txt`: three things, the second of them by whoever asks.
+    async fn past(&self, cx: &Cx, at: &str, after: Option<&str>, limit: usize) -> Did<Vec<Past>> {
+        if at != "log/old.txt" {
+            return Err(nbk_driver::Error::not_found(at));
+        }
+        let one = |n: i64| Past {
+            id: format!("c{n}"),
+            at: n,
+            who: Author {
+                user: match n {
+                    1 => None,
+                    2 => cx.caller.user.clone(),
+                    _ => Some("nobody1234".into()),
+                },
+                name: format!("Mika {n}"),
+            },
+            text: format!("Change {{n}} {n}"),
+        };
+        let before = after.map_or(4, |id| id[1..].parse().unwrap());
+        Ok((1..before).rev().map(one).take(limit).collect())
     }
 
     async fn act(&self, cx: &Cx, call: &Call) -> Did<Outcome> {
@@ -468,6 +488,11 @@ impl Driver for Lists {
                 Outcome::default()
                     .say("added", &seen)
                     .patch(seen.with("title", "sent"))
+            }
+            // What the core says about a call, word for word.
+            "hung_up" => {
+                let new = thing(memo.to_string());
+                return Ok(Outcome::default().say("added", &new).put(new));
             }
             "today" => {
                 let new = thing(today(cx));

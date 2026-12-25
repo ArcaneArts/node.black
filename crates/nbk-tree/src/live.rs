@@ -49,21 +49,42 @@ impl Changes {
 
 /// Something to look into.
 #[derive(Clone)]
-enum Bell {
+pub(crate) enum Bell {
     Changed(Arc<Changed>),
     /// An account or a connection is different now.
     Accounts,
     Here(NodeId, Vec<Present>),
     Live(Arc<Message>),
+    /// A message for one connection of one person, and nobody else.
+    Between(Arc<Message>, Caller),
+    /// A call at a node, or that it is over.
+    Call(NodeId, Arc<Option<CallNow>>),
     /// These users were told something.
     Told(Arc<Vec<String>>),
 }
 
-struct Message {
-    node: NodeId,
-    who: Who,
-    message: String,
-    values: Fields,
+pub(crate) struct Message {
+    pub node: NodeId,
+    pub who: Who,
+    pub message: String,
+    pub values: Fields,
+}
+
+/// Whether it is the same person through the same connection. Their time zone may
+/// have changed on the way.
+fn is_same(one: &Caller, other: &Caller) -> bool {
+    one.user == other.user && one.connection == other.connection
+}
+
+impl Message {
+    fn event(&self) -> Event {
+        Event::Live {
+            r#ref: self.node.clone().into(),
+            who: Box::new(self.who.clone()),
+            message: self.message.clone(),
+            values: self.values.clone(),
+        }
+    }
 }
 
 /// Somebody who is looking at a node.
@@ -83,6 +104,11 @@ impl Live {
             here: Mutex::default(),
             online: Mutex::default(),
         }
+    }
+
+    /// Rings for everybody. Nobody may be listening, and that is fine.
+    pub fn ring(&self, bell: Bell) {
+        let _ = self.bells.send(bell);
     }
 
     /// Rings for users who were told something.
@@ -234,6 +260,7 @@ impl Inner {
                 user: None,
                 through: None,
                 really: None,
+                name: None,
             };
             it.rev = None;
             let it = Box::new(it);
@@ -399,19 +426,26 @@ impl Inner {
                 r#ref: node.clone().into(),
                 who: who.clone(),
             }],
-            Bell::Live(it) if opens(&it.node)? => vec![Event::Live {
-                r#ref: it.node.clone().into(),
-                who: it.who.clone(),
-                message: it.message.clone(),
-                values: it.values.clone(),
-            }],
+            Bell::Live(it) if opens(&it.node)? => vec![it.event()],
+            Bell::Between(it, to) if is_same(to, caller) && opens(&it.node)? => {
+                vec![it.event()]
+            }
+            // Without naming it, or nobody could be called.
+            Bell::Call(node, call) => match self.place(node) {
+                Ok((place, _)) if me.sees(&place) => vec![Event::Call {
+                    r#ref: node.clone().into(),
+                    call: Option::clone(call),
+                }],
+                Ok(_) | Err(Error::NotFound { .. }) => vec![],
+                Err(e) => return Err(e),
+            },
             Bell::Told(users) if users.iter().any(|user| user == me.id().as_str()) => {
                 let (news, last) = self.news(&me, *noticed)?;
                 *noticed = last;
                 let event = |it| Event::Notice { it: Box::new(it) };
                 news.into_iter().map(event).collect()
             }
-            Bell::Here(..) | Bell::Live(_) | Bell::Told(_) => vec![],
+            Bell::Here(..) | Bell::Live(_) | Bell::Between(..) | Bell::Told(_) => vec![],
         })
     }
 

@@ -4,13 +4,16 @@
 import { go, type NoticeBody, toRef } from '@node-black/app';
 import { refOf, refToRecord, useAskAll, useClient, useList } from '@node-black/client';
 import { Act, ActRow, Facts, Loading, Nothing, PickOne, say, Section, Text, useClock } from '@node-black/ui';
-import { CalendarDays, CalendarX } from 'lucide-react';
+import { CalendarX } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { zoneClock } from './days.ts';
 import { named, type Reply } from './events.ts';
 import { whenOf } from './event-panel.tsx';
 import { homeOf, postOf, takeIn } from './post.ts';
 import { eventsIn } from './read-file.ts';
+
+/** What stands in the list for a calendar that is not there yet. */
+const NEW = 'new';
 
 export default function Invited({ text, onClose }: NoticeBody) {
   const post = useMemo(() => postOf(text), [text]);
@@ -43,20 +46,32 @@ function Invitation({ text, uid, off, onClose }: { text: string; uid: string; of
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const own = mine.find((it) => it.above.some((folder) => folder.ref === refOf(client.me)));
-  const into = known ?? mine.find((it) => it.ref === picked) ?? own ?? mine[0];
+  // Whoever can open the calendar it is in answers there. A copy would only
+  // stand beside it.
+  const home = useMemo(() => homeOf(uid), [uid]);
+  const ours = home && !known && items.some((it) => it.ref === home.calendar) ? home : null;
+  // Never by itself into a calendar of others, who would all see it.
+  const into = known ?? mine.find((it) => it.ref === picked) ?? own ?? null;
   if (loading || there.some((it) => it.loading)) return <Loading />;
-  if (off && !known) return <Nothing title="It is not in your calendars" icon={CalendarX} act={{ label: 'All right', does: onClose }}>There is nothing to take out.</Nothing>;
-  if (!into) return <Nothing title="No calendar to put it in" icon={CalendarDays}>Make one in the Calendar app first, and open this again.</Nothing>;
+  if (off && !known) return <Nothing title={ours ? 'It is crossed out already' : 'It is not in your calendars'} icon={CalendarX} act={{ label: 'All right', does: onClose }}>There is nothing to take out.</Nothing>;
 
   const take = async (said: Reply | null) => {
     setBusy(true);
+    const answer = (ref: string, on: string) => client.do('call', { ref, action: 'answer', on, input: { answer: said } }, { quiet: true }).done;
     try {
-      const { ids: [id], left_out: [why] } = await takeIn(client, into.ref, text);
+      if (ours && said) {
+        await answer(ours.calendar, ours.event);
+        onClose();
+        say(`You said ${said}`);
+        return go(toRef(refToRecord(ours.calendar, 'event', ours.event)));
+      }
+      const made = into ?? (await client.do('create', { in: refOf(client.me), name: 'calendar', kind: 'calendar', rename: true }, { quiet: true }).done).entry;
+      const { ids: [id], left_out: [why] } = await takeIn(client, made.ref, text);
       if (id === undefined) throw new Error(why ?? 'There was nothing in it to take in');
-      if (said) await client.do('call', { ref: into.ref, action: 'answer', on: id, input: { answer: said } }, { quiet: true }).done;
+      if (said) await answer(made.ref, id);
       onClose();
-      say(said ? `You said ${said}. It is in ${into.name}` : `It is crossed out in ${into.name}`);
-      go(toRef(refToRecord(into.ref, 'event', id)));
+      say(said ? `You said ${said}. It is in ${made.name}` : `It is crossed out in ${made.name}`);
+      go(toRef(refToRecord(made.ref, 'event', id)));
     } catch (e) {
       say(e instanceof Error ? e.message : String(e));
       setBusy(false);
@@ -71,7 +86,7 @@ function Invitation({ text, uid, off, onClose }: { text: string; uid: string; of
         ...(one.place ? [{ name: 'Place', value: one.place }] : []),
       ] : []} />
       {known ? <Text quiet>It is in {known.name} already.</Text>
-        : mine.length > 1 && <Section title="Put it in" quiet><PickOne label="Put it in" value={into.ref} onPick={setPicked} options={mine.map((it) => ({ id: it.ref, name: it.name }))} /></Section>}
+        : !ours && <Section title="Put it in" quiet><PickOne label="Put it in" value={into?.ref ?? NEW} onPick={setPicked} options={[...(own ? [] : [{ id: NEW, name: 'A new calendar of yours' }]), ...mine.map((it) => ({ id: it.ref, name: it.name }))]} /></Section>}
       <ActRow>
         {off ? <Act main do={{ label: 'Cross it out', icon: CalendarX, not, does: () => void take(null) }} /> : (
           <>

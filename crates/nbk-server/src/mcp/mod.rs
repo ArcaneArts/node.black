@@ -11,7 +11,7 @@
 mod tools;
 mod words;
 
-use crate::arriving::Arriving;
+use crate::arriving::{Arriving, LARGEST_INPUT};
 use crate::connect;
 use crate::door::Door;
 use crate::origin;
@@ -144,7 +144,7 @@ async fn answer(door: &Door, avatar: Option<&str>, request: Request) -> Response
             return out;
         }
     };
-    let bytes = match Arriving(body).small().await {
+    let bytes = match Arriving(body).small(LARGEST_INPUT).await {
         Ok(bytes) => bytes,
         Err(fail) => return fail.into_response(),
     };

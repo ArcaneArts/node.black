@@ -5,13 +5,14 @@
 //   node apps/shell/app.ts main iphone --device   for a real phone, unsigned
 //   node apps/shell/app.ts main android
 //   node apps/shell/app.ts main android --x86     also for an emulator on a computer with another chip
+//   node apps/shell/app.ts main icons             only its icons, which Cargo wants to see
 //
 // Add --release for a small and fast build. The last line it prints is the file it made.
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 
 const shell = import.meta.dirname;
 const [name = '', platform = '', ...flags] = process.argv.slice(2);
@@ -25,10 +26,12 @@ const app = join(shell, '..', name);
 interface Words {
   only?: string;
   takes?: string[];
+  /** What touching and holding the icon offers, and where each one goes. */
+  adds?: { name: string; link: string }[];
   exact?: boolean;
 }
-const config = JSON.parse(readFileSync(join(app, 'tauri.conf.json'), 'utf8')) as { productName: string; build: { frontendDist: string }; plugins?: { 'node-black'?: Words } };
-const { takes = [], exact = false } = config.plugins?.['node-black'] ?? {};
+const config = JSON.parse(readFileSync(join(app, 'tauri.conf.json'), 'utf8')) as { productName: string; identifier: string; build: { frontendDist: string }; plugins?: { 'node-black'?: Words } };
+const { takes = [], adds = [], exact = false } = config.plugins?.['node-black'] ?? {};
 /** The main app also takes `nodeblack:` in front of any link to a server, as on a computer. */
 const schemes = [`nbk-${name}`, ...(name === 'main' ? ['nodeblack'] : [])];
 const target = process.env['CARGO_TARGET_DIR'] ?? join(shell, '..', 'target');
@@ -108,6 +111,7 @@ function android(): string {
   callTauri(join(app, 'gen', 'android', 'buildSrc'));
   manifest(join(app, 'gen', 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));
   icons();
+  anotherApp();
   tauri('android', 'build', '--apk', '--target', 'aarch64', ...(flags.includes('--x86') ? ['x86_64'] : []), ...shared, ...(release ? [] : ['--debug']));
   return newestFile(join(app, 'gen', 'android', 'app', 'build', 'outputs', 'apk'), '.apk');
 }
@@ -123,7 +127,9 @@ function template(): string {
   ];
   const file = join(target, 'xcode', `${name}.yml`);
   mkdirSync(join(target, 'xcode'), { recursive: true });
-  writeFileSync(file, readFileSync(join(shell, 'ios', 'project.yml'), 'utf8').replace('[SCHEMES]', () => `[${schemes.join(', ')}]`).replace('{ TAKES }', () => `{ ${rules.join(', ')} }`));
+  writeFileSync(file, readFileSync(join(shell, 'ios', 'project.yml'), 'utf8').replace('[SCHEMES]', () => `[${schemes.join(', ')}]`).replace('{ TAKES }', () => `{ ${rules.join(', ')} }`).replace('[ADDS]', () => JSON.stringify(
+    adds.map(({ name: title, link }) => ({ UIApplicationShortcutItemType: link, UIApplicationShortcutItemTitle: title, UIApplicationShortcutItemIconSymbolName: link.includes('search') ? 'magnifyingglass' : 'plus' })),
+  )));
   return file;
 }
 
@@ -135,16 +141,38 @@ function manifest(file: string) {
     filter(['VIEW'], ['<category android:name="android.intent.category.BROWSABLE" />', ...schemes.map((one) => `<data android:scheme="${one}" />`)]),
     ...(takes.length > 0 ? [filter(['SEND', 'SEND_MULTIPLE'], takes.map((one) => `<data android:mimeType="${one}" />`))] : []),
   ];
+  const icon = addsFor(join(dirname(file), 'res'));
   const permission = exact ? '<uses-permission android:name="android.permission.USE_EXACT_ALARM" />' : '';
   const block = (text: string) => `<!-- app.ts -->${text}<!-- /app.ts -->`;
   const before = readFileSync(file, 'utf8').replaceAll(/<!-- app\.ts -->.*?<!-- \/app\.ts -->/gs, '');
-  let after = before.replace('</activity>', () => `${block(mine.join(''))}</activity>`).replace('<application', () => `${block(permission)}<application`);
+  let after = before.replace('</activity>', () => `${block(mine.join('') + icon)}</activity>`).replace('<application', () => `${block(permission)}<application`);
   // Without this Android starts the screen again, and with it the page, whenever one of these changes:
   // the size of the text, the language, or a phone network that has just come up.
   const all = 'orientation|screenSize|smallestScreenSize|screenLayout|density|colorMode|uiMode|keyboard|keyboardHidden|navigation|touchscreen|locale|layoutDirection|grammaticalGender|fontScale|fontWeightAdjustment|mcc|mnc';
   after = after.replace(/android:configChanges="[^"]*"/, `android:configChanges="${all}"`);
   if (!after.includes(all) || !after.includes(mine[0] ?? '')) throw new Error(`Tauri changed ${file}, so app.ts has to change with it`);
   writeFileSync(file, after);
+}
+
+/** What touching and holding the icon offers. Android wants the words in a file of their own. */
+function addsFor(res: string): string {
+  if (adds.length === 0) return '';
+  const words = adds.map(({ name: title }, i) => `<string name="nbk_add_${i}">${title}</string>`);
+  const all = adds.map(({ link }, i) => `<shortcut android:shortcutId="add${i}" android:icon="@drawable/${link.includes('search') ? 'nbk_search' : 'nbk_add'}" android:shortcutShortLabel="@string/nbk_add_${i}"><intent android:action="android.intent.action.VIEW" android:targetPackage="${config.identifier}" android:targetClass="${config.identifier}.MainActivity" android:data="nbk-${name}:${link}" /></shortcut>`);
+  for (const folder of ['values', 'xml']) mkdirSync(join(res, folder), { recursive: true });
+  writeFileSync(join(res, 'values', 'nbk_adds.xml'), `<resources>${words.join('')}</resources>\n`);
+  writeFileSync(join(res, 'xml', 'nbk_adds.xml'), `<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">${all.join('')}</shortcuts>\n`);
+  return '<meta-data android:name="android.app.shortcuts" android:resource="@xml/nbk_adds" />';
+}
+
+// All apps share what is compiled. Tauri writes a few files into an app while it compiles, and does
+// not notice that this is another app than last time. It does notice when such a file has changed.
+function anotherApp() {
+  const apps = join(shell, '..');
+  for (const one of readdirSync(apps)) {
+    const file = join(apps, one, 'gen', 'android', 'app', 'src', 'main', 'java', 'black', 'node', one, 'generated', 'TauriActivity.kt');
+    if (existsSync(file)) utimesSync(file, new Date(), new Date());
+  }
 }
 
 // Gradle calls Tauri back to build the Rust half. What Tauri writes there only works when a package
@@ -167,9 +195,13 @@ function newestFile(folder: string, end: string): string {
   return first;
 }
 
+if (platform === 'icons') {
+  icons();
+  process.exit();
+}
 const build = { desktop, iphone, android }[platform];
 if (!build) {
-  console.error('Usage: node apps/shell/app.ts <app> <desktop | iphone | android> [--device] [--release]');
+  console.error('Usage: node apps/shell/app.ts <app> <desktop | iphone | android | icons> [--device] [--release]');
   process.exit(2);
 }
 page();
