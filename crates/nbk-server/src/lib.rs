@@ -41,6 +41,7 @@ mod uploads;
 mod web;
 
 pub use door::{Door, Settings};
+pub use input::{needs_some as needs_input, read_input};
 pub use serve::serve;
 pub use web::Web;
 
