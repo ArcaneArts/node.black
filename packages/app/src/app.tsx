@@ -74,7 +74,8 @@ export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, 
 function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now: () => number; timeZone: string | undefined; hour12: boolean | undefined; titlebar: 'browser' | 'mac' }) {
   const client = useClient();
   const device = useDevice();
-  const { items: users } = useList('users', {});
+  // Also those who were removed, because history still speaks of them.
+  const { items: users } = useList('users', { gone: true });
   const words = useMemo(() => writing({ ...textHosts(client), Card: NodeCard }), [client]);
   const host = useMemo((): Host => {
     const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}` }) : undefined }]));

@@ -102,6 +102,28 @@ export const USER: Check[] = [
     },
   },
   {
+    name: 'user: removing somebody says first what will happen, and can be taken back', at: '/at/users/lee?me=dana', on: desktop,
+    async run(page) {
+      await page.getByRole('button', { name: 'Remove Lee' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Remove Lee' });
+      const go = dialog.getByRole('button', { name: 'Remove Lee' });
+      must(await go.isDisabled(), 'it can be done before anybody was picked');
+      await dialog.getByRole('button', { name: 'Who gets their things' }).click();
+      await page.getByRole('option', { name: /Sam/ }).waitFor();
+      same(await page.getByRole('option', { name: /Claude|Lee/ }).count(), 0, 'who it cannot go to');
+      await page.getByRole('option', { name: /Sam/ }).click();
+      await dialog.getByText('Sam gets', { exact: true }).waitFor();
+      await dialog.getByText('Cut off', { exact: true }).waitFor();
+      await go.click();
+      await page.getByText('Lee is gone, and Sam has their things').waitFor();
+      await page.getByRole('heading', { name: 'users', level: 1, exact: true }).waitFor();
+      await page.locator('[role=row]:has(b:text-is("sam"))').waitFor();
+      same(await page.locator('[role=row]:has(b:text-is("lee"))').count(), 0, 'Lee in the list');
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await page.locator('[role=row]:has(b:text-is("lee"))').waitFor();
+    },
+  },
+  {
     name: 'user: who manages users sees the account and not the files', at: '/at/users/lee?me=dana', on: desktop,
     async run(page) {
       await page.getByText('You see this because you manage users.').waitFor();
