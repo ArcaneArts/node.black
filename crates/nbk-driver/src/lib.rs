@@ -84,10 +84,14 @@ pub trait Driver: Send + Sync + 'static {
     /// The caller has no user, unless somebody asked for this run with
     /// [`Wake::mine`]. Then it is them, and there is no memo.
     ///
-    /// One runner of a node never runs twice at once. Different ones may run
-    /// side by side, and a wake that arrives during a run leads to another. A
-    /// run may take minutes and save on the way with [`Cx::save`]. When the
-    /// program ends it is cut off, wherever it is.
+    /// One runner of a node never runs twice at once, apart from runs for
+    /// different people. Different ones may run side by side, and a wake that
+    /// arrives during a run leads to another. A run may take minutes and save on
+    /// the way with [`Cx::save`]. When the program ends it is cut off, wherever
+    /// it is.
+    ///
+    /// Nothing is saved over what somebody else changed since the run began.
+    /// Then the save is refused, and the runner is asked again.
     async fn run(&self, _cx: &Cx, runner: &str, _memo: Value) -> Result<Outcome> {
         Err(Error::unsupported(format!("runner {runner}")))
     }
@@ -161,6 +165,19 @@ pub trait Driver: Send + Sync + 'static {
     /// Reads something this driver lists.
     async fn read(&self, _cx: &Cx, at: &str) -> Result<Body> {
         Err(Error::not_found(at))
+    }
+
+    /// What happened to something this driver lists, the last first. Starts after
+    /// the one with the ID in `after`, and gives at most `limit`, so a page after
+    /// the last one is empty.
+    async fn past(
+        &self,
+        _cx: &Cx,
+        _at: &str,
+        _after: Option<&str>,
+        _limit: usize,
+    ) -> Result<Vec<Past>> {
+        Err(Error::unsupported("history"))
     }
 
     /// The level someone needs for a request in a protocol of the driver's own,

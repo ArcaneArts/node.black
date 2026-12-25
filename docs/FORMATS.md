@@ -1,6 +1,6 @@
 # File formats
 
-Status: mail, mailboxes, calendars, contacts, HTML, PDF, office files, tables, archives and plain text are read. The rest is next. The code is [`crates/nbk-formats`](../crates/nbk-formats/src/lib.rs).
+Status: mail, mailboxes, calendars, contacts, HTML, PDF, office files, rich text, notebooks, tables, archives and plain text are read. The code is [`crates/nbk-formats`](../crates/nbk-formats/src/lib.rs).
 
 Each reader turns the bytes of a file into plain data. A screen, the search index and an AI all use the same answer.
 
@@ -15,6 +15,8 @@ Each reader turns the bytes of a file into plain data. A screen, the search inde
 | `.vcf`, versions 2.1, 3.0 and 4.0 | The same, and a plain card with names, numbers and addresses | Yes |
 | HTML | A copy that is safe to show, the text a person would see, the text that is hidden from people, every link, and every picture from outside | |
 | `.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp` | Headings, paragraphs, lists, tables, links, notes and the words for pictures, in the order they are read | |
+| `.rtf` | The same, without pictures. Written by TextEdit, WordPad and Word. | |
+| `.ipynb` | A notebook as Markdown: the words, the code, and what it printed. Pictures are left out. | |
 | `.pdf` | Its text, put back into headings, paragraphs, lists and tables, page by page | |
 | Pictures | How large they are the way people see them, when, where and with which camera they were taken, and a small copy that is the right way up | |
 | Sound and video | How long, how large, how they are stored, title, artist, album, and the cover | |
@@ -43,6 +45,9 @@ The files driver offers other forms of a file as things below it. They are made 
 | `node:k29x/about.json` | What it is, by its contents, and what a picture or a song says about itself |
 | `node:k29x/small.jpg` | A small copy of a picture, the cover of a song, or the picture that some documents bring |
 | `node:k29x/inside/…` | The files in an archive. Listing `node:k29x/inside` shows its folders. |
+| `node:k29x/table/0/300` | A hundred rows of the first sheet of a table, from row 300 on, as JSON. For CSV, Excel and OpenDocument. It is made for the screen that shows tables, and is not listed. |
+
+A file in an archive has all of these as well: `node:k29x/inside/papers/lease.docx/text.md`. An archive in an archive can be opened too, up to four deep.
 
 Search sees the same text, without what is hidden from people, so nobody finds a file by words that they cannot see in it. A file also has the fact `type`, such as `pdf` or `office`. One that is damaged or has a password is still found by its name.
 
@@ -72,6 +77,7 @@ They are zip files with XML inside, and we read that ourselves. This is for read
 
 - Numbers in a sheet look as they do in Excel where it matters: days, times and percent. Other formats, such as money, show the plain number. Formulas show their last result.
 - A sheet gives at most 20,000 rows and 200 columns, and the document says that there was more.
+- As a document, long gaps and empty first columns are left out. As a table on the screen, every cell stays where it is, so `B12` is also `B12` in Excel.
 - Text that is hidden in Word, or white, or tiny, comes apart from the rest, as it does for HTML. Hidden sheets and slides are kept, and say that they are hidden.
 - Deleted text that Word still keeps is left out. Added text is there.
 
