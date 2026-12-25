@@ -394,16 +394,18 @@ async fn a_level_is_the_same_however_somebody_came_to_it() {
 
     for level in [Read, Write, Admin] {
         let some = Some(level);
+        // What is closed lets in an Admin from above, and nobody else from there.
+        let closed = some.filter(|level| *level == Admin);
         for (way, shares, levels) in [
             (
                 "at the top",
                 vec![("/", level, plain())],
-                [some, None, None],
+                [some, closed, None],
             ),
             (
                 "one folder up",
                 vec![("/shared", level, plain())],
-                [some, None, None],
+                [some, closed, None],
             ),
             (
                 "at the folder",
@@ -438,7 +440,7 @@ async fn a_level_is_the_same_however_somebody_came_to_it() {
             (
                 "less below than above",
                 vec![("/shared", level, plain()), (PLACES[0], Read, plain())],
-                [some, None, None],
+                [some, closed, None],
             ),
             (
                 "everywhere",
@@ -468,14 +470,14 @@ async fn a_level_is_the_same_however_somebody_came_to_it() {
         let text = text.as_str().unwrap();
         let boss = ways.person(&[("/shared", Admin, plain())]).await;
         let ai = ways.stage.connected(&boss, None, text, None).await;
-        ways.expect("an AI", &ai, [some, None, None]).await;
+        ways.expect("an AI", &ai, [some, some, None]).await;
         let there = Some(&[PLACES[0]][..]);
         let ai = ways.stage.connected(&boss, None, text, there).await;
         ways.expect("an AI for this folder", &ai, [some, None, None])
             .await;
         let small = ways.person(&[("/shared", level, plain())]).await;
         let ai = ways.stage.connected(&small, None, "admin", None).await;
-        ways.expect("an AI of somebody", &ai, [some, None, None])
+        ways.expect("an AI of somebody", &ai, [some, closed, None])
             .await;
         let both = [("/shared", Admin, plain()), ("/other", Admin, plain())];
         let boss = ways.person(&both).await;
