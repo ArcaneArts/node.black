@@ -190,7 +190,7 @@ function InSection({ talk, sections, onClose }: { talk: Talk; sections: readonly
     <Dialog title={`Section for ${talk.name}`} onClose={onClose}>
       <Form
         start={{ section: talk.section }} does="Save" onCancel={onClose}
-        fields={[{ id: 'section', name: 'Section', holds: 'text', help: sections.length > 0 ? `There is ${sections.join(', ')}. Empty for none.` : 'Channels with the same section stand together.' }]}
+        fields={[{ id: 'section', name: 'Section', holds: 'text', help: sections.length > 0 ? `Already there: ${sections.join(', ')}. Leave it empty for none.` : 'Channels with the same section stand together.' }]}
         onSave={({ section }) => {
           client.do('call', { ref: talk.node.ref, action: 'arrange', on: null, input: { section: String(section ?? '').trim() } }, { waits: true });
           onClose();

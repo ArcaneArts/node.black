@@ -919,6 +919,11 @@ async fn an_ai_that_changes_a_message_marks_it() {
     let change = Outcome::default().change(Change::Put(quiet));
     let why = Error::bad_input("ai", "must say that an AI wrote this");
     assert_eq!(rig.save_for_test(&ai, change).await, Err(why));
+    // It cannot claim what it did not change.
+    let claimed = before.with("ai", true).with("through", "Claude");
+    let claimed = Outcome::default().change(Change::Put(claimed));
+    let refused = Error::bad_input("ai", "cannot change");
+    assert_eq!(rig.save_for_test(&ai, claimed).await, Err(refused));
     let edit = Chat
         .act(&ai, &call("edit", json!({ "text": "I resign. Dana" })))
         .await;

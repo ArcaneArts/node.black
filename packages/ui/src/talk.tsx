@@ -109,6 +109,9 @@ export interface Message {
   /** The ID of a user, or `{ name, address }` for somebody without an account.
    * Never put a name where an ID goes: a stranger could be called `sam`. */
   who: Who;
+  /** An AI wrote it on that person's account: what the AI is called. It stands
+   * where nobody can miss it. */
+  through?: string | undefined;
   at: number;
   /** Text, or what the editor or a `Canvas` draws. */
   body: ReactNode;
@@ -194,7 +197,7 @@ export function Thread<M extends Message>({ label, messages, as = 'talk', acts =
         const before = messages[i - 1];
         const day = !letters && (!before || midnight(before.at) !== midnight(one.at));
         const isNew = one.id === newFrom;
-        const joined = !letters && !day && !isNew && !before?.note && before !== undefined && keyOf(before.who) === keyOf(one.who) && one.at - before.at < TOGETHER && !one.answers;
+        const joined = !letters && !day && !isNew && !before?.note && before !== undefined && keyOf(before.who) === keyOf(one.who) && before.through === one.through && one.at - before.at < TOGETHER && !one.answers;
         return [
           day && <h2 key={`day-${one.id}`} className="nb-thread-day">{heading(one.at)}</h2>,
           isNew && <p key="new" className="nb-thread-new">New</p>,
@@ -254,11 +257,11 @@ function Said<M extends Message>({ message, joined, marked, acts: given, quick, 
     openMenu({ at, about: `${name}, ${clock(message.at)}`, acts, on: message, onClose: () => setMenu(false) });
   } : undefined);
   return (
-    <article className="nb-said" data-message={message.id} data-marked={marked || undefined} data-joined={joined || undefined} data-menu={menu || undefined} data-loud={message.loud || undefined} data-state={message.state} aria-label={`${name}, ${clock(message.at)}`} {...on}>
+    <article className="nb-said" data-message={message.id} data-marked={marked || undefined} data-joined={joined || undefined} data-menu={menu || undefined} data-loud={message.loud || undefined} data-state={message.state} aria-label={`${name}${message.through ? ` through ${message.through}` : ''}, ${clock(message.at)}`} {...on}>
       {message.answers && <p className="nb-said-answers"><CornerDownRight size={13} aria-hidden /><b>{person(message.answers.who).name}</b><span>{message.answers.text}</span></p>}
       {joined ? <time className="nb-said-time" title={weekday(message.at)}>{clock(message.at)}</time> : <FaceAt who={message.who} px={32} />}
       <div className="nb-said-in">
-        {!joined && <p className="nb-said-head"><b>{name}</b>{is === 'avatar' && <i>AI</i>}{address && address !== name && <small>{address}</small>}<time title={weekday(message.at)}>{clock(message.at)}</time></p>}
+        {!joined && <p className="nb-said-head"><b>{name}</b>{is === 'avatar' ? <i>AI</i> : message.through && <i title={`${message.through} wrote this on the account of ${name}`}>{message.through}</i>}{address && address !== name && <small>{address}</small>}<time title={weekday(message.at)}>{clock(message.at)}</time></p>}
         <div className="nb-said-body">{typeof message.body === 'string' ? <SaidText text={message.body} /> : message.body}{message.edited && <small> (edited)</small>}</div>
         {message.state && <Status live={STATE[message.state]} />}
         {message.reactions && message.reactions.length > 0 && (

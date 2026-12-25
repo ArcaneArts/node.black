@@ -406,8 +406,10 @@ export const CHAT: Check[] = [
       await page.getByRole('treegrid', { name: 'Conversations' }).focus();
       await page.keyboard.press('Home');
       same(await page.locator('h1').innerText(), 'regatta', 'what is open');
+      const [first = ''] = await names(page);
+      must(first !== 'regatta', 'it is the first one itself');
       await page.keyboard.press('Enter');
-      await open1(page, 'harbor');
+      await open1(page, first);
       await page.keyboard.press('ControlOrMeta+k');
       await page.keyboard.type('Next with');
       await page.getByRole('option', { name: /Next with something new/ }).waitFor();
@@ -485,7 +487,9 @@ export const CHAT: Check[] = [
       await until(page, async () => (await counted(page, 'weather')) === '1', 'a mention does not count');
       await choose('weather', 'Quiet for me');
       await until(page, async () => (await counted(page, 'weather')) === '', 'it still counts');
-      await call(page, 'sam', 'read', {}, null, 'node:weather');
+      // For Dana the others are new, and stand above until they are read.
+      for (const id of ['minutes-talk', 'regatta']) await wire(page, 'call', { ref: `node:${id}`, action: 'read', on: null, input: {} });
+      await until(page, async () => (await names(page)).indexOf(LONG_NAME) > (await names(page)).indexOf('Lee'), 'it is still new');
       const order = async () => (await names(page)).filter((one) => ['weather', 'winter', LONG_NAME].includes(one));
       same(await order(), [LONG_NAME, 'weather'], 'the order');
       await choose('weather', 'Move up');
@@ -493,7 +497,7 @@ export const CHAT: Check[] = [
       await choose('weather', 'Section');
       await page.getByRole('textbox', { name: 'Section' }).fill('Summer');
       await page.keyboard.press('Enter');
-      await until(page, async () => (await names(page)).slice(-2).join() === 'weather,regatta', 'it is not in the section');
+      await until(page, async () => (await names(page)).join().includes('weather,regatta'), 'it is not in the section');
     },
   },
   {
@@ -520,6 +524,17 @@ export const CHAT: Check[] = [
       same(new URL(page.url()).pathname, `${APP}/harbor/m5`, 'the address');
       await page.getByRole('link', { name: 'Back to Chat' }).click();
       await row(page, 'harbor').waitFor();
+    },
+  },
+  {
+    name: 'chat: what an AI wrote on somebody\'s account says so, and does not hide among their own words', at: `${CREW}/general`, on: { ...desktop, ...still },
+    async run(page) {
+      const by = async (words: string) => (await line(page, words).locator('.nb-said-head').innerText()).split('\n').slice(0, -1);
+      await open(page);
+      same(await by('I moved the launch call'), ['Dana', 'Claude'], 'whose words those are');
+      await call(page, 'dana', 'send', { text: 'It was the only free hour.' }, null, 'node:general');
+      await line(page, 'It was the only free hour.').waitFor();
+      same(await by('It was the only free hour.'), ['Dana'], 'the next message of Dana');
     },
   },
   {
