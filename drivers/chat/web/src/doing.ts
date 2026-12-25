@@ -49,6 +49,8 @@ export function react(client: Client, ref: string, message: Said, sign: string, 
   }));
 }
 
+export const pin = (client: Client, ref: string, message: Said, on: boolean) => call(client, ref, 'pin', message.id, { on }, patch(ref, message.id, on ? { pinned: client.now(), pinned_by: client.me } : { pinned: null, pinned_by: null }));
+
 /** Follows a thread, or leaves it. */
 export const follow = (client: Client, ref: string, message: Said, on: boolean) => call(client, ref, 'follow', message.id, { on });
 /** Everything in it, in threads as well. */

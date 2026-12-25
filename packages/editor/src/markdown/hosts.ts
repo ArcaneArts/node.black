@@ -10,6 +10,9 @@ export interface Found {
   /** Where it is, or what it is. Shown small. */
   about?: string;
   person?: boolean;
+  /** It is not there yet. Makes it when somebody chooses it, and says where it
+   * is. Null if that did not work. */
+  make?: () => Promise<Found | null>;
 }
 
 export interface Added {
