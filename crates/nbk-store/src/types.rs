@@ -2,7 +2,7 @@
 //! SQLite.
 
 use crate::{Held, Secret};
-use nbk_driver::{Blob, Fields, Kind, Level, Outcome, Time, Value};
+use nbk_driver::{Blob, Fields, Kind, Level, Outcome, Time, Undo, Value};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -136,6 +136,9 @@ pub struct Save {
     /// how far they have read. Then the node does not count as changed for
     /// others, and the list of changes says whose it was.
     pub only_for: Option<String>,
+    /// How this can be taken back. Kept with the change, because the action that
+    /// made it knows and nobody else does.
+    pub undo: Undo,
 }
 
 /// Changes a node's place in the tree, or something else about it that has
@@ -318,6 +321,8 @@ pub struct Changed {
     /// The user, if it is only about their own records. Nobody else needs to
     /// know.
     pub only_for: Option<String>,
+    /// How it can be taken back.
+    pub undo: Undo,
 }
 
 /// Bytes a node uses under one label.

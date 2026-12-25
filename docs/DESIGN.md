@@ -354,7 +354,7 @@ Making a node with its own file goes mark, file, node. Removing one goes node an
 
 **Several changes in one step.** Edits of several nodes can be made together, all or none. A new user is their node, their account and their first share in one step.
 
-**What came before.** Each change keeps the values it replaced and nothing more. Following those back from a record gives every earlier state and the revision that set each field, which is what undo, history and merging need. The list of changes says which request made each one, so whoever made it can take it back. A change that is only about one person's own records, such as how far they have read, says so and does not count as a change for others. Every version of a file's contents is kept.
+**What came before.** Each change keeps the values it replaced and nothing more. Following those back from a record gives every earlier state and the revision that set each field, which is what undo, history and merging need. The list of changes says which request made each one, so whoever made it can take it back. A change that is only about one person's own records, such as how far they have read, says so and does not count as a change for others. It also says how it can be taken back: automatically, by the driver, or not at all, like a mail that was sent. Every version of a file's contents is kept.
 
 **Totals.** Every record counts the full size of its own blobs, even if another record has the same one. What only older versions still have is counted once, on its own line. It is what clearing the history would free.
 
