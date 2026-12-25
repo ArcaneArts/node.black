@@ -12,6 +12,8 @@ publish.workspace = true
 nbk-driver.workspace = true
 nbk-formats = { path = "../../crates/nbk-formats" }
 serde_json.workspace = true
+# Reads what CalDAV clients send. Refuses definitions, which can blow up.
+roxmltree = "0.21.3"
 # Its own copy of the time zones, so every computer gives the same answer.
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-fat", "tzdb-bundle-always"] }
 jiff-tzdb = "1.0.0"

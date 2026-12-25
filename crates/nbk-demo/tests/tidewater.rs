@@ -19,6 +19,7 @@ fn open(folder: &Path, clock: &Clock) -> Tree {
             Arc::new(nbk_chat::Chat),
             Arc::new(nbk_calendar::Calendars::default()),
             Arc::new(nbk_table::Tables),
+            Arc::new(nbk_repository::Repositories::default()),
         ],
         kinds: Kinds {
             top: "folder".into(),
@@ -172,6 +173,7 @@ async fn a_normal_one_is_believable() {
     it_happened_over_months(&stage).await;
     every_calendar_has_something_soon(&stage).await;
     tables_show_what_is_going_on(&stage).await;
+    the_code_has_a_history_and_open_work(&stage).await;
     people_talk_and_have_something_to_read(&stage).await;
     somebody_from_outside_sees_one_folder(&stage).await;
     what_claude_did_today_can_be_taken_back(&stage).await;
@@ -281,6 +283,24 @@ async fn tables_show_what_is_going_on(stage: &Stage) {
         .collect();
     assert!(open.len() >= 3, "{titles:?}");
     assert!(!titles.contains(&json!("Two people get the same boat")));
+}
+
+async fn the_code_has_a_history_and_open_work(stage: &Stage) {
+    let sam = stage.enter("sam").await;
+    let pulls = json!({ "kind": "pull", "limit": 9, "sort": [{ "field": "number" }] });
+    let pulls = json!({ "ref": "/booking/boathouse", "query": pulls });
+    let pulls = stage.ok(&sam, "query", pulls).await["items"].clone();
+    let states = pulls.as_array().unwrap().iter();
+    let states: Vec<_> = states.map(|p| p["fields"]["state"].clone()).collect();
+    assert_eq!(states, ["merged", "merged", "open", "open"]);
+    // What was merged is there, and what is open is not.
+    let read = async |path: &str| {
+        let at = format!("/booking/boathouse/main/src/{path}");
+        let read = stage.ok(&sam, "read", json!({ "ref": at })).await;
+        read["text"].as_str().unwrap().to_owned()
+    };
+    assert!(read("holds.rs").await.contains("TooLate"));
+    assert!(!read("letters.rs").await.contains("low_tide"));
 }
 
 async fn people_talk_and_have_something_to_read(stage: &Stage) {

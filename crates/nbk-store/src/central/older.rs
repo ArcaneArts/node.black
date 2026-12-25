@@ -1,7 +1,7 @@
 //! Noticing that an older copy of this database was put back.
 
 use crate::Result;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 
 /// Numbers that are left out after an older copy was put back. The ones it
 /// does not know of may have been given out already, and whoever syncs would
@@ -21,9 +21,14 @@ pub(crate) fn last_number(conn: &Connection) -> Result<i64> {
 /// known to have had.
 pub(crate) fn found_older(conn: &Connection, reached: i64) -> Result<()> {
     conn.execute("UPDATE about SET older = 1", [])?;
-    conn.execute("DELETE FROM sqlite_sequence WHERE name = 'changes'", [])?;
-    let sql = "INSERT INTO sqlite_sequence (name, seq) VALUES ('changes', ?1)";
-    conn.execute(sql, [reached.saturating_add(LEFT_OUT)])?;
+    // Whoever ran for a wake may have saved that under its number, and somebody
+    // may have a list of notices on screen. There are never more of those than
+    // changes and what is left out together, so the same number does for all.
+    for name in ["changes", "notices", "wakes"] {
+        conn.execute("DELETE FROM sqlite_sequence WHERE name = ?1", [name])?;
+        let sql = "INSERT INTO sqlite_sequence (name, seq) VALUES (?1, ?2)";
+        conn.execute(sql, params![name, reached.saturating_add(LEFT_OUT)])?;
+    }
     Ok(())
 }
 
