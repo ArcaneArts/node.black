@@ -21,11 +21,19 @@ struct Wire {
     tree: nbk_tree::Tree,
     key: String,
     on: AtomicBool,
+    /// Something is wrong with the server, and it says so each time.
+    broken: AtomicBool,
+    /// How often it was asked.
+    asked: AtomicU64,
     rt: Handle,
 }
 
 impl Wire {
     fn enter(&self) -> Result<nbk_core::Caller> {
+        self.asked.fetch_add(1, SeqCst);
+        if self.broken.load(SeqCst) {
+            return Err(Error::broken("the disk of the server is gone"));
+        }
         if !self.on.load(SeqCst) {
             let what = "the server".into();
             return Err(Error::Unavailable { what });
@@ -85,6 +93,8 @@ impl Laptop {
             tree: ground.tree.clone(),
             key,
             on: AtomicBool::new(true),
+            broken: AtomicBool::new(false),
+            asked: AtomicU64::new(0),
             rt: Handle::current(),
         });
         let clocks = Arc::new(Clocks(ground.clock.clone(), AtomicU64::new(1)));
@@ -402,4 +412,41 @@ async fn a_device_of_somebody_who_is_out_shows_nothing() {
         wrong.extend(away.shows().iter().map(|what| format!("{how}: {what}")));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A laptop has more than one account. What Sam can open here is not for whoever
+/// else signs in to it.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_else_on_the_laptop_reads_what_it_holds() {
+    use std::os::unix::fs::PermissionsExt;
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    let laptop = Laptop::new(&ground, &sam.user).await;
+    let folder = laptop.folder.path().join("new");
+    let clocks = laptop.clocks.clone();
+    let device = Device::open_with(&folder, laptop.wire.clone(), Settings::default(), clocks);
+    drop(device.unwrap());
+    let mode = std::fs::metadata(&folder).unwrap().permissions().mode();
+    assert_eq!(mode & 0o077, 0, "anybody can look into it: {mode:o}");
+}
+
+/// The server has trouble. Everybody's laptop waits longer each time before it
+/// asks again, or they would keep it from ever getting well.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_laptop_does_not_hammer_a_server_in_trouble() {
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    let laptop = Laptop::new(&ground, &sam.user).await;
+    laptop.wire.broken.store(true, SeqCst);
+    let before = laptop.wire.asked.load(SeqCst);
+    laptop.device.nudge();
+    // No time passes at all.
+    for _ in 0..1000 {
+        if let Step::Idle(_) = block_in_place(|| laptop.device.step()).unwrap() {
+            break;
+        }
+    }
+    let asked = laptop.wire.asked.load(SeqCst) - before;
+    assert!(asked < 10, "asked {asked} times in no time");
 }

@@ -2,6 +2,7 @@
 //! client. What the rig only plays is real here: who may do what, taking turns,
 //! undo, and what is left when the program ends.
 
+mod attack;
 #[path = "../driver/door.rs"]
 mod door;
 #[path = "../git/support/mod.rs"]

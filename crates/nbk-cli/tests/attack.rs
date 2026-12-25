@@ -116,11 +116,14 @@ impl Person {
 /// Starts the program. Sam runs everything.
 fn start() -> (Server, Person) {
     let folder = tempfile::tempdir().unwrap();
+    let at = folder.path().to_owned();
+    start_in(folder, &at)
+}
+
+fn start_in(folder: tempfile::TempDir, at: &std::path::Path) -> (Server, Person) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_nbk"));
     command.args(["serve", "--listen", "127.0.0.1:0", "--name", "Tidewater"]);
-    command
-        .args(["--person", "Sam Reed", "--folder"])
-        .arg(folder.path());
+    command.args(["--person", "Sam Reed", "--folder"]).arg(at);
     command.stdin(Stdio::null()).stdout(Stdio::piped());
     let mut child = command.spawn().expect("nbk starts");
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
@@ -198,6 +201,21 @@ fn answers_go_to_whoever_asked() {
     for one in all {
         one.join().unwrap();
     }
+}
+
+/// "Whoever runs the server could read it as well." Somebody else with an account
+/// on the same computer does not run it.
+#[cfg(unix)]
+#[test]
+fn nobody_else_on_the_computer_reads_what_is_kept() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = tempfile::tempdir().unwrap();
+    let at = folder.path().join("new/data");
+    let (_server, sam) = start_in(folder, &at);
+    let new = json!({ "in": sam.home(), "name": "diary.txt", "text": "Dear diary" });
+    sam.ok("create", new);
+    let mode = std::fs::metadata(&at).unwrap().permissions().mode();
+    assert_eq!(mode & 0o077, 0, "anybody can look into it: {mode:o}");
 }
 
 /// A browser asks whether its copy is still right by sending the hash. Whoever
