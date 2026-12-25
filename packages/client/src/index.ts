@@ -1,7 +1,7 @@
 // Everything a screen needs to look at things and change them. See README.md.
 
 export * from './generated.ts';
-export { Client, type ClientOptions, type Doing, type DoOptions, keyOf, type Moving, newId, type State } from './client.ts';
+export { Client, type ClientOptions, type Doing, type DoOptions, keyOf, type Moving, newId, type Place, type State } from './client.ts';
 export { beside } from './elsewhere.ts';
 export { type Guess } from './guess.ts';
 export { ClientProvider, type Going, type Listing, useAsk, useAskAll, useClient, useDo, useGoing, useHere, useInside, useList, useNode, useRecords, useSignals } from './hooks.tsx';

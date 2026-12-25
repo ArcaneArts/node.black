@@ -18,8 +18,9 @@ nbk-mail-testserver = { path = "../../drivers/mail/testserver" }
 nbk-tree.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["io-util", "rt"] }
 
 [dev-dependencies]
 nbk-calendar = { path = "../../drivers/calendar" }
@@ -31,7 +32,6 @@ nbk-repository = { path = "../../drivers/repository" }
 nbk-store.workspace = true
 nbk-table = { path = "../../drivers/table" }
 nbk-users = { path = "../../drivers/users" }
-tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]

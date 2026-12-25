@@ -1,8 +1,16 @@
-# Runs what everyone runs on their own computer before a pull request.
+# Everything about Rust. The web has its own, in web.yml, so that a pull request
+# only waits for the side it changes. `main` runs both, and with them the web app
+# on the real program, which a change to the web alone does not run here.
 name: Check
 
 on:
   pull_request:
+    paths:
+      - crates/**
+      - drivers/**
+      - '!drivers/*/web/**'
+      - Cargo.*
+      - .github/workflows/check.yml
   push:
     branches: [main]
   # For a pull request that touches something that belongs to macOS:
@@ -59,29 +67,3 @@ jobs:
         run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
       - if: runner.os == 'Linux'
         run: pnpm --dir apps/web check:server
-
-  web:
-    name: Web
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm test
-      # Screens are made of components. This also lists every canvas.
-      - run: pnpm lint
-      - run: pnpm exec playwright install --with-deps chromium webkit
-      - run: pnpm --recursive --if-present --workspace-concurrency=1 check
-      # Phones and Macs use this engine, and the editor leans on it the most. It
-      # runs even if a check above failed, so that one failure does not hide another.
-      - if: ${{ !cancelled() }}
-        run: pnpm --dir packages/editor check webkit
-      # Several people in one text, with the real server.
-      - run: rustup toolchain install 1.93.0 --profile minimal && rustup default 1.93.0
-      - run: pnpm --dir packages/editor live

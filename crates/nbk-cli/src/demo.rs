@@ -25,9 +25,10 @@ pub struct Demo {
     /// Use the web app in this folder, and not the one in the program
     #[arg(long)]
     web: Option<PathBuf>,
-    /// Also makes far more than anybody has, to measure with: nodes, files, rows
-    /// and messages, or some of them. A number can follow, as in files=1000. It
-    /// takes a while, and is kept apart from the usual demo
+    /// Also makes far more than anybody has, to measure with: nodes, files, rows,
+    /// messages, events, mail, commits and people, or some of them. A number can
+    /// follow, as in files=1000. It takes a while, and is kept apart from the
+    /// usual demo
     #[arg(long, value_delimiter = ',', value_name = "WHAT")]
     large: Vec<Large>,
     /// Only the people and a few files, for tests

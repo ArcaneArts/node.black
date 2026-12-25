@@ -440,6 +440,16 @@ impl Stage {
         nbk_core::ask(&self.tree, self.caller(who)?, ask).await
     }
 
+    /// Adds somebody right away, outside of any script.
+    pub async fn welcome(&mut self, by: &str, name: &str) -> Did<()> {
+        let join = What::Join {
+            by: by.into(),
+            name: name.into(),
+            browser: "A browser at work".into(),
+        };
+        self.play(&name.to_lowercase(), join).await.map(drop)
+    }
+
     async fn play(&mut self, who: &str, what: What) -> Did<Value> {
         let answer = match what {
             What::Join { by, name, browser } => {
