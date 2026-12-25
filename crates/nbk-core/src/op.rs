@@ -71,6 +71,7 @@ macro_rules! operations {
         /// Any operation, with its input.
         #[derive(Debug, Clone, PartialEq)]
         #[allow(missing_docs, reason = "each is documented on its input")]
+        #[allow(clippy::large_enum_variant, reason = "there is one at a time, on its way in")]
         pub enum Op { $( $name($name), )+ }
 
         /// The answer to any operation. Sent without saying which, because

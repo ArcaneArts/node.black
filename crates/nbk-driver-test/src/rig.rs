@@ -562,8 +562,8 @@ impl Rig {
                 return Err(Error::broken("a job of somebody who may not start one"));
             }
             let asked =
-                |def: &&RunnerDef| job.over == Some(def.id.clone()) && def.when == When::Asked;
-            if job.over.is_some() && self.kind.runners.iter().find(asked).is_none() {
+                |def: &RunnerDef| job.over == Some(def.id.clone()) && def.when == When::Asked;
+            if job.over.is_some() && !self.kind.runners.iter().any(asked) {
                 return Err(Error::broken("a job that is over has no runner to tell"));
             }
             for file in &job.files {

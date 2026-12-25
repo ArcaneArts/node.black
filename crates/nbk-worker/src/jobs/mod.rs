@@ -161,7 +161,7 @@ impl Here {
         while let Some(Ok(entry)) = found.next() {
             let folder = entry.path();
             self.free(&folder).await?;
-            match self.from_before(&folder) {
+            match Self::left_before(&folder) {
                 Some(one) => {
                     hold(&self.all).insert(one.which.clone(), Arc::new(one));
                 }
@@ -211,7 +211,7 @@ impl Here {
 
     /// A job that ended before this program did, and that the server may not have
     /// heard of.
-    fn from_before(&self, folder: &Path) -> Option<One> {
+    fn left_before(folder: &Path) -> Option<One> {
         let name = folder.file_name()?.to_str()?;
         let (job, turn) = name.rsplit_once('.')?;
         let ended = std::fs::read(folder.join(keeper::ENDED)).ok()?;

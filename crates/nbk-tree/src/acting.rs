@@ -736,10 +736,10 @@ impl Inner {
                 return Err(Error::broken(format!("{}: a job without an ID", kind.id)));
             }
             if let Some(over) = &job.over {
-                let asked = |def: &&nbk_driver::RunnerDef| {
+                let asked = |def: &nbk_driver::RunnerDef| {
                     def.id == *over && def.when == nbk_driver::When::Asked
                 };
-                if kind.runners.iter().find(asked).is_none() {
+                if !kind.runners.iter().any(asked) {
                     let why = format!("{} has no runner called {over} that is asked", kind.id);
                     return Err(Error::broken(why));
                 }

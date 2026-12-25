@@ -85,7 +85,8 @@ async function step(name: string, page: Page, does: () => Promise<unknown>): Pro
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 }).first().waitFor();
 
 const chrome = await chromium.launch();
-const safari = await webkit.launch();
+// Only for pictures.
+const safari = SHOW ? await webkit.launch() : undefined;
 try {
   const sam = await open(chrome);
   await step('a computer is added', sam, async () => {
@@ -168,7 +169,7 @@ try {
     running.at(-1)?.kill('SIGKILL');
     await sam.getByText('It is not connected.').waitFor();
   });
-  if (SHOW) {
+  if (safari) {
     // The same pages in the other looks. Safari is what iPhones use.
     const jobs = await ask<{ items: { id: string; title: string }[] }>('jobs', {});
     const story = jobs.items.find((one) => one.title.startsWith('Train'))?.id;
@@ -178,14 +179,14 @@ try {
       for (const [what, where] of [['computer', page], ['jobs', '/apps/computers/jobs'], ['computers', '/apps/computers'], ['failed', `/apps/computers/job/${tide}`], ['waiting', `/apps/computers/job/${story}`]] as const) {
         await other.goto(`${origin}${where}`);
         await other.waitForTimeout(1500);
-        await other.screenshot({ path: join(SHOW, `${name}, ${what}.png`) });
+        await other.screenshot({ path: join(SHOW ?? '', `${name}, ${what}.png`) });
       }
       const sideways = await other.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       if (sideways) wrong.push(`${name}: it scrolls sideways`);
     }
   }
 } finally {
-  await Promise.all([chrome.close(), safari.close()]);
+  await Promise.all([chrome.close(), safari?.close()]);
   for (const one of running) {
     if (one.exitCode === null && one.signalCode === null) {
       const ended = once(one, 'exit');

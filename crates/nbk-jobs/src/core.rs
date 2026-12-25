@@ -545,8 +545,11 @@ impl Inner {
     async fn output(&self, caller: &Caller, ask: op::JobOutput) -> Result<Printed> {
         let job = self.find(caller, &ask.id, Level::Read).await?;
         let turns = self.store.turns(&job.id)?;
-        let tried = turns.iter().filter(|turn| !turn.how.refused);
-        let turn = ask.turn.or(tried.last().map(|turn| turn.turn)).unwrap_or(0);
+        let mut tried = turns.iter().filter(|turn| !turn.how.refused);
+        let turn = ask
+            .turn
+            .or(tried.next_back().map(|turn| turn.turn))
+            .unwrap_or(0);
         let place = self.store.printed(&job.id, turn);
         let live = live(self, &job.id).filter(|live| live.turn == turn);
         let size = || place.metadata().map_or(0, |file| file.len());
