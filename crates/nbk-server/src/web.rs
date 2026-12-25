@@ -1,17 +1,22 @@
 //! The web app: files that are ours, held in memory, each with its hash.
 
+use crate::contents::WORTH_IT;
 use crate::kinds;
 use crate::reply::Reply;
 use axum::body::Body;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use bytes::Bytes;
+use flate2::Compression;
+use flate2::write::GzEncoder;
 use nbk_core::Error;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
+use std::io::Write as _;
 use std::path::Path;
 use std::sync::Arc;
 use std::{fs, io};
+use tokio::sync::OnceCell;
 
 /// What a page of ours may do. It loads nothing from anywhere else, which also
 /// means that nothing can be sent there.
@@ -24,8 +29,9 @@ const POLICY: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; 
 /// such as a small app. The browser gives the page an origin of its own, so it
 /// has no cookie and cannot touch the page around it, also when somebody opens it
 /// by itself. It loads nothing, not even from here, so it cannot send anything
-/// either. `drivers/applet/web` tries to get out of it.
-const LOCKED: &str = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; \
+/// either. Forms are allowed only so that our own code in there hears of them. They
+/// cannot be sent anywhere. `drivers/applet/web` tries to get out of it.
+const LOCKED: &str = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; \
     worker-src blob:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; \
     frame-ancestors 'self'";
 
@@ -37,6 +43,64 @@ struct File {
     mime: &'static str,
     tag: String,
     bytes: Bytes,
+    /// The same, compressed when somebody first asked for it. Anybody can ask,
+    /// as often as they like, so it is done once.
+    packed: [OnceCell<Bytes>; 2],
+}
+
+/// A way to compress what we send.
+type Pack = fn(&[u8]) -> io::Result<Vec<u8>>;
+
+/// The ways to compress, the better one first. Browsers only take that over a
+/// protected connection.
+const PACKING: [(&str, Pack); 2] = [("br", brotli), ("gzip", gzip)];
+
+fn brotli(mut bytes: &[u8]) -> io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    let how = brotli::enc::BrotliEncoderParams {
+        quality: 9,
+        size_hint: bytes.len(),
+        ..Default::default()
+    };
+    brotli::BrotliCompress(&mut bytes, &mut out, &how)?;
+    Ok(out)
+}
+
+fn gzip(bytes: &[u8]) -> io::Result<Vec<u8>> {
+    let mut out = GzEncoder::new(Vec::new(), Compression::best());
+    out.write_all(bytes)?;
+    out.finish()
+}
+
+impl File {
+    /// What to send to somebody who takes these encodings, and which one it is.
+    async fn packed(&self, headers: &HeaderMap) -> (Bytes, Option<&'static str>) {
+        let takes = headers.get_all(header::ACCEPT_ENCODING).iter();
+        let takes: Vec<&str> = takes
+            .filter_map(|all| all.to_str().ok())
+            .flat_map(|all| all.split(','))
+            // `gzip;q=0` means that they do not want it.
+            .filter(|one| !one.replace(' ', "").ends_with(";q=0"))
+            .filter_map(|one| one.split(';').next())
+            .map(str::trim)
+            .collect();
+        let worth_it = kinds::shrinks(self.mime) && self.bytes.len() as u64 >= WORTH_IT;
+        let mut ways = PACKING.iter().zip(&self.packed);
+        let way = ways.find(|((name, _), _)| worth_it && takes.contains(name));
+        let Some(((name, pack), kept)) = way else {
+            return (self.bytes.clone(), None);
+        };
+        let make = || async {
+            let bytes = self.bytes.clone();
+            let packed = crate::wait(move || pack(&bytes)).await.ok()?.ok()?;
+            Some(Bytes::from(packed))
+        };
+        let packed = kept.get_or_try_init(|| async { make().await.ok_or(()) });
+        match packed.await {
+            Ok(packed) => (packed.clone(), Some(name)),
+            Err(()) => (self.bytes.clone(), None),
+        }
+    }
 }
 
 /// The files of the web app. Empty until some are added.
@@ -60,7 +124,14 @@ impl Web {
         let files = files.into_iter().map(|(name, bytes)| {
             let tag = format!("\"{}\"", crate::door::hex(&Sha256::digest(&bytes)));
             let mime = mime(&name);
-            (name, File { mime, tag, bytes })
+            let packed = Default::default();
+            let file = File {
+                mime,
+                tag,
+                bytes,
+                packed,
+            };
+            (name, file)
         });
         Self(Arc::new(files.collect()))
     }
@@ -83,18 +154,15 @@ impl Web {
     }
 
     /// A file, or the app itself for any address it draws by itself.
-    pub(crate) fn send(&self, method: &Method, uri: &Uri, headers: &HeaderMap) -> Reply {
+    pub(crate) async fn send(&self, method: &Method, uri: &Uri, headers: &HeaderMap) -> Reply {
         if !matches!(*method, Method::GET | Method::HEAD) {
             return Err(Error::not_found(uri.path()).into());
         }
         let name = uri.path().trim_start_matches('/');
-        let page = |file: Option<&File>| match file {
-            Some(file) => answer(file, headers, "no-cache", true),
-            None => ours(MISSING.into_response(), "no-store", true),
-        };
+        let page = |file: &File| file.mime.starts_with("text/html");
         match self.0.get(name) {
             Some(file) if name.starts_with("frames/") => {
-                let mut out = answer(file, headers, "no-cache", true);
+                let mut out = answer(file, headers, "no-cache", true).await;
                 let set = out.headers_mut();
                 let locked = HeaderValue::from_static(LOCKED);
                 set.insert(header::CONTENT_SECURITY_POLICY, locked);
@@ -102,32 +170,40 @@ impl Web {
                 set.insert(header::REFERRER_POLICY, nobody);
                 Ok(out)
             }
-            Some(file) if file.mime.starts_with("text/html") => Ok(page(Some(file))),
+            Some(file) if page(file) => Ok(answer(file, headers, "no-cache", true).await),
             // The build puts a hash in these names, so they never change.
             Some(file) if name.starts_with("assets/") => {
                 let keep = "public, max-age=31536000, immutable";
-                Ok(answer(file, headers, keep, false))
+                Ok(answer(file, headers, keep, false).await)
             }
-            Some(file) => Ok(answer(file, headers, "no-cache", false)),
+            Some(file) => Ok(answer(file, headers, "no-cache", false).await),
             // A script that is gone must not turn into a page.
             None if name.starts_with("assets/") || name.starts_with("frames/") => {
                 Err(Error::not_found(uri.path()).into())
             }
-            None => Ok(page(self.0.get("index.html"))),
+            None => Ok(match self.0.get("index.html") {
+                Some(file) => answer(file, headers, "no-cache", true).await,
+                None => ours(MISSING.into_response(), "no-store", true),
+            }),
         }
     }
 }
 
-fn answer(file: &File, headers: &HeaderMap, keep: &'static str, page: bool) -> Response {
+async fn answer(file: &File, headers: &HeaderMap, keep: &'static str, page: bool) -> Response {
     let had = headers.get(header::IF_NONE_MATCH);
     let had = had.and_then(|tags| tags.to_str().ok()).unwrap_or_default();
     let same = had.contains(&file.tag);
     let mut out = if same {
         StatusCode::NOT_MODIFIED.into_response()
     } else {
-        let mut out = Body::from(file.bytes.clone()).into_response();
-        let mime = HeaderValue::from_static(file.mime);
-        out.headers_mut().insert(header::CONTENT_TYPE, mime);
+        let (bytes, packing) = file.packed(headers).await;
+        let mut out = Body::from(bytes).into_response();
+        let set = out.headers_mut();
+        set.insert(header::CONTENT_TYPE, HeaderValue::from_static(file.mime));
+        if let Some(packing) = packing {
+            set.insert(header::CONTENT_ENCODING, HeaderValue::from_static(packing));
+        }
+        set.insert(header::VARY, HeaderValue::from_static("accept-encoding"));
         out
     };
     // Weak, because it may be compressed on the way out.

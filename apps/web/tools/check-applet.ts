@@ -113,8 +113,8 @@ try {
     await page.getByRole('textbox', { name: 'Name' }).fill('dana');
     await page.getByLabel('Password').fill(PASSWORD);
     await page.keyboard.press('Enter');
-    await page.getByRole('main').first().waitFor();
-    await page.goto(`${origin}/shared/boats.applet`);
+    await page.getByRole('heading', { name: 'Sign in' }).waitFor({ state: 'detached' });
+    await page.goto(`${origin}/at/shared/boats.applet`);
   });
   await step('an app says what it wants before anything runs', page, async () => {
     await page.getByRole('button', { name: 'Allow this' }).waitFor();
@@ -192,12 +192,12 @@ try {
   });
   await step('an empty app says how to begin, and an example is one press away', page, async () => {
     await sam('create', { in: '/shared', name: 'new.applet', text: '' });
-    await page.goto(`${origin}/shared/new.applet`);
+    await page.goto(`${origin}/at/shared/new.applet`);
     await page.getByText('There is nothing in this app yet').waitFor();
     await page.getByRole('button', { name: 'Start with an example' }).click();
     await inside.getByRole('button', { name: 'Count one' }).click();
     await inside.getByText('1 boats counted.').waitFor();
-    await page.goto(`${origin}/shared/boats.applet`);
+    await page.goto(`${origin}/at/shared/boats.applet`);
   });
   await step('a mistake is said and not shown as an empty page', page, async () => {
     await sam('write', { ref, text: app(BOATS, '').replace('<Headline>', '<h1>') });

@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Only } from '@node-black/client';
+import type { Field } from '@node-black/ui';
+import { givenOf, startOf, wrongIn } from '../src/given.ts';
 import { frameOf, inWords, isRich, quoteAt, textPage } from '../src/page.ts';
 import { borderOf, slicesOf } from '../src/slices.ts';
 import { passes } from '../src/views.ts';
 import { answerHere } from '../src/answer.ts';
 import { type Letter, personOf } from '../src/model.ts';
 import { soon } from '../src/when.ts';
+import { Problem } from '../../../../packages/client/src/wire.ts';
 import { wordsFor } from '../../../../packages/ui/src/words.ts';
 
 test('folds away what a text quotes, and nothing else', () => {
@@ -122,4 +125,21 @@ test('an answer made here is the one the driver would make', () => {
   const forward = answerHere({ ...letter, subject: 'fwd: Plans' }, 'forward', own);
   assert.deepEqual([forward.to, forward.subject], [[], 'fwd: Plans']);
   assert.equal(answerHere(letter, 'reply', []).text, undefined);
+});
+
+test('says what is wrong where somebody can see it', () => {
+  const fields: Field[] = [{ id: 'password', name: 'Password', holds: 'secret' }, { id: 'imap_host', name: 'Server', holds: 'text', when: (values) => values.servers === true }];
+  const wrong = (field: string) => new Problem({ error: 'bad_input', field, why: 'It is wrong.' });
+  assert.deepEqual(wrongIn(wrong('password'), fields, {}), { password: 'It is wrong.' });
+  assert.deepEqual(wrongIn(wrong('imap_host'), fields, {}), { '': 'It is wrong.' }, 'nobody sees that field');
+  assert.deepEqual(wrongIn(wrong('imap_host'), fields, { servers: true }), { imap_host: 'It is wrong.' });
+  assert.deepEqual(wrongIn(wrong('user'), fields, {}), { '': 'It is wrong.' }, 'there is no such field');
+  assert.deepEqual(wrongIn(new Error('No connection'), fields, {}), { '': 'No connection' });
+});
+
+test('signs in again with the servers that were typed in', () => {
+  const account = { kind: 'account', id: 'account', fields: { address: 'a@b.example', imap_host: 'mail.b.example', imap_port: 1143, imap_tls: 'later', state: 'stuck' } };
+  assert.deepEqual(startOf(account), { address: 'a@b.example', imap_host: 'mail.b.example', imap_port: 1143, imap_tls: 'later' });
+  assert.deepEqual(startOf(undefined), {});
+  assert.deepEqual(givenOf({ address: 'a@b.example', servers: false, name: '', imap_port: 1143, smtp_port: undefined }), { address: 'a@b.example', imap_port: 1143 });
 });

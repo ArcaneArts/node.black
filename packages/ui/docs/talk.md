@@ -47,12 +47,24 @@ Pictures that came with a message, side by side. Their place is kept free while 
 <Shots label="Pictures" all={[{ id: 'boat', name: 'The boat in spring', source: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', width: 4, height: 3 }]} />
 ```
 
+## Poll
+
+A question to everybody, with what they said so far. A press picks an answer and one more takes it back. Leave `onPick` out when it is over: the first one stands out then.
+
+```tsx
+<Poll
+  label="When do we lift the boats?" note="open until Friday" onPick={() => {}}
+  options={[{ id: '0', name: 'Friday', who: ['sam', 'dana'] }, { id: '1', name: 'Saturday', who: [] }]}
+/>
+```
+
 ## Compose
 
 A bar for writing. In the `foot` of a `Screen`, or under a letter. `suggest` offers people after `@` and commands after `/`. `enter="breaks"` for longer texts. For a whole document use the editor.
 
 - `start` is a draft from before, read when the bar appears. Keep it with `onText`. Give the bar another `key` for another conversation, or it goes on with the old text.
 - `onTyping` is called at most every three seconds, so it can be sent to others as it is.
+- `onLater` puts a clock beside Send. Ask when, and call `sent` once they said it.
 - `onUp` is the arrow up in an empty bar. To edit a message: another `key`, its text as `start`, and `about="Editing"`.
 
 ```tsx

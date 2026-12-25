@@ -7,7 +7,7 @@
 //
 // `lock` is a second lock on the same door.
 
-import { type Answer, type Made, type Outside, type Person, start } from './kit.ts';
+import { type Answer, type Made, type Outside, type Person, Refused, start } from './kit.ts';
 
 /** What the frame says to the worker. */
 export type ToWorker =
@@ -52,6 +52,7 @@ export function run(made: Made, line: number): void {
   let next = 0;
   let page: ReturnType<typeof start> = null;
   const broke = (error: Error) => send({ t: 'broke', why: whereIn(error, line) });
+  const failed = (e: unknown) => (e instanceof Refused ? send({ t: 'say', text: e.message }) : broke(e instanceof Error ? e : new Error(String(e))));
   const wait = <T,>(ask: (id: number) => FromWorker, tell: (answer: Answer) => T): number => {
     const id = next++;
     waits.set(id, tell);
@@ -68,7 +69,7 @@ export function run(made: Made, line: number): void {
         try {
           gave = await page?.call(data.fn, data.given);
         } catch (e) {
-          broke(e as Error);
+          failed(e);
         }
         // Only a form waits for something: what is wrong, by field.
         send({ t: 'pressed', id, gave: typeof gave === 'object' && gave !== null ? Object.fromEntries(Object.entries(gave).filter(([, one]) => typeof one === 'string')) : undefined });
@@ -88,14 +89,14 @@ export function run(made: Made, line: number): void {
         const id = wait((id) => ({ t: 'act', id, place, action, input: plain(input), on }), (answer) => {
           waits.delete(id);
           if (answer.error === undefined) done(answer.ok);
-          else not(new Error(answer.error));
+          else not(new Refused(answer.error));
         });
       }),
       say: (text) => send({ t: 'say', text }),
     };
     page = start(made, outside, (tree) => send({ t: 'tree', tree }), broke);
   });
-  addEventListener('unhandledrejection', (e) => broke(e.reason instanceof Error ? e.reason : new Error(String(e.reason))));
+  addEventListener('unhandledrejection', (e) => { e.preventDefault(); failed(e.reason); });
   lock(scope);
 }
 

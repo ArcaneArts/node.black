@@ -36,3 +36,38 @@ They are in the order a new person would meet things. Each stands alone.
 | [One day of work](qa/day.md) | `DAY-` | One story through all of it |
 
 What does not work yet is at the end of each part and in [KNOWN.md](KNOWN.md).
+
+## Decisions you may see differently
+
+These were made without you. Each can still be changed, and the third column says to what. The numbers are the ones in [DECISIONS.md](DECISIONS.md), where the reasons are.
+
+| | How it is now | The other way |
+| --- | --- | --- |
+| A5 | Commenting needs Write | A fourth level between Read and Write |
+| A40 | Whoever can open a channel is in it. Nobody is invited, and nobody leaves | Members, as in Slack |
+| A60 | An avatar cannot share what it was given | Admin in its own folder, like a person |
+| A65 | A password needs 10 characters. A browser stays signed in for 90 days | Longer, shorter, or a second factor for everybody |
+| A70 | Text has no "Edit" button. Who may change it types where they read, and it saves by itself | A mode for reading and one for writing |
+| A72 | Pictures from other servers wait until you ask for them, in mail and in documents | Load them from people you know |
+| A73 | A direct message lives in the folder of whoever started it | A place that belongs to nobody |
+| A74 | A channel only tells you something when you are called | Every message, or a choice when you first open one |
+| A83 | Two people without any server cannot work on one text together | A format of our own beside the file, which other programs then break |
+| A94 | On the first start of the desktop app, your own folder is already chosen for syncing | Nothing is chosen |
+| A101 | Sorting or hiding a column changes the view for everybody, unless it is "only for me" | Only for you, until you save it |
+| A106 | Every new Markdown file is a note. Older ones stay plain files | All of them are notes, or none is until you say so |
+| A108 | The Calendar, Chat and other single apps have no tray and do not sync folders on a computer. The main app does | Each app does it alone |
+| A112 | An automation acts for whoever turned it on, and stops when somebody changes it | It has an account of its own from the start |
+
+## Never tested
+
+Nobody has tried any of this on:
+
+- a real iPhone, iPad or Android phone. Simulators and emulators only
+- a real mail account, or a mail server that is not ours
+- Apple Calendar, Thunderbird or DAVx5. The calendar door was tried with requests in the shape they send
+- a real passkey or security key. The browser played one
+- a real microphone or camera
+- Windows and Linux on a desk. GitHub builds them, starts them and takes pictures
+- Firefox, a screen reader, and text that runs from right to left
+- a computer that loses power. Killing the program at every step stood in for that
+- a team. The most at once were scripts that acted as people

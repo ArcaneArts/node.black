@@ -152,6 +152,16 @@ async fn an_avatar_works_where_it_was_let_in_and_nowhere_else() {
         tools.len()
     );
 
+    // The first thing it does is to look around. It cannot open the top, and nobody
+    // is bothered with that.
+    let all = ai.uses("node_list", json!({"ref": "/"})).await;
+    let all = all.expect("what it was given");
+    assert!(
+        all.contains("were given") && all.contains(r#""booking""#),
+        "{all}"
+    );
+    assert!(!all.contains("legal"), "{all}");
+
     // It finds its way, reads and changes a part.
     let all = ai
         .uses("node_list", json!({"ref": "/booking"}))
@@ -236,6 +246,12 @@ async fn an_ai_on_an_account_has_what_was_picked_and_signs_as_itself() {
     let who = who.expect("instructions");
     assert!(who.contains("on the account of Sam"), "{who}");
 
+    let all = ai.uses("node_list", json!({"ref": "/"})).await;
+    let all = all.expect("what was picked");
+    assert!(
+        all.contains(r#""booking""#) && !all.contains("legal"),
+        "{all}"
+    );
     let write = json!({"ref": "/booking/plan.md", "text": "# Better\n"});
     ai.uses("node_write", write).await.expect("saved");
     let past = server.sam("history", json!({"ref": "/booking/plan.md"}));
@@ -305,6 +321,12 @@ async fn an_ai_writes_an_app_and_sees_what_it_looks_like() {
     let ai = server.ai("/mcp/claude", key, newest()).await;
     let ai = ai.expect("let in");
 
+    let kinds = ai.uses("node_do", json!({"operation": "kinds"})).await;
+    assert!(
+        kinds
+            .expect("a list")
+            .contains("node_call its action guide")
+    );
     let make =
         json!({"in": "/booking", "name": "out.applet", "text": BOATS.replace("<List", "<Table")});
     ai.uses("node_create", make).await.expect("an app");
@@ -334,6 +356,11 @@ async fn an_ai_writes_an_app_and_sees_what_it_looks_like() {
     ] {
         assert!(tried.contains(says), "{says} is not in {tried}");
     }
+    // Something that goes wrong while it runs has its line as well.
+    let edit = json!({"ref": "/booking/out.applet", "old": "note: row.state", "new": "note: row.state.name.first"});
+    ai.uses("node_edit", edit).await.expect("a change");
+    let broken = ai.uses("node_call", ask.clone()).await.expect("words");
+    assert!(broken.contains("Line 7: TypeError"), "{broken}");
     // It was only tried.
     let query = json!({"ref": "/booking/Boats", "query": {"kind": "row"}});
     let rows = server.sam("query", query)["items"].to_string();

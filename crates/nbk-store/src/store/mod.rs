@@ -1,15 +1,20 @@
 //! The store: every file together.
 
+mod fill;
 mod folders;
 mod handoff;
 mod nodes;
 mod reached;
+mod unfinished;
 mod upkeep;
+
+pub use fill::Filling;
+pub use unfinished::Unfinished;
 
 use crate::blobs::Blobs;
 use crate::central::{self, Found};
 use crate::db::{Db, IfMissing};
-use crate::disk::{Disk, ThisDisk, flush_folder};
+use crate::disk::{Disk, Flush, ThisDisk, make_folders};
 use crate::inside::{Files, NodeFile};
 use crate::logs::Logs;
 use crate::seal::Seal;
@@ -27,6 +32,8 @@ use std::time::{Duration, Instant};
 
 /// Everything in one folder.
 pub struct Store {
+    /// Always, except while it is filled for the first time.
+    flush: Flush,
     folder: PathBuf,
     central: Db,
     files: Files,
@@ -93,9 +100,27 @@ impl Store {
     /// key out, and keep a copy of it somewhere else: without it the secrets are
     /// gone.
     pub fn open_with_key(folder: &Path, limits: Limits, key: &Path) -> Result<Self> {
+        let (store, _) = Self::open_in(folder, limits, key, Flush::Always)?;
+        Ok(store)
+    }
+
+    /// Also gives the mark, if the store is only being filled.
+    fn open_in(
+        folder: &Path,
+        limits: Limits,
+        key: &Path,
+        flush: Flush,
+    ) -> Result<(Self, Option<Unfinished>)> {
         let folder = &std::path::absolute(folder).map_err(|e| Error::io(folder, &e))?;
-        std::fs::create_dir_all(folder).map_err(|e| Error::io(folder, &e))?;
+        make_folders(folder)?;
         let lock = lock(folder)?;
+        let unfinished = match flush {
+            Flush::Always => {
+                unfinished::refuse(folder)?;
+                None
+            }
+            Flush::AtTheEnd => Some(Unfinished::mark(folder)?),
+        };
         // Made only if there is nothing yet that it could be missing for.
         // Starting over would take everything there is for unused.
         let missing = if is_used(folder)? {
@@ -103,7 +128,7 @@ impl Store {
         } else {
             IfMissing::Make
         };
-        let central = central::open(&folder.join("org.db"), missing)?;
+        let central = central::open(&folder.join("org.db"), missing, flush)?;
         let (nodes, logs) = (folder.join("nodes"), folder.join("logs"));
         let folders = folder.join("folders");
         for one in [&nodes, &logs, &folders] {
@@ -113,19 +138,20 @@ impl Store {
         // Every time, not only when something was made. The program may have
         // died last time between making a folder and flushing it.
         step!("flush the folder of the store");
-        flush_folder(folder)?;
-        flush_folder(&folders)?;
+        flush.folder(folder)?;
+        flush.folder(&folders)?;
         if let Some(above) = folder.parent() {
-            flush_folder(above)?;
+            flush.folder(above)?;
         }
         let store = Self {
             folder: folder.clone(),
+            flush,
             central,
-            files: Files::new(nodes, limits.node_files),
+            files: Files::new(nodes, limits.node_files, flush),
             folders,
-            seal: Arc::new(Seal::new(key.to_owned())),
-            blobs: Blobs::open(Arc::new(ThisDisk), &folder.join("blobs"))?,
-            logs: Logs::new(logs),
+            seal: Arc::new(Seal::new(key.to_owned(), flush)),
+            blobs: Blobs::open(flush.disk(), &folder.join("blobs"))?,
+            logs: Logs::new(logs, flush),
             logging: Mutex::default(),
             unlogged: AtomicU64::new(0),
             marked: Mutex::default(),
@@ -140,7 +166,7 @@ impl Store {
         // If this does not work now, the lines wait where they are.
         let _ = store.log();
         passed!("the store is open");
-        Ok(store)
+        Ok((store, unfinished))
     }
 
     #[cfg(test)]
@@ -332,6 +358,10 @@ impl Storage for Store {
 
     fn read_blob(&self, id: &str) -> Result<Box<dyn Read + Send>> {
         self.blobs.read(central::named(id)?)
+    }
+
+    fn blob_size(&self, id: &str) -> Result<u64> {
+        self.blobs.size(central::named(id)?)
     }
 
     fn read_blob_from(&self, id: &str, from: u64) -> Result<Box<dyn Read + Send>> {

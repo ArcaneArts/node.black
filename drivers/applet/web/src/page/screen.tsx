@@ -103,8 +103,7 @@ function Asking({ node, app, rev, tools }: { node: Entry; app: App; rev: number;
   if (!(wanted.length === 0 && app.uses.length === 0) && !covers(agreed, wanted)) {
     return (
       <NodeScreen node={node} tools={tools} room="reading">
-        <Consent name={node.name} found={found} more={agreed !== null} onAgree={agree} />
-        {last && <Text quiet>Changed by {last.who === mine ? 'you' : by}, {moment(last.at)}.</Text>}
+        <Consent name={node.name} found={found} more={agreed !== null} onAgree={agree} by={last && `Last changed by ${last.who === mine ? 'you' : by}, ${moment(last.at)}.`} />
       </NodeScreen>
     );
   }
@@ -127,7 +126,7 @@ export const mayDo = (place: Place | undefined, may: 'read' | 'write'): string =
   return place?.kind === 'channel' ? 'Sees messages, and writes some in your name' : `Sees ${what}, and adds, changes and removes them in your name`;
 };
 
-function Consent({ name, found, more, onAgree }: { name: string; found: readonly Found[]; more: boolean; onAgree: () => void }) {
+function Consent({ name, found, more, by, onAgree }: { name: string; found: readonly Found[]; more: boolean; by: string | undefined; onAgree: () => void }) {
   const { leadOf } = useKinds();
   const { name: device } = useDevice();
   const usable = found.filter((one) => one.place);
@@ -142,7 +141,10 @@ function Consent({ name, found, more, onAgree }: { name: string; found: readonly
         />
       </Section>
       <Leaks found={found} />
-      <Text quiet>It works with what you can open, and changes something only after you press something in it. It cannot open anything else, send anything out, or share. {device} remembers your answer.</Text>
+      <Section>
+        <Text quiet>It works with what you can open, and changes something only after you press something in it. It cannot open anything else, send anything out, or share. Your answer is kept on {device}.</Text>
+        {by && <Text quiet>{by}</Text>}
+      </Section>
       <ActRow><Act main do={{ label: 'Allow this', icon: Play, does: onAgree }} /></ActRow>
     </>
   );
@@ -160,7 +162,7 @@ function Leaks({ found }: { found: readonly Found[] }) {
     return others.length > 0 ? [{ id: `${i} ${k}`, from: from.entry.name, into: into.entry.name, others }] : [];
   })));
   if (all.length === 0) return null;
-  return all.map(({ id, from, into, others }) => (
+  return <Section>{all.map(({ id, from, into, others }) => (
     <Text key={id}>It could copy what is in <Strong>{from}</Strong> into <Strong>{into}</Strong>, where {others.length > 3 ? `${others.slice(0, 2).join(', ')} and ${others.length - 2} others` : others.join(' and ')} could read it.</Text>
-  ));
+  ))}</Section>;
 }

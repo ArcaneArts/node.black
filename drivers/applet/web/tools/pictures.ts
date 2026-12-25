@@ -39,7 +39,7 @@ await Promise.all((['light', 'dark'] as const).flatMap((scheme) => ([['desktop',
     await page.goto(here);
     await page.evaluate(({ code, answers, scheme }) => {
       const box = document.createElement('iframe');
-      box.setAttribute('sandbox', 'allow-scripts');
+      box.setAttribute('sandbox', 'allow-scripts allow-forms');
       addEventListener('message', (e) => {
         if (e.data?.t !== 'here') return;
         const line = new MessageChannel();
@@ -61,8 +61,7 @@ await Promise.all((['light', 'dark'] as const).flatMap((scheme) => ([['desktop',
     const wide = await page.frames()[1]!.evaluate(() => document.documentElement.scrollWidth > innerWidth);
     if (wide) errors.push(`${name} ${size}: scrolls sideways`);
     if (!press) continue;
-    await inside.getByText('Plane', { exact: true }).click({ button: 'right' });
-    await inside.getByRole('menuitem', { name: press }).click();
+    await inside.locator('[role=list] > *', { hasText: 'Plane' }).getByRole('button', { name: press }).click();
     await inside.getByRole('dialog').waitFor();
     await page.waitForTimeout(500);
     await page.screenshot({ path: join(to, `${name} dialog ${size} ${scheme}.png`) });

@@ -43,7 +43,7 @@ if (scope['setTimeout'] === undefined) {
 }
 
 /** Makes the clock show a moment, in a zone that is `ahead` minutes before UTC. */
-export function setClock(now: number, ahead: number): void {
+export function setClock(now: number, ahead: number, zone = 'UTC'): void {
   const Real = Date;
   const off = ahead * 60_000;
   const shifted = (at: Date): Date => new Real(at.getTime() + off);
@@ -73,8 +73,12 @@ export function setClock(now: number, ahead: number): void {
   scope['Date'] = Here;
   if (scope['Intl'] === undefined) {
     scope['Intl'] = {
-      DateTimeFormat: class { readonly #how; constructor(_?: unknown, how: Intl.DateTimeFormatOptions = {}) { this.#how = how; } format(at: Date | number = new Here()) { return written(new Here(at instanceof Real ? at.getTime() : at), Object.keys(this.#how).length > 0 ? this.#how : { year: 'numeric', month: 'numeric', day: 'numeric' }); } resolvedOptions() { return { timeZone: 'UTC' }; } },
-      NumberFormat: class { format(n: number) { return n.toLocaleString(); } },
+      // Functions and not classes, because both work without `new`.
+      DateTimeFormat: function (_?: unknown, how: Intl.DateTimeFormatOptions = {}) {
+        const whole: Intl.DateTimeFormatOptions = Object.keys(how).length > 0 ? how : { year: 'numeric', month: 'numeric', day: 'numeric' };
+        return { format: (at: Date | number = new Here()) => written(new Here(at instanceof Real ? at.getTime() : at), whole), resolvedOptions: () => ({ timeZone: zone }) };
+      },
+      NumberFormat: function () { return { format: (n: number) => n.toLocaleString() }; },
     };
   }
 }

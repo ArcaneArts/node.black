@@ -30,8 +30,8 @@ async fn an_ai_gets_the_guide_with_read() {
         .await
         .unwrap();
     assert_eq!(said["guide"], GUIDE);
-    // It pays for every word. This is about 3,500 of its tokens.
-    assert!(GUIDE.split_whitespace().count() < 1_900);
+    // It pays for every word. This is about 4,000 of its tokens.
+    assert!(GUIDE.split_whitespace().count() < 2_000);
     let tried = rig.act(Level::Read, "try", None, json!({})).await;
     assert!(
         matches!(tried, Err(Error::Unsupported { .. })),

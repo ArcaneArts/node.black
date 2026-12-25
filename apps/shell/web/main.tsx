@@ -1,7 +1,7 @@
 // The page of every app. Rust says which app it is and which server it belongs to.
 
 import { go, replace, Start } from '@node-black/app';
-import { say } from '@node-black/ui';
+import { openCommandBar, say } from '@node-black/ui';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -28,6 +28,7 @@ await onArrived(here, ({ link, shared }) => {
   const ours = here.debug && /^\/(try|lists)(\?.*)?$/.exec(link ?? '');
   if (ours) location.href = `/${ours[1]}.html${ours[2] ?? ''}`;
   else if (here.debug && link === '/dev') location.href = convertFileSrc('', 'nbk-dev');
+  else if (link === '/?search') openCommandBar();
   else if (link) void follow(link);
 });
 

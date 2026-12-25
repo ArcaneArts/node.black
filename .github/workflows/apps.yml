@@ -46,6 +46,8 @@ jobs:
     runs-on: ${{ contains(fromJSON('["mac", "iphone"]'), matrix.app) && 'macos-latest' || matrix.app == 'windows' && 'windows-latest' || 'ubuntu-24.04' }}
     env:
       platform: ${{ contains(fromJSON('["iphone", "android"]'), matrix.app) && matrix.app || 'desktop' }}
+      # Every app of our own, in the order they were made.
+      apps: main chat
     timeout-minutes: 60
     defaults:
       run:
@@ -83,11 +85,14 @@ jobs:
         name: Build to try
         run: |
           mkdir -p apps/out
-          made=$(node apps/shell/app.ts main ${{ matrix.app == 'android' && 'android --x86' || 'iphone' }} | tail -1)
-          case "$made" in
-            *.app) ditto -c -k --keepParent "$made" apps/out/main.zip ;;
-            *.apk) cp "$made" apps/out/main.apk ;;
-          esac
+          for app in $apps; do
+            # The main app is the one that tries itself in an emulator below, and that has another processor.
+            made=$(node apps/shell/app.ts $app ${{ env.platform }} $([ "$app-$platform" = main-android ] && echo --x86) | tail -1)
+            case "$made" in
+              *.app) ditto -c -k --keepParent "$made" apps/out/$app.zip ;;
+              *.apk) cp "$made" apps/out/$app.apk ;;
+            esac
+          done
           ls -l apps/out
       # Before the checks below, which take longer than the build.
       - if: env.platform != 'desktop'
@@ -166,7 +171,7 @@ jobs:
       - if: env.platform == 'desktop'
         name: Format and lint
         working-directory: apps
-        run: cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: for app in $apps; do node shell/app.ts $app icons; done && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
       - if: env.platform == 'desktop'
         name: Test what the apps do without a window
         working-directory: apps

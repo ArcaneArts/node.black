@@ -34,6 +34,7 @@ First, a manifest. It is plain data, and the API, CLI, MCP tools, menus and logs
 | Shapes it fits | Its events are `events`, so the Calendar app finds them |
 | Notices | "{title} starts soon" |
 | Live messages | "typing", which nobody saves |
+| Calls | Whether people can call each other there, and whether it rings |
 
 Then it answers questions. Only the manifest is required.
 
@@ -71,6 +72,8 @@ Most drivers use none of these.
 
 **People without access.** An action can be marked for anyone. Once an Admin of the node switches it on, people here who cannot open the node may use it. It may only reply, such as with when somebody is free, or add one type of record, such as an answer to a form.
 
+**Something to make one with.** A kind can say what making one takes, in `input`, the same way an action does. It is checked and drawn like that, and AIs and programs read it in the list of kinds. A field can hold an uploaded file, so a repository is made from a Git bundle, or a password. A kind that says nothing gets whatever somebody sent, as they sent it.
+
 **Fields that people define.** A table's columns are records in the table itself. `kind` turns them into the kind of that one table, and everything else is checked by it. So adding a column has undo, history and sync like any other change.
 
 **Fields that are worked out.** The result of a formula is not stored, so it is never out of date. `show` adds it when somebody looks.
@@ -81,6 +84,8 @@ Most drivers use none of these.
 
 **A runner that takes a while.** It can save on the way. So it can say "sending" before it sends, and after a crash it knows that it was interrupted. `changed` tells it which records moved since it last looked, also through an undo or a device that was offline, which is how it finds out what it still has to pass on.
 
+**A runner that depends on everything.** While a runner works, others go on changing the node. It is only refused if one of the records it changes was changed too, because fetching mail should not start over whenever somebody reads. A runner that works something out of the rest, such as the next free number, needs more: `RunnerDef::new("later", When::Asked).whole()` is worked out again at once if anything changed since it began, as an action is. It has to be quick, does nothing outside, and saves only at its end.
+
 **A runner beside everything else.** In a node with a folder of its own, a runner that takes ten minutes would keep everybody from changing anything for ten minutes. `RunnerDef::new("copy", When::Changed).beside()` runs next to the turns. It may read the folder and must not change it, and the test checks that. Three things hold for it:
 
 - It never runs twice at once on one node, whoever asked for it.
@@ -90,6 +95,13 @@ Most drivers use none of these.
 [`tests/beside.rs`](../crates/nbk-driver-test/tests/beside.rs) has an example.
 
 **A request that takes long.** In a protocol of the driver's own, whoever asks decides how long the request takes. Somebody can start a push, lose their access, and send the rest hours later. So before something that cannot be taken back, ask `cx.still(Level::Write)`. It answers with what is true now: the account and the connection still work, the level is high enough, and the node is not in the trash. The latest moment is the best one. For a push that is right before the first branch moves. [`tests/still.rs`](../crates/nbk-driver-test/tests/still.rs) has an example, and in the kit `rig.give("sam", None)` takes access away in the middle. Actions need none of this, because the core looks again by itself before it saves an outcome.
+
+**Calls.** A kind with `calls` lets people talk to each other at its nodes, with sound and pictures. The core does all of it, and the driver only hears that a call is over, in a runner of its own, with who was there and how long. A client cannot run that one, so nobody can make up a call. The rules are the same on every kind:
+
+- Whoever can open the node sees who is in a call and can join. Starting one needs the level in `needs`. At most six people, each with one screen, always as themselves.
+- The core looks at everybody in a call once a second. Whoever lost access, was signed out or has said nothing for 20 seconds is out, and everybody else's browser hears that and cuts them off.
+- What one browser tells another to be found has addresses in it. It goes to that one screen, and not to everybody who has the node open.
+- Nothing is recorded, and who is in a call is only in memory. After a restart of the server, the browsers say it again.
 
 **Reading another node.** A driver can read another node of its own kind, such as the table a column leads to, if the caller can open it. Never for a runner, and never to change it.
 
@@ -160,7 +172,18 @@ Facts are what people narrow a search with. Any name works, as in `status:done`.
 
 The test is tested too. It is run against twenty-five drivers that are each broken in one way, and it has to catch them all.
 
-It is a stand-in. The same checks have to pass on the real core once that exists, which is [step 2 of the foundation](FOUNDATION.md#the-steps).
+That one is a stand-in. [`nbk-tree-test`](../crates/nbk-tree-test/src/lib.rs) is the second half, on the real core with a real store on a disk. It takes the same sample actions, and four people: one with each level, and one with none. It checks that:
+
+- nobody without the level can do anything or learn anything
+- everybody reads who changed what, unless it was only theirs
+- a change can be taken back, and that as well, and both times everything is what it was
+- a device can send back every record it got, and nothing changes
+- runners run without an error, and nothing is stuck
+- it is all the same after a restart, and after a stay in the trash
+- after it was removed for good, it is gone
+- whoever runs the server hears of no trouble
+
+It lives that life twice: once with the least that each action needs, and once with one person who does everything. This test is tested too, with ten broken drivers.
 
 ## What is not in version 0
 

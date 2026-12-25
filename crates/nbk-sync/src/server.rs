@@ -25,8 +25,12 @@ pub trait Server: Send + Sync {
     fn open(&self, read: Read) -> nbk_core::Result<(Contents, Bytes)>;
 
     /// Starts to listen. Each event is handed out as it comes, until there are no
-    /// more because the connection ended.
-    fn watch(&self, watch: Watch) -> nbk_core::Result<Box<dyn Iterator<Item = Event> + Send>>;
+    /// more because the connection ended. While nothing happens there is a `None`
+    /// every second or so, because whoever listens has to be able to stop.
+    fn watch(
+        &self,
+        watch: Watch,
+    ) -> nbk_core::Result<Box<dyn Iterator<Item = Option<Event>> + Send>>;
 }
 
 /// Asks something and gives its own type of answer.

@@ -6,7 +6,7 @@ use nbk_files::Files;
 use std::sync::Arc;
 use tokio::io::AsyncReadExt;
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn keeps_the_contract() {
     let sample = |kind| Sample {
         kind,
@@ -14,7 +14,9 @@ async fn keeps_the_contract() {
         steps: vec![],
     };
     let samples = vec![sample("folder"), sample("file")];
-    let found = problems(Arc::new(Files::default()), samples).await;
+    let found = problems(Arc::new(Files::default()), samples.clone()).await;
+    assert_eq!(found, Vec::<String>::new());
+    let found = nbk_tree_test::problems(Arc::new(Files::default()), samples).await;
     assert_eq!(found, Vec::<String>::new());
 }
 

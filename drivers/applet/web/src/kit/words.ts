@@ -9,10 +9,11 @@
 import { setClock, tick } from './bare.ts';
 import type { Description, Kind } from '@node-black/client';
 import type { Drawn, Page } from './draw.ts';
-import { type Answer, type Made, start } from './kit.ts';
+import { type Answer, type Made, Refused, start } from './kit.ts';
 import { NAMES } from './parts.ts';
-import { doIn, given, lookIn, type Place } from './plan.ts';
+import { doIn, given, lookIn, No, type Place } from './plan.ts';
 import { type App, readApp } from './read.ts';
+import { clock, day } from './times.ts';
 
 export interface Want {
   key: string;
@@ -25,12 +26,16 @@ export interface Input {
   now: number;
   /** Minutes before UTC, where whoever asks is. */
   ahead: number;
+  /** What that zone is called. */
+  zone?: string;
   answers: Readonly<Record<string, Answer>>;
   steps: readonly Step[];
 }
 export interface Output {
   /** Asked for before anything else can be said. */
   wants: Want[];
+  /** What time it is in there. */
+  clock: string;
   /** What is on the page, line by line. */
   screen: string[];
   /** What is wrong with the app. */
@@ -61,9 +66,10 @@ function want(op: string, asks: unknown): Answer | undefined {
 
 export function begin(text: string): void {
   input = JSON.parse(text) as Input;
-  out = { wants: [], screen: [], uses: [], would: [], said: [], not: [] };
+  out = { wants: [], clock: '', screen: [], uses: [], would: [], said: [], not: [] };
   left = [...input.steps];
-  setClock(input.now, input.ahead);
+  setClock(input.now, input.ahead, input.zone);
+  out.clock = `${day(input.now)} ${clock(input.now)}${input.zone ? `, ${input.zone}` : ''}`;
   try {
     app = readApp(input.text);
   } catch (e) {
@@ -79,7 +85,7 @@ export function begin(text: string): void {
     out.uses.push(about ? `${use.name}: ${about.entry.name}, ${use.may}` : `${use.name}: ${use.at} is not there, or closed to you`);
   }
   if (out.wants.length > 0) return;
-  const broke = (e: Error) => { out.wrong ??= e.message; };
+  const broke = (e: Error) => { out.wrong ??= whereIn(e); };
   const place = (name: string) => {
     const it = places.get(name);
     if (it) return it;
@@ -106,7 +112,15 @@ export function begin(text: string): void {
       },
       act: async (name, action, asks, on) => {
         const it = place(name);
-        const { input: whole } = doIn(it, it.def ?? ({ actions: [] } as unknown as Kind), action, asks, on);
+        for (const [field, value] of Object.entries((asks ?? {}) as object)) if (value === undefined) out.not.push(`${action} in ${name}: ${field} is undefined, so it is left out.`);
+        let whole: Record<string, unknown>;
+        try {
+          whole = doIn(it, it.def ?? ({ actions: [] } as unknown as Kind), action, asks, on).input;
+        } catch (e) {
+          if (!(e instanceof No)) throw e;
+          out.not.push(`${action} in ${name} was refused: ${e.message}`);
+          throw new Refused(e.message);
+        }
         out.would.push(`${action} in ${name}${on === undefined ? '' : `, on ${String(on)}`}: ${JSON.stringify(whole['input'])}`);
         return {};
       },
@@ -134,6 +148,14 @@ export function end(): string {
   return JSON.stringify(out);
 }
 
+/** What went wrong, and on which line of the app. Its code is the only one without
+ * a name, and has one line in front. */
+function whereIn(e: Error): string {
+  const line = /(?:<input>|, <anonymous>):(\d+):\d+/.exec(e.stack ?? '')?.[1];
+  const why = `${e.name === 'Error' ? '' : `${e.name}: `}${e.message}`;
+  return line === undefined ? why : `Line ${Number(line) - 1}: ${why}`;
+}
+
 // Using it.
 
 const all = (now: readonly Drawn[]): Item[] => now.flatMap((one) => (typeof one === 'string' ? [] : [one, ...all(one.inside)]));
@@ -142,7 +164,9 @@ const call = async (fn: unknown, ...given: unknown[]): Promise<unknown> => {
   try {
     return await page?.call((fn as { fn: string }).fn, given);
   } catch (e) {
-    out.wrong ??= (e as Error).message;
+    // In a browser the person is told, and the app goes on.
+    if (e instanceof Refused) out.said.push(e.message);
+    else out.wrong ??= whereIn(e as Error);
     return undefined;
   }
 };
@@ -158,7 +182,7 @@ async function take(step: Step): Promise<void> {
   // What was opened last is on top, and what is in a dialog comes first.
   const now = all(tree);
   const top = [...now.filter((one) => one.part === 'Dialog').flatMap((one) => all(one.inside)), ...now];
-  const no = (what: string, there: readonly unknown[]) => out.not.push(`There is no ${what} here. There ${there.length === 1 ? 'is' : 'are'} ${there.map((one) => `"${String(one)}"`).join(', ') || 'nothing like it'}.`);
+  const no = (what: string, there: readonly unknown[]) => out.not.push(`There is no ${what} here.${there.length > 0 ? ` There ${there.length === 1 ? 'is' : 'are'} ${there.map((one) => `"${String(one)}"`).join(', ')}.` : ' There is nothing like it.'}`);
   const find = (name: unknown, has: (one: Item) => unknown): { one: Item; thing: Thing } | undefined => {
     for (const one of top) if (has(one)) { const thing = thingsOf(one).find((each) => same(each.name, name) || each.id === name); if (thing) return { one, thing }; }
     no(String(name), top.filter(has).flatMap(thingsOf).map((each) => each.name).slice(0, 30));
@@ -166,11 +190,14 @@ async function take(step: Step): Promise<void> {
   };
   if ('press' in step && 'on' in step) {
     const it = find(step['on'], (one) => one.props['acts']);
-    const act = (it?.one.props['acts'] as { label: string; does: unknown }[] | undefined)?.find((one) => same(one.label, step['press']));
-    if (it && act) await call(act.does, it.thing.id);
-    else if (it) no(String(step['press']), (it.one.props['acts'] as { label: string }[]).map((one) => one.label));
+    const acts = ((it?.one.props['acts'] ?? []) as { label: string; does: unknown; only?: string[]; not?: string }[]).filter((one) => !one.only || one.only.map(String).includes(String(it?.thing.id)));
+    const act = acts.find((one) => same(one.label, step['press']));
+    if (it && act?.not) out.not.push(`"${act.label}" cannot be pressed: ${act.not}`);
+    else if (it && act) await call(act.does, it.thing.id);
+    else if (it) no(`${String(step['press'])} for ${it.thing.name}`, acts.map((one) => one.label));
   } else if ('press' in step) {
-    const acts = top.filter((one) => one.part === 'Act');
+    // A form has buttons of its own.
+    const acts = top.flatMap((one) => (one.part === 'Form' && one.props['onCancel'] ? [{ ...one, props: { label: 'Cancel', does: one.props['onCancel'] } }] : one.part === 'Act' ? [one] : []));
     const it = acts.find((one) => same(one.props['label'], step['press']));
     if (!it) no(String(step['press']), acts.map((one) => one.props['label']));
     else if (it.props['not']) out.not.push(`"${String(it.props['label'])}" cannot be pressed: ${String(it.props['not'])}`);
@@ -178,6 +205,8 @@ async function take(step: Step): Promise<void> {
   } else if ('open' in step) {
     const it = find(step['open'], (one) => one.props['onOpen']);
     if (it) await call(it.one.props['onOpen'], it.thing.id);
+  } else if ('pick' in step && /^\d{4}-\d\d-\d\d$/.test(String(step['pick'])) && top.some((one) => one.part === 'PickDay')) {
+    await call(top.find((one) => one.part === 'PickDay')?.props['onPick'], step['pick']);
   } else if ('pick' in step) {
     const it = find(step['pick'], (one) => one.props['onPick'] ?? one.props['onGo']);
     if (it) await call(it.one.props['onPick'] ?? it.one.props['onGo'], it.thing.id);
@@ -200,11 +229,11 @@ async function take(step: Step): Promise<void> {
   } else if ('fill' in step) {
     await fill(top.find((one) => one.part === 'Form'), step['fill'], no);
   } else {
-    out.not.push(`${JSON.stringify(step)} is no step. There are press (with on for a row), fill, open, pick, tick, move (with to), switch and find.`);
+    out.not.push(`${JSON.stringify(step)} is no step. There are press (with on for a row), fill, open, pick (also a day), tick, move (with to), switch and find.`);
   }
 }
 
-interface Field extends Thing { holds: string; required?: boolean; options?: Thing[] }
+interface Field extends Thing { holds: string; required?: boolean; options?: Thing[]; unit?: string; help?: string }
 async function fill(form: Item | undefined, values: unknown, no: (what: string, there: readonly unknown[]) => void): Promise<void> {
   if (!form) return no('form', []);
   const fields = form.props['fields'] as Field[];
@@ -212,8 +241,20 @@ async function fill(form: Item | undefined, values: unknown, no: (what: string, 
   for (const [name, value] of Object.entries((values ?? {}) as object)) {
     const field = fields.find((one) => one.id === name || same(one.name, name));
     if (!field) return no(`field ${name}`, fields.map((one) => one.name));
-    const option = (one: unknown) => field.options?.find((each) => each.id === one || same(each.name, one))?.id ?? one;
-    filled[field.id] = Array.isArray(value) ? value.map(option) : option(value);
+    const all = (Array.isArray(value) ? value : [value]) as unknown[];
+    const { options } = field;
+    if (options) {
+      const found = all.map((one) => options.find((each) => each.id === one || same(each.name, one))?.id);
+      const at = found.indexOf(undefined);
+      if (at >= 0) return no(String(all[at]), options.map((one) => one.name));
+      filled[field.id] = Array.isArray(value) ? found : found[0];
+    } else if (field.holds === 'time' && typeof value === 'string') {
+      const time = new Date(value).getTime();
+      if (Number.isNaN(time)) return no(`time ${value}`, ['2026-12-24T09:30']);
+      filled[field.id] = time;
+    } else if (field.holds === 'number' && typeof value !== 'number') {
+      return no(`number ${String(value)}`, ['12.5']);
+    } else filled[field.id] = value;
   }
   const empty = fields.filter((one) => one.required && (filled[one.id] === undefined || filled[one.id] === null || filled[one.id] === ''));
   if (empty.length > 0) { out.not.push(`The form stays open: ${empty.map((one) => `${one.name} is needed`).join(', ')}.`); return; }
@@ -264,13 +305,13 @@ function said({ part, props, inside }: Item): string[] {
       `List "${p['label']}", ${p['rows'].length} rows${p['columns'] ? `, with ${p['columns'].map((one: Thing) => one.name).join(', ')}` : ''}${p['onOpen'] ? ', each opens' : ''}${p['acts'] ? `, each has ${p['acts'].map(button).join(' ')}` : ''}`,
       ...under(some(p['rows'], (row) => `- ${joined([row.name, row.note, ...(row.cells ?? []), row.end, row.live?.text, row.group && `in ${row.group}`, row.gone && 'crossed out'])}`)),
     ];
-    case 'Board': return [`Board "${p['label']}"${p['onMove'] ? ', cards can be moved' : ''}`, ...p['lanes'].flatMap((lane: { name: string; cards: any[] }) => [`  ${lane.name}: ${lane.cards.length}`, ...under(under(some(lane.cards, (card) => `- ${joined([card.name, card.note, card.tags?.map((one: Thing) => one.name).join(', ')])}`)))])];
+    case 'Board': return [`Board "${p['label']}"${p['onMove'] ? ', cards can be moved' : ''}${p['onOpen'] ? ', each opens' : ''}${p['acts'] ? `, each has ${p['acts'].map(button).join(' ')}` : ''}`, ...p['lanes'].flatMap((lane: { name: string; cards: any[] }) => [`  ${lane.name}: ${lane.cards.length}`, ...under(under(some(lane.cards, (card) => `- ${joined([card.name, card.note, card.tags?.map((one: Thing) => one.name).join(', ')])}`)))])];
     case 'Checklist': return [`Checklist "${p['label']}"`, ...under(some(p['items'], (one) => `${one.done ? '[x]' : '[ ]'} ${one.name}`))];
     case 'Facts': return p['facts'].map((one: { name: string; value: string }) => `${one.name}: ${one.value}`);
     case 'Figure': return [joined([`${p['name']}: ${p['value']}`, p['note']])];
     case 'Trend': return [`${p['name']} over time: ${p['points'].map((one: { value: number }) => one.value).slice(-ROWS).join(', ')}`];
     case 'People': return [`People: ${p['who'].map((id: string) => ((input.answers['users {"limit":1000}']?.ok as { items: Thing[] } | undefined)?.items.find((one) => one.id === id)?.name ?? 'somebody')).join(', ')}`];
-    case 'Form': return ['Form', ...under(p['fields'].map((one: Field) => `${one.name}${one.required ? '*' : ''}: ${one.options ? `one of ${one.options.map((each) => each.name).join(', ')}` : one.holds}${p['start']?.[one.id] === undefined ? '' : ` = ${JSON.stringify(p['start'][one.id])}`}`)), `  [${p['does']}]${p['onCancel'] ? ' [Cancel]' : ''}`];
+    case 'Form': return ['Form', ...under(p['fields'].map((one: Field) => `${one.name}${one.required ? '*' : ''}: ${one.options ? `one of ${one.options.map((each) => each.name).join(', ')}` : one.holds}${one.unit ? `, in ${one.unit}` : ''}${one.help ? ` (${one.help})` : ''}${p['start']?.[one.id] === undefined ? '' : ` = ${JSON.stringify(p['start'][one.id])}`}`)), `  [${p['does']}]${p['onCancel'] ? ' [Cancel]' : ''}`];
     case 'Switch': return [`${p['name']}: ${p['on'] ? 'on' : 'off'}`];
     case 'PickDay': return [`${p['label']}: ${p['value'] ?? 'no day'}`];
     case 'Find': return [`${p['label']}: "${p['value']}"`];

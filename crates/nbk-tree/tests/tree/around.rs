@@ -137,6 +137,39 @@ async fn nothing_changes_while_it_looks() {
     assert_eq!(stage.level(&sam, &window).await.as_deref(), Some("write"));
 }
 
+/// Every file below a folder, by its name.
+fn files(folder: &std::path::Path) -> Vec<String> {
+    let mut found = vec![];
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let entry = entry.unwrap();
+        match entry.path().is_dir() {
+            true => found.extend(files(&entry.path())),
+            false => found.push(entry.file_name().to_string_lossy().into_owned()),
+        }
+    }
+    found
+}
+
+/// What a driver does in a folder is done before anything is saved, so it must not
+/// even be asked. Sam and Dana could both do it themselves.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_driver_works_on_a_folder_while_it_looks() {
+    let (stage, sam, [window, ..]) = window().await;
+    let folder = stage.make("/", "box", "box").await;
+    stage.share(&folder, "sam", "write").await;
+    let put =
+        json!({ "ref": folder, "action": "put", "input": { "name": "sneaky.txt", "text": "x" } });
+    for who in [&sam, &stage.dana] {
+        let seen = ask(&stage, who, &window, "see", "call", put.clone()).await;
+        assert_eq!(seen, "closed");
+    }
+    let there = |name: &str| files(stage.path()).iter().any(|file| file == name);
+    assert!(!there("sneaky.txt"));
+    // The same by hand, so that this would have noticed.
+    stage.ok(&sam, "call", put).await;
+    assert!(there("sneaky.txt"));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn it_may_only_reply_and_only_if_it_says_so() {
     let (stage, sam, [window, open, _]) = window().await;

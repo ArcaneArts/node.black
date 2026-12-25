@@ -87,7 +87,7 @@ function App({ open, theme, port }: { open: Open; theme: Theme; port: MessagePor
     const people = new Map(open.people.map((one) => [one.id, one]));
     const avatars = new Set(open.avatars);
     return {
-      now: Date.now, go: () => {}, href: () => '', me: open.me, device: open.device,
+      now: Date.now, go: () => {}, href: () => '#', me: open.me, device: open.device,
       person: (id) => ({ id, name: people.get(id)?.name ?? 'Somebody', is: avatars.has(id) ? 'avatar' : people.has(id) ? 'person' : 'stranger' }),
     } as Host;
   }, [open]);

@@ -13,7 +13,7 @@ export type Press = (fn: string, given: readonly unknown[]) => Promise<Readonly<
 
 type Does = (...given: unknown[]) => Promise<Readonly<Record<string, string>> | undefined>;
 type IconName = (typeof ICONS)[number];
-interface ActOut { label: string; icon?: IconName; does: Does; not?: string }
+interface ActOut { label: string; icon?: IconName; does: Does; main?: boolean; only?: string[]; not?: string }
 interface RowOut { id: string; name: string; note?: string; end?: string; icon?: IconName; tint?: Tint; user?: string; live?: { tone: Tone; text: string }; group?: string; cells?: string[]; gone?: boolean }
 interface CardOut { id: string; name: string; note?: string; who?: string[]; tags?: { name: string; tint?: Tint }[] }
 interface FieldOut { id: string; name: string; holds: 'text' | 'number' | 'bool' | 'date' | 'time' | 'user' | 'users' | 'choice' | 'choices'; required?: boolean; long?: boolean; help?: string; unit?: string; options?: { id: string; name: string }[] }
@@ -27,25 +27,42 @@ const MANY = 30;
 const iconOf = (name: IconName | undefined) => (name ? { icon: SHAPES[name] } : {});
 const run = (does: Does | undefined, ...given: unknown[]): void => { void does?.(...given); };
 
-function actsOf(all: readonly ActOut[] | undefined): Acts<{ id: string }> {
-  return (all ?? []).map((one, i) => ({ id: `app.${i}`, label: one.label, ...iconOf(one.icon), ...(one.not && { not: () => one.not }), does: (on: { id: string }) => run(one.does, on.id) }));
+const isFor = (act: ActOut, id: string): boolean => act.only === undefined || act.only.includes(id);
+/** The one that is a button in the row. */
+const mainOf = (all: readonly ActOut[] | undefined, id: string): ActOut | undefined => all?.find((one) => one.main && isFor(one, id));
+
+/** `inRow` is whether there are buttons in the rows, which are not in the menu again. */
+function actsOf(all: readonly ActOut[] | undefined, inRow = false): Acts<{ id: string }> {
+  return (all ?? []).map((one, i) => ({ id: `app.${i}`, fits: (on: { id: string }) => isFor(one, on.id) && !(inRow && mainOf(all, on.id) === one), label: one.label, ...iconOf(one.icon), ...(one.not && { not: () => one.not }), does: (on: { id: string }) => run(one.does, on.id) }));
 }
 
 function rowOf(row: RowOut) {
   return { id: row.id, name: row.name, note: row.note, live: row.live, gone: row.gone, ...(row.user ? { face: row.user } : row.icon ? { icon: SHAPES[row.icon], ...(row.tint && { tint: row.tint }) } : {}) };
 }
 
+/** What stands at the end of a row, with the one thing that takes one press. */
+function End({ row, act }: { row: RowOut; act: ActOut | undefined }) {
+  if (!act) return row.end;
+  return <>{row.end !== undefined && <Text quiet small>{row.end}</Text>}<Act do={{ label: act.label, ...iconOf(act.icon), ...(act.not && { not: () => act.not as string }), does: () => run(act.does, row.id) }} /></>;
+}
+
 function Rows({ label, rows, columns, onOpen, acts }: { label: string; rows: RowOut[]; columns?: { id: string; name: string }[]; onOpen?: Does; acts?: ActOut[] }) {
-  const all = actsOf(acts);
+  const main = acts?.some((one) => one.main) ?? false;
   if (rows.length === 0) return null;
   if (!columns && rows.length <= MANY && rows.every((one) => one.group === undefined)) {
-    return <List label={label} rows={rows.map((one) => ({ ...rowOf(one), ...(one.end !== undefined && { end: one.end }) }))} acts={all} few={MANY} {...(onOpen && { onOpen: (row: { id: string }) => run(onOpen, row.id) })} />;
+    return <List label={label} rows={rows.map((one) => ({ ...rowOf(one), ...((mainOf(acts, one.id) || one.end !== undefined) && { end: <End row={one} act={mainOf(acts, one.id)} /> }) }))} acts={actsOf(acts, true)} few={MANY} {...(onOpen && { onOpen: (row: { id: string }) => run(onOpen, row.id) })} />;
   }
   const shown = columns ?? (rows.some((one) => one.end !== undefined) ? [{ id: 'end', name: '' }] : []);
   return (
     <Browse
-      label={label} things={rows} draw={rowOf} acts={all} onOpen={(row) => run(onOpen, row.id)}
-      columns={shown.map((one, i) => ({ id: one.id, name: one.name, of: (row: RowOut) => (columns ? row.cells?.[i] : row.end) ?? '', matters: shown.length - i }))}
+      label={label} things={rows} acts={actsOf(acts)} onOpen={(row) => run(onOpen, row.id)}
+      // Where there is no room for columns, what is in them is the second line.
+      draw={(row) => ({ ...rowOf(row), note: row.note ?? (columns ? row.cells?.filter(Boolean).join(', ') : row.end) })}
+      columns={[
+        ...shown.map((one, i) => ({ id: one.id, name: one.name, of: (row: RowOut) => (columns ? row.cells?.[i] : row.end) ?? '', matters: shown.length - i })),
+        // Where there is no room for it, it is behind the three dots like the others.
+        ...(main ? [{ id: 'app.main', name: '', of: (row: RowOut) => <End row={{ id: row.id, name: row.name }} act={mainOf(acts, row.id)} />, matters: shown.length + 1 }] : []),
+      ]}
       {...(rows.some((one) => one.group !== undefined) && { group: (row: RowOut) => row.group ?? '' })}
     />
   );
@@ -99,7 +116,7 @@ function one_(part: string, clean: Record<string, unknown>, children: ReactNode,
     case 'List': return <Rows label={p.label} rows={p.rows} columns={p.columns} onOpen={p.onOpen} acts={p.acts} />;
     case 'Board': return (
       <Board
-        label={p.label} lanes={p.lanes} acts={actsOf(p.acts)} draw={(card: CardOut) => ({ id: card.id, name: card.name, note: card.note, who: card.who, tags: card.tags as never })}
+        label={p.label} lanes={p.lanes} acts={actsOf(p.acts)} draw={(card: CardOut) => ({ id: card.id, name: card.name, note: card.note, who: card.who, ...(card.tags && { tags: card.tags }) })}
         onOpen={(card) => run(p.onOpen, card.id)} {...(p.onMove && { onMove: (card: CardOut, lane: string) => run(p.onMove, card.id, lane) })}
       />
     );
@@ -108,7 +125,7 @@ function one_(part: string, clean: Record<string, unknown>, children: ReactNode,
     case 'Figure': return <Figure name={p.name} value={p.value} {...(p.note !== undefined && { note: p.note as string })} />;
     case 'Trend': return <Trend name={p.name} points={p.points} />;
     case 'People': return <People who={p.who} none="Nobody" />;
-    case 'Act': return <Act main={p.main === true} plain={p.plain === true} do={{ label: p.label, ...iconOf(p.icon), ...(p.not && { not: p.not as string }), does: () => run(p.does) } as never} />;
+    case 'Act': return <Act main={p.main === true} plain={p.plain === true} do={{ label: p.label, ...iconOf(p.icon), ...(p.not && { not: () => p.not as string }), does: () => run(p.does as Does) }} />;
     case 'ActRow': return <ActRow>{children}</ActRow>;
     case 'Form': return (
       <Form

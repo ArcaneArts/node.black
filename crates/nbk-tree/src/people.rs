@@ -73,7 +73,7 @@ pub(crate) struct People {
 #[derive(Default)]
 pub(crate) struct Everybody {
     pub all: BTreeMap<NodeId, Arc<Person>>,
-    /// Those who were removed. Nothing but their names is of any use.
+    /// Those who were removed, for their names and for what they had connected.
     pub left: BTreeMap<NodeId, Arc<Person>>,
     /// Who has a key, by its hash, and for which connection.
     keys: HashMap<String, (NodeId, String)>,
@@ -82,9 +82,10 @@ pub(crate) struct Everybody {
 impl Everybody {
     fn of(mut all: BTreeMap<NodeId, Arc<Person>>) -> Self {
         let left = |_: &NodeId, person: &mut Arc<Person>| person.account.left.is_some();
-        let left = all.extract_if(.., left).collect();
+        let left: BTreeMap<_, _> = all.extract_if(.., left).collect();
         let mut keys = HashMap::new();
-        for person in all.values() {
+        // Also those of somebody who was removed, so that `enter` can say so.
+        for person in all.values().chain(left.values()) {
             for one in &person.account.connections {
                 keys.insert(one.key.clone(), (person.id.clone(), one.id.clone()));
             }
@@ -92,8 +93,8 @@ impl Everybody {
         Self { all, left, keys }
     }
 
-    /// Whether somebody turned this connection off, or its whole account. One that
-    /// ended by itself was not.
+    /// Whether somebody turned this connection off, or its whole account, or
+    /// removed who it belongs to. One that ended by itself was not.
     fn cut_off(&self, caller: &Caller) -> bool {
         self.all.get(&caller.user).is_none_or(|person| {
             let mut own = person.account.connections.iter();
@@ -165,7 +166,12 @@ impl Me {
 
     /// What they may do somewhere, with the limits of their connection.
     pub fn level(&self, place: &Place) -> Option<Level> {
-        let level = place.reach(self.id()).here.level(self.now);
+        let mut level = place.reach(self.id()).here.level(self.now);
+        if self.looking {
+            // Refused before a driver is asked. What it does in a folder, or
+            // outside, could not be stopped any more when it comes to saving.
+            level = level.min(Some(Level::Read));
+        }
         let Some(connection) = &self.connection else {
             return level;
         };
@@ -397,7 +403,11 @@ impl Inner {
 
     /// Looks them up again after something slow.
     pub fn me_again(&self, me: &Me) -> Result<Me> {
-        self.whoever(&me.caller, me.late)
+        Ok(Me {
+            // Or something that may only look could save after all.
+            looking: me.looking,
+            ..self.whoever(&me.caller, me.late)?
+        })
     }
 
     fn whoever(&self, caller: &Caller, late: bool) -> Result<Me> {
@@ -578,7 +588,10 @@ impl Inner {
         let through = by.through.as_deref();
         let through = through.filter(|_| crate::runs::runner_of(by).is_none());
         let through = through.map(|id| {
-            let of = user.as_ref().and_then(|u| everybody.all.get(&u.id));
+            let of = user.as_ref().and_then(|u| {
+                let left = || everybody.left.get(&u.id);
+                everybody.all.get(&u.id).or_else(left)
+            });
             let one = of.and_then(|p| p.connection(id));
             Through {
                 id: id.to_owned(),
@@ -589,6 +602,7 @@ impl Inner {
             user,
             through,
             really,
+            name: None,
         }
     }
 

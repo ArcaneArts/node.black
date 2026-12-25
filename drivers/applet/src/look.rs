@@ -48,6 +48,7 @@ pub(crate) async fn look(cx: &Cx, apart: &Apart, steps: Value) -> Result<Outcome
             "text": text,
             "now": cx.now,
             "ahead": ahead(&cx.caller.zone, cx.now),
+            "zone": cx.caller.zone,
             "answers": answers,
             "steps": steps,
         });

@@ -13,8 +13,10 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium, firefox, type Page, webkit } from 'playwright';
 import { readApp } from '../src/kit/read.ts';
+import { PARTS as COMPONENTS } from '../src/kit/parts.ts';
 import { appOf, type Attack, ATTACKS, bodyOf, TREES } from './attacks.ts';
 import { frame, HEADERS, PAGE } from './build.ts';
+import { EVERY, SEEN } from './every.ts';
 
 /** What the server sends with every page of the app itself: `web.rs`. */
 const OURS = "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'";
@@ -60,8 +62,8 @@ async function open(page: Page, message: object, address = `/${PAGE}`): Promise<
   await page.goto(here);
   await page.evaluate(({ address, message }) => {
     const box = document.createElement('iframe');
-    box.setAttribute('sandbox', 'allow-scripts');
-    box.style.cssText = 'width:600px;height:400px';
+    box.setAttribute('sandbox', 'allow-scripts allow-forms');
+    box.style.cssText = 'width:100%;height:80vh';
     addEventListener('message', (e) => {
       if (e.source !== box.contentWindow || e.data?.t !== 'here') return;
       const line = new MessageChannel();
@@ -99,6 +101,30 @@ await one('an app that does nothing wrong', async (page) => {
   const inside = page.frames()[1]!;
   const origin = await inside.evaluate(() => ({ origin: self.origin, cookie: (() => { try { return document.cookie; } catch { return 'refused'; } })() }));
   if (origin.origin !== 'null' || !['', 'refused'].includes(origin.cookie)) throw new Error(`has the origin ${origin.origin} and the cookie ${origin.cookie}`);
+});
+
+await one('every component', async (page) => {
+  const missing = Object.keys(COMPONENTS).filter((part) => !EVERY.includes(`<${part}`));
+  if (missing.length > 0) throw new Error(`every.ts has no ${missing.join(', ')}`);
+  page.on('pageerror', (e) => wrong.push(`every component: ${e.message}`));
+  await page.setViewportSize({ width: 900, height: 900 });
+  await open(page, { code: readApp(EVERY).code });
+  const inside = page.frameLocator('iframe');
+  await inside.getByText('Seen: nothing').waitFor({ timeout: 4000 });
+  const shown = await inside.locator('#root').innerText();
+  const gone = SEEN.filter((words) => !shown.includes(words));
+  if (gone.length > 0) throw new Error(`does not show ${gone.join(', ')}`);
+  const seen = async (does: () => Promise<unknown>, says: string) => { await does(); await inside.getByText(`Seen: ${says}`).waitFor({ timeout: 4000 }).catch(async () => { throw new Error(`never said ${says}, but ${(await inside.locator('#root').innerText()).slice(0, 200)}`); }); };
+  await seen(() => inside.getByText('Starboard').click(), 'Tab ["b"]');
+  await seen(() => inside.getByText('Plover').click(), 'Row ["r1"]');
+  await seen(() => inside.getByText('Bring ropes').click(), 'Tick ["t1",true]');
+  await seen(() => inside.getByText('Second', { exact: true }).click(), 'Pick ["o2"]');
+  await seen(() => inside.getByRole('switch', { name: 'A switch' }).click(), 'Switch [true]');
+  await seen(() => inside.getByRole('button', { name: 'Send the form' }).click(), 'Form [{"f1":"Hello"');
+  await inside.getByRole('button', { name: 'Open it' }).click();
+  await inside.getByRole('dialog').getByText('Inside it').waitFor({ timeout: 4000 });
+  const made = await page.frames()[1]!.evaluate(() => [...document.querySelectorAll('img, a[href]:not([href="#"]), link, form[action]')].map((one) => one.outerHTML.slice(0, 80)));
+  if (made.length > 0) throw new Error(`has something that leads out: ${made.join(' ')}`);
 });
 
 const results: string[] = [];

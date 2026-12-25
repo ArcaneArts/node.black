@@ -50,7 +50,7 @@ const WHO = list('user', 'IDs of users');
 const LABEL = must(text());
 const OPTIONS = must(list({ of: { id: must(text()), name: must(text()), note: text(), tint: { is: 'tint' } } }));
 /** Something that can be done to a row. */
-const ACTS = list({ of: { label: must(text()), icon: { is: 'icon' }, does: must(does('id')), not: text('why it cannot be done now') } }, 'what can be done to one');
+const ACTS = list({ of: { label: must(text()), icon: { is: 'icon' }, does: must(does('id')), main: bool('a button in the row itself, for the first one that is for that row. The others are behind three dots'), only: list('text', 'IDs of the rows it is for. Left out, all of them'), not: text('why it cannot be done now, the same for every row') } }, 'what can be done to one');
 
 export const PARTS: Readonly<Record<string, Part>> = {
   Headline: { about: 'The one sentence a page is about, large.', props: {}, words: true },

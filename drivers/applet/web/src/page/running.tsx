@@ -65,7 +65,8 @@ export function Running({ node, app, places, me, users }: { node: Entry; app: Ap
 
   return (
     <Canvas reason="An app that somebody wrote, locked in" label={node.name} tall>
-      <iframe key={app.code} ref={frame} title={node.name} sandbox="allow-scripts" allow="" referrerPolicy="no-referrer" className="applet-frame" />
+      {/* With forms, or the browser does not tell our own code that one was sent. The policy keeps them from going anywhere. */}
+      <iframe key={app.code} ref={frame} title={node.name} sandbox="allow-scripts allow-forms" allow="" referrerPolicy="no-referrer" className="applet-frame" />
     </Canvas>
   );
 }

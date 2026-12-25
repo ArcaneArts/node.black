@@ -15,6 +15,9 @@ export interface Answer {
   ok?: unknown;
   error?: string;
 }
+/** A change that was refused, which is no mistake of the app. */
+export class Refused extends Error {}
+
 export interface Outside {
   /** Asks about a place, and goes on hearing about it. Returns what ends it. */
   look: (place: string, what: string, input: unknown, tell: (answer: Answer) => void) => () => void;
@@ -75,7 +78,7 @@ function hooks(outside: Outside) {
   };
 
   const useRows = (place: string, input: Values = {}) => {
-    const { data, loading, error } = useLook<{ rows: { id: string; values: Values; done?: boolean }[]; fields: Field[]; count: number }>(place, 'rows', input);
+    const { data, loading, error } = useLook<{ rows: { id: string; values: Values; done?: boolean; archived?: boolean; parent?: string }[]; fields: Field[]; count: number }>(place, 'rows', input);
     return React.useMemo(() => {
       const fields = data?.fields ?? NONE;
       // People see names of choices, so an app does too, and sends them back.
@@ -85,13 +88,15 @@ function hooks(outside: Outside) {
         if (!names) return value;
         return Array.isArray(value) ? value.map((one) => names.get(one as string) ?? one) : (names.get(value as string) ?? value);
       };
-      const rows = (data?.rows ?? NONE).map((row) => ({ ...Object.fromEntries(Object.entries(row.values).map(([id, value]) => [id, named(id, value)])), id: row.id }));
+      const rows = (data?.rows ?? NONE).map((row) => ({ ...Object.fromEntries(Object.entries(row.values).map(([id, value]) => [id, named(id, value)])), id: row.id, ...(row.done !== undefined && { done: row.done }), ...(row.archived && { archived: true }), ...(row.parent !== undefined && { parent: row.parent }) }));
       return { rows, fields: fields.map(({ id, name, type, options }) => ({ id, name, type, ...(options && { options: options.map((one) => one.name) }) })), count: data?.count ?? 0, loading, error };
     }, [data, loading, error]);
   };
   const useEvents = (place: string, input: Values) => {
     const { data, loading, error } = useLook<{ events: Values[] }>(place, 'events', input);
-    return { events: data?.events ?? NONE, loading, error };
+    // Only one that repeats has a key.
+    const events = React.useMemo(() => (data?.events ?? NONE).map((one) => ({ ...one, key: one['key'] ?? '' })), [data]);
+    return { events, loading, error };
   };
   const useRecords = (place: string, type: string, input: Values = {}) => {
     const { data, loading, error } = useLook<{ records: Values[] }>(place, 'records', { ...input, type });

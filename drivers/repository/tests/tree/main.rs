@@ -2,6 +2,7 @@
 //! client. What the rig only plays is real here: who may do what, taking turns,
 //! undo, and what is left when the program ends.
 
+mod attack;
 #[path = "../driver/door.rs"]
 mod door;
 #[path = "../git/support/mod.rs"]
@@ -315,6 +316,21 @@ async fn undo_does_not_get_around_what_is_protected() {
     place.in_line().await;
 }
 
+/// Whoever may write can give the main branch another name, and take that back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_name_for_the_main_branch_can_be_taken_back() {
+    let place = Place::new().await;
+    let sam = place.person("Sam", Some("write")).await;
+    let to = json!({ "name": "main", "to": "trunk" });
+    let renamed = place.call(&sam, "rename_branch", to).await.unwrap();
+    let main = async || place.repo().await.default_branch().unwrap();
+    assert_eq!(main().await, "trunk");
+    let undone = place.undo(&sam, &renamed["change"]).await;
+    assert_eq!(undone["skipped"], json!([]));
+    assert_eq!(main().await, "main");
+    place.in_line().await;
+}
+
 /// The program can end at any moment.
 #[tokio::test(flavor = "multi_thread")]
 async fn what_nobody_heard_of_is_found_at_the_start() {
@@ -453,4 +469,34 @@ async fn a_pull_request_from_a_push_to_the_merge() {
     assert_eq!(undone["skipped"], json!([]), "{undone}");
     assert_eq!(place.main().await, first);
     place.in_line().await;
+}
+
+/// Somebody brings a repository along as one file.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_is_made_from_an_uploaded_bundle() {
+    let place = Place::new().await;
+    let lab = Lab::new();
+    let work = lab.work("work");
+    work.save("a", "a", "one");
+    work.git(["branch", "feature/x"]);
+    work.git(["tag", "v1"]);
+    let bundle = lab.at("bundle");
+    work.git(["bundle", "create", "-q", bundle.to_str().unwrap(), "--all"]);
+
+    let bytes = std::io::Cursor::new(std::fs::read(&bundle).unwrap());
+    let op = Op::parse("upload", json!({})).unwrap();
+    let blob = place.tree.send(&place.dana, op.into(), Box::new(bytes));
+    let blob = serde_json::to_value(blob.await.unwrap()).unwrap();
+    let make = |name: &str, bundle: &Value| json!({ "in": "/", "name": name, "kind": "repository", "input": { "bundle": bundle } });
+    let made = place.ok(&place.dana, "create", make("old", &blob["id"]));
+    let made = made.await["entry"]["ref"].clone();
+    let query = json!({ "ref": made, "query": { "kind": "tip", "limit": 9 } });
+    let tips = place.ok(&place.dana, "query", query).await["items"].clone();
+    assert_eq!(tips.as_array().unwrap().len(), 3, "{tips:#}");
+
+    // Somebody else cannot use what they did not upload.
+    let sam = place.person("Sam", None).await;
+    let theirs = json!({ "in": "/users/sam", "name": "x", "kind": "repository", "input": { "bundle": blob["id"] } });
+    let refused = place.run(&sam, "create", theirs).await;
+    assert_eq!(refused, Err(Error::bad_input("blob", "upload it first")));
 }
