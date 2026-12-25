@@ -65,22 +65,12 @@ pub async fn run(book: &Book<'_>, memo: Value) -> Result<Outcome> {
         viewer: Zone::utc(),
     };
     let all = book.within(&window).await?;
-    let lines: Vec<Value> = all.iter().map(|s| s.line.clone().into()).collect();
-    let mut no = BTreeSet::new();
-    for some in lines.chunks(400) {
-        let refused = Query::of("answer", 0).only("answer", Is::Equal, "no").only(
-            "event",
-            Is::OneOf,
-            some.to_vec(),
-        );
-        for a in cx.all(refused).await? {
-            no.insert((
-                a.text("event").to_owned(),
-                a.text("key").to_owned(),
-                a.text("user").to_owned(),
-            ));
-        }
-    }
+    let refused = Query::of("answer", 0).only("answer", Is::Equal, "no");
+    let refused = cx.all(refused).await?;
+    let no: BTreeSet<_> = refused
+        .iter()
+        .map(|a| ["event", "key", "user"].map(|f| a.text(f).to_owned()))
+        .collect();
     let mut next: Option<i64> = None;
     let mut due = Vec::new();
     for series in &all {
@@ -97,7 +87,7 @@ pub async fn run(book: &Book<'_>, memo: Value) -> Result<Outcome> {
             let private = fields.contains_key("private");
             for person in &people {
                 let refused = |key: &str| {
-                    no.contains(&(series.line.clone(), key.to_owned(), person.user.clone()))
+                    no.contains(&[series.line.clone(), key.to_owned(), person.user.clone()])
                 };
                 let theirs = fields.get("by").and_then(Value::as_str) == Some(person.user.as_str());
                 if refused("") || refused(&key) || (private && !theirs) {

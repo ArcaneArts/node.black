@@ -18,8 +18,12 @@ jiff-tzdb = "1.0.0"
 tokio = { workspace = true, features = ["io-util"] }
 
 [dev-dependencies]
+nbk-core.workspace = true
 nbk-driver-test.workspace = true
-tokio.workspace = true
+nbk-store.workspace = true
+nbk-tree.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [lints]
 workspace = true

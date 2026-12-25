@@ -4,9 +4,10 @@ use nbk_driver::*;
 
 pub const KIND: &str = "calendar";
 
-/// Colors by name, so every theme can draw them its own way.
-pub const COLORS: [&str; 10] = [
-    "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "brown", "gray",
+/// Colors by name: the ones every screen here can draw. Other programs know them
+/// too, since they are names that web pages use.
+pub const COLORS: [&str; 8] = [
+    "blue", "orange", "teal", "yellow", "pink", "green", "purple", "red",
 ];
 
 /// What others do not see of a private event.
@@ -66,6 +67,7 @@ fn when() -> Vec<FieldDef> {
         text("to_zone", "Time zone at the end"),
         time("first", "First start").indexed(),
         time("last", "Last end").indexed(),
+        yes("wide", "Repeats or takes long").indexed(),
     ]
 }
 
@@ -151,7 +153,7 @@ fn records() -> Vec<RecordDef> {
                 FieldDef::new("user", "User", Holds::User)
                     .required()
                     .indexed(),
-                one_of("answer", "Answer", &ANSWERS).required(),
+                one_of("answer", "Answer", &ANSWERS).required().indexed(),
                 text("note", "Note"),
                 time("at", "When"),
             ],

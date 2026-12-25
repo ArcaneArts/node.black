@@ -30,9 +30,13 @@ pub const PLAIN: [&str; 9] = [
     "title", "place", "notes", "url", "links", "tags", "color", "busy", "status",
 ];
 
+/// What is longer than this, or falls more than once, is marked, so a calendar
+/// can find everything else by when it ends. In milliseconds.
+pub const LONG: i64 = 31 * DAY * 1000;
+
 /// What a part of a series has that follows from the rest.
-const WORKED_OUT: [&str; 7] = [
-    "repeats", "also", "shift", "since", "series", "first", "last",
+const WORKED_OUT: [&str; 8] = [
+    "repeats", "also", "shift", "since", "series", "first", "last", "wide",
 ];
 
 /// Which occurrence: the day it first fell on, with the time if there can be
@@ -221,6 +225,10 @@ impl Part {
         set("first", first.into());
         if let Some(last) = last {
             set("last", last.into());
+        }
+        let long = last.is_none_or(|last| last - first > LONG);
+        if self.repeats() || self.since.is_some() || self.id != line || long {
+            set("wide", true.into());
         }
         out
     }
@@ -418,6 +426,9 @@ impl Own {
             let (first, last) = timing.span(&Zone::utc());
             out.fields.insert("first".into(), first.into());
             out.fields.insert("last".into(), last.into());
+            if last - first > LONG {
+                out.fields.insert("wide".into(), true.into());
+            }
         }
         out.fields.insert("series".into(), line.into());
         out.fields.insert("key".into(), key.to_string().into());
@@ -750,10 +761,10 @@ fn together(kind: &str) -> &'static [&'static str] {
     match kind {
         "event" => &[
             "start", "end", "from", "to", "zone", "to_zone", "first", "last", "repeats", "also",
-            "shift",
+            "shift", "wide",
         ],
         "change" => &[
-            "start", "end", "from", "to", "zone", "to_zone", "first", "last",
+            "wide", "start", "end", "from", "to", "zone", "to_zone", "first", "last",
         ],
         _ => &[],
     }

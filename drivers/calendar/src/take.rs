@@ -10,7 +10,7 @@ use crate::timing::{Said, said};
 use crate::whole::Whole;
 use nbk_driver::*;
 use nbk_formats::component::Components;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Who sent a file, if it came by mail.
 #[derive(Debug, Clone, Copy, Default)]
@@ -106,24 +106,28 @@ pub async fn file(book: &Book<'_>, file: &Components, post: Post<'_>) -> Result<
 async fn known(book: &Book<'_>, sheets: &[Sheet]) -> Result<BTreeMap<String, Record>> {
     let mut out = BTreeMap::new();
     let end = own_uid("", &book.cx.node.id);
-    for some in sheets.chunks(400) {
-        let uids: Vec<Value> = some.iter().map(|s| s.uid.clone().into()).collect();
-        for record in book
-            .cx
-            .all(Query::of("event", 0).only("uid", Is::OneOf, uids))
-            .await?
-        {
-            out.insert(record.text("uid").to_owned(), record);
+    // Many at once are quicker found by reading all names there are.
+    if sheets.len() > 50 {
+        let named = Query::of("event", 0).only("uid", Is::AtLeast, "").up("uid");
+        let wanted: BTreeSet<&str> = sheets.iter().map(|s| s.uid.as_str()).collect();
+        let found = book.cx.all(named).await?;
+        let found = found.into_iter().filter(|r| wanted.contains(r.text("uid")));
+        out.extend(found.map(|r| (r.text("uid").to_owned(), r)));
+    } else {
+        for sheet in sheets {
+            let named = Query::of("event", 1).only("uid", Is::Equal, sheet.uid.clone());
+            let found = book.cx.records(&named).await?;
+            out.extend(found.into_iter().map(|r| (sheet.uid.clone(), r)));
         }
-        let ours: Vec<&str> = some
-            .iter()
-            .filter_map(|s| s.uid.strip_suffix(&end))
-            .collect();
-        if !ours.is_empty() {
-            for record in book.cx.find_all("event", &ours).await? {
-                out.entry(own_uid(&record.id, &book.cx.node.id))
-                    .or_insert(record);
-            }
+    }
+    let ours: Vec<&str> = sheets
+        .iter()
+        .filter_map(|s| s.uid.strip_suffix(&end))
+        .collect();
+    for some in ours.chunks(400) {
+        for record in book.cx.find_all("event", some).await? {
+            let uid = own_uid(&record.id, &book.cx.node.id);
+            out.entry(uid).or_insert(record);
         }
     }
     Ok(out)

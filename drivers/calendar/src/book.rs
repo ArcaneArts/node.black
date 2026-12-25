@@ -2,13 +2,16 @@
 
 use crate::days::DAY;
 use crate::manifest::HIDDEN;
-use crate::series::{Occurrence, Series, Window, change_id};
+use crate::series::{LONG, Occurrence, Series, Window, change_id};
 use crate::zones::{Zone, Zones};
 use nbk_driver::*;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How many IDs to ask for in one question.
 const AT_ONCE: usize = 400;
+/// How many records to read at once. Every page has to pass over the ones before
+/// it, so many small ones get slow in a view of a whole year.
+const PAGE: usize = 5000;
 
 /// A calendar as one caller sees it.
 pub struct Book<'a> {
@@ -65,82 +68,108 @@ impl<'a> Book<'a> {
         Series::read(line, &events, &changes, self.zones)
     }
 
+    /// Every record a query finds, in large pages.
+    async fn all(&self, mut query: Query) -> Result<Vec<Record>> {
+        query.limit = PAGE;
+        let mut out = Vec::new();
+        loop {
+            let page = self.cx.records(&query).await?;
+            query.after = page.last().map(|last| query.place(last));
+            let full = page.len() == PAGE;
+            out.extend(page);
+            if !full {
+                return Ok(out);
+            }
+        }
+    }
+
+    /// Records that may have something in a window. What is short and falls once
+    /// is found by when it ends, and everything else by its mark. So the work
+    /// grows with the window and not with the calendar.
+    async fn near(&self, kind: &str, from: i64, to: i64) -> Result<BTreeMap<String, Record>> {
+        let short = Query::of(kind, 0)
+            .only("last", Is::AtLeast, from)
+            .only("last", Is::Below, to.saturating_add(LONG))
+            .only("first", Is::Below, to)
+            .up("last");
+        let mut found = self.all(short).await?;
+        // Asked for by nothing else, or a store would rather go by the time and
+        // read half the calendar.
+        let wide = Query::of(kind, 0).only("wide", Is::Equal, true);
+        let here = |r: &Record| {
+            let last = r.number("last");
+            r.number("first").is_some_and(|first| first < to)
+                && last.is_none_or(|last| last >= from)
+        };
+        found.extend(self.all(wide).await?.into_iter().filter(here));
+        Ok(found.into_iter().map(|r| (r.id.clone(), r)).collect())
+    }
+
     /// Every series that has something in a window, with the changes that matter
     /// there. Not for editing, since other changes are missing.
     pub async fn within(&self, window: &Window) -> Result<Vec<Series>> {
         let day = DAY * 1000;
-        let (from, to) = (
-            window.from.saturating_sub(day),
-            window.to.saturating_add(day),
-        );
-        let near = |kind: &str| Query::of(kind, 0).only("first", Is::Below, to);
-        let mut found = self
-            .cx
-            .all(near("event").only("last", Is::AtLeast, from))
-            .await?;
-        found.extend(
-            self.cx
-                .all(near("event").only("last", Is::Missing, Value::Null))
-                .await?,
-        );
-
-        let (single, repeating): (Vec<_>, Vec<_>) = found.into_iter().partition(|r| {
-            ["repeats", "series", "since", "also"]
-                .iter()
-                .all(|f| !r.fields.contains_key(*f))
-        });
-        let line_of = |r: &Record| match r.text("series") {
-            "" => r.id.clone(),
-            line => line.to_owned(),
+        let from = window.from.saturating_sub(day);
+        let to = window.to.saturating_add(day);
+        let found = self.near("event", from, to).await?;
+        let is_part = |r: &Record| {
+            let of = ["repeats", "series", "since", "also"];
+            of.iter().any(|f| r.fields.contains_key(*f))
         };
-        let mut lines: BTreeSet<String> = repeating.iter().map(line_of).collect();
-        // Moved into the window from outside.
-        let moved = self
-            .cx
-            .all(near("change").only("last", Is::AtLeast, from))
-            .await?;
-        lines.extend(moved.iter().map(|r| r.text("series").to_owned()));
-        let lines: Vec<String> = lines.into_iter().collect();
+        let shift = found.values().filter_map(|r| r.number("shift"));
+        let shift = shift.map(i64::abs).max().unwrap_or(0);
+        let (repeating, single): (Vec<_>, Vec<_>) = found.into_values().partition(is_part);
 
-        let shift = repeating
-            .iter()
-            .filter_map(|r| r.number("shift"))
-            .map(i64::abs)
-            .max();
-        let (low, high) = keys(window, shift.unwrap_or(0));
+        // Moved into the window from outside, and changed in it.
+        let moved = self.near("change", from, to).await?;
         let mut events: BTreeMap<String, Vec<Record>> = BTreeMap::new();
-        let mut changes: BTreeMap<String, Vec<Record>> = BTreeMap::new();
-        for some in lines.chunks(AT_ONCE) {
-            let some = || Value::from(some.to_vec());
-            let of = Test::any(vec![
-                Test::only(ID, Is::OneOf, some()),
-                Test::only("series", Is::OneOf, some()),
-            ]);
-            for record in self.cx.all(Query::of("event", 0).test(of)).await? {
-                events.entry(line_of(&record)).or_default().push(record);
+        let mut changes: BTreeMap<String, BTreeMap<String, Record>> = BTreeMap::new();
+        let mut lines: BTreeSet<String> = repeating.iter().map(line_of).collect();
+        lines.extend(moved.values().map(|r| r.text("series").to_owned()));
+        if !lines.is_empty() {
+            let (low, high) = keys(window, shift);
+            let here = Query::of("change", 0)
+                .only("key", Is::AtLeast, low)
+                .only("key", Is::Below, high)
+                .up("key");
+            let here = self.all(here).await?;
+            for record in here.into_iter().chain(moved.into_values()) {
+                let of = changes.entry(record.text("series").to_owned()).or_default();
+                of.insert(record.id.clone(), record);
             }
-            let here = Query::of("change", 0).only("series", Is::OneOf, some());
-            let here =
-                here.only("key", Is::AtLeast, low.clone())
-                    .only("key", Is::Below, high.clone());
-            for record in self.cx.all(here).await? {
-                changes
-                    .entry(record.text("series").to_owned())
-                    .or_default()
-                    .push(record);
+            // Where a part ends depends on the one after it, wherever that is.
+            let later = Query::of("event", 0)
+                .only("series", Is::AtLeast, "")
+                .up("series");
+            for record in self.all(later).await? {
+                if lines.contains(record.text("series")) {
+                    events.entry(line_of(&record)).or_default().push(record);
+                }
             }
-        }
-        for record in moved {
-            changes
-                .entry(record.text("series").to_owned())
-                .or_default()
-                .push(record);
+            for record in repeating
+                .into_iter()
+                .filter(|r| r.text("series").is_empty())
+            {
+                events.entry(record.id.clone()).or_default().push(record);
+            }
+            let first = |line: &&String| {
+                let parts = events.get(*line).map_or(&[][..], Vec::as_slice);
+                !parts.iter().any(|r| r.id == **line)
+            };
+            let missing: Vec<&str> = lines.iter().filter(first).map(String::as_str).collect();
+            let mut more = Vec::new();
+            for some in missing.chunks(AT_ONCE) {
+                more.extend(self.cx.find_all("event", some).await?);
+            }
+            for record in more {
+                events.entry(record.id.clone()).or_default().push(record);
+            }
         }
         // One that cannot be read must not hide all the others.
-        let none = Vec::new();
         let read = |line: &String, events: &[Record]| {
-            let changes = changes.get(line).unwrap_or(&none);
-            Series::read(line, events, changes, self.zones).ok()
+            let changes = changes.get(line).map(|all| all.values().cloned().collect());
+            let changes: Vec<Record> = changes.unwrap_or_default();
+            Series::read(line, events, &changes, self.zones).ok()
         };
         let whole = events
             .iter()
@@ -157,6 +186,14 @@ impl<'a> Book<'a> {
         }
         let all = self.cx.all(Query::of("detail", 0)).await?;
         Ok(all.into_iter().map(|r| (r.id, r.fields)).collect())
+    }
+}
+
+/// The first part of the series an event is in.
+fn line_of(event: &Record) -> String {
+    match event.text("series") {
+        "" => event.id.clone(),
+        line => line.to_owned(),
     }
 }
 

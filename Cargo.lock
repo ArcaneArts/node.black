@@ -922,10 +922,14 @@ version = "0.0.0"
 dependencies = [
  "jiff 1.1.1",
  "jiff-tzdb 1.0.0",
+ "nbk-core",
  "nbk-driver",
  "nbk-driver-test",
  "nbk-formats",
+ "nbk-store",
+ "nbk-tree",
  "serde_json",
+ "tempfile",
  "tokio",
 ]
 

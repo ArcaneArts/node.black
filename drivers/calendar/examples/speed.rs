@@ -1,12 +1,13 @@
-//! How long a large calendar takes, on the stand-in core, which keeps
-//! everything in memory and looks at every record for each question.
+//! How long a large calendar takes on the real tree, with real storage.
 //!
 //! `cargo run --release -p nbk-calendar --example speed`
 
-use nbk_calendar::Calendars;
-use nbk_driver::*;
-use nbk_driver_test::Rig;
-use std::sync::Arc;
+#[path = "../tests/stage/mod.rs"]
+#[allow(dead_code, reason = "the tests use the rest")]
+mod stage;
+
+use nbk_driver::{Value, json};
+use stage::Stage;
 use std::time::Instant;
 
 /// One event of twenty repeats, and one of those has a changed time.
@@ -41,24 +42,16 @@ fn file(events: i64) -> String {
     out + "END:VCALENDAR\r\n"
 }
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> Result<()> {
+#[tokio::main]
+async fn main() {
     let events = 20_000;
-    let rig = Rig::create(Arc::new(Calendars::default()), "calendar", Value::Null).await?;
-    let cx = rig.cx("sam", Level::Admin);
-    let bytes = file(events).into_bytes();
-    let size = bytes.len();
+    let stage = Stage::new().await;
+    let at = stage.calendar("Large").await;
+    let text = file(events);
+    let size = text.len() / 1000;
     let start = Instant::now();
-    let given = File {
-        name: "all.ics".into(),
-        bytes,
-    };
-    let out = Calendars::default().import(&cx, &given, None).await?;
-    println!(
-        "Take in {events} events, {size} bytes: {:?}",
-        start.elapsed()
-    );
-    rig.save_for_test(&cx, out).await?;
+    stage.take_in(&at, &text).await;
+    println!("Take in {events} events, {size} KB: {:?}", start.elapsed());
 
     for (name, from, to) in [
         ("a day", "2026-06-15", "2026-06-16"),
@@ -67,20 +60,45 @@ async fn main() -> Result<()> {
         ("a year", "2026-01-01", "2027-01-01"),
         ("a week in 2040", "2040-06-11", "2040-06-18"),
     ] {
-        let input = json!({ "from": from, "to": to, "zone": "Europe/Amsterdam", "limit": 100_000 });
-        let mut times = Vec::new();
-        let mut found = 0;
-        for _ in 0..5 {
-            let start = Instant::now();
-            let seen = rig.act(Level::Read, "look", None, input.clone()).await?;
-            times.push(start.elapsed());
-            found = seen["events"].as_array().map_or(0, Vec::len);
-        }
-        times.sort();
-        println!(
-            "Look at {name}: {found} events, {:?} (middle of 5), {:?} (fastest)",
-            times[2], times[0]
-        );
+        let input = json!({ "from": from, "to": to, "zone": "Europe/Amsterdam" });
+        report(&stage, &at, name, None, "look", &input).await;
     }
-    Ok(())
+    let made = json!({ "title": "One more", "start": "2026-06-16T09:00", "zone": "Europe/Amsterdam", "repeats": "every week" });
+    let id = stage.act(&at, "add", None, made).await["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let input = json!({ "key": "20260623", "title": "Changed" });
+    report(&stage, &at, "changing one", Some(&id), "change", &input).await;
+    let start = Instant::now();
+    let whole = stage
+        .ok("read", json!({ "ref": format!("{at}/calendar.ics") }))
+        .await;
+    let long = whole["text"].as_str().map_or(0, str::len) / 1000;
+    println!(
+        "The whole calendar as a file, {long} KB: {:?}",
+        start.elapsed()
+    );
+}
+
+async fn report(
+    stage: &Stage,
+    at: &str,
+    name: &str,
+    on: Option<&str>,
+    action: &str,
+    input: &Value,
+) {
+    let (mut times, mut found) = (Vec::new(), 0);
+    for _ in 0..7 {
+        let start = Instant::now();
+        let seen = stage.act(at, action, on, input.clone()).await;
+        times.push(start.elapsed());
+        found = seen["events"].as_array().map_or(0, Vec::len);
+    }
+    times.sort();
+    println!(
+        "{action}, {name}: {found} events, {:?} (middle of 7), {:?} (fastest)",
+        times[3], times[0]
+    );
 }
