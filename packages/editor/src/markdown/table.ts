@@ -139,7 +139,8 @@ class Table {
     this.table.addEventListener('click', (event) => this.press(event));
     this.dom.addEventListener('paste', (event) => this.paste(event), true);
     this.dom.addEventListener('focusout', (event) => {
-      if (this.drawing) return;
+      // The window went to the back, and the cursor is where it was once it returns.
+      if (this.drawing || this.dom.contains(document.activeElement)) return;
       if (!(event.relatedTarget instanceof Node && this.dom.contains(event.relatedTarget)) && !document.querySelector('.ed-menu')) this.leave();
     });
     this.draw();

@@ -61,3 +61,6 @@ jobs:
         run: pnpm --dir packages/editor check webkit
       # Several people in one text, with the real server.
       - run: pnpm --dir packages/editor live
+      # Memory is not given back by itself.
+      - if: ${{ always() && runner.environment != 'github-hosted' }}
+        run: rm -rf "/dev/shm/nbk-${RUNNER_NAME:?}"

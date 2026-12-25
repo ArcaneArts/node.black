@@ -22,10 +22,12 @@ import type { Around } from './word-page.tsx';
 /** Large, and only for Word files. */
 const WordPage = lazy(() => import('./word-page.tsx'));
 
-const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive', mailbox: 'Mailbox', people: 'Contacts' };
+const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', rich: 'Rich text', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive', mailbox: 'Mailbox', people: 'Contacts' };
 /** The server takes these apart below the file, and nobody waits for all of it as
  * text first. A letter with a film in it is far too long for that. */
 const APART = /\.eml$/i;
+/** The largest rich text to write in, in bytes. */
+const MOST = 1_500_000;
 const Pages = lazy(() => import('./pages.tsx'));
 /** Phones and tablets show the first page of a PDF in a frame, or nothing. */
 const framesPdf = () => navigator.pdfViewerEnabled !== false && !matchMedia('(pointer: coarse)').matches;
@@ -58,7 +60,9 @@ function Within({ holder, at }: Where) {
 function File({ node, where }: { node: Entry; where?: Where }) {
   const { nameOf, viewerOf } = useKinds();
   const address = useAddress();
-  const named = whatIs(node.name);
+  const kind = whatIs(node.name);
+  // A very large one can only be read. Each letter would take too long.
+  const named = kind === 'rich' && (node.bytes ?? 0) > MOST ? 'reading' : kind;
   /** Another driver knows it better, such as the calendar an `.ics`. */
   const drawn = viewerOf(node.name) !== undefined;
   // A name that says nothing: the server knows if it is text.

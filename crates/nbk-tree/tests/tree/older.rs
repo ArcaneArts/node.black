@@ -100,7 +100,13 @@ async fn an_attachment_is_read_through_what_it_goes_with() {
     let now = open(&stage, &sam, part(json!(null), json!(null))).await;
     assert!(matches!(now, Err(Error::NotFound { .. })), "{now:?}");
     let then = json!({ "ref": record, "blob": blob, "rev": rev });
-    assert_eq!(open(&stage, &sam, then).await.unwrap(), b"0123456789");
+    assert_eq!(
+        open(&stage, &stage.dana, then.clone()).await.unwrap(),
+        b"0123456789"
+    );
+    // Dana took it off for a reason, so nobody else gets it that way.
+    let sams = open(&stage, &sam, then).await;
+    assert!(matches!(sams, Err(Error::NotFound { .. })), "{sams:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -149,7 +155,7 @@ async fn moving_something_does_not_show_what_its_records_were() {
     let sam = stage.person("Sam").await;
     stage.make("/", "closed", "folder").await;
     stage.make("/", "work", "folder").await;
-    stage.share("/work", "sam", "read").await;
+    stage.share("/work", "sam", "write").await;
     let list = stage.make("/closed", "list", "list").await;
     let blob = upload(&stage, &stage.dana, b"the secret").await;
     let add = json!({ "ref": list, "action": "add",
@@ -168,11 +174,7 @@ async fn moving_something_does_not_show_what_its_records_were() {
     let to = json!({ "ref": list, "to": "/work" });
     stage.ok(&stage.dana, "move", to).await;
     let late = stage
-        .ok(
-            &stage.dana,
-            "merge",
-            change(&harmless["rev"], "a late party"),
-        )
+        .ok(&sam, "merge", change(&harmless["rev"], "a late party"))
         .await;
 
     let record = format!("{list}#thing/{id}");
@@ -190,7 +192,7 @@ async fn moving_something_does_not_show_what_its_records_were() {
         (&stage.dana, &first, &none, true),
         (&sam, &first, &none, false),
         (&sam, &first, &blob, false),
-        // As it was when it came.
+        // As it was when it came, and until Sam changed it.
         (&sam, &harmless["rev"], &none, true),
         (&sam, &harmless["rev"], &blob, false),
         (&sam, &late["rev"], &none, true),
@@ -202,4 +204,48 @@ async fn moving_something_does_not_show_what_its_records_were() {
             Err(e) => panic!("{rev} {blob}: {e}"),
         }
     }
+}
+
+/// Somebody takes something out of a record because it is not for everybody.
+/// Asking for how it was must not bring it back, also not for an Admin.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_taken_out_of_a_record_stays_out() {
+    let stage = Stage::new().await;
+    let (sam, lee) = (stage.person("Sam").await, stage.person("Lee").await);
+    let at = stage.make("/", "launch", "example_calendar").await;
+    stage.share("/launch", "sam", "write").await;
+    stage.share("/launch", "lee", "read").await;
+    let start = stage.now();
+    let event = json!({ "title": "okapi lawyer", "start": start, "end": start + 60_000 });
+    let add = json!({ "ref": at, "action": "add", "input": event });
+    let made = stage.ok(&sam, "call", add).await;
+    let id = made["reply"]["id"].as_str().unwrap().to_owned();
+    let change = |base: &Value, title: &str| {
+        json!({ "ref": at, "base": base, "changes": [
+            { "patch": { "kind": "event", "id": id, "fields": { "title": title } } }
+        ] })
+    };
+    let first = made["rev"].clone();
+    let busy = stage.ok(&sam, "merge", change(&first, "Busy")).await["rev"].clone();
+    let last = stage.ok(&stage.dana, "merge", change(&busy, "Lunch")).await["rev"].clone();
+
+    let record = format!("{at}#event/{id}");
+    let read = async |who: &Caller, rev: &Value| {
+        let ask = json!({ "ref": record, "rev": rev });
+        let file = stage.run(who, "read", ask).await;
+        file.map(|file| file["text"].as_str().unwrap().to_owned())
+    };
+    for (name, who) in [("Lee", &lee), ("an Admin", &stage.dana)] {
+        for rev in 0..=last.as_i64().unwrap() {
+            if let Ok(text) = read(who, &json!(rev)).await {
+                assert!(!text.contains("okapi"), "{name} got revision {rev}");
+            }
+        }
+        assert!(read(who, &last).await.unwrap().contains("Lunch"));
+    }
+    // Whoever wrote it knows it, and so does whoever put something else there.
+    assert!(read(&sam, &first).await.unwrap().contains("okapi"));
+    assert!(read(&stage.dana, &busy).await.unwrap().contains("Busy"));
+    let lees = read(&lee, &busy).await;
+    assert!(matches!(lees, Err(Error::NotFound { .. })), "{lees:?}");
 }
