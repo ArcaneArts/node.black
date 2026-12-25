@@ -238,6 +238,8 @@ async fn what_is_in_the_trash_is_not_told_to_whoever_runs_the_folder_around_it()
     let back = json!({ "changes": [changed] });
     let undone = ground.ok(&ground.dana, "undo", back).await;
     assert_eq!(undone["changes"].as_array().unwrap().len(), 1, "{undone}");
+    let deep = json!({ "ref": limited });
+    ground.ok(&ground.dana, "trash", deep).await;
     let told = heard(&mut now).await;
     assert!(told.is_empty(), "{told:?}");
 }

@@ -291,7 +291,10 @@ impl Inner {
     fn may_open(&self, me: &Me, changed: &Changed, place: &Place) -> Result<bool> {
         let was = |field: &str| changed.was.get(field).and_then(Value::as_str);
         let near = || {
+            // Something closed is only there for them in a folder that is not in the
+            // trash.
             let above = place.above.as_ref();
+            let above = above.filter(|above| above.in_trash().is_none());
             me.sees(place) || above.is_some_and(|above| me.sees(above))
         };
         let left = || {
