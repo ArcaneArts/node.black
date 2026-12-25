@@ -276,12 +276,14 @@ fn read_root(r: &rusqlite::Row<'_>) -> Result<Root> {
     })
 }
 
-/// Nodes that have a folder of their own on this computer. They are left out of every
-/// other one, with everything in them, so nothing is on this computer twice.
-const ELSEWHERE: &str = "SELECT node FROM folders WHERE id <> ?2
-    AND state <> '\"lost\"' AND state NOT LIKE '{\"put_away\"%'";
+/// Whether a node belongs into a folder, asked while going down from its top. Not if
+/// it is closed to us, and not if it has a folder of its own on this computer. Those
+/// are left out of every other one, so nothing is on this computer twice.
+const IN_HERE: &str = "(nodes.told IS NULL OR json_extract(nodes.told, '$.level') IS NOT NULL)
+    AND nodes.id NOT IN (SELECT node FROM folders WHERE id <> ?2
+      AND state <> '\"lost\"' AND state NOT LIKE '{\"put_away\"%')";
 
-/// Those nodes, for one folder.
+/// The nodes that have a folder of their own, for all but that folder.
 pub(crate) fn elsewhere(conn: &Connection, root: &Root) -> Result<HashSet<NodeId>> {
     if broken!("puts a folder of its own into the one around it") {
         return Ok(HashSet::new());
@@ -300,7 +302,7 @@ fn left(conn: &Connection, root: &Root) -> Result<usize> {
                  SELECT nodes.id, below.stuck OR EXISTS (SELECT 1 FROM waiting
                    WHERE waiting.node = nodes.id AND waiting.stuck IS NOT NULL)
                  FROM nodes JOIN below ON nodes.parent = below.id
-                 WHERE nodes.gone = 0 AND nodes.id NOT IN ({ELSEWHERE}))
+                 WHERE nodes.gone = 0 AND {IN_HERE})
                SELECT count(*) FROM below JOIN nodes USING (id)
                LEFT JOIN files ON files.folder = ?2 AND files.node = nodes.id
                WHERE nodes.id <> ?1 AND (holds = 1 OR nodes.hash IS NOT NULL)
@@ -320,7 +322,7 @@ fn has_unsent(conn: &Connection, root: &Root) -> Result<bool> {
     let sql = format!(
         "WITH RECURSIVE below (id) AS (
                  SELECT ?1 UNION SELECT nodes.id FROM nodes JOIN below ON nodes.parent = below.id
-                 WHERE nodes.id NOT IN ({ELSEWHERE}) AND NOT EXISTS (SELECT 1 FROM waiting
+                 WHERE {IN_HERE} AND NOT EXISTS (SELECT 1 FROM waiting
                    WHERE waiting.node = nodes.id AND waiting.stuck IS NOT NULL))
                SELECT 1 FROM below JOIN waiting ON waiting.node = below.id
                WHERE waiting.stuck IS NULL LIMIT 1"
@@ -707,7 +709,7 @@ impl Inner {
                 "WITH RECURSIVE below (id) AS (
                          SELECT ?1 UNION SELECT nodes.id FROM nodes
                          JOIN below ON nodes.parent = below.id
-                         WHERE nodes.gone = 0 AND nodes.id NOT IN ({ELSEWHERE}))
+                         WHERE nodes.gone = 0 AND {IN_HERE})
                        SELECT 1 FROM below JOIN nodes USING (id)
                        WHERE holds = 1 AND listed = 0
                          AND json_extract(told, '$.level') IS NOT NULL LIMIT 1"
@@ -966,7 +968,7 @@ impl Device {
             rename: true,
         };
         if let Err(e) = self.run(nbk_core::Request::from(op::Op::from(create))) {
-            it.save(|tx| Ok(run(tx, "DELETE FROM folders WHERE id = ?1", &[&id])?))?;
+            it.save(|tx| run(tx, "DELETE FROM folders WHERE id = ?1", &[&id]))?;
             return Err(e);
         }
         it.save(|tx| {
