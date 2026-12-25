@@ -119,10 +119,11 @@ test('an upload that somebody stops is thrown away', async (t) => {
 
 test('watching says something only when something happened', async (t) => {
   let happened = 7;
+  let access = false;
   const { asked, base } = await serve(t, (one, to) => {
-    if (one.path === '/v1/activity') return json(to, 200, { items: [{ change: happened }], next: null });
-    const after = Number(JSON.parse(String(one.body)).after);
-    json(to, 200, { items: Array.from({ length: happened - after }, (_, n) => ({ change: after + n + 1 })), next: String(happened) });
+    const { after = happened, limit = 50 } = JSON.parse(String(one.body)) as { after?: number; limit?: number };
+    const last = Math.min(happened, after + limit);
+    json(to, 200, { items: Array.from({ length: last - after }, (_, n) => ({ change: after + n + 1 })), entries: [], last, more: last < happened, access });
   });
   const heard: string[] = [];
   const stop = httpWire({ base, every: 20 }).watch({ on: [], after: null }, (event) => heard.push(event.type));
@@ -132,12 +133,21 @@ test('watching says something only when something happened', async (t) => {
   happened = 9;
   await calm();
   assert.deepEqual(heard, ['behind']);
+  // More than fits in one answer is one thing to hear.
+  happened = 900;
+  await calm();
+  assert.equal(heard.length, 2);
+  // What they may open can change without anything having happened.
+  access = true;
+  await calm();
+  access = false;
+  assert.ok(heard.length > 2);
   stop();
   await calm();
-  const before = asked.length;
-  happened = 10;
+  const before = [heard.length, asked.length];
+  happened = 901;
   await calm();
-  assert.deepEqual([heard.length, asked.length], [1, before]);
+  assert.deepEqual([heard.length, asked.length], before);
 });
 
 test('too many tries say how long to wait', async (t) => {

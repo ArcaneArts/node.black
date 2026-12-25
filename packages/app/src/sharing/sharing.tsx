@@ -1,7 +1,7 @@
 // Who can open something, and where that comes from. It opens over whatever is
 // being shared, from `?share` in the address.
 
-import { type Access, type Entry, type Has, type Level, pathOf, Problem, type Share, useAsk, useDo, useGoing, useList, useNode, type User } from '@node-black/client';
+import { type Access, type Entry, type Has, type Level, Problem, type Share, targetOf, TOP, useAsk, useDo, useGoing, useList, useNode, type User } from '@node-black/client';
 import { Act, ActRow, Code, Dialog, Find, Go, Heading, List, listed, Loading, Nothing, OneOf, PickTime, quoted, type Row, say, Section, Strip, Strong, Switch, Text, useWords } from '@node-black/ui';
 import { KeyRound, UserRoundPlus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -109,11 +109,11 @@ function Panel({ node, access, me, admin, onDid }: { node: Entry; access: Access
           <List label="Not here yet" few={6} rows={others.map((one): Row => ({ id: one.id, face: one.id, name: one.name, note: one.state === 'off' ? 'Their account is turned off' : access.kept_out.some((out) => out.user.id === one.id) ? 'Kept out, since this has its own list' : undefined, dim: one.state === 'off', end: one.state === 'off' ? undefined : 'Add' }))} onOpen={(row) => { const user = users.find((one) => one.id === row.id); if (user && user.state !== 'off') setAdding({ user, level: 'read' }); }} />
         </Section>
       )}
-      {here.length > 0 && <Section {...(node.above.length > 0 && { title: like ? 'Can open it' : 'Added here' })} quiet>{people(here.map((one) => rowOf(one)), 'Added here')}</Section>}
-      {!like && node.holds_nodes && node.above.length > 0 && node.kind !== 'user' && (edits || access.limited) && (
+      {here.length > 0 && <Section {...(node.ref !== TOP && { title: like ? 'Can open it' : 'Added here' })} quiet>{people(here.map((one) => rowOf(one)), 'Added here')}</Section>}
+      {!like && node.holds_nodes && node.ref !== TOP && node.kind !== 'user' && (edits || access.limited) && (
         <Section>
           {edits ? (
-            <Switch name="People from above" note={access.limited ? 'Kept out, except Admins' : `Everyone with access to ${node.above.at(-1)?.name}`} on={!access.limited} onSwitch={(on) => onDid(act('limit', { ref: node.ref, on: !on }).undo)} />
+            <Switch name="People from above" note={access.limited ? 'Kept out, except Admins' : `Everyone with access to ${node.above.at(-1)?.name ?? 'the folder it is in'}`} on={!access.limited} onSwitch={(on) => onDid(act('limit', { ref: node.ref, on: !on }).undo)} />
           ) : <Text quiet>This has its own list. Only Admins get in from above.</Text>}
         </Section>
       )}
@@ -162,7 +162,7 @@ function Connects({ has, node, open }: { has: Pick<Has, 'user'> & { connects: Ha
 
 /** The command that does the same. */
 function Command({ node, user, share }: { node: Entry; user: string; share: Share }) {
-  return <Text quiet small><Code>{`nbk share ${quoted(pathOf(node))} ${user} --as ${share.level}${share.only_here ? ' --only-this-folder' : ''}${share.until ? ` --until ${new Date(share.until).toISOString().slice(0, 10)}` : ''}`}</Code></Text>;
+  return <Text quiet small><Code>{`nbk share ${quoted(targetOf(node))} ${user} --as ${share.level}${share.only_here ? ' --only-this-folder' : ''}${share.until ? ` --until ${new Date(share.until).toISOString().slice(0, 10)}` : ''}`}</Code></Text>;
 }
 
 /** Only this folder, and until. */

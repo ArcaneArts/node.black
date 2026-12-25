@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Input, OpId } from '../src/generated.ts';
-import { nodeOf, partOf, pathOf, refInto, refToRecord, refWith } from '../src/refs.ts';
+import { hasPath, nodeOf, partOf, pathOf, refInto, refToRecord, refWith, targetOf, TOP } from '../src/refs.ts';
 import { LONG, standIn, THEN } from '../src/stand-in/index.ts';
 import { Problem } from '../src/wire.ts';
 
@@ -19,9 +19,19 @@ test('refs are written the way nbk-core writes them', () => {
   assert.deepEqual(partOf('node:k29x/100% sure'), { kind: 'path', path: '100% sure' });
 });
 
+test('only what can be reached from the top has a path', async () => {
+  const wire = standIn();
+  const brief = await wire.run('get', { ref: 'node:brief' });
+  assert.deepEqual([pathOf(brief), targetOf(brief)], ['/projects/api/launch brief.md', '/projects/api/launch brief.md']);
+  assert.deepEqual([pathOf({ ref: TOP, above: [], name: 'Tidewater' }), hasPath({ ref: TOP, above: [], name: 'Tidewater' })], ['/', true]);
+  // Claude has the folder and nothing above it.
+  const theirs = await wire.other('claude', 'get', { ref: 'node:brief' });
+  assert.deepEqual([pathOf(theirs), targetOf(theirs)], ['api/launch brief.md', 'node:brief']);
+});
+
 /** What each person may do, by the rules in docs/DESIGN.md. */
 const MAY: [node: string, dana: string | null, sam: string | null, lee: string | null, claude: string | null][] = [
-  ['root', 'admin', 'write', 'read', null],
+  ['top', 'admin', 'write', 'read', null],
   ['projects', 'admin', 'admin', 'read', null],
   ['api', 'admin', 'admin', 'write', 'write'],
   ['brief', 'admin', 'admin', 'write', 'write'],

@@ -43,6 +43,18 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
       - run: cargo test --workspace --locked
+      # The web app on the program that was just built, as two people use it.
+      - if: runner.os == 'Linux'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: runner.os == 'Linux'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: runner.os == 'Linux'
+        run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+      - if: runner.os == 'Linux'
+        run: pnpm --dir apps/web check:server
 
   web:
     name: Web

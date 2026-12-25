@@ -33,8 +33,8 @@ let at = 'starting';
 
 async function open(address: string): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
-  // It really writes to the disk, and a busy one takes its time.
-  page.setDefaultTimeout(60_000);
+  // It really writes to the disk. A crowded one takes seconds to rename a file.
+  page.setDefaultTimeout(180_000);
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}: ${e.message}`));
   await page.goto(address);
@@ -78,11 +78,25 @@ try {
       all.items.add(new File([new Uint8Array(5 << 20)], 'five megabytes.bin'));
       return all;
     });
+    // Once a row is there it stays, from being sent until it has arrived.
+    await sam.evaluate(() => {
+      const seen = new Set<string>();
+      const gone = new Set<string>();
+      Object.assign(window, { gone });
+      new MutationObserver(() => {
+        const now = new Set([...document.querySelectorAll('[role=row] b')].map((one) => one.textContent));
+        for (const one of seen) if (!now.has(one)) gone.add(one);
+        for (const one of now) seen.add(one);
+      }).observe(document.body, { childList: true, subtree: true });
+    });
     await sam.dispatchEvent('.nb-screen', 'dragenter', { dataTransfer: data });
     await sam.dispatchEvent('.nb-screen', 'drop', { dataTransfer: data });
     await sam.locator(row('launch.md')).waitFor();
     await sam.locator(row('five megabytes.bin')).waitFor();
     await sam.waitForFunction(() => !document.body.innerText.includes('Sending,'));
+    await sam.waitForTimeout(500);
+    const gone = await sam.evaluate(() => [...(window as unknown as { gone: Set<string> }).gone]);
+    if (gone.length > 0) throw new Error(`gone for a moment: ${gone.join(', ')}`);
   });
   await step('text is typed and saved', sam, async () => {
     await sam.locator(row('launch.md')).dblclick();
@@ -117,14 +131,16 @@ try {
     await heading(sam, 'lee');
   });
   const lee = await open(invitation.replace(/\s/g, ''));
-  await step('they come in, and see nothing that is not theirs', lee, async () => {
-    const other = lee.getByRole('button', { name: 'Use a password instead' });
+  // The browser plays a device that knows Lee's finger.
+  const device = await lee.context().newCDPSession(lee);
+  await device.send('WebAuthn.enable');
+  await device.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  await step('they come in with a passkey, and see nothing that is not theirs', lee, async () => {
     await lee.getByRole('heading', { name: 'Welcome, Lee' }).waitFor();
-    if (await other.count()) await other.click();
-    await lee.locator('input[type=password]').fill(PASSWORD);
-    await lee.getByRole('button', { name: 'Start' }).click();
+    await lee.getByRole('button', { name: 'Make a passkey' }).click();
     await heading(lee, 'lee');
     await lee.getByText('Nothing in lee yet').waitFor();
+    if (await lee.getByText('Organization').count()) throw new Error('their folder is taken for the top');
     if (await lee.getByRole('link', { name: 'Home' }).count()) throw new Error('there is a way to a top they cannot open');
     const got = await lee.evaluate(async () => (await fetch('/v1/read?ref=/projects/launch.md')).status);
     if (got === 200) throw new Error('Lee can read what was never shared');
@@ -147,6 +163,13 @@ try {
     await sam.goto(`${origin}/at/projects/launch.md`);
     await sam.locator('.nb-canvas .cm-line', { hasText: 'That is me.' }).waitFor();
   });
+  await step('the passkey lets them in again', lee, async () => {
+    await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
+    await lee.getByRole('button', { name: 'Sign out' }).click();
+    await lee.getByRole('heading', { name: 'Sign in' }).waitFor();
+    await lee.getByRole('button', { name: 'Use a passkey' }).click();
+    await lee.locator('.nb-shell').waitFor();
+  });
   await step('the trash gives it back', sam, async () => {
     await sam.goto(`${origin}/at/projects`);
     await sam.locator(row('five megabytes.bin')).click({ button: 'right' });
@@ -155,7 +178,7 @@ try {
     await sam.getByRole('button', { name: 'Undo' }).click();
     await sam.locator(row('five megabytes.bin')).waitFor();
   });
-  await step('signing out and in again', sam, async () => {
+  await step('signing out, and in again with the password', sam, async () => {
     await sam.locator('.nb-side').getByRole('link', { name: 'Sam' }).click();
     await sam.getByRole('button', { name: 'Sign out' }).click();
     await sam.getByRole('heading', { name: 'Sign in' }).waitFor();

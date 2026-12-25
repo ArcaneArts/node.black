@@ -2,9 +2,9 @@
 // them, shows a change at once, and takes it back if the server says no.
 
 import { type Answer, type Entry, type Event, type Input, type OpId, OPERATIONS, type Undone } from './generated.ts';
-import { type Guess, guessFor, type Known } from './guess.ts';
+import { type Guess, guessFor, type Known, withNew } from './guess.ts';
 import type { Keep } from './keep.ts';
-import { nodeOf, pathOf, refOf } from './refs.ts';
+import { hasPath, nodeOf, pathOf, refOf } from './refs.ts';
 import { Problem, Unreachable, type Wire } from './wire.ts';
 
 /** What is known of an answer right now. */
@@ -90,6 +90,8 @@ interface Page {
 }
 const isPage = (answer: unknown): answer is Page => typeof answer === 'object' && answer !== null && 'items' in answer && 'next' in answer;
 const isEntry = (one: unknown): one is Entry => typeof one === 'object' && one !== null && 'holds_nodes' in one && 'ref' in one;
+/** The node an answer is about, such as the one that was just made. */
+const entryIn = (answer: unknown): Entry | undefined => (isEntry(answer) ? answer : typeof answer === 'object' && answer !== null && 'entry' in answer && isEntry(answer.entry) ? answer.entry : undefined);
 
 /** One question that was asked, and what is known of the answer. */
 class Held {
@@ -347,9 +349,12 @@ export class Client {
     const nodes = new Set<string>();
     this.collect(pending.input, nodes);
     this.collect(answer, nodes);
+    const made = entryIn(answer);
     for (const held of this.held.values()) {
-      const next = pending.guess && held.base !== undefined ? pending.guess(held.op, held.input as Input<OpId>, held.base as Answer<OpId>) : held.base;
-      const touched = next !== held.base || AFTER[pending.op]?.includes(held.op) || this.matters(held, nodes, OPERATIONS[pending.op].does === 'changes');
+      let next = pending.guess && held.base !== undefined ? pending.guess(held.op, held.input as Input<OpId>, held.base as Answer<OpId>) : held.base;
+      if (held.op === 'list' && made && isPage(next)) next = withNew(next, nodeOf(this.known.ref(String(held.input.ref))), made);
+      // Undoing can touch anything, and the answer does not say what.
+      const touched = next !== held.base || pending.op === 'undo' || AFTER[pending.op]?.includes(held.op) || this.matters(held, nodes, OPERATIONS[pending.op].does === 'changes');
       if (next !== held.base) held.base = next;
       if (touched) {
         // An answer that is on its way may be from before.
@@ -620,15 +625,18 @@ export class Client {
       add(answer);
       const { ref } = input as { ref?: unknown };
       if (typeof ref === 'string' && ref.startsWith('/')) this.paths.set(ref, answer.ref);
-      this.paths.set(pathOf(answer), answer.ref);
+      if (hasPath(answer)) this.paths.set(pathOf(answer), answer.ref);
     } else if (isPage(answer)) {
       const few = answer.items.length <= 500;
       for (const one of answer.items) {
         if (!isEntry(one)) continue;
         add(one);
-        if (few) this.paths.set(pathOf(one), one.ref);
+        if (few && hasPath(one)) this.paths.set(pathOf(one), one.ref);
       }
-    } else if (typeof answer === 'object' && answer !== null && 'entry' in answer && isEntry(answer.entry)) add(answer.entry);
+    } else {
+      const one = entryIn(answer);
+      if (one) add(one);
+    }
   }
 
   /** Every node that a value mentions. */

@@ -1,7 +1,7 @@
 // The app: who is signed in, the window, and which screen an address opens. The
 // main app and every app for one job are this, with other drivers in it.
 
-import { browserKeep, Client, ClientProvider, type Entry, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, Unreachable, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
+import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, Unreachable, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
 import { writing } from '@node-black/editor/small';
 import { CommandBar, type Hit, type Host, List, Loading, NotHere, Nothing, type Person, type Place, type PlaceGroup, say, Screen, Shell, type Theme, Ui } from '@node-black/ui';
 import { Bell, LayoutGrid, Share2, Waves } from 'lucide-react';
@@ -87,7 +87,7 @@ function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
   const { data: usersFolder } = useNode(me ? me.users : null);
   const counts = useCounts();
 
-  const mine: Place | undefined = me && { id: 'me', name: me.user.name, face: me.user.id, to: usersFolder ? toPath(`${pathOf(usersFolder)}/${me.user.handle}`) : toRef(`node:${me.user.id}`) };
+  const mine: Place | undefined = me && { id: 'me', name: me.user.name, face: me.user.id, to: usersFolder && hasPath(usersFolder) ? toPath(`${pathOf(usersFolder)}/${me.user.handle}`) : toRef(`node:${me.user.id}`) };
   // Somebody who has only what was shared with them has no top.
   const top: Place | undefined = me && me.level !== null ? { id: 'tree', name: me.top.name, to: toPath('/'), icon: Waves } : undefined;
   const notices: Place = { id: 'notices', name: 'Notices', to: '/notices', icon: Bell, count: me?.unseen ?? 0, loud: true };

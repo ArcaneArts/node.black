@@ -41,6 +41,14 @@ function entries(answer: unknown, change: (entry: Entry) => Entry | null): unkno
   return answer;
 }
 
+/** Puts something new in the list of the folder it is in, so that it does not go
+ * away between the server's answer and the next list. */
+export function withNew<P extends { items: unknown[] }>(page: P, folder: string, entry: Entry): P {
+  const parent = entry.above.at(-1);
+  if (!parent || nodeOf(parent.ref) !== folder || entry.trashed || page.items.some((one) => isEntry(one) && one.ref === entry.ref)) return page;
+  return { ...page, items: [...page.items, entry] };
+}
+
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
 /** What we can tell without asking, for the operations of the core itself. For

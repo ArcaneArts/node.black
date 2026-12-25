@@ -1,13 +1,13 @@
 // The frame around any node: its path, who has it, what can be done, comments,
 // and what to show when it cannot be opened. A driver fills the middle.
 
-import { type Entry, type Part, pathOf, refInto, type Said, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
+import { type Entry, type Part, refInto, type Said, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
 import { type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, NoAccess, NotHere, Offline, type Panel, type PathPart, People, say, Screen, Strip, type Talk, Text, Act, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
 import { type ReactNode, type Ref, useCallback, useMemo, useState } from 'react';
 import { useNodeActs } from './node-acts.tsx';
 import { suggestIn } from './places.tsx';
-import { go, toPath, useRoute, withQuery } from './route.ts';
+import { go, useRoute, withQuery } from './route.ts';
 import { useAddress, useDevice, useKinds, useMe } from './setup.tsx';
 
 /** The path of a node, each part ready to be pressed. A path in the node goes
@@ -160,6 +160,7 @@ export function NodeScreen({ node, at, main, tools, acts, panel, foot, strip, ro
   const { data: access } = useAsk('get_access', node.level === null ? null : { ref: node.ref });
   const others = useHere(here && node.level !== null ? node.ref : null);
   const talks = useTalks(node.ref);
+  const address = useAddress();
   const up = path.at(-2);
   const suggest = useMemo(() => suggestIn(client), [client]);
   // Such as somebody's account, which says who they are to anyone.
@@ -174,7 +175,7 @@ export function NodeScreen({ node, at, main, tools, acts, panel, foot, strip, ro
       who={closed || !people || node.level === null ? undefined : { ids: (access?.users ?? []).map((one) => one.user.id), here: online ? [...new Set(others.map((one) => one.user.id).filter((id) => id !== me?.user.id))] : [], onPress: () => go(withQuery(query, { share: node.ref })) }}
       acts={[...(acts ?? []), ...(acts?.length ? ['-' as const] : []), ...all.filter((one) => one === '-' || (one.id !== 'node.open' && !(at?.kind === 'path' && one.id === 'node.rename')))]} on={node}
       {...(tools !== undefined && { tools })} {...(main !== undefined && !closed && { main })}
-      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put it back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(toPath(pathOf(back))) }); } }} />}{strip}</>}
+      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put it back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(address(back)) }); } }} />}{strip}</>}
       panel={mine} foot={closed ? undefined : foot} room={room}
     >
       {closed ? <Closed node={node} /> : children}

@@ -159,22 +159,18 @@ export function httpWire(options: HttpOptions = {}): Wire {
       const stop = new AbortController();
       const { signal } = stop;
       const page = globalThis.document as Document | undefined;
-      let after = input.after === undefined || input.after === null ? undefined : String(input.after);
+      let after = input.after ?? undefined;
       let looking = false;
       const look = async (sure: boolean) => {
         if (looking || signal.aborted || (page?.hidden && !sure)) return;
         looking = true;
         const was = there;
         try {
-          if (after === undefined) {
-            const [newest] = (await run('activity', { limit: 1 }, { signal })).items;
-            after = String(newest?.change ?? 0);
-          }
-          const { items, next } = await run('changes', { after, limit: 100 }, { signal });
-          // Further behind than one page is behind as well.
-          if (items.length >= 100) after = undefined;
-          else after = next ?? after;
-          if (!signal.aborted && (items.length > 0 || sure || !was)) hear({ type: 'behind' });
+          const { items, last, more, access } = await run('changes', { after, limit: 100 }, { signal });
+          // Far behind is behind as well. What is new by then is asked for
+          // before anybody is told, so nothing falls in between.
+          after = more ? (await run('changes', {}, { signal })).last : last;
+          if (!signal.aborted && (items.length > 0 || access || sure || !was)) hear({ type: 'behind' });
         } catch {
           // Whoever is signed out or offline hears so from what they do.
         } finally {
