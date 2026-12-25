@@ -125,7 +125,8 @@ export function Settings({ label, rows, locked = false, bar, none, onUndo, onRed
     outer.addEventListener('scroll', look, { passive: true });
     return () => outer.removeEventListener('scroll', look);
   }, [tops]);
-  const around = sectionsOf(rows, first);
+  // A phone has room for the last ones, and those say the most.
+  const around = sectionsOf(rows, first).slice(phone ? -3 : 0);
 
   // The same functions as long as the page is there, so that a line is only
   // drawn again when it changed.

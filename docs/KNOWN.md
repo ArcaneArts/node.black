@@ -179,6 +179,14 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - The server keeps in memory where a packed log or film can be read from. After a restart, or when 96 MB of it are used, it is gone through once more.
 - A search in a log looks for words as they are written. There are no patterns.
 - Every hundred rows of a table take the whole file apart again.
+- Files with settings: the values do not show where others are in the file, and a comment on words of it is only marked in the code.
+- Files with settings: in a repository they open as code, because the Code app has pages of its own.
+- Files with settings: a day with a time is a line of text, and a color only counts as one if it is written like `#ff8800`.
+- Files with settings: in XML, a list is one only if it has at least two of the same element with nothing but text. `<a/>`, namespaces and anything with a `&name;` of its own are for the code.
+- Files with settings: every program reads `.ini` a little differently. What follows a ` ;` or ` #` counts as a comment, and a text that could be misread is refused.
+- Files with settings: a letter that an old encoding does not have turns the whole file into UTF-8 when somebody types it, in the values as in the code. The action `set_value` refuses it.
+- Files with settings: more than 100,000 values open as code. `set_value` works on files up to 8 MB.
+- Files with settings: not tried on a real phone or in the built desktop app. The page policy of the apps was tried in Chromium and WebKit.
 - The first jump far ahead in a film that a zip has packed takes as long as unpacking it up to there, some seconds for each GB. After that it is quick. Most programs put films in a zip without packing them.
 - A `.tar` or `.tar.gz` over 128 MB does not open. It has no list, so all of it is gone through to make one. A zip can have any size.
 - An archive shows its first 50,000 files, and says that there are more.

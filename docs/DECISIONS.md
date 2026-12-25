@@ -303,6 +303,12 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A161 | Saying yes to a device beside you needs a passkey or a code from the last ten minutes. A phone that lies around unlocked would otherwise sign in whoever finds it, for good. |
 | A162 | The codes of the demo work as often as somebody likes, and it never asks twice whether it is still you. A server that is no demo has neither. |
 | A163 | While somebody acts as someone else, they cannot open what asks for proof, such as a vault. Only the person can show that they are the person. |
+| A164 | What changes one value in a file with settings is written once, in Rust, and runs in the server and in the browser, there as WebAssembly. Two versions of it would disagree one day about what is safe. The price: building the web app needs `rustup target add wasm32-unknown-unknown`. |
+| A165 | After every such change the file is read again and compared before anything is written. If any other value would be another one, nothing happens, and the page leads to the code. |
+| A166 | Going from one value to its place in the code is not a choice for the format. Only the button is. |
+| A167 | In YAML, `yes`, `no`, `on` and `off` without quotes are a switch, because many programs read them that way. The word that was there decides whether the new one is `no`, `Off` or `FALSE`. A text that anybody could read as something else is always put in quotes. |
+| A168 | Whoever takes something out of a list also takes out the comment behind it on the same line. Comments above it stay. |
+| A169 | `.json`, `.jsonc` and `.json5` are one format for the choice between values and code, as `.yml` and `.yaml` are. Of the files without a fixed way to write them only `.ini` opens as values, not `.cfg` and `.conf`. |
 
 ## Open questions
 

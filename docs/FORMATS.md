@@ -80,6 +80,38 @@ An answer says up to where it `looked`. If that is less than what was asked for,
 
 **A file that changed while it was open** is compared at its start and where its end was. If both are the same, there is more of it. If not, it was cut short or replaced, and the page says so. Whoever was reading further up keeps what they had until they want the new one.
 
+
+## Files with settings
+
+JSON (also with comments, `.jsonc` and `.json5`), YAML, TOML, `.properties`, `.ini` and XML open as values, each with what fits it: a switch, a number, a text, a day, a color. The code is one press away, and which of the two somebody used last is kept with their account for each format.
+
+**A change never touches anything else.** [`crates/nbk-settings`](../crates/nbk-settings/src/lib.rs) finds where each value stands, and answers with the few letters to put somewhere else. Then it reads the file with that change once more, and compares every other value. If one of them would be different, or the new one would not be read as what was meant, nothing is written. So comments, order, quotes, `1.0`, `0x1F`, line ends and a missing line break at the end stay as they are.
+
+It changes values, and adds to or takes from a list of single values. For everything else there is the code. What cannot be changed safely is shown with the reason and leads to its line: an alias, a tag, text between elements in XML.
+
+**The server and the browser run the same code.** In the browser it is 380 KB of WebAssembly that comes with the first such file, see [`packages/settings`](../packages/settings/README.md). The values are drawn from the text of the code editor and change that text, so there is one undo, and several people can be in it at once.
+
+**For AIs and scripts** the action `set_value` does the same, over the API, `nbk` and MCP:
+
+```sh
+nbk do /booking/settings.toml set_value at=/weather/close_above value=6
+nbk do /web/compose.yaml set_value at=/services/web/image typed=nginx:1.21
+nbk do /web/compose.yaml set_value at=/services/web/ports does=add value='"8080:80"'
+nbk do /web/compose.yaml set_value at=/services/web/ports/0 does=take
+```
+
+An address is a [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901): `/services/web/ports/0`, with `~1` for a `/` in a name. In XML an attribute is `/web-app/@version`, the text beside attributes `/web-app/port/text()`, and the second of several `/project/dependencies/dependency[2]/version`. If there is no such address, the answer says which names there are, and never a value. `value` is JSON, so `"no"` stays a text. `typed` is what somebody would type. The activity list says where something changed and not what it says, because files like these have passwords in them.
+
+| Format | What is special |
+| --- | --- |
+| JSON | Comments and a comma after the last item are fine, since many programs write `.json` files with them |
+| YAML | A text that any reader could take for something else gets quotes: `no`, `1.20`, `22:22`, a day. `|` and `>` keep their way of breaking lines. A closing `]` right below its name is accepted, as most programs do |
+| `.properties` | Letters beyond ASCII are written as `\u00e9`, unless the file has others already |
+| `.ini` | Lines that go on below, and names without a value, are for the code |
+| XML | Only what every program reads the same: attributes, and elements with nothing but text |
+
+On some 7,000 files that other programs left on a Mac, 20,000 changes were compared with what Python's parsers for JSON, YAML, TOML, XML and INI read before and after. None changed anything else. `cargo run -p nbk-settings --example sweep` writes such changes down for another program to compare.
+
 ## Archives
 
 A `.zip` is browsed like a folder: into it, up again, and what is in it opens like any other file. So do `.tar` and `.tar.gz`.

@@ -130,6 +130,7 @@ Two more links lead to pages that only these builds have. `nbk-main:/try` tries 
 ## Building
 
 ```sh
+rustup target add wasm32-unknown-unknown      # once
 pnpm install
 node apps/shell/app.ts main desktop
 node apps/shell/app.ts main iphone            # for the simulator

@@ -66,7 +66,7 @@
   .nb-values-bar { padding: 0 16px 8px; }
   .nb-values-scroll { padding: 0 16px 90px; }
   .nb-values-at { padding: 0 16px; height: 36px; }
-  .nb-value { padding-block: 5px; }
+  .nb-value { padding-block: 5px; --in: calc(min(var(--level), 5) * var(--step)); }
   /* The name stands above, so that both have all of the width. A switch and the
    * number of an item still fit beside it. */
   .nb-value-line { grid-template-columns: minmax(0, 1fr); gap: 0 10px; padding-left: var(--in); }
@@ -76,6 +76,7 @@
   .nb-value-end:not(:has([data-takes])) { display: none; }
   .nb-value-line[data-beside] { grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-height: 44px; }
   .nb-value-line[data-item] { grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; }
+  .nb-value-line[data-item]:not(:has([data-takes])) > .nb-value-holds { grid-column: 2 / -1; }
   .nb-value-line[data-item][data-beside] > .nb-value-holds { justify-self: end; }
   .nb-value-end > .nb-act { width: 40px; height: 44px; margin-right: -8px; }
   .nb-value-head { height: 44px; font-size: 16px; }
