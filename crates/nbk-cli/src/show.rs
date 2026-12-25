@@ -1,0 +1,263 @@
+//! Answers, for somebody at a terminal. What comes from a server can have signs in
+//! it that move the cursor or change what was printed before, so nothing is
+//! printed as it is.
+
+use crate::acts::level;
+use nbk_core::{Access, Description, Entry, Hit, Operation, Time, Who};
+use nbk_driver::{ActionDef, FieldDef, Holds, Undo};
+use serde_json::Value;
+
+/// A text without anything that a terminal would obey.
+pub fn plain(text: &str) -> String {
+    let safe = |c: char| match c {
+        '\n' | '\t' => c,
+        c if c.is_control() => '\u{fffd}',
+        '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => '\u{fffd}',
+        c => c,
+    };
+    text.chars().map(safe).collect()
+}
+
+/// A moment, the way somebody types it: with its distance to UTC, or as it is on
+/// this computer.
+pub fn moment(text: &str) -> Option<Time> {
+    if let Ok(time) = text.parse::<jiff::Timestamp>() {
+        return Some(time.as_millisecond());
+    }
+    let here: jiff::civil::DateTime = text.parse().ok()?;
+    let zoned = here.to_zoned(jiff::tz::TimeZone::system()).ok()?;
+    Some(zoned.timestamp().as_millisecond())
+}
+
+fn time(at: Time) -> String {
+    let at = jiff::Timestamp::from_millisecond(at).unwrap_or_default();
+    let here = at.to_zoned(jiff::tz::TimeZone::system());
+    here.strftime("%Y-%m-%d %H:%M").to_string()
+}
+
+fn size(bytes: u64) -> String {
+    let mut size = bytes as f64;
+    for unit in ["B", "KB", "MB", "GB"] {
+        if size < 1000.0 {
+            return match unit {
+                "B" => format!("{bytes} B"),
+                _ => format!("{size:.1} {unit}"),
+            };
+        }
+        size /= 1000.0;
+    }
+    format!("{size:.1} TB")
+}
+
+fn who(who: &Who) -> String {
+    let name = |one: &Option<_>, of: fn(&nbk_core::UserName) -> &str| {
+        one.as_ref().map(|one| plain(of(one)))
+    };
+    let user = name(&who.user, |one| &one.name).unwrap_or_default();
+    let through = who.through.as_ref().map(|one| plain(&one.name));
+    match (name(&who.really, |one| &one.name), through) {
+        (Some(really), _) => format!("{really}, as {user}"),
+        (None, Some(through)) => format!("{user}, through {through}"),
+        (None, None) => user,
+    }
+}
+
+/// Columns, each as wide as what is in it. The last one takes what it needs.
+fn table(rows: &[Vec<String>]) -> String {
+    let columns = rows.iter().map(Vec::len).max().unwrap_or_default();
+    let width = |at: usize| {
+        let all = rows.iter().filter_map(|row| row.get(at));
+        all.map(|cell| cell.chars().count()).max().unwrap_or(0)
+    };
+    let widths: Vec<usize> = (0..columns).map(width).collect();
+    let line = |row: &Vec<String>| {
+        let cells = row.iter().zip(&widths);
+        let cells = cells.map(|(cell, width)| {
+            let gap = width.saturating_sub(cell.chars().count());
+            format!("{cell}{}", " ".repeat(gap))
+        });
+        cells.collect::<Vec<_>>().join("  ").trim_end().to_owned()
+    };
+    rows.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
+pub fn entries(all: &[Entry]) -> String {
+    let rows = all.iter().map(|one| {
+        let end = if one.holds_nodes { "/" } else { "" };
+        vec![
+            plain(&one.name) + end,
+            match one.level {
+                None => "closed".into(),
+                Some(_) => plain(&one.kind),
+            },
+            one.bytes.map(size).unwrap_or_default(),
+            one.changed.map(time).unwrap_or_default(),
+            one.changed_by.as_ref().map(who).unwrap_or_default(),
+        ]
+    });
+    table(&rows.collect::<Vec<_>>())
+}
+
+pub fn hits(all: &[Hit]) -> String {
+    let one = |hit: &Hit| {
+        let above = hit.entry.above.iter().skip(1).map(|one| plain(&one.name));
+        let mut place: Vec<String> = above.collect();
+        place.push(plain(&hit.entry.name));
+        let mut out = format!("/{}", place.join("/"));
+        if hit.title != hit.entry.name {
+            out.push_str(&format!("  {}", plain(&hit.title)));
+        }
+        if !hit.text.is_empty() {
+            out.push_str(&format!("\n    {}", plain(&hit.text)));
+        }
+        out
+    };
+    match all.is_empty() {
+        true => "Nothing was found".into(),
+        false => all.iter().map(one).collect::<Vec<_>>().join("\n"),
+    }
+}
+
+pub fn access(access: &Access) -> String {
+    let rows = access.users.iter().map(|has| {
+        let value = serde_json::to_value(has).unwrap_or_default();
+        let name = value.pointer("/user/name").and_then(Value::as_str);
+        let level = value.get("level").and_then(Value::as_str);
+        vec![
+            plain(name.unwrap_or("somebody")),
+            level.unwrap_or_default().to_owned(),
+        ]
+    });
+    table(&rows.collect::<Vec<_>>())
+}
+
+/// What a field takes.
+fn holds(it: &Holds) -> String {
+    match it {
+        Holds::Text => "text".into(),
+        Holds::Number => "a number".into(),
+        Holds::Bool => "yes or no".into(),
+        Holds::Time => "a time, such as 2027-01-08 09:00".into(),
+        Holds::Date => "a day, such as 2027-01-08".into(),
+        Holds::User => "the ID of a user".into(),
+        Holds::Node => "a ref".into(),
+        Holds::Blob => "a file, as @photo.jpg from here or a ref from there".into(),
+        Holds::OneOf(all) => plain(&all.join(", ")),
+        Holds::Many(one) => format!("{}, as often as you like", holds(one)),
+        Holds::Any => "JSON".into(),
+        Holds::Secret => "a password or key".into(),
+    }
+}
+
+fn field(it: &FieldDef) -> Vec<String> {
+    let needed = if it.required { "needed" } else { "" };
+    let about = format!("{}: {}", plain(&it.name), holds(&it.holds));
+    vec![format!("  {}=", plain(&it.id)), needed.into(), about]
+}
+
+/// How to use one action.
+pub fn action(it: &ActionDef) -> String {
+    let mut out = format!("{}  {}", plain(&it.id), plain(&it.name));
+    if let Some(on) = &it.on {
+        out.push_str(&format!(", for one {} with --on", plain(on)));
+    }
+    if it.undo == Undo::Never {
+        out.push_str(". It cannot be taken back");
+    }
+    let rows: Vec<_> = it.input.iter().map(field).collect();
+    if !rows.is_empty() {
+        out.push('\n');
+        out.push_str(&table(&rows));
+    }
+    out
+}
+
+/// What can be done with a node.
+pub fn description(it: &Description) -> String {
+    let entry = &it.entry;
+    let head = format!(
+        "{} is a {}, and you may {} it.",
+        plain(&entry.name),
+        plain(&entry.kind),
+        match level(entry.level) {
+            "admin" => "do everything with",
+            level => level,
+        },
+    );
+    let kind = it.kind.iter().flat_map(|kind| &kind.actions);
+    let own = kind.filter(|action| it.actions.contains(&action.id));
+    let own: Vec<String> = own.map(action).collect();
+    match own.is_empty() {
+        true => format!("{head} It has no actions."),
+        false => format!("{head}\n\n{}", own.join("\n\n")),
+    }
+}
+
+/// A sentence, without the line breaks of the code it was written in.
+fn first(about: &str) -> String {
+    let about = about.split_whitespace().collect::<Vec<_>>().join(" ");
+    match about.split_once(". ") {
+        Some((first, _)) => first.to_owned(),
+        None => about.trim_end_matches('.').to_owned(),
+    }
+}
+
+pub fn operations(all: &[&Operation]) -> String {
+    let rows = all.iter().map(|op| vec![op.id.to_owned(), first(op.about)]);
+    table(&rows.collect::<Vec<_>>())
+}
+
+/// How to use one operation.
+pub fn operation(op: &Operation) -> String {
+    let schema = op.input_schema();
+    let needed = schema.get("required").and_then(Value::as_array);
+    let needed = |name: &str| needed.is_some_and(|all| all.iter().any(|one| one == name));
+    let fields = schema.get("properties").and_then(Value::as_object);
+    let rows = fields.into_iter().flatten().map(|(name, field)| {
+        let about = field.get("description").and_then(Value::as_str);
+        let about = about.unwrap_or_default().split_whitespace();
+        vec![
+            format!("  {name}="),
+            if needed(name) { "needed" } else { "" }.to_owned(),
+            about.collect::<Vec<_>>().join(" "),
+        ]
+    });
+    let about = op.about.split_whitespace().collect::<Vec<_>>().join(" ");
+    format!("{}  {about}\n{}", op.id, table(&rows.collect::<Vec<_>>()))
+}
+
+/// What a driver answered. Text as it is, and anything else as JSON.
+pub fn value(value: &Value) -> String {
+    match value {
+        Value::String(text) => plain(text),
+        value => plain(&serde_json::to_string_pretty(value).unwrap_or_default()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_that_is_printed_moves_the_cursor() {
+        assert_eq!(
+            plain("a\u{1b}[2Jb\nc\u{202e}d"),
+            "a\u{fffd}[2Jb\nc\u{fffd}d"
+        );
+    }
+
+    #[test]
+    fn a_time_can_be_typed() {
+        assert_eq!(moment("1970-01-02T00:00:00Z"), Some(86_400_000));
+        assert_eq!(moment("1970-01-02T01:00:00+01:00"), Some(86_400_000));
+        assert!(moment("2027-01-08 09:00").is_some());
+        assert_eq!(moment("tomorrow"), None);
+    }
+
+    #[test]
+    fn columns_line_up() {
+        let row = |all: [&str; 3]| all.map(str::to_owned).to_vec();
+        let rows = [row(["a", "1", "x"]), row(["bcd", "", "y"])];
+        assert_eq!(table(&rows), "a    1  x\nbcd     y");
+    }
+}
