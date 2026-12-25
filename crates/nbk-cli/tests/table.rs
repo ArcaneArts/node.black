@@ -188,7 +188,8 @@ fn every_door_says_the_same() {
         server.ok("create", new);
     }
     server.ok("limit", json!({"ref": "/work/pay", "on": true}));
-    for name in ["Dana", "Lee", "Eve"] {
+    // Ghost is only there to be given something.
+    for name in ["Dana", "Lee", "Eve", "Ghost"] {
         server.ok("add_user", json!({"name": name}));
     }
     server.ok("add_user", json!({"name": "Bot", "avatar": true}));
@@ -252,7 +253,7 @@ fn every_door_says_the_same() {
                 (
                     "share",
                     3,
-                    json!({"ref": at, "user": "eve", "level": "read", "until": 1}),
+                    json!({"ref": at, "user": "ghost", "level": "read"}),
                 ),
             ] {
                 let want: Said = match rank >= needs {
