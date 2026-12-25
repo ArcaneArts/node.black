@@ -55,6 +55,10 @@ answers! {
         pub through: Option<Through>,
         /// Who it really was, if someone acted as this user.
         pub really: Option<UserName>,
+        /// What they are called if they have no account here, such as the author of
+        /// something that was brought in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub name: Option<String>,
     }
 
     /// A node, by name.
@@ -941,7 +945,7 @@ answers! {
             /// Where.
             r#ref: Ref,
             /// Who sent it.
-            who: Who,
+            who: Box<Who>,
             /// Which message, from the manifest.
             message: String,
             /// What it says.
