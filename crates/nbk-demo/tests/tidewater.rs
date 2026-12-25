@@ -56,6 +56,10 @@ impl Stage {
         let filled = fill(&tree, &clock, size, large, "a hash").await;
         let filled = filled.unwrap_or_else(|e| panic!("{e}"));
         println!("{size:?} took {:?}", start.elapsed());
+        // Refs in texts are found by whoever reads them for searching.
+        let index = nbk_search::Index::open(&folder.path().join("search.db")).unwrap();
+        tree.search_with(index).unwrap();
+        while tree.indexed().await.unwrap().unwrap().waiting > 0 {}
         assert!(filled.claude.starts_with("nbk"), "no key for Claude");
         Self {
             tree,
@@ -237,10 +241,13 @@ async fn it_happened_over_months(stage: &Stage) {
     let brief = json!({ "ref": "/launch/launch brief.md" });
     let text = stage.ok(&dana, "read", brief.clone()).await["text"].clone();
     let text = text.as_str().unwrap();
-    let (_, led) = text.split_once("(node:").expect("a link in the brief");
-    let to = format!("node:{}", led.split(')').next().unwrap());
-    let led = stage.ok(&dana, "get", json!({ "ref": to })).await;
-    assert_eq!(led["name"], "shot list.md");
+    let mut names = Vec::new();
+    for led in text.split("(node:").skip(1) {
+        let to = format!("node:{}", led.split(')').next().unwrap());
+        let led = stage.ok(&dana, "get", json!({ "ref": to })).await;
+        names.push(led["name"].as_str().unwrap().to_owned());
+    }
+    assert_eq!(names, ["how it works.md", "shot list.md"]);
 
     // What Claude got wrong was taken back, and both are in the history.
     assert!(!text.contains("4,690"), "the wrong price is still there");

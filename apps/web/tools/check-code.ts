@@ -170,6 +170,7 @@ export const CODE_CHECKS: readonly Check[] = [
       if (!box) throw new Error('no line');
       await page.mouse.click(box.x - 34, box.y + 8);
       await page.getByText('src/tide.rs, line 10').waitFor();
+      await page.waitForFunction(() => document.activeElement?.closest('.nb-panel'));
       await page.keyboard.type('Why not a sine?');
       await page.keyboard.press('Enter');
       await page.locator('.rp-difference .ed-face', { hasText: 'S' }).first().waitFor();

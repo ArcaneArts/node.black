@@ -73,13 +73,34 @@ pub fn sync(
     }
     let heard = device.hear();
     let threads = device.start(4);
-    let done = follow(&device, &heard, what, stop, say);
+    let done = come_back(&device, stop).and_then(|()| follow(&device, &heard, what, stop, say));
     device.stop();
     for thread in threads {
         // A thread that ended in a panic has said so on its own.
         let _ = thread.join();
     }
     done
+}
+
+/// Somebody who was signed out or cut off the last time may have a new key by now.
+/// Nothing is shown until the server has said who that is, so this waits for it.
+fn come_back(device: &Device, stop: &AtomicBool) -> Result<()> {
+    while device.status()?.signed_out && !stop.load(Ordering::Relaxed) {
+        match crate::server::ask(&*device.it.server, nbk_core::op::GetMe {}, None) {
+            // One of the threads finds that out as well, and writes it down.
+            Ok(me) => match device.it.db.read(crate::about::me)? {
+                Some(before) if before.user.id != me.user.id => {
+                    return Err(crate::Error::SomebodyElse.into());
+                }
+                _ => device.nudge(),
+            },
+            Err(crate::Error::Server(e @ (Error::SignedOut | Error::CutOff))) => return Err(e),
+            // The network is not there. It is tried again.
+            Err(_) => {}
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    Ok(())
 }
 
 fn follow(
@@ -183,6 +204,14 @@ fn follow(
 fn find_or_connect(device: &Device, what: &Sync) -> Result<i64> {
     let path = canonical(&what.folder)?;
     if let Some(known) = device.folders()?.into_iter().find(|one| one.path == path) {
+        if known.state == FolderState::Lost {
+            // It was closed to us, or we were cut off, and somebody wants it again.
+            // Nobody knows any more what was the same, so what is different by now is
+            // there twice. It is never made anew where somebody took it away.
+            let node = device.it.learn(&what.node)?;
+            device.disconnect(known.id)?;
+            return device.connect(&node.into(), &path, Connect::Existing);
+        }
         // Its node can have another path by now, and it can be that nobody answers.
         // Only if the path leads to something else, somebody asked for that.
         return match device.it.learn(&what.node) {

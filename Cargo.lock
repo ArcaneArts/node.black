@@ -2581,6 +2581,7 @@ dependencies = [
  "nbk-mail-testserver",
  "nbk-notes",
  "nbk-repository",
+ "nbk-search",
  "nbk-store",
  "nbk-table",
  "nbk-tree",

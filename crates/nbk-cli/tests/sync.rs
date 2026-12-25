@@ -309,10 +309,16 @@ fn a_computer_that_is_cut_off_stops_and_leaves_your_files() {
     assert_eq!(mac.all()["plan.md"], b"one", "the folder is Sam's own");
     // With a new key it goes on.
     mac.key = server.key_for("Sam's Mac");
-    mac.write("plan.md", "two");
+    mac.write("later.md", "two");
     mac.once(&server);
-    let read = server.ok("/v1/read", json!({ "ref": "/Work/plan.md" }));
+    let read = server.ok("/v1/read", json!({ "ref": "/Work/later.md" }));
     assert_eq!(read["text"], "two");
+    assert_eq!(
+        mac.all().len(),
+        2,
+        "nothing is there twice: {:?}",
+        mac.all()
+    );
 }
 
 #[test]
@@ -372,12 +378,14 @@ fn several_folders_run_at_once_and_one_only_once() {
     // The same computer and key, with another folder.
     pictures.state = mac.state.clone();
     pictures.key = mac.key.clone();
+    let work = json!({ "in": "/", "name": "Work", "kind": "folder" });
+    server.ok("/v1/create", work);
     mac.write("plan.md", "one");
     pictures.write("cat.jpg", "a cat");
     mac.start(&server);
     pictures.start(&server);
     let there = |name: &str| {
-        let there = server.ok("/v1/list", json!({ "in": "/Work" }));
+        let there = server.ok("/v1/list", json!({ "ref": "/Work" }));
         there.to_string().contains(name)
     };
     wait_until("both are there", || mac.runs() && pictures.runs());
