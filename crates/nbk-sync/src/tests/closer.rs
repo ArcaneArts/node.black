@@ -1,0 +1,818 @@
+//! One promise at a time.
+
+use super::play::{Actor, Dice, Play, made};
+use super::world::{TOP, World, id};
+use crate::{Device, Keep, Note, Ran};
+use nbk_core::op::{self, Answer, Op};
+use nbk_core::{Error, Level, NodeId, Request, Target};
+use nbk_driver::{Change, Is, Query, Record, Sort, Test, Value, json};
+use std::io::{Cursor, Read};
+use std::sync::MutexGuard;
+
+/// Two devices of Sam and one of Dana, all of them up to date.
+struct Desk(Play);
+
+const MAC: usize = 0;
+const DANA: usize = 1;
+const PHONE: usize = 2;
+
+impl Desk {
+    fn new() -> Self {
+        let mut play = Play::new(1);
+        play.begin().unwrap();
+        Self(play)
+    }
+    fn on(&mut self, who: usize) -> &mut Actor {
+        &mut self.0.actors[who]
+    }
+    fn device(&mut self, who: usize) -> Device {
+        self.on(who).device()
+    }
+    fn world(&self) -> MutexGuard<'_, World> {
+        crate::hold(&self.0.world)
+    }
+    fn do_it(&mut self, who: usize, op: impl Into<Op>) -> Result<Ran, Error> {
+        self.device(who).run(Request::from(op.into()))
+    }
+    fn settle(&mut self) {
+        for _ in 0..3 {
+            for actor in &mut self.0.actors {
+                actor.settle().unwrap();
+            }
+        }
+    }
+    /// Makes a file, and gives its ID.
+    fn file(&mut self, who: usize, folder: &NodeId, name: &str, text: &str) -> NodeId {
+        let create = op::Create {
+            r#in: folder.clone().into(),
+            id: None,
+            name: name.into(),
+            kind: None,
+            input: Default::default(),
+            text: Some(text.into()),
+            blob: None,
+            rename: false,
+        };
+        made(self.do_it(who, create).unwrap()).node
+    }
+    fn folder(&mut self, who: usize, folder: &NodeId, name: &str) -> NodeId {
+        let create = op::Create {
+            r#in: folder.clone().into(),
+            id: None,
+            name: name.into(),
+            kind: Some("folder".into()),
+            input: Default::default(),
+            text: None,
+            blob: None,
+            rename: false,
+        };
+        made(self.do_it(who, create).unwrap()).node
+    }
+    fn write(&mut self, who: usize, node: &NodeId, text: &str) {
+        self.try_write(who, node, text, None).unwrap();
+    }
+    fn try_write(
+        &mut self,
+        who: usize,
+        node: &NodeId,
+        text: &str,
+        base: Option<i64>,
+    ) -> Result<Ran, Error> {
+        let write = op::Write {
+            r#ref: node.clone().into(),
+            text: Some(text.into()),
+            blob: None,
+            base,
+        };
+        self.do_it(who, write)
+    }
+    fn merge(&mut self, who: usize, node: &NodeId, changes: Vec<Change>) {
+        let merge = op::Merge {
+            r#ref: node.clone().into(),
+            base: 0,
+            changes,
+            at: None,
+        };
+        self.do_it(who, merge).unwrap();
+    }
+    /// The names in a folder, as a device shows them.
+    fn names(&mut self, who: usize, folder: &NodeId) -> Vec<String> {
+        let list = op::List {
+            r#ref: folder.clone().into(),
+            after: None,
+            limit: None,
+        };
+        match self.do_it(who, list).unwrap() {
+            Ran::Done(Answer::List(page)) => page.items.into_iter().map(|e| e.name).collect(),
+            other => panic!("{other:?}"),
+        }
+    }
+    fn text(&mut self, who: usize, path: &str) -> Result<String, Error> {
+        let read = op::Read {
+            r#ref: path.parse().unwrap(),
+            rev: None,
+            blob: None,
+            r#as: None,
+            from: None,
+            to: None,
+        };
+        match self.do_it(who, read)? {
+            Ran::Done(Answer::Read(contents)) => Ok(contents.text.unwrap()),
+            other => panic!("{other:?}"),
+        }
+    }
+    fn events(&mut self, who: usize, calendar: &NodeId) -> Vec<Record> {
+        let query = op::Records {
+            r#ref: calendar.clone().into(),
+            query: Query::of("event", 100),
+        };
+        match self.do_it(who, query).unwrap() {
+            Ran::Done(Answer::Records(found)) => found.items,
+            other => panic!("{other:?}"),
+        }
+    }
+    fn notes(&mut self, who: usize) -> Vec<Note> {
+        let notes = self.device(who).status().unwrap().notes;
+        notes.into_iter().map(|(_, note)| note).collect()
+    }
+}
+
+fn event(id: &str, title: &str) -> Change {
+    Change::Put(Record::new("event", id).with("title", title))
+}
+
+/// The same question gets the same answer here and on the server, because both
+/// do what the contract says.
+#[test]
+fn queries_are_answered_as_the_contract_says() {
+    let mut desk = Desk::new();
+    let calendar = desk.file(MAC, &id(TOP), "team.cal", "");
+    let mut dice = Dice::new(3);
+    let values = [
+        Value::Null,
+        json!(1),
+        json!(1.0),
+        json!(2),
+        json!(-3),
+        json!("a"),
+        json!("B"),
+        json!("b"),
+        json!("ab"),
+        json!(true),
+        json!(["a", 1]),
+    ];
+    let mut all = Vec::new();
+    for n in 0..60 {
+        let mut record = Record::new("event", format!("e{n:02}"));
+        for field in ["title", "start", "place"] {
+            let value = dice.pick(&values).unwrap().clone();
+            if !value.is_null() {
+                record = record.with(field, value);
+            }
+        }
+        all.push(record);
+    }
+    desk.merge(
+        MAC,
+        &calendar,
+        all.iter().cloned().map(Change::Put).collect(),
+    );
+    // One was removed here, and nobody may find it.
+    let kind = "event".to_owned();
+    let gone = all.pop().unwrap().id;
+    desk.merge(MAC, &calendar, vec![Change::Remove { kind, id: gone }]);
+
+    let fields = ["title", "start", "place", "@id"];
+    let is = [
+        Is::Equal,
+        Is::Not,
+        Is::OneOf,
+        Is::Below,
+        Is::AtLeast,
+        Is::Has,
+        Is::Missing,
+        Is::There,
+    ];
+    for _ in 0..400 {
+        let mut query = Query::of("event", 1 + dice.below(70));
+        for _ in 0..dice.below(3) {
+            let mut test = || {
+                let how = *dice.pick(&is).unwrap();
+                let value = match how {
+                    Is::OneOf => json!([dice.pick(&values), dice.pick(&values)]),
+                    _ => dice.pick(&values).unwrap().clone(),
+                };
+                Test::only(dice.pick(&fields).unwrap(), how, value)
+            };
+            let (a, b) = (test(), test());
+            query = query.test(match dice.below(4) {
+                0 => Test::any(vec![a, b]),
+                1 => Test::None { none: vec![a] },
+                2 => Test::All { all: vec![a, b] },
+                _ => a,
+            });
+        }
+        for _ in 0..dice.below(3) {
+            query.sort.push(Sort {
+                field: dice.pick(&fields).unwrap().to_string(),
+                down: dice.often(50),
+                empty_last: dice.often(50),
+            });
+        }
+        if dice.often(30) {
+            query.after = Some(query.place(dice.pick(&all).unwrap()));
+        }
+        let mut right: Vec<_> = all.iter().filter(|r| query.holds(r)).collect();
+        let place = |r: &Record| query.place(r);
+        right.sort_by(|a, b| query.order(&place(a), &place(b)));
+        if let Some(after) = &query.after {
+            right.retain(|r| query.order(&place(r), after).is_gt());
+        }
+        let count = right.len();
+        right.truncate(query.limit);
+        let ask = op::Records {
+            r#ref: calendar.clone().into(),
+            query: query.clone(),
+        };
+        let Ran::Done(Answer::Records(found)) = desk.do_it(MAC, ask).unwrap() else {
+            panic!("records were something else");
+        };
+        assert_eq!(found.items.iter().collect::<Vec<_>>(), right, "{query:?}");
+        assert_eq!(found.more, count > query.limit, "{query:?}");
+        let tally = op::CountRecords {
+            r#ref: calendar.clone().into(),
+            query: Query {
+                after: None,
+                ..query.clone()
+            },
+            by: None,
+            sums: vec![],
+        };
+        let Ran::Done(Answer::CountRecords(counted)) = desk.do_it(MAC, tally).unwrap() else {
+            panic!("a count was something else");
+        };
+        let all = all.iter().filter(|r| query.holds(r)).count() as u64;
+        assert_eq!(counted[0].count, all, "{query:?}");
+    }
+}
+
+/// Without a connection everything that was kept can be used and changed, and
+/// that is still so after the app was killed.
+#[test]
+fn a_change_shows_at_once_and_waits_its_turn() {
+    let mut desk = Desk::new();
+    let folder = desk.folder(MAC, &id(TOP), "work");
+    let plan = desk.file(MAC, &folder, "plan.md", "one");
+    let calendar = desk.file(MAC, &folder, "team.cal", "");
+    desk.settle();
+
+    desk.on(MAC).line.plug(false);
+    desk.write(MAC, &plan, "two");
+    desk.file(MAC, &folder, "new.md", "brand new");
+    desk.merge(MAC, &calendar, vec![event("e1", "Standup")]);
+    let rename = op::Move {
+        r#ref: plan.clone().into(),
+        to: None,
+        name: Some("Plan B.md".into()),
+        base: None,
+        rename: false,
+    };
+    desk.do_it(MAC, rename).unwrap();
+    let look = |desk: &mut Desk| {
+        assert_eq!(
+            desk.names(MAC, &folder),
+            ["new.md", "Plan B.md", "team.cal"]
+        );
+        assert_eq!(desk.text(MAC, "/work/Plan B.md").unwrap(), "two");
+        assert_eq!(desk.text(MAC, "/work/new.md").unwrap(), "brand new");
+        assert_eq!(desk.events(MAC, &calendar)[0].text("title"), "Standup");
+    };
+    look(&mut desk);
+    desk.on(MAC).step().unwrap();
+    desk.on(MAC).end();
+    look(&mut desk);
+    let status = desk.device(MAC).status().unwrap();
+    assert_eq!((status.waiting, status.online), (4, false));
+    assert!(desk.device(MAC).waits(&plan).unwrap());
+    assert_eq!(desk.text(DANA, "/work/plan.md").unwrap(), "one");
+
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    look(&mut desk);
+    assert_eq!(desk.device(MAC).status().unwrap().waiting, 0);
+    assert!(!desk.device(MAC).waits(&plan).unwrap());
+    assert_eq!(desk.text(DANA, "/work/Plan B.md").unwrap(), "two");
+    assert_eq!(desk.events(DANA, &calendar)[0].text("title"), "Standup");
+}
+
+/// Two people wrote in the same file while apart.
+#[test]
+fn both_versions_are_there_with_names_that_say_whose() {
+    let mut desk = Desk::new();
+    let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+    desk.settle();
+    desk.on(MAC).line.plug(false);
+    desk.write(MAC, &plan, "from the Mac");
+    desk.write(MAC, &plan, "from the Mac, better");
+    desk.write(DANA, &plan, "from Dana");
+    desk.on(DANA).settle().unwrap();
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    for who in [MAC, DANA] {
+        assert_eq!(
+            desk.names(who, &id(TOP)),
+            ["plan (from Sam's Mac).md", "plan.md"]
+        );
+        assert_eq!(desk.text(who, "/plan.md").unwrap(), "from Dana");
+        let theirs = desk.text(who, "/plan (from Sam's Mac).md").unwrap();
+        assert_eq!(theirs, "from the Mac, better");
+    }
+    let notes = desk.notes(MAC);
+    assert!(
+        matches!(&notes[..], [Note::BothKept { name, fresh, .. }]
+            if name == "plan.md" && fresh == "plan (from Sam's Mac).md"),
+        "{notes:?}"
+    );
+    // The version in between is in the history of the second one.
+    let world = desk.world();
+    let copy = world.child(&id(TOP), "plan (from Sam's Mac).md").unwrap();
+    assert_eq!(world.nodes[&copy].versions.len(), 2);
+}
+
+/// An editor that was open while a newer version arrived does not overwrite it.
+#[test]
+fn a_write_says_what_it_was_made_from() {
+    let mut desk = Desk::new();
+    let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+    desk.settle();
+    let get = op::Get {
+        r#ref: plan.clone().into(),
+    };
+    let Ran::Done(Answer::Get(before)) = desk.do_it(MAC, get).unwrap() else {
+        panic!("a node was something else");
+    };
+    desk.write(DANA, &plan, "from Dana");
+    desk.settle();
+    desk.try_write(MAC, &plan, "typed on top of one", before.rev)
+        .unwrap();
+    desk.settle();
+    assert_eq!(desk.text(DANA, "/plan.md").unwrap(), "from Dana");
+    let mine = desk.text(DANA, "/plan (from Sam's Mac).md").unwrap();
+    assert_eq!(mine, "typed on top of one");
+}
+
+/// A phone that was offline renames an event, and the web moved it.
+#[test]
+fn records_come_together_field_by_field() {
+    let mut desk = Desk::new();
+    let calendar = desk.file(MAC, &id(TOP), "team.cal", "");
+    desk.merge(
+        MAC,
+        &calendar,
+        vec![event("e1", "Standup"), event("e2", "Lunch")],
+    );
+    desk.settle();
+    desk.on(MAC).line.plug(false);
+    let patch =
+        |field: &str, value: &str| Change::Patch(Record::new("event", "e1").with(field, value));
+    desk.merge(MAC, &calendar, vec![patch("title", "Daily")]);
+    desk.merge(DANA, &calendar, vec![patch("place", "Roof")]);
+    // Dana removed what the Mac edits. The edit is worth more.
+    let kind = "event".to_owned();
+    desk.merge(
+        MAC,
+        &calendar,
+        vec![Change::Patch(
+            Record::new("event", "e2").with("place", "Bar"),
+        )],
+    );
+    desk.merge(
+        DANA,
+        &calendar,
+        vec![Change::Remove {
+            kind,
+            id: "e2".into(),
+        }],
+    );
+    desk.on(DANA).settle().unwrap();
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    for who in [MAC, DANA] {
+        let events = desk.events(who, &calendar);
+        assert_eq!(events.len(), 2, "{events:?}");
+        assert_eq!(
+            (events[0].text("title"), events[0].text("place")),
+            ("Daily", "Roof")
+        );
+        assert_eq!(
+            (events[1].text("title"), events[1].text("place")),
+            ("Lunch", "Bar")
+        );
+    }
+}
+
+#[test]
+fn what_the_server_refuses_comes_back_with_the_reason() {
+    let mut desk = Desk::new();
+    let calendar = desk.file(MAC, &id(TOP), "team.cal", "");
+    desk.merge(MAC, &calendar, vec![event("e1", "Standup")]);
+    desk.settle();
+    desk.merge(MAC, &calendar, vec![event("e1", "forbidden")]);
+    assert_eq!(desk.events(MAC, &calendar)[0].text("title"), "forbidden");
+    desk.settle();
+    assert_eq!(desk.events(MAC, &calendar)[0].text("title"), "Standup");
+    let notes = desk.notes(MAC);
+    let [
+        Note::Refused {
+            why,
+            did,
+            was,
+            name,
+            ..
+        },
+    ] = &notes[..]
+    else {
+        panic!("{notes:?}");
+    };
+    assert_eq!((name.as_str(), did.as_str()), ("team.cal", "merge"));
+    assert_eq!(*why, Error::bad_input("title", "says something forbidden"));
+    assert!(was.to_string().contains("forbidden"));
+    let number = desk.device(MAC).status().unwrap().notes[0].0;
+    desk.device(MAC).dismiss(number).unwrap();
+    assert!(desk.notes(MAC).is_empty());
+}
+
+#[test]
+fn an_action_waits_only_if_it_may() {
+    let mut desk = Desk::new();
+    let calendar = desk.file(MAC, &id(TOP), "team.cal", "");
+    desk.settle();
+    let call = |action: &str| op::Call {
+        r#ref: calendar.clone().into(),
+        action: action.into(),
+        on: None,
+        input: Default::default(),
+        base: None,
+    };
+    let done = desk.do_it(MAC, call("tidy")).unwrap();
+    assert!(matches!(done, Ran::Done(Answer::Call(_))), "{done:?}");
+    desk.on(MAC).line.plug(false);
+    let waits = desk.do_it(MAC, call("tidy")).unwrap();
+    assert!(matches!(waits, Ran::Waits(_)), "{waits:?}");
+    // Six hours late is worse than an error.
+    let refused = desk.do_it(MAC, call("restart"));
+    assert!(
+        matches!(refused, Err(Error::Unavailable { .. })),
+        "{refused:?}"
+    );
+    let share = op::Share {
+        r#ref: calendar.clone().into(),
+        user: "dana".into(),
+        level: Level::Read,
+        only_here: false,
+        until: None,
+    };
+    let refused = desk.do_it(MAC, share);
+    assert!(
+        matches!(refused, Err(Error::Unavailable { .. })),
+        "{refused:?}"
+    );
+    assert_eq!(desk.device(MAC).status().unwrap().waiting, 1);
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    assert_eq!(desk.device(MAC).status().unwrap().waiting, 0);
+}
+
+/// With Read, changes only flow to you.
+#[test]
+fn with_read_yours_is_kept_beside_and_the_original_comes_back() {
+    let mut desk = Desk::new();
+    let folder = desk.folder(MAC, &id(TOP), "work");
+    let plan = desk.file(MAC, &folder, "plan.md", "one");
+    desk.world().share(TOP, "dana", Some(Level::Read));
+    desk.settle();
+    desk.write(DANA, &plan, "Dana was here");
+    let trash = op::Trash {
+        r#ref: desk.file(MAC, &folder, "other.md", "stays").into(),
+        base: None,
+    };
+    desk.settle();
+    desk.do_it(DANA, trash).unwrap();
+    desk.settle();
+    let mine = "plan (from Dana's PC).md";
+    assert_eq!(desk.names(DANA, &folder), ["other.md", mine, "plan.md"]);
+    assert_eq!(desk.text(DANA, "/work/plan.md").unwrap(), "one");
+    assert_eq!(
+        desk.text(DANA, &format!("/work/{mine}")).unwrap(),
+        "Dana was here"
+    );
+    assert_eq!(desk.names(MAC, &folder), ["other.md", "plan.md"]);
+    let stuck = desk.device(DANA).status().unwrap().stuck;
+    assert_eq!(stuck.len(), 1);
+    let needs = Level::Write;
+    assert_eq!(
+        (stuck[0].name.as_str(), &stuck[0].why),
+        (mine, &Error::NoAccess { needs })
+    );
+    // Later Dana may write, and it goes out by itself.
+    desk.world().share(TOP, "dana", Some(Level::Write));
+    desk.settle();
+    assert_eq!(desk.names(MAC, &folder), ["other.md", mine, "plan.md"]);
+}
+
+#[test]
+fn when_access_is_taken_away_only_your_own_unsent_work_stays() {
+    let mut desk = Desk::new();
+    let folder = desk.folder(MAC, &id(TOP), "work");
+    let deep = desk.folder(MAC, &folder, "deep");
+    let plan = desk.file(MAC, &deep, "plan.md", "one");
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    desk.write(DANA, &plan, "Dana's own words");
+    {
+        let mut world = desk.world();
+        world.share(TOP, "dana", None);
+    }
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    for path in ["/work", "/work/deep/plan.md"] {
+        let gone = desk.text(DANA, path);
+        assert!(
+            matches!(gone, Err(Error::NotFound { .. } | Error::NoAccess { .. })),
+            "{gone:?}"
+        );
+    }
+    let notes = desk.notes(DANA);
+    let [Note::Kept { name, hash, .. }] = &notes[..] else {
+        panic!("{notes:?}");
+    };
+    assert!(name.ends_with("plan.md"), "{name}");
+    let mut text = String::new();
+    let mut file = desk.device(DANA).kept(hash).unwrap();
+    file.read_to_string(&mut text).unwrap();
+    assert_eq!(text, "Dana's own words");
+    // Nothing else is left, and what was kept goes when it is not needed.
+    let device = desk.device(DANA);
+    device.it.make_room_for_test(0).unwrap();
+    assert_eq!(device.status().unwrap().bytes, text.len() as u64);
+}
+
+/// Somebody shares a deep folder, and the one above it is closed.
+#[test]
+fn something_deeper_that_is_still_shared_stays() {
+    let mut desk = Desk::new();
+    let folder = desk.folder(MAC, &id(TOP), "work");
+    let deep = desk.folder(MAC, &folder, "deep");
+    desk.file(MAC, &deep, "plan.md", "one");
+    desk.settle();
+    {
+        let mut world = desk.world();
+        world.share(deep.as_str(), "dana", Some(Level::Read));
+        world.share(TOP, "dana", None);
+    }
+    desk.settle();
+    assert_eq!(desk.names(DANA, &deep), ["plan.md"]);
+    let closed = desk.device(DANA).run(Request::from(Op::from(op::Get {
+        r#ref: folder.into(),
+    })));
+    assert!(matches!(closed, Err(Error::NoAccess { .. })), "{closed:?}");
+}
+
+/// Only what is missing is sent again after a cut, in both directions.
+#[test]
+fn large_files_go_on_where_they_were_cut() {
+    let mut desk = Desk::new();
+    // Parts have 64 bytes here.
+    let text = "0123456789".repeat(100);
+    let big = desk.file(MAC, &id(TOP), "big.bin", &text);
+    desk.on(MAC).line.breaks_in(6, false);
+    while desk.on(MAC).step().unwrap() {}
+    assert!(!desk.device(MAC).status().unwrap().online);
+    assert!(desk.world().sent > 100);
+    desk.on(MAC).line.plug(true);
+    desk.on(MAC).settle().unwrap();
+    let sent = desk.world().sent;
+    assert!(
+        sent <= 1000 + 64,
+        "{sent} bytes were sent for a file of 1000"
+    );
+
+    desk.on(DANA).line.is_short(700, false);
+    desk.on(DANA).settle().unwrap();
+    assert_eq!(desk.text(DANA, "/big.bin").unwrap(), text);
+    let read = desk.world().read;
+    assert!(read <= 1000, "{read} bytes were read for a file of 1000");
+    assert!(desk.device(DANA).is_here(&big).unwrap());
+}
+
+#[test]
+fn room_is_made_from_what_was_not_used_for_the_longest_time() {
+    let mut desk = Desk::new();
+    // The phone has room for 300 bytes.
+    let text = |n: usize| format!("{n}").repeat(100);
+    let files: Vec<_> = (0..5)
+        .map(|n| desk.file(MAC, &id(TOP), &format!("{n}.txt"), &text(n)))
+        .collect();
+    let folder = desk.folder(MAC, &id(TOP), "kept");
+    let kept = desk.file(MAC, &folder, "kept.txt", &text(9));
+    desk.settle();
+    desk.device(PHONE)
+        .always(&Target::from(folder), true)
+        .unwrap();
+    desk.settle();
+    for n in [0, 1, 2, 0, 3] {
+        desk.text(PHONE, &format!("/{n}.txt")).unwrap();
+        // A clock that somebody turns back changes nothing.
+        let clock = desk.on(PHONE).clock.clone();
+        clock
+            .now
+            .fetch_sub(1_000_000, std::sync::atomic::Ordering::Relaxed);
+    }
+    desk.on(PHONE).line.plug(false);
+    let device = desk.device(PHONE);
+    let here = |n: usize| device.is_here(&files[n]).unwrap();
+    assert_eq!([0, 1, 2, 3, 4].map(here), [true, false, true, true, false]);
+    assert!(device.is_here(&kept).unwrap());
+    assert_eq!(device.keeps(&kept).unwrap(), Keep::Always);
+    let chosen = device.chosen().unwrap();
+    assert_eq!(
+        chosen.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+        ["kept"]
+    );
+    assert_eq!(device.keeps(&files[1]).unwrap(), Keep::Online);
+    let missing = desk.text(PHONE, "/1.txt");
+    assert!(
+        matches!(missing, Err(Error::Unavailable { .. })),
+        "{missing:?}"
+    );
+    // What the server does not have yet is not cleared, however much that is.
+    for n in 0..5 {
+        desk.write(PHONE, &files[n.min(3)], &format!("new {n} ").repeat(30));
+    }
+    let status = desk.device(PHONE).status().unwrap();
+    assert_eq!(status.waiting, 5);
+    desk.on(PHONE).line.plug(true);
+    desk.settle();
+    assert_eq!(desk.text(MAC, "/3.txt").unwrap(), "new 4 ".repeat(30));
+}
+
+/// Somebody deletes a folder, and somebody else edits something deep in it.
+#[test]
+fn an_edit_is_worth_more_than_throwing_away() {
+    for edit_first in [true, false] {
+        let mut desk = Desk::new();
+        let folder = desk.folder(MAC, &id(TOP), "work");
+        let deep = desk.folder(MAC, &folder, "deep");
+        let plan = desk.file(MAC, &deep, "plan.md", "one");
+        desk.file(MAC, &deep, "other.md", "two");
+        desk.settle();
+        for who in [MAC, DANA] {
+            desk.on(who).line.plug(false);
+        }
+        desk.write(DANA, &plan, "still needed");
+        let trash = op::Trash {
+            r#ref: folder.clone().into(),
+            base: None,
+        };
+        desk.do_it(MAC, trash).unwrap();
+        for who in if edit_first { [DANA, MAC] } else { [MAC, DANA] } {
+            desk.on(who).line.plug(true);
+            desk.on(who).settle().unwrap();
+        }
+        desk.settle();
+        for who in [MAC, DANA] {
+            let text = desk.text(who, "/work/deep/plan.md");
+            assert_eq!(text.unwrap(), "still needed", "edit first: {edit_first}");
+            let gone = desk.text(who, "/work/deep/other.md");
+            assert!(matches!(gone, Err(Error::NotFound { .. })), "{gone:?}");
+        }
+    }
+}
+
+/// Work goes on in several threads at once, on two devices.
+#[test]
+fn several_threads_get_the_same_done() {
+    let mut desk = Desk::new();
+    let folder = desk.folder(MAC, &id(TOP), "work");
+    let (mac, dana) = (desk.device(MAC), desk.device(DANA));
+    let mut threads = mac.start(4);
+    threads.extend(dana.start(4));
+    let mut texts = Vec::new();
+    for n in 0..40 {
+        let who = if n % 2 == 0 { MAC } else { DANA };
+        if n == 4 {
+            // By now Dana can see it.
+            let mut tries = 0;
+            while dana.keeps(&folder).unwrap() != Keep::Always {
+                dana.nudge();
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                tries += 1;
+                assert!(tries < 1000, "the folder never arrived");
+            }
+        }
+        let at = if n < 4 { id(TOP) } else { folder.clone() };
+        let text = format!("{n} ").repeat(50);
+        desk.file(who, &at, &format!("{n}.txt"), &text);
+        texts.push(text);
+        if n % 7 == 0 {
+            desk.on(who).line.breaks_in(3, n % 2 == 0);
+        }
+        if n % 7 == 3 {
+            desk.on(who).line.plug(true);
+        }
+    }
+    for who in [MAC, DANA] {
+        desk.on(who).line.plug(true);
+    }
+    let mut tries = 0;
+    loop {
+        for device in [&mac, &dana] {
+            device.nudge();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let rests = |device: &Device| {
+            let status = device.status().unwrap();
+            status.waiting + status.coming == 0 && status.online
+        };
+        let (a, b) = (desk.names(MAC, &folder), desk.names(DANA, &folder));
+        if rests(&mac) && rests(&dana) && a == b && a.len() == 36 {
+            break;
+        }
+        tries += 1;
+        // A clock that does not move would never try anything again.
+        for who in [MAC, DANA] {
+            let clock = desk.on(who).clock.clone();
+            clock
+                .running
+                .fetch_add(1000, std::sync::atomic::Ordering::Relaxed);
+        }
+        assert!(tries < 1200, "{:?} {:?}", mac.status(), dana.status());
+    }
+    mac.stop();
+    dana.stop();
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    for who in [MAC, DANA] {
+        for (n, text) in texts.iter().enumerate() {
+            let path = if n < 4 {
+                format!("/{n}.txt")
+            } else {
+                format!("/work/{n}.txt")
+            };
+            assert_eq!(desk.text(who, &path).unwrap(), *text);
+        }
+    }
+    let world = desk.world();
+    let copies = world
+        .nodes
+        .values()
+        .filter(|node| node.name.contains("(from"));
+    assert_eq!(copies.count(), 0, "nobody changed the same thing");
+}
+
+/// Bytes that somebody hands over are stored as they are.
+#[test]
+fn any_bytes_are_kept_as_they_are() {
+    let mut desk = Desk::new();
+    let bytes: Vec<u8> = (0..=255).cycle().take(5000).collect();
+    let create = op::Create {
+        r#in: id(TOP).into(),
+        id: None,
+        name: "all.bin".into(),
+        kind: None,
+        input: Default::default(),
+        text: None,
+        blob: None,
+        rename: false,
+    };
+    let device = desk.device(MAC);
+    let request = Request::from(Op::from(create));
+    device
+        .send(request, Box::new(Cursor::new(bytes.clone())))
+        .unwrap();
+    desk.settle();
+    let read = op::Read {
+        r#ref: "/all.bin".parse().unwrap(),
+        rev: None,
+        blob: None,
+        r#as: None,
+        from: Some(100),
+        to: Some(4000),
+    };
+    let (contents, mut from) = desk.device(DANA).open_contents(read).unwrap();
+    let mut there = Vec::new();
+    from.read_to_end(&mut there).unwrap();
+    assert_eq!(there, bytes[100..4000]);
+    assert_eq!(contents.bytes, Some(3900));
+}
+
+/// Only one program may work on what a device holds.
+#[test]
+fn a_device_is_open_once() {
+    let mut desk = Desk::new();
+    let device = desk.device(MAC);
+    let again = desk.on(MAC).open_again();
+    assert!(matches!(again, Err(crate::Error::InUse { .. })));
+    drop(device);
+}

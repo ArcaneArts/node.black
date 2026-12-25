@@ -1,10 +1,10 @@
 // One editor for pages, code and plain text. It holds the text of a file, and
 // gives back every byte of it that nobody touched.
 
-import { diff } from '@codemirror/merge';
-import { type ChangeSpec, Compartment, EditorState, type Extension, Text, Transaction } from '@codemirror/state';
+import { Compartment, EditorState, type Extension, Text, Transaction } from '@codemirror/state';
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
+import { between } from './between.ts';
 import { type Kept, open, openText, save } from './bytes.ts';
 import { keepEnds, oddEndsOf } from './ends.ts';
 import './words.css';
@@ -124,7 +124,7 @@ export class Editor {
     const { text } = typeof file === 'string' ? openText(file) : open(file);
     const old = this.text;
     if (text === old) return;
-    const changes: ChangeSpec[] = diff(old, text, { scanLimit: 500, timeout: 200 }).map(({ fromA, toA, fromB, toB }) => ({ from: fromA, to: toA, insert: text.slice(fromB, toB) }));
+    const changes = between(old, text);
     this.view.dispatch({ changes, annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)] });
   }
 
