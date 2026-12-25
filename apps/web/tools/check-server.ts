@@ -153,6 +153,7 @@ try {
   await step('they come in with a passkey, and see nothing that is not theirs', lee, async () => {
     await lee.getByRole('heading', { name: 'Welcome, Lee' }).waitFor();
     await lee.getByRole('button', { name: 'Make a passkey' }).click();
+    await lee.getByRole('button', { name: 'I have them' }).click();
     await heading(lee, 'Shared with me');
     await lee.getByText('Nothing yet', { exact: true }).waitFor();
     await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
@@ -163,6 +164,20 @@ try {
     if (await lee.getByRole('link', { name: 'Home' }).count()) throw new Error('there is a way to a top they cannot open');
     const got = await lee.evaluate(async () => (await fetch('/v1/read?ref=/projects/launch.md')).status);
     if (got === 200) throw new Error('Lee can read what was never shared');
+  });
+  await step('a phone that is signed in lets the device beside it in', lee, async () => {
+    const computer = await open(origin);
+    await computer.getByRole('button', { name: 'Use a phone that is signed in' }).click();
+    const code = await computer.locator('.nb-scan figcaption').innerText();
+    // What the camera of a phone would open.
+    await lee.goto(`${origin}/let-in?code=${code}`);
+    await lee.getByRole('button', { name: 'Sign it in' }).click();
+    await lee.getByRole('heading', { name: 'Done' }).waitFor();
+    await computer.locator('.nb-side').getByRole('link', { name: 'Lee' }).waitFor();
+    await computer.context().close();
+    // Once.
+    await lee.goto(`${origin}/let-in?code=${code}`);
+    await lee.getByText('this code was used, or is too old').waitFor();
   });
   await step('a folder is shared with them, and they are told', sam, async () => {
     await sam.goto(`${origin}/at/projects?share=${await sam.evaluate(async () => ((await (await fetch('/v1/get?ref=/projects')).json()) as { ref: string }).ref)}`);
@@ -215,7 +230,7 @@ try {
   });
   await step('the passkey lets them in again', lee, async () => {
     await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
-    await lee.getByRole('button', { name: 'Sign out' }).click();
+    await lee.getByRole('button', { name: 'Sign out', exact: true }).click();
     await lee.getByRole('heading', { name: 'Sign in' }).waitFor();
     await lee.getByRole('button', { name: 'Use a passkey' }).click();
     await lee.locator('.nb-shell').waitFor();
@@ -322,7 +337,7 @@ try {
   });
   await step('signing out, and in again with a code on paper', sam, async () => {
     await sam.locator('.nb-side').getByRole('link', { name: 'Sam' }).click();
-    await sam.getByRole('button', { name: 'Sign out' }).click();
+    await sam.getByRole('button', { name: 'Sign out', exact: true }).click();
     await sam.getByRole('heading', { name: 'Sign in' }).waitFor();
     await sam.getByRole('button', { name: 'Use a code I kept' }).click();
     await sam.getByRole('textbox', { name: 'Code' }).fill(codes[0] ?? '');

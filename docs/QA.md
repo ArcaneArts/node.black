@@ -15,7 +15,7 @@ cargo run --release -p nbk-cli -- demo --reset
 
 Add `--lan` to try it on a phone as well. It says at which addresses the phone finds it. Building takes a few minutes the first time. After that the program is `target/release/nbk`, and the steps in here call it `nbk`.
 
-It prints the address, who can sign in, and the password they all share. [The demo](DEMO.md) says who the people are. Nothing in it reaches a real account.
+It prints the address, and a link for everybody in it. Open one to be that person. [The demo](DEMO.md) says who the people are. Nothing in it reaches a real account.
 
 ## The parts
 
@@ -51,7 +51,9 @@ These were made without you. Each can still be changed, and the third column say
 | A5 | Commenting needs Write | A fourth level between Read and Write |
 | A40 | Whoever can open a channel is in it. Nobody is invited, and nobody leaves | Members, as in Slack |
 | A60 | An avatar cannot share what it was given | Admin in its own folder, like a person |
-| A65 | A password needs 10 characters. A browser stays signed in for 90 days | Longer, shorter, or a second factor for everybody |
+| A65 | A browser stays signed in for 90 days, and an app until it is cut off | Shorter, or until it was not used for a while |
+| A128 | After ten wrong codes from strangers, a new computer needs two codes in a row | A wait, which lets a stranger lock you out |
+| A129 | Whoever starts the server can let anybody in, with `nbk serve --let-in` | Nobody can, and an Admin without a way in has lost the organization |
 | A70 | Text has no "Edit" button. Who may change it types where they read, and it saves by itself | A mode for reading and one for writing |
 | A72 | Pictures from other servers wait until you ask for them, in mail and in documents | Load them from people you know |
 | A73 | A direct message lives in the folder of whoever started it | A place that belongs to nobody |
@@ -71,6 +73,7 @@ Nobody has tried any of this on:
 - a real mail account, or a mail server that is not ours
 - Apple Calendar, Thunderbird or DAVx5. The calendar door was tried with requests in the shape they send
 - a real passkey or security key. The browser played one
+- a real authenticator app, and a real camera on one of our pictures
 - a real microphone or camera
 - Windows and Linux on a desk. GitHub built them once and took pictures, and nothing builds them any more since our checks run on one machine of our own
 - Firefox, a screen reader, and text that runs from right to left

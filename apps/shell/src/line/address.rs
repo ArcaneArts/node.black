@@ -12,6 +12,8 @@ pub(crate) struct Typed {
     pub(crate) try_these: Vec<Address>,
     /// The code, if it was an invite link.
     pub(crate) invite: Option<String>,
+    /// The code, if it was a link that signs somebody in, as a demo prints them.
+    pub(crate) code: Option<String>,
 }
 
 /// Reads it, or says nothing if it cannot be an address.
@@ -27,9 +29,10 @@ pub(crate) fn read(text: &str) -> Option<Typed> {
         return None;
     }
     let mut parts = whole.path().split('/').filter(|part| !part.is_empty());
-    let invite = match (parts.next(), parts.next()) {
-        (Some("invite"), Some(code)) => Some(code.to_owned()),
-        _ => None,
+    let (invite, code) = match (parts.next(), parts.next()) {
+        (Some("invite"), Some(code)) => (Some(code.to_owned()), None),
+        (Some("in"), Some(code)) => (None, Some(code.to_owned())),
+        _ => (None, None),
     };
     let mut plain = whole.clone();
     plain.set_path("");
@@ -48,7 +51,11 @@ pub(crate) fn read(text: &str) -> Option<Typed> {
         let _ = open.set_port(port);
         try_these.push(open);
     }
-    Some(Typed { try_these, invite })
+    Some(Typed {
+        try_these,
+        invite,
+        code,
+    })
 }
 
 /// Whether it is on this computer or on the same network, as far as the name tells.
@@ -131,6 +138,8 @@ mod tests {
         assert_eq!(typed.invite.as_deref(), Some("tide-84-wren"));
         assert_eq!(typed.try_these[0].as_str(), "https://files.example.org/");
         assert_eq!(read("files.example.org/invite/").unwrap().invite, None);
+        let demo = read("http://192.168.1.20:4748/in/dana-k7qf93").unwrap();
+        assert_eq!((demo.invite, demo.code.as_deref()), (None, Some("dana-k7qf93")));
     }
 
     #[test]

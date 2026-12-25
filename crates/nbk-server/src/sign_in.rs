@@ -721,7 +721,10 @@ impl Visit {
             (Wants::In { app }, name)
         };
         let (code, secret) = self.door.beside.ask(wants, name, self.ip)?;
-        let link = format!("{}/let-in?code={code}", connect::here(&self.door, &self.parts)?);
+        let link = format!(
+            "{}/let-in?code={code}",
+            connect::here(&self.door, &self.parts)?
+        );
         Ok(ok(&json!({
             "code": code,
             "secret": secret,

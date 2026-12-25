@@ -18,6 +18,8 @@ export interface Place {
 export interface Found extends Place {
   safe: boolean;
   invite: string | null;
+  /** From a link that signs somebody in, as a demo prints them. */
+  code: string | null;
 }
 
 /** Whether somebody is signed in there as well. */
@@ -39,7 +41,7 @@ export function Where({ app, last, onFound }: { app: string; last: string | unde
   const goOn = async () => {
     setBusy(true);
     try {
-      onFound({ ...(await invoke<Place>('go_on')), safe: true, invite: null });
+      onFound({ ...(await invoke<Place>('go_on')), safe: true, invite: null, code: null });
     } catch (e) {
       setWrong(e instanceof Object && 'said' in e && (e.said as { error?: string }).error === 'signed_out' ? 'That sign-in is over. Sign in here.' : toError(e).message);
       setOffer(await invoke<Offer | null>('next_door').catch(() => null));

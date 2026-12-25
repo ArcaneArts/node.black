@@ -47,7 +47,7 @@ void afterSignIn(wire);
 function Shell({ about, last }: { about: About; last: Awaited<ReturnType<typeof placeNow>> }) {
   // Without anybody signed in it begins at the address, so a wrong one is never for good.
   const [place, setPlace] = useState<Place | null>(last?.signed_in ? last : null);
-  if (!place) return <Where app={about.name} last={last?.address} onFound={(found) => { replace(found.invite ? `/invite/${encodeURIComponent(found.invite)}` : '/'); setPlace(found); }} />;
+  if (!place) return <Where app={about.name} last={last?.address} onFound={(found) => { replace(found.invite ? `/invite/${encodeURIComponent(found.invite)}` : found.code ? `/in/${encodeURIComponent(found.code)}` : '/'); setPlace(found); }} />;
   // Links that somebody copies or sends lead to the server, and not into this app.
   const origin = new URL(place.address).origin;
   const share = isPhone(about) ? (what: { text?: string; url?: string }) => void phone.share(what).catch(() => {}) : null;

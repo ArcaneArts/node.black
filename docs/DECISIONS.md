@@ -207,7 +207,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A62 | A path through a folder you cannot open always answers "no access", whether or not there is something behind it. |
 | A63 | When two devices meet and one changed a field of something the other removed, the change wins and the thing comes back. Losing work is worse than seeing something twice. |
 | A64 | Somebody without an account sees that this is node.black, and not whose. The organization's name appears once they sign in or open an invitation. |
-| A65 | A password has at least 10 characters and no other rules. A browser stays signed in for 90 days, counted from signing in. An app stays signed in until somebody cuts it off. |
+| A65 | A browser stays signed in for 90 days, counted from signing in. An app stays signed in until somebody cuts it off. |
 | A66 | A person who signed in before only gets a new invitation from an Admin of the whole organization, because that link lets whoever has it in. |
 | A67 | The bytes of a file are read through the node or record that mentions them, never by their hash alone. Knowing a hash gives nothing. |
 | A68 | Everything a person can do is one list of operations. HTTP has an address for each, such as `POST /v1/share`. The command line, MCP and the apps use the same list, so none of them can do more than another. |
@@ -219,7 +219,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A74 | A channel only notifies you when you are called. A direct message always does. |
 | A75 | AIs that answer each other in a channel pause after 6 messages in a row, longer each time, until a person writes. |
 | A76 | A folder's activity, such as "Lee pushed 2 commits", is shown beside the talk from the log. It is never copied into the channel, where people could read about things they cannot open. |
-| A77 | Changing your password can sign out all other browsers and devices. Keys for scripts and AIs stay connected, and the page lists them with one button to cut them all off. |
+| A77 | One button signs out all other browsers and devices. Keys for scripts and AIs stay connected, and the page lists them with one button to cut them all off. |
 | A78 | A driver may say that a runner works beside actions, for things that take minutes, such as copying a repository to another host. What it changes is still saved like everything else. |
 | A79 | Moving something gives nobody more access. With Write you can move it to where you have as much or less, and not to where you would be its Admin. Taking back your own move always works. |
 | A80 | Results of formulas in a table are worked out each time and never stored, so they are never out of date. Sorting by one reads every row. |
@@ -252,7 +252,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A107 | The file of a note is named after its title, until somebody gives it another name. |
 | A108 | An app for one job has no tray, no syncing and no notices on a computer. The main app does that for all of them. |
 | A109 | In the phone and desktop apps, the page never talks to the server. The Rust part does, and keeps the key where a page cannot read it. |
-| A110 | Git and calendar apps get in with a key made for that one app, never with the real password. A closed repository and one that does not exist get the same answer. |
+| A110 | Git and calendar apps get in with a key made for that one app, never with what a person signs in with. A closed repository and one that does not exist get the same answer. |
 | A111 | An AI connects to `/mcp` on your account, and to `/mcp/<name>` as an avatar. A key only works at its own address. |
 | A112 | An automation acts for whoever turned it on, with Write at most and only in the places it names, and only while it is exactly what they turned on. Whoever changes it has to turn it on again, with their own access. An avatar can be chosen instead, for one that should outlive a person. |
 | A113 | Every import makes one new folder, and undo puts that folder in the trash. Private channels and direct messages are left out unless somebody asks for them, and then go into a closed folder of their own. |
@@ -270,6 +270,12 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A125 | An automation only stops when somebody changes what it does. Another name or another place in the list does not stop it. |
 | A126 | Our checks run on our own machine only, never on machines of GitHub, and never for a pull request from a fork. Builds for Mac, Windows and phones are made by hand until that changes. |
 | A127 | At most five of our jobs run on our machine at once: two for Rust, one for the web, two that somebody started by hand. The others wait in line on GitHub. A draft pull request runs no checks. |
+| A128 | After ten wrong codes of an authenticator app from strangers, one is not enough any more on a new computer: it takes two in a row. A wait would let a stranger lock somebody out, and without any limit a six-digit code can be guessed. |
+| A129 | Whoever runs the server can let anybody back in from the terminal, with `nbk serve --let-in <name>`. They can read everything on it anyway (A8), and the only Admin would otherwise lose the organization with their devices. |
+| A130 | Ten codes to keep, of 80 bits each. They let somebody in and do not count as a way in that lasts, so nobody can remove their last passkey or app and live on codes. |
+| A131 | Saying yes to a device beside you needs a passkey or a code from the last ten minutes. A phone that lies around unlocked would otherwise sign in whoever finds it, for good. |
+| A132 | The codes of the demo work as often as somebody likes, and it never asks twice whether it is still you. A server that is no demo has neither. |
+| A133 | While somebody acts as someone else, they cannot open what asks for proof, such as a vault. Only the person can show that they are the person. |
 
 ## Open questions
 

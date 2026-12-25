@@ -8,7 +8,11 @@ nbk demo --reset    # starts over
 nbk demo --lan      # also for phones and computers in the same network, and says where
 ```
 
-It prints the address, who can sign in, and a key for the avatar. Everything is in a folder of its own, beside the one of `nbk serve`, and it uses another port. So it never touches a real organization.
+It prints a link for each person, such as `http://localhost:4748/in/dana-k7qf93`, and a key for the avatar. Opening a link is all it takes to be that person, as often as you like and until you start over. On another device or in an app, type only the end of it as the code. With `--lan` the terminal also shows a picture that the camera of a phone reads.
+
+Nobody here has an authenticator app, and nobody needs one. Where a real organization asks whether it is still you, the demo has a button for that. You can add a passkey or an app to one of these people, and it works like a real one. A demo from before 25 December 2026, when there were passwords, has to be made again with `--reset`.
+
+ Everything is in a folder of its own, beside the one of `nbk serve`, and it uses another port. So it never touches a real organization.
 
 `--reset` only clears a folder that was empty when the demo took it and has the demo's mark in it. Anything else is left alone, and so is a demo that is running.
 

@@ -144,6 +144,8 @@ pub(crate) struct Found {
     safe: bool,
     /// The code, if it was an invite link.
     invite: Option<String>,
+    /// The code, if it was a link that signs somebody in.
+    code: Option<String>,
 }
 
 /// Finds the server somebody typed the address of.
@@ -164,6 +166,7 @@ pub(crate) async fn find_server(line: State<'_, Line>, text: String) -> Reply<Fo
                     safe: address.scheme() == "https",
                     place: Place { address, name },
                     invite: typed.invite,
+                    code: typed.code,
                 });
             }
             Err(e) => wrong = e,

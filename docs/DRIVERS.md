@@ -97,6 +97,13 @@ Most drivers use none of these.
 
 [`tests/beside.rs`](../crates/nbk-driver-test/tests/beside.rs) has an example.
 
+**Only for somebody who is really there.** A vault must not open for whoever sits down at an unlocked computer. `cx.proved(Duration::from_secs(60))?` lets the call go on if the person showed who they are within the last minute, with a passkey or a code, through what they are using now. If not, it gives `Error::Prove`. The screen asks them then, with `proven(auth, …)` from `@node-black/app`, and does the same call again. In a terminal that is `nbk prove`.
+
+- Ask in every call that gives something out: opening, copying and exporting. A screen that asked once protects nothing.
+- The time is yours to choose, or whoever makes the node chooses it in the settings. The core remembers it for an hour, so that is the most.
+- An AI, a script with a key and a runner never can, and neither can somebody who acts as someone else. Say so in the text of the action.
+- In the kit, nobody has shown anything until `rig.proves("sam")`, and `rig.wait(…)` lets it get old. [`tests/more.rs`](../crates/nbk-driver-test/tests/more.rs) has an example.
+
 **A request that takes long.** In a protocol of the driver's own, whoever asks decides how long the request takes. Somebody can start a push, lose their access, and send the rest hours later. So before something that cannot be taken back, ask `cx.still(Level::Write)`. It answers with what is true now: the account and the connection still work, the level is high enough, and the node is not in the trash. The latest moment is the best one. For a push that is right before the first branch moves. [`tests/still.rs`](../crates/nbk-driver-test/tests/still.rs) has an example, and in the kit `rig.give("sam", None)` takes access away in the middle. Actions need none of this, because the core looks again by itself before it saves an outcome.
 
 **Calls.** A kind with `calls` lets people talk to each other at its nodes, with sound and pictures. The core does all of it, and the driver only hears that a call is over, in a runner of its own, with who was there and how long. A client cannot run that one, so nobody can make up a call. The rules are the same on every kind:
