@@ -40,8 +40,10 @@ export function KeepHere({ device, keeps, onDone }: {
   const [starts, setStarts] = useState(false);
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [round, setRound] = useState(0);
   useEffect(() => {
     let gone = false;
+    setAway(false);
     keeps.look().then((found) => {
       if (gone) return;
       const fits = (one: Choice) => found.free === null || (one.bytes ?? 0) <= found.free * MODEST;
@@ -49,7 +51,7 @@ export function KeepHere({ device, keeps, onDone }: {
       setThere(found);
     }, () => { if (!gone) setAway(true); });
     return () => { gone = true; };
-  }, [keeps]);
+  }, [keeps, round]);
 
   const choices = there?.choices ?? [];
   const chosen = choices.filter((one) => on.has(one.ref));
@@ -63,7 +65,7 @@ export function KeepHere({ device, keeps, onDone }: {
 
   return (
     <Front title={`What should always be on ${device}?`} note="It is here as ordinary files, also without a connection. Everything else opens when you need it.">
-      {away ? <Strip tone="quiet">The server does not answer right now. You can choose later, with <Strong>Always sync</Strong> in the menu of any folder.</Strip>
+      {away ? <Strip tone="quiet">The server does not answer right now. You are asked again the next time the app starts, or you choose with <Strong>Always sync</Strong> in the menu of any folder.</Strip>
         : there === null ? <Loading />
         : shown.map((one) => (
           <Switch
@@ -76,16 +78,18 @@ export function KeepHere({ device, keeps, onDone }: {
         : free !== null && <Text quiet small>{takes > 0 ? `${some}${size(takes)} of the ${size(free)} that are free` : `${size(free)} are free`}</Text>}
       <Act plain do={{ label: 'Sync a folder I have', icon: FolderPlus, does: () => void keeps.bring().then((name) => { if (name) say(`${name} is syncing`); }, (e: unknown) => say(e instanceof Error ? e.message : String(e))) }} />
       <Switch name={`Start with ${device}`} note={`${device === 'this Mac' ? 'In the menu bar' : 'Beside the clock'}, without a window. Then everything is in step before you look.`} on={starts} onSwitch={setStarts} />
-      <Act
+      {away && <Act main do={{ label: 'Try again', does: () => setRound(round + 1) }} />}
+      {/* Nobody has chosen anything while there is nothing to choose from. */}
+      {away ? <Act plain do={{ label: 'Not now', does: onDone }} /> : <Act
         main busy={busy}
         do={{
-          label: 'Done', not: () => (over ? 'Choose less, so that it fits' : undefined),
+          label: 'Done', not: () => (there === null ? 'What there is has not arrived yet' : over ? 'Choose less, so that it fits' : undefined),
           does: () => {
             setBusy(true);
             keeps.done(chosen.map((one) => one.ref), starts).then(onDone, (e: unknown) => { setBusy(false); say(e instanceof Error ? e.message : String(e)); });
           },
         }}
-      />
+      />}
     </Front>
   );
 }

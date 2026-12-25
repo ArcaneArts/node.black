@@ -327,6 +327,10 @@ pub(crate) fn elsewhere(conn: &Connection, root: &Root) -> Result<HashSet<NodeId
 /// How much waits to go out, or is not on the disk yet. What the server does not take,
 /// and what is in it, is told as stuck.
 fn left(conn: &Connection, root: &Root) -> Result<usize> {
+    if root.own.is_some() {
+        // Only whoever looks after it knows.
+        return Ok(root.said.as_ref().map_or(0, |said| said.unsent));
+    }
     let sql = format!(
         "WITH RECURSIVE below (id, stuck) AS (
                  SELECT ?1, 0 UNION ALL

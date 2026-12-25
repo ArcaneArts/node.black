@@ -3,6 +3,7 @@
 import { type Entry, refOf, type Wire } from '@node-black/client';
 import { Ui } from '@node-black/ui';
 import { invoke } from '@tauri-apps/api/core';
+import { useMemo } from 'react';
 import { type Choice, KeepHere, type Keeps } from '../../desktop/web/first/keep.tsx';
 import { nobodyYet } from './start.tsx';
 
@@ -33,5 +34,7 @@ const keeps = (wire: Wire): Keeps => ({
 });
 
 export function First({ wire, device, onDone }: { wire: Wire; device: string; onDone: () => void }) {
-  return <Ui host={nobodyYet(device)}><KeepHere device={device} keeps={keeps(wire)} onDone={onDone} /></Ui>;
+  // The same one each time, or the page would forget what somebody has chosen.
+  const all = useMemo(() => keeps(wire), [wire]);
+  return <Ui host={nobodyYet(device)}><KeepHere device={device} keeps={all} onDone={onDone} /></Ui>;
 }
