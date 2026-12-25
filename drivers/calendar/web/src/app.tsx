@@ -7,6 +7,7 @@ import { Act, acts, Browse, Canvas, closeMenu, Dialog, Form, Loading, Month, Not
 import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronLeft, ChevronRight, Copy, FolderSearch, Globe, Layers, Pencil, Plus, Smartphone, Sparkles, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAnswers } from './answers.ts';
+import { setAway } from './away.ts';
 import { add, answer, move, remove, whichOf } from './change.ts';
 import { useEvents } from './data.ts';
 import { addMonths, DAY, type DayNumber, fromDate, monthOf, partsOf, toDate, weekday, weekOf, zoneClock } from './days.ts';
@@ -200,6 +201,12 @@ export default function Calendar({ at, open }: AppScreen) {
   const onMenu = useCallback((it: Placed, spot: { x: number; y: number }) => {
     if (it.uid !== 'draft') openMenu({ at: spot, about: it.title, acts: menu, on: it });
   }, [menu]);
+  const onRemove = useCallback((it: Placed) => {
+    if (it.uid === 'draft') return close();
+    const why = event.remove.not?.(it);
+    if (why) say(why);
+    else event.remove.does(it);
+  }, [event, close]);
 
   /** Not the dates of tables and such, which another app cannot open. */
   const own = useMemo(() => calendars.filter((it) => !it.other).map((it) => ({ ref: it.node.ref, name: it.node.name })), [calendars]);
@@ -232,7 +239,7 @@ export default function Calendar({ at, open }: AppScreen) {
   const last = HOURS(view) ? day + COUNT[view] - 1 : view === 'agenda' ? day + 89 : null;
   const band = last === null ? undefined : [zone.toMoment(day * DAY), zone.toMoment(last * DAY)] as const;
   const title = view === 'year' ? String(year) : `${new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })} ${year}`;
-  const grid = { events: drawn, day, now, hour12, chosen, makes: into !== undefined, onDay, onOpen, onMake, onMove, onMenu, onGo: (on: DayNumber) => show_('day', on) };
+  const grid = { events: drawn, day, now, hour12, chosen, makes: into !== undefined, onDay, onOpen, onMake, onMove, onMenu, onRemove, onGo: (on: DayNumber) => show_('day', on) };
 
   const marks = useMemo(() => {
     const byDay = new Map<DayNumber, Placed['tint'][]>();
@@ -250,7 +257,11 @@ export default function Calendar({ at, open }: AppScreen) {
           label="Calendars" value={calendars.filter((it) => !it.hidden).map((it) => it.node.ref)} options={calendars.map((it) => ({ id: it.node.ref, name: it.node.name, tint: it.tint }))}
           onPick={(on) => {
             for (const it of calendars) {
-              if (it.other || on.includes(it.node.ref) !== it.hidden) continue;
+              if (on.includes(it.node.ref) !== it.hidden) continue;
+              if (it.other) {
+                setAway(it.node.ref, !it.hidden);
+                continue;
+              }
               client.do('call', { ref: it.node.ref, action: 'look_like', input: { hidden: !it.hidden } }, {
                 waits: true,
                 guess: (op, input, was) => (op === 'call' && 'action' in input && input.action === 'look' && input.ref === it.node.ref ? { ...was, reply: { ...(was as { reply: object }).reply, hidden: !it.hidden } } : was),

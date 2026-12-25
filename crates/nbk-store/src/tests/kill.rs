@@ -98,6 +98,7 @@ fn child() {
         "db many" => super::db::many_writers(&folder),
         "store" => super::steps::scenario(&folder),
         "store: check" => super::steps::check(&folder),
+        "store: fill" => super::fill::scenario(&folder),
         "store: crowd" => super::crowd::scenario(&folder),
         "store: full" => super::steps::scenario_on_a_full_disk(&folder),
         "store: many files" => super::many::scenario(&folder),

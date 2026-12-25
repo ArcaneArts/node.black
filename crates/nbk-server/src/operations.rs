@@ -7,7 +7,7 @@
 //! contents: `POST /v1/write?ref=/notes.md`. If something it cannot do without
 //! is not there, the body is the input, as everywhere else.
 
-use crate::arriving::{Arriving, Held};
+use crate::arriving::{Arriving, Held, LARGEST_INPUT};
 use crate::contents;
 use crate::door::Door;
 use crate::input;
@@ -94,7 +94,7 @@ pub(crate) async fn operation(
         input::from_query(op, query)?
     } else {
         match body.take() {
-            Some(body) => read_json(&body.small().await?)?,
+            Some(body) => read_json(&body.small(LARGEST_INPUT).await?)?,
             None => Map::new(),
         }
     };
@@ -148,10 +148,35 @@ fn wrong_method(op: &Operation, method: &Method) -> Option<Response> {
     Some(out)
 }
 
+/// How many values the input of an operation may have. Each takes far more room
+/// in memory than the two letters it can be sent as. Shared with MCP, which
+/// reads JSON from outside too.
+pub(crate) const MOST_VALUES: usize = 200_000;
+
+/// About how many values some JSON has, without reading any. Each comes after a
+/// comma or opens a list or an object, and what is in quotes does not count.
+pub(crate) fn values(json: &[u8]) -> usize {
+    let (mut count, mut quoted, mut skip) = (0, false, false);
+    for byte in json {
+        match byte {
+            _ if skip => skip = false,
+            b'\\' if quoted => skip = true,
+            b'"' => quoted = !quoted,
+            b',' | b'[' | b'{' if !quoted => count += 1,
+            _ => {}
+        }
+    }
+    count
+}
+
 /// Named values. Nothing at all counts as none.
 pub(crate) fn read_json(bytes: &[u8]) -> Reply<Map<String, Value>> {
     if bytes.is_empty() {
         return Ok(Map::new());
+    }
+    if values(bytes) > MOST_VALUES {
+        let why = format!("has more than {MOST_VALUES} values. Send it in parts");
+        return Err(Error::bad_input("body", why).into());
     }
     match serde_json::from_slice(bytes) {
         Ok(Value::Object(all)) => Ok(all),

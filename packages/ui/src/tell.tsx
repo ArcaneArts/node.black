@@ -124,14 +124,14 @@ export function Strip({ title, children, tone = 'attention', act, who = [] }: {
 
 /** Says how old the page is while there is no connection. */
 export function Offline({ since, children }: {
-  /** When it was last up to date. */
+  /** When it was last up to date. 0 if nobody knows, or not yet. */
   since: number;
   /** What happens to changes made now. */
   children?: ReactNode;
 }) {
   const { clock, heading } = useWords();
   const day = heading(since);
-  return <Strip title="No connection.">This is how it looked {day === 'Today' ? '' : `${day.toLowerCase()} `}at {clock(since)}.{children && <> {children}</>}</Strip>;
+  return <Strip title="No connection.">{since > 0 && <>This is how it looked {day === 'Today' ? '' : `${day.toLowerCase()} `}at {clock(since)}. </>}{children}</Strip>;
 }
 
 const LINES = [44, 66, 31, 52, 74, 38, 60, 47];
@@ -155,10 +155,11 @@ export function Loading({ as = 'rows' }: { as?: 'rows' | 'page' | 'pictures' | '
   );
 }
 
-/** A page before the app: signing in, or an invitation. Nothing else is on it. */
-export function Front({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) {
+/** A page with nothing around it: signing in, an invitation, or something to
+ * decide. `wide` if there is more on it than a few fields. */
+export function Front({ title, note, wide = false, children }: { title: string; note?: ReactNode; wide?: boolean; children?: ReactNode }) {
   return (
-    <main className="nb-front" data-scroll>
+    <main className="nb-front" data-wide={wide || undefined} data-scroll>
       <div>
         <h1>{title}</h1>
         {note && <p>{note}</p>}

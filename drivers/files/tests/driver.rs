@@ -6,7 +6,7 @@ use nbk_files::Files;
 use std::sync::Arc;
 use tokio::io::AsyncReadExt;
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn keeps_the_contract() {
     let sample = |kind| Sample {
         kind,
@@ -14,7 +14,9 @@ async fn keeps_the_contract() {
         steps: vec![],
     };
     let samples = vec![sample("folder"), sample("file")];
-    let found = problems(Arc::new(Files::default()), samples).await;
+    let found = problems(Arc::new(Files::default()), samples.clone()).await;
+    assert_eq!(found, Vec::<String>::new());
+    let found = nbk_tree_test::problems(Arc::new(Files::default()), samples).await;
     assert_eq!(found, Vec::<String>::new());
 }
 
@@ -263,6 +265,116 @@ async fn a_file_in_an_archive_has_the_same_forms() {
     ] {
         assert!(read(&rig, wrong).await.is_err(), "{wrong}");
     }
+}
+
+/// A letter with a page, a picture in it, a counter of readers, and a file.
+const LETTER: &str = "Received: by mx\r\nFrom: Dana Fox <dana@example.org>\r\nTo: lee@example.org\r\nSubject: Paint\r\nDate: Thu, 24 Dec 2026 12:30:00 +0100\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=x\r\n\r\n--x\r\nContent-Type: text/html\r\n\r\n<p onclick=a()>Look <img src='cid:roof&1'><img src='https://eve.test/big.png' width=300 height=99><img src='https://eve.test/1.gif' width=1 height=1></p>\r\n--x\r\nContent-Type: image/png\r\nContent-ID: <roof&1>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n--x\r\nContent-Type: text/csv\r\nContent-Disposition: attachment; filename=\"costs.csv\"\r\n\r\nWhat,Euro\r\nPaint,3\r\n--x--\r\n";
+
+#[tokio::test]
+async fn a_letter_is_taken_apart() {
+    let rig = file(LETTER.as_bytes()).await;
+    assert_eq!(
+        names(&rig, "").await.unwrap(),
+        ["about.json", "parts/", "text.md"]
+    );
+    let parts = names(&rig, "parts").await.unwrap();
+    assert_eq!(parts.len(), 2, "{parts:?}");
+    assert!(parts[0].ends_with("-picture.png") && parts[1].ends_with("-costs.csv"));
+    let costs = read(&rig, &parts[1]).await.unwrap();
+    assert!(costs.starts_with("What,Euro"), "{costs}");
+    let table = read(&rig, &format!("{}/table/0/0", parts[1]))
+        .await
+        .unwrap();
+    assert!(table.contains("Paint"), "{table}");
+
+    let letter: Value = serde_json::from_str(&read(&rig, "letter.json").await.unwrap()).unwrap();
+    assert_eq!(letter["subject"], "Paint");
+    assert_eq!(
+        letter["from"],
+        json!([{ "name": "Dana Fox", "address": "dana@example.org" }])
+    );
+    assert_eq!(letter["at"], json!(1_798_111_800_000_i64));
+    // The picture is in the page, and so it is not a file as well.
+    assert_eq!(letter["files"].as_array().unwrap().len(), 1);
+    assert_eq!(letter["files"][0]["path"], json!(parts[1]));
+    let html = letter["html"].as_str().unwrap();
+    assert!(
+        html.contains(&format!("data-picture=\"{}\"", parts[0])),
+        "{html}"
+    );
+    assert!(
+        !html.contains("onclick") && !html.contains("eve.test"),
+        "{html}"
+    );
+    // One picture from outside is worth a word. The other only counts readers.
+    assert_eq!(letter["outside"], 1);
+    assert_eq!(html.matches("data-outside").count(), 1, "{html}");
+
+    for wrong in [
+        "parts/99-a",
+        "parts/x",
+        "parts/1-a/",
+        "mails/0.eml",
+        "people.json",
+    ] {
+        assert!(read(&rig, wrong).await.is_err(), "{wrong}");
+    }
+    assert!(names(&rig, "mails").await.is_err());
+}
+
+#[tokio::test]
+async fn a_mailbox_is_a_list_of_letters() {
+    let one = |n: u32| {
+        format!(
+            "From a@b Thu Dec 24 12:00:0{n} 2026\nFrom: Sam <sam@example.org>\nSubject: Letter {n}\nDate: Thu, 24 Dec 2026 12:0{n}:00 +0000\n\nHello {n}\n\n"
+        )
+    };
+    let rig = file((0..5).map(one).collect::<String>().as_bytes()).await;
+    assert_eq!(
+        names(&rig, "").await.unwrap(),
+        ["about.json", "mails/", "text.md"]
+    );
+    let cx = rig.cx("sam", Level::Read);
+    // Two at a time, each page from where the last one ended.
+    let (mut all, mut after) = (Vec::new(), None::<String>);
+    loop {
+        let page = Files::default()
+            .list(&cx, "mails", after.as_deref(), 2)
+            .await;
+        let page = page.unwrap();
+        let Some(last) = page.last() else { break };
+        after = Some(last.path.clone());
+        all.extend(page);
+    }
+    let subjects: Vec<_> = all.iter().map(|one| one.facts["subject"].clone()).collect();
+    assert_eq!(
+        subjects,
+        (0..5)
+            .map(|n| json!(format!("Letter {n}")))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(all[1].facts["from"], "Sam");
+    assert_eq!(all[1].changed, Some(1_798_113_660_000));
+    let letter = read(&rig, &format!("{}/letter.json", all[3].path))
+        .await
+        .unwrap();
+    assert!(letter.contains("Hello 3"), "{letter}");
+    let text = read(&rig, &format!("{}/text.md", all[4].path))
+        .await
+        .unwrap();
+    assert!(text.contains("Hello 4"), "{text}");
+    assert!(read(&rig, "mails/999999.eml").await.is_err());
+}
+
+#[tokio::test]
+async fn contacts_are_people() {
+    let rig = file(
+        b"BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Lee Park\r\nTEL;TYPE=CELL:+1 555 0100\r\nEND:VCARD\r\n",
+    )
+    .await;
+    let people: Value = serde_json::from_str(&read(&rig, "people.json").await.unwrap()).unwrap();
+    assert_eq!(people[0]["name"], "Lee Park");
+    assert_eq!(people[0]["phones"][0]["value"], "+1 555 0100");
 }
 
 /// Red, 1000 by 500 pixels. Made by us.

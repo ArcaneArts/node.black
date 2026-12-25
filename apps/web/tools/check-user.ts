@@ -102,6 +102,19 @@ export const USER: Check[] = [
     },
   },
   {
+    name: 'user: who looks after an avatar cuts it off without managing accounts, and can take it back', at: '/at/users/claude?me=lee', on: desktop,
+    async run(page) {
+      const cut = page.getByRole('button', { name: 'Cut off Claude' });
+      await cut.waitFor();
+      same(await page.getByRole('button', { name: 'Turn Claude off' }).count(), 0, 'a button the server would refuse');
+      await cut.click();
+      await page.getByText('Nothing can act as Claude any more').waitFor();
+      await cut.waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      await cut.waitFor();
+    },
+  },
+  {
     name: 'user: removing somebody says first what will happen, and can be taken back', at: '/at/users/lee?me=dana', on: desktop,
     async run(page) {
       await page.getByRole('button', { name: 'Remove Lee' }).click();
@@ -121,6 +134,20 @@ export const USER: Check[] = [
       same(await page.locator('[role=row]:has(b:text-is("lee"))').count(), 0, 'Lee in the list');
       await page.getByRole('button', { name: 'Undo' }).click();
       await page.locator('[role=row]:has(b:text-is("lee"))').waitFor();
+    },
+  },
+  {
+    name: 'user: the time zone follows the device until somebody chooses one, and goes back to it', at: '/at/users/sam', on: { ...desktop, timezoneId: 'Europe/Berlin' },
+    async run(page) {
+      const field = page.getByRole('button', { name: /^Like your device|^Time zone/ });
+      same(await field.innerText(), 'Like your device: Berlin, Europe', 'at first');
+      await field.click();
+      await page.keyboard.type('new york');
+      await page.getByRole('option', { name: 'New York, America' }).click();
+      await page.getByText('Your time zone is New York, America').waitFor();
+      await page.waitForFunction(() => [...document.querySelectorAll('button')].some((one) => one.textContent?.trim() === 'New York, America'));
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      await page.getByText('Like your device: Berlin, Europe').waitFor();
     },
   },
   {

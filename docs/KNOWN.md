@@ -55,7 +55,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## The demo
 
 - Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
-- Mail is not in it yet. It comes once `nbk` can keep a password for a mail account.
+- A letter can only go to people who are in somebody's inbox already. Any other address is refused, on purpose.
 - Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
 - There is no video in it, because we do not make one ourselves.
 
@@ -103,12 +103,19 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Office files: money and other number formats of a sheet show the plain number. Charts and formulas in a text are left out.
 - A PDF that opens without a password but forbids printing or copying cannot be read. Many banks send those.
 - `text.md` and `inside` of a file are worked out again each time, and only for files up to 128 MB. Search takes files apart up to 64 MB.
+- A letter that is a file never shows pictures from outside, and does not say when a link in it leads somewhere else than it says. In the Mail app it does both.
 - `text.md` is always about the newest version, also when somebody looks at an older one.
 - Photos in HEIC, as iPhones take them, have no small copy, and only Safari shows them.
 - The server keeps 32 MB of small copies in memory, about a thousand. The others are made again when somebody asks, and all of them after a restart.
 - `about.json` of a video over 128 MB does not say how long it is.
-- On a phone, a PDF shows its text and not its pages.
+- On a phone or tablet we draw the pages of a PDF ourselves. Forms cannot be filled in there, and notes in the margin are not shown. It was tried in Chromium and WebKit at the size of a phone, and not on a real one.
 - Rich text can be read and not changed yet.
+- Word files: Word's own comments, text that was taken out with a mark, charts, diagrams and reading aids are kept and not shown.
+- Word files: changes made here are never marked, also in a file that asks for it. The page says so.
+- Word files: closing the window within a second of the last letter makes the browser ask first. In Safari, which cannot move a frame (`moveBefore`), going to another page of the app within about a third of a second loses the last letters.
+- Word files: a long one takes a while. One of 6,000 paragraphs opened in 6.5 seconds and needed 0.06 to 0.3 seconds for a letter, on a very busy Mac (load 550 on 16 cores). It saves less often the longer that takes.
+- Word files: the program is 16 MB larger for it, most of it fonts. Nobody downloads that before opening a Word file.
+- In the desktop and phone apps a Word file shows its text. The policy of the shell does not let it load the pages yet.
 - A table on the screen cannot be sorted, searched or changed. A CSV can be changed as text.
 - Every hundred rows of a table take the whole file apart again. Every file that is opened in an archive reads the whole archive again.
 - A film or a song in an archive loads all of it before one can jump ahead, and none over 64 MB can be opened.
@@ -128,11 +135,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - An invitation leaves an inbox only when somebody opens the calendar and sends it. Nothing sends it by itself.
 - The block of a new event says "New event" until it is saved.
 - The week starts on Monday for everybody.
-- Things from other drivers show at most 500 for the days in sight.
+- Things from other drivers show at most 500 for the days in sight, cannot be changed in the calendar, and are hidden for one browser and not for a person.
 - Calendars in the list cannot be put in another order or in groups.
 - The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
-- The tree cannot say yet which records changed, so a calendar app reads the versions of all events each time it asks for news.
-- CalDAV was tested with requests in the shape that Apple, DAVx5 and Thunderbird send, and with none of those programs.
+- Of real programs, vdirsyncer keeps calendars in step over CalDAV. Apple's Calendar was only seen to sign in, on a simulator that then offered no calendars. Thunderbird and DAVx5 were never tried.
+- Apple's Calendar sends no name and key to an address without `https`.
 - The order of calendars in Apple Calendar is not kept.
 - A reminder that somebody sets for themselves in the app reaches a calendar app only when it reads the whole calendar again, or when the event changes as well.
 ## Web app
@@ -144,8 +151,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
-- Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
-- There is no preview for PDFs and office documents. They can be downloaded.
+- A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
 - An older version of a page does not show what it changed. Code does.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
 - Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
@@ -237,6 +243,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - More than 500,000 files that differ are not compared, merged or put in an archive.
 - Git comes in over HTTP. SSH has no door yet.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
+- Somebody who may write can still keep half of the processor cores busy, by pushing something that is nothing but work again and again. Each push is stopped after ten minutes.
 - A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
 - Someone who can read a repository and knows the ID of a commit can fetch it, even if no branch they can see leads to it. Git works this way. What nobody else may see belongs in a repository of its own.
 - A repository that already has two branches with almost the same name, such as `fix` and `Fix`, cannot be imported on a Mac. The import names them.
@@ -249,15 +256,24 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A branch can be brought up to date with a merge, not with a rebase.
 - A line that a comment is about is lost if the file was renamed and more than half of it changed.
 - Whoever may write can report a check. There is no way to say that only a certain program may.
+- Pull requests, searching in code, who wrote a line, and editing a file have no page yet. The command line, AIs and scripts have all of them.
+- A comment can be about a file and not yet about a line of it.
+- With more than 500 branches, the list has the first 500 by name. A link to a file on another one says that there is no such branch.
+- Whoever is in a commit is shown by the name in it, with an empty ring and not the face of an account. Anybody can write any name into a commit.
+- Where a folder has a very long history, the last change of some files is left out, because looking for it stops after five seconds.
 
 ## Server
 
 - When the server is told to end, one of its threads sometimes panics, because the runtime under it is gone already. It was seen in three of five measuring runs, all on Linux. What the thread was doing was not looked into.
 - A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
-- Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
+- Someone can fill the disk with uploads that are not finished, 50 at most. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
-- There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
-- Whoever starts a download and never reads it keeps that connection until they leave.
+- At most half of the open files the system allows are connections; the other half is for the store and for uploads and downloads. When that many are open and all belong to people who are signed in, a new one is turned away. When some are strangers who have not signed in, the stranger who has been connected longest makes room.
+- When many people from many networks guess passwords at once, a person signing in for the first time from a new browser may be told to wait a few seconds and try again, because password checks use a lot of memory and only a few run at once. A browser that signed in before, and anybody already signed in, has a lane of its own and is never held up by guessing.
+- A program that signs in with a key, such as a Git or calendar app, and anybody holding a link, is remembered only while the server runs, not across a restart the way a signed-in browser is. So just after a restart, while a stranger guesses the tries of that one account or link from many places, the program or the holder may be told to wait, at most half a minute at a time, until one try gets through and it is remembered again. Its own network's tries are counted apart, so the guessing from elsewhere only delays it and cannot shut it out.
+- Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
+- A connection that takes nothing of what the server sends for five minutes is closed. Bytes in either direction count, so a slow download, a long clone or a long push is fine as long as something keeps moving.
+- Reading the text of a crafted office file (a tiny `.docx` whose XML is enormous) can take up to half a gigabyte in the reader, and the few readers that run at once can be busy with it for several seconds. Somebody with Read on a folder that holds such a file could ask for its text many times and make everyone's file reads wait a few seconds. The readers are limited in number and memory, so it ends. This is in `nbk-formats`.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
@@ -281,11 +297,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A status stays a status. Turning another column into one means adding a status and moving the values.
 - Commas in the name of somebody break the name in two when it is pasted.
 - After every change, the grid asks for the order of all rows again. With 100,000 rows that is 0.9 MB each time.
-- The server does not know anybody's time zone yet and works in UTC. A single day typed into a cell is worked out on the screen and right. Pasted times, and views such as "Late", are off by the difference.
 - Copying rows that were never in sight brings them first, and has to be done a second time.
 - A board draws the first 100 cards of a lane and does not say that there are more.
-- A row on the screen has no history of its own yet, and its links, files and relations are changed in the grid or by the command line.
-- A list, a calendar, a timeline, a gallery and a form have a tab on the screen, and are drawn as a grid until their own screens are there.
+- A row on the screen has no history of its own yet, and its links and relations are changed in the grid or by the command line.
+- On a phone, a calendar and a timeline show rows and open them. Moving them to another day is done in the row itself.
+- A form asks for no files and for no rows of other tables.
 - A rule with several steps, or one that is only for some rows, is shown and can be switched off. The form cannot change it.
 - A filter with groups in groups is shown as "written by hand" and changed by the command line or an AI.
 - A column cannot be made a relation, a sum, a formula or a status afterwards. A new column can.

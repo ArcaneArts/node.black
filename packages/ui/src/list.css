@@ -3,7 +3,11 @@
 .nb-row[data-open] { background: var(--fill-1); border-radius: 14px; }
 .nb-row[data-menu], .nb-row[data-chosen] { background: var(--fill-2); }
 @media (hover: hover) { .nb-row[data-presses]:not([data-open], [data-chosen], [data-menu]):hover { background: var(--fill-1); } }
-.nb-row-line { position: relative; display: flex; align-items: center; gap: 10px; padding-right: 6px; }
+.nb-row-line { position: relative; isolation: isolate; display: flex; align-items: center; gap: 10px; padding-right: 6px; }
+/* All of a line can be pressed, and what stands at its end as well, such as
+ * "Add". Only a control in there keeps its own press. */
+:is(a, button).nb-row-main::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
+.nb-row-main ~ :is(button, .nb-row-end:has(button, a, input, label)) { position: relative; z-index: 1; }
 .nb-row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 5px 0 5px 10px; border-radius: 12px; text-align: left; }
 .nb-row-words { flex: 1; min-width: 0; display: grid; line-height: 19px; }
 .nb-row-words > span { display: flex; gap: 7px; min-width: 0; }

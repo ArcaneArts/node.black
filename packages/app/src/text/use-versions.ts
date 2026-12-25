@@ -49,14 +49,18 @@ export function useVersions(node: Entry): Versions {
 
   const bringBack = async () => {
     if (!past) return;
-    const { blob, text } = await client.ask('read', { ref: node.ref, rev: past.rev });
-    const it = act('write', { ref: node.ref, ...(blob ? { blob: blob.id } : { text }) });
+    const { text } = await client.ask('read', { ref: node.ref, rev: past.rev });
+    // What is not text goes there once more. The server takes the name of stored
+    // bytes only from somebody who just sent them, or a name could be guessed.
+    const bytes = text === null ? await fetch(client.wire.address({ ref: node.ref, rev: past.rev })).then((got) => (got.ok ? got.blob() : null), () => null) : undefined;
+    if (bytes === null) return say('That version could not be read. Try again later');
+    const it = act('write', { ref: node.ref, ...(bytes ? {} : { text }) }, bytes ? { bytes } : {});
     setRev(null);
     say(`${node.name.length > 50 ? 'The file' : node.name} is back to ${moment(past.at)}`, it.undo);
   };
   return {
     versions, index, past, before: past && versions[index - 1], loading: loading && stored,
     show: (to) => setRev(to >= last ? null : (versions[to]?.rev ?? null)),
-    bringBack: () => void bringBack(),
+    bringBack: () => { bringBack().catch((e: unknown) => say(e instanceof Error ? e.message : 'That did not work')); },
   };
 }

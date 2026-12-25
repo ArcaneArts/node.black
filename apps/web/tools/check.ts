@@ -6,6 +6,7 @@ import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollF
 import type { Page } from 'playwright';
 import { CALENDAR } from './check-calendar.ts';
 import { CHAT } from './check-chat.ts';
+import { CODE_CHECKS } from './check-code.ts';
 import { FILE } from './check-file.ts';
 import { MAIL } from './check-mail.ts';
 import { NOTES } from './check-notes.ts';
@@ -288,22 +289,52 @@ const CHECKS: Check[] = [
       same(await page.locator('.nb-screen[data-same]').count(), 1, 'the same screen');
       await page.goBack();
       await page.locator(row('harbor')).waitFor();
+      // A link to a line shows how a page is written, with that line marked.
       await page.goto(new URL('/node/code/main/docs/tide%20table%2C%202027%20%26%20later.md?line=3', page.url()).href);
       await heading(page, 'tide table, 2027 & later.md');
-      await page.getByText('Line 3').waitFor();
+      await page.locator('.cm-activeLine', { hasText: 'Low at six.' }).waitFor();
       await page.waitForFunction(() => location.pathname.startsWith('/at/projects/api/code/main/docs/') && location.search === '?line=3');
       await page.goto(new URL('/node/code%23pull/12', page.url()).href);
-      await page.getByText('The pull').waitFor();
+      await page.getByText('Pull request 12 has no page yet').waitFor();
       await page.waitForFunction(() => location.pathname === '/at/projects/api/code' && location.search === '?on=pull/12');
       await page.reload();
-      await page.getByText('The pull').waitFor();
+      await page.getByText('Pull request 12 has no page yet').waitFor();
+    },
+  },
+  {
+    name: 'organization: a server in the own network is let in, and taken back', at: '/at?me=dana', on: desktop,
+    async run(page) {
+      await page.getByRole('button', { name: 'More for Tidewater', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+      await page.getByRole('heading', { name: 'What it takes up' }).waitFor();
+      await page.getByRole('list', { name: 'Who decides about everything' }).getByText('Dana').waitFor();
+      await page.getByRole('button', { name: 'Add a server' }).click();
+      await dialog(page).getByRole('textbox', { name: 'Name or address' }).fill('nas.home.arpa');
+      await page.keyboard.press('Enter');
+      const list = page.getByRole('list', { name: 'Servers in your own network' });
+      await list.getByText('nas.home.arpa').waitFor();
+      await page.getByRole('button', { name: 'Undo', exact: true }).last().click();
+      await list.waitFor({ state: 'detached' });
+    },
+  },
+  {
+    name: 'organization: whoever is no Admin of everything finds no settings', at: '/settings?me=lee', on: desktop,
+    async run(page) {
+      await page.getByText('Only an Admin of everything can open this').waitFor();
+      await page.goto(new URL('/at?me=lee', page.url()).href);
+      await page.getByRole('button', { name: 'More for Tidewater', exact: true }).click();
+      await page.getByRole('menuitem').first().waitFor();
+      same(await page.getByRole('menuitem', { name: 'Settings', exact: true }).count(), 0, 'Settings in the menu');
     },
   },
   {
     name: 'sharing: adding, changing and removing somebody, and one undo for all', at: '/at/projects/boathouse?share=node:boathouse', on: desktop,
     async run(page) {
       await page.getByRole('searchbox', { name: 'Add or find someone' }).fill('cl');
-      await dialog(page).getByRole('button', { name: /Claude/ }).click();
+      await dialog(page).getByRole('button', { name: /Claude/ }).waitFor();
+      // On the word itself, which is where most people press.
+      const add = (await dialog(page).getByText('Add', { exact: true }).boundingBox())!;
+      await page.mouse.click(add.x + add.width / 2, add.y + add.height / 2);
       await dialog(page).getByText('Whoever is Admin of Claude can connect AIs to it').waitFor();
       await dialog(page).getByRole('radio', { name: /Write/ }).click();
       await dialog(page).getByText('nbk share /projects/boathouse claude --as write').waitFor();
@@ -319,6 +350,18 @@ const CHECKS: Check[] = [
         const { users } = await (window as unknown as { wire: { run: (op: string, input: unknown) => Promise<{ users: { user: { id: string } }[] }> } }).wire.run('get_access', { ref: 'node:boathouse' });
         return !users.some((one) => one.user.id === 'claude');
       });
+    },
+  },
+  {
+    name: 'sharing: a folder that is closed while it is open says so, and does not look empty', at: '/at/projects/boathouse?me=lee', on: desktop,
+    async run(page) {
+      await heading(page, 'boathouse');
+      await page.locator('[role=row]').nth(1).waitFor();
+      await other(page, 'dana', 'limit', { ref: 'node:boathouse', on: true });
+      await page.getByText('You cannot open boathouse').waitFor();
+      same(await page.getByText(/^Nothing in/).count(), 0, 'words that say it is empty');
+      await other(page, 'dana', 'limit', { ref: 'node:boathouse', on: false });
+      await page.locator('[role=row]').nth(1).waitFor();
     },
   },
   {
@@ -510,4 +553,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...SEARCH, ...CALENDAR, ...FILE, ...MAIL, ...NOTES, ...CHAT, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));
+await runChecks([...CHECKS, ...SEARCH, ...CALENDAR, ...FILE, ...MAIL, ...NOTES, ...CHAT, ...CODE_CHECKS, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));

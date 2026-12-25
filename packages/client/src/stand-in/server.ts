@@ -3,7 +3,7 @@
 // leaves out says so with "unsupported".
 
 import { openedIn, type PlayedConnection } from './accounts.ts';
-import type { Access, Answer, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
+import type { Access, Answer, CallNow, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
 import { isRef, nodeOf, partOf, refInto, refOf, refToRecord } from '../refs.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
 import { find, tally } from './query.ts';
@@ -165,6 +165,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   /** What came with a notice, by its ID. */
   const brought = new Map<string, string>();
   const present = new Map<string, Present[]>();
+  const calls = new Map<string, CallNow>();
   const watchers = new Set<{ who: () => string; on: readonly string[]; hear: (event: Event) => void }>();
   const onlineTells = new Set<() => void>();
   /** Servers in the network at home that an Admin allowed. */
@@ -390,6 +391,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const it: Happened = { change, ref: ref as Happened['ref'], name: node.name, who: whoIs(caller), at, what, rev: what === 'contents' || what === 'made' ? (node.versions.at(-1)?.rev ?? null) : null, said: [said], can_undo: undo !== undefined };
     log.push({ it, request, undo, touches: node.id, who: caller, own });
     tellAll({ type: 'changed', it, parent: node.parent }, node.id, own ? caller : undefined);
+    // Also to whoever just lost it, so without a word about what it was.
+    if (what === 'access') for (const watcher of watchers) queueMicrotask(() => plugged && watcher.hear({ type: 'access' }));
     return change;
   };
   const tellSomebody = (to: string, what: Notice['what'], text: string, node: Node | undefined, times = 1) => {
@@ -559,6 +562,12 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     if (node.id !== caller && reach(node.id, caller) < 3 && (users === null || reach(users, caller) < 3)) return fail({ error: 'no_access', needs: 'admin' });
     return node;
   };
+  /** Turning an account off, and letting somebody in, is for whoever manages all of them. */
+  const managed = (user: string): Node => {
+    const node = looksAfter(user);
+    if (node.parent === null || reach(node.parent, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
+    return node;
+  };
   const played = (id: string): PlayedConnection => {
     const one = connections.find((each) => each.id === id) ?? fail({ error: 'not_found', what: id });
     looksAfter(one.user);
@@ -682,7 +691,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const node = find1(ref);
       if (node.kind === 'user' && levelOf(node.id) === null) looksAfter(node.id);
       else need(ref, 'read');
-      return { rev: node.rev, quota: node.quota, servers: node.parent === null ? allowed : [], own: node.settings };
+      return { rev: node.rev, quota: node.quota, servers: node.parent === null && reach(node.id, caller) === 3 ? allowed : [], own: node.settings };
     },
     allow_servers: ({ servers }) => {
       const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
@@ -712,13 +721,13 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const some = version.text?.slice(from ?? 0, to ?? undefined);
       return { name: node.name, rev: version.rev, blob: { id: `${node.id}-${version.rev}`, bytes: version.bytes ?? 0 }, bytes: version.bytes ?? null, text: some ?? null };
     },
-    write: ({ ref, text, base, blob }, _, bytes) => {
+    write: ({ ref, text, base, blob }, _, sent) => {
       const node = usable(ref);
       const latest = node.versions.at(-1);
       if (base !== undefined && base !== null && latest && latest.rev > base) fail({ error: 'conflict', what: node.name, current: latest.rev });
+      const bytes = blob ? (blobs.get(blob) ?? fail({ error: 'bad_input', field: 'blob', why: 'upload it first' })) : sent;
       const next = bytes?.text ?? text ?? undefined;
-      const old = blob ? node.versions.find((one) => blob === `${node.id}-${one.rev}`) : undefined;
-      node.versions.push({ ...(old ?? { text: next, picture: bytes?.picture, bytes: bytes?.size ?? new TextEncoder().encode(next ?? '').length }), rev: node.rev + 1, by: caller, at: now() });
+      node.versions.push({ text: next, picture: bytes?.picture, bytes: bytes?.size ?? new TextEncoder().encode(next ?? '').length, rev: node.rev + 1, by: caller, at: now() });
       const mine = node.versions.length;
       did(node, 'contents', 'changed {name}', { name: node.name }, () => {
         const before = node.versions[mine - 2];
@@ -837,7 +846,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     },
     activity: ({ under, user, after, limit, through: by }) => {
       const id = under ? find1(under).id : undefined;
-      return page(log.filter((one) => !one.own && levelOf(one.touches) !== null && (!user || one.who === user) && (!by || through.get(one.it.change ?? -1) === by) && (!id || chain(one.touches).some((up) => up.id === id))).map((one) => one.it).sort((a, b) => b.at - a.at), after, limit);
+      return page(log.filter((one) => !one.own && levelOf(one.touches) !== null && (!user || one.who === user) && (!by || through.get(one.it.change ?? -1) === by) && (!id || chain(one.touches).some((up) => up.id === id)))
+        // Numbers are in the history of a node. This is only what was said.
+        .map(({ it }) => ({ ...it, change: null, what: 'nothing' as const, rev: null, can_undo: false })).sort((a, b) => b.at - a.at), after, limit);
     },
     connections: ({ user }) => connections.filter((one) => one.user === looksAfter(user ?? caller).id).map(connectionOf),
     connect: ({ name, kind, level, only, until, user }) => {
@@ -909,7 +920,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       place(node, null);
       return { ...answer, folder: folder ? entryOf(folder) : null };
     },
-    invite: ({ user, days }) => ({ user: userOf(looksAfter(user)), code: 'q7m2-hx9c-41vt-zr8k', until: now() + (days ?? 7) * 86_400_000 }),
+    invite: ({ user, days }) => ({ user: userOf(managed(user)), code: 'q7m2-hx9c-41vt-zr8k', until: now() + (days ?? 7) * 86_400_000 }),
     set_user: ({ user, name, handle, zone }) => {
       const node = nodes.get(user ?? caller) ?? fail({ error: 'not_found', what: 'this user' });
       if (node.id !== caller && levelOf(node.id) !== 'admin') fail({ error: 'no_access', needs: 'admin' });
@@ -924,7 +935,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return userOf(node);
     },
     turn_user: ({ user, on }) => {
-      const node = looksAfter(user);
+      const node = managed(user);
       node.off = !on;
       did(node, 'account', on ? 'turned the account on' : 'turned the account off', {}, () => { node.off = on; });
       return userOf(node);
@@ -1044,6 +1055,37 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       tellAll({ type: 'live', ref: refOf(node.id), who: whoIs(caller), message, values: values ?? {} }, node.id);
       return {};
     },
+    calls: () => [...calls.values()].filter((one) => levelOf(nodeOf(one.ref)) !== null),
+    join_call: ({ ref, screen, id, sound, camera, sharing }) => {
+      const node = need(ref, 'read');
+      const had = calls.get(node.id);
+      if (id && had?.id !== id) return fail({ error: 'not_found', what: 'that call' });
+      const mine = had?.who.find((one) => one.user.id === caller);
+      const call: CallNow = had ?? { ref: refOf(node.id), id: `call${change}x${now()}`, turn: 0, by: caller, started: now(), rings: node.kind === 'direct' ? now() + 30_000 : null, who: [], away: [] };
+      const me = { user: userName(caller), through: null, screen, since: mine?.since ?? now(), sound: sound ?? false, camera: camera ?? false, sharing: sharing ?? false };
+      const next = { ...call, turn: call.turn + 1, rings: had && !mine ? null : call.rings, who: mine ? call.who.map((one) => (one === mine ? me : one)) : [...call.who, me], away: call.away.filter((one) => one !== caller) };
+      calls.set(node.id, next);
+      if (JSON.stringify({ ...next, turn: 0 }) !== JSON.stringify({ ...had, turn: 0 })) tellAll({ type: 'call', ref: next.ref, call: next }, node.id);
+      return { call: next, relay: null };
+    },
+    leave_call: ({ ref, screen }) => {
+      const node = find1(ref);
+      const had = calls.get(node.id);
+      if (!had) return {};
+      const who = had.who.filter((one) => one.user.id !== caller || (screen != null && one.screen !== screen));
+      const next = who.length > 0 ? { ...had, turn: had.turn + 1, who, away: [...new Set([...had.away, caller])] } : null;
+      if (next) calls.set(node.id, next);
+      else calls.delete(node.id);
+      tellAll({ type: 'call', ref: had.ref, call: next }, node.id);
+      return {};
+    },
+    signal_call: ({ ref, screen, to, values }) => {
+      const node = need(ref, 'read');
+      const them = calls.get(node.id)?.who.find((one) => one.screen === to);
+      if (!them) return fail({ error: 'not_found', what: 'that screen' });
+      tellAll({ type: 'live', ref: refOf(node.id), who: whoIs(caller), message: 'call', values: { ...values, from: screen, to } }, node.id, them.user.id);
+      return {};
+    },
   };
 
   for (const one of world.nodes) add(one);
@@ -1110,6 +1152,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const below = isRef(ref) ? partOf(ref) : undefined;
       const holder = below?.kind === 'path' ? nodes.get(nodeOf(ref)) : undefined;
       if (holder && below?.kind === 'path') blob ??= kinds.get(holder.kind)?.driver.blobAt?.(below.path, acting(holder));
+      const listed = below?.kind === 'path' ? holder?.lists?.[below.path] : undefined;
+      if (listed !== undefined) return `data:${/\.svg$/i.test(ref) ? 'image/svg+xml' : 'text/plain'};charset=utf-8,${encodeURIComponent(listed)}`;
       if (blob) return blobs.get(blob)?.picture ?? `data:text/plain;charset=utf-8,${encodeURIComponent(blobs.get(blob)?.text ?? '')}`;
       let node = isRef(ref) ? nodes.get(nodeOf(ref)) : undefined;
       if (!isRef(ref)) try { node = find1(ref); } catch { /* a picture that is not there */ }

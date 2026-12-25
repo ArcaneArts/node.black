@@ -79,7 +79,7 @@ const WAITS: ReadonlySet<OpId> = new Set<OpId>(['create', 'link', 'move', 'trash
 /** These look at everything, so any change may matter to them. */
 const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'suggest', 'backlinks', 'activity', 'changes', 'shared', 'list_trash', 'opened', 'opened_by', 'get_usage', 'users', 'connections', 'undo_since']);
 /** Not worth keeping on the device, or wrong as soon as it is old. */
-const FLEETING: ReadonlySet<OpId> = new Set<OpId>(['here', 'search', 'suggest', 'opened', 'opened_by', 'changes', 'connections']);
+const FLEETING: ReadonlySet<OpId> = new Set<OpId>(['here', 'calls', 'search', 'suggest', 'opened', 'opened_by', 'changes', 'connections']);
 /** What is about no node, and what it changes. */
 const AFTER: Partial<Record<OpId, readonly OpId[]>> = { see_notices: ['me', 'notices'], set_quiet: ['get_notice_settings'], silence: ['get_notice_settings'], set_user: ['me'] };
 const FAST = 40;
@@ -538,7 +538,10 @@ export class Client {
   /** Changes that were still waiting when the app was closed. */
   private async wake(): Promise<void> {
     const seen = await this.keep.get('seen').catch(() => undefined);
-    if (typeof seen === 'number') this.seen = Math.max(this.seen, seen);
+    if (typeof seen === 'number' && seen > this.seen) {
+      this.seen = seen;
+      this.told();
+    }
     const kept = await this.keep.all('change:').catch(() => []);
     const woken = kept.flatMap(([, value]): Pending[] => {
       const { op, input, bytes, at, request, about } = value as Pick<Pending, 'op' | 'input' | 'bytes' | 'at' | 'request'> & { about?: Entry };
@@ -585,6 +588,17 @@ export class Client {
       case 'live':
         for (const hear of this.hears) hear(event);
         return;
+      case 'call': {
+        const held = this.hold('calls', {});
+        // An answer on its way is older than this.
+        held.turn += 1;
+        if (held.base === undefined) return this.refresh(held, FAST);
+        const { call } = event;
+        const rest = (held.base as Answer<'calls'>).filter((one) => one.ref !== event.ref);
+        held.base = call ? [...rest, call] : rest;
+        this.notify(held);
+        return;
+      }
       case 'notice':
         for (const held of this.held.values()) if (held.op === 'notices' || held.op === 'me') this.refresh(held, FAST);
         return;

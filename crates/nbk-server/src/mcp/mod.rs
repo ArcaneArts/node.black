@@ -11,7 +11,7 @@
 mod tools;
 mod words;
 
-use crate::arriving::Arriving;
+use crate::arriving::{Arriving, LARGEST_INPUT};
 use crate::connect;
 use crate::door::Door;
 use crate::origin;
@@ -144,10 +144,15 @@ async fn answer(door: &Door, avatar: Option<&str>, request: Request) -> Response
             return out;
         }
     };
-    let bytes = match Arriving(body).small().await {
+    let bytes = match Arriving(body).small(LARGEST_INPUT).await {
         Ok(bytes) => bytes,
         Err(fail) => return fail.into_response(),
     };
+    // Two letters of JSON can become a hundred times as much in memory, so a
+    // bomb is refused before it is read, the same as over HTTP.
+    if crate::operations::values(&bytes) > crate::operations::MOST_VALUES {
+        return Refusal::bad(-32600, "This message has too many values.").send(None);
+    }
     let message = match serde_json::from_slice(&bytes) {
         Ok(Value::Object(message)) => message,
         Ok(_) => return Refusal::bad(-32600, "Send one message at a time.").send(None),

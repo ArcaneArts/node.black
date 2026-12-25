@@ -58,6 +58,8 @@ export function mapOf({ top, folders, own, users }: { top: { id: string; name: s
   return own ? { ...all, children: [own.open ? spot(own.id, own.name, 1) : { id: own.id, name: own.name, shut: true, children: [] }, ...all.children] } : all;
 }
 
+/** What is straight inside of one of them, by name. */
+export const insideOf = (map: Spot, id: string): string[] => flat(map).find((one) => one.id === id)?.children.map((one) => one.name) ?? [];
 export const flat = (at: Spot): Spot[] => [at, ...at.children.flatMap(flat)];
 export const leaves = (at: Spot): number => (at.children.length === 0 ? 1 : at.children.reduce((sum, one) => sum + leaves(one), 0));
 /** From the top down to a folder, with itself at the end. */
@@ -150,4 +152,23 @@ export function called(map: Spot, id: string, own: string | undefined): string {
 /** The outermost folders inside one that somebody has, and cannot reach. */
 export function keptOut(spot: Spot, reaches: (id: string) => boolean): Spot[] {
   return spot.children.flatMap((one) => (reaches(one.id) ? keptOut(one, reaches) : [one]));
+}
+
+/** What was given to an account, sorted for one sentence. A folder is named only
+ * if it says more than the folder around it already did. */
+export function toSay(given: readonly Spot[], map: Spot, has: (id: string) => Pick<Has, 'level' | 'given'>): { change: Spot[]; open: Spot[]; only: Spot[]; decide: Spot[] } {
+  const around = (spot: Spot) => {
+    const up = wayTo(map, spot.id).at(-2);
+    // Access that ends does not stand for access that stays.
+    const ends = up && wayTo(map, up.id).findLast((one) => has(one.id).given)?.id;
+    return up && !(ends && has(ends).given?.until) ? has(up.id).level : null;
+  };
+  const says = (spot: Spot, least: Level) => RANK[has(spot.id).level ?? 'read'] >= RANK[least] && RANK[around(spot) ?? 'read'] < RANK[least];
+  const reads = given.filter((spot) => has(spot.id).level === 'read' && around(spot) !== 'read');
+  return {
+    change: given.filter((spot) => says(spot, 'write')),
+    open: reads.filter((spot) => around(spot) === null),
+    only: reads.filter((spot) => around(spot) !== null),
+    decide: given.filter((spot) => says(spot, 'admin')),
+  };
 }

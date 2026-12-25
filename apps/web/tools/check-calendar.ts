@@ -110,6 +110,29 @@ export const CALENDAR: Check[] = [
     },
   },
   {
+    name: 'calendar: an event has its own menu, and a key removes it', at: WEEK, on: desktop,
+    async run(page) {
+      const own = 'Open, Copy link, Show in tree, Remove';
+      const open = async () => (await page.getByRole('menuitem').allInnerTexts()).map((one) => one.split('\n')[0]).join(', ');
+      await event(page, 'Launch call').click({ button: 'right' });
+      await page.getByRole('menuitem').first().waitFor();
+      same(await open(), own, 'right-click');
+      await page.keyboard.press('Escape');
+      await page.getByRole('menuitem').first().waitFor({ state: 'detached' });
+      await event(page, 'Launch call').focus();
+      await page.keyboard.press('Shift+F10');
+      await page.getByRole('menuitem').first().waitFor();
+      same(await open(), own, 'keyboard');
+      await page.keyboard.press('Escape');
+      await page.getByRole('menuitem').first().waitFor({ state: 'detached' });
+      await event(page, 'Launch call').focus();
+      await page.keyboard.press('Backspace');
+      await until(page, 'it is still there', async () => (await heard(page, 'Launch call')).length === 0);
+      await page.getByRole('button', { name: 'Undo' }).last().click();
+      await event(page, 'Launch call').waitFor();
+    },
+  },
+  {
     name: 'calendar: a drag over nothing makes an event right there', at: WEEK, on: desktop,
     async run(page) {
       await drag(page, await at(page, 25, 11.05), await at(page, 25, 12.95));
@@ -327,6 +350,20 @@ export const CALENDAR: Check[] = [
     },
   },
   {
+    name: 'calendar: an invitation in a calendar one can open is answered there, without a copy', at: '/notices?invited', on: desktop,
+    async run(page) {
+      await page.getByText('invited you to Check the engines').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Yes' }).waitFor();
+      same(await dialog.getByText('Put it in').count(), 0, 'asks for a calendar');
+      await dialog.getByRole('button', { name: 'Yes' }).click();
+      await page.getByText('You said yes', { exact: true }).waitFor();
+      await page.waitForURL(/week\/2026-12-21/);
+      await event(page, 'Check the engines').waitFor();
+      same(await event(page, 'Check the engines').count(), 1, 'how often it is there');
+    },
+  },
+  {
     name: 'calendar: an invitation from a calendar one cannot open is answered from its notice', at: '/notices?invited', on: desktop,
     async run(page) {
       await page.getByText('invited you to Harbor party').click();
@@ -384,9 +421,32 @@ export const CALENDAR: Check[] = [
       await box.getByRole('button', { name: 'Go on' }).click();
       await box.getByText('nbk_').waitFor();
       await box.getByText('sam', { exact: true }).waitFor();
+      // The made-up server has no encryption, and Apple insists on it.
+      await box.getByText('begins with https').waitFor();
       const sent = await page.evaluate(() => (window as unknown as { sent: { kind: string; level: string; only: string[] } }).sent);
       same([sent.kind, sent.level], ['key', 'write'], 'what it asked for');
       must(sent.only.length > 1 && !sent.only.includes('node:boats'), `it can use ${sent.only.join(', ')}`);
+    },
+  },
+  {
+    name: 'calendar: tasks with a date stand among the events, and can be hidden', at: `${WEEK}?tasks`, on: desktop,
+    async run(page) {
+      await event(page, 'Launch call').waitFor();
+      await page.evaluate(async (at) => {
+        const { wire } = window as unknown as { wire: { run: (op: string, input: unknown) => Promise<unknown> } };
+        const put = (id: string, fields: object) => ({ put: { kind: 'row', id, fields: { done: false, ...fields } } });
+        // One list keeps a day, under a name of its own, and the other a moment.
+        await wire.run('merge', { ref: 'node:by-day', base: 0, changes: [put('jetty', { title: 'Paint the jetty', deadline: '2026-12-23' }), put('later', { title: 'Next year', deadline: '2027-06-01' })] });
+        await wire.run('merge', { ref: 'node:by-time', base: 0, changes: [put('ropes', { title: 'Order ropes', due: at })] });
+      }, Date.UTC(2026, 11, 24, 9));
+      await event(page, 'Paint the jetty').waitFor();
+      must((await heard(page, 'Paint the jetty'))[0]?.includes('Wednesday 23 December') ?? false, 'it is on another day');
+      await event(page, 'Order ropes').waitFor();
+      await page.getByRole('group', { name: 'Calendars' }).getByRole('button', { name: 'Harbor work' }).click();
+      await event(page, 'Paint the jetty').waitFor({ state: 'detached' });
+      await event(page, 'Order ropes').click();
+      await page.getByRole('button', { name: 'Open', exact: true }).click();
+      await page.waitForURL(/ropes/);
     },
   },
   {
@@ -408,6 +468,19 @@ export const CALENDAR: Check[] = [
       await touch(page, from.x, from.y, { first: 420, dy: far, hold: 60 });
       await until(page, 'it did not move', async () => (await heard(page, 'Launch call'))[0]?.includes('16:00 to 16:30') ?? false);
       same(await page.locator('.cal-hours').evaluate((el) => el.scrollTop), before, 'the page moved with it');
+    },
+  },
+  {
+    name: 'calendar: a finger that holds long gets no menu of the page', at: '/apps/calendar/three/2026-12-23', on: phone,
+    async run(page) {
+      await event(page, 'Launch call').scrollIntoViewIfNeeded();
+      const hour = (await at(page, 24, 1)).y - (await at(page, 24, 0)).y;
+      const free = await at(page, 25, 15);
+      // While the finger is still down, since letting go could close it again.
+      const menu = page.getByRole('menuitem').first().waitFor({ timeout: 1200 }).then(() => true, () => false);
+      await touch(page, free.x, free.y, { first: 1000, dy: hour, hold: 60 });
+      must(!await menu, 'the menu of the page opened');
+      await page.getByRole('textbox', { name: 'Title' }).waitFor();
     },
   },
   {
