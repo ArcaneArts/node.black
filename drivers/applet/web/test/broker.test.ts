@@ -65,6 +65,13 @@ test('it reads the places on the list and nothing else', async () => {
   assert.equal(reached().length, 1);
 });
 
+test('a day of a calendar has all of that day in it', async () => {
+  const { look, reached } = stage();
+  await look('days', 'events', { from: '2026-12-31', to: '2026-12-31', zone: 'Mars' });
+  await look('days', 'events', { from: 5, to: 9 });
+  assert.deepEqual(reached().map((one) => one.input.input), [{ from: '2026-12-31', to: '2027-01-01', limit: 1000 }, { from: 5, to: 9, limit: 1000 }]);
+});
+
 test('what is personal, and what the core keeps, stays closed', async () => {
   const { look, reached } = stage();
   assert.deepEqual((await look('boats', 'records', { type: 'row' }))?.ok, { records: [] });

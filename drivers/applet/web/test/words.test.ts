@@ -22,7 +22,7 @@ Object.assign(WORLD, {
   'describe /workshop/Tools': { entry: { ref: 'node:t1', name: 'Tools', kind: 'table' }, kind: { id: 'table', records: [], actions: [{ id: 'set', on: 'row', needs: 'write', undo: 'automatic', input: [field('status', 'text'), field('back', 'date'), field('who', 'user')] }] } },
   'call node:t1': { reply: { rows: [{ id: 'r1', values: { title: 'Drill', status: 'lent', back: '2026-12-26' } }, { id: 'r2', values: { title: 'Saw', status: 'here' } }], fields: [{ id: 'status', name: 'Status', type: 'status', options: [{ id: 'lent', name: 'Lent' }, { id: 'here', name: 'Here' }] }], count: 2 } },
   'describe /shop/Shifts': { entry: { ref: 'node:s1', name: 'Shifts', kind: 'calendar' }, kind: { id: 'calendar', records: [], actions: [] } },
-  'call node:s1': { reply: { events: [{ id: 'e1', title: 'Lee', start: NOW, end: NOW + 3_600_000 }] } },
+  'call node:s1': { reply: { events: [{ id: 'e1', key: 'k', title: 'Lee', start: NOW, end: NOW + 3_600_000 }] } },
   'describe /shop/Jobs': { entry: { ref: 'node:j1', name: 'Jobs', kind: 'table' }, kind: { id: 'table', records: [], actions: [DONE] } },
   'call node:j1': { reply: { rows: [{ id: 'r1', values: { title: 'Sweep', done: false } }], fields: [], count: 1 } },
 });

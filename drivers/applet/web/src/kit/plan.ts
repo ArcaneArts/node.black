@@ -49,6 +49,11 @@ export const canChange = (kind: string): boolean => Object.hasOwn(ACTIONS, kind)
 
 const some = (input: Input, names: readonly string[]): Record<string, unknown> => Object.fromEntries(names.filter((name) => input[name] !== undefined && input[name] !== null).map((name) => [name, input[name]]));
 const limited = (limit: unknown, most: number, usual: number): number => (typeof limit === 'number' && limit >= 1 ? Math.min(Math.floor(limit), most) : usual);
+/** The calendar stops where a day begins. People mean until it is over. */
+const after = (to: unknown): unknown => {
+  const [, year, month, day] = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(to)) ?? [];
+  return year === undefined ? to : new Date(Date.UTC(Number(year), Number(month) - 1, Number(day) + 1)).toISOString().slice(0, 10);
+};
 const nameIn = (place: Place): string => `This is a ${place.kind}`;
 
 /** What it takes to look at something in a place. */
@@ -62,7 +67,7 @@ export function lookIn(place: Place, what: string, given: unknown): Request {
       return { op: 'call', input: { ref, action: 'look', input: { ...some(input, ['view', 'filter', 'sort', 'search', 'archived']), limit: limited(input['limit'], MOST_ROWS, MOST_ROWS) } } };
     case 'events':
       if (place.kind !== 'calendar') throw new No(`${nameIn(place)}, and useEvents is for a calendar.`);
-      return { op: 'call', input: { ref, action: 'look', input: { ...some(input, ['from', 'to', 'text']), limit: limited(input['limit'], MOST_ROWS, MOST_ROWS) } } };
+      return { op: 'call', input: { ref, action: 'look', input: { ...some(input, ['from', 'text']), ...(input['to'] !== undefined && { to: after(input['to']) }), limit: limited(input['limit'], MOST_ROWS, MOST_ROWS) } } };
     case 'records': {
       const { type } = input;
       // Names with an underscore in front are the core's own, such as comments.

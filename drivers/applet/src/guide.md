@@ -18,7 +18,7 @@ Steps: `{"press": "Lend", "on": "Drill"}` (`on` is a row), `{"press": "Add"}`, `
 Each gives `loading` and `error` too, and stays up to date by itself.
 
 - `useRows(place, { filter, sort, search, view, limit })` for a table: `rows`, each `{ id, …values by field ID }`, and `fields`. Choices are their names, people are user IDs, days are `'2026-12-24'`. A filter is `{ field, is, value }` or `{ all: [...] }` or `{ any: [...] }`. `is` can be `is`, `is_not`, `has`, `empty`, `filled`, `above`, `below`, `on`, `before`, `after`, `any_of`. A value can be `'today'` or `'me'`. `sort` is `['due']` or `[{ field: 'due', down: true }]`.
-- `useEvents(place, { from, to })` for a calendar: `events`, each `{ id, title, start, end, place, … }`, with every time of a repeating event. `from` and `to` are days, both included, or times. A `start` is milliseconds, or a day if it takes whole days.
+- `useEvents(place, { from, to, text })` for a calendar: `events`, each `{ id, key, title, start, end, place, tags }`, by when they start. `from` and `to` are days, both included, or times. `start` and `end` are milliseconds, or days if it takes whole days. A repeating event is there once for each time, with the same `id` and another `key`. So give rows the id `one.id + one.key`, and send `key` in the input to change only that one. Notes are not in it: those are in `useRecords(place, 'event')`.
 - `useRecords(place, type, { only, sort, limit })` for any other kind: `records`.
 - `useText(place)` for a file: `text`. `useInside(place)` for a folder: `files`.
 - `usePeople()` gives `[{ id, name }]`, `useMe()` one of them.
@@ -136,7 +136,7 @@ export default function App() {
       </Beside>
       <Section title="Who works">
         {loading ? <Loading /> : events.length === 0 ? <Nothing title="Nobody works that day" /> : (
-          <List label="Shifts" rows={events.map((one) => ({ id: one.id, name: one.title, end: clock(one.start) || 'All day' }))} />
+          <List label="Shifts" rows={events.map((one) => ({ id: one.id + one.key, name: one.title, end: clock(one.start) || 'All day' }))} />
         )}
       </Section>
       <Section title="To do">
