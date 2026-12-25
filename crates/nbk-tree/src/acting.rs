@@ -406,7 +406,8 @@ impl Inner {
         };
         let new = match holds {
             Holds::User => {
-                let found = self.person(text);
+                // Somebody who left can stay where they were named before.
+                let found = self.anybody(text);
                 let wrong = |_| Error::bad_input(field, format!("there is no user {text}"));
                 found.map_err(wrong)?.id.to_string()
             }

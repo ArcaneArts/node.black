@@ -176,6 +176,11 @@ export const CASES: readonly Case[] = [
   } },
   { id: 'table', to: TABLE, then: ready },
   { id: 'table-groups', to: `${TABLE}?view=by_status`, then: ready },
+  { id: 'table-board', to: `${TABLE}?view=board`, then: async (page) => { await page.locator('.nb-card').first().waitFor(); } },
+  { id: 'table-board-row', to: `${TABLE}?view=board&row=t1`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },
+  { id: 'table-row', to: `${TABLE}?row=t3`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },
+  { id: 'table-row-gone', to: `${TABLE}?row=nothing`, then: async (page) => { await page.getByText('This row is gone').waitFor(); } },
+  { id: 'table-row-page', to: `${TABLE}?on=row/t1`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },
   { id: 'table-right', to: TABLE, then: async (page, phone) => { await ready(page, phone); await page.locator('.tb-scroll').evaluate((el) => { el.scrollLeft = 640; }); } },
   { id: 'table-block', to: TABLE, then: async (page, phone) => {
     await ready(page, phone);

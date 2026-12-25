@@ -11,6 +11,13 @@ pub(crate) const HERE: &str = if cfg!(target_os = "macos") {
     "this computer"
 };
 
+/// Where the icon is, in a sentence.
+pub(crate) const TRAY: &str = if cfg!(target_os = "macos") {
+    "in the menu bar"
+} else {
+    "beside the clock"
+};
+
 /// `1 file`, `3 files`.
 pub(crate) fn count(of: usize, one: &str) -> String {
     match of {

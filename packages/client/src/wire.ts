@@ -13,6 +13,13 @@ export interface RunOptions {
   onProgress?: ((sent: number, all: number) => void) | undefined;
 }
 
+/** A connection for one text that several people have open. What is said on it
+ * is up to the editor, and so is trying again. */
+export interface TextLine {
+  send(text: string): void;
+  close(): void;
+}
+
 export interface Wire {
   /** Does one operation. Fails with a `Problem` if the server said no, and with
    * `Unreachable` if it said nothing. */
@@ -22,6 +29,10 @@ export interface Wire {
   /** Hears what changes. Connects again by itself, and gives a `behind` event
    * if something may have been missed. Returns what stops it. */
   watch(input: Input<'watch'>, hear: (event: Event) => void): () => void;
+  /** Opens a text to type in it together with others. This is what the editor
+   * asks for as `connect`. Nothing where there can be no lasting connection, and
+   * then the text has to be saved with `write`. */
+  text?(input: Input<'get'>, hears: { open: () => void; message: (text: string) => void; close: () => void }): TextLine | undefined;
   /** Whether the server can be reached right now. */
   online: { get(): boolean; subscribe(tell: () => void): () => void };
 }
