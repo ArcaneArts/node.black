@@ -95,6 +95,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The server keeps 32 MB of small copies in memory, about a thousand. The others are made again when somebody asks, and all of them after a restart.
 - `about.json` of a video over 128 MB does not say how long it is.
 - On a phone, a PDF shows its text and not its pages.
+- Rich text can be read and not changed yet.
+- A table on the screen cannot be sorted, searched or changed. A CSV can be changed as text.
+- Every hundred rows of a table take the whole file apart again. Every file that is opened in an archive reads the whole archive again.
+- A film or a song in an archive loads all of it before one can jump ahead, and none over 64 MB can be opened.
 - A PDF from our server was only looked at in Chromium.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
@@ -218,6 +222,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
 - Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
 - Whoever starts a download and never reads it keeps that connection until they leave.
+- If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
+- While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.
 
 ## Tables
 

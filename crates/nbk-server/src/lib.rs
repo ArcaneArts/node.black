@@ -10,6 +10,8 @@
 //! - `uploads` lets a large one go on after a break.
 //! - `sign_in` has passwords, passkeys, invitations and cookies.
 //! - `protocols` lets in Git and calendar apps, with a key for each.
+//! - `live` is a connection that stays open, and `texts` one for each text that
+//!   several people write in.
 //! - `guard` slows down guessing.
 
 mod arriving;
@@ -28,6 +30,7 @@ mod protocols;
 mod reply;
 mod serve;
 mod sign_in;
+mod texts;
 mod uploads;
 mod web;
 

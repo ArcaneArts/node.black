@@ -159,6 +159,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 });
                 let name = name.unwrap_or_else(|| join.clone());
                 let who = Who {
+                    apart: false,
                     id: name.to_lowercase(),
                     name,
                 };

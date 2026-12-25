@@ -21,6 +21,7 @@ hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "s
 nbk-calendar = { path = "../../drivers/calendar" }
 nbk-core.workspace = true
 nbk-driver.workspace = true
+nbk-live.workspace = true
 percent-encoding = "2"
 serde.workspace = true
 serde_json.workspace = true

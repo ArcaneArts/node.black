@@ -1,6 +1,6 @@
 use super::archive::zip;
 use crate::doc::{Block, Document};
-use crate::{Error, Limit, office};
+use crate::{Error, Limit, office, table};
 use std::io::Cursor;
 
 /// Names of the parts that hold everything here: Word, then the others.
@@ -105,6 +105,41 @@ fn reads_an_excel_file() {
         "*Shop*\n\n| Name | Day | Share |\n| --- | --- | --- |\n| Flour & eggs | 2026-12-24 | 25% |\n\
          | TRUE | 2026-12-24 12:30 | 0.3 |\n|  |  |  |\n|  |  |  |\n|  |  |  |\n| #REF! |  |  |\n\n---\n\n*Old (hidden)*\n"
     );
+}
+
+#[test]
+fn a_cell_of_a_sheet_stays_where_it_is() {
+    let page = |file: Vec<u8>, sheet, from| table::grid(file.into(), sheet, from, 2);
+    let found = page(excel(SHEET), 0, 0).unwrap();
+    assert_eq!(found.sheets, ["Shop", "Old (hidden)"]);
+    // Row 1 and column A are empty. Row 1048576 is too far down for a page.
+    assert_eq!((found.total, found.columns, found.cut), (4, 4, true));
+    assert_eq!(found.rows[0], Vec::<String>::new());
+    assert_eq!(found.rows[1], ["", "Name", "Day", "Share"]);
+    let next = page(excel(SHEET), 0, 2).unwrap().rows;
+    assert_eq!(next[0], ["", "Flour & eggs", "2026-12-24", "25%"]);
+    assert_eq!(page(excel(SHEET), 1, 0).unwrap().total, 0);
+    assert!(page(excel(SHEET), 2, 0).is_err());
+
+    let cell = |text: &str| format!("<table:table-cell><text:p>{text}</text:p></table:table-cell>");
+    let empty = |rows| {
+        format!(
+            r#"<table:table-row table:number-rows-repeated="{rows}"><table:table-cell/></table:table-row>"#
+        )
+    };
+    let row = |text| format!("<table:table-row>{}</table:table-row>", cell(text));
+    let sheet = |rows: &str| {
+        open(&format!(
+            r#"<office:body><office:spreadsheet><table:table table:name="Boats">{rows}</table:table></office:spreadsheet></office:body>"#
+        ))
+    };
+    let far = sheet(&[row("Tern"), empty(7), row("Gull"), empty(1_048_567)].concat());
+    let found = page(far, 0, 8).unwrap();
+    assert_eq!((found.total, found.cut), (9, false));
+    assert_eq!(found.rows, [["Gull"]]);
+    let too_far = sheet(&[row("Tern"), empty(30_000), row("Gull")].concat());
+    let found = page(too_far, 0, 0).unwrap();
+    assert_eq!((found.total, found.cut), (1, true));
 }
 
 #[test]
