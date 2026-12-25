@@ -26,10 +26,15 @@ pub enum What {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
+    /// The number of its first name, for an order that is the same in every run
+    /// with the same seed. IDs are not.
+    pub born: usize,
     pub parent: Option<Id>,
     pub name: String,
     pub what: What,
     pub limited: bool,
+    /// Whether it was put in the trash itself, and not a folder it is in.
+    pub trashed: bool,
     pub shares: BTreeMap<Id, Share>,
     pub link: Option<Id>,
     /// The size of what is in it now, for everybody to see.
@@ -72,6 +77,13 @@ impl Model {
             self.nodes[id].what,
             What::Folder | What::Person | What::Avatar
         )
+    }
+
+    /// Every node, the oldest first.
+    pub fn all(&self) -> Vec<Id> {
+        let mut all: Vec<_> = self.nodes.iter().collect();
+        all.sort_by_key(|(_, node)| (node.born, node.name.clone()));
+        all.into_iter().map(|(id, _)| id.clone()).collect()
     }
 
     pub fn is_user(&self, id: &str) -> bool {
@@ -143,10 +155,19 @@ impl Model {
         self.level(seat, id).is_some()
     }
 
+    pub fn in_trash(&self, id: &str) -> bool {
+        self.up(id).iter().any(|above| self.nodes[above].trashed)
+    }
+
     /// Whether they may know that it is there, and what it is called.
     pub fn sees(&self, seat: &Seat, id: &str) -> bool {
         let above = self.nodes[id].parent.as_ref();
-        self.opens(seat, id) || above.is_some_and(|above| self.opens(seat, above))
+        let level = self.level(seat, id);
+        // What is in the trash is gone for whoever cannot put it back.
+        match self.in_trash(id) {
+            true => level >= Some(Level::Write),
+            false => level.is_some() || above.is_some_and(|above| self.opens(seat, above)),
+        }
     }
 
     /// Whether it can be used at all right now.
@@ -161,7 +182,7 @@ impl Model {
 
     pub fn children(&self, id: &str) -> Vec<Id> {
         let all = self.nodes.iter();
-        let inside = all.filter(|(_, node)| node.parent.as_deref() == Some(id));
+        let inside = all.filter(|(_, node)| node.parent.as_deref() == Some(id) && !node.trashed);
         let mut inside: Vec<_> = inside.map(|(id, _)| id.clone()).collect();
         inside.sort_by_key(|id| name_key(&self.nodes[id].name));
         inside
@@ -186,16 +207,17 @@ impl Model {
         all.find(|id| name_key(&self.nodes[id].name) == key)
     }
 
-    /// Where a link leads for somebody. A link they cannot open leads nowhere.
-    pub fn follow(&self, seat: &Seat, id: &str) -> Id {
+    /// Where a link leads for somebody. A link they cannot open leads nowhere, and
+    /// `None` is one to something that was deleted.
+    pub fn follow(&self, seat: &Seat, id: &str) -> Option<Id> {
         let mut at = id.to_owned();
-        while let Some(to) = &self.nodes[&at].link {
+        while let Some(to) = &self.nodes.get(&at)?.link {
             if !self.opens(seat, &at) {
                 break;
             }
             at = to.clone();
         }
-        at
+        self.nodes.contains_key(&at).then_some(at)
     }
 
     pub fn path(&self, id: &str) -> String {
@@ -235,13 +257,23 @@ impl Model {
             if self.sees(seat, id) {
                 out.extend(words_in(&node.name));
             }
-            if self.opens(seat, id) {
+            if self.sees(seat, id) && self.opens(seat, id) {
                 out.extend(node.words.iter().cloned());
                 out.extend(node.drafts.get(&seat.user).into_iter().flatten().cloned());
             }
         }
         out
     }
+}
+
+/// Every ref in a text, without what comes after the node.
+pub fn refs_in(text: &str) -> BTreeSet<Id> {
+    let all = text.split("node:").skip(1);
+    all.map(|rest| {
+        let end = rest.find(|c: char| !c.is_ascii_alphanumeric());
+        format!("node:{}", &rest[..end.unwrap_or(rest.len())])
+    })
+    .collect()
 }
 
 /// The words a test made up: `u12u`, in any letter case. No ID has a `u` in it, so

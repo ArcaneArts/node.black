@@ -441,3 +441,51 @@ async fn undo_does_not_remove_the_last_admin_either() {
         }
     }
 }
+
+/// Something was thrown away before Lee came. When it is removed for good, or
+/// somebody takes back a share on it, Lee does not hear of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_hears_of_what_was_in_the_trash_before_they_came() {
+    let ground = Ground::new().await;
+    let lee = ground.person("Lee").await;
+    ground.make("/", "work", "folder").await;
+    let file = ground.text("/work", "letting Lee go.txt", "x").await;
+    ground
+        .ok(&ground.dana, "trash", json!({ "ref": file }))
+        .await;
+    ground.share("/work", "lee", "read").await;
+    let watch = nbk_core::op::Watch {
+        on: vec![],
+        after: None,
+    };
+    let mut events = nbk_core::Core::watch(&ground.tree, &lee, watch)
+        .await
+        .unwrap();
+    ground
+        .ok(&ground.dana, "delete", json!({ "ref": file }))
+        .await;
+    // Lee hears this for certain, and everything before it.
+    ground.make("/work", "the end", "folder").await;
+    let mut heard = Vec::new();
+    while !heard
+        .last()
+        .is_some_and(|it: &String| it.contains("the end"))
+    {
+        heard.push(format!("{:?}", events.next().await.unwrap()));
+    }
+    let told = heard.iter().find(|it| it.contains("letting Lee go"));
+    assert_eq!(told, None);
+}
+
+/// A ref that was kept from before says no more than "no access", also when the
+/// thing went to the trash.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_kept_ref_does_not_tell_that_something_was_thrown_away() {
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    let file = ground.text("/", "plan.txt", "x").await;
+    let get = json!({ "ref": file });
+    assert_eq!(ground.run(&sam, "get", get.clone()).await, Err(NO_READ));
+    ground.ok(&ground.dana, "trash", get.clone()).await;
+    assert_eq!(ground.run(&sam, "get", get).await, Err(NO_READ));
+}
