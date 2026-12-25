@@ -2,12 +2,15 @@
 //! damaged. Nothing may be lost that is still there.
 
 use super::dump::recount;
+use super::kill::side_by_side;
 use super::kinds::*;
 use crate::types::*;
 use crate::{Error, Storage, Store};
 use nbk_driver::{Activity, Change, Query, Value, json};
+use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn prepared(folder: &Path) -> Store {
     let store = Store::open(folder).unwrap();
@@ -342,4 +345,137 @@ fn lines_of_a_damaged_month_wait_and_the_others_are_shown() {
     assert_eq!(store.activity(&ask(None)).unwrap().len(), 5);
     drop(store);
     assert_eq!(recount(folder.path()), Vec::<String>::new());
+}
+
+/// The last number that was given to a change.
+fn last_number(folder: &Path) -> i64 {
+    let conn = rusqlite::Connection::open(folder.join("org.db")).unwrap();
+    let sql = "SELECT seq FROM sqlite_sequence WHERE name = 'changes'";
+    conn.query_row(sql, [], |r| r.get(0)).unwrap()
+}
+
+/// Blobs that a file mentions, now or in its history.
+fn mentioned(folder: &Path) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let mut add = |file: &Path, sql: &str| {
+        let conn = rusqlite::Connection::open(file).unwrap();
+        let mut find = conn.prepare(sql).unwrap();
+        let found = find.query_map([], |r| r.get::<_, String>(0)).unwrap();
+        out.extend(found.map(Result::unwrap));
+    };
+    let central =
+        "SELECT lower(hex(blob)) FROM contents UNION SELECT lower(hex(blob)) FROM attached";
+    add(&folder.join("org.db"), central);
+    for file in std::fs::read_dir(folder.join("nodes")).unwrap() {
+        add(&file.unwrap().path(), "SELECT lower(hex(blob)) FROM blobs");
+    }
+    out
+}
+
+/// Changes things at random, and now and then puts an older copy of one file
+/// back. Whatever a file on the disk mentions has to be there after cleaning
+/// up, both sides have to agree, and everything can be changed again.
+#[test]
+fn putting_back_any_copy_at_any_time_loses_nothing_that_is_there() {
+    let lists = ["one", "two", "three"];
+    let (put_back, cleaned_up) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let run = |seed: u64| {
+        let mut state = seed;
+        let mut any = |below: usize| {
+            state = state.wrapping_mul(0x5851_F42D_4C95_7F2D).wrapping_add(1);
+            ((state >> 33) as usize) % below
+        };
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path();
+        let store = prepared(path);
+        for id in &lists[..2] {
+            store
+                .create(create(id, Some("top"), things(), by(1, "")))
+                .unwrap();
+        }
+        drop(store);
+        let mut copies: Vec<(std::path::PathBuf, Vec<u8>)> = Vec::new();
+        // What nothing on the disk mentioned when it was cleaned up may be gone.
+        let (mut ever, mut may_be_gone) = (BTreeSet::new(), BTreeSet::new());
+        for round in 0..40 {
+            let context = format!("seed {seed}, round {round}");
+            let mut older = false;
+            let store = Store::open(path).unwrap();
+            if round == 9 {
+                // Copies from before this know nothing of its file.
+                store
+                    .create(create("three", Some("top"), things(), by(1, "")))
+                    .unwrap();
+            }
+            for step in 0..any(4) {
+                let text = format!("{context}, step {step}");
+                if any(4) == 0 {
+                    ever.insert(write(&store, &text));
+                    continue;
+                }
+                let list = lists[any(3)];
+                let seen = match store.records(list, &Query::of("thing", 99)) {
+                    Err(Error::NotFound { .. }) => continue,
+                    seen => seen.unwrap(),
+                };
+                let held = store.put_blob("files", &mut text.as_bytes()).unwrap();
+                let blob = held.blob().id.clone();
+                ever.insert(blob.clone());
+                let id = format!("t{}", any(5));
+                let change = Change::Put(thing(&id, json!({ "cover": blob })));
+                let base = Base::Whole(seen.rev);
+                let mut save = save(list, things(), by(round, &text), base, vec![change]);
+                save.blobs = vec![held];
+                assert!(store.save(save).unwrap().shown, "{text}");
+            }
+            drop(store);
+            if any(3) == 0 {
+                let list = path.join(format!("nodes/{}.db", lists[any(3)]));
+                let file = [path.join("org.db"), list][any(2)].clone();
+                if let Ok(copy) = std::fs::read(&file) {
+                    copies.push((file, copy));
+                }
+            }
+            if any(3) == 0 && !copies.is_empty() {
+                let (file, copy) = &copies[any(copies.len())];
+                let last = last_number(path);
+                std::fs::write(file, copy).unwrap();
+                put_back.fetch_add(1, Ordering::Relaxed);
+                older = last_number(path) < last;
+                if any(2) == 0 {
+                    let _ = std::fs::remove_file(path.join("reached"));
+                    older = false; // Nothing says so.
+                }
+            }
+
+            let before = mentioned(path);
+            let store = Store::open(path).unwrap();
+            let cleaned = store.clean_up();
+            assert!(!older || cleaned.is_err(), "{context}: nobody noticed");
+            for blob in &before {
+                let there = store.read_blob(blob).is_ok();
+                assert!(there || may_be_gone.contains(blob), "{context}: {blob}");
+            }
+            if cleaned.is_ok() {
+                for list in lists {
+                    let (Ok(entry), Ok(seen)) = (
+                        store.entry(list),
+                        store.records(list, &Query::of("thing", 99)),
+                    ) else {
+                        continue;
+                    };
+                    assert_eq!(entry.inside, Some(seen.rev), "{context}: {list}");
+                }
+            }
+            drop(store);
+            if cleaned.is_ok() {
+                cleaned_up.fetch_add(1, Ordering::Relaxed);
+                may_be_gone.extend(ever.difference(&before).cloned());
+            }
+        }
+    };
+    side_by_side(&[1, 2, 3, 4, 5, 6], |seed| run(*seed));
+    // Or it would show nothing.
+    let (put_back, cleaned_up) = (put_back.into_inner(), cleaned_up.into_inner());
+    assert!(put_back > 20 && cleaned_up > 40, "{put_back}, {cleaned_up}");
 }
