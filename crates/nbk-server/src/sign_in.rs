@@ -6,6 +6,7 @@
 //! its name gets the key itself.
 
 use crate::arriving::Arriving;
+use crate::connect::{self, Picked};
 use crate::cookies::{self, KNOWN, SESSION};
 use crate::door::{Door, hex, random_id};
 use crate::guard::{Network, Who};
@@ -135,6 +136,8 @@ pub(crate) async fn step(
         "new_passkey" => visit.new_passkey(read(&body)?).await,
         "new_passkey_answer" => visit.new_passkey_answer(read(&body)?).await,
         "remove_passkey" => visit.remove_passkey(read(&body)?).await,
+        "connect_request" => visit.connect_request(read(&body)?).await,
+        "connect_answer" => visit.connect_answer(read(&body)?).await,
         "sign_out" => visit.sign_out(read(&body)?).await,
         _ => Err(Error::not_found(format!("/auth/{step}")).into()),
     }
@@ -219,6 +222,12 @@ struct NewPasskeyAnswer {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RemovePasskey {
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConnectRequest {
     id: String,
 }
 
@@ -691,6 +700,21 @@ impl Visit {
         }
         self.keep(user, PASSKEYS, &have).await?;
         Ok(ok(&json!({})))
+    }
+
+    /// What a program wants that sent them here.
+    async fn connect_request(&self, it: ConnectRequest) -> Reply {
+        self.person().await?;
+        connect::question(&self.door, &it.id).await
+    }
+
+    /// Lets it in, or not.
+    async fn connect_answer(&self, it: Picked) -> Reply {
+        let person = match it.yes {
+            true => self.fresh().await?,
+            false => self.person().await?,
+        };
+        connect::decide(&self.door, &self.parts, &person.caller, it).await
     }
 
     /// Cuts this connection off, and forgets it here even if it was cut off
