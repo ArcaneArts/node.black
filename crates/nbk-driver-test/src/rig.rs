@@ -587,7 +587,7 @@ impl Rig {
             *at = wake.at.min(*at);
         }
         let did_it = cx.caller.user.as_ref();
-        let did_it = did_it.filter(|_| !by_itself && !cx.caller.ai);
+        let did_it = did_it.filter(|_| !by_itself);
         let mut heard = BTreeSet::new();
         for (notice, (_, text)) in outcome.notices.iter().zip(&told) {
             self.deliver(notice, text, did_it, &mut heard).await;

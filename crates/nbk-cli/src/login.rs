@@ -27,7 +27,7 @@ pub struct LogIn {
     /// The address of the server, such as files.example.org
     address: String,
     /// Read a key from the input, and do not open a browser. For a computer
-    /// without one. Make the key on the page of your account
+    /// without one. Make the key on the page of your avatar
     #[arg(long)]
     key: bool,
     /// Only print the link, and open it yourself
@@ -318,7 +318,7 @@ impl LogOut {
             Ok(_) => println!("You are signed out at {place}."),
             Err(why) => println!(
                 "The key is gone from this computer, but {place} did not hear of it: {why}. \
-                 Cut it off on the page of your account."
+                 Cut it off on the page of your avatar."
             ),
         }
         Ok(())

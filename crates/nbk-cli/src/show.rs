@@ -169,7 +169,7 @@ fn holds(it: &Holds) -> String {
         Holds::Bool => "yes or no".into(),
         Holds::Time => "a time, such as 2027-01-08 09:00".into(),
         Holds::Date => "a day, such as 2027-01-08".into(),
-        Holds::User => "the ID of a user".into(),
+        Holds::User => "the ID of an avatar".into(),
         Holds::Node => "a ref".into(),
         Holds::Blob => "a file, as @photo.jpg from here or a ref from there".into(),
         Holds::OneOf(all) => plain(&all.join(", ")),

@@ -513,7 +513,7 @@ impl Inner {
             Holds::User => {
                 // Somebody who left can stay where they were named before.
                 let found = self.anybody(text);
-                let wrong = |_| Error::bad_input(field, format!("there is no user {text}"));
+                let wrong = |_| Error::bad_input(field, format!("there is no avatar {text}"));
                 found.map_err(wrong)?.id.to_string()
             }
             Holds::Node => {
@@ -675,7 +675,7 @@ impl Inner {
                 // Whoever it was may have left since. That must not keep the
                 // folder from being settled.
                 if !by.is_empty() && by.parse::<NodeId>().is_err() {
-                    let why = format!("{by} is not the ID of a user");
+                    let why = format!("{by} is not the ID of an avatar");
                     return Err(Error::broken(why));
                 }
             } else if line.by.is_some() {

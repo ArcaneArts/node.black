@@ -192,7 +192,7 @@ pub(super) fn list() -> &'static Value {
             "name": REST,
             "title": "Everything else",
             "description": format!(
-                "Does anything else a person can do here: move and rename, the trash, history and \
+                "Does anything else that can be done here: move and rename, the trash, history and \
                  undo, comments, links, access. Leave `input` out to learn what an operation does \
                  and takes. The operations are {}.",
                 names.join(", "),
@@ -213,7 +213,7 @@ pub(super) fn list() -> &'static Value {
     &LIST
 }
 
-/// What a program may tell its user before it lets an AI use a tool.
+/// What a program may tell its avatar before it lets an AI use a tool.
 fn hints(does: Does) -> Value {
     match does {
         Does::Looks => json!({ "readOnlyHint": true, "openWorldHint": false }),

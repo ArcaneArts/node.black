@@ -38,7 +38,7 @@ pub struct Node {
 /// Who is asking.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Caller {
-    /// The user's ID, or `None` when a runner is working by itself.
+    /// The avatar's ID, or `None` when a runner is working by itself.
     pub user: Option<String>,
     /// What people call them.
     pub name: String,
@@ -85,7 +85,7 @@ pub struct Person {
     pub name: String,
     /// See [`Caller::email`].
     pub email: String,
-    /// The time zone of their account, as in [`Caller::zone`]. For a runner that
+    /// The time zone of their avatar, as in [`Caller::zone`]. For a runner that
     /// works for everybody and does something at an hour of their day.
     pub zone: String,
 }
@@ -148,7 +148,7 @@ pub trait Host: Send + Sync {
     async fn look(&self, _operation: &str, _input: Value) -> Result<Value> {
         Err(Error::unsupported("looking around in other nodes"))
     }
-    /// Users with this ID, or with this in their name or address.
+    /// Avatars with this ID, or with this in their name or address.
     async fn people(&self, text: &str) -> Result<Vec<Person>>;
     /// Which records changed after a revision.
     async fn changed(&self, node: &str, kind: &str, after: i64, limit: usize)
@@ -241,7 +241,7 @@ impl Cx {
     }
     /// Everybody's records of a [`personal`](crate::RecordDef::personal) type,
     /// with whose they are. Only for a runner, such as one that sends reminders
-    /// or a message somebody wrote for later. Sorted by user after what the
+    /// or a message somebody wrote for later. Sorted by avatar after what the
     /// query sorts by, and without [`Query::after`].
     pub async fn everyones(&self, query: &Query) -> Result<Vec<(String, Record)>> {
         if self.caller.user.is_some() {
@@ -285,12 +285,12 @@ impl Cx {
     pub async fn look(&self, operation: &str, input: Value) -> Result<Value> {
         self.host.look(operation, input).await
     }
-    /// A user by ID.
+    /// An avatar by ID.
     pub async fn person(&self, id: &str) -> Result<Option<Person>> {
         let found = self.host.people(id).await?;
         Ok(found.into_iter().find(|p| p.id == id))
     }
-    /// Users with this in their name or address, in any letter case. For a CSV or
+    /// Avatars with this in their name or address, in any letter case. For a CSV or
     /// a mail that says "Dana".
     pub async fn people(&self, text: &str) -> Result<Vec<Person>> {
         self.host.people(text).await

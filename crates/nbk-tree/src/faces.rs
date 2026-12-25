@@ -1,4 +1,4 @@
-//! What the page of an account and every list of people need: a face, who can
+//! What the page of an avatar and every list of people need: a face, who can
 //! look after an avatar, and where somebody opened things.
 
 use crate::find::Found;
@@ -11,7 +11,7 @@ use nbk_store::{Base, By, Save};
 use std::collections::BTreeMap;
 use std::io::Read;
 
-/// The record in an account that its picture is kept with.
+/// The record in an avatar that its picture is kept with.
 pub(crate) const PICTURE: &str = "_picture";
 /// The largest picture of a person, in bytes.
 const LARGEST: u64 = 5 * 1024 * 1024;
@@ -59,7 +59,7 @@ impl Inner {
         user
     }
 
-    /// Gives an account a picture, or takes it away.
+    /// Gives an avatar a picture, or takes it away.
     pub fn set_picture(&self, me: &Me, person: &Person, by: &By, picture: &str) -> Result<()> {
         let quiet = By {
             request: None,
@@ -193,7 +193,7 @@ fn speaks_for_them(me: &Me) -> Result<()> {
     Ok(())
 }
 
-/// Everybody's status. Not kept with the account, because every earlier one would
+/// Everybody's status. Not kept with the avatar, because every earlier one would
 /// stay in its history.
 pub(crate) type Statuses = std::sync::Mutex<BTreeMap<NodeId, UserStatus>>;
 

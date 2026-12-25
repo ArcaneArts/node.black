@@ -11,7 +11,7 @@ use nbk_store::{By, Entry as Stored, Keep, Line, Which};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Someone's choices about notices, by user.
+/// Someone's choices about notices, by avatar.
 const CHOICES: &str = "notices";
 /// Who asked for access, by node.
 const ASKED: &str = "asked";
@@ -81,8 +81,7 @@ impl Inner {
     }
 
     /// Works out who is told what a driver has to say. `doer` is whoever did it
-    /// by hand. What an AI does on somebody's account was not them, and neither
-    /// was what a runner does.
+    /// themselves, also over MCP. What a runner does was nobody.
     #[allow(clippy::too_many_arguments, reason = "each decides who hears it")]
     pub fn tells(
         &self,
@@ -248,7 +247,7 @@ impl Inner {
         }
     }
 
-    /// Whether what a user was told is for whoever asks. An AI that was given some
+    /// Whether what an avatar was told is for whoever asks. An AI that was given some
     /// folders hears of those, and not of everything its owner is told.
     fn is_for(&self, me: &Me, it: &nbk_store::Notice) -> Result<bool> {
         if !me.is_small() {

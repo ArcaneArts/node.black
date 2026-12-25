@@ -44,7 +44,7 @@ pub(crate) const LARGEST: usize = 64 << 10;
 const SESSION_LASTS: Duration = Duration::from_secs(90 * 24 * 3600);
 /// How long we remember a browser, which is as long as browsers allow.
 const KNOWN_LASTS: Duration = Duration::from_secs(400 * 24 * 3600);
-/// How many browsers we remember for one user.
+/// How many browsers we remember for one avatar.
 const KNOWN_MOST: usize = 30;
 /// How long after showing who they are someone may change how they sign in.
 const FRESH: Duration = Duration::from_secs(10 * 60);
@@ -52,7 +52,7 @@ const FRESH: Duration = Duration::from_secs(10 * 60);
 /// as much. See [`nbk_driver::Cx::proved`].
 const PROVED: Duration = Duration::from_secs(3600);
 /// How long the answer to a wrong code takes. Always the same, so that nobody
-/// learns from it who has an account.
+/// learns from it who has an avatar.
 const NO_TAKES: Duration = Duration::from_millis(250);
 
 /// The browsers somebody signed in with before. The core stores this and shows it
@@ -308,7 +308,7 @@ struct ConnectRequest {
     id: String,
 }
 
-/// A person who is signed in, and may look after their own account.
+/// A person who is signed in, and may look after their own avatar.
 struct Person {
     user: User,
     caller: Caller,
@@ -332,7 +332,7 @@ enum Shown {
     Phone(Box<Yes>),
 }
 
-/// The same words whatever was wrong, so nobody learns who has an account, and
+/// The same words whatever was wrong, so nobody learns who has an avatar, and
 /// whether a code was right that is not enough any more.
 fn wrong() -> Fail {
     let why = "the name or the code is wrong. If both are right, somebody may have been guessing. \
@@ -412,12 +412,12 @@ impl Visit {
     async fn browsers(&self, user: &UserId) -> Reply<Vec<Browser>> {
         let value = self.door.accounts.secret(user, BROWSERS).await?;
         let all: Result<Option<_>, _> = serde_json::from_value(value);
-        let all = all.map_err(|e| Error::broken(format!("the browsers of a user: {e}")))?;
+        let all = all.map_err(|e| Error::broken(format!("the browsers of an avatar: {e}")))?;
         Ok(all.unwrap_or_default())
     }
 
     /// Checks a code from an app. Says the same whether the name, the code or the
-    /// account is wrong, and as fast.
+    /// avatar is wrong, and as fast.
     ///
     /// `inside` is the connection of somebody who is signed in already.
     async fn check(
@@ -595,7 +595,7 @@ impl Visit {
         Ok(out)
     }
 
-    /// Remembers this browser for a user. Gives what goes in its cookie.
+    /// Remembers this browser for an avatar. Gives what goes in its cookie.
     async fn remember(&self, user: &UserId) -> Reply<String> {
         let cookie = cookies::read(self.headers(), KNOWN, self.door.address());
         // Only one that we could have made. Anything else could be a trap.
@@ -615,7 +615,7 @@ impl Visit {
         let over = browsers.len().saturating_sub(KNOWN_MOST);
         browsers.drain(..over);
         let browsers = serde_json::to_value(browsers)
-            .map_err(|e| Error::broken(format!("the browsers of a user: {e}")))?;
+            .map_err(|e| Error::broken(format!("the browsers of an avatar: {e}")))?;
         let accounts = &self.door.accounts;
         accounts.set_secret(user, BROWSERS, browsers).await?;
         Ok(cookie)
@@ -787,7 +787,7 @@ impl Visit {
             Wants::Proof { user, .. } => (true, *user == person.user.id),
         };
         if !theirs {
-            let why = "this is for the account of somebody else";
+            let why = "this is for the avatar of somebody else";
             return Err(Error::refused(why).into());
         }
         Ok(ok(&json!({
@@ -807,7 +807,7 @@ impl Visit {
             if let Wants::Proof { user, .. } = self.door.beside.look(&it.code)?.wants
                 && user != person.user.id
             {
-                let why = "this is for the account of somebody else";
+                let why = "this is for the avatar of somebody else";
                 return Err(Error::refused(why).into());
             }
             let ago = self.door.proofs.ago(&person.through.id);
@@ -840,8 +840,8 @@ impl Visit {
         Ok(ok(&json!({"user": user})))
     }
 
-    /// Who is signed in, if they may look after the account. An AI and a script
-    /// may not, or whoever has their key could keep the account. Neither may
+    /// Who is signed in, if they may look after the avatar. An AI and a script
+    /// may not, or whoever has their key could keep the avatar. Neither may
     /// somebody who acts as someone else.
     async fn person(&self) -> Reply<Person> {
         let caller = self.door.enter(&self.parts, None).await?;

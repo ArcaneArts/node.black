@@ -126,7 +126,8 @@ fn tell(house: &House, filled: &Filled, others: &Others) -> String {
         out += &for_a_phone(&format!("{best}/in/{}", code("dana")));
     }
     out + &format!(
-        "\nThe key of Claude, who is an avatar, for a program that acts as it:\n  {}\n",
+        "\nClaude is an avatar that nobody signs in to. An AI works as it with this key, at \
+         {address}/mcp:\n  {}\n",
         filled.claude
     )
 }

@@ -20,11 +20,18 @@ const MARK: &str = "demo.json";
 /// The file a running store holds on to.
 const LOCK: &str = "lock";
 
+/// Which demo this makes. A higher number whenever one from before cannot be used any
+/// more: 1 has nobody who could sign in without a password, and 2 has only avatars.
+const MADE: u32 = 2;
+
 /// What the mark says.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Mark {
     /// For whoever finds the folder.
     about: String,
+    /// [`MADE`], when it was made. Nothing in the first ones.
+    #[serde(default)]
+    made: u32,
     size: Size,
     #[serde(default)]
     large: Vec<Large>,
@@ -80,8 +87,7 @@ impl Demo {
             return Err(Error::NotOurs { at: folder });
         }
         let good = found.filter(|mark| mark.filled.is_some());
-        let codes = |mark: &Mark| mark.filled.as_ref().is_some_and(|it| !it.codes.is_empty());
-        if good.as_ref().is_some_and(|mark| !codes(mark)) {
+        if good.as_ref().is_some_and(|mark| mark.made < MADE) {
             return Err(Error::Old { at: folder });
         }
         let mark = match good {
@@ -92,6 +98,7 @@ impl Demo {
                     about: "A made-up organization for trying node.black. `nbk demo --reset` \
                             removes everything in this folder."
                         .into(),
+                    made: MADE,
                     size,
                     large: large.to_vec(),
                     mail: None,
@@ -312,16 +319,15 @@ mod tests {
         let again = Demo::open(&folder, Size::Tiny, &[]).unwrap();
         assert!(again.filled().is_none());
         assert_eq!(names(&folder), [MARK]);
-        // Once it was, it stays.
+        // One from before there were only avatars is not opened, and not removed either.
         demo.mark.filled = Some(Filled::default());
+        demo.mark.made = 1;
         demo.write().unwrap();
-        // One from when there were passwords is not opened, and not removed either.
         let old = Demo::open(&folder, Size::Normal, &[]);
         assert!(matches!(old, Err(Error::Old { .. })));
         assert_eq!(names(&folder), [MARK]);
-        let mut filled = Filled::default();
-        filled.codes.insert("dana".into(), "dana-1".into());
-        demo.mark.filled = Some(filled);
+        // One from now stays once it is filled.
+        demo.mark.made = MADE;
         demo.write().unwrap();
         fs::write(folder.join("org.db"), "everything").unwrap();
         let again = Demo::open(&folder, Size::Normal, &[]).unwrap();

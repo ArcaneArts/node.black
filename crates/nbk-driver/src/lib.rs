@@ -84,7 +84,7 @@ pub trait Driver: Send + Sync + 'static {
     /// Work that happens with nobody looking. `memo` is whatever the last run
     /// left in [`Outcome::memo`], or null the first time.
     ///
-    /// The caller has no user, unless somebody asked for this run with
+    /// The caller has no avatar, unless somebody asked for this run with
     /// [`Wake::mine`]. Then it is them, and there is no memo.
     ///
     /// One runner of a node never runs twice at once, apart from runs for

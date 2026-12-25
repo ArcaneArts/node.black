@@ -37,7 +37,7 @@ const STUCK: u32 = 3;
 /// What writes down that a runner did something, in place of an app.
 const RUNNER: char = '~';
 
-/// One runner of one node, perhaps for one user, and through what they asked.
+/// One runner of one node, perhaps for one avatar, and through what they asked.
 type Whose = (String, String, Option<String>, Option<String>);
 
 #[derive(Default)]

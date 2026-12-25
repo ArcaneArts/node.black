@@ -377,7 +377,7 @@ impl Inner {
     }
 
     /// Adds what was said about each change. A save writes its lines with the
-    /// same time, and with the same user unless one is about somebody else.
+    /// same time, and with the same avatar unless one is about somebody else.
     fn with_words(&self, at: &Found, mut page: Page<Happened>) -> Result<Page<Happened>> {
         // Not the first and the last. A change has the time when somebody began
         // with it, and another one may have been done sooner.
@@ -545,7 +545,7 @@ impl Inner {
         self.openings(me, query, limit(ask.limit), false)
     }
 
-    /// What somebody opened. Whoever only manages users sees no more of it than
+    /// What somebody opened. Whoever only manages avatars sees no more of it than
     /// what they can open themselves, and nothing from that person's own folder.
     /// The same goes for an AI that was only given some folders.
     pub fn opened_by(&self, me: &Me, ask: &op::OpenedBy) -> Result<Page<Opened>> {

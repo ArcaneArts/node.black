@@ -72,7 +72,7 @@ pub struct Activity {
     pub values: Fields,
     /// Who did it, if that was not the caller. Only [`Driver::settle`] may say
     /// so, because it finds out later what happened in a folder. An empty text
-    /// is for nobody who has an account here.
+    /// is for nobody who has an avatar here.
     ///
     /// [`Driver::settle`]: crate::Driver::settle
     #[serde(default)]
@@ -85,8 +85,8 @@ pub struct Activity {
 ///
 /// Not told are people who silenced this node, whoever did the thing, and people
 /// who cannot open the node unless the notice
-/// [`reaches`](crate::NoticeDef::reaches) them. What an AI does on your account
-/// was not you, and neither was what a runner does. If one outcome has several
+/// [`reaches`](crate::NoticeDef::reaches) them. What a runner does was not
+/// you, and what an AI does as your avatar was. If one outcome has several
 /// notices about the same thing, each person gets the first that is for them. So
 /// put "mentioned you" before "somebody wrote".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -110,7 +110,7 @@ pub struct Notice {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum To {
-    /// One user, by ID.
+    /// One avatar, by ID.
     User(String),
     /// Everyone who can open the node.
     Everyone,

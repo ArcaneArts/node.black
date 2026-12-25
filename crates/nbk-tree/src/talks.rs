@@ -865,7 +865,7 @@ struct Hears<'a> {
 
 /// Telling people about conversations.
 impl Inner {
-    /// The users a text mentions.
+    /// The avatars a text mentions.
     pub fn mentioned(&self, text: &str) -> BTreeSet<NodeId> {
         let everybody = self.everybody();
         let all = Ref::all_in(text).into_iter();

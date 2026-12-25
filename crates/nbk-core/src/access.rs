@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// What one user was given at one node.
+/// What one avatar was given at one node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Share {
     /// Their level.
@@ -142,7 +142,7 @@ pub struct Spot<'a> {
     pub holds_nodes: bool,
 }
 
-/// What one user may do at a node, and what that means for what is in it.
+/// What one avatar may do at a node, and what that means for what is in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Reach {
     /// At the node itself.
@@ -208,7 +208,7 @@ pub struct Limits {
     /// The most it may do anywhere.
     pub level: Level,
     /// The folders it may use, with everything in them. `None` is everything the
-    /// account can reach, now and later.
+    /// avatar can reach, now and later.
     #[serde(default)]
     pub only: Option<BTreeSet<NodeId>>,
 }

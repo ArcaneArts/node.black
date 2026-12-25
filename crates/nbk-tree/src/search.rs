@@ -322,7 +322,7 @@ impl Reading<'_> {
         Ok(Some((in_short(&values), seen.rev)))
     }
 
-    /// Users that a record or its facts name.
+    /// Avatars that a record or its facts name.
     fn about(&self, scraped: &mut Scraped, record: Option<(&Record, &nbk_driver::Kind)>) {
         let everybody = self.0.everybody();
         let mut found = Vec::new();

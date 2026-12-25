@@ -1,6 +1,6 @@
-//! Removing a user, and taking that back.
+//! Removing an avatar, and taking that back.
 //!
-//! What they had goes to somebody else as one folder. Their account stays behind
+//! What they had goes to somebody else as one folder. Their avatar stays behind
 //! in the trash, where nobody can open it, because its ID is on everything they
 //! ever did. So history still has their name.
 
@@ -13,12 +13,12 @@ use nbk_store::{By, Changed, Edit, Entry as Stored, Line, To};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-/// Users who were removed, by ID.
+/// Avatars who were removed, by ID.
 const LEFT: &str = "left";
 /// How often to try again if something changes at the same moment.
 const TRIES: usize = 10;
 
-/// How a user was removed.
+/// How an avatar was removed.
 #[derive(Serialize, Deserialize)]
 struct Left {
     request: String,
@@ -382,7 +382,7 @@ impl Inner {
 
 /// Taking it back.
 impl Inner {
-    /// Which users were removed by some changes.
+    /// Which avatars were removed by some changes.
     pub fn removed_by(&self, changes: &[Changed]) -> Result<Vec<NodeId>> {
         let mut out = Vec::new();
         for changed in changes.iter().filter(|changed| changed.what == "account") {
@@ -401,7 +401,7 @@ impl Inner {
         Ok(out)
     }
 
-    /// Lets a user back in, with everything that nobody has changed since. What
+    /// Lets an avatar back in, with everything that nobody has changed since. What
     /// was connected to them stays cut off, and is let in again one by one.
     pub fn bring_back(
         &self,
@@ -617,7 +617,7 @@ impl Inner {
         }
     }
 
-    /// The name of somebody's folder, or one like it if another user has it.
+    /// The name of somebody's folder, or one like it if another avatar has it.
     fn free_handle(&self, handle: &str) -> Result<String> {
         let users = stored::id(USERS)?;
         let mut free = handle.to_owned();

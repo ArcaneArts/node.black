@@ -310,7 +310,7 @@ fn holds(holds: &Holds) -> String {
         Holds::Bool => "true or false".into(),
         Holds::Time => format!("a time, such as {A_TIME}"),
         Holds::Date => "a day, such as 2026-12-24".into(),
-        Holds::User => "the ID of a user, from node_do with `users`".into(),
+        Holds::User => "the ID of an avatar, from node_do with `avatars`".into(),
         Holds::Node => "a ref, such as node:k29x".into(),
         Holds::Blob => "a file here, by its ref".into(),
         Holds::OneOf(all) => format!("one of {}", choices(all).join(", ")),

@@ -51,7 +51,7 @@ impl Changes {
 #[derive(Clone)]
 pub(crate) enum Bell {
     Changed(Arc<Changed>),
-    /// An account or a connection is different now.
+    /// An avatar or a connection is different now.
     Accounts,
     /// People have other names, pictures or statuses now.
     People,
@@ -61,7 +61,7 @@ pub(crate) enum Bell {
     Between(Arc<Message>, Caller),
     /// A call at a node, or that it is over.
     Call(NodeId, Arc<Option<CallNow>>),
-    /// These users were told something.
+    /// These avatars were told something.
     Told(Arc<Vec<String>>),
 }
 
@@ -113,7 +113,7 @@ impl Live {
         let _ = self.bells.send(bell);
     }
 
-    /// Rings for users who were told something.
+    /// Rings for avatars who were told something.
     pub fn told(&self, users: Vec<String>) {
         if !users.is_empty() {
             let _ = self.bells.send(Bell::Told(Arc::new(users)));

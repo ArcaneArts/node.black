@@ -125,7 +125,7 @@ impl Everybody {
         Self { all, left, keys }
     }
 
-    /// Whether somebody turned this connection off, or its whole account, or
+    /// Whether somebody turned this connection off, or its whole avatar, or
     /// removed who it belongs to. One that ended by itself was not.
     fn cut_off(&self, caller: &Caller) -> bool {
         self.all.get(&caller.user).is_none_or(|person| {
@@ -303,7 +303,7 @@ impl Me {
         self.now.checked_sub(ago)
     }
 
-    /// For what is only about the caller's own account, and changes it.
+    /// For what is only about the caller's own avatar, and changes it.
     pub fn may_change_own(&self) -> Result<()> {
         match self.only_looks() {
             false => Ok(()),
@@ -360,7 +360,7 @@ impl Inner {
         hold(&self.people.now).clone()
     }
 
-    /// Reads every account.
+    /// Reads every avatar.
     pub fn meet_everybody(&self) -> Result<()> {
         let mut all = BTreeMap::new();
         for id in self.storage.accounts().map_err(|e| self.wrong(e))?.keys() {
@@ -383,7 +383,7 @@ impl Inner {
         }))
     }
 
-    /// Reads one account again.
+    /// Reads one avatar again.
     pub fn meet_again(&self, id: &NodeId) -> Result<Arc<Person>> {
         let missing = || Error::not_found("that avatar");
         let person = Arc::new(self.meet(id)?.ok_or_else(missing)?);
@@ -397,7 +397,7 @@ impl Inner {
         Ok(person)
     }
 
-    /// Finds a user by ID or by the name of their folder.
+    /// Finds an avatar by ID or by the name of their folder.
     pub fn person(&self, who: &str) -> Result<Arc<Person>> {
         let found = self.everybody().find(who).cloned();
         found.ok_or_else(|| Error::not_found(format!("avatar {who}")))
@@ -410,7 +410,7 @@ impl Inner {
         found.or_else(|e| who.parse().ok().and_then(left).ok_or(e))
     }
 
-    /// Changes an account.
+    /// Changes an avatar.
     pub fn change_account<T>(
         &self,
         id: &NodeId,
@@ -1002,7 +1002,7 @@ impl Inner {
         found.map(|p| p.user()).ok_or(Error::SignedOut)
     }
 
-    /// An error if a passkey in here opens somebody else's account.
+    /// An error if a passkey in here opens somebody else's avatar.
     fn opens_one_account(&self, user: &NodeId, way: &WayIn) -> Result<()> {
         let everybody = self.everybody();
         let mut others = everybody.all.values().filter(|p| p.id != *user);
@@ -1014,7 +1014,7 @@ impl Inner {
         match others.any(theirs) {
             false => Ok(()),
             true => {
-                let why = "this passkey opens another account. Each needs one of its own";
+                let why = "this passkey opens another avatar. Each needs one of its own";
                 Err(Error::refused(why))
             }
         }
@@ -1228,7 +1228,7 @@ impl Inner {
         Ok(self.user(&person))
     }
 
-    /// Makes the folder and the account. `admin` gets Admin on it, and so looks after
+    /// Makes the folder and the avatar. `admin` gets Admin on it, and so looks after
     /// it until a person signs in to it.
     pub fn make_user(
         &self,

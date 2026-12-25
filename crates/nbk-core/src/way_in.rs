@@ -1,15 +1,15 @@
-//! How a person signs in to an account.
+//! How a person signs in to an avatar.
 
 use crate::{ChangeWayIn, Error, Hidden, Result, Time};
 use nbk_driver::Value;
 use serde::{Deserialize, Serialize};
 
-/// Everything that lets a person in to one account. Doors fill it in and check
+/// Everything that lets a person in to one avatar. Doors fill it in and check
 /// it, and the core keeps it.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WayIn {
-    /// What a passkey remembers, and not whose account it is. 32 letters and
+    /// What a passkey remembers, and not whose avatar it is. 32 letters and
     /// digits, empty as long as there is nothing else in here.
     pub id: String,
     /// One for each browser or device that keeps its own.

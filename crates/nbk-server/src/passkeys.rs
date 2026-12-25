@@ -1,5 +1,5 @@
 //! Passkeys. The checking is done by `webauthn-rs`. This remembers what was
-//! asked until the answer comes, and finds the account a passkey belongs to.
+//! asked until the answer comes, and finds the avatar a passkey belongs to.
 
 use crate::door::random_id;
 use nbk_core::{Error, Passkey as Kept, Result, UserId};
@@ -21,7 +21,7 @@ const MOST: usize = 10_000;
 
 /// A question that was asked.
 enum Open {
-    /// To make a passkey for this user, for the way in with this ID.
+    /// To make a passkey for this avatar, for the way in with this ID.
     New(UserId, String, PasskeyRegistration),
     /// To use one, whoever it belongs to.
     Use(DiscoverableAuthentication),
@@ -87,7 +87,7 @@ impl Passkeys {
     /// Asks a browser to make a passkey. Gives the ID of the question, and what
     /// goes into `navigator.credentials.create`.
     ///
-    /// The passkey remembers `way`, the ID of the way in, and not the account. So
+    /// The passkey remembers `way`, the ID of the way in, and not the avatar. So
     /// it still works when that is moved to another one.
     pub(crate) fn begin_new(
         &self,
@@ -114,7 +114,7 @@ impl Passkeys {
         Ok((id, ask))
     }
 
-    /// Checks the new passkey. It has to be for the user who was asked. Gives the
+    /// Checks the new passkey. It has to be for the avatar who was asked. Gives the
     /// ID of the way in as well that it remembers.
     pub(crate) fn finish_new(
         &self,
@@ -151,7 +151,7 @@ impl Passkeys {
         Ok(number.simple().to_string())
     }
 
-    /// Checks it against the ones this user has. Gives which one it was, brought
+    /// Checks it against the ones this avatar has. Gives which one it was, brought
     /// up to date.
     pub(crate) fn finish_use(
         &self,

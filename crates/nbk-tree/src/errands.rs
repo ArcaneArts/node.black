@@ -45,7 +45,7 @@ const MOST: usize = 1000;
 /// How many changes are looked through for one question.
 const FAR: usize = 5000;
 
-/// What a node may ask for, and nothing else. Not who has access, not accounts,
+/// What a node may ask for, and nothing else. Not who has access, not avatars,
 /// not what is gone for good, and nothing that is about the one who asks and not
 /// about a node.
 const MAY: &[&str] = &[
@@ -924,7 +924,7 @@ impl Me {
 }
 
 /// The name of a node that acted for somebody, to sign what it did with. Whoever
-/// sees that it did something sees its name, like that of an AI on an account.
+/// sees that it did something sees its name, like that of an AI on an avatar.
 impl Inner {
     pub fn signs_as(&self, through: &str) -> Option<String> {
         let node = through.strip_prefix(NODE)?.parse().ok()?;

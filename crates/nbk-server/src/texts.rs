@@ -59,7 +59,7 @@ struct InTheTree {
 }
 
 /// Somebody as a text remembers them: `u-sam`, `u-sam~c12` for the AI on Sam's
-/// account with that connection, or `u-sam~~u-dana` for Dana acting as Sam. No ID
+/// avatar with that connection, or `u-sam~~u-dana` for Dana acting as Sam. No ID
 /// has a `~` in it.
 fn author(user: &UserId, through: Option<&str>, really: Option<&UserId>) -> String {
     match (through, really) {

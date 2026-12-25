@@ -9,7 +9,7 @@
 //! there.
 //!
 //! Our own apps and `nbk` sign somebody in the same way, with `/auth/app`, so that
-//! nothing is ever typed into them that opens an account. They get everything the person can do.
+//! nothing is ever typed into them that opens an avatar. They get everything the person can do.
 //!
 //! Anybody can write any name into a request. So the page shows where the answer
 //! goes, and the answer only goes where the program said before that it lives.

@@ -357,7 +357,7 @@ impl Inner {
             return Err(Error::refused(why));
         }
         if at.place.id.as_str() == USERS {
-            let why = "only accounts are in here. Add a user instead";
+            let why = "only avatars are in here. Add one with add_avatar";
             return Err(Error::refused(why));
         }
         if at.place.up().count() > DEEPEST {

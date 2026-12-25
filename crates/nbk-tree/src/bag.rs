@@ -21,7 +21,7 @@ pub(crate) struct Bag {
     /// What its driver uses as its settings.
     #[serde(skip_serializing_if = "is_default")]
     pub own: Value,
-    /// The account, if this node is a user.
+    /// What the core knows about it, if this node is an avatar.
     #[serde(skip_serializing_if = "is_default")]
     pub user: Option<Account>,
 }
@@ -64,7 +64,7 @@ pub(crate) struct Account {
     pub secrets: BTreeMap<String, Value>,
 }
 
-/// Something that acts as a user.
+/// Something that acts as an avatar.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Conn {
     pub id: String,

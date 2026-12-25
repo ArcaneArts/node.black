@@ -53,7 +53,7 @@ answers! {
         pub through: Option<Through>,
         /// Who it really was, if someone acted as this avatar.
         pub really: Option<UserName>,
-        /// What they are called if they have no account here, such as the author of
+        /// What they are called if they have no avatar here, such as the author of
         /// something that was brought in.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub name: Option<String>,
@@ -650,7 +650,7 @@ answers! {
 
     /// Who you are here.
     struct Me {
-        /// Your account.
+        /// Your avatar.
         pub user: User,
         /// What you are using.
         pub through: Option<Connection>,
@@ -660,11 +660,11 @@ answers! {
         pub top: Crumb,
         /// What you may do at the top. Null if you can only open things deeper.
         pub level: Option<Level>,
-        /// The folder everybody's account is in.
+        /// The folder everybody's avatar is in.
         pub users: Ref,
         /// Notices you have not seen.
         pub unseen: u64,
-        /// The time zone of your account, such as `Europe/Berlin`. It counts for
+        /// The time zone of your avatar, such as `Europe/Berlin`. It counts for
         /// what happens while you are away, such as reminders. For what you do
         /// yourself, that of your device counts.
         pub zone: String,
@@ -674,7 +674,7 @@ answers! {
 
     /// A way in for someone who cannot sign in yet.
     struct Invitation {
-        /// Whose account it opens.
+        /// Whose avatar it opens.
         pub user: User,
         /// The secret part of the link. It is shown once and works once.
         pub code: String,
@@ -686,7 +686,7 @@ answers! {
     struct Connection {
         /// Its ID.
         pub id: String,
-        /// Whose account it uses.
+        /// Whose avatar it uses.
         pub user: UserName,
         /// The name it was given.
         pub name: String,
@@ -800,7 +800,7 @@ answers! {
         Settings,
         /// Who has access.
         Access,
-        /// The account it is.
+        /// The avatar it is.
         Account,
         /// It was put in the trash.
         Trashed,
