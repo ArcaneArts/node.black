@@ -5,6 +5,8 @@
 // an icon in `icons.ts`, and what draws it in `viewers.tsx`. If the file is text
 // that can be changed, `writtenAs` says so, and the page offers both.
 
+import { formatOf } from '@node-black/settings';
+
 export type What = 'picture' | 'page' | 'rich' | 'code' | 'plain' | 'log' | 'video' | 'sound' | 'pdf' | 'web' | 'grid' | 'font' | 'archive' | 'mailbox' | 'people' | 'reading' | 'other';
 
 const ENDINGS: Readonly<Record<Exclude<What, 'other'>, string>> = {
@@ -53,6 +55,11 @@ export function writtenAs(name: string): 'code' | 'plain' | undefined {
   if (what === 'log' && !isPacked(name)) return 'plain';
   return /\.(?:csv|tsv|tab|vcf|vcard)$/i.test(name) ? 'plain' : undefined;
 }
+/** What some texts can be drawn as, in place of their letters. They stay text, and
+ * the page offers both. To add one: its name here, and its page in `TEXTS` in
+ * `viewers.tsx`. */
+export type Drawn = 'settings';
+export const drawnAs = (name: string): Drawn | undefined => (formatOf(name) ? 'settings' : undefined);
 export const isText = (what: What): what is 'page' | 'rich' | 'code' | 'plain' => what === 'page' || what === 'rich' || what === 'code' || what === 'plain';
 
 /** Where the server puts what is in an archive, a letter or a mailbox. A folder in

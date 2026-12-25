@@ -4,7 +4,7 @@
 import { type Answer, beside, type Doing, type Entry, Problem, Unreachable, useAsk, useClient, useGoing } from '@node-black/client';
 import { type Editor, type LiveNow, PageChanges, type Quote, sendLeft, TextEditor, weave } from '@node-black/editor';
 import { Canvas, Loading, NotHere, Nothing, say } from '@node-black/ui';
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentType, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { placeOf } from '../find/place.ts';
 import { useMe, useSetup, useVisit } from '../setup.tsx';
 import { NodeEmbed } from '../embed/embed.tsx';
@@ -22,6 +22,18 @@ const REST = 1200;
 /** And at least this often while somebody goes on typing. */
 const MOST = 10_000;
 
+/** What a text is drawn as in place of its letters, such as the values in a file
+ * with settings. The editor stays behind it, so there is one text, one undo, and
+ * everybody else who is in it. */
+export interface Drawing {
+  text: string;
+  /** What to change the text with. Null for an older version, and until it is
+   * there. */
+  editor: Editor | null;
+  /** Whether this person may change it. */
+  can: boolean;
+}
+
 /** Words that a comment is about. `look` is for when nobody said where. */
 export interface Marked {
   id: string;
@@ -31,7 +43,7 @@ export interface Marked {
   from: number;
 }
 
-export function Words({ node, what, can, past, before, onSaving, onEditor, marks, chosen, onTalk, onQuote, focus = false, onText }: {
+export function Words({ node, what, can, past, before, onSaving, onEditor, marks, chosen, onTalk, onQuote, focus = false, onText, onReady, Drawn }: {
   node: Entry;
   what: TextKind;
   can: boolean;
@@ -50,6 +62,9 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
   onQuote?: (it: Quote) => void;
   focus?: boolean;
   onText?: (text: string, typed: boolean) => void;
+  /** The editor, once it has the text. */
+  onReady?: (editor: Editor | null) => void;
+  Drawn?: ComponentType<Drawing> | undefined;
 }) {
   const { data: answer, error } = useAsk('read', { ref: node.ref });
   const data = useLetters(what, node.ref, answer);
@@ -109,6 +124,7 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
   const flows = what === 'page' || what === 'rich';
   if (past) {
     if (typeof old?.text !== 'string' || (before && !older)) return <Loading />;
+    if (Drawn) return <Drawn key={past.rev} text={old.text} editor={null} can={false} />;
     if (what !== 'page' && what !== 'rich' && typeof older?.text === 'string') return <Changes name={node.name} before={older.text} after={old.text} />;
     return (
       <Canvas reason="A page as it looks when it is done" label={`${node.name}, as it was`} tall={!flows}>
@@ -126,7 +142,8 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
   }
   return (
     <Canvas reason="Text is changed right where it is read" label={node.name} tall={!flows}>
-      <div style={{ height: flows ? undefined : '100%' }} onFocus={() => can && onEditor(made.current)}>
+      {Drawn && <Drawn text={start} editor={ready ? made.current : null} can={can} />}
+      <div style={{ height: flows ? undefined : '100%', display: Drawn && 'none' }} onFocus={() => can && onEditor(made.current)}>
         <TextEditor
           id={alone ? `${node.ref} alone` : node.ref} file={resumed.current ?? start} show={show} locked={!can} focus={focus} Card={NodeEmbed}
           onSave={alone ? save : saved} {...(!alone && { live: together, onLive })}
@@ -136,6 +153,7 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
             made.current = one;
             editor.current = one;
             setReady(one !== null);
+            onReady?.(one);
             if (!one) return onEditor(null);
             // In something new the cursor is there from the start.
             if (can && one.view.hasFocus) onEditor(one);

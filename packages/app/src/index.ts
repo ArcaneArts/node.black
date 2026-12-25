@@ -34,5 +34,5 @@ export { TextPage } from './text/lazy.tsx';
 export type { TextPageProps } from './text/text-page.tsx';
 export { type FileVersion, versionAt } from './text/versions.ts';
 export { useVersions, type Versions } from './text/use-versions.ts';
-export type { TextKind } from './text/words.tsx';
+export type { Drawing, TextKind } from './text/words.tsx';
 export { chooseIn, Tree } from './tree/tree.tsx';

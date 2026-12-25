@@ -102,6 +102,9 @@ importers:
       '@node-black/editor':
         specifier: workspace:*
         version: link:../../packages/editor
+      '@node-black/settings':
+        specifier: workspace:*
+        version: link:../../packages/settings
       '@node-black/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -178,6 +181,9 @@ importers:
       '@node-black/repository-web':
         specifier: workspace:*
         version: link:../../drivers/repository/web
+      '@node-black/settings':
+        specifier: workspace:*
+        version: link:../../packages/settings
       '@node-black/table-web':
         specifier: workspace:*
         version: link:../../drivers/table/web
@@ -357,6 +363,9 @@ importers:
       '@node-black/editor':
         specifier: workspace:*
         version: link:../../../packages/editor
+      '@node-black/settings':
+        specifier: workspace:*
+        version: link:../../../packages/settings
       '@node-black/ui':
         specifier: workspace:*
         version: link:../../../packages/ui

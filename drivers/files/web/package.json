@@ -15,6 +15,7 @@
     "@node-black/app": "workspace:*",
     "@node-black/client": "workspace:*",
     "@node-black/editor": "workspace:*",
+    "@node-black/settings": "workspace:*",
     "@node-black/ui": "workspace:*",
     "@node-black/word": "workspace:*",
     "lucide-react": "catalog:",

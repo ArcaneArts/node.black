@@ -1,3 +1,4 @@
+/// <reference path="./address.d.ts" />
 // Reads files with settings, and changes one value without touching the rest.
 // All of it happens in `crates/nbk-settings`, which the server uses as well, so
 // there is one opinion about what is safe. This is only the way there.
