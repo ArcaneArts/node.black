@@ -1,6 +1,7 @@
 //! `nbk`: node.black in one program. It is the server and, soon, everything a
 //! person can do from a terminal.
 
+mod backup;
 mod demo;
 mod drivers;
 mod keep;
@@ -26,6 +27,12 @@ enum What {
     /// Starts a server on Tidewater, a made-up organization to try things on. It
     /// prints who can sign in, and keeps what you do there.
     Demo(demo::Demo),
+    /// Copies of the organization on another disk, always encrypted.
+    Backup(backup::Backups),
+    /// Shows the key that opens the backups.
+    Key(backup::ShowKey),
+    /// Makes an organization again from a backup and its key.
+    Restore(backup::Restore),
 }
 
 fn main() -> ExitCode {
@@ -35,6 +42,9 @@ fn main() -> ExitCode {
     let done = match Cli::parse().what {
         What::Serve(serve) => serve.run(),
         What::Demo(demo) => demo.run(),
+        What::Backup(backup) => backup.run(),
+        What::Key(key) => key.run(),
+        What::Restore(restore) => restore.run(),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

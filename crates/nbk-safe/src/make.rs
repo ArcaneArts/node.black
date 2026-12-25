@@ -194,7 +194,7 @@ impl Backup {
         // Only now. If a state is missing, nothing may count as copied because of it.
         self.cache.set_files(&files)?;
         for (pack, _) in std::mem::take(&mut self.broken) {
-            self.cache.add_broken(&pack)?;
+            self.cache.set_broken(&pack)?;
         }
         self.doubt = false;
         Ok(Made {

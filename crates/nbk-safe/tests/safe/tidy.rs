@@ -19,7 +19,14 @@ fn cleaning_up_gives_room_back_and_breaks_nothing() {
     let mut states = Vec::new();
     // Two a day, so only the last of each day stays in the end.
     for n in 0..50 {
-        put(&store, "inbox", "same", &noise(1000 + n, 400_000));
+        // History keeps every file that was ever attached, so nothing but what is in
+        // a folder is ever really gone.
+        std::fs::write(
+            home.path().join("folders/code/HEAD"),
+            noise(1000 + n, 400_000),
+        )
+        .unwrap();
+        put(&store, "inbox", "same", format!("{n}").as_bytes());
         let at = NOW + n as i64 * DAY / 2;
         let made = backup.make(&store, &NoFolders, at, &GO).unwrap();
         states.push((made.state.name, everything(&store)));
@@ -80,7 +87,11 @@ fn cleaning_up_can_be_cut_off_anywhere() {
     let full = Place::new();
     let mut backup = full.open(&key);
     for n in 0..34 {
-        put(&store, "inbox", "same", &noise(2000 + n, 700_000));
+        std::fs::write(
+            home.path().join("folders/code/HEAD"),
+            noise(2000 + n, 700_000),
+        )
+        .unwrap();
         put(
             &store,
             "calendar",

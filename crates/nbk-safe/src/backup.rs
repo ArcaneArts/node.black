@@ -131,12 +131,33 @@ impl Backup {
         let known = self.cache.packs()?.into_iter();
         let mut known: HashMap<String, bool> = known.map(|pack| (pack.name, pack.broken)).collect();
         self.broken.clear();
+        // What somebody found when they read everything.
+        let damaged = match self.target.list("damaged") {
+            Err(Error::Missing { .. }) => Vec::new(),
+            damaged => damaged?,
+        };
+        let damaged: HashSet<String> = damaged.iter().filter_map(|it| pack_of(&it.name)).collect();
         for pack in self.target.list("packs")? {
-            if known.remove(&pack.name).is_some() {
+            let bad = damaged.contains(&pack.name);
+            let news = match known.remove(&pack.name) {
+                Some(false) if bad => true,
+                Some(_) => continue,
+                None => false,
+            };
+            if news {
+                self.cache.set_broken(&pack.name)?;
+                self.broken
+                    .push((pack.name, "something in it was found damaged".into()));
                 continue;
             }
             match packs::list(&self.seals, &*self.target, &pack.name, pack.bytes) {
-                Ok(entries) => self.cache.add(&pack.name, &entries)?,
+                Ok(entries) => {
+                    self.cache.add(&pack.name, &entries)?;
+                    if bad {
+                        self.cache.set_broken(&pack.name)?;
+                        self.doubt = true;
+                    }
+                }
                 // One damaged pack does not keep the others from being used.
                 Err(e) if e.is_about_one_thing() => {
                     self.broken.push((pack.name, e.to_string()));
@@ -150,6 +171,27 @@ impl Backup {
             self.doubt |= !was_broken;
         }
         Ok(())
+    }
+
+    /// Remembers in the backup itself that something in a pack is damaged, so that
+    /// whoever makes the next state copies it again.
+    pub(crate) fn say_damaged(&mut self, pack: &str, why: &str) -> Result<()> {
+        self.cache.set_broken(pack)?;
+        self.doubt = true;
+        // A disk that cannot be written to any more is no reason to stop looking.
+        let _ = self.target.put(&note_of(pack), why.as_bytes());
+        Ok(())
+    }
+
+    /// Whether a piece can be read, if need be from a pack that is damaged.
+    pub(crate) fn can_read(&self, name: Name) -> Result<bool> {
+        if self.cache.has(name)? {
+            return Ok(true);
+        }
+        match self.any_piece(name) {
+            Err(e) if e.is_about_one_thing() => Ok(false),
+            piece => piece.map(|_| true),
+        }
     }
 
     /// Whether a piece is there already.
@@ -269,6 +311,18 @@ impl Backup {
         self.written += sealed.len() as u64;
         Ok(Found { name, at: state.at })
     }
+}
+
+/// The note that a pack is damaged.
+pub(crate) fn note_of(pack: &str) -> String {
+    let name = pack.trim_start_matches("packs/").replace('/', "-");
+    format!("damaged/{name}")
+}
+
+/// Which pack such a note is about.
+fn pack_of(note: &str) -> Option<String> {
+    let (folder, rest) = note.strip_prefix("damaged/")?.split_once('-')?;
+    Some(format!("packs/{folder}/{rest}"))
 }
 
 fn read_about(target: &dyn Target) -> Result<Option<About>> {

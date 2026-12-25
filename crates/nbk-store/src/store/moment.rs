@@ -160,6 +160,14 @@ impl Store {
         })
     }
 
+    /// What a blob belongs to: the names of each node from the top down. For whoever
+    /// runs the organization, when a file turns out to be damaged.
+    pub fn who_has(&self, blob: &str) -> Result<Vec<String>> {
+        let hash = crate::central::named(blob)?;
+        self.central
+            .read(|conn| crate::central::who_has(conn, hash))
+    }
+
     fn folders_on_disk(&self) -> Result<Vec<String>> {
         let about = |e| Error::io(&self.folders, &e);
         let mut all = Vec::new();

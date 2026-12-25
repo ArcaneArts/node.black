@@ -35,8 +35,9 @@ pub(crate) struct Entry {
 pub(crate) struct Pack {
     pub number: i64,
     pub name: String,
-    /// It cannot be read. Whatever was in it was copied again, as far as it was
-    /// still there.
+    /// Something in it is damaged. Whatever was in it is copied again, as far as it
+    /// is still there. The pieces that are left can still be read, for states that
+    /// have nothing else.
     pub broken: bool,
 }
 
@@ -106,9 +107,10 @@ impl Cache {
         Ok(found.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Remembers a pack that cannot be read.
-    pub fn add_broken(&self, pack: &str) -> Result<()> {
-        let sql = "INSERT INTO packs (name, broken) VALUES (?1, 1) ON CONFLICT DO NOTHING";
+    /// Remembers that something in a pack is damaged.
+    pub fn set_broken(&self, pack: &str) -> Result<()> {
+        let sql = "INSERT INTO packs (name, broken) VALUES (?1, 1)
+                   ON CONFLICT DO UPDATE SET broken = 1";
         self.0.execute(sql, [pack])?;
         Ok(())
     }
@@ -136,15 +138,17 @@ impl Cache {
         Ok(all.commit()?)
     }
 
+    /// Whether a piece is in a pack that is good.
     pub fn has(&self, name: Name) -> Result<bool> {
-        let sql = "SELECT 1 FROM pieces WHERE name = ?1";
+        let sql = "SELECT 1 FROM pieces JOIN packs ON number = pack
+                   WHERE pieces.name = ?1 AND broken = 0";
         Ok(self.0.prepare_cached(sql)?.exists([name.0])?)
     }
 
-    /// Everywhere a piece is. It can be in two packs.
+    /// Everywhere a piece is, good packs first.
     pub fn places(&self, name: Name) -> Result<Vec<Place>> {
         let sql = "SELECT kind, packs.name, start, bytes FROM pieces
-                   JOIN packs ON number = pack WHERE pieces.name = ?1";
+                   JOIN packs ON number = pack WHERE pieces.name = ?1 ORDER BY broken";
         let mut find = self.0.prepare_cached(sql)?;
         let found = find.query_map([name.0], |r| {
             let kind = Kind::from_number(r.get(0)?);

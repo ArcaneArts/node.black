@@ -2505,6 +2505,7 @@ dependencies = [
  "nbk-notes",
  "nbk-remote",
  "nbk-repository",
+ "nbk-safe",
  "nbk-search",
  "nbk-server",
  "nbk-store",

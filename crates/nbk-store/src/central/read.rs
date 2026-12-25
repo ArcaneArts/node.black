@@ -271,6 +271,36 @@ pub(crate) fn changes(conn: &Connection, after: i64, limit: usize) -> Result<Vec
     list(conn, sql, [after, most(limit)])
 }
 
+/// What a blob belongs to, for people: the names from the top down, and when it
+/// was that. Not for whoever may not see all of them.
+pub(crate) fn who_has(conn: &Connection, blob: Hash) -> Result<Vec<String>> {
+    let sql = "SELECT DISTINCT node FROM contents WHERE blob = ?1
+               UNION SELECT node FROM attached WHERE blob = ?1
+               UNION SELECT node FROM notices WHERE blob = ?1";
+    let mut find = conn.prepare(sql)?;
+    let nodes = find.query_map([blob], |r| r.get::<_, String>(0))?;
+    let nodes = nodes.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut up = conn.prepare("SELECT name, parent FROM nodes WHERE id = ?1")?;
+    let mut out = Vec::new();
+    for node in nodes {
+        let mut path: Vec<String> = Vec::new();
+        let mut at = Some(node.clone());
+        while let Some(id) = at.take() {
+            let found = up.query_row([&id], |r| Ok((r.get(0)?, r.get(1)?)));
+            if let Some((name, parent)) = found.optional()? {
+                path.push(name);
+                at = parent;
+            }
+        }
+        path.reverse();
+        out.push(match path.is_empty() {
+            true => format!("something in {node}, which was deleted"),
+            false => path.join("/"),
+        });
+    }
+    Ok(out)
+}
+
 pub(crate) fn last_change(conn: &Connection) -> Result<i64> {
     let sql = "SELECT ifnull(max(number), 0) FROM changes";
     Ok(conn.query_row(sql, [], |r| r.get(0))?)

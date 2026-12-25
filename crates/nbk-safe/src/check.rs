@@ -6,6 +6,7 @@ use crate::clean::Needed;
 use crate::packs::name_of;
 use crate::sealed::about;
 use crate::{Error, packs};
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// What came of looking.
@@ -35,7 +36,12 @@ impl Backup {
             checked.troubles.push(format!("{pack}: {why}"));
         }
         if read_all {
+            let known = self.cache.packs()?.into_iter().filter(|pack| pack.broken);
+            let known: HashSet<String> = known.map(|pack| pack.name).collect();
             for pack in self.target.list("packs")? {
+                if known.contains(&pack.name) {
+                    continue; // Said before, and copied again since.
+                }
                 if stop.load(Ordering::Relaxed) {
                     return Err(Error::Stopped);
                 }
@@ -45,9 +51,7 @@ impl Backup {
                         return Err(e);
                     }
                     checked.troubles.push(e.to_string());
-                    // Nothing in it counts from here on, so it is copied again.
-                    self.cache.forget(&pack.name)?;
-                    self.broken.push((pack.name, e.to_string()));
+                    self.say_damaged(&pack.name, &e.to_string())?;
                 }
             }
         }

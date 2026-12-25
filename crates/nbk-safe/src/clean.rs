@@ -1,6 +1,6 @@
 //! Which states stay, and removing what only the others needed.
 
-use crate::backup::Backup;
+use crate::backup::{Backup, note_of};
 use crate::packs::FULL;
 use crate::sealed::{Kind, Name, about};
 use crate::state::{Database, InFolder, It, State, blobs, lines};
@@ -18,10 +18,14 @@ pub struct Cleaned {
     pub states: u64,
     /// How many bytes were given back.
     pub bytes: u64,
+    /// Things that states need and that cannot be read any more. If there are any,
+    /// only states were removed and nothing else, because nobody can say what is
+    /// still needed.
+    pub missing: u64,
 }
 
 /// Which of these moments to keep: the last state of each of the last 24 hours, 31
-/// days and 12 months that have one, and always the newest.
+/// days and 13 months that have one, and always the newest.
 ///
 /// It counts hours, days and months that have a state, and not how long ago they
 /// were. So a clock that was wrong once cannot make everything look too old.
@@ -36,7 +40,7 @@ pub fn kept(at: &[i64]) -> Vec<bool> {
     let rules: [(usize, &dyn Fn(i64) -> i64); 3] = [
         (24, &|at| at.div_euclid(HOUR)),
         (31, &|at| at.div_euclid(DAY)),
-        (12, &month),
+        (13, &month),
     ];
     for (many, of) in rules {
         let mut seen = HashSet::new();
@@ -74,15 +78,16 @@ impl Backup {
         for (state, _) in &stay {
             self.need(&self.state(&state.name)?, &mut needed)?;
         }
-        if let Some(missing) = needed.missing.first() {
-            let many = needed.missing.len();
-            let text = format!("{many} things in it cannot be read, the first is {missing}");
-            return Err(Error::damaged("the backup", text));
-        }
-        let mut cleaned = Cleaned::default();
+        let mut cleaned = Cleaned {
+            missing: needed.missing.len() as u64,
+            ..Cleaned::default()
+        };
         for (state, _) in go {
             self.target.remove(&state.name)?;
             cleaned.states += 1;
+        }
+        if cleaned.missing > 0 {
+            return Ok(cleaned);
         }
         // The states are gone from the disk by now. If the program dies here, there
         // are pieces that nobody needs, and the next time finds them.
@@ -94,19 +99,25 @@ impl Backup {
                 continue;
             };
             // Another program may just be writing a state that needs it.
-            if pack.broken || at > now - DAY {
+            if at > now - DAY {
                 continue;
             }
-            let inside = self.cache.inside(pack.number)?;
-            let used = inside
-                .iter()
-                .filter(|(name, _)| needed.names.contains(name));
-            let used: usize = used.map(|(_, place)| place.bytes).sum();
+            let mut used = 0;
+            for (name, place) in self.cache.inside(pack.number)? {
+                // What is in a damaged one counts only if it is nowhere else.
+                let here = !pack.broken || !self.cache.has(name)?;
+                if here && needed.names.contains(&name) {
+                    used += place.bytes;
+                }
+            }
             if used == 0 {
                 self.target.remove(&pack.name)?;
+                if pack.broken {
+                    self.target.remove(&note_of(&pack.name))?;
+                }
                 self.cache.forget(&pack.name)?;
                 cleaned.bytes += bytes;
-            } else if (used as u64) < bytes / 2 {
+            } else if !pack.broken && (used as u64) < bytes / 2 {
                 half_empty.push((pack, bytes));
             }
         }
@@ -154,6 +165,9 @@ impl Backup {
     }
 
     /// Adds everything that a state needs, and what of that is not there.
+    ///
+    /// What is below a list that cannot be read is not among them. Nobody can get
+    /// at it through this state either.
     pub(crate) fn need(&self, state: &State, needed: &mut Needed) -> Result<()> {
         let mut all = vec![("the list of databases".to_owned(), state.databases.clone())];
         all.push(("the list of files".into(), state.blobs.clone()));
@@ -191,7 +205,7 @@ impl Backup {
             }
             let what = || format!("the file {}", crate::sealed::hex(&blob));
             let places = self.cache.places(name)?;
-            if places.is_empty() {
+            if !self.can_read(name)? {
                 needed.missing.push(what());
             } else if places.iter().any(|place| place.kind == Kind::LongBlob) {
                 match self
@@ -211,7 +225,7 @@ impl Backup {
         let walked = stream.walk(self, &mut |name, list| {
             // What is below a list that was seen before was seen before.
             let new = needed.names.insert(name);
-            if new && !self.cache.has(name)? {
+            if new && !self.can_read(name)? {
                 gone = true;
                 return Ok(false);
             }
@@ -245,7 +259,7 @@ mod tests {
             there.retain(|_| keep.next().unwrap());
         }
         let now = *all.last().unwrap();
-        assert!((60..=67).contains(&there.len()), "{}", there.len());
+        assert!((60..=68).contains(&there.len()), "{}", there.len());
         let within = |days: i64| there.iter().filter(|at| now - **at < days * DAY).count();
         assert!(within(1) >= 24, "every hour of the last day");
         assert!(within(30) >= 24 + 29, "every day of the last month");

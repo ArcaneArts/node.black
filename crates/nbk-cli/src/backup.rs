@@ -1,0 +1,553 @@
+//! `nbk backup`, `nbk key` and `nbk restore`: copies of an organization, and
+//! getting it back. They work beside a server that runs and without one.
+
+use crate::serve;
+use clap::{Args, Subcommand};
+use nbk_safe::{Backup, Folder, Keeper, News, NoFolders, StillFolders, restore};
+use nbk_store::{Key, Store};
+use nbk_tree::Tree;
+use std::io::{BufRead, IsTerminal, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+type Result<T> = std::result::Result<T, String>;
+
+/// Which organization.
+#[derive(Args)]
+struct Here {
+    /// Where the organization is kept, if it is not in the usual place
+    #[arg(long, env = "NBK_FOLDER")]
+    folder: Option<PathBuf>,
+}
+
+impl Here {
+    fn folder(&self) -> Result<PathBuf> {
+        let folder = match &self.folder {
+            Some(folder) => folder.clone(),
+            None => serve::home()?,
+        };
+        if !folder.join("org.db").exists() {
+            return Err(format!("there is no organization in {}", folder.display()));
+        }
+        Ok(folder)
+    }
+
+    fn keeper(&self) -> Result<(PathBuf, Keeper)> {
+        let folder = self.folder()?;
+        let keeper = Keeper::new(&folder);
+        Ok((folder, keeper))
+    }
+}
+
+#[derive(Args)]
+pub struct Backups {
+    #[command(subcommand)]
+    what: What,
+}
+
+#[derive(Subcommand)]
+enum What {
+    /// Makes backups in a folder from now on, and the first one right away. Best is
+    /// one on another disk, or on another computer
+    Add {
+        /// The folder
+        place: PathBuf,
+        /// How many minutes there are between two backups
+        #[arg(long, default_value_t = 60)]
+        every: u32,
+        #[command(flatten)]
+        here: Here,
+    },
+    /// Says where backups go, and how old the last good one is
+    List {
+        #[command(flatten)]
+        here: Here,
+    },
+    /// Makes a backup now
+    Now {
+        #[command(flatten)]
+        here: Here,
+    },
+    /// Looks whether a backup could be restored
+    Check {
+        /// The folder. Left out, every one there is
+        place: Option<PathBuf>,
+        /// Reads every byte. This finds what a disk has damaged, and takes a while
+        #[arg(long)]
+        all: bool,
+        #[command(flatten)]
+        here: Here,
+    },
+    /// Makes no more backups in a folder. What is there stays
+    Remove {
+        /// The folder
+        place: PathBuf,
+        #[command(flatten)]
+        here: Here,
+    },
+}
+
+/// The key of the organization. A backup is worth nothing without it.
+#[derive(Args)]
+pub struct ShowKey {
+    /// Says that it is written down somewhere else, so nobody has to be reminded
+    #[arg(long)]
+    saved: bool,
+    #[command(flatten)]
+    here: Here,
+}
+
+#[derive(Args)]
+pub struct Restore {
+    /// The folder with the backup
+    place: PathBuf,
+    /// Where to put the organization. The folder must be new or empty
+    #[arg(long, env = "NBK_FOLDER")]
+    folder: Option<PathBuf>,
+    /// Which state, as `nbk restore --list` shows it. Left out, the newest
+    #[arg(long)]
+    state: Option<String>,
+    /// Only shows the states there are
+    #[arg(long)]
+    list: bool,
+    /// A file with the key in it. Left out, it asks for the key
+    #[arg(long)]
+    key_file: Option<PathBuf>,
+}
+
+fn now() -> i64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.map_or(0, |since| since.as_millis() as i64)
+}
+
+fn say(text: impl std::fmt::Display) {
+    // Whoever does not want to hear it closed the other end.
+    let _ = writeln!(std::io::stdout(), "{text}");
+}
+
+/// Something wrong, in words of this program.
+fn wrong(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+/// How long ago something was.
+fn ago(at: i64) -> String {
+    let minutes = (now() - at) / 60_000;
+    match minutes {
+        ..1 => "less than a minute ago".into(),
+        1 => "a minute ago".into(),
+        2..120 => format!("{minutes} minutes ago"),
+        120..2880 => format!("{} hours ago", minutes / 60),
+        _ => format!("{} days ago", minutes / 1440),
+    }
+}
+
+fn size(bytes: u64) -> String {
+    match bytes {
+        0..1_000_000 => format!("{} KB", bytes.div_ceil(1000)),
+        1_000_000..1_000_000_000 => format!("{:.1} MB", bytes as f64 / 1e6),
+        _ => format!("{:.1} GB", bytes as f64 / 1e9),
+    }
+}
+
+/// When a state is from, in UTC, for people.
+fn date(at: i64) -> String {
+    // https://howardhinnant.github.io/date_algorithms.html#civil_from_days
+    let (days, rest) = (
+        at.div_euclid(86_400_000),
+        at.rem_euclid(86_400_000) / 60_000,
+    );
+    let days = days + 719_468;
+    let (era, day) = (days.div_euclid(146_097), days.rem_euclid(146_097));
+    let year = (day - day / 1_460 + day / 36_524 - day / 146_096) / 365;
+    let day = day - (365 * year + year / 4 - year / 100);
+    let from_march = (5 * day + 2) / 153;
+    let day = day - (153 * from_march + 2) / 5 + 1;
+    let month = if from_march < 10 {
+        from_march + 3
+    } else {
+        from_march - 9
+    };
+    let year = era * 400 + year + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02} UTC",
+        rest / 60,
+        rest % 60
+    )
+}
+
+/// What everybody has to hear until they did it.
+fn remind(keeper: &Keeper) -> Result<()> {
+    if !keeper.wishes().map_err(wrong)?.key_is_saved {
+        say(
+            "\nThe key of this organization is only on this computer. Without it nobody can open \
+             the backup, not even you.\n  nbk key          shows it, to write it down or to keep \
+             in a password manager\n  nbk key --saved  once you have done that",
+        );
+    }
+    Ok(())
+}
+
+impl Backups {
+    pub fn run(self) -> Result<()> {
+        match self.what {
+            What::Add { place, every, here } => {
+                let (folder, keeper) = here.keeper()?;
+                keeper.add(&place, every).map_err(wrong)?;
+                say(format!("Backups go to {} from now on.", place.display()));
+                if keeper.is_on_the_same_disk(&place) {
+                    say(
+                        "That is on the same disk as the organization. If the disk breaks, both \
+                         are gone. Add a second one somewhere else.",
+                    );
+                }
+                make_now(&folder, &keeper)?;
+                remind(&keeper)
+            }
+            What::List { here } => {
+                let (_, keeper) = here.keeper()?;
+                list(&keeper)?;
+                remind(&keeper)
+            }
+            What::Now { here } => {
+                let (folder, keeper) = here.keeper()?;
+                make_now(&folder, &keeper)?;
+                remind(&keeper)
+            }
+            What::Check { place, all, here } => {
+                let (_, keeper) = here.keeper()?;
+                check(&keeper, place, all)
+            }
+            What::Remove { place, here } => {
+                let (_, keeper) = here.keeper()?;
+                let had = keeper.forget(&place).map_err(wrong)?;
+                if !had {
+                    return Err(format!("no backups go to {}", place.display()));
+                }
+                say(format!(
+                    "No more backups go to {}. What is there stays.",
+                    place.display()
+                ));
+                Ok(())
+            }
+        }
+    }
+}
+
+/// Makes every backup now, here or in the server that runs.
+fn make_now(folder: &Path, keeper: &Keeper) -> Result<()> {
+    let places = keeper.wishes().map_err(wrong)?.places;
+    if places.is_empty() {
+        return Err("there is no place for backups yet. Add one with `nbk backup add`".into());
+    }
+    let began = now();
+    keeper.ask().map_err(wrong)?;
+    match Store::open(folder) {
+        Ok(store) => {
+            let go = AtomicBool::new(false);
+            keeper.run(&store, &NoFolders, &now, &go).map_err(wrong)?;
+        }
+        Err(nbk_store::Error::InUse { .. }) => {
+            say("The server is making it.");
+            wait_for(keeper, began)?;
+        }
+        Err(e) => return Err(e.to_string()),
+    }
+    let status = keeper.status().map_err(wrong)?;
+    let mut failed = Vec::new();
+    for place in places {
+        let status = status.get(&place.path).cloned().unwrap_or_default();
+        let path = place.path.display();
+        match status.failing {
+            Some((_, why)) => failed.push(format!("{path}: {why}")),
+            None => say(format!("{path}: done, {} written.", size(status.written))),
+        }
+        for trouble in status.troubles {
+            say(format!("  Something is wrong here: {trouble}"));
+        }
+    }
+    match failed.is_empty() {
+        true => Ok(()),
+        false => Err(failed.join("\n")),
+    }
+}
+
+/// Waits until the server has tried every place since then.
+fn wait_for(keeper: &Keeper, since: i64) -> Result<()> {
+    let began = Instant::now();
+    loop {
+        std::thread::sleep(Duration::from_millis(200));
+        let status = keeper.status().map_err(wrong)?;
+        let places = keeper.wishes().map_err(wrong)?.places;
+        let tried = |path: &PathBuf| status.get(path).and_then(|status| status.tried);
+        if places.iter().all(|place| tried(&place.path) >= Some(since)) {
+            return Ok(());
+        }
+        if began.elapsed() > Duration::from_secs(60) && began.elapsed().subsec_millis() < 200 {
+            // A first backup can take hours. Nobody has to wait here for that.
+            say("It goes on in the server. `nbk backup list` says when it is done.");
+            return Ok(());
+        }
+    }
+}
+
+fn list(keeper: &Keeper) -> Result<()> {
+    let places = keeper.wishes().map_err(wrong)?.places;
+    if places.is_empty() {
+        say(
+            "Nothing makes backups of this organization yet. Begin with\n  nbk backup add <folder>",
+        );
+        return Ok(());
+    }
+    let status = keeper.status().map_err(wrong)?;
+    for place in places {
+        let status = status.get(&place.path).cloned().unwrap_or_default();
+        let good = status.good.map_or("never".into(), ago);
+        say(format!(
+            "{}\n  every {} minutes, last good one {good}",
+            place.path.display(),
+            place.every
+        ));
+        if let Some((since, why)) = status.failing {
+            say(format!("  It does not work since {}: {why}", date(since)));
+        }
+        match keeper.states(&place.path) {
+            Ok(states) => {
+                for state in states {
+                    say(format!("  {}", date(state.at)));
+                }
+            }
+            Err(e) => say(format!("  {e}")),
+        }
+    }
+    Ok(())
+}
+
+fn check(keeper: &Keeper, place: Option<PathBuf>, all: bool) -> Result<()> {
+    let places = match place {
+        Some(place) => vec![place],
+        None => {
+            let places = keeper.wishes().map_err(wrong)?.places.into_iter();
+            places.map(|place| place.path).collect()
+        }
+    };
+    let go = AtomicBool::new(false);
+    let mut bad = false;
+    for place in places {
+        let mut backup = keeper.open(&place).map_err(wrong)?;
+        let checked = backup.check(all, &go).map_err(wrong)?;
+        let (states, whole) = (checked.states, checked.whole);
+        say(format!(
+            "{}: {whole} of {states} states are whole",
+            place.display()
+        ));
+        if all {
+            say(format!("  {} read", size(checked.bytes)));
+        }
+        for trouble in &checked.troubles {
+            say(format!("  {trouble}"));
+        }
+        bad |= !checked.troubles.is_empty() || states == 0;
+    }
+    match bad {
+        true => Err("a backup is damaged. `nbk backup now` copies again what is missing".into()),
+        false => Ok(()),
+    }
+}
+
+impl ShowKey {
+    pub fn run(self) -> Result<()> {
+        let (_, keeper) = self.here.keeper()?;
+        if self.saved {
+            keeper.key_is_saved().map_err(wrong)?;
+            say("Good. Keep it apart from the backup: whoever has both can read everything.");
+            return Ok(());
+        }
+        let key = keeper.key().map_err(wrong)?;
+        say(&*key.text());
+        if std::io::stdout().is_terminal() {
+            say(
+                "\nWrite this down, or keep it in a password manager, and not beside the backup. \
+                 Whoever has both can read everything. Without it a backup is worth nothing.\n\
+                 Once it is saved:  nbk key --saved",
+            );
+        }
+        Ok(())
+    }
+}
+
+impl Restore {
+    pub fn run(self) -> Result<()> {
+        let into = match &self.folder {
+            Some(folder) => folder.clone(),
+            None => serve::home()?,
+        };
+        if !self.list && into.join("org.db").exists() {
+            return Err(format!(
+                "there is an organization in {} already. Choose another folder with --folder",
+                into.display()
+            ));
+        }
+        let key = self.key()?;
+        let backup = Backup::open(Box::new(Folder::new(&self.place)), &key, None);
+        let backup = backup.map_err(wrong)?;
+        let states = backup.states().map_err(wrong)?;
+        if self.list {
+            for state in states {
+                let name = state.name.trim_start_matches("states/");
+                say(format!("{name}  {}", date(state.at)));
+            }
+            return Ok(());
+        }
+        say(format!("Restoring into {}", into.display()));
+        let state = self.state.as_deref();
+        let restored = restore(&backup, &key, state, &into, now()).map_err(wrong)?;
+        say(format!(
+            "Everything is as it was at {}: {} files, {}.",
+            date(restored.state.at),
+            restored.files,
+            size(restored.bytes)
+        ));
+        for trouble in &restored.troubles {
+            say(format!("  Except: {trouble}"));
+        }
+        // Opening it settles what was on its way when the backup was made.
+        let store = Store::open(&into).map_err(wrong)?;
+        for lost in restored.lost.iter().take(100) {
+            let of = store.who_has(lost).map_err(wrong)?;
+            say(format!("  Lost: {}", of.join(", ")));
+        }
+        drop(store);
+        let keeper = Keeper::new(&into);
+        // Whoever restores it has the key somewhere else, or could not.
+        keeper.key_is_saved().map_err(wrong)?;
+        say(format!(
+            "\nWhat happened after that is not in it. Somebody whose access was taken away since \
+             has it again, and what was sent since may be sent once more. Look at both.\n\n\
+             Start it with\n  nbk serve --folder '{0}'\n\
+             It makes no backups yet:\n  nbk backup add <folder> --folder '{0}'",
+            into.display()
+        ));
+        Ok(())
+    }
+
+    fn key(&self) -> Result<Key> {
+        let text = match &self.key_file {
+            Some(file) => {
+                let bytes = std::fs::read(file);
+                let bytes = bytes.map_err(|e| format!("{}: {e}", file.display()))?;
+                if bytes.len() == 32 {
+                    // The file as the organization keeps it.
+                    return Key::read(file).map_err(wrong);
+                }
+                String::from_utf8(bytes).map_err(|_| "there is no key in that file".to_owned())?
+            }
+            None => {
+                if std::io::stdin().is_terminal() {
+                    say("The key of the organization, as `nbk key` showed it:");
+                }
+                let mut line = String::new();
+                let read = std::io::stdin().lock().read_line(&mut line);
+                read.map_err(wrong)?;
+                line
+            }
+        };
+        Key::from_text(&text).map_err(wrong)
+    }
+}
+
+/// Folders of a tree that is in use.
+struct InUse<'a>(&'a Tree);
+
+impl StillFolders for InUse<'_> {
+    fn while_still(&self, node: &str, read: &mut dyn FnMut()) -> std::result::Result<(), String> {
+        self.0.while_still(node, read).map_err(|e| e.to_string())
+    }
+}
+
+/// Makes backups for as long as the server runs, on a thread of its own.
+pub struct Keeping {
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Keeping {
+    /// Begins. Has to be called from within the runtime.
+    pub fn begin(folder: &Path, store: Arc<Store>, tree: Tree) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (stopped, keeper) = (stop.clone(), Keeper::new(folder));
+        let runtime = tokio::runtime::Handle::current();
+        let keep = move || {
+            // For the tree, which waits for its turn at a folder.
+            let _in = runtime.enter();
+            let mut said = None;
+            while !stopped.load(Ordering::Relaxed) {
+                let news = keeper.run(&store, &InUse(&tree), &now, &stopped);
+                match news {
+                    Ok(news) => {
+                        said = None;
+                        news.iter().for_each(|news| tell(&tree, news));
+                    }
+                    Err(e) if said.as_ref() == Some(&e) => {}
+                    Err(e) => {
+                        eprintln!("nbk: backups: {e}");
+                        said = Some(e);
+                    }
+                }
+                std::thread::park_timeout(Duration::from_secs(5));
+            }
+        };
+        let thread = std::thread::Builder::new().name("backups".into());
+        // Without the thread there are no backups, and the server is still worth more
+        // than none.
+        let thread = thread
+            .spawn(keep)
+            .inspect_err(|e| eprintln!("nbk: no backups: {e}"));
+        Self {
+            stop,
+            thread: thread.ok(),
+        }
+    }
+}
+
+impl Drop for Keeping {
+    /// A backup that is being made stops at the next piece, and goes on from there
+    /// the next time.
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            thread.thread().unpark();
+            let _ = thread.join();
+        }
+    }
+}
+
+fn tell(tree: &Tree, news: &News) {
+    let text = match news {
+        News::Stopped { place, why } => {
+            format!(
+                "The backup to {} does not work any more: {why}",
+                place.display()
+            )
+        }
+        News::Damaged { what } => format!("Something in the organization is damaged: {what}"),
+    };
+    eprintln!("nbk: {text}");
+    if let Err(e) = tree.tell_admins(&text) {
+        eprintln!("nbk: nobody could be told: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::date;
+
+    #[test]
+    fn dates_are_right() {
+        assert_eq!(date(0), "1970-01-01 00:00 UTC");
+        assert_eq!(date(1_798_189_260_000), "2026-12-25 07:01 UTC");
+        assert_eq!(date(1_709_164_800_000), "2024-02-29 00:00 UTC");
+    }
+}

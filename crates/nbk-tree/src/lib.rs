@@ -31,6 +31,7 @@ mod records;
 mod removal;
 mod repeated;
 mod runs;
+mod safe;
 mod search;
 mod stored;
 mod talks;

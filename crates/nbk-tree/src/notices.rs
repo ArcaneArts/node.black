@@ -505,7 +505,7 @@ impl Inner {
     }
 
     /// Everybody who decides who can open a node: people, not AIs.
-    fn admins(&self, place: &Place, now: Time) -> Vec<NodeId> {
+    pub fn admins(&self, place: &Place, now: Time) -> Vec<NodeId> {
         let everybody = self.everybody();
         let people = everybody.all.values().filter(|person| {
             !person.account.avatar

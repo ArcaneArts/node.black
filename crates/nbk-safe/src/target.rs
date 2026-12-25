@@ -51,7 +51,7 @@ impl Folder {
     /// Makes the folder, for whoever wants to begin a backup there.
     pub fn make(&self) -> Result<()> {
         std::fs::create_dir_all(&self.root).map_err(|e| Error::io(&self.root, &e))?;
-        for folder in ["packs", "states", "new"] {
+        for folder in ["packs", "states", "damaged", "new"] {
             make_folder(&self.root.join(folder))?;
         }
         flush(&self.root)

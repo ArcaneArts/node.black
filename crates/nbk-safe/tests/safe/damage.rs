@@ -173,9 +173,9 @@ fn what_is_damaged_here_stays_good_in_the_backup() {
     restore(&place.open_elsewhere(&key), &key, None, &restored, NOW).unwrap();
     let store = Store::open(&restored).unwrap();
     let found = everything(&store);
-    let lost = expected
-        .iter()
-        .filter(|line| line.contains("Event") || line.contains("photo"));
+    // The list of changes goes on, so it is another line.
+    let lines = expected.iter().filter(|line| !line.starts_with('['));
+    let lost = lines.filter(|line| line.contains("Event") || line.contains("photo"));
     let lost: Vec<_> = lost.filter(|line| !found.contains(line)).collect();
     assert_eq!(lost, Vec::<&String>::new());
     assert_eq!(store.contents("notes").unwrap().it.unwrap().bytes, 13);
