@@ -56,6 +56,8 @@ questions! {
     kind(name: String) -> kind::Kind { |file, _limits| kind::of(file.parts(), &name) }
     /// See [`markdown::read`].
     markdown(name: String) -> String { |file, _limits| markdown::read(file, &name) }
+    /// See [`markdown::found`].
+    found(name: String) -> markdown::Found { |file, _limits| markdown::found(file, &name) }
 
     /// See [`text::decode`].
     text() -> text::Text { |file, limits| Ok(text::decode(&file.bytes(limits.input)?)) }

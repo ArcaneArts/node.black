@@ -6,14 +6,15 @@
 //!
 //! The first run fills the folder, which takes a while, and later ones use it
 //! again. Everything is measured three times, with the load of the computer next
-//! to it. Numbers from a busy computer only say how things compare within one
-//! run.
+//! to it, and how long the disk takes for one flush without the store. Numbers
+//! from a busy computer only say how things compare within one run.
 
 use nbk_driver::{
     Change, FieldDef, Holds, Is, Kind, Outcome, Query, Record, RecordDef, Test, Undo, json,
 };
 use nbk_store::*;
 use std::error::Error as Any;
+use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -36,7 +37,9 @@ fn main() -> Done {
     let folder = args.next().ok_or("say in which folder")?;
     let nodes: usize = args.next().map_or(Ok(2_000_000), |n| n.parse())?;
     let folder = Path::new(&folder);
+    let began = Instant::now();
     let store = Store::open(folder)?;
+    println!("Opened after {:?}. {}", began.elapsed(), load());
     let folders = fill(&store, nodes)?;
     println!(
         "\n{nodes} nodes. org.db is {} MB.",
@@ -44,6 +47,7 @@ fn main() -> Done {
     );
     println!("\n| What | Typical | Slowest 1% | Load |\n| --- | --- | --- | --- |");
     for _ in 0..3 {
+        flushes(folder)?;
         look(&store, folders)?;
         calendars(&store)?;
         import(&store)?;
@@ -274,6 +278,18 @@ fn time(times: usize, mut act: impl FnMut(usize) -> Done) -> Done<Vec<Duration>>
 /// Any number below another, the same ones every time.
 fn any(n: usize, below: usize) -> usize {
     (n.wrapping_mul(2_654_435_761) ^ (n >> 3)) % below
+}
+
+/// What the disk itself takes right now. No save can be faster than this.
+fn flushes(folder: &Path) -> Done {
+    let path = folder.join("flushed");
+    let mut file = std::fs::File::create(&path)?;
+    let times = time(200, |_| {
+        file.write_all(&[1; 4096])?;
+        Ok(file.sync_all()?)
+    })?;
+    show("One flush of a file, without the store", times);
+    Ok(std::fs::remove_file(path)?)
 }
 
 fn look(store: &Store, folders: usize) -> Done {

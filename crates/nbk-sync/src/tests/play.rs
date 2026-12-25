@@ -1,0 +1,1016 @@
+//! Several devices and a server, and everything that can go wrong between them.
+//!
+//! A play is made from a number, its seed. The same number always gives the same
+//! play, so one that ends badly can be watched again:
+//!
+//! ```text
+//! NBK_SEED=17 NBK_ROUNDS=1000 cargo test -p nbk-sync one_play -- --nocapture
+//! ```
+
+use super::faults::{self, Killed};
+use super::world::{Line, TOP, World, id};
+use crate::cache::hash_of;
+use crate::nodes::{self, Keep};
+use crate::{Clock, Device, Note, Ran, Settings, Step, waiting};
+use nbk_core::op::{self, Op};
+use nbk_core::{Error, Level, NodeId, Ref, Request, Target, Time};
+use nbk_driver::{Change, Record, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{Cursor, Read};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// Numbers that look random and are the same every time.
+pub struct Dice(u64);
+
+impl Dice {
+    pub fn new(seed: u64) -> Self {
+        Self(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x5851_f42d_4c95_7f2d)
+    }
+    pub fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+    pub fn below(&mut self, most: usize) -> usize {
+        (self.next() % most.max(1) as u64) as usize
+    }
+    /// True this often out of a hundred.
+    pub fn often(&mut self, percent: usize) -> bool {
+        self.below(100) < percent
+    }
+    pub fn pick<'a, T>(&mut self, from: &'a [T]) -> Option<&'a T> {
+        from.get(self.below(from.len()))
+    }
+}
+
+/// A clock that only the test moves.
+#[derive(Default)]
+pub struct TestClock {
+    pub now: AtomicI64,
+    pub running: AtomicU64,
+}
+
+impl Clock for TestClock {
+    fn now(&self) -> Time {
+        self.now.load(Ordering::Relaxed)
+    }
+    fn running(&self) -> Duration {
+        Duration::from_millis(self.running.load(Ordering::Relaxed))
+    }
+}
+
+/// One device, which can be ended and started again.
+pub struct Actor {
+    pub name: &'static str,
+    pub user: NodeId,
+    pub line: Arc<Line>,
+    pub clock: Arc<TestClock>,
+    folder: PathBuf,
+    room: Option<u64>,
+    device: Option<Device>,
+}
+
+impl Actor {
+    pub fn device(&mut self) -> Device {
+        let device = self.device.get_or_insert_with(|| {
+            let settings = Settings {
+                name: self.name.into(),
+                room: self.room,
+                part: 64,
+                ..Settings::default()
+            };
+            Device::open_with(
+                &self.folder,
+                self.line.clone(),
+                settings,
+                self.clock.clone(),
+            )
+            .unwrap()
+        });
+        device.clone()
+    }
+
+    pub fn end(&mut self) {
+        self.device = None;
+    }
+
+    /// Opens the same folder while it is open.
+    pub fn open_again(&self) -> crate::Result<Device> {
+        let settings = Settings::default();
+        Device::open(&self.folder, self.line.clone(), settings)
+    }
+
+    /// Lets the device work, perhaps to its death. Says whether it did anything.
+    pub fn step(&mut self) -> Result<bool, String> {
+        let device = self.device();
+        faults::WHO.set(self.name);
+        match catch_unwind(AssertUnwindSafe(|| device.step())) {
+            Ok(Ok(Step::Did)) => Ok(true),
+            Ok(Ok(Step::Idle(_))) => Ok(false),
+            Ok(Err(e)) => Err(format!("{} could not go on: {e}", self.name)),
+            Err(why) if why.is::<Killed>() => {
+                drop(device);
+                self.end();
+                Ok(true)
+            }
+            Err(why) => std::panic::resume_unwind(why),
+        }
+    }
+
+    /// Everything there is to do, with a connection.
+    pub fn settle(&mut self) -> Result<(), String> {
+        self.device().nudge();
+        // Whatever failed is tried again after a while, so time passes twice.
+        let mut naps = 2;
+        for _ in 0..5000 {
+            if self.step()? {
+                continue;
+            }
+            if naps == 0 {
+                return Ok(());
+            }
+            naps -= 1;
+            self.clock.running.fetch_add(400_000, Ordering::Relaxed);
+        }
+        let status = self.device().status().map_err(|e| e.to_string())?;
+        Err(format!("{} never comes to rest: {status:?}", self.name))
+    }
+}
+
+/// Something that was saved on a device, and may not get lost.
+#[derive(Debug, Clone)]
+enum Saved {
+    /// Contents, and what somebody saw before they wrote over it.
+    Contents(String, Option<String>),
+    /// One value of a field.
+    Field(String),
+}
+
+pub struct Play {
+    pub dice: Dice,
+    pub world: Arc<Mutex<World>>,
+    pub actors: Vec<Actor>,
+    saved: Vec<(&'static str, Saved)>,
+    /// Contents that somebody saw in something they threw away.
+    thrown: BTreeSet<String>,
+    /// Folders that somebody threw away without having looked into them. That
+    /// means everything in them.
+    unseen: BTreeSet<NodeId>,
+    count: u64,
+    story: Vec<String>,
+    _folder: tempfile::TempDir,
+}
+
+const NAMES: &[&str] = &[
+    "plan.md",
+    "Plan.md",
+    "notes.txt",
+    "a",
+    "docs",
+    "Docs",
+    "work",
+    "x.bin",
+];
+const EVENTS: &[&str] = &["e1", "e2", "e3"];
+
+/// What may go wrong in a play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Trouble {
+    pub cuts: bool,
+    pub kills: bool,
+    pub access: bool,
+    /// Only the first device changes anything.
+    pub alone: bool,
+}
+
+pub const EVERYTHING: Trouble = Trouble {
+    cuts: true,
+    kills: true,
+    access: true,
+    alone: false,
+};
+
+impl Play {
+    pub fn new(seed: u64) -> Self {
+        faults::plan_ids(Some(seed * 1_000_000));
+        faults::die_in(None);
+        let folder = tempfile::tempdir().unwrap();
+        let world = Arc::new(Mutex::new(World::new(&["sam", "dana"])));
+        let actor = |name: &'static str, user: &str, room| Actor {
+            name,
+            user: id(user),
+            line: Line::new(&world, user),
+            clock: Arc::default(),
+            folder: folder.path().join(name),
+            room,
+            device: None,
+        };
+        let actors = vec![
+            actor("Sam's Mac", "sam", None),
+            actor("Dana's PC", "dana", None),
+            actor("Sam's phone", "sam", Some(300)),
+        ];
+        Self {
+            dice: Dice::new(seed),
+            world,
+            actors,
+            saved: Vec::new(),
+            thrown: BTreeSet::new(),
+            unseen: BTreeSet::new(),
+            count: 0,
+            story: Vec::new(),
+            _folder: folder,
+        }
+    }
+
+    fn tell(&mut self, what: String) {
+        if std::env::var("NBK_SEED").is_ok() {
+            eprintln!("{what}");
+        }
+        self.story.push(what);
+    }
+
+    /// Everybody starts to follow the whole tree, apart from the phone.
+    pub fn begin(&mut self) -> Result<(), String> {
+        for i in 0..2 {
+            let device = self.actors[i].device();
+            let top = Target::from(id(TOP));
+            device.always(&top, true).map_err(|e| e.to_string())?;
+            self.actors[i].settle()?;
+        }
+        let device = self.actors[2].device();
+        let list = op::List {
+            r#ref: Target::from(id(TOP)),
+            after: None,
+            limit: None,
+        };
+        device
+            .run(Request::from(Op::from(list)))
+            .map_err(|e| e.to_string())?;
+        self.actors[2].settle()
+    }
+
+    /// Nodes that are there, on one device.
+    fn there(&mut self, who: usize, holds: Option<bool>) -> Vec<nodes::Node> {
+        let device = self.actors[who].device();
+        let mut all = Vec::new();
+        let seen = device.it.db.read(|c| {
+            for id in crate::db::all(c, "SELECT id FROM nodes", &[], |r| crate::db::id(r, 0))? {
+                let node = nodes::get(c, &id)?;
+                let fits = holds.is_none_or(|holds| node.holds == holds);
+                if fits && nodes::is_live(c, &id)? && !node.is_closed() {
+                    all.push(node);
+                }
+            }
+            Ok(())
+        });
+        seen.unwrap();
+        all.sort_by(|a, b| a.id.cmp(&b.id));
+        all
+    }
+
+    fn words(&mut self) -> Vec<u8> {
+        self.count += 1;
+        let mut text = format!("version {} ", self.count);
+        // Some are longer than what is sent at once.
+        for _ in 0..self.dice.below(4) * self.dice.below(20) {
+            text += "and more ";
+        }
+        text.into_bytes()
+    }
+
+    /// Does something on a device, the way an app would.
+    fn act(&mut self, who: usize) -> Result<(), String> {
+        let name = self.actors[who].name;
+        let files = self.there(who, Some(false));
+        let folders = self.there(who, Some(true));
+        let any: Vec<_> = files
+            .iter()
+            .chain(&folders)
+            .filter(|n| n.id != id(TOP))
+            .cloned()
+            .collect();
+        let device = self.actors[who].device();
+        let request = |op: Op| Request { op, id: None };
+        let what = self.dice.below(100);
+        let (said, op, bytes, saved) = if what < 30 {
+            // A new version of a file.
+            let Some(file) = self.dice.pick(&files).cloned() else {
+                return Ok(());
+            };
+            if file.kind == "calendar" {
+                return self.change_records(who, &file);
+            }
+            let bytes = self.words();
+            let hash = hash_of(&bytes);
+            let write = op::Write {
+                r#ref: Target::from(file.id.clone()),
+                text: None,
+                blob: None,
+                base: None,
+            };
+            let said = format!("writes {} ({}) {}", file.name, file.id, &hash[..6]);
+            (said, write.into(), Some(bytes), Some((hash, file.hash)))
+        } else if what < 55 {
+            let Some(folder) = self.dice.pick(&folders).cloned() else {
+                return Ok(());
+            };
+            let mut name = self.dice.pick(NAMES).unwrap().to_string();
+            let kind = match self.dice.below(10) {
+                0..5 => None,
+                5..9 => Some("folder".to_owned()),
+                _ => {
+                    name = format!("{name}.cal");
+                    None
+                }
+            };
+            let is_file = kind.is_none() && !name.ends_with(".cal");
+            // Now and then two people save the very same thing.
+            let bytes = if self.dice.often(15) {
+                b"the same everywhere".to_vec()
+            } else {
+                self.words()
+            };
+            let hash = hash_of(&bytes);
+            let said = format!("makes {name} in {} {}", folder.id, &hash[..6]);
+            let create = op::Create {
+                r#in: Target::from(folder.id),
+                id: None,
+                name,
+                kind,
+                input: Default::default(),
+                text: None,
+                blob: None,
+                rename: self.dice.often(30),
+            };
+            let saved = is_file.then_some((hash, None));
+            (said, create.into(), is_file.then_some(bytes), saved)
+        } else if what < 75 {
+            let (Some(node), Some(folder)) = (
+                self.dice.pick(&any).cloned(),
+                self.dice.pick(&folders).cloned(),
+            ) else {
+                return Ok(());
+            };
+            let name = self.dice.pick(NAMES).unwrap().to_string();
+            let to = self.dice.often(70).then(|| Target::from(folder.id.clone()));
+            let r#move = op::Move {
+                r#ref: Target::from(node.id.clone()),
+                to,
+                name: self.dice.often(60).then_some(name),
+                base: None,
+                rename: self.dice.often(50),
+            };
+            let said = format!(
+                "moves {} ({}) to {:?} {:?}",
+                node.name, node.id, r#move.to, r#move.name
+            );
+            (said, r#move.into(), None, None)
+        } else if what < 85 {
+            let Some(node) = self.dice.pick(&any).cloned() else {
+                return Ok(());
+            };
+            let trash = op::Trash {
+                r#ref: Target::from(node.id.clone()),
+                base: None,
+            };
+            let said = format!("throws away {} ({})", node.name, node.id);
+            let inside = |c: &rusqlite::Connection| {
+                let mut seen = Vec::new();
+                let mut unseen = Vec::new();
+                for id in nodes::below(c, &node.id)? {
+                    let node = nodes::get(c, &id)?;
+                    seen.extend(node.hash);
+                    unseen.extend((node.holds && !node.listed).then_some(id));
+                }
+                Ok((seen, unseen))
+            };
+            let (seen, unseen) = device.it.db.read(inside).unwrap();
+            self.thrown.extend(seen);
+            self.unseen.extend(unseen);
+            (said, trash.into(), None, None)
+        } else {
+            let calendars: Vec<_> = files
+                .iter()
+                .filter(|n| n.kind == "calendar")
+                .cloned()
+                .collect();
+            let Some(calendar) = self.dice.pick(&calendars).cloned() else {
+                return Ok(());
+            };
+            return self.change_records(who, &calendar);
+        };
+        let done = match bytes {
+            Some(bytes) => device.send(request(op), Box::new(Cursor::new(bytes))),
+            None => device.run(request(op)),
+        };
+        match done {
+            Ok(_) => {
+                self.tell(format!("{name} {said}"));
+                self.saved
+                    .extend(saved.map(|(hash, on)| (name, Saved::Contents(hash, on))));
+                Ok(())
+            }
+            // Fine things to be told.
+            Err(
+                Error::Taken { .. }
+                | Error::Refused { .. }
+                | Error::NotFound { .. }
+                | Error::Unavailable { .. }
+                | Error::NoAccess { .. },
+            ) => Ok(()),
+            Err(e) => Err(format!("{name} {said}: {e}")),
+        }
+    }
+
+    fn change_records(&mut self, who: usize, calendar: &nodes::Node) -> Result<(), String> {
+        let name = self.actors[who].name;
+        let device = self.actors[who].device();
+        let mut changes = Vec::new();
+        let mut saved = Vec::new();
+        for _ in 0..1 + self.dice.below(2) {
+            let event = self.dice.pick(EVENTS).unwrap().to_string();
+            if self.dice.often(15) {
+                let kind = "event".into();
+                changes.push(Change::Remove { kind, id: event });
+                continue;
+            }
+            let mut record = Record::new("event", &event);
+            for field in ["title", "place"] {
+                if self.dice.often(60) {
+                    self.count += 1;
+                    let mut value = format!("{field} {}", self.count);
+                    if self.dice.often(4) {
+                        value += " forbidden";
+                    }
+                    let text = Value::from(value.clone()).to_string();
+                    saved.push(Saved::Field(text));
+                    record = record.with(field, value);
+                }
+            }
+            changes.push(match self.dice.often(50) {
+                true => Change::Put(record),
+                false => Change::Patch(record),
+            });
+        }
+        let said = format!(
+            "{name} changes {} ({}): {changes:?}",
+            calendar.name, calendar.id
+        );
+        let merge = op::Merge {
+            r#ref: Target::from(calendar.id.clone()),
+            base: calendar.have.unwrap_or(0),
+            changes,
+            at: None,
+        };
+        match device.run(Request::from(Op::from(merge))) {
+            Ok(_) => {
+                self.tell(said);
+                self.saved.extend(saved.into_iter().map(|it| (name, it)));
+                Ok(())
+            }
+            Err(Error::NotFound { .. } | Error::Unavailable { .. } | Error::NoAccess { .. }) => {
+                Ok(())
+            }
+            Err(e) => Err(format!("{said}: {e}")),
+        }
+    }
+
+    /// One round: somebody does something, or something goes wrong.
+    pub fn round(&mut self, trouble: Trouble) -> Result<(), String> {
+        let who = self.dice.below(self.actors.len());
+        let what = self.dice.below(100);
+        if what < 45 {
+            if trouble.alone && who != 0 {
+                return Ok(());
+            }
+            return self.act(who);
+        }
+        if what < 80 {
+            for _ in 0..1 + self.dice.below(12) {
+                if !self.actors[who].step()? {
+                    break;
+                }
+            }
+            return Ok(());
+        }
+        let actor = &mut self.actors[who];
+        if what < 90 && trouble.cuts {
+            let said = match self.dice.below(6) {
+                0 => {
+                    actor.line.plug(false);
+                    "loses the connection"
+                }
+                1 => {
+                    let after = self.dice.often(50);
+                    actor.line.breaks_in(self.dice.below(8) as u32, after);
+                    "is going to lose the connection"
+                }
+                2 => {
+                    actor
+                        .line
+                        .is_short(self.dice.below(200) as u64, self.dice.often(50));
+                    "gets half of something"
+                }
+                _ => {
+                    actor.line.plug(true);
+                    actor.device().nudge();
+                    "has a connection"
+                }
+            };
+            let said = format!("{} {said}", actor.name);
+            self.tell(said);
+            return Ok(());
+        }
+        if what < 94 && trouble.kills {
+            let said = format!("{} is killed", actor.name);
+            if self.dice.often(30) {
+                actor.end();
+            } else {
+                faults::die_in(Some(self.dice.below(25) as u32));
+                for _ in 0..20 {
+                    if !actor.step()? {
+                        break;
+                    }
+                }
+                faults::die_in(None);
+            }
+            self.tell(said);
+            return Ok(());
+        }
+        if what < 96 {
+            // Somebody sets the clock, forward or back.
+            let by = self.dice.below(100_000_000_000) as i64 - 50_000_000_000;
+            actor.clock.now.fetch_add(by, Ordering::Relaxed);
+            actor.clock.running.fetch_add(20_000, Ordering::Relaxed);
+            return Ok(());
+        }
+        let mut world = crate::hold(&self.world);
+        if what == 96 {
+            world.restart();
+            return Ok(());
+        }
+        if !trouble.access {
+            return Ok(());
+        }
+        let folders: Vec<_> = world
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.holds)
+            .map(|(id, _)| id.clone())
+            .collect();
+        let Some(folder) = self.dice.pick(&folders).cloned() else {
+            return Ok(());
+        };
+        let said = if self.dice.often(25) && folder != id(TOP) {
+            let on = !world.nodes[&folder].limited;
+            world.limit(&folder, on);
+            format!("{folder} is limited: {on}")
+        } else {
+            let level = *self
+                .dice
+                .pick(&[
+                    None,
+                    Some(Level::Read),
+                    Some(Level::Write),
+                    Some(Level::Write),
+                ])
+                .unwrap();
+            world.share(folder.as_str(), "dana", level);
+            format!("dana gets {level:?} at {folder}")
+        };
+        drop(world);
+        self.tell(said);
+        Ok(())
+    }
+
+    /// Everybody has a connection again and all the time they need.
+    pub fn end(&mut self) -> Result<(), String> {
+        self.tell("everything calms down".into());
+        for actor in &mut self.actors {
+            actor.line.plug(true);
+        }
+        // Whoever lost everything and got it back wants to follow it again.
+        for i in 0..2 {
+            let may = crate::hold(&self.world).level(&self.actors[i].user, &id(TOP));
+            if may.is_some() {
+                self.actors[i].settle()?;
+                let device = self.actors[i].device();
+                let top = Target::from(id(TOP));
+                device.always(&top, true).map_err(|e| format!("top: {e}"))?;
+            }
+        }
+        // What one sends is news for the others.
+        for _ in 0..4 {
+            for actor in &mut self.actors {
+                actor.settle()?;
+            }
+        }
+        self.look()
+    }
+
+    /// Whether everything is the same everywhere, and nothing is lost.
+    pub fn look(&mut self) -> Result<(), String> {
+        let mut found = BTreeSet::new();
+        let mut fields = BTreeSet::new();
+        for who in 0..self.actors.len() {
+            self.compare(who)?;
+            let (name, device) = (self.actors[who].name, self.actors[who].device());
+            for (_, note) in device.status().map_err(|e| e.to_string())?.notes {
+                match note {
+                    Note::Kept { hash, .. } => {
+                        let mut bytes = Vec::new();
+                        let read = device.kept(&hash).map(|mut f| f.read_to_end(&mut bytes));
+                        if read.is_err() || hash_of(&bytes) != hash {
+                            return Err(format!("{name} does not have what it kept"));
+                        }
+                        found.insert(hash);
+                    }
+                    Note::Refused { was, .. } => {
+                        texts(&was, &mut fields);
+                    }
+                    _ => {}
+                }
+            }
+            for wait in device.it.db.read(waiting::everything).unwrap() {
+                texts(&serde_json::to_value(&wait.what).unwrap(), &mut fields);
+                let Some((hash, _)) = wait.contents() else {
+                    continue;
+                };
+                if !device.it.cache.has(hash) {
+                    return Err(format!("{name} waits to send what it does not have"));
+                }
+                found.insert(hash.to_owned());
+            }
+        }
+        let world = crate::hold(&self.world);
+        if let Some(twice) = world.twice.first() {
+            return Err(format!("this was done twice: {twice}"));
+        }
+        // What nobody wrote over is what somebody sees, and not only a version in
+        // the history that nobody knows to look for.
+        let mut seen = found.clone();
+        seen.extend(self.thrown.iter().cloned());
+        let found_by = |id: &NodeId| {
+            let within = world.way(id).iter().any(|up| self.unseen.contains(up));
+            within || !world.is_trashed(id)
+        };
+        let heads = world.nodes.iter().filter(|(id, _)| found_by(id));
+        seen.extend(heads.filter_map(|(_, node)| node.hash().cloned()));
+        let over: BTreeSet<_> = self
+            .saved
+            .iter()
+            .filter_map(|(_, saved)| match saved {
+                Saved::Contents(_, on) => on.as_ref(),
+                Saved::Field(..) => None,
+            })
+            .collect();
+        for (who, saved) in &self.saved {
+            if let Saved::Contents(hash, _) = saved
+                && !over.contains(hash)
+                && !seen.contains(hash)
+            {
+                return Err(format!("{who} saved {hash}, and nobody would find it"));
+            }
+        }
+        let versions = world.nodes.values().flat_map(|node| &node.versions);
+        found.extend(versions.map(|(_, hash)| hash.clone()));
+        fields.extend(world.values.iter().map(|(_, _, _, _, value)| value.clone()));
+        for (who, saved) in &self.saved {
+            let there = match saved {
+                Saved::Contents(hash, _) => found.contains(hash),
+                Saved::Field(value) => fields.contains(value),
+            };
+            if !there {
+                return Err(format!("{who} saved {saved:?}, and it is nowhere"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether a device has what its user can open, and nothing else.
+    fn compare(&mut self, who: usize) -> Result<(), String> {
+        let (name, user) = (self.actors[who].name, self.actors[who].user.clone());
+        let device = self.actors[who].device();
+        let world = crate::hold(&self.world);
+        let mut wrong: Vec<String> = Vec::new();
+        let seen = device.it.db.read(|c| {
+            for wait in waiting::everything(c)? {
+                // Only what it may not put there can still be here.
+                let folder = wait.into.clone();
+                let node = wait
+                    .node
+                    .as_ref()
+                    .and_then(|id| nodes::find(c, id).unwrap());
+                let make = node.is_some_and(|node| node.told.is_none());
+                let may = folder.as_ref().is_some_and(|folder| {
+                    let there = world.nodes.contains_key(folder);
+                    there && world.level(&user, folder) >= Some(Level::Write)
+                });
+                if wait.stuck.is_none() && !make || may {
+                    wrong.push(format!("this still waits: {wait:?}"));
+                }
+            }
+            let sql = "SELECT id FROM nodes";
+            let mut here = BTreeMap::new();
+            for id in crate::db::all(c, sql, &[], |r| crate::db::id(r, 0))? {
+                here.insert(id.clone(), nodes::get(c, &id)?);
+            }
+            for (id, node) in &here {
+                let Some(told) = &node.told else { continue };
+                let Some(real) = world.nodes.get(id) else {
+                    wrong.push(format!("{id} does not exist"));
+                    continue;
+                };
+                let level = world.level(&user, id);
+                if level.is_none() && node.is_closed() {
+                    // Only its name, as it was when the folder was last looked at.
+                    continue;
+                }
+                if world.is_trashed(id) {
+                    if nodes::is_live(c, id)? {
+                        wrong.push(format!(
+                            "{id} is in the trash and still here, in {:?}",
+                            world.way(id)
+                        ));
+                    }
+                    continue;
+                }
+                let parent = real.parent.as_ref();
+                let parent = parent.filter(|p| level.is_some() && world.level(&user, p).is_some());
+                let same = node.name == real.name
+                    && node.kind == real.kind
+                    && told.level == level
+                    && (level.is_none() || node.hash.as_ref() == real.hash())
+                    && (level.is_none() || node.parent.as_ref() == parent)
+                    && !node.gone;
+                if !same {
+                    wrong.push(format!(
+                        "{id} is {node:?} here and {real:?} there, {level:?}"
+                    ));
+                }
+                if node.keep == Keep::Online || level.is_none() {
+                    continue;
+                }
+                if let Some(hash) = real.hash() {
+                    let mut bytes = Vec::new();
+                    if let Ok(mut file) = device.it.cache.read(hash) {
+                        file.read_to_end(&mut bytes).unwrap();
+                    }
+                    if hash_of(&bytes) != *hash {
+                        wrong.push(format!("{id} should be here and is not"));
+                    }
+                }
+                let sql = "SELECT kind, id, fields FROM records WHERE node = ?1";
+                let records = crate::db::all(c, sql, &[&id.as_str()], |r| {
+                    let fields: Option<String> = r.get(2)?;
+                    Ok(((r.get(0)?, r.get(1)?), fields.unwrap_or_default()))
+                })?;
+                let records: BTreeMap<(String, String), String> = records.into_iter().collect();
+                let theirs = real.records.iter();
+                let theirs =
+                    theirs.map(|(k, (_, f))| (k.clone(), serde_json::to_string(f).unwrap()));
+                let theirs: BTreeMap<_, _> = theirs.collect();
+                if records != theirs {
+                    wrong.push(format!(
+                        "the records in {id} are {records:?} and not {theirs:?}"
+                    ));
+                }
+            }
+            // Whoever always syncs everything has everything.
+            if here
+                .get(&id(TOP))
+                .is_some_and(|top| top.keep == Keep::Always)
+            {
+                for id in world.nodes.keys() {
+                    let parent = world.nodes[id].parent.as_ref();
+                    let listed = parent.is_none_or(|p| world.level(&user, p).is_some());
+                    let within = world
+                        .way(id)
+                        .iter()
+                        .rev()
+                        .skip(1)
+                        .all(|up| world.level(&user, up).is_some());
+                    if listed && within && !world.is_trashed(id) && !here.contains_key(id) {
+                        wrong.push(format!("{id} is missing"));
+                    }
+                }
+            }
+            Ok(())
+        });
+        seen.map_err(|e| e.to_string())?;
+        match wrong.first() {
+            Some(_) => Err(format!("on {name}: {}", wrong.join("\n    "))),
+            None => Ok(()),
+        }
+    }
+
+    /// The last things that happened, for whoever has to find out why.
+    pub fn story(&self) -> String {
+        let from = self.story.len().saturating_sub(40);
+        self.story[from..].join("\n")
+    }
+}
+
+fn texts(value: &Value, out: &mut BTreeSet<String>) {
+    match value {
+        Value::String(_) => {
+            out.insert(value.to_string());
+        }
+        Value::Array(all) => all.iter().for_each(|one| texts(one, out)),
+        Value::Object(all) => all.values().for_each(|one| texts(one, out)),
+        _ => {}
+    }
+}
+
+/// Plays once from start to end.
+pub fn play(seed: u64, rounds: usize, trouble: Trouble) -> Result<(), String> {
+    let mut play = Play::new(seed);
+    let done = catch_unwind(AssertUnwindSafe(|| {
+        play.begin()?;
+        for round in 0..rounds {
+            play.round(trouble)?;
+            // Now and then everybody rests, so that a loss is found close to
+            // where it happened.
+            if round % 100 == 99 {
+                play.end()?;
+            }
+        }
+        play.end()
+    }));
+    let done = done.unwrap_or_else(|why| {
+        faults::die_in(None);
+        let text = why.downcast_ref::<String>().cloned();
+        Err(text.unwrap_or_else(|| "a panic".into()))
+    });
+    done.map_err(|e| format!("seed {seed}, {rounds} rounds: {e}\n{}", play.story()))
+}
+
+fn number(name: &str, or: usize) -> usize {
+    std::env::var(name)
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(or)
+}
+
+/// Plays many times, side by side, until one ends badly. Says how many there
+/// were. Stops early after `NBK_SECONDS`, for whoever looks for trouble with an
+/// endless list of seeds.
+fn play_many(
+    seeds: std::ops::Range<u64>,
+    rounds: usize,
+    trouble: Trouble,
+    flaw: Option<&'static str>,
+) -> Result<u64, String> {
+    let next = AtomicU64::new(seeds.start);
+    let played = AtomicU64::new(0);
+    let failed = Mutex::new(None);
+    let seconds = Duration::from_secs(number("NBK_SECONDS", 3600) as u64);
+    let began = std::time::Instant::now();
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                loop {
+                    let seed = next.fetch_add(1, Ordering::Relaxed);
+                    let over = crate::hold(&failed).is_some() || began.elapsed() > seconds;
+                    if seed >= seeds.end || over {
+                        return;
+                    }
+                    match faults::with_flaw(flaw, || play(seed, rounds, trouble)) {
+                        Ok(()) => played.fetch_add(1, Ordering::Relaxed),
+                        Err(e) => {
+                            crate::hold(&failed).get_or_insert(e);
+                            return;
+                        }
+                    };
+                }
+            });
+        }
+    });
+    let played = played.into_inner();
+    failed.into_inner().unwrap().map_or(Ok(played), Err)
+}
+
+/// The proof: many plays with many seeds. `NBK_FROM`, `NBK_SEEDS` and
+/// `NBK_ROUNDS` choose others.
+#[test]
+fn many_plays() {
+    let (from, seeds) = (number("NBK_FROM", 0) as u64, number("NBK_SEEDS", 24) as u64);
+    let rounds = number("NBK_ROUNDS", 120);
+    match play_many(from..from + seeds, rounds, EVERYTHING, None) {
+        Ok(played) => println!("{played} plays of {rounds} rounds from seed {from}"),
+        Err(e) => panic!("{e}"),
+    }
+}
+
+/// A thousand rounds in one go.
+#[test]
+fn a_thousand_rounds() {
+    let seed = number("NBK_SEED", 7) as u64;
+    play(seed, 1000, EVERYTHING).unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// Copies of the engine that each do one thing wrong.
+const FLAWS: &[&str] = &[
+    "writes over what somebody else wrote",
+    "throws away what somebody else changed",
+    "forgets a change before the server has it",
+    "forgets what was changed in something thrown away",
+    "throws away what cannot be sent",
+    "clears what the server does not have",
+    "does not notice that access was taken",
+    "goes on from a place it has not reached",
+    "takes half of the contents for all of them",
+    "sends the same thing as if it was new",
+];
+
+/// The plays are worth something only if they notice a loss.
+#[test]
+fn every_flaw_is_noticed() {
+    std::thread::scope(|scope| {
+        for flaw in FLAWS {
+            scope.spawn(move || {
+                // A device that looks at everything again would find what it missed.
+                let trouble = Trouble {
+                    access: *flaw != "goes on from a place it has not reached",
+                    ..EVERYTHING
+                };
+                let found = play_many(5000..5400, 120, trouble, Some(flaw));
+                let found = found.expect_err(&format!("nobody noticed: {flaw}"));
+                let first = found.lines().next().unwrap_or_default();
+                // It has to be because of the flaw.
+                let seed = first.split(&[' ', ','][..]).nth(1);
+                let seed = seed.and_then(|seed| seed.parse().ok()).unwrap();
+                play(seed, 120, trouble).unwrap_or_else(|e| panic!("without a flaw: {e}"));
+                println!("{flaw}: {}", first.chars().take(160).collect::<String>());
+            });
+        }
+    });
+}
+
+/// Plays with the seed and the rounds of your choice.
+#[test]
+fn one_play() {
+    let (seed, rounds) = (number("NBK_SEED", 1), number("NBK_ROUNDS", 200));
+    play(seed as u64, rounds, EVERYTHING).unwrap();
+}
+
+#[test]
+fn nothing_goes_wrong_when_nothing_goes_wrong() {
+    let trouble = Trouble {
+        cuts: false,
+        kills: false,
+        access: false,
+        alone: false,
+    };
+    for seed in 0..number("NBK_SEEDS", 8) as u64 {
+        play(1000 + seed, 100, trouble).unwrap();
+    }
+}
+
+/// A device by itself never makes a second version of anything, and everything it
+/// did happened once.
+#[test]
+fn a_device_alone_sends_everything_once() {
+    let trouble = Trouble {
+        alone: true,
+        access: false,
+        ..EVERYTHING
+    };
+    for seed in 0..number("NBK_SEEDS", 8) as u64 {
+        let mut play = Play::new(2000 + seed);
+        let done = (|| {
+            play.begin()?;
+            for _ in 0..150 {
+                play.round(trouble)?;
+            }
+            play.end()
+        })();
+        done.unwrap_or_else(|e: String| panic!("seed {}: {e}\n{}", 2000 + seed, play.story()));
+        let world = crate::hold(&play.world);
+        for (id, node) in &world.nodes {
+            assert!(
+                !node.name.contains("(from"),
+                "seed {seed}: {id} is {}",
+                node.name
+            );
+            let mut versions = node.versions.clone();
+            versions.dedup_by_key(|(_, hash)| hash.clone());
+            assert_eq!(versions, node.versions, "seed {seed}: {id} was sent twice");
+        }
+    }
+}
+
+/// The ref that something made on a device has, for tests that look closer.
+pub fn made(ran: Ran) -> Ref {
+    match ran {
+        Ran::Done(op::Answer::Create(made)) => made.entry.r#ref,
+        other => panic!("{other:?}"),
+    }
+}

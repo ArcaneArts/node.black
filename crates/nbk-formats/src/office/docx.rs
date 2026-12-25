@@ -4,6 +4,7 @@ use super::xml::{Piece, Tag, Xml};
 use super::{Package, title};
 use crate::Result;
 use crate::doc::{Block, Document, Span, Table, flat, is_blank, push};
+use crate::html;
 use crate::source::ReadSeek;
 use std::collections::HashMap;
 
@@ -289,7 +290,7 @@ impl Word {
                 }
                 "hyperlink" => {
                     let known = tag.get("r:id").and_then(|id| self.links.get(id));
-                    link = known.filter(|l| l.contains(':')).cloned();
+                    link = known.and_then(|l| html::address(l));
                 }
                 "docPr" => {
                     let words = tag.get("descr").or(tag.get("title")).unwrap_or_default();

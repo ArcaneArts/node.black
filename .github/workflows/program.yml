@@ -13,9 +13,10 @@ permissions:
   contents: read
 
 concurrency:
-  # Only the newest is worth finishing.
+  # One at a time. Whoever waits is replaced by something newer, and what has
+  # started is finished, or a busy day would never build one.
   group: program-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
