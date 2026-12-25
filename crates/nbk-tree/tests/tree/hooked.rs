@@ -9,9 +9,11 @@ use std::io::Read;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+type Then = Box<dyn FnOnce() + Send>;
+
 /// What to do at the next such moment. Once.
 #[derive(Clone, Default)]
-pub struct Hook(Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>);
+pub struct Hook(Arc<Mutex<Option<Then>>>);
 
 impl Hook {
     pub fn set(&self, then: impl FnOnce() + Send + 'static) {
