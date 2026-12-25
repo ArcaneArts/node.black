@@ -33,6 +33,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - `Board` draws all its cards, and was never measured with many.
 - A finger that holds a card on a `Board` lifts it, so on a phone its menu is only on the page of the card.
 
+## Apps
+
+- On the Android emulator a long list scrolled at about 20 frames a second. The Mac was too busy for a fair test. Try it on a real phone first.
+- The page of a phone app on Android runs under the clock, and in dark mode the clock is black on black. The phone plugin in [APPS.md](APPS.md#the-plugins-we-write) fixes both and is not written yet.
+- On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
+- Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
+
 ## File formats
 
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
@@ -42,7 +49,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Web app
 
 - There is no server behind it yet. `apps/web` runs on made-up data in memory.
-- A file and a user have no page of their own yet, only a look beside the list.
+- A user has no page of their own yet, only a look beside the list.
+- There is no preview for PDFs and office documents. They can be downloaded.
+- Comments on words are only in the list. The page does not mark the words, and new ones cannot point at any.
+- An older version of a page does not show what it changed. Code does.
+- When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
+- Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
 - Trouble, such as a failing pull request, shows on its own row and beside the list of the folder it is in. It does not show on a closed folder, or further up.
 - Someone who shares with an avatar and cannot open its page is told that its Admins can connect AIs to it, without their names. The core does not say who they are.
 - Above 300 things in a folder, rows do not say what is going on with them.
@@ -56,7 +68,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
-- Not built yet, and says so: search, what points at a node, comments, notices, runners, secrets, asking for access, removing a user, protocols of a node's own, and connecting to other servers.
+- Not built yet, and says so: search, what points at a node, comments, secrets, removing a user, protocols of a node's own, and connecting to other servers.
+- Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
+- A file that came with a notice can only be read as text, up to 1 MB.
 - Undo in a node that syncs its own way, such as a repository, is not built yet.
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
 - Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.

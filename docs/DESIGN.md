@@ -259,6 +259,22 @@ Search results are filtered by access before they are counted. A count is a leak
 - **Undoing an undo** puts everything back. It is a change like any other.
 - Undo needs what the change itself needed. Taking back a share takes Admin.
 
+### Telling people, and asking for access
+
+- **Who is told** is decided when the change is saved, and saved with it. The driver says "everyone", "whoever is here", "the Admins" or one person. The core leaves out whoever did it by hand, people who cannot open the node, people who silenced it, and anybody the driver says does not want it. What an AI does on your account was not you, so you are told.
+- **Silencing** works on any node and everything in it: everything, only what is for me in person, or nothing. Quiet hours go by the clock of the device that would make the noise.
+- **An invitation** can reach somebody who cannot open the node. They get the sentence and the file in it, and not even the name of the node.
+- **Asking for access** answers the same whether or not there is something. The Admins get one notice for each person who asks, however often. An AI that runs into something closed asks by itself. If it is on your account and you could open the thing, you are the one who is asked, because it is your limit.
+
+### Runners
+
+- A runner runs by the clock, soon after its node changed, all the time, or at a moment somebody asked for. One runner of a node never runs twice at once, and what is asked for during a run leads to another.
+- A run is nobody, or the person who asked for it, with what they can open by then. If they cannot open the node any more, nothing runs.
+- If the program dies during a run, it is done again, and saving the same thing twice changes nothing.
+- A runner that fails is tried again after 2, 4, 8 seconds and so on, up to an hour. After three times in a row the node says that it is stuck, and why.
+- What a runner changed is no reason for itself to run again.
+- In the trash, runners rest.
+
 ### When a driver does something wrong
 
 It is asked on the thread of the one call it is for. If it panics, that call fails. If it takes too long, the call fails and whatever it returns later is not saved. Everything it returns is checked before anything is saved: the types of all fields, blobs that nobody stored, refs that are none, sentences without their values, and changes to what others see by somebody who only has Read.
@@ -474,7 +490,7 @@ Changes made offline wait. Actions do not, unless the driver says it is safe. An
 
 ### On your computer
 
-The desktop app lives in the menu bar or system tray, because syncing has to continue with every window closed. The tray shows what is moving, what is stuck and what needs a decision, and can pause everything. Its window is the same web app. [Tauri](https://v2.tauri.app/learn/system-tray/) is the first candidate for the shell, since it is Rust and has a tray built in.
+The desktop app lives in the menu bar or system tray, because syncing has to continue with every window closed. The tray shows what is moving, what is stuck and what needs a decision, and can pause everything. Its window is the same web app. It is built with Tauri, which is Rust and has a tray. [APPS.md](APPS.md#on-the-desktop) has what works.
 
 It puts the whole tree in Finder, with contents arriving as you open things. Each kind has its form on disk, so an inbox is a folder of `.eml` files and a calendar is a folder of `.ics` files, and other programs can open them.
 
@@ -484,7 +500,7 @@ Computers holding the same data pass pieces directly to each other when they can
 
 ### In a browser and on a phone
 
-For now there is one app, in React and Vite, for browsers, phones and the desktop. Calendar, Mail and the document editor may get native apps later. That is undecided.
+The screens are React and Vite everywhere. In a browser that is the web app. On phones and the desktop, the same screens run inside small apps built with Tauri, one for everything and one per job, with our Rust and SQLite in each. [APPS.md](APPS.md) says how, and what was tried.
 
 The web app keeps what you use in the browser's own storage, and that storage is not ours to promise. Safari [deletes it after 7 days](https://webkit.org/tracking-prevention/) without a visit, unless the site was added to the home screen. So "Always sync" appears in the desktop app and in the installed web app, and an ordinary browser tab does not offer it.
 
@@ -642,6 +658,7 @@ packages/
 apps/
   web             The main app, in React and Vite
   shell           What the desktop and phone apps share
+  main            The app with everything, for desktop and phones
   ...             One folder per separate app
 drafts/           Throwaway screens. See UI.md.
 ```

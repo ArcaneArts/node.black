@@ -16,6 +16,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [flate2](https://github.com/rust-lang/flate2-rs) | MIT or Apache-2.0 | Unpacking what `git` compresses on its way to us |
 | [getrandom](https://github.com/rust-random/getrandom) | MIT or Apache-2.0 | Random IDs and keys, from the operating system |
 | [gitoxide](https://github.com/GitoxideLabs/gitoxide): `gix-hash`, `gix-object`, `gix-odb`, `gix-ref`, `gix-validate` | MIT or Apache-2.0 | Reading Git repositories |
+| [html5ever](https://github.com/servo/html5ever) | MIT or Apache-2.0 | Reading HTML the way browsers do |
 | [imara-diff](https://github.com/pascalkuthe/imara-diff) | Apache-2.0 | Comparing files line by line |
 | [jiff](https://github.com/BurntSushi/jiff) | MIT or Unlicense | Dates and times |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
@@ -26,6 +27,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [schemars](https://github.com/GREsau/schemars) | MIT | Describing our types as JSON Schema, for MCP and the generated client |
 | [serde](https://serde.rs), [serde_json](https://github.com/serde-rs/json), [serde_path_to_error](https://github.com/dtolnay/path-to-error) | MIT or Apache-2.0 | Data in and out |
 | [sha2](https://github.com/RustCrypto/hashes) | MIT or Apache-2.0 | Naming blobs |
+| [Tauri](https://tauri.app), with its single-instance plugin | MIT or Apache-2.0 | The desktop and phone apps. It brings about 480 crates. All are permissive except five under MPL-2.0, which fits as well. |
 | [tempfile](https://github.com/Stebalien/tempfile) | MIT or Apache-2.0 | Folders and files that remove themselves |
 | [thiserror](https://github.com/dtolnay/thiserror) | MIT or Apache-2.0 | Error types |
 | [tokio](https://tokio.rs) | MIT | Waiting for many things at once |

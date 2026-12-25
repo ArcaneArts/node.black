@@ -1,6 +1,6 @@
 import { GitBranch, Laptop, NotebookText, Smartphone } from 'lucide-react';
 import { useState } from 'react';
-import { Ago, Beside, Board, Browse, Checklist, Count, Face, Faces, Facts, Feed, Figure, Heading, History, Keep, Largest, List, Look, People, Section, type Sort, Status, Summary, SyncMark, Tabs, Tag, TINTS, Trend, Used, Act, ActRow, Go, Headline, Mark, Prose, Text, Strong, Code, Copy, Canvas, useWords, size } from '../../src/index.ts';
+import { Ago, Beside, Board, Browse, Checklist, Count, Face, Faces, Facts, Feed, Figure, Heading, History, Keep, Largest, List, Look, People, Section, type Sort, Status, Summary, SyncMark, Tabs, Tag, TINTS, Trend, Used, Act, ActRow, Go, Picture, Steps, Headline, Mark, Prose, Text, Strong, Code, Copy, Canvas, useWords, size } from '../../src/index.ts';
 import { Art } from '../art.tsx';
 import type { Specimen } from '../bench.ts';
 import { ago, DAY, drawNode, HOURS, host, node, nodeActs, type Node, NOW, PICTURES, TREE } from '../sample.tsx';
@@ -80,6 +80,10 @@ export const LOOKS: Specimen[] = [
   { of: 'History', state: 'now', wide: true, draw: () => <Past start={3} /> },
   { of: 'History', state: 'an older version', wide: true, draw: () => <Past start={1} /> },
   { of: 'History', state: '342 versions', wide: true, draw: () => <Past start={210} many /> },
+  { of: 'Picture', state: 'with comments on it', wide: true, draw: () => <Hung /> },
+  { of: 'Picture', state: 'pointing at a spot', draw: () => <Framed><Picture src={HARBOR} name="harbor at dusk.png" placing onPlace={() => {}} /></Framed> },
+  { of: 'Picture', state: 'that cannot be shown', draw: () => <Framed><Picture src="data:image/png;base64,AAAA" name="broken.png" /></Framed> },
+  { of: 'Steps', state: 'in the middle, at the end, and unknown', draw: () => <ActRow><Steps at={416} of={50_000} what="picture" onStep={() => {}} /><Steps at={2} of={3} what="picture" onStep={() => {}} /><Steps at={4} of={undefined} what="picture" onStep={() => {}} /></ActRow> },
   { of: 'Largest', state: 'what uses the space', draw: () => <Look of={{ as: 'chart', chart: <Largest parts={[{ id: 'photos', name: 'photos', size: 214e9 }, { id: 'users', name: 'users', size: 70e9 }, { id: 'support', name: 'support', size: 3.8e9 }, { id: 'projects', name: 'projects', size: 256e6 }]} /> }} /> },
   { of: 'Used', state: 'with room', draw: () => <Used limit={50e9} parts={[{ id: 'scans', name: 'scans', size: 13.8e9, to: '/' }, { id: 'taxes', name: 'taxes', size: 312e6, to: '/' }, { id: 'journal', name: 'journal', size: 14e6, to: '/' }, { id: 'old', name: 'Old versions', size: 3.1e9, old: true }, { id: 'trash', name: 'Trash', size: 1.2e9, old: true }]}><Go quiet to="/">Open folder</Go></Used> },
   { of: 'Used', state: 'almost full', draw: () => <Used limit={20e9} parts={[{ id: 'files', name: 'Files', size: 14.2e9 }, { id: 'old', name: 'Old versions', size: 4.9e9, old: true }]} /> },
@@ -109,6 +113,16 @@ export const MARKS: Specimen[] = [
   { of: 'Copy', state: 'an address', draw: () => <Copy text="https://tidewater.example/mcp/claude" /> },
   { of: 'Canvas', state: 'an empty frame', draw: () => <Canvas reason="Shows the frame in the workbench" label="A drawing"><Art seed={3} /></Canvas> },
 ];
+
+/** A picture with an address, which `Art` has not. */
+const HARBOR = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#20344a"/><stop offset=".6" stop-color="#6f93a8"/><stop offset=".62" stop-color="#dfe3d3"/><stop offset="1" stop-color="#20344a"/></linearGradient></defs><rect width="1200" height="800" fill="url(#a)"/><circle cx="300" cy="280" r="60" fill="#fff4dc"/></svg>')}`;
+function Framed({ children }: { children: React.ReactNode }) {
+  return <div style={{ height: 260, display: 'flex', flexDirection: 'column' }}>{children}</div>;
+}
+function Hung() {
+  const [chosen, setChosen] = useState<string | null>('boats');
+  return <div style={{ height: 420, display: 'flex', flexDirection: 'column' }}><Picture src={HARBOR} name="harbor at dusk.png" pins={[{ id: 'boats', who: 'lee', text: 'Can we lose these two?', x: 0.63, y: 0.6 }, { id: 'sky', who: 'claude', text: 'Keep this corner empty', x: 0.82, y: 0.24 }]} chosen={chosen} onChoose={setChosen} /></div>;
+}
 
 function Panelled({ children }: { children: React.ReactNode }) {
   return <div className="nb-panel-in">{children}</div>;

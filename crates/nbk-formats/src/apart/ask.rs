@@ -3,7 +3,7 @@
 
 use super::{Apart, wire};
 use crate::component::Components;
-use crate::{Result, Source, ics, mail, mbox, text, vcf};
+use crate::{Result, Source, html, ics, mail, mbox, text, vcf};
 use serde::{Deserialize, Serialize};
 
 /// Bytes in an answer, such as an attachment. They travel as they are.
@@ -56,9 +56,23 @@ questions! {
     mail() -> mail::Mail { |file, limits| mail::read(&file.bytes(limits.input)?) }
     /// See [`mail::head`].
     mail_head() -> mail::Mail { |file, limits| mail::head(&file.bytes(limits.input)?) }
+    /// See [`mail::heads`].
+    mail_heads(sizes: Vec<u64>) -> Vec<Option<mail::Mail>> {
+        |file, limits| mail::heads(&file.bytes(limits.input)?, &sizes)
+    }
+    /// A mail and its HTML made safe, in one go. See [`mail::read`] and
+    /// [`html::clean`].
+    mail_shown(width: u32) -> (mail::Mail, Option<html::Clean>) {
+        |file, limits| mail::shown(&file.bytes(limits.input)?, width)
+    }
     /// See [`mail::part`].
     mail_part(index: usize) -> Bytes {
         |file, limits| mail::part(&file.bytes(limits.input)?, index).map(Bytes)
+    }
+
+    /// See [`html::clean`]. The encoding is found out.
+    html(width: u32) -> html::Clean {
+        |file, limits| html::clean(&html::decode(&file.bytes(limits.input)?), width)
     }
 
     /// See [`mbox::list`].
