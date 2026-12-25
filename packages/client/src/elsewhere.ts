@@ -25,7 +25,7 @@ export const holdsWork = ({ op, input, bytes }: Pick<Refused, 'op' | 'input' | '
   (op === 'create' || op === 'write') && (bytes !== undefined || typeof input.text === 'string' || typeof input.blob === 'string');
 
 /** `plan.md` as `plan (from sam).md`, beside what somebody else wrote. */
-function beside(name: string, who: string): string {
+export function beside(name: string, who: string): string {
   const from = ` (from ${who.replace(/[/\\:()]/g, '').slice(0, 40).trim()})`;
   if (name.includes(from)) return name;
   const dot = name.lastIndexOf('.');

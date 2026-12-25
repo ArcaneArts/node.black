@@ -26,6 +26,7 @@ nbk-chat = { path = "../../drivers/chat" }
 nbk-files = { path = "../../drivers/files" }
 nbk-formats.workspace = true
 nbk-store.workspace = true
+nbk-table = { path = "../../drivers/table" }
 nbk-users = { path = "../../drivers/users" }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

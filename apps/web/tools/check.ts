@@ -4,6 +4,7 @@
 
 import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollFrames, start, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
+import { CALENDAR } from './check-calendar.ts';
 import { CHAT } from './check-chat.ts';
 import { FILE } from './check-file.ts';
 import { MAIL } from './check-mail.ts';
@@ -12,7 +13,7 @@ import { SIGN_IN } from './check-sign-in.ts';
 import { USER } from './check-user.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
-const FOLDER = ['Open', 'Share', 'Always sync', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Move to trash'];
+const FOLDER = ['Open', 'Share', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Move to trash'];
 /** The made-up server, to pull its plug or act as somebody else. */
 const other = (page: Page, user: string, op: string, input: unknown) => page.evaluate(([who, what, sent]) => (window as unknown as { wire: { other: (...all: unknown[]) => Promise<unknown> } }).wire.other(who, what, sent), [user, op, input] as const);
 const plug = (page: Page, on: boolean) => page.evaluate((to) => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(to), on);
@@ -37,7 +38,7 @@ const CHECKS: Check[] = [
     async run(page) {
       const box = await boxOf(page, row('contracts'));
       await touch(page, box.x + 120, box.y + 20, { hold: 700 });
-      same(await menu(page), FOLDER.map((one) => one.replace('Mac', 'phone')), 'hold');
+      same(await menu(page), FOLDER.filter((one) => one !== 'Sync a folder here').map((one) => one.replace('Mac', 'phone')), 'hold');
       must(page.url().endsWith('/projects/api'), 'holding opened the folder');
       // In one step: on a busy machine a slow tap would count as a hold.
       await page.touchscreen.tap(box.x + 120, box.y + 20);
@@ -132,6 +133,19 @@ const CHECKS: Check[] = [
       same((await marks()).slice(1, 4), ['Always synced', 'Always synced', 'Always synced'], 'after');
       await page.getByRole('button', { name: 'Undo' }).click();
       same((await marks())[1], before[1], 'after undo');
+    },
+  },
+  {
+    name: 'tree: a folder of this computer goes where it is asked for', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator(row('contracts')).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Sync a folder here' }).click();
+      await page.getByText('tide pictures is syncing').waitFor();
+      await page.locator(row('contracts')).getByRole('button', { name: 'Look inside' }).click();
+      await page.locator(row('tide pictures')).waitFor();
+      // A file has nothing in it.
+      await page.locator(row('README.md')).click({ button: 'right' });
+      must(!(await menu(page)).includes('Sync a folder here'), 'a file offers it');
     },
   },
   {
@@ -285,17 +299,15 @@ const CHECKS: Check[] = [
     name: 'actions: one from a manifest gets a form, and says what is missing', at: '/at/projects/api', on: desktop,
     async run(page) {
       await page.locator(row('launch')).click({ button: 'right' });
-      await page.getByRole('menuitem', { name: 'Add an event' }).click();
-      await dialog(page).getByRole('button', { name: 'Add an event' }).click();
+      await page.getByRole('menuitem', { name: 'Add event' }).click();
+      await dialog(page).getByRole('button', { name: 'Add event' }).click();
       await dialog(page).getByText('Title is needed').waitFor();
       await dialog(page).getByRole('textbox', { name: 'Title' }).fill('Regatta');
-      await dialog(page).getByRole('button', { name: 'Starts' }).click();
-      await page.getByRole('button', { name: 'Thu 31 Dec' }).click();
-      await page.keyboard.press('Escape');
-      await dialog(page).getByRole('button', { name: 'Add an event' }).click();
-      await page.getByText('Add an event: launch').waitFor();
-      await page.goto(new URL('/apps/example-calendar', page.url()).href);
-      await page.locator(row('Launch call')).waitFor();
+      await dialog(page).getByRole('textbox', { name: /^Starts/ }).fill('2026-12-31');
+      await dialog(page).getByRole('button', { name: 'Add event' }).click();
+      await page.getByText('Add event: launch').waitFor();
+      await page.goto(new URL('/apps/calendar', page.url()).href);
+      await page.getByRole('button', { name: /^Launch call/ }).first().waitFor();
     },
   },
   {
@@ -347,7 +359,7 @@ const CHECKS: Check[] = [
       same(await page.evaluate(() => document.getAnimations().length), 0, 'animations');
     },
   },
-  ...['/at/projects/api', '/at/projects/api?share=node:api', '/shared?me=claude', '/apps/example-calendar'].map((at): Check => ({
+  ...['/at/projects/api', '/at/projects/api?share=node:api', '/shared?me=claude', '/apps/calendar'].map((at): Check => ({
     name: `fits a small phone: ${at}`, at, on: { ...phone, viewport: { width: 320, height: 568 } },
     async run(page) {
       await page.waitForTimeout(200);
@@ -360,8 +372,8 @@ const CHECKS: Check[] = [
       await page.evaluate(() => navigator.serviceWorker.ready);
       await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
       await page.context().setOffline(true);
-      await page.goto(new URL('/apps/example-calendar', page.url()).href);
-      await page.locator(row('Launch call')).waitFor();
+      await page.goto(new URL('/apps/calendar', page.url()).href);
+      await page.getByRole('button', { name: /^Launch call/ }).first().waitFor();
       await page.context().setOffline(false);
     },
   },
@@ -380,4 +392,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...FILE, ...MAIL, ...NOTES, ...USER, ...SIGN_IN, ...CHAT], await start((to) => to.slice(1), { mode: 'made-up' }));
+await runChecks([...CHECKS, ...CALENDAR, ...FILE, ...MAIL, ...NOTES, ...CHAT, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));

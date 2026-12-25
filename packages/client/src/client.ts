@@ -282,8 +282,13 @@ export class Client {
     }
   }
 
-  /** What is known about a node without asking, for a title while it loads. */
-  entry = (target: string): Entry | undefined => this.known.entry(target);
+  /** What is known about a node without asking, for a title while it loads. With
+   * what is on its way, so that it never has the name from before a rename. */
+  entry = (target: string): Entry | undefined => {
+    const said = this.known.entry(target);
+    if (!said) return undefined;
+    return this.pending.reduce((now, one) => (one.guess ? (one.guess('get', { ref: said.ref } as Input<'get'>, now) as Entry) : now), said);
+  };
 
   // Changing.
 

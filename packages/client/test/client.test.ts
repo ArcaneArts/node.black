@@ -79,6 +79,15 @@ test('a refused change is taken back, and somebody is told', async (t) => {
   assert.deepEqual(problems.map((one) => one.message), ['There is something called launch brief.md here already']);
 });
 
+test('a new name counts everywhere from the first moment', async (t) => {
+  const { client } = open(t);
+  await look(t, client, 'get', { ref: '/projects/api/README.md' });
+  const it = client.do('move', { ref: 'node:readme', name: 'rules.md' });
+  assert.equal(client.entry('node:readme')?.name, 'rules.md');
+  await it.done;
+  assert.equal(client.entry('node:readme')?.name, 'rules.md');
+});
+
 test('something that moves leaves one list and arrives in the other', async (t) => {
   const { client } = open(t, { wire: standIn({ wait: 20 }) });
   const from = await look(t, client, 'list', { ref: 'node:api' });

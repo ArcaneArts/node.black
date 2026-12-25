@@ -88,7 +88,8 @@ A comment can point at a place in the contents. `NodeComments` takes it as `plac
 | `go(address)`, `replace(address)` | Goes somewhere. `replace` leaves no step for Back. |
 | `toPath`, `toRef`, `toApp` | Addresses. Use `toRef` for a link that somebody keeps: it survives a rename. |
 | `useAddress()` | The address of a node or a part of it, for a link on this screen |
-| `useKinds()` | The icon, the name and the manifest of any node |
+| `useWay()`, `useVisit()` | The address of what a link leads to, and going there. Inside an app, what is of its kind stays in the app. |
+| `useKinds()` | The icon, the name and the manifest of any node. `viewerOf(name)` is what a driver draws for a file with that name, from `files` in its `driver()`. |
 | `callAction(…)` | Runs an action from a manifest, and asks for its input first |
 | `textHosts(client, node)`, `NodeCard` | What `TextEditor` needs from the app: people and things to link to, pictures, dropped files |
 | `download(address, name)` | Has the browser keep a file |
@@ -124,7 +125,7 @@ The same `App` with `only`, and the drivers it needs:
 <App wire={wire} me={me} drivers={[calendar, users]} only="calendar" />
 ```
 
-It begins with that app instead of the tree. Everything else still opens by its address.
+It begins with that app instead of the tree, and what is of its kind always opens in it. Everything else still opens by its address. `/?only=notes` tries one on the made-up organization.
 
 ## Signing in
 

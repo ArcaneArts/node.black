@@ -380,6 +380,14 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "ai",
+              "name": "Made by an AI for them",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "personal": false,
@@ -420,6 +428,14 @@
                 "many": "number"
               },
               "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ai",
+              "name": "Made by an AI for them",
+              "holds": "bool",
+              "required": false,
               "indexed": false,
               "worked_out": false
             }
@@ -1798,6 +1814,14 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "ai",
+              "name": "Made by an AI for them",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "personal": false,
@@ -1838,6 +1862,14 @@
                 "many": "number"
               },
               "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ai",
+              "name": "Made by an AI for them",
+              "holds": "bool",
+              "required": false,
               "indexed": false,
               "worked_out": false
             }

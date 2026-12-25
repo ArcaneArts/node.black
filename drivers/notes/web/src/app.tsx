@@ -6,8 +6,9 @@ import { type Entry, nodeOf, useClient, useGoing, useList, useNode } from '@node
 import { Act, type Action, type Acts, acts, Browse, Compose, count, Dialog, Find, Loading, Nothing, NotHere, say, show as open, Split, Tabs, type Thing, useOffer, useWidth, useWords } from '@node-black/ui';
 import { CalendarDays, Feather, NotebookPen, SquarePen, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { dayTitle, fromTemplate, newNote, show, today, writeDown } from './make.ts';
-import { among, dayOfNote, groupOf, isTemplate, monthOf, type Note, noteOf, startOf, useNotes } from './notes.ts';
+import { among, dayOfNote, dayTitle, groupOf, isTemplate, monthOf, type Note, noteOf, startOf } from './about.ts';
+import { fromTemplate, newNote, show, today, writeDown } from './make.ts';
+import { useNotes } from './notes.ts';
 import { NotePage } from './page.tsx';
 
 type Side = 'notes' | 'journal' | 'templates';

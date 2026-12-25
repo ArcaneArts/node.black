@@ -480,20 +480,22 @@ fn ask(index: &Index, tree: &Tree) {
 /// What a change costs. This writes, so give it a copy.
 fn change(index: &Index, tree: &Tree) {
     println!("\nMilliseconds of work for a change:");
-    let line = time(|| {
-        tree.share("a7", "sam");
-        let ask = Ask {
-            text: "report".into(),
-            limit: 20,
-            ..Ask::default()
-        };
-        index
-            .search(tree, &viewer("sam"), &ask)
-            .unwrap()
-            .items
-            .len()
-    });
-    println!("  sharing 10,000 files, and finding them   {line}");
+    for (what, text) in [("finding them", "budget"), ("finding none", "report")] {
+        let line = time(|| {
+            tree.share("a7", "sam");
+            let ask = Ask {
+                text: text.into(),
+                limit: 20,
+                ..Ask::default()
+            };
+            index
+                .search(tree, &viewer("sam"), &ask)
+                .unwrap()
+                .items
+                .len()
+        });
+        println!("  sharing 10,000 files, and {what}   {line}");
+    }
     tree.changed("inbox", Touched::Inside);
     while index.work(tree).unwrap().waiting > 0 {}
     let line = time(|| {

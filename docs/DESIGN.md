@@ -295,7 +295,8 @@ Search results are filtered by access before they are counted. A count is a leak
 - **What counts is the change, not the name on it.** An AI on your account has your name on what it does. If you went on with something it made, undoing the AI leaves that alone.
 - **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
 - **Undoing an undo** puts everything back. It is a change like any other.
-- Undo needs what the change itself needed. Taking back a share takes Admin.
+- Undo needs what the change itself needed. Taking back a share takes Admin. So does taking back what a driver lets only an Admin do, such as protecting a branch.
+- In a node with a folder of its own, the driver takes a change back in the folder too. If somebody pushes at the same moment, undo looks again, so that the push stays.
 
 ### Telling people, and asking for access
 
@@ -588,6 +589,8 @@ A driver picks one. The core does the queueing, retrying, progress and "Always s
 
 Changes made offline wait. Actions do not, unless the driver says it is safe. An email can wait in the outbox. A server restart that arrives six hours late is worse than an error.
 
+What somebody wrote offline must not end with a no. Hours later the folder may be in the trash, the name taken, or somebody else may have saved the same file. The app in a browser then puts it beside the other version, as `plan (from sam).md`, or into that person's own folder, and says where. If the server is full or broken, it stays on the device and is sent again with the next connection.
+
 ### What a device holds
 
 A device has a small database of its own and a folder with contents, in [`crates/nbk-sync`](../crates/nbk-sync/src/lib.rs). An app talks to it in the same language as to the server, so it does not have to know which of the two answers. What is here is answered at once. What can be changed here is changed at once, and waits in a queue on disk until the server has confirmed it.
@@ -602,6 +605,8 @@ A device has a small database of its own and a folder with contents, in [`crates
 | Order is kept for one node, for one name in a folder, and around everything that moves or removes more than itself | Everything else goes side by side |
 | A change the server refuses holds up what depends on it and nothing else | One stuck file does not stop the others |
 | No decision depends on the time of day | People set clocks |
+
+A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/src/lib.rs): ordinary HTTPS, with the operations from the one list. Whatever is larger than 4 MB goes up in parts, and goes on after a cut or a restart with the part that was missing. Downloads do too. Only an answer in the server's own words counts as a no. A login page of a hotel, a proxy or a server that is starting means the same as no connection.
 
 **When two sides did something different:**
 
@@ -759,6 +764,14 @@ The server holds a text while somebody has it open, in [`nbk-live`](../crates/nb
 
 The tests kill the server before and after every step it takes on its disk, and at random moments under four people who type. Every word is in the file once.
 
+**Notes** are Markdown files, and [`drivers/notes`](../drivers/notes/src/lib.rs) makes every new one a note. The Notes app shows all that somebody can open, wherever they are in the tree, with the latest first.
+
+- **The title is the name.** A new note is saved as `Winter storage.md` once somebody has written that at the top. It follows the title until a person gives the file another name.
+- **Links** are made by typing `[[` and a name. If nothing is called that, a note can be made on the spot. Each note lists what links to it.
+- **The journal** has one page for each day, such as `journal/2026-12-24.md`. "Write something down" adds a line to it without opening it.
+- **Templates** are the notes in a folder called `templates`. `{{day}}`, `{{date}}`, `{{time}}` and `{{title}}` are filled in.
+- **An AI or a script** can add a line, under a heading if it wants, tick a box, or replace some words. The rest of the file stays as it is.
+
 Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write the saving half ourselves.
 
 [Word files](LATER.md#word-files) and [our own document format](LATER.md#our-own-document-format), with live embeds, come after this. What was learned about both is written down.
@@ -836,7 +849,7 @@ Every row in the index has a number, and the number says when, where and which: 
 
 Who can open that node is worked out from a small copy of the tree in memory, eight bytes a node, with the same rules as everywhere else ([`access.rs`](../crates/nbk-core/src/access.rs)). Nothing of it is kept from one search to the next, so nothing can be out of date.
 
-Somebody who can open very little would still wait while a common word is gone through. If there are fewer than about a hundred folders in which they can find anything, or if they look inside one folder, those folders become part of the question, and SQLite skips the rest.
+Somebody who can open very little would still wait while a common word is gone through. If there are at most 64 folders in which they can find anything, or if they look inside one folder, those folders become part of the question, and SQLite skips the rest. With more of them it was measured to be slower than going through everything with the word.
 
 **While somebody types**, a word is only half there. The first two, three and four letters of every word are in the index as words of their own. From five letters on, a list of all words says which ones start that way, and SQLite goes through those, newest first, and stops when there is enough. SQLite can keep the starts of words by itself, and that was tried first. It keeps them for everything, also for facts and names in one piece, where nobody types half of one. And beyond four letters it put together a list of every match before it gave the first.
 
@@ -852,6 +865,32 @@ A driver is asked for the text of a record as nobody, or for a personal one as i
 Moving or sharing a folder touches nothing that is in it. A changed record is read alone. If a driver cannot read something, its name is still found, and it is asked again after the next start.
 
 The file is thrown away and made again if it is damaged, if it is from another version, or if the list of changes is not the one it knows, as after a backup was put back.
+
+### What it costs
+
+Measured with a made-up organization of 2 million nodes and 200,000 messages, of which 20,000 files and all messages have text. On an M4 Max with a load between 350 and 840 on its 16 cores. So this is the time the processor worked, which on a quiet computer is about what somebody waits. Run it with [`measure`](../crates/nbk-search/examples/measure.rs).
+
+| | |
+| --- | --- |
+| The file | 1.6 GB. Names take 570 MB of it, texts and their words 700 MB. |
+| Making it from nothing | 208 seconds of work. Every name can be found after 147. |
+| Memory for who can open what | About 70 MB for the program with all of it open |
+| Opening it at a start | 0.3 to 0.4 seconds |
+| One message is different | 0.3 ms |
+
+| Milliseconds of work, the middle of seven | Everything | 100 folders | 100 with 50 in each | One file |
+| --- | --- | --- | --- | --- |
+| A word that is in 500,000 names | 11 | 22 | 11 | 2 |
+| A word that is in every message | 5 | 35 | 10 | 0.2 |
+| Two common words | 24 | 36 | 32 | 11 |
+| A rare word | 4 | 6 | 1 | 4 |
+| The first three letters of a common word | 12 | 43 | 20 | 3 |
+| A phrase | 20 | 44 | 29 | 1 |
+| A sender and a word | 17 | 66 | 63 | 11 |
+| A mistyped word | 3 | 24 | 4 | 0.2 |
+| Names while typing, one to six letters | 1 to 5 | 1 to 16 | 1 to 5 | 0.3 to 9 |
+
+Sharing 10,000 files with somebody and searching right after takes 27 ms, or 59 if they find nothing in there.
 
 ### By meaning, later
 
@@ -907,7 +946,8 @@ crates/
   nbk-store       The central database, node files, blobs, logs. Exists.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-live        Several people in one text at the same time. Exists.
-  nbk-sync        What a device holds, and the three ways to sync
+  nbk-sync        What a device holds, and the three ways to sync. Files and records exist.
+  nbk-remote      How a device reaches its server over HTTP. Exists.
   nbk-server      Doors. HTTP and signing in exist.
   nbk-cli         The nbk program. `nbk serve` exists.
 drivers/          One folder per driver, screens included. Two examples exist.

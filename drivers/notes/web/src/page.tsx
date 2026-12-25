@@ -29,7 +29,7 @@ export function NotePage({ node, back, fresh = false, onText }: {
   back?: { to: string; name: string };
   /** It was just made, so somebody wants to write. */
   fresh?: boolean;
-  onText?: (text: string) => void;
+  onText?: (text: string, typed: boolean) => void;
 }) {
   const client = useClient();
   const words = useWords();
@@ -46,7 +46,7 @@ export function NotePage({ node, back, fresh = false, onText }: {
   return (
     <TextPage
       node={node} what="page" called="Note" acts={own} beside={<Linked node={node} />} focus={fresh} {...(back && { back, title })}
-      onText={(text) => { name(text); onText?.(text); }}
+      onText={(text, typed) => { name(text, typed); onText?.(text, typed); }}
     />
   );
 }

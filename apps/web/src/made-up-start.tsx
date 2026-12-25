@@ -2,23 +2,31 @@
 // and for pictures. The address can ask for an awkward case: ?me=dana,
 // ?plug=off, ?slow, ?out, ?tasks for lists that mail can add to, ?big for an
 // inbox with that many conversations, ?notes for that many more notes, and
-// ?large for a channel with 100,000 messages.
+// ?large for a channel with 100,000 messages. ?events for that many in a year,
+// or ?events=none for nobody with a calendar. ?invited brings an invitation and
+// an answer to one. ?only=notes is the program that is only that app.
 // Never part of what a server sends.
 
 import { type Auth, madeUpDevice, Start } from '@node-black/app';
 import { withChannels } from '@node-black/chat-web/stand-in';
 import { memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
+import { withCalendars } from '@node-black/calendar-web/stand-in';
 import { withMail } from '@node-black/mail-web/stand-in';
 import { withNotes } from '@node-black/notes-web/stand-in';
-import exampleCalendar from '@node-black/example-calendar-web';
-import type { Sync } from '@node-black/ui';
+import { say, type Sync } from '@node-black/ui';
 import { DRIVERS } from './drivers.ts';
 import { madeUp } from './made-up.ts';
 
 const asked = new URLSearchParams(location.search);
 /** What drivers bring to the made-up organization. */
-const filled = (all: World): World => withChannels(THEN, asked.has('large'))(withMail(withNotes(all, { now: THEN, many: Number(asked.get('notes') ?? 0) }), { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
+const filled = (world: World): World => {
+  const events = asked.get('events');
+  const noted = withNotes(world, { now: THEN, many: Number(asked.get('notes') ?? 0) });
+  const others = withChannels(THEN, asked.has('large'))(withMail(noted, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
+  const all = withCalendars(others, { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
+  return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
+};
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
 let isOut = asked.has('out') || location.pathname.startsWith('/invite/');
 const signedOut = () => new Problem({ error: 'signed_out' });
@@ -63,11 +71,17 @@ for (const one of ['api', 'sam']) device.keep?.(refOf(one), 'always');
 device.keep?.(refOf('interviews'), 'online');
 device.keep?.(refOf('contracts'), 'here');
 device.keep?.(refOf('insurance'), 'online');
+// A computer also has folders. The system would ask which one.
+if (innerWidth >= 700) {
+  device.bring = (into) => void wire.run('create', { in: into, name: 'tide pictures', kind: 'folder', rename: true }).then(() => say('tide pictures is syncing'));
+  device.files = { has: (ref) => ref === refOf('api'), show: () => say('Finder opens with it') };
+}
 
 if (asked.get('plug') === 'off') setTimeout(() => played.plug(false), 400);
 Object.assign(window, { wire: played });
 
-const drivers = [...DRIVERS, exampleCalendar, madeUp];
+const drivers = [...DRIVERS, madeUp];
 const keep = memoryKeep();
 const signIn = auth();
-export default () => <Start wire={wire} auth={signIn} drivers={drivers} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;
+const only = asked.get('only');
+export default () => <Start wire={wire} auth={signIn} drivers={drivers} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} {...(only && { only })} />;

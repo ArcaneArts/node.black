@@ -17,7 +17,7 @@
     "@node-black/app": "workspace:*",
     "@node-black/chat-web": "workspace:*",
     "@node-black/client": "workspace:*",
-    "@node-black/example-calendar-web": "workspace:*",
+    "@node-black/calendar-web": "workspace:*",
     "@node-black/files-web": "workspace:*",
     "@node-black/mail-web": "workspace:*",
     "@node-black/notes-web": "workspace:*",

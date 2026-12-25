@@ -76,6 +76,28 @@ export const NOTES: Check[] = [
     },
   },
   {
+    name: 'notes: in the tree the address follows the title, and only the one who writes it renames', at: '/at/projects/api/launch brief.md', on: desktop,
+    async run(page) {
+      const said = await says(page, 'node:brief');
+      await page.evaluate((to) => (window as unknown as { wire: Wire }).wire.other('dana', 'write', { ref: 'node:brief', text: to }), said.replace('one season', 'two seasons').replace('# Launch brief', '# Launch  brief'));
+      await text(page).getByText('two seasons').waitFor();
+      await page.locator('.cm-line').first().click();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' two');
+      await page.waitForURL(/Launch%20brief%20two\.md$/);
+      await page.waitForTimeout(500);
+      must(page.url().endsWith('two.md'), 'the address went back');
+      await page.evaluate((to) => (window as unknown as { wire: Wire }).wire.other('dana', 'write', { ref: 'node:brief', text: to }), '# Something else\n\nDana was here.\n');
+      await text(page).getByText('Dana was here.').waitFor();
+      await page.getByText('Dana was here.').click();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' So was Sam.');
+      await until(page, 'it was not saved', async () => (await says(page, 'node:brief')).includes('So was Sam.'));
+      await page.waitForTimeout(1700);
+      same(await named(page, 'node:brief'), 'Launch brief two.md', 'its name');
+    },
+  },
+  {
     name: 'notes: a thought goes on today\'s page, and can be taken back', at: '/apps/notes', on: phone,
     async run(page) {
       await page.getByRole('button', { name: 'Write something down' }).tap();
@@ -187,6 +209,32 @@ export const NOTES: Check[] = [
       must(saved.includes('<h1>Ropes</h1>') && saved.includes('<td>2</td>') && /<a href="http[^"]*\/node\/brief">the brief<\/a>/.test(saved), saved.slice(0, 1500));
       must(/<img src="data:image\//.test(saved), 'the picture is not in it');
       must(!/<script|node:brief/.test(saved), 'something in it runs, or leads nowhere');
+    },
+  },
+  {
+    name: 'notes: as a program of its own, every note opens beside the list', at: '/?only=notes', on: desktop,
+    async run(page) {
+      await title(page, 'launch brief');
+      await page.getByRole('link', { name: 'Notices' }).click();
+      await page.getByRole('heading', { name: 'Notices', level: 1 }).waitFor();
+      await page.goBack();
+      await title(page, 'launch brief');
+      // From the command bar, and by the address somebody sent.
+      await page.keyboard.press('ControlOrMeta+k');
+      await page.keyboard.type('Winter storage');
+      await page.getByRole('option', { name: /^Winter storage/ }).first().click();
+      await title(page, 'Winter storage');
+      await row(page, 'Ropes and what they cost').waitFor();
+    },
+  },
+  {
+    name: 'notes: as a program of its own on a phone, it begins with the list', at: '/?only=notes', on: phone,
+    async run(page) {
+      await row(page, 'Winter storage').tap();
+      await title(page, 'Winter storage');
+      await page.goBack();
+      await row(page, 'Ropes and what they cost').waitFor();
+      same(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, 'what sticks out');
     },
   },
   {

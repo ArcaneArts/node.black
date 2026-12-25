@@ -4,7 +4,7 @@
 import { go, nameFor, toApp } from '@node-black/app';
 import { type Client, type Entry, newId, nodeOf } from '@node-black/client';
 import { say, type Words } from '@node-black/ui';
-import { dayOfNote, JOURNAL, type Note, noteOf } from './notes.ts';
+import { dayOfNote, dayTitle, fill, JOURNAL, type Note, noteOf } from './about.ts';
 
 export interface Making {
   client: Client;
@@ -38,18 +38,6 @@ export const show = (ref: string, fresh = false): void => go(`${toApp('notes', n
 
 export async function newNote(it: Making, folder?: string): Promise<void> {
   show(make(it, folder ?? (await own(it.client, 'notes')), 'new note.md', '# '), true);
-}
-
-/** `Thursday 24 December`, for `2026-12-24`. */
-export function dayTitle(date: string): string {
-  const day = new Date(`${date}T12:00:00Z`);
-  return day.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', '');
-}
-
-/** Puts in what a template leaves open. */
-export function fill(template: string, { words, at, title }: { words: Words; at: number; title: string }): string {
-  const known: Record<string, string> = { date: words.date(at), day: dayTitle(words.date(at)), time: words.clock(at), title };
-  return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (all, name: string) => known[name.toLowerCase()] ?? all);
 }
 
 /** Today's page, and whether it was just made. */

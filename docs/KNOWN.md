@@ -51,7 +51,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## The demo
 
 - Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
-- Repositories, tables, mail, comments and notices are not in it yet. Each comes once `nbk` can hold it.
+- Repositories and mail are not in it yet. Each comes once `nbk` can hold it.
 - Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
 - There is no video in it, because we do not make one ourselves.
 
@@ -107,6 +107,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - One event with a reminder of its own has it for all its times.
 - Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
 - `understand` and `quick_add` know English only.
+- The page of a file does not show the events in an `.ics` file yet. What draws them is ready.
+- An invitation leaves an inbox only when somebody opens the calendar and sends it. Nothing sends it by itself.
+- The block of a new event says "New event" until it is saved.
+- The week starts on Monday for everybody.
+- Things from other drivers show at most 500 for the days in sight.
+- Calendars in the list cannot be put in another order or in groups.
+- The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
 ## Web app
 
 - On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
@@ -129,6 +136,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 - Answers that are kept on a device stay there until the browser clears them. Nothing removes old ones yet.
 - Without a connection, search and the lists that were never opened are empty.
+- What was refused after waiting offline is only rescued if it was text or a file. A comment, or a thought for a page of the journal that somebody threw away meanwhile, ends with a message.
+- A folder that was made offline and exists already becomes a second one, such as `notes 2`. A device with the sync engine makes one out of two.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
 
 ## Search
@@ -137,6 +146,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Two words that are more than 32 KB apart in a long text do not find it together, unless one of them is in its name.
 - How long a search takes says a little about what somebody cannot open. In a debug build, a word in 8,000 closed notes took 0.6 ms, or 1.8 ms for somebody with 110 folders, against 0.1 ms for a word that is nowhere. With 50 closed notes there was no difference.
 - Something that was just changed or renamed is not found until it was read again, which is usually a moment later. After a column or status of a very large table was renamed, that takes minutes for its rows.
+- SQLite counts its memory under one lock for the whole program. Many searches at the same moment may wait for each other there. The work for each stayed about the same with four at once, and how long people wait was not measured, because this computer was never quiet.
 - If somebody changes what they are called, texts that name them, such as the rows of a table, are found by the old name until they change.
 - Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
@@ -147,13 +157,14 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
-- Not built yet, and says so: what points at a node, secrets, removing a user, protocols of a node's own, and connecting to other servers.
+- Not built yet, and says so: what points at a node, removing a user, and connecting to other servers.
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
 - A comment on a file in a repository does not follow the file when that gets another name.
 - What people say in comments is not found by the search yet.
 - Whoever writes a comment on something in a repository or a table is the only one who hears of the first answer. The core does not know who wrote a line of code.
-- Undo in a node that syncs its own way, such as a repository, is not built yet.
+- What a driver started in a folder cannot be stopped. After five minutes the core gives up on it, and looks at the folder again 20 seconds and 10 minutes later.
+- A runner in a node with a folder of its own keeps everybody else from changing it until it is done.
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
 - Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.
 
@@ -174,6 +185,17 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Two tabs of one file without a connection each keep their own words, but only the first keeps them after it is closed. The other one asks first.
 - Somebody who comes back to a file after 2,000 other editors changed it may send words again that had arrived without an answer.
 - The time a letter takes grows with the size of a page, to about 11 ms at the end of 1 MB. A phone will be slower.
+
+## Notes
+
+- A Markdown file that was there before this driver stays a plain file. It opens and edits the same, and is not in the Notes app.
+- `[[Name]]` and links with a path, such as `../plan.md`, open and do not count as "Linked from". Links made here do.
+- A tag is plain text on the page. `tag:boats` in the search finds it.
+- Several people in one note at once waits for the server to have that connection. Until then, two people who type at the same time have their words put together when each one saves.
+- A PDF is made by the print window of the browser. Nothing makes one without that window.
+- "Save as a web page" was not tried with a page of hundreds of pictures. They are all in the one file.
+- Offline, search looks at titles and the first words of the latest 200 notes.
+- The list reads all notes somebody can open. With 5,000 of them it scrolls without a stutter in Chromium. More were not tried.
 
 ## Repositories
 
@@ -219,4 +241,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
-- Large uploads go in one piece until the server takes parts.
+- A device hears of a change within five seconds, because it asks. The server has no way to say so over HTTP yet, and notices do not arrive that way either.
+- A server with a certificate of its own, or one from a company, is not trusted. Only the usual authorities are.
+- A device uses a proxy only if the environment names one, as in `HTTPS_PROXY`, and none was tried. The proxy in the settings of the system is not used.
+- `create` that is sent twice without an ID for the new node says that the name is taken. Devices always send one.

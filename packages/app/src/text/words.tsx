@@ -1,7 +1,7 @@
 // Text somebody can read, and type in right where they read it. It saves by
 // itself, and what others changed meanwhile comes in.
 
-import { type Doing, type Entry, Problem, useAsk, useClient, useGoing } from '@node-black/client';
+import { beside, type Doing, type Entry, Problem, useAsk, useClient, useGoing } from '@node-black/client';
 import { type Editor, PageChanges, type Quote, TextEditor, weave } from '@node-black/editor';
 import { Canvas, Loading, NotHere, Nothing, say } from '@node-black/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -45,7 +45,7 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
   /** Somebody wants to comment on what they selected. */
   onQuote?: (it: Quote) => void;
   focus?: boolean;
-  onText?: (text: string, editor: Editor) => void;
+  onText?: (text: string, typed: boolean) => void;
 }) {
   const { data, error } = useAsk('read', { ref: node.ref });
   const old = useAsk('read', past ? { ref: node.ref, rev: past.rev } : null).data;
@@ -54,7 +54,7 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
   const visit = useVisit();
   const folder = node.above.at(-1)?.ref;
   const hosts = useMemo(() => textHosts(client, node, visit), [client, folder, visit]);
-  const { editor, change, save } = useSaving(node, data, onSaving);
+  const { editor, change, save } = useSaving(node, data, onSaving, (text) => onText?.(text, false));
   const show = useMemo(() => (what === 'page' ? { kind: 'page' as const, ...hosts } : { kind: what, name: node.name }), [what, hosts, node.name]);
   // What it said when it was opened. After that the editor has it.
   const [start, setStart] = useState(data?.text ?? undefined);
@@ -88,8 +88,8 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
       <div style={{ height: what === 'page' ? undefined : '100%' }} onFocus={() => can && onEditor(made.current)}>
         <TextEditor
           id={node.ref} file={start} show={show} locked={!can} focus={focus} Card={NodeCard} onSave={save}
-          onChange={(one) => { change(); onText?.(one.text, one); }}
-          onReady={(one) => { made.current = one; editor.current = one; setReady(one !== null); if (one) onText?.(one.text, one); else onEditor(null); }}
+          onChange={(one) => { change(); onText?.(one.text, true); }}
+          onReady={(one) => { made.current = one; editor.current = one; setReady(one !== null); if (one) onText?.(one.text, false); else onEditor(null); }}
           talks={talks} chosenTalk={chosen} onTalk={onTalk} onQuote={onQuote}
         />
       </div>
@@ -118,16 +118,22 @@ function nearest(text: string, quote: string, from: number): { from: number; to:
 }
 
 /** Saves what somebody types, and lets in what others typed. */
-function useSaving(node: Entry, data: { text: string | null; rev: number | null } | undefined, onSaving: (how: Saving) => void) {
+function useSaving(node: Entry, data: { text: string | null; rev: number | null } | undefined, onSaving: (how: Saving) => void, onTheirs: (text: string) => void) {
   const client = useClient();
   const { online } = useGoing();
   const me = useMe();
   const editor = useRef<Editor | null>(null);
-  const now = useRef({ node, data, online, onSaving, name: me?.user.name ?? 'mine' });
-  now.current = { node, data, online, onSaving, name: me?.user.name ?? 'mine' };
+  const now = useRef({ node, data, online, onSaving, onTheirs, name: me?.user.name ?? 'mine' });
+  now.current = { node, data, online, onSaving, onTheirs, name: me?.user.name ?? 'mine' };
   /** The text the server has, as far as this window knows, and what is not
    * there yet. */
   const kept = useRef<{ rev: number | null; text: string; dirty: boolean; since: number; sending: Doing<'write'> | null; timer: ReturnType<typeof setTimeout> | undefined }>({ rev: null, text: '', dirty: false, since: 0, sending: null, timer: undefined });
+
+  /** Words from somebody else come in. */
+  const bring = useCallback((text: string) => {
+    editor.current?.replace(text);
+    now.current.onTheirs(text);
+  }, []);
 
   const save = useCallback(() => {
     const [one, k] = [editor.current, kept.current];
@@ -175,22 +181,20 @@ function useSaving(node: Entry, data: { text: string | null; rev: number | null 
     const both = weave(k.text, mine, theirs.text);
     Object.assign(k, { text: theirs.text, rev: theirs.rev });
     if (both !== null && editor.current) {
-      editor.current.replace(both);
+      bring(both);
       k.dirty = true;
       return save();
     }
     // The same line, twice. Both stay, side by side.
-    const dot = on.name.lastIndexOf('.');
-    const beside = dot > 0 ? `${on.name.slice(0, dot)}, ${name}${on.name.slice(dot)}` : `${on.name}, ${name}`;
     const folder = on.above.at(-1)?.ref;
-    const copy = folder && (await client.do('create', { in: folder, name: beside, rename: true }, { bytes: new Blob([mine]), quiet: true }).done.catch(() => null));
+    const copy = folder && (await client.do('create', { in: folder, name: beside(on.name, name), rename: true }, { bytes: new Blob([mine]), quiet: true }).done.catch(() => null));
     if (copy) say(`Somebody changed the same line. Yours is beside it, as ${copy.entry.name}`);
     else {
       // No room beside it, so it goes on top. Theirs is in the history.
       await client.do('write', { ref: on.ref, text: mine }).done.catch(() => {});
       say('Somebody changed the same line. Theirs is in the history');
     }
-    if (copy) editor.current?.replace(theirs.text);
+    if (copy) bring(theirs.text);
     k.dirty = false;
     now.current.onSaving('saved');
   }, [client, save]);
@@ -209,14 +213,15 @@ function useSaving(node: Entry, data: { text: string | null; rev: number | null 
     const k = kept.current;
     if (typeof data?.text !== 'string' || data.rev === k.rev || k.sending) return;
     if (k.rev === null || !k.dirty) {
-      if (k.rev !== null) editor.current?.replace(data.text);
+      const first = k.rev === null;
       Object.assign(k, { rev: data.rev, text: data.text });
+      if (!first) bring(data.text);
       return;
     }
     const both = editor.current && weave(k.text, editor.current.text, data.text);
     // On the same line it meets when this is saved.
     if (both === null || !editor.current) return;
-    editor.current.replace(both);
+    bring(both);
     Object.assign(k, { rev: data.rev, text: data.text });
   }, [data]);
 

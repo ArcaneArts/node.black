@@ -1,24 +1,18 @@
 // The file of a note is called what its title says, for as long as nobody gives
 // it a name of its own.
 
-import { headOf, nameFor, titleOf } from '@node-black/app';
+import { headOf, nameFor } from '@node-black/app';
 import { type Entry, useClient } from '@node-black/client';
 import { wordsIn } from '@node-black/editor/small';
 import { useCallback, useEffect, useRef } from 'react';
-
-/** Whether a name goes with a title: `Boats.md` and `Boats 2.md` with "Boats". */
-export function follows(name: string, title: string): boolean {
-  const stem = titleOf(name).toLowerCase();
-  if (/^new note(?: \d+)?$/.test(stem)) return true;
-  const own = titleOf(nameFor(title)).toLowerCase();
-  return stem === own || (stem.startsWith(`${own} `) && /^\d+$/.test(stem.slice(own.length + 1)));
-}
+import { follows } from './about.ts';
 
 /** So long after the last letter of a title the file is renamed. */
 const REST = 1500;
 
-/** Give the result every text. */
-export function useNaming(node: Entry): (text: string) => void {
+/** Give the result every text, and whether it was typed here. A title that
+ * somebody else wrote is theirs to name the file after. */
+export function useNaming(node: Entry): (text: string, typed: boolean) => void {
   const client = useClient();
   const now = useRef(node);
   now.current = node;
@@ -34,10 +28,10 @@ export function useNaming(node: Entry): (text: string) => void {
   }, [client]);
   const waiting = useRef<string | null>(null);
   useEffect(() => () => { if (waiting.current !== null) settle(waiting.current); }, [settle]);
-  return useCallback((text: string) => {
+  return useCallback((text: string, typed: boolean) => {
     const next = headOf(text, (line) => wordsIn(line, 'file'));
-    // What it says when it is opened is nothing new.
-    if (title.current === null) { title.current = next; return; }
+    // What it says when it is opened is nothing new, and neither is what comes in.
+    if (title.current === null || (!typed && waiting.current === null)) { title.current = next; return; }
     if (next === title.current && waiting.current === null) return;
     waiting.current = next;
     clearTimeout(timer.current);

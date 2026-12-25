@@ -2,7 +2,7 @@ import '../../ui/src/base.css';
 import './bench.css';
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Compare, type Editor, EditorBar, PageChanges, type Quote, TextEditor } from '../src/index.ts';
+import { Compare, type Editor, EditorBar, PageChanges, type Quote, TextEditor, toPaper } from '../src/index.ts';
 import { Compose, type Host, Ui } from '@node-black/ui';
 import { writing } from '../src/small.tsx';
 import { type Case, CASES } from './cases.ts';
@@ -20,7 +20,7 @@ function Card({ address, words }: { address: string; words: string }) {
 }
 
 const said: unknown[] = [];
-Object.assign(window, { opened, said });
+Object.assign(window, { opened, said, toPaper });
 
 function Page({ one }: { one: Extract<Case, { is: 'page' }> }) {
   const [editor, setEditor] = useState<Editor | null>(null);
