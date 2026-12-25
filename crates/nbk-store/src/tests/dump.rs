@@ -44,6 +44,14 @@ fn databases(folder: &Path) -> BTreeMap<String, PathBuf> {
         .collect()
 }
 
+/// The months of the logs. One that was only being made when the program died has
+/// nothing in it yet, and is finished when it is next used.
+fn months(folder: &Path) -> BTreeMap<String, PathBuf> {
+    let mut months = databases(&folder.join("logs"));
+    months.retain(|_, path| one::<i64>(&open(path), "PRAGMA user_version") > 0);
+    months
+}
+
 /// Every row of every table, as text. Without marks, and without notes that
 /// were heard, because both are cleared later at a moment that does not matter.
 pub fn everything(folder: &Path) -> Vec<String> {
@@ -73,7 +81,7 @@ pub fn everything(folder: &Path) -> Vec<String> {
     let mut lines = all(&central, sql, |r| {
         Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
     });
-    for (_, path) in databases(&folder.join("logs")) {
+    for (_, path) in months(folder) {
         let sql = "SELECT number, entry FROM activity";
         lines.extend(all(&open(&path), sql, |r| Ok((r.get(0)?, r.get(1)?))));
     }
@@ -308,7 +316,7 @@ pub fn recount(folder: &Path) -> Vec<String> {
     // Every line went to the logs once, and to the right month.
     let mut lines = BTreeSet::new();
     let waiting: i64 = one(&central, "SELECT count(*) FROM outbox");
-    for (month, path) in databases(&folder.join("logs")) {
+    for (month, path) in months(folder) {
         let conn = open(&path);
         let whole: String = one(&conn, "PRAGMA integrity_check");
         expect(

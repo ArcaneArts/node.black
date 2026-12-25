@@ -37,7 +37,7 @@ export const USER: Check[] = [
       await tree.locator('[data-id=taxes]:not([data-lit])').waitFor();
       must((await lit(page, 'Claude on my laptop')).includes('scans'), 'the folder beside it is closed too');
       const only = (await connection(page, 'Claude on my laptop'))?.limits.only ?? [];
-      must(!only.includes('taxes') && !only.includes('sam') && !only.includes('root') && only.includes('scans') && only.includes('photos'), `it may use ${only.join(', ')}`);
+      must(!only.includes('taxes') && !only.includes('sam') && !only.includes('top') && only.includes('scans') && only.includes('photos'), `it may use ${only.join(', ')}`);
       await page.getByRole('button', { name: 'Undo', exact: true }).click();
       await tree.locator('[data-id=taxes][data-lit]').waitFor();
     },

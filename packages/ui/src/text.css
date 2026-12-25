@@ -30,3 +30,4 @@
 .nb-screen[data-room='full'] .nb-canvas[data-tall] { height: auto; }
 @media (max-width: 699px) { .nb-headline { font-size: 19px; } }
 .nb-mark[data-short] { white-space: nowrap; }
+.nb-text + .nb-act-row { margin-top: 14px; }
