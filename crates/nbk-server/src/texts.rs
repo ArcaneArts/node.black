@@ -87,6 +87,7 @@ fn as_they_were(author: &str) -> Option<Caller> {
         user,
         connection,
         really,
+        zone: None,
     })
 }
 
@@ -143,6 +144,7 @@ impl InTheTree {
             user: user.clone(),
             connection: None,
             really: None,
+            zone: None,
         };
         let get = Get {
             r#ref: node.clone().into(),
