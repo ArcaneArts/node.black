@@ -63,7 +63,17 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | WHO-33 | Press "Time zone", type `Lisbon`, press Enter. Then press the cross in it | The zone of your account. Without one it follows your device |
 | WHO-34 | As Dana, open Notices and press "Mark all as seen" | The number at the left goes away |
 
+## The whole organization
+
+| Step | Do | Then |
+| --- | --- | --- |
+| WHO-35 | As Dana, at the top, press the three dots, then Settings | What everything takes up, with the largest folders, and who decides about everything |
+| WHO-36 | Press "Add a server", type `http://nas`, press Enter. Then type `nas.home.arpa` instead | The first is not a server, and it says how to write one. The second is on the list, and Undo takes it off |
+| WHO-37 | As Ines, open the address with `/settings` at its end | "Only an Admin of everything can open this" |
+
 ## What does not work yet
+
+- The name of the organization cannot be changed in the app.
 
 - Nobody has a picture. Everybody is a letter.
 - Who looks after an avatar can cut off what is connected to it, and cannot turn the account itself off. That is for whoever manages accounts.
