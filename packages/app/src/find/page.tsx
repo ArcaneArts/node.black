@@ -1,7 +1,7 @@
 // Everything that a search finds, on a page of its own. What was typed and
 // chosen is in the address, so it can be linked to, and Back returns to it.
 
-import { type Entry, Unreachable, useAsk, useClient, useGoing, useNode } from '@node-black/client';
+import { type Entry, Problem, Unreachable, useAsk, useClient, useGoing, useNode } from '@node-black/client';
 import { Act, ActRow, acts, count, Find, Found, type FoundLine, Go, List, Loading, Nothing, say, Screen, Section, Text } from '@node-black/ui';
 import { ArrowRight, FolderOpen, Link2, Search } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -100,13 +100,15 @@ export function SearchPage() {
         {shown && lines.length > 0 && `${shown.next ? 'More than ' : ''}${count(lines.length, 'result')}`}
       </Find>
       {!input ? <Start lately={(lately ?? []).map(suggested)} under={under?.name} />
-        : !shown ? (error instanceof Unreachable || (!online && error) ? <Nothing title="Searching needs a connection" icon={Search}>It works again when you are back online.</Nothing> : error ? <Nothing title="This did not work">{error.message}</Nothing> : <Loading />)
+        : !shown ? (error instanceof Unreachable || (!online && error) ? <Nothing title="Searching needs a connection" icon={Search}>It works again when you are back online.</Nothing>
+          : under && error instanceof Problem && ['no_access', 'not_found'].includes(error.wrong.error) ? <Nothing icon={Search} title="You cannot search in there" act={{ label: 'Search everywhere', does: () => change(typed, null) }}>Whoever sent you here can open that folder, and you cannot.</Nothing>
+          : error ? <Nothing title="This did not work">{error.message}</Nothing> : <Loading />)
         : lines.length === 0 ? (
           <Nothing
             icon={Search} title={reading ? 'Nothing found so far' : `Nothing found${under ? ` in ${under.name}` : ''}`}
             {...(under ? { act: { label: 'Search everywhere', does: () => change(typed, null) } } : narrowed ? { act: { label: 'Search without the filters', does: () => change({ words: typed.words, on: {} }, null) } } : {})}
           >
-            {reading ? 'Some things have not been read yet. This page looks again by itself.' : typed.words.trim().includes(' ') ? 'Fewer words find more.' : 'The start of a word is enough.'}
+            {reading ? 'Some things have not been read yet. This page looks again by itself.' : typed.words.trim() === '' ? 'Nothing fits all of the filters.' : typed.words.trim().includes(' ') ? 'Fewer words find more.' : 'The start of a word is enough.'}
           </Nothing>
         ) : (
           <>

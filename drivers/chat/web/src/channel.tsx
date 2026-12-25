@@ -2,15 +2,16 @@
 
 import { go, type KindScreen, NodeScreen, toRef, toSearch, useAddress, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, refToRecord, Unreachable, useAsk, useClient } from '@node-black/client';
-import { Act, type Acts, acts, Compose, type ComposeHandle, DropArea, type Lead, Loading, Nothing, NotHere, type Panel, Screen, Thread, type ThreadHandle, useWidth, WithFoot } from '@node-black/ui';
-import { ArrowUpToLine, Info, MessageSquare, MessageSquareDot, Search } from 'lucide-react';
+import { Act, type Acts, acts, Compose, type ComposeHandle, DropArea, type Lead, Loading, Nothing, NotHere, type Panel, say, Screen, Thread, type ThreadHandle, useWidth, WithFoot } from '@node-black/ui';
+import { ArrowUpToLine, ChartNoAxesColumn, Info, MessageSquare, MessageSquareDot, Search } from 'lucide-react';
 import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { About } from './about.tsx';
 import * as doing from './doing.ts';
-import { lineActs, type Line, useLines, usePeople } from './lines.tsx';
+import { lineActs, type Line, numberAt, useLines, usePeople, useWhen } from './lines.tsx';
 import { inShort, type Said } from './model.ts';
 import { outboxOf } from './outbox.ts';
-import { useBegin, useFolder, useNewThread, useTalk, useWanted } from './talk.ts';
+import { askPoll } from './polls.tsx';
+import { useBegin, useFolder, useLaters, useNewThread, useTalk, useWanted } from './talk.ts';
 import { Closed, useThreadPage } from './thread.tsx';
 
 /** Where the page is shown in the Chat app: beside the list, or after it. */
@@ -20,6 +21,9 @@ export interface Home {
   name: string;
   lead: Lead;
   back: { to: string; name: string };
+  /** Nobody asked for this one: it is only what the app begins with. It is read
+   * once somebody does something in it. */
+  unasked?: boolean;
 }
 
 export default function Channel({ node, at, home }: KindScreen & { home?: Home }) {
@@ -43,6 +47,31 @@ export default function Channel({ node, at, home }: KindScreen & { home?: Home }
 
 /** A name can have 200 characters, and the bar has one line. */
 const short = (name: string) => (name.length > 32 ? `${name.slice(0, 31).trimEnd()}…` : name);
+
+/** Says how far somebody has read. Not before they have touched the talk, if they
+ * did not ask for it. */
+function useSeen(reading: (n: number) => void, unasked: boolean): (n: number) => void {
+  const [waits, setWaits] = useState(unasked);
+  if (waits && !unasked) setWaits(false);
+  const last = useRef(0);
+  useEffect(() => {
+    if (!waits) {
+      if (last.current > 0) reading(last.current);
+      return;
+    }
+    const touch = ({ target }: Event) => {
+      const talk = document.querySelector('[data-message]')?.closest('[data-scroll]')?.parentElement;
+      if (target instanceof Node && talk?.contains(target)) setWaits(false);
+    };
+    const all = ['pointerdown', 'wheel', 'keydown'] as const;
+    for (const one of all) addEventListener(one, touch, { capture: true, passive: true });
+    return () => { for (const one of all) removeEventListener(one, touch, { capture: true }); };
+  }, [waits, reading]);
+  return useCallback((n) => {
+    last.current = n;
+    if (!waits) reading(n);
+  }, [waits, reading]);
+}
 
 /** A thread on a phone. */
 function Alone({ node, root, at, home }: { node: Entry; root: string; at: string | undefined; home: Home | undefined }) {
@@ -70,10 +99,12 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
   const direct = node.kind === 'direct';
   const { begin, newFrom: first } = useBegin(ref, wanted);
   const talk = useTalk(ref, begin);
-  const lines = useLines(node, talk, false);
+  const laters = useLaters(ref);
+  const lines = useLines(node, talk, laters, false);
   const { suggest } = usePeople(node);
+  const when = useWhen();
   const { typing, tell, wrote } = doing.useTyping(ref);
-  const reading = doing.useReading(ref);
+  const seen = useSeen(doing.useReading(ref), home?.unasked ?? false);
   const draft = doing.useDraft(ref);
   const { data: status } = useAsk('get_status', { ref });
   const handle = useRef<ThreadHandle>(null);
@@ -122,7 +153,7 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
     setAnswering(one);
     requestAnimationFrame(() => bar.current?.focus());
   }, [direct, openThread]);
-  const lineDoes = useMemo(() => lineActs(client, node, { onReply, onEdit: (one) => { setAnswering(null); setEditing(one); }, links }), [client, node, onReply, links]);
+  const lineDoes = useMemo(() => lineActs(client, node, { onReply, onEdit: (one) => { setAnswering(null); setEditing(one); }, links, ...when }), [client, node, onReply, links, when]);
   const reply = lineDoes.find((one) => one !== '-' && one.id === 'message.reply');
   const pageActs = useMemo((): Acts<Entry> => {
     const of = acts<Entry>()('channel', {
@@ -148,11 +179,19 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
     : (
       <Compose
         ref={bar} key={editing ? `edit-${editing.id}` : 'message'} suggest={{ '@': suggest }}
-        label={editing ? 'Edit' : direct ? (home ? `Message ${short(home.name)}` : 'Message') : `Message #${short(node.name)}`}
+        label={editing ? 'Edit' : direct ? (home ? `Message ${short(home.name)}` : 'Message') : home?.name.includes(' / ') ? `Message ${short(home.name)}` : `Message #${short(node.name)}`}
         {...(editing ? { start: editing.text, about: 'Editing', onNotAbout: () => setEditing(null) }
           : { start: draft.start, onText: draft.keep, onTyping: tell, ...(answering && { about: inShort(answering), onNotAbout: () => setAnswering(null) }) })}
-        onUp={() => { const own = said.findLast((one) => one.from === me && !one.gone && !one.brought); if (own && !editing) setEditing(own); }}
+        onUp={() => { const own = said.findLast((one) => one.from === me && !one.gone && !one.brought && one.options.length === 0); if (own && !editing) setEditing(own); }}
         files={!editing}
+        {...(!editing && {
+          onLater: (text, files, sent) => when.when('Send later', (at) => {
+            sent();
+            setAnswering(null);
+            void outboxOf(client).later(ref, text, at, answering ? { answers: answering.id } : {}, files, into).then((it) => say(`Goes out ${when.moment(at)}`, it.undo), () => {});
+          }),
+        })}
+        tools={!editing && <Act quiet do={{ label: 'Ask everybody', icon: ChartNoAxesColumn, does: () => askPoll({ client, node }) }} />}
         onSend={(text, files) => {
           if (editing) {
             if (text === '') return false;
@@ -188,7 +227,7 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
             newFrom={newFrom} at={wanted?.id} typing={typing} below={unread}
             onOlder={talk.older} onNewer={talk.newer} onEnd={talk.toEnd}
             onReplies={(line) => openThread(line.id)}
-            onRead={(id) => { const n = said.find((one) => one.id === id)?.line; if (n) reading(n); }}
+            onRead={(id) => { const n = numberAt(lines, id, (one) => one.line); if (n) seen(n); }}
             onReact={(line: Line, sign) => { if (line.said && !line.said.gone) doing.react(client, ref, line.said, sign, !line.reactions?.some((one) => one.sign === sign && one.who.includes(me))); }}
           />
         )}

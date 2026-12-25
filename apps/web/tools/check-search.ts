@@ -141,7 +141,7 @@ export const SEARCH: Check[] = [
   {
     name: 'search: a folder somebody cannot open tells them nothing', at: '/search?q=lease&in=node:legal', on: desktop,
     async run(page) {
-      await page.getByText('This did not work').or(page.getByText(/^Nothing found/)).waitFor();
+      await page.getByText('You cannot search in there').waitFor();
       same(await results(page).count(), 0, 'results');
     },
   },
@@ -181,6 +181,10 @@ export const SEARCH: Check[] = [
     async run(page) {
       await results(page).first().click();
       await page.getByText('They want the two old pontoons gone').first().waitFor();
+      // Far down, so the page has to go there by itself.
+      await page.goto(new URL('/search?q=receipt', page.url()).href);
+      await results(page).getByText('handbook.md').tap();
+      await page.waitForFunction(() => { const top = document.querySelector('.ed-talk-words[data-on]')?.getBoundingClientRect().top; const foot = document.querySelector('.nb-foot')?.getBoundingClientRect().top ?? innerHeight; return top !== undefined && top > 64 && top < foot && (document.querySelector('.nb-scroll')?.scrollTop ?? 0) > 100; });
       await page.goto(new URL('/node/handbook%23_talk/log', page.url()).href);
       await page.getByRole('dialog', { name: 'Comments' }).getByText('One of them was me.').waitFor();
     },

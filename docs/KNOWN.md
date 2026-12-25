@@ -27,6 +27,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A thread shows its latest 1,000 replies.
 - A message whose files were still on their way when the app was closed keeps its text and asks for the files again. Without a connection, files between two people wait only as long as the app is open.
 - A message has cards for the first three things it leads to.
+- There is no list of messages that somebody saved. `Remind me` sends a notice, and that is all it does so far.
+- A poll shows its first 1,000 answers.
 - A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 - The menu of a channel lists everything its driver can do, also what the page does by itself.
@@ -306,7 +308,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - After a link or the like was in the way of a folder and then went, an empty folder can stay beside the real one.
 - Real folders were never tried on Windows, and on Linux only by our tests. On a disk that is shared over a network they were not tried either.
 - If a disk with a synced folder is not there when a device is cut off, the files on it stay.
-- A device hears of a change within five seconds, because it asks. The server has no way to say so over HTTP yet, and notices do not arrive that way either.
+- Behind a proxy that lets no WebSocket through, a device hears of a change within five seconds, because it asks. Notices do not arrive that way.
 - A server with a certificate of its own, or one from a company, is not trusted. Only the usual authorities are.
 - A device uses a proxy only if the environment names one, as in `HTTPS_PROXY`, and none was tried. The proxy in the settings of the system is not used.
 - `create` that is sent twice without an ID for the new node says that the name is taken. Devices always send one.

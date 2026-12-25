@@ -728,7 +728,7 @@ A device has a small database of its own and a folder with contents, in [`crates
 | A change the server refuses holds up what depends on it and nothing else | One stuck file does not stop the others |
 | No decision depends on the time of day | People set clocks |
 
-A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/src/lib.rs): ordinary HTTPS, with the operations from the one list. Whatever is larger than 4 MB goes up in parts, and goes on after a cut or a restart with the part that was missing. Downloads do too. Only an answer in the server's own words counts as a no. A login page of a hotel, a proxy or a server that is starting means the same as no connection.
+A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/src/lib.rs): ordinary HTTPS, with the operations from the one list. Whatever is larger than 4 MB goes up in parts, and goes on after a cut or a restart with the part that was missing. Downloads do too. It also keeps [a connection open](../crates/nbk-remote/src/live.rs) on which the server says what changes, so a change elsewhere arrives in a moment. Where something in between does not let that through, it asks every five seconds. Only an answer in the server's own words counts as a no. A login page of a hotel, a proxy or a server that is starting means the same as no connection.
 
 **When two sides did something different:**
 
