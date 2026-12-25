@@ -926,7 +926,7 @@ async fn what_only_keeps_count_does_not_stop_an_undo() {
         let query = json!({ "ref": list, "query": { "kind": "thing" } });
         stage.ok(&sam, "query", query).await["items"][0]["fields"].clone()
     };
-    let file = "node:somewhere1";
+    let file = stage.make("/work", "hull.txt", "text").await;
 
     let title = set(&sam, json!({ "title": "Raft" })).await;
     let count = set(&sam, json!({ "count": 3 })).await;
