@@ -9,6 +9,32 @@
       "backing": "owned",
       "sync": "own",
       "extensions": [],
+      "input": [
+        {
+          "id": "main",
+          "name": "Main branch",
+          "holds": "text",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "readme",
+          "name": "Begin with a README",
+          "holds": "bool",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "bundle",
+          "name": "From a Git bundle",
+          "holds": "blob",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        }
+      ],
       "records": [
         {
           "id": "tip",
