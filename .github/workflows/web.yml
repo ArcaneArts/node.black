@@ -56,10 +56,10 @@ jobs:
       - run: pnpm exec playwright install $WITH_DEPS chromium
       # Phones and Macs use WebKit, which does not start on our machine: it needs
       # packages of the system. Whoever changes the editor runs it on a Mac, with
-      # `pnpm --dir packages/editor check webkit`.
+      # `pnpm --dir packages/editor check webkit` and `pnpm --dir packages/editor live`.
       - run: pnpm --recursive --if-present --workspace-concurrency=1 check
       # Several people in one text, with the real server.
-      - run: pnpm --dir packages/editor live
+      - run: pnpm --dir packages/editor live storm chromium
       # Memory is not given back by itself.
       - if: ${{ always() && runner.environment != 'github-hosted' }}
         run: rm -rf "/dev/shm/nbk-${RUNNER_NAME:?}"
