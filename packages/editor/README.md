@@ -101,7 +101,7 @@ It works in pages, code and plain text. In a table, the whole cell is marked.
 
 ## Out of the editor
 
-`toPaper(text, { title, picture, link })` gives a page as one HTML file, with its pictures in it and nothing that runs. `printPaper(paper, title)` opens the print window of the browser with it, which can also save a PDF.
+`toPaper(text, { title, picture, embed, link })` gives a page as one HTML file, with its pictures in it and nothing that runs. `embed(address, words)` gives HTML for a node that is shown in the page, such as the rows of a table. It is cleaned here: scripts, styles that load something and pictures from elsewhere are taken out. Without it the node is a link with its name. `printPaper(paper, title)` opens the print window of the browser with it, which can also save a PDF.
 
 ## What a page asks of the program around it
 
@@ -111,11 +111,16 @@ The editor knows nothing about nodes or servers. Each of these is optional, and 
 | --- | --- |
 | `find(query, want)` | Things to link to, after `[[` or `@`. One with `make` does not exist yet, and is made when somebody picks it. |
 | `open(to)` | Somebody followed a link |
+| `ours(address)` | What a pasted or dropped address leads to, if it is one of this program. It becomes a link with a name. |
 | `picture(address)` | Where to load a picture from, or null to show its words |
 | `add(file)` | Keeps a pasted or dropped file and returns its address |
 | `Card` | Draws a node inside the page |
 
 Links to nodes are ordinary Markdown, so other programs can read them: `[Launch brief](node:k29x)` is a link, `[@Dana](node:dana)` a mention and `![Harbor calendar](node:c4l)` a card. `[[Name]]` from other programs is shown as a link and opens by name.
+
+`![[` offers things to show in the page, and so does "Show something here" after `/`. A link that stands alone has "Show it here" when the cursor is in it.
+
+What somebody presses inside a card stays in the card. To choose the whole card, as Backspace needs it, they press its edge, or anything in it with `data-embed-name`. The editor remembers how high each card was and holds that room for up to three seconds, so the page does not jump when it comes back into sight.
 
 ## Why CodeMirror
 
