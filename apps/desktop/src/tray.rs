@@ -41,6 +41,8 @@ pub struct Tray {
     pub note: Option<String>,
     /// Whether it is paused, which can be true while something is stuck as well.
     pub paused: bool,
+    /// When a pause ends by itself. The window says it by the clock of this person.
+    pub resumes: Option<Time>,
     /// What is stuck or needs to be known, most important first.
     pub needs: Vec<Need>,
     /// What is on its way.
@@ -196,8 +198,8 @@ impl Tray {
     }
 }
 
-/// Works out what to show. `resumes` is when a pause ends, in the words of this person's clock.
-pub fn tray(status: &Status, resumes: Option<&str>, home: Option<&Path>) -> Tray {
+/// Works out what to show. `resumes` is when a pause ends.
+pub fn tray(status: &Status, resumes: Option<Time>, home: Option<&Path>) -> Tray {
     let needs = needs(status, home);
     let asks = needs.iter().filter(|need| need.asks).count();
     let wait = status.waiting + status.coming;
@@ -208,15 +210,10 @@ pub fn tray(status: &Status, resumes: Option<&str>, home: Option<&Path>) -> Tray
         let note = "Nothing is synced until you sign in".to_owned();
         (Glance::SignedOut, "Signed out".to_owned(), Some(note))
     } else if status.paused {
-        let waits = match wait {
+        let note = match wait {
             0 => None,
             1 => Some("One change waits".to_owned()),
             many => Some(format!("{many} changes wait")),
-        };
-        let note = match (resumes, waits) {
-            (Some(at), Some(waits)) => Some(format!("Goes on {at}. {waits}")),
-            (Some(at), None) => Some(format!("Goes on {at}")),
-            (None, waits) => waits,
         };
         (Glance::Paused, "Paused".to_owned(), note)
     } else if asks > 0 {
@@ -248,6 +245,7 @@ pub fn tray(status: &Status, resumes: Option<&str>, home: Option<&Path>) -> Tray
         title,
         note,
         paused: status.paused,
+        resumes: resumes.filter(|_| status.paused),
         needs,
         more: on_its_way.saturating_sub(moving.len()),
         moving,
@@ -583,13 +581,14 @@ mod tests {
         now.paused = true;
         now.waiting = 2;
         assert_eq!(show(&now).note.as_deref(), Some("2 changes wait"));
-        let until = tray(&now, Some("at 15:00"), None);
-        assert_eq!(
-            until.note.as_deref(),
-            Some("Goes on at 15:00. 2 changes wait")
-        );
+        assert_eq!(tray(&now, Some(5), None).resumes, Some(5));
         now.waiting = 0;
         assert_eq!(show(&now).note, None);
+        let going = Status {
+            paused: false,
+            ..now.clone()
+        };
+        assert_eq!(tray(&going, Some(5), None).resumes, None);
         // What is stuck can be solved during a pause, so it stays in sight.
         now.stuck = scene(Scene::Stuck).stuck;
         let paused = show(&now);

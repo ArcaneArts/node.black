@@ -16,7 +16,7 @@ fn the_page_is_looked_at_with_the_real_words() {
         .collect();
     let mut paused = StandIn::new(Scene::InStep).now();
     (paused.paused, paused.waiting) = (true, 2);
-    all.insert("paused", tray(&paused, Some("at 15:00"), home));
+    all.insert("paused", tray(&paused, Some(2_700_000), home));
     let mut crowd = StandIn::new(Scene::Moving).now();
     crowd.coming = 1_240;
     let long = "a name that somebody made far too long because nobody ever told them to stop ";

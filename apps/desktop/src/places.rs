@@ -3,8 +3,8 @@
 //! They stand side by side in one folder, each under its own name. Nobody has to walk through
 //! `projects/api/design` to find the one folder they keep.
 
-use crate::Folder;
-use nbk_core::{NodeId, free_name, name_key};
+use crate::{Engine, Folder, FolderState};
+use nbk_core::{Error, NodeId, free_name, name_key};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -93,6 +93,45 @@ pub fn plan(
         });
     }
     steps
+}
+
+/// Puts what is always synced on the disk, and takes away what is not any more. `throw_away` puts a
+/// folder in the trash of the system.
+///
+/// Answers with what did not work. The rest is done all the same.
+pub fn arrange(
+    engine: &dyn Engine,
+    root: &Path,
+    throw_away: impl Fn(&Path) -> Result<(), String>,
+) -> Result<Vec<String>, Error> {
+    let folders = engine.status()?.folders;
+    let there = |path: &Path| path.symlink_metadata().is_ok();
+    let mut wrong = Vec::new();
+    for step in plan(root, &engine.chosen()?, &folders, there) {
+        match step {
+            Step::Put { node, folder } => {
+                if let Err(error) = engine.put(&node, &folder) {
+                    wrong.push(format!("{}: {error}", folder.display()));
+                }
+            }
+            Step::Remove { folder } => {
+                let Some(folder) = folders.iter().find(|one| one.id == folder) else {
+                    continue;
+                };
+                // Something in it is only on this computer. It goes once the server has it.
+                if folder.state != FolderState::InStep || folder.left > 0 {
+                    continue;
+                }
+                // First nobody watches it any more. The other way round, it would look as if
+                // somebody had removed everything in it.
+                engine.let_go(&folder.id)?;
+                if let Err(error) = throw_away(&folder.path) {
+                    wrong.push(format!("{}: {error}", folder.path.display()));
+                }
+            }
+        }
+    }
+    Ok(wrong)
 }
 
 /// A name every disk can hold. Only for the folder at the top, which nobody renames by syncing.
@@ -249,6 +288,118 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    /// Writes down what is done, in the order it is done.
+    struct Watched {
+        chosen: Vec<Chosen>,
+        folders: Vec<Folder>,
+        did: std::sync::Mutex<Vec<String>>,
+    }
+    impl Watched {
+        fn note(&self, what: String) -> Result<(), Error> {
+            self.did.lock().unwrap().push(what);
+            Ok(())
+        }
+    }
+    impl Engine for Watched {
+        fn status(&self) -> Result<crate::Status, Error> {
+            let folders = self.folders.clone();
+            Ok(crate::Status {
+                folders,
+                ..crate::Status::default()
+            })
+        }
+        fn chosen(&self) -> Result<Vec<Chosen>, Error> {
+            Ok(self.chosen.clone())
+        }
+        fn put(&self, node: &NodeId, _: &Path) -> Result<(), Error> {
+            match node.as_str() {
+                "bad" => Err(Error::refused("no")),
+                _ => self.note(format!("put {node}")),
+            }
+        }
+        fn let_go(&self, folder: &str) -> Result<(), Error> {
+            self.note(format!("let go {folder}"))
+        }
+        fn pause(&self, _: bool) -> Result<(), Error> {
+            unreachable!()
+        }
+        fn again(&self) -> Result<(), Error> {
+            unreachable!()
+        }
+        fn bring(&self, _: &Path, _: Option<&NodeId>) -> Result<crate::Brought, Error> {
+            unreachable!()
+        }
+        fn moved(&self, _: &str, _: &Path) -> Result<(), Error> {
+            unreachable!()
+        }
+        fn decide(&self, _: &str, _: crate::Decide) -> Result<(), Error> {
+            unreachable!()
+        }
+        fn save(&self, _: i64, _: &Path) -> Result<(), Error> {
+            unreachable!()
+        }
+        fn dismiss(&self, _: i64) -> Result<(), Error> {
+            unreachable!()
+        }
+        fn quiet(&self) -> nbk_core::NoticeSettings {
+            unreachable!()
+        }
+        fn hear(&self) -> std::sync::mpsc::Receiver<crate::Heard> {
+            unreachable!()
+        }
+    }
+    fn arranged(chosen: Vec<Chosen>, folders: Vec<Folder>) -> (Vec<String>, Vec<String>) {
+        let engine = Watched {
+            chosen,
+            folders,
+            did: Default::default(),
+        };
+        let trash = |path: &Path| {
+            engine
+                .note(format!("trash {}", path.display()))
+                .map_err(|e| e.to_string())
+        };
+        let wrong = arrange(&engine, Path::new(ROOT), trash).unwrap();
+        (engine.did.into_inner().unwrap(), wrong)
+    }
+
+    #[test]
+    fn a_folder_is_let_go_before_it_is_thrown_away() {
+        let old = folder("old", "/home/sam/node.black/old", true);
+        let (did, wrong) = arranged(vec![], vec![old]);
+        assert_eq!(did, ["let go f-old", "trash /home/sam/node.black/old"]);
+        assert!(wrong.is_empty());
+    }
+
+    /// The server does not have all of it yet, or somebody still has to say what they want.
+    #[test]
+    fn what_only_this_computer_has_stays() {
+        for state in [
+            FolderState::Working,
+            FolderState::Away,
+            FolderState::Asks { gone: 1, of: 2 },
+            FolderState::Lost,
+        ] {
+            let old = Folder {
+                state,
+                ..folder("old", "/home/sam/node.black/old", true)
+            };
+            assert_eq!(arranged(vec![], vec![old]).0, [""; 0], "{state:?}");
+        }
+        let old = Folder {
+            left: 1,
+            ..folder("old", "/home/sam/node.black/old", true)
+        };
+        assert_eq!(arranged(vec![], vec![old]).0, [""; 0]);
+    }
+
+    #[test]
+    fn one_that_does_not_work_does_not_stop_the_others() {
+        let (did, wrong) = arranged(vec![chosen("bad", "a"), chosen("good", "b")], vec![]);
+        assert_eq!(did, ["put good"]);
+        assert_eq!(wrong.len(), 1);
     }
 
     #[test]

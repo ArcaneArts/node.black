@@ -2,7 +2,8 @@
 //! the tray can be built, tested and looked at by itself.
 
 use crate::engine::*;
-use nbk_core::{Error, Level, NodeId};
+use crate::places::Chosen;
+use nbk_core::{Error, Level, NodeId, NoticeSettings};
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -22,6 +23,16 @@ pub enum Scene {
     SignedOut,
     /// Hardly anything was ever done.
     New,
+}
+
+impl std::str::FromStr for Scene {
+    type Err = String;
+    fn from_str(name: &str) -> Result<Self, String> {
+        let found = Self::ALL.iter().find(|(known, _)| *known == name);
+        found
+            .map(|(_, scene)| *scene)
+            .ok_or_else(|| format!("there is no scene {name}"))
+    }
 }
 
 impl Scene {
@@ -171,7 +182,12 @@ impl StandIn {
 
 impl Engine for StandIn {
     fn status(&self) -> Result<Status, Error> {
-        Ok(self.now())
+        let mut now = self.now();
+        // The scenes count from now, so that they are the same every time.
+        let clock = std::time::SystemTime::UNIX_EPOCH.elapsed();
+        let clock = clock.map_or(0, |since| since.as_millis() as i64);
+        now.lately.iter_mut().for_each(|one| one.at += clock);
+        Ok(now)
     }
     fn pause(&self, on: bool) -> Result<(), Error> {
         self.change(|now| now.paused = on)
@@ -181,6 +197,15 @@ impl Engine for StandIn {
             now.trouble = None;
             now.stuck.clear();
         })
+    }
+    fn chosen(&self) -> Result<Vec<Chosen>, Error> {
+        let now = self.it();
+        let made = now.folders.iter().filter(|folder| folder.made);
+        let chosen = |folder: &Folder| Chosen {
+            node: folder.node.clone(),
+            path: vec!["projects".into(), folder.name.clone()],
+        };
+        Ok(made.map(chosen).collect())
     }
     fn bring(&self, path: &Path, _: Option<&NodeId>) -> Result<Brought, Error> {
         let name = path.file_name().and_then(|name| name.to_str());
@@ -226,6 +251,13 @@ impl Engine for StandIn {
     }
     fn dismiss(&self, note: i64) -> Result<(), Error> {
         self.change(|now| now.notes.retain(|(id, _)| *id != note))
+    }
+    fn quiet(&self) -> NoticeSettings {
+        NoticeSettings {
+            hours: None,
+            until: None,
+            nodes: vec![],
+        }
     }
     fn hear(&self) -> Receiver<Heard> {
         let (to, from) = channel();

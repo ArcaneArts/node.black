@@ -5,7 +5,22 @@
 //! So the shell writes down what its plugins said, and the app hands it to Tauri.
 
 use std::{env, fs, path::Path};
+use tauri_build::{Attributes, DefaultPermissionRule, InlinedPlugin};
 
+/// See `apps/shell/src/desktop/commands.rs`.
+const DESKTOP: &[&str] = &[
+    "now",
+    "settings",
+    "starts",
+    "pause",
+    "does",
+    "bring",
+    "open_app",
+    "open_folder",
+    "close",
+    "quit",
+    "fits",
+];
 const LINKS: &str = "DEP_NBK_SHELL_PLUGINS";
 /// Settings of every app, seen from the folder of one.
 const SETTINGS: &str = "../shell/shell.json";
@@ -46,7 +61,11 @@ pub fn app() {
         }
     }
     settings();
-    tauri_build::build();
+    // What the window of the tray can ask for. Tauri lets a page call only what is on a list.
+    let desktop = InlinedPlugin::new()
+        .commands(DESKTOP)
+        .default_permission(DefaultPermissionRule::AllowAllCommands);
+    tauri_build::try_build(Attributes::new().plugin("desktop", desktop)).expect("Tauri can build");
 }
 
 /// Adds `shell.json` to the app's own settings.

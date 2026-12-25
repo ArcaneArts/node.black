@@ -200,7 +200,19 @@ pnpm --dir apps/desktop pictures     # every scene, light and dark
 pnpm --dir apps/desktop check        # uses it like a person
 ```
 
-This part is not in the app yet.
+To see the real one in every state without a server, start a debug build with `NBK_SCENE=stuck`, or `in-step`, `moving`, `offline`, `signed-out` or `new`.
+
+### Folders on the disk
+
+- **What is always synced** stands in `~/node.black`, each folder under its own name. Two with the same name are told apart: `photos` and `photos (dana)`. A name that is on the disk already is never taken over.
+- **Switching "Always sync" off** waits until the server has everything in it. Then the folder goes to the trash of the computer, and not away for good.
+- **A folder somebody has** stays where it is. "Sync a folder" in the tray, or a right-click in Finder, puts it in their own folder in the tree, where only they can open it. Moving it elsewhere or sharing it comes after that. So there is no question between wanting it and having it.
+
+### Links, notices and starting with the computer
+
+- `nodeblack:/node/k29x` opens the app at that place, and so does `nodeblack:` in front of any link to the server.
+- A notice opens what it is about. During quiet hours it goes on the list of the system without a sound. What somebody has in front of them is not told at all.
+- Starting with the computer is a switch in the tray, and off until somebody uses it. Then the app starts without a window.
 
 ## Syncing in the background
 

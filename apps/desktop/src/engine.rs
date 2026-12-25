@@ -1,5 +1,6 @@
 //! What the desktop needs from the sync engine, and nothing more of it.
 
+use crate::places::Chosen;
 use nbk_core::{Error, NodeId, Time};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -14,6 +15,8 @@ pub trait Engine: Send + Sync {
     fn pause(&self, on: bool) -> Result<(), Error>;
     /// Tries what is stuck again, now.
     fn again(&self) -> Result<(), Error>;
+    /// The folders of the tree that somebody chose to always sync.
+    fn chosen(&self) -> Result<Vec<Chosen>, Error>;
     /// Makes a node from a folder somebody has, and keeps both in step. The folder stays where it
     /// is. Without `into` it goes in the person's own folder. Answers with the new node.
     fn bring(&self, folder: &Path, into: Option<&NodeId>) -> Result<Brought, Error>;
@@ -29,6 +32,8 @@ pub trait Engine: Send + Sync {
     fn save(&self, note: i64, to: &Path) -> Result<(), Error>;
     /// Forgets a note, once somebody has read it. The work it kept goes with it.
     fn dismiss(&self, note: i64) -> Result<(), Error>;
+    /// When this person wants to be left alone.
+    fn quiet(&self) -> nbk_core::NoticeSettings;
     /// Rings whenever something is different, so that whoever shows it asks again.
     fn hear(&self) -> Receiver<Heard>;
 }
