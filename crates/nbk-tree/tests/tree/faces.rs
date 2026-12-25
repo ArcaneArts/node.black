@@ -293,6 +293,11 @@ async fn the_map_counts_what_was_opened_where() {
         map(&sam, json!({ "through": through })).await,
         ["deal.txt 3", "legal 3", "work 3"]
     );
+    // An AI that was given one folder hears of nothing else, and not of what that
+    // folder is in.
+    let only: &[&str] = &["/work/legal"];
+    let narrow = stage.connected(&sam, None, "read", Some(only)).await;
+    assert_eq!(map(&narrow, json!({})).await, ["deal.txt 3", "legal 3"]);
     // Max looks after the accounts, and can open nothing of this.
     assert_eq!(map(&max, json!({})).await, [""; 0]);
     // Dana runs everything, and still sees nothing of Sam's own folder.

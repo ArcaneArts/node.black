@@ -418,6 +418,11 @@ fn while_the_index_is_behind_nothing_hidden_or_old_is_shown() {
 fn is_true(state: &super::world::State, user: &str, one: &crate::Found) {
     let node = &state.nodes[&one.r#ref.node];
     let part = one.r#ref.part.as_ref();
+    if let Some(nbk_core::Part::Path(path)) = part {
+        assert!(node.listed.contains(path), "{path} is gone");
+        assert!(path.ends_with(&one.title), "{path} is {:?}", one.title);
+        return;
+    }
     let (title, text) = match part.map(|part| crate::feed::rest(&one.r#ref.node, part)) {
         None => {
             let text = node.contents.as_ref().map(|piece| piece.text.clone());
