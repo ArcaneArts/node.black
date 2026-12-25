@@ -234,7 +234,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Repositories
 
 - More than 500,000 files that differ are not compared, merged or put in an archive.
-- Git comes in over HTTP. SSH has no door yet.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
 - A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
 - Someone who can read a repository and knows the ID of a commit can fetch it, even if no branch they can see leads to it. Git works this way. What nobody else may see belongs in a repository of its own.
@@ -255,6 +254,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
 - There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
+- SSH keys that are on a security key, such as `sk-ssh-ed25519`, and SSH certificates do not work.
+- Nobody is told when somebody adds an SSH key to their account. It is in the list of connections.
+- Whoever adds an SSH key to their account first has it. Somebody could add the public half of yours before you do. You would then get in as them, with what they can open, and could not add it yourself. Adding a key asks for no proof that the other half is there.
 - Whoever starts a download and never reads it keeps that connection until they leave.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.

@@ -9,9 +9,9 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64 = "0.23.1"
 argon2 = { version = "0.6.0", features = ["password-hash"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "tokio", "ws"] }
-base64 = "0.23.1"
 bytes = "1"
 futures-util = { version = "0.3", default-features = false }
 getrandom.workspace = true
@@ -26,6 +26,7 @@ nbk-live.workspace = true
 percent-encoding = "2"
 reqwest = { version = "0.13.5", default-features = false, features = ["http2", "rustls-no-provider"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+russh = { version = "0.66.2", default-features = false, features = ["cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa", "ring"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

@@ -151,6 +151,14 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
             json!({ "user": "helper", "name": "x", "kind": "ai", "level": "read" }),
         ),
         (
+            "add_ssh_key",
+            Top,
+            json!({
+                "user": "helper", "kind": "ai", "level": "read",
+                "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIArpYcwiQykRbGP6U4W4mYTlxO7Ns1Glr6jhit85WZmJ",
+            }),
+        ),
+        (
             "set_connection",
             Anybody,
             json!({ "id": "c0", "on": false }),

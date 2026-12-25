@@ -11,6 +11,7 @@ mod notices;
 mod past;
 mod random;
 mod search;
+mod ssh;
 mod taking;
 mod telling;
 mod watching;

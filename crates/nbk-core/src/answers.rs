@@ -524,6 +524,9 @@ answers! {
         pub until: Option<Time>,
         /// Whether it works. One that was cut off can be let in again.
         pub on: bool,
+        /// For an SSH key, how `ssh-keygen -l` shows it: `SHA256:…`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub fingerprint: Option<String>,
     }
 
     /// What a connection is.

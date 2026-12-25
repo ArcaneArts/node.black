@@ -680,6 +680,28 @@ operations! {
         until: Option<Time>,
     }
 
+    /// Adds an SSH key to an account, with what it may use. Whoever has the
+    /// private half of it gets in over SSH. From then on it is one of the
+    /// connections. An AI cannot do this.
+    AddSshKey "add_ssh_key" (Changes, Needs::Account) -> Connection {
+        /// Whose account it uses. Left out, yours.
+        user: Option<String>,
+        /// A name to recognize it by. Left out, what is written at the end of the
+        /// key.
+        name: Option<String>,
+        /// The public half: the one line in `id_ed25519.pub`.
+        public_key: String,
+        /// What uses it: `key`, or `ai`.
+        kind: ConnectionKind,
+        /// The most it may do. An AI on a person's account gets Write at most.
+        level: Level,
+        /// The folders it may use, with everything in them. Left out,
+        /// everything the account can reach.
+        only: Option<Vec<Target>>,
+        /// When it ends by itself, in milliseconds since 1970.
+        until: Option<Time>,
+    }
+
     /// Changes a connection, cuts it off, or lets it back in. What is left out
     /// stays.
     SetConnection "set_connection" (Changes, Needs::Account) -> Connection {

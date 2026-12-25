@@ -6,7 +6,7 @@ use clap::Args;
 use nbk_core::Error;
 use nbk_formats::Apart;
 use nbk_search::Index;
-use nbk_server::{Door, Settings, Web};
+use nbk_server::{Door, HostKey, Settings, Web};
 use nbk_store::Store;
 use nbk_tree::{Setup, Tree};
 use std::io::Write as _;
@@ -23,6 +23,9 @@ const WEB: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/web.rs"));
 /// How long a driver may think about one question.
 const PATIENCE: Duration = Duration::from_secs(30);
 
+/// Where SSH is, unless somebody chooses.
+const SSH: u16 = 4722;
+
 type Result<T> = std::result::Result<T, String>;
 
 #[derive(Args)]
@@ -34,6 +37,13 @@ pub struct Serve {
     /// for everybody who can reach it
     #[arg(long, default_value = "127.0.0.1:4747", env = "NBK_LISTEN")]
     listen: SocketAddr,
+    /// Where to listen for SSH, for `git`. Left out, the same as above with port
+    /// 4722, if nobody else has that
+    #[arg(long, env = "NBK_LISTEN_SSH")]
+    listen_ssh: Option<SocketAddr>,
+    /// Do not listen for SSH
+    #[arg(long, conflicts_with = "listen_ssh")]
+    no_ssh: bool,
     /// The address people use, such as `https://files.example.org`, if there is a
     /// proxy in front
     #[arg(long, env = "NBK_ADDRESS")]
@@ -95,11 +105,23 @@ impl Serve {
             None => home()?,
         };
         let (address, web) = (self.address.clone(), self.web.as_deref());
-        let house = House::open(&folder, self.listen, address, web, Arc::new(now)).await?;
+        let mut house = House::open(&folder, self.listen, address, web, Arc::new(now)).await?;
+        let usual = SocketAddr::new(self.listen.ip(), SSH);
+        match self.listen_ssh {
+            _ if self.no_ssh => {}
+            Some(at) => house.open_ssh(at).await?,
+            // There may be another one beside this, such as the demo.
+            None => {
+                if let Err(e) = house.open_ssh(usual).await {
+                    eprintln!("nbk: {e}. It goes on without SSH");
+                }
+            }
+        }
         let first = self.first(&house.tree).await?;
         let (address, folder) = (house.address(), house.folder().to_owned());
+        let ssh = house.ssh_address();
         house
-            .serve(|| greet(&address, &folder, first.as_deref()))
+            .serve(|| greet(&address, ssh.as_ref(), &folder, first.as_deref()))
             .await
     }
 
@@ -120,10 +142,19 @@ impl Serve {
     }
 }
 
-fn greet(address: &str, folder: &Path, first: Option<&str>) -> Result<()> {
+fn greet(
+    address: &str,
+    ssh: Option<&(String, String)>,
+    folder: &Path,
+    first: Option<&str>,
+) -> Result<()> {
     let mut out = std::io::stdout().lock();
     let mut say = || {
         writeln!(out, "node.black is at {address}")?;
+        if let Some((address, key)) = ssh {
+            writeln!(out, "Git over SSH is at {address}")?;
+            writeln!(out, "Its key is {key}")?;
+        }
         writeln!(out, "Everything is kept in {}", folder.display())?;
         if keep::is_open(folder) {
             writeln!(
@@ -156,6 +187,8 @@ pub(crate) struct House {
     folder: PathBuf,
     listener: TcpListener,
     at: SocketAddr,
+    /// Where SSH listens, and the key that shows which server this is.
+    ssh: Option<(TcpListener, HostKey)>,
     settings: Settings,
 }
 
@@ -197,6 +230,7 @@ impl House {
             folder: folder.to_owned(),
             listener,
             at,
+            ssh: None,
             settings: Settings {
                 address,
                 uploads: folder.join("uploads"),
@@ -204,6 +238,25 @@ impl House {
                 web,
             },
         })
+    }
+
+    /// Also listens for SSH. The key of the server is made the first time.
+    async fn open_ssh(&mut self, at: SocketAddr) -> Result<()> {
+        let listener = TcpListener::bind(at).await;
+        let listener = listener.map_err(|e| format!("it cannot listen on {at} for SSH: {e}"))?;
+        let key = HostKey::open(&self.folder.join("ssh"));
+        let key = key.map_err(|e| format!("the key for SSH: {e}"))?;
+        self.ssh = Some((listener, key));
+        Ok(())
+    }
+
+    /// Where `git` finds it over SSH, and the fingerprint of its key.
+    fn ssh_address(&self) -> Option<(String, String)> {
+        let (listener, key) = self.ssh.as_ref()?;
+        let port = listener.local_addr().ok()?.port();
+        let address = Url::parse(&self.address()).ok()?;
+        let host = address.host_str()?;
+        Some((format!("ssh://git@{host}:{port}"), key.fingerprint()))
     }
 
     pub fn folder(&self) -> &Path {
@@ -234,7 +287,14 @@ impl House {
         // What has to happen with nobody asking, for as long as the doors are
         // open.
         let tending = tokio::spawn(async move { tended.tend().await });
-        let served = nbk_server::serve(self.listener, door, end()).await;
+        let web = nbk_server::serve(self.listener, door.clone(), end());
+        let ssh = async {
+            if let Some((listener, key)) = self.ssh {
+                nbk_server::ssh(listener, door.clone(), key, end()).await;
+            }
+            Ok(())
+        };
+        let served = tokio::try_join!(web, ssh).map(|_| ());
         tending.abort();
         // Whatever was still running is cut off by then.
         let _ = tending.await;

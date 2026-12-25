@@ -32,6 +32,7 @@ mod removal;
 mod repeated;
 mod runs;
 mod search;
+mod ssh_key;
 mod stored;
 mod talks;
 mod trash;

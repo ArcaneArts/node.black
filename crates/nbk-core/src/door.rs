@@ -65,6 +65,10 @@ pub trait Core: Send + Sync {
     /// HTTP or SSH. The driver says which level it needs. An error is about the
     /// request as a whole. Anything the protocol itself has to say is in the
     /// answer.
+    ///
+    /// `node` may go on below the node, as in `/team/code/info/refs`. What is
+    /// below goes in front of the path in `ask`. So a door does not have to know
+    /// where one ends, which would tell whether something is there.
     async fn answer(
         &self,
         caller: &Caller,
@@ -108,6 +112,15 @@ pub trait Accounts: Send + Sync {
     /// `act_as` is somebody to act as. It needs Admin on the whole organization,
     /// and never works for an AI.
     async fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller>;
+
+    /// Finds out who an SSH key belongs to, by its fingerprint: `SHA256:…`. The
+    /// public half is no secret, so [`enter`](Accounts::enter) never lets anybody
+    /// in with it.
+    ///
+    /// Without `proven`, this only says who it would be. A door must not let
+    /// anybody in before it has seen proof of the private half, and then asks
+    /// again.
+    async fn enter_by_ssh_key(&self, fingerprint: &str, proven: bool) -> Result<Caller>;
 
     /// Finds an account by the name of its folder or by its ID, for signing in.
     async fn account(&self, handle: &str) -> Result<User>;

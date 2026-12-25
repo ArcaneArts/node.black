@@ -196,6 +196,8 @@ export type Connected = {
 
 /** Something that acts as a user: an AI, a script, a device or a browser. */
 export type Connection = {
+  /** For an SSH key, how `ssh-keygen -l` shows it: `SHA256:…`. */
+  fingerprint?: string | null | undefined;
   /** Its ID. */
   id: string;
   /** What it is. */
@@ -2108,6 +2110,32 @@ export interface Operations {
     };
     answer: Connected;
   };
+  /** Adds an SSH key to an account, with what it may use. Whoever has the private half of it gets in over SSH. From then on it is one of the connections. An AI cannot do this. */
+  add_ssh_key: {
+    input: {
+      /** What uses it: `key`, or `ai`. */
+      kind: ConnectionKind;
+      /** The most it may do. An AI on a person's account gets Write at most. */
+      level: Level;
+      /**
+       * A name to recognize it by. Left out, what is written at the end of the
+       * key.
+       */
+      name?: string | null | undefined;
+      /**
+       * The folders it may use, with everything in them. Left out,
+       * everything the account can reach.
+       */
+      only?: Target[] | null | undefined;
+      /** The public half: the one line in `id_ed25519.pub`. */
+      public_key: string;
+      /** When it ends by itself, in milliseconds since 1970. */
+      until?: number | null | undefined;
+      /** Whose account it uses. Left out, yours. */
+      user?: string | null | undefined;
+    };
+    answer: Connection;
+  };
   /** Changes a connection, cuts it off, or lets it back in. What is left out stays. */
   set_connection: {
     input: {
@@ -2481,6 +2509,7 @@ export const OPERATIONS = {
   remove_user: { does: 'changes', body: 'none' },
   connections: { does: 'looks', body: 'none' },
   connect: { does: 'changes', body: 'none' },
+  add_ssh_key: { does: 'changes', body: 'none' },
   set_connection: { does: 'changes', body: 'none' },
   history: { does: 'looks', body: 'none' },
   undo: { does: 'changes', body: 'none' },

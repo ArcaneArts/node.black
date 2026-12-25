@@ -10,6 +10,7 @@
 //! - `uploads` lets a large one go on after a break.
 //! - `sign_in` has passwords, passkeys, invitations and cookies.
 //! - `protocols` lets in Git and calendar apps, with a key for each.
+//! - `ssh` passes on what nodes answer over SSH, such as Git.
 //! - `live` is a connection that stays open, and `texts` one for each text that
 //!   several people write in.
 //! - `connect` lets a program in through the browser, once a person said yes.
@@ -34,6 +35,7 @@ mod protocols;
 mod reply;
 mod serve;
 mod sign_in;
+mod ssh;
 mod texts;
 mod uploads;
 mod web;
@@ -41,6 +43,7 @@ mod web;
 pub use door::{Door, Settings};
 pub use input::{needs_some as needs_input, read_input};
 pub use serve::serve;
+pub use ssh::{HostKey, ssh};
 pub use web::Web;
 
 /// What the doors keep for a password, under the name `password` in

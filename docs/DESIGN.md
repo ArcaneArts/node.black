@@ -433,6 +433,13 @@ With a password or a passkey. Whoever is in becomes a **connection**: a browser,
 - Our own apps and `nbk` never see a password. They open the browser at `/auth/app`, somebody says yes there, and the app gets a code that works once and for a minute. It trades the code for its key at `/auth/app_key` and has to know a secret for that which it never sent through the browser. The answer only goes to one of our apps or to a program on the same computer.
 - Changing how you sign in needs a password or passkey from the last ten minutes. A script or an AI can never do it. So a stolen key does not become a stolen account.
 
+**An SSH key is a connection too.** You add the public half to your account with `add_ssh_key`. It gets a name, a level and folders like a key for a script, and can be cut off the same way. So a build server can have a key that only reads one repository. A key is on one account, because it says who somebody is. The name before the `@` does not matter.
+
+- The public half is no secret. It never lets anybody in by itself, only the proof that somebody has the other half.
+- There is no shell, no files and no forwarding. A command is the name of a protocol and the path of a node: `git clone ssh://git@example.org:4722/team/code`.
+- Something you cannot open and something that is not there give the same answer.
+- The server makes its own key the first time and shows the fingerprint at every start.
+
 **Guessing gets slow, and nobody can be locked out by it.** After a few wrong passwords the next try has to wait, longer each time. Tries are counted apart for each network, and a browser that signed in before has a count of its own. So a stranger who guesses your password all day does not slow down your own computer. On a new one you wait half a minute at most, or up to 15 minutes if the guessing comes from your own network. A passkey never waits.
 
 A wrong name, a wrong password and an account that is turned off all get the same answer after the same time.
@@ -1082,12 +1089,13 @@ The right column is the first real target: one operator hosting for people they 
 nbk serve                                              only for this computer
 nbk serve --listen 0.0.0.0:4747                        for everybody on the network
 nbk serve --address https://files.example.org          behind a proxy that does the encryption
+nbk serve --listen-ssh 0.0.0.0:22                      SSH somewhere else than on port 4722, or --no-ssh
 ```
 
 - Everything is in one folder: `~/Library/Application Support/node.black` on a Mac, `~/.local/share/node.black` on Linux, or wherever `--folder` says. One program at a time can have it.
 - The first start makes the organization with one person in it, and prints a link that lets them in. Until somebody has used one, every start prints a new link, and the one before stops working.
 - Without `--listen` nobody else on the network can reach it. The server does no encryption itself, so anything outside your own network needs a proxy that does.
-- Every setting can come from the environment as well: `NBK_FOLDER`, `NBK_LISTEN`, `NBK_ADDRESS`.
+- Every setting can come from the environment as well: `NBK_FOLDER`, `NBK_LISTEN`, `NBK_LISTEN_SSH`, `NBK_ADDRESS`.
 
 The program includes the web UI. It loads nothing from a CDN and sends no telemetry, and updates install from a file. Otherwise the offline promise is false.
 

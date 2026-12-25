@@ -8,6 +8,10 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
+#[cfg(unix)]
+#[path = "serve/git.rs"]
+mod git;
+
 struct Server {
     child: Child,
     said: Receiver<String>,
@@ -29,7 +33,12 @@ fn command(folder: &Path) -> Command {
 
 impl Server {
     fn start(folder: &Path) -> Self {
-        let mut child = command(folder).spawn().expect("nbk starts");
+        Self::with(folder, &["--no-ssh"])
+    }
+
+    fn with(folder: &Path, more: &[&str]) -> Self {
+        let mut command = command(folder);
+        let mut child = command.args(more).spawn().expect("nbk starts");
         let out = BufReader::new(child.stdout.take().expect("piped"));
         let (to, said) = channel();
         std::thread::spawn(move || {
