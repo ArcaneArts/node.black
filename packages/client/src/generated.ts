@@ -2521,6 +2521,8 @@ export interface Operations {
   /** Joins the call at a node, or starts one. Sound and pictures go from browser to browser, and this is how they learn of each other. Say it again every few seconds with the `id` of the call, or you are out of it. */
   join_call: {
     input: {
+      /** Who started the call you are in, by ID. */
+      by?: NodeId | null | undefined;
       /** Whether others can see you. */
       camera?: boolean | undefined;
       /** The call you are in already. Left out, whichever goes on there now. */
@@ -2535,8 +2537,8 @@ export interface Operations {
       /** Whether others can see your screen. */
       sharing?: boolean | undefined;
       /**
-       * When the call you are in started, in milliseconds since 1970. With it a
-       * call goes on after the server was started again.
+       * When the call you are in started, in milliseconds since 1970. With this
+       * and `by` a call goes on after the server was started again.
        */
       since?: number | null | undefined;
       /** Whether others can hear you. */
