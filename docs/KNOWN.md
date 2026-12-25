@@ -63,6 +63,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
 - Office files: money and other number formats of a sheet show the plain number. Charts and formulas in a text are left out.
 - A PDF that opens without a password but forbids printing or copying cannot be read. Many banks send those.
+- `text.md` and `inside` of a file are worked out again each time, and only for files up to 128 MB. Search takes files apart up to 64 MB.
+- `text.md` is always about the newest version, also when somebody looks at an older one.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
 ## Calendar
@@ -130,6 +132,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Repositories
 
+- More than 500,000 files that differ are not compared, merged or put in an archive.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
 - A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
 - Someone who can read a repository and knows the ID of a commit can fetch it, even if no branch they can see leads to it. Git works this way. What nobody else may see belongs in a repository of its own.

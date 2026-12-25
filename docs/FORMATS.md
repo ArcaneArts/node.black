@@ -31,6 +31,18 @@ Each reader turns the bytes of a file into plain data. A screen, the search inde
 
 What a repeating event means is not decided here, and neither is which place `W. Europe Standard Time` is. That is for the calendar.
 
+## Below a file
+
+The files driver offers other forms of a file as things below it. They are made when somebody asks, and nothing is stored.
+
+| Read | To get |
+| --- | --- |
+| `node:k29x/text.md` | Its text as Markdown. This is what an AI should read, whatever the file is. |
+| `node:k29x/about.json` | What it is, by its contents |
+| `node:k29x/inside/…` | The files in an archive. Listing `node:k29x/inside` shows its folders. |
+
+Search sees the same text, without what is hidden from people, so nobody finds a file by words that they cannot see in it. A file also has the fact `type`, such as `pdf` or `office`. One that is damaged or has a password is still found by its name.
+
 ## HTML from strangers
 
 A page is built anew out of what is on a list of elements, attributes and styles. What is not on it is gone, whether it looks harmless or not.

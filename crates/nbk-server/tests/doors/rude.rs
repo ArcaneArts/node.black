@@ -1,7 +1,7 @@
 //! Clients that do not play by the rules.
 
 use crate::client::Server;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -52,10 +52,16 @@ async fn an_upload_that_breaks_off_changes_nothing() {
     .await;
     half.write_all(&vec![7; 2_000_000]).await.unwrap();
     // Still connected as far as the server knows, when the client comes back.
+    let started = Instant::now();
     let state = loop {
         let state = sam.send("HEAD", &at, "").await.ok();
         if state.header("upload-offset") != "0" {
             break state;
+        }
+        if started.elapsed() > Duration::from_secs(10) {
+            half.shutdown().await.ok();
+            let said = hear(&mut half).await;
+            panic!("nothing of it was kept: {state:?}. The upload itself was told {said:?}");
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     };
@@ -110,7 +116,7 @@ async fn too_much_is_refused_and_not_read() {
 async fn someone_who_never_says_what_they_want_is_let_go() {
     let server = Server::start().await;
     let mut slow = say(&server, "GET / HTTP/1.1\r\nHost:").await;
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     hear(&mut slow).await;
     assert!(
         started.elapsed() < Duration::from_secs(19),

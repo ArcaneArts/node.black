@@ -2143,6 +2143,8 @@ version = "0.0.0"
 dependencies = [
  "nbk-driver",
  "nbk-driver-test",
+ "nbk-formats",
+ "serde_json",
  "tokio",
 ]
 

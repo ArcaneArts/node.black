@@ -1,0 +1,52 @@
+//! Taking files apart: in a process of its own, or right here.
+
+use nbk_formats::archive::{self, Listing};
+use nbk_formats::kind::{self, Kind};
+use nbk_formats::markdown::{self, Found};
+use nbk_formats::{Apart, Result, Source};
+use std::io::Cursor;
+
+/// Where files are taken apart.
+#[derive(Debug, Clone, Default)]
+pub(crate) enum Reader {
+    /// In this process. Only for phones and tests.
+    #[default]
+    Here,
+    /// In one of its own, so a file made to break it breaks nothing else.
+    Apart(Apart),
+}
+
+impl Reader {
+    /// What a file is, from its beginning.
+    pub async fn kind(&self, start: &[u8], name: &str) -> Result<Kind> {
+        // A zip says what it is at its end, so it takes all of it.
+        match self {
+            Self::Here => kind::of(Cursor::new(start), name),
+            Self::Apart(apart) => apart.kind(start, name.into()).await,
+        }
+    }
+    pub async fn found(&self, file: Vec<u8>, name: &str) -> Result<Found> {
+        match self {
+            Self::Here => markdown::found(Source::from(file), name),
+            Self::Apart(apart) => apart.found(file, name.into()).await,
+        }
+    }
+    pub async fn markdown(&self, file: Vec<u8>, name: &str) -> Result<String> {
+        match self {
+            Self::Here => markdown::read(Source::from(file), name),
+            Self::Apart(apart) => apart.markdown(file, name.into()).await,
+        }
+    }
+    pub async fn archive(&self, file: Vec<u8>) -> Result<Listing> {
+        match self {
+            Self::Here => archive::list(Cursor::new(file)),
+            Self::Apart(apart) => apart.archive(file).await,
+        }
+    }
+    pub async fn archive_one(&self, file: Vec<u8>, index: usize) -> Result<Vec<u8>> {
+        match self {
+            Self::Here => archive::one(Cursor::new(file), index, 64 << 20),
+            Self::Apart(apart) => Ok(apart.archive_one(file, index).await?.0),
+        }
+    }
+}
