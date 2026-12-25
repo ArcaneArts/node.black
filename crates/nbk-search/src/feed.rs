@@ -15,7 +15,7 @@ use crate::place::{self, Place, SLOTS, minute};
 use crate::sections::{self, sections};
 use crate::source::{Moved, Opened, Scraped, Source, Spot, Touched};
 use crate::words::{Words, tidy};
-use crate::{Index, hold, tags};
+use crate::{Index, guess, hold, tags};
 use nbk_core::{NodeId, Part, Ref, Time, UserId};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -156,8 +156,21 @@ pub(crate) fn load(conn: &Connection) -> Result<(Map, New)> {
     for id in kinds.query_map((), |row| row.get::<_, String>(0))? {
         map.kinds.number(&id?);
     }
+    let mut marks: HashMap<Num, Mark> = HashMap::new();
+    let mut marked =
+        conn.prepare("SELECT num, mark FROM nodes INDEXED BY nodes_marked WHERE mark IS NOT NULL")?;
+    let mut rows = marked.query(())?;
+    while let Some(row) = rows.next()? {
+        let mark = serde_json::from_str(row.get_ref(1)?.as_str().map_err(rusqlite::Error::from)?);
+        marks.insert(row.get(0)?, mark.map_err(|_| Fault::Damaged)?);
+    }
+    // The highest number first, so that the map grows once.
+    let most: Option<Num> = conn.query_row("SELECT max(num) FROM nodes", (), |row| row.get(0))?;
+    if let Some(most) = most {
+        map.make_room(most);
+    }
     let mut nodes =
-        conn.prepare("SELECT num, parent, kind, flags, mark FROM nodes ORDER BY num")?;
+        conn.prepare("SELECT num, parent, kind, flags FROM nodes INDEXED BY nodes_in_short")?;
     let mut rows = nodes.query(())?;
     while let Some(row) = rows.next()? {
         let node = Node {
@@ -165,9 +178,8 @@ pub(crate) fn load(conn: &Connection) -> Result<(Map, New)> {
             kind: row.get(2)?,
             flags: row.get(3)?,
         };
-        let mark: Option<String> = row.get(4)?;
-        let mark = mark.map(|mark| serde_json::from_str(&mark).map_err(|_| Fault::Damaged));
-        map.set(row.get(0)?, node, mark.transpose()?);
+        let num = row.get(0)?;
+        map.set(num, node, marks.remove(&num));
     }
     // Numbers that were given out and are gone are not given out again.
     let past: i64 = fact(conn, "nums")?.unwrap_or(0);
@@ -1191,17 +1203,15 @@ impl Item<'_> {
     ) -> Result<()> {
         let title = Words::of(self.title);
         let of_title = spaced(title.iter());
-        let more = title.more();
-        let mut beside = spaced(more.iter().map(String::as_str));
-        beside.push_str(&self.shared);
+        let mut more = More::new(2);
+        more.words(&title);
+        more.name(&title);
+        more.shared(&self.shared);
         let mut put =
             conn.prepare_cached("INSERT INTO names (rowid, title, more) VALUES (?1, ?2, ?3)")?;
-        put.execute((
-            place,
-            &of_title,
-            format!("{beside} {}", tags::whole(&title)),
-        ))?;
+        put.execute((place, &of_title, &more.out))?;
         worker.learn(conn, &title)?;
+        worker.learn_shared(conn, &self.shared)?;
         for (at, (begins, text)) in texts.iter().enumerate() {
             let place = place + at as i64;
             let mut put = conn.prepare_cached(
@@ -1215,15 +1225,90 @@ impl Item<'_> {
             if words.is_empty() {
                 continue;
             }
-            let more = words.more();
-            let more = spaced(more.iter().map(String::as_str)) + &beside;
+            let mut more = More::new(3);
+            more.words(&title);
+            more.words(&words);
+            more.shared(&self.shared);
             let mut put = conn.prepare_cached(
                 "INSERT INTO bodies (rowid, title, body, more) VALUES (?1, ?2, ?3, ?4)",
             )?;
-            put.execute((place, &of_title, spaced(words.iter()), more))?;
+            put.execute((place, &of_title, spaced(words.iter()), &more.out))?;
             worker.learn(conn, &words)?;
         }
         Ok(())
+    }
+}
+
+/// What a row is found by besides its words as they are.
+struct More {
+    out: String,
+    /// The shortest start of a word to keep.
+    least: usize,
+    starts: HashSet<String>,
+}
+
+impl More {
+    fn new(least: usize) -> Self {
+        Self {
+            out: String::new(),
+            least,
+            starts: HashSet::new(),
+        }
+    }
+
+    fn add(&mut self, word: &str) {
+        self.out.push_str(word);
+        self.out.push(' ');
+    }
+
+    /// The starts of all words, other ways to write them, and what was written
+    /// together.
+    fn words(&mut self, words: &Words) {
+        for other in words.others() {
+            self.add(other);
+        }
+        for (join, _) in words.joins() {
+            self.add(&tags::join(&join));
+        }
+        for at in 0..words.len() {
+            // Of a pair of characters, somebody may type the first alone.
+            match words.place(at).wide {
+                true => self.starts(words.get(at), 1, 1),
+                false => self.starts(words.get(at), self.least, tags::SHORT),
+            }
+        }
+        for other in words.others() {
+            self.starts(other, self.least, tags::SHORT);
+        }
+    }
+
+    fn starts(&mut self, word: &str, from: usize, to: usize) {
+        for letters in (from..=to).filter_map(|count| tags::letters(word, count)) {
+            if !self.starts.contains(letters) {
+                self.starts.insert(letters.to_owned());
+                self.add(&tags::start(letters));
+            }
+        }
+    }
+
+    /// Facts, and words that are not shown, such as the title in a PDF.
+    fn shared(&mut self, shared: &str) {
+        self.out.push_str(shared);
+        for word in shared.split(' ').filter(|word| tags::is_word(word)) {
+            self.starts(word, self.least, tags::SHORT);
+        }
+    }
+
+    /// The name as a whole, and what it starts with.
+    fn name(&mut self, title: &Words) {
+        if title.is_empty() {
+            return;
+        }
+        let first = title.get(0);
+        for letters in (1..=tags::SHORT).filter_map(|count| tags::letters(first, count)) {
+            self.add(&tags::first(letters));
+        }
+        self.add(&tags::whole(title));
     }
 }
 
@@ -1237,27 +1322,62 @@ fn spaced<'a>(words: impl Iterator<Item = &'a str>) -> String {
 }
 
 impl Worker {
-    /// Remembers words, so that somebody who mistypes one still finds it.
-    fn learn(&mut self, conn: &Connection, words: &Words) -> Result<()> {
+    /// Whether something is not in the file yet, as far as this knows.
+    fn is_new(&mut self, word: &str) -> bool {
         if self.known.len() > 1_000_000 {
             self.known.clear();
         }
-        for at in 0..words.len() {
-            let word = words.get(at);
-            let long = (3..=24).contains(&word.chars().count());
-            if words.place(at).wide || !long || !word.chars().all(char::is_alphabetic) {
-                continue;
+        let mut hash = DefaultHasher::new();
+        word.hash(&mut hash);
+        self.known.insert(hash.finish())
+    }
+
+    /// Remembers words: the longer ones to know which start with what somebody
+    /// typed, and all that have only letters for typing mistakes.
+    fn learn(&mut self, conn: &Connection, words: &Words) -> Result<()> {
+        let plain = (0..words.len()).filter(|at| !words.place(*at).wide);
+        for word in plain.map(|at| words.get(at)).chain(words.others()) {
+            self.learn_word(conn, word)?;
+        }
+        for (join, first) in words.joins() {
+            // The same can be put together in two ways. Then the one with the
+            // shorter first part says when it has to be looked at.
+            if self.is_new(&format!("{first}+{join}")) {
+                conn.prepare_cached(
+                    "INSERT INTO joins VALUES (?1, ?2)
+                     ON CONFLICT (word) DO UPDATE SET first = min(first, ?2)",
+                )?
+                .execute((join, first as i64))?;
             }
-            let mut hash = DefaultHasher::new();
-            word.hash(&mut hash);
-            if !self.known.insert(hash.finish()) {
-                continue;
-            }
+        }
+        Ok(())
+    }
+
+    fn learn_word(&mut self, conn: &Connection, word: &str) -> Result<()> {
+        let long = word.chars().count();
+        let letters = long >= 3 && word.chars().all(char::is_alphabetic);
+        if (long <= tags::SHORT && !letters) || !self.is_new(word) {
+            return Ok(());
+        }
+        conn.prepare_cached("INSERT OR IGNORE INTO words VALUES (?1)")?
+            .execute([word])?;
+        if letters && long <= guess::LONGEST {
             let back: String = word.chars().rev().collect();
-            conn.prepare_cached("INSERT OR IGNORE INTO words VALUES (?1)")?
-                .execute([word])?;
             conn.prepare_cached("INSERT OR IGNORE INTO sdrow VALUES (?1)")?
                 .execute([back])?;
+        }
+        Ok(())
+    }
+
+    /// The same for facts, such as `from=dana`, and words that are not shown.
+    fn learn_shared(&mut self, conn: &Connection, shared: &str) -> Result<()> {
+        for one in shared.split(' ') {
+            if tags::is_word(one) {
+                self.learn_word(conn, one)?;
+            } else if one.contains('=') && self.is_new(one) {
+                conn.prepare_cached("INSERT OR IGNORE INTO words VALUES (?1)")?
+                    .execute([one])?;
+            }
         }
         Ok(())
     }

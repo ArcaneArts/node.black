@@ -40,6 +40,10 @@ CREATE TABLE nodes (
   mark    TEXT               -- who can open it, if that is special
 ) STRICT;
 CREATE UNIQUE INDEX nodes_by_id ON nodes (id, owner);
+-- What the map in memory needs. Reading only this, a start does not have to go
+-- through every name.
+CREATE INDEX nodes_in_short ON nodes (parent, kind, flags);
+CREATE INDEX nodes_marked ON nodes (num) WHERE mark IS NOT NULL;
 -- Only what others can be in. For looking around from the top down.
 CREATE INDEX nodes_by_parent ON nodes (parent) WHERE flags & 17 != 0;
 
@@ -89,18 +93,27 @@ CREATE TABLE used (
   PRIMARY KEY (user, num, part)
 ) STRICT, WITHOUT ROWID;
 
--- Every word there is, for typing mistakes. Also backwards, for the second half
--- of a compound.
+-- Every word and fact there is, to find out which ones start with what was
+-- typed, and which ones were meant. Also backwards, for the second half of a
+-- compound.
 CREATE TABLE words (word TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
 CREATE TABLE sdrow (word TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+-- What was written together, in one piece, and how many letters its first part
+-- has.
+CREATE TABLE joins (
+  word  TEXT PRIMARY KEY,
+  first INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
 
--- The index itself. `more` has other ways to write words, and the facts.
+-- The index itself. `more` has other ways to write words, the starts of words,
+-- and the facts. SQLite can keep the starts of words as well, but it does so for
+-- everything, facts included, and that took more room than all the rest.
 CREATE VIRTUAL TABLE names USING fts5(
-  title, more, content='', contentless_delete=1, prefix='2 3 4',
-  tokenize=\"ascii tokenchars '_=-'\");
+  title, more, content='', contentless_delete=1,
+  tokenize=\"ascii tokenchars '_=-+~^'\");
 CREATE VIRTUAL TABLE bodies USING fts5(
-  title, body, more, content='', contentless_delete=1, prefix='3 4',
-  tokenize=\"ascii tokenchars '_=-'\");
+  title, body, more, content='', contentless_delete=1,
+  tokenize=\"ascii tokenchars '_=-+~^'\");
 -- How many bytes of new words are kept in memory before they are written. With
 -- the usual 1 MB, many texts at once end up in many small pieces that have to be
 -- merged again and again.
