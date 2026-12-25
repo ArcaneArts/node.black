@@ -2,8 +2,9 @@
 // everybody who uses it.
 
 import { type Client, nodeOf, refOf as toRef } from '@node-black/client';
-import { type Acts, count, Dialog, Form, say, show } from '@node-black/ui';
-import { Archive, ArrowDownAZ, ArrowUpAZ, EyeOff, Group, Pencil, Trash2, X } from 'lucide-react';
+import { type Acts, count, say } from '@node-black/ui';
+import { Archive, ArrowDownAZ, ArrowUpAZ, EyeOff, Group, ListChecks, Pencil, Plus, Shapes, Trash2, X } from 'lucide-react';
+import { addColumn, changeType, editChoices, editColumn } from './column-dialogs.tsx';
 import type { Column, Field, View } from './model.ts';
 
 const refOf = (ref: string) => toRef(nodeOf(ref));
@@ -25,11 +26,15 @@ export interface OnColumn {
   client: Client;
   ref: string;
   field: Field;
+  fields: readonly Field[];
   view: View | undefined;
   columns: readonly Column[];
   may: boolean;
 }
 const needs = ({ may, view }: OnColumn): string | undefined => (!may && !view?.mine ? 'Needs Write' : view ? undefined : 'Needs a view');
+const writes = ({ may }: OnColumn): string | undefined => (may ? undefined : 'Needs Write');
+/** Types whose cells nobody types, or that need more than another type. */
+const FIXED: readonly Field['type'][] = ['status', 'relation', 'rollup', 'formula', 'counter', 'made_by', 'made_at', 'changed_by', 'changed_at'];
 const groups: readonly Field['type'][] = ['status', 'one_of', 'several_of', 'person', 'checkbox', 'date', 'relation', 'rating', 'text', 'made_by', 'changed_by'];
 
 const sort = (down: boolean) => ({ client, ref, field, view }: OnColumn) => { changeView(client, ref, view, { sort: [{ field: field.id, down }] }); };
@@ -40,7 +45,10 @@ export const columnActs: Acts<OnColumn> = [
   { id: 'column.group', label: 'Group by this', icon: Group, fits: ({ field, view }) => groups.includes(field.type) && view?.fields.group !== field.id, not: needs, does: ({ client, ref, field, view }) => { changeView(client, ref, view, { group: field.id }); } },
   { id: 'column.ungroup', label: 'Stop grouping', icon: X, fits: ({ field, view }) => view?.fields.group === field.id, not: needs, does: ({ client, ref, view }) => { changeView(client, ref, view, { group: null }); } },
   '-',
-  { id: 'column.rename', label: 'Rename', icon: Pencil, not: ({ may }) => (may ? undefined : 'Needs Write'), does: ({ client, ref, field }) => { askName(field.name, (name) => { client.do('call', { ref: refOf(ref), action: 'change_field', on: field.id, input: { name } }); }); } },
+  { id: 'column.edit', label: 'Edit', icon: Pencil, not: writes, does: ({ client, ref, fields, field }) => editColumn({ client, ref, fields }, field) },
+  { id: 'column.choices', label: 'Choices', icon: ListChecks, fits: ({ field }) => ['status', 'one_of', 'several_of'].includes(field.type), not: writes, does: ({ client, ref, field }) => editChoices({ client, ref }, field) },
+  { id: 'column.type', label: 'Another type', icon: Shapes, fits: ({ field }) => field.id !== 'title' && !FIXED.includes(field.type), not: writes, does: ({ client, ref, fields, field }) => changeType({ client, ref, fields }, field) },
+  { id: 'column.after', label: 'Add beside it', icon: Plus, not: writes, does: ({ client, ref, fields, field }) => addColumn({ client, ref, fields }, { after: field.id }) },
   {
     id: 'column.hide', label: 'Hide', icon: EyeOff, fits: ({ field }) => field.id !== 'title', not: needs,
     does: ({ client, ref, field, view, columns }) => {
@@ -49,18 +57,8 @@ export const columnActs: Acts<OnColumn> = [
     },
   },
   '-',
-  { id: 'column.remove', label: 'Remove', icon: Trash2, fits: ({ field }) => field.id !== 'title', not: ({ may }) => (may ? undefined : 'Needs Write'), does: ({ client, ref, field }) => { say(`${field.name} is removed`, client.do('call', { ref: refOf(ref), action: 'remove_field', on: field.id }).undo); } },
+  { id: 'column.remove', label: 'Remove', icon: Trash2, fits: ({ field }) => field.id !== 'title', not: writes, does: ({ client, ref, field }) => { say(`${field.name} is removed`, client.do('call', { ref: refOf(ref), action: 'remove_field', on: field.id }).undo); } },
 ];
-
-/** Asks for one name. Columns are drawn anew while somebody types elsewhere, so
- * it is not typed into the head of the column itself. */
-function askName(name: string, does: (name: string) => void): void {
-  show((close) => (
-    <Dialog title="Rename" onClose={close}>
-      <Form fields={[{ id: 'name', name: 'Name', holds: 'text', required: true }]} start={{ name }} does="Rename" onCancel={close} onSave={(values) => { does(String(values.name)); close(); }} />
-    </Dialog>
-  ));
-}
 
 export interface OnRows {
   ids: readonly string[];

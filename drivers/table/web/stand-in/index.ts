@@ -222,6 +222,34 @@ const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, { records,
     case 'change_field': case 'change_view': case 'change_my_view':
       if (!on) throw new Error(`${action} needs the record it is about`);
       return { changes: [{ put: { ...on, fields: Object.fromEntries(Object.entries({ ...on.fields, ...input }).filter(([, value]) => value !== null)) as NodeRecord['fields'] } }], said: 'changed {name}', values: on.fields };
+    case 'add_field': {
+      const { options: given = [], after, before, back_name: _, ...own } = input as Fields & { options?: (string | Fields)[] };
+      const base = text(own.name).toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'field';
+      let id = base;
+      for (let n = 2; fields.some((one) => one.id === id); n += 1) id = `${base}_${n}`;
+      const all = records.filter((one) => one.kind === 'field').toSorted(byPlace);
+      const at = after !== undefined ? all.findIndex((one) => one.id === after) : before !== undefined ? all.findIndex((one) => one.id === before) - 1 : all.length - 1;
+      const made = given.map((one) => (typeof one === 'string' ? { name: one } : one)).map((one) => ({ id: text(one.name).toLowerCase().replaceAll(' ', '_'), ...one }));
+      return { changes: [{ put: { kind: 'field', id, fields: { ...own, ...(made.length > 0 && { options: made }), pos: `${text(all[at]?.fields.pos)}m` } as NodeRecord['fields'] } }], said: 'added the field {name}', values: own, reply: { id } };
+    }
+    case 'change_type': {
+      if (!on) throw new Error(`${action} needs the record it is about`);
+      const to = { ...readField(on), type: input.type } as Field;
+      const values = rows.flatMap((one) => { const value = (one.fields as Fields)[on.id]; return value === undefined ? [] : [{ row: one, value, got: read(to, typeof value === 'number' ? String(value) : value, now, PEOPLE) }]; });
+      const lost = values.filter((one) => 'why' in one.got);
+      const reply = { kept: values.length - lost.length, lost: lost.length, examples: lost.slice(0, 3).map((one) => one.value) };
+      if (input.preview === true) return { reply };
+      return { changes: [{ put: { ...on, fields: { ...on.fields, type: input.type } as NodeRecord['fields'] } }, ...values.map(({ row, value, got }): Change => ({ put: { ...row, fields: Object.fromEntries(Object.entries({ ...row.fields, [on.id]: 'why' in got ? null : got.value, ...('why' in got && { [`${on.id}__was`]: String(value) }) }).filter(([, one]) => one !== null)) as NodeRecord['fields'] } }))], said: 'made the field {name} a {type}', values: { ...on.fields, ...input }, reply };
+    }
+    case 'add_option': case 'change_option': case 'remove_option': {
+      if (!on) throw new Error(`${action} needs the record it is about`);
+      const { option, after, ...own } = input;
+      const old = (on.fields.options ?? []) as Fields[];
+      const one = action === 'add_option' ? { id: text(own.name).toLowerCase().replaceAll(' ', '_'), ...own } : { ...old.find((each) => each.id === option), ...own };
+      const rest = old.filter((each) => each.id !== one.id);
+      const to = after === undefined ? (action === 'add_option' ? rest.length : old.findIndex((each) => each.id === option)) : after === '' ? 0 : rest.findIndex((each) => each.id === after) + 1;
+      return { changes: [{ put: { ...on, fields: { ...on.fields, options: action === 'remove_option' ? rest : [...rest.slice(0, to), one, ...rest.slice(to)] } as NodeRecord['fields'] } }], said: 'changed {name}', values: on.fields };
+    }
     case 'remove_field':
       if (!on) throw new Error(`${action} needs the record it is about`);
       return { changes: [{ put: { ...on, fields: { ...on.fields, removed: true } } }], said: 'removed {name}', values: on.fields };

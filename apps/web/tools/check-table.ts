@@ -222,7 +222,7 @@ export const TABLE: Check[] = [
       const heads = () => page.getByRole('columnheader').allInnerTexts();
       const head = (name: string) => page.getByRole('columnheader', { name, exact: true });
       await head('Owner').click();
-      same(await menu(page), ['Sort upward', 'Sort downward', 'Group by this', 'Rename', 'Hide', 'Remove'], 'the menu');
+      same(await menu(page), ['Sort upward', 'Sort downward', 'Group by this', 'Edit', 'Another type', 'Add beside it', 'Hide', 'Remove'], 'the menu');
       await head('Owner').click();
       await page.getByRole('menuitem', { name: 'Hide' }).click();
       await head('Owner').waitFor({ state: 'detached' });
@@ -241,6 +241,48 @@ export const TABLE: Check[] = [
       await page.mouse.move((status?.x ?? 0) + 20, edge.y, { steps: 8 });
       await page.mouse.up();
       await until(page, 'the column did not move', async () => (await heads()).slice(0, 3).join() === 'Task,Due,Status');
+    },
+  },
+  {
+    name: 'table: a column is made with its choices, and its choices are changed', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      const dialog = page.getByRole('dialog');
+      const head = (name: string) => page.getByRole('columnheader', { name, exact: true });
+      await page.locator('.tb-scroll').evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+      await page.getByRole('button', { name: 'Add a column' }).click();
+      await dialog.getByRole('textbox', { name: 'Name' }).fill('Size');
+      same(await dialog.getByText('Choices', { exact: true }).count(), 0, 'choices for a text');
+      await dialog.getByRole('button', { name: /^Type/ }).click();
+      await page.getByRole('option', { name: /^One choice/ }).click();
+      await dialog.getByRole('textbox', { name: 'Choices' }).fill('Small\nLarge');
+      await dialog.getByRole('button', { name: 'Add the column' }).click();
+      await dialog.waitFor({ state: 'detached' });
+      await page.locator('.tb-scroll').evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+      await head('Size').click();
+      await page.getByRole('menuitem', { name: 'Choices' }).click();
+      await dialog.getByRole('button', { name: 'Add a choice' }).click();
+      await dialog.last().getByRole('textbox', { name: 'Name' }).fill('Huge');
+      await dialog.last().getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByRole('list', { name: 'Choices' }).getByText('Huge').waitFor();
+      same(await page.getByRole('list', { name: 'Choices' }).locator('b').allInnerTexts(), ['Small', 'Large', 'Huge'], 'the choices');
+    },
+  },
+  {
+    name: 'table: another type says first what will not fit', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      const dialog = page.getByRole('dialog');
+      await page.getByRole('columnheader', { name: 'Priority', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Another type' }).click();
+      await dialog.getByRole('button', { name: /^Type/ }).click();
+      await page.getByRole('option', { name: /^Number/ }).click();
+      await dialog.getByText(/^0 values will fit\. 5 values will not/).waitFor();
+      await dialog.getByRole('button', { name: 'Change the type' }).click();
+      await dialog.waitFor({ state: 'detached' });
+      await cell(page, CRANE, 'priority').getByText('urgent').waitFor();
+      await page.getByRole('button', { name: 'Undo' }).last().click();
+      await cell(page, CRANE, 'priority').getByText('Urgent').waitFor();
     },
   },
   {

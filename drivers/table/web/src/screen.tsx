@@ -7,6 +7,7 @@ import { MessageSquare, PanelRight, Plus, Search } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { changeView, columnActs, keptColumns, rowActs } from './acts.tsx';
 import { startsIn } from './adds.ts';
+import { addColumn } from './column-dialogs.tsx';
 import { addRow, dropRows } from './change.ts';
 import { BoardView } from './board-view.tsx';
 import { Grid } from './grid.tsx';
@@ -70,7 +71,7 @@ function TablePage({ node }: { node: Entry }) {
     const it = steps.do(() => dropRows(table, ids, action));
     say(`${ids.length === 1 ? String(store.row(ids[0]!)?.values.title ?? 'The row') : `${ids.length.toLocaleString('en')} rows`} ${ids.length === 1 ? 'is' : 'are'} ${action === 'remove' ? 'removed' : 'archived'}`, it.undo);
   }, [table, store, steps]);
-  const onColumn = useCallback((field: Field, at: { x: number; y: number }) => openMenu({ at, about: field.name, acts: columnActs, on: { client, ref: node.ref, field, view, columns, may } }), [client, node.ref, view, columns, may]);
+  const onColumn = useCallback((field: Field, at: { x: number; y: number }) => openMenu({ at, about: field.name, acts: columnActs, on: { client, ref: node.ref, field, fields, view, columns, may } }), [client, node.ref, fields, view, columns, may]);
   const onRows = useCallback((ids: readonly string[], at: { x: number; y: number }) => openMenu({ at, about: ids.length === 1 ? String(store.row(ids[0]!)?.values.title ?? 'Row') : `${ids.length} rows`, acts: rowActs, on: { ids, may, drop } }), [store, may, drop]);
 
   const toAdd: Action<Entry> = { id: 'table.quick', label: 'Add', icon: Plus, keys: 'Mod+Enter', does: () => quick.current?.focus() };
@@ -123,7 +124,9 @@ function TablePage({ node }: { node: Entry }) {
           }}
           onInsert={(after) => add({}, after === undefined ? {} : { after })}
           adds={(group) => <QuickAdd ref={group === (lines.groups.length > 0 ? lines.groups.length - 1 : 0) ? quick : undefined} fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group } : {})} />}
-        />
+        >
+          {may && <Act quiet do={{ label: 'Add a column', icon: Plus, does: () => addColumn({ client, ref: node.ref, fields }) }} />}
+        </Grid>
       )}
     </NodeScreen>
   );

@@ -39,7 +39,7 @@ const LOOKS: Readonly<Record<string, string>> = { number: 'Number', money: 'Mone
 const names = (all: Readonly<Record<string, string>>) => Object.fromEntries(Object.entries(all).map(([id, name]) => [id, { name }]));
 
 /** What the form asks for. `when` leaves out what a type has no use for. */
-export function askColumn(fields: readonly Field[], more: Pick<Asked, 'pick' | 'shows'>, old?: Field): Asked[] {
+export function askColumn(fields: readonly Field[], tables: readonly { id: string; name: string }[], old?: Field): Asked[] {
   const is = (...types: FieldType[]) => (values: Values) => types.includes((old?.type ?? values.type) as FieldType);
   const relations = fields.filter((one) => one.type === 'relation');
   return [
@@ -54,7 +54,7 @@ export function askColumn(fields: readonly Field[], more: Pick<Asked, 'pick' | '
     { id: 'max', name: 'Stars', holds: 'number', when: is('rating') },
     { id: 'prefix', name: 'Text before the number', holds: 'text', example: 'T-', when: is('counter') },
     ...(old ? [] : [
-      { id: 'to', name: 'Table', holds: 'node', help: 'Left out, rows of this table.', when: is('relation'), ...more },
+      { id: 'to', name: 'Table', holds: { one_of: tables.map((one) => one.id) }, options: Object.fromEntries(tables.map((one) => [one.id, { name: one.name }])), help: 'Left out, rows of this table.', when: is('relation') },
       { id: 'back_name', name: 'Called over there', holds: 'text', help: 'The other table gets a column that leads back.', when: is('relation') },
     ] satisfies Asked[]),
     { id: 'formula', name: 'Formula', holds: 'text', long: true, required: true, example: '{Price} * {Quantity}', when: is('formula') },
