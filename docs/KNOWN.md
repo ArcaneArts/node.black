@@ -103,12 +103,19 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Office files: money and other number formats of a sheet show the plain number. Charts and formulas in a text are left out.
 - A PDF that opens without a password but forbids printing or copying cannot be read. Many banks send those.
 - `text.md` and `inside` of a file are worked out again each time, and only for files up to 128 MB. Search takes files apart up to 64 MB.
+- A letter that is a file never shows pictures from outside, and does not say when a link in it leads somewhere else than it says. In the Mail app it does both.
 - `text.md` is always about the newest version, also when somebody looks at an older one.
 - Photos in HEIC, as iPhones take them, have no small copy, and only Safari shows them.
 - The server keeps 32 MB of small copies in memory, about a thousand. The others are made again when somebody asks, and all of them after a restart.
 - `about.json` of a video over 128 MB does not say how long it is.
-- On a phone, a PDF shows its text and not its pages.
+- On a phone or tablet we draw the pages of a PDF ourselves. Forms cannot be filled in there, and notes in the margin are not shown. It was tried in Chromium and WebKit at the size of a phone, and not on a real one.
 - Rich text can be read and not changed yet.
+- Word files: Word's own comments, text that was taken out with a mark, charts, diagrams and reading aids are kept and not shown.
+- Word files: changes made here are never marked, also in a file that asks for it. The page says so.
+- Word files: closing the window within a second of the last letter makes the browser ask first. In Safari, which cannot move a frame (`moveBefore`), going to another page of the app within about a third of a second loses the last letters.
+- Word files: a long one takes a while. One of 6,000 paragraphs opened in 6.5 seconds and needed 0.06 to 0.3 seconds for a letter, on a very busy Mac (load 550 on 16 cores). It saves less often the longer that takes.
+- Word files: the program is 16 MB larger for it, most of it fonts. Nobody downloads that before opening a Word file.
+- In the desktop and phone apps a Word file shows its text. The policy of the shell does not let it load the pages yet.
 - A table on the screen cannot be sorted, searched or changed. A CSV can be changed as text.
 - Every hundred rows of a table take the whole file apart again. Every file that is opened in an archive reads the whole archive again.
 - A film or a song in an archive loads all of it before one can jump ahead, and none over 64 MB can be opened.
@@ -128,10 +135,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - An invitation leaves an inbox only when somebody opens the calendar and sends it. Nothing sends it by itself.
 - The block of a new event says "New event" until it is saved.
 - The week starts on Monday for everybody.
-- Things from other drivers show at most 500 for the days in sight.
+- Things from other drivers show at most 500 for the days in sight, cannot be changed in the calendar, and are hidden for one browser and not for a person.
 - Calendars in the list cannot be put in another order or in groups.
 - The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
-- CalDAV was tested with requests in the shape that Apple, DAVx5 and Thunderbird send, and with none of those programs.
+- Of real programs, vdirsyncer keeps calendars in step over CalDAV. Apple's Calendar was only seen to sign in, on a simulator that then offered no calendars. Thunderbird and DAVx5 were never tried.
+- Apple's Calendar sends no name and key to an address without `https`.
 - The order of calendars in Apple Calendar is not kept.
 - A reminder that somebody sets for themselves in the app reaches a calendar app only when it reads the whole calendar again, or when the event changes as well.
 ## Web app
@@ -144,7 +152,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
-- There is no preview for PDFs and office documents. They can be downloaded.
 - An older version of a page does not show what it changed. Code does.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
 - Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
@@ -261,6 +268,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
 - At most half of the open files the system allows are connections; the other half is for the store and for uploads and downloads. When that many are open and all belong to people who are signed in, a new one is turned away. When some are strangers who have not signed in, the stranger who has been connected longest makes room.
 - When many people from many networks guess passwords at once, a person signing in for the first time from a new browser may be told to wait a few seconds and try again, because password checks use a lot of memory and only a few run at once. A browser that signed in before, and anybody already signed in, has a lane of its own and is never held up by guessing.
+- A program that signs in with a key, such as a Git or calendar app, and anybody holding a link, is remembered only while the server runs, not across a restart the way a signed-in browser is. So just after a restart, while a stranger guesses the tries of that one account or link from many places, the program or the holder may be told to wait, at most half a minute at a time, until one try gets through and it is remembered again. Its own network's tries are counted apart, so the guessing from elsewhere only delays it and cannot shut it out.
 - Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
 - A connection that takes nothing of what the server sends for five minutes is closed. Bytes in either direction count, so a slow download, a long clone or a long push is fine as long as something keeps moving.
 - Reading the text of a crafted office file (a tiny `.docx` whose XML is enormous) can take up to half a gigabyte in the reader, and the few readers that run at once can be busy with it for several seconds. Somebody with Read on a folder that holds such a file could ask for its text many times and make everyone's file reads wait a few seconds. The readers are limited in number and memory, so it ends. This is in `nbk-formats`.

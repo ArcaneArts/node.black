@@ -45,9 +45,13 @@ The files driver offers other forms of a file as things below it. They are made 
 | `node:k29x/about.json` | What it is, by its contents, and what a picture or a song says about itself |
 | `node:k29x/small.jpg` | A small copy of a picture, the cover of a song, or the picture that some documents bring |
 | `node:k29x/inside/…` | The files in an archive. Listing `node:k29x/inside` shows its folders. |
+| `node:k29x/parts/…` | The files that came with a letter, such as `parts/3-lamp.pdf` |
+| `node:k29x/mails/…` | The letters in a mailbox, such as `mails/1204.eml`. The number is where it starts. |
 | `node:k29x/table/0/300` | A hundred rows of the first sheet of a table, from row 300 on, as JSON. For CSV, Excel and OpenDocument. It is made for the screen that shows tables, and is not listed. |
 
-A file in an archive has all of these as well: `node:k29x/inside/papers/lease.docx/text.md`. An archive in an archive can be opened too, up to four deep.
+A file in an archive, a letter or a mailbox has all of these as well: `node:k29x/inside/papers/lease.docx/text.md`. Files in files can be opened up to four deep.
+
+Two more are only made for screens and are not listed: `letter.json` is a letter with its page made safe, and `people.json` is everybody in a file with contacts.
 
 Search sees the same text, without what is hidden from people, so nobody finds a file by words that they cannot see in it. A file also has the fact `type`, such as `pdf` or `office`. One that is damaged or has a password is still found by its name.
 
@@ -73,13 +77,66 @@ What this cannot tell: words in a picture, text that is only white on a dark pic
 
 ## Office files
 
-They are zip files with XML inside, and we read that ourselves. This is for reading and searching, and it is not a picture of the page: fonts, colors, page breaks and charts are left out. Editing happens in the program that made the file.
+They are zip files with XML inside, and we read that ourselves. This is for reading and searching, and it is not a picture of the page: fonts, colors, page breaks and charts are left out. Word files can also be [changed](#changing-word-files). The others are edited in the program that made them.
 
 - Numbers in a sheet look as they do in Excel where it matters: days, times and percent. Other formats, such as money, show the plain number. Formulas show their last result.
 - A sheet gives at most 20,000 rows and 200 columns, and the document says that there was more.
 - As a document, long gaps and empty first columns are left out. As a table on the screen, every cell stays where it is, so `B12` is also `B12` in Excel.
 - Text that is hidden in Word, or white, or tiny, comes apart from the rest, as it does for HTML. Hidden sheets and slides are kept, and say that they are hidden.
 - Deleted text that Word still keeps is left out. Added text is there.
+
+## Changing Word files
+
+A `.docx` opens on its pages, and whoever has Write can change it there: text, bold, italic, underlined and struck through, styles such as headings, lists, links, tables and their cells, pictures, undo. It saves by itself as a new version. The code is [`packages/word`](../packages/word/README.md), and the pages are drawn by the open part of [EigenPal's docx-editor](https://github.com/eigenpal/docx-editor), version 2.45.1.
+
+**What nobody touched stays as it was, byte for byte.** The editor writes the whole file anew. Before anything is saved, we compare it with the file as it was. Every part that still means the same gets its old bytes back. In a part that changed, every paragraph, table row and run that means the same gets its old text back.
+
+**What saving would lose is said before the first change.** Right after opening, the file is saved once with nothing changed, and compared. If something is missing, the page says what, and offers to edit a copy. So nobody had to think of every feature Word has. In all 24 files below, nothing was missing. A signature is always named, because it only fits the file as it is, and it is taken out once something changes.
+
+**The file cannot do anything.** It is only opened in a frame without an address, which has no way to the app, its cookies, our server or any other. Its policy lets it load nothing, and the app hands it fonts by name from a fixed list. A test opens a file full of scripts and outside addresses, and tries ten ways out of the frame, in Chromium and WebKit.
+
+**Two people.** Whoever comes second sees who is editing. A change from somebody else shows up by itself. If both change it at once, whoever saves second gets their version as a copy beside it. Nothing is overwritten.
+
+### The 24 files
+
+Each was opened in the browser, a word was typed, and it was saved. Then every part was compared with the file before, by our own code and by a second program written only for this. macOS's `textutil` read the same words in both, except for the typed one. LibreOffice drew the same number of pages, and only the line with the word looked different. "Kept" means that the typed word is the only difference in the whole file.
+
+| File | What is in it | After the change | On the first page |
+| --- | --- | --- | --- |
+| `styles` | Own styles, theme colors, borders, tabs, spacing, a glow, hidden text | Kept | All but the glow |
+| `lists` | Three levels, a list that starts again at five, bullets | Kept | All |
+| `tables` | Merged cells both ways, a table in a table, text on its side, a fixed row | Kept | All |
+| `pictures` | In the line and beside the text, turned, cut, one from another server | Kept | All. The one from outside is a gray box, and nothing asks for it |
+| `sections` | Tall and wide paper, columns, other headers on the first and on even pages, page numbers | Kept | All |
+| `notes` | Footnotes and endnotes | Kept | All |
+| `comments` | Comments with an answer, marked as done, and who wrote them | Kept | Not shown |
+| `tracked` | Text put in, taken out and moved, changed looks, a new row | Kept | What was put in. What was taken out is not shown |
+| `fields` | Table of contents, page and other references, dates, a box to tick | Kept | All |
+| `controls` | Fields to fill in, tied to data in the file, a list to choose from, a date, a section that repeats | Kept | All |
+| `fonts` | A font inside the file | Kept | Another font, since this one is not a real one |
+| `rtl` | Arabic, Hebrew, mixed directions, reading aids for Japanese | Kept | All but the reading aids |
+| `equations` | A fraction, a power, a sum | Kept | All |
+| `unknown` | Elements and parts that no program knows, a web page and a sheet inside, notes of other programs | Kept | What Word itself would show in place of them, not the web page and the sheet |
+| `poi-60316` | A CV made from a template, 27 fields to fill in | Kept | All |
+| `poi-PageSpecificHeadFoot` | Two headers and two footers, with tables | Kept | All |
+| `poi-chartex` | Eight charts, six of them the older kind | Kept | Gray boxes that say so |
+| `poi-checkboxes` | Nine boxes to tick, in text, a table and a text box | Kept | All |
+| `poi-delins` | 36 tracked changes from Word | Kept | As above |
+| `poi-drawing` | 227 paragraphs, 12 tables, a file inside, pictures in an old format | Kept | All we looked at |
+| `poi-form_footnotes` | A form with 56 merged cells and 178 parts of fields | Kept | All we looked at |
+| `poi-shapes-with-text` | Shapes, a group, an arrow, text boxes | Kept | All |
+| `poi-word-extensions` | The newest additions of Word | Kept | All but the comment |
+| `pyd-comments-rich-para` | Comments with formatting | Kept | Not the comments |
+
+The first 14 are made by [our own code](../packages/word/test/made.ts). `poi-` files are from the tests of Apache POI (Apache-2.0), and the `pyd-` file is from python-docx (MIT). `pnpm --dir packages/word check` does all of it again, and `KEEP=folder` keeps the files and a picture of each.
+
+A file of 5,000 tables inside each other is refused, and its text is shown. If one bookmark is all around a word and somebody replaces the whole word, the bookmark goes with it.
+
+### Where it is not used
+
+- **On a phone**, in an archive, and for `.docm`, the text is shown as before.
+- **If it cannot be opened**, such as with a password, the page says why or shows the text.
+- **Changes are not marked.** If a file is set to mark changes, the page says that ours are saved without a mark.
 
 ## PDF
 
@@ -91,6 +148,8 @@ A PDF only says which letter goes where. Words, lines and tables are worked out 
 - Scanned pages are pictures. If the scanner added the words it found, we read those. If not, there is no text, and we say so.
 - Text without color is only taken for the words of a scan if there is a picture and hardly any other text. Otherwise it comes apart, as hidden text.
 - PDFs with a password are not read yet, and neither are those that open without one and only forbid printing.
+
+**On the screen** a browser on a desktop shows a PDF with its own viewer. Phones and tablets show the first page or nothing, so there we draw the pages with Mozilla's `pdf.js`, which is also in Firefox. It is only loaded when somebody opens a PDF there. Its text can be selected, links lead to the web and to other pages, and nothing in a PDF is run.
 
 Compared with `pdftotext` on eleven files from Chromium, Ghostscript, macOS and `mandoc`, we find 90 to 100% of the same words, and at least 99% of ours are in its text too. Part of the rest is what we leave out at the edges. A manual of 1.9 MB took 0.1 seconds.
 
