@@ -269,8 +269,10 @@ fn an_entry_says_whether_there_is_more_to_ask_for() {
     let store = prepared(folder.path());
     make(&store, "it", "top", "It").unwrap();
     make(&store, "next", "top", "Next").unwrap();
+    let account = To::Account(Some(Account::default()));
+    edit(&store, "next", 1, account).unwrap();
     let share = |level: Option<Level>| To::Share {
-        user: "sam".into(),
+        user: "next".into(),
         share: level.map(|level| Share {
             level,
             only_here: false,
