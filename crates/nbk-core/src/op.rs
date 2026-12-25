@@ -1010,7 +1010,7 @@ operations! {
         #[serde(default)]
         unseen: bool,
         /// Only those with one of these as their `kind`, for an app that is about
-        /// one thing: `channel` and `direct` for messages.
+        /// one thing.
         kinds: Option<Vec<String>>,
         /// Where the last page ended.
         after: Option<String>,

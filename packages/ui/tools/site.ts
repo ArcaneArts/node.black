@@ -16,20 +16,20 @@ export interface Site {
 
 /** Serves what was built in this folder, and starts a browser nobody sees.
  * `address` turns the name of a place into the end of an address, and `mode` is
- * the one it was built with. `BROWSER=webkit` is what iPhones and Macs use. */
+ * the one it was built with. `BROWSER=webkit` takes the one of Safari. */
 export async function start(address: (to: string) => string = (to) => `#${to}`, { mode }: { mode?: string } = {}): Promise<Site> {
   const server = await preview({ ...(mode && { mode }), logLevel: 'warn', preview: { port: 0, host: '127.0.0.1' } });
   const base = server.resolvedUrls?.local[0];
   if (!base) throw new Error('it did not start. Was it built?');
-  const browser = await (process.env['BROWSER'] === 'webkit' ? webkit : chromium).launch();
+  const browser = await (process.env.BROWSER === 'webkit' ? webkit : chromium).launch();
   return {
     browser,
     base,
     async open(to, options, wrong) {
       const page = await (await browser.newContext(options)).newPage();
       const at = () => decodeURI(page.url().replace(base, '/'));
-      // WebKit warns about files it was told of early and used early.
-      page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !m.text().includes('was preloaded using link preload but not used') && wrong.push(`${at()}: console: ${m.text()}`));
+      // WebKit warns of every part of the app that was loaded ahead of its use.
+      page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !m.text().includes('was preloaded using link preload') && wrong.push(`${at()}: console: ${m.text()}`));
       page.on('pageerror', (e) => wrong.push(`${at()}: ${e.message}`));
       page.on('request', (r) => {
         if (!r.url().startsWith(base) && !/^(data|blob):/.test(r.url())) wrong.push(`${at()}: asked for ${r.url()}`);

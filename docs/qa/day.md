@@ -2,7 +2,7 @@
 
 One story through all of it: something Jo hears on the jetty becomes a task, the task becomes code by an AI, that becomes a day in the calendar, and the decision becomes a note that somebody from outside may read.
 
-Done step by step on the demo by whoever built it. Begin with `nbk demo --reset`. Open a private window for each person, so that you can go back and forth: Jo, Sam, Dana, Mika and Noor. They all have the password that the demo prints. Some steps were added later, so the numbers are not in order.
+Done step by step on the demo by whoever built it. Begin with `nbk demo --reset`. Open a private window for each person, so that you can go back and forth: Jo, Sam, Dana, Mika and Noor. The demo prints a link for each. Some steps were added later, so the numbers are not in order.
 
 ## Something somebody says becomes a task
 

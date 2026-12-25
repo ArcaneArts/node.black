@@ -1,0 +1,56 @@
+/* A log. Every letter is as wide as the others, so it is known beforehand where a
+ * line wraps and how high it is. */
+.log { position: relative; display: flex; flex-direction: column; min-height: 240px; }
+.log > .nb-strip { padding: 0 var(--edge, 20px) 8px; }
+.log-bar { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 var(--edge, 20px) 8px; }
+.log-find { flex: 0 1 480px; min-width: 0; }
+.log-find .nb-finds { flex-wrap: nowrap; padding: 0; }
+.log-find .nb-finds-end { margin: 0 6px 0 2px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log-gap { flex: 1; }
+.log-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; outline: none; font: 13px/20px var(--mono); font-variant-ligatures: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.log-scroll:focus-visible { box-shadow: inset 0 0 0 2px var(--fill-3); border-radius: 6px; }
+.log-scroll > .log-letter { position: absolute; visibility: hidden; white-space: pre; }
+.log-wait { position: absolute; inset: 60px var(--edge, 20px) auto; }
+.log-all { position: relative; min-width: 100%; }
+.log-rows { position: absolute; left: 0; right: 0; }
+.log-row { display: flex; min-height: 20px; }
+/* Letters of two kinds next to each other can make a line higher than it says. */
+.log-scroll:not([data-wraps]) .log-row { height: 20px; }
+.log-side { position: sticky; left: 0; z-index: 1; flex: none; width: 60px; margin-right: 9px; padding-right: 8px; background: var(--ground); box-shadow: inset -3px 0 transparent; color: var(--faint); text-align: right; white-space: nowrap; -webkit-user-select: none; user-select: none; }
+.log-side small, .log-side button { vertical-align: top; }
+.log-side button { margin-top: 1px; }
+.log-side small { font: 11px/20px -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; }
+.log-side button { min-width: 26px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--fill-2); color: var(--text); font: 600 11px/18px -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.log-side button[aria-expanded='true'] { background: var(--strong); color: var(--on-strong); }
+.log-text { flex: 1; min-width: 0; padding-right: 16px; white-space: pre; -webkit-user-select: text; user-select: text; }
+.log-scroll[data-wraps] .log-text { white-space: break-spaces; line-break: anywhere; overflow-wrap: anywhere; }
+.log-text > button { padding: 0 6px; border-radius: 6px; background: var(--fill-2); color: var(--muted); font: inherit; }
+.log-text [data-kind='when'] { color: var(--muted); }
+.log-text [data-kind='said'] { font-weight: 600; }
+.log-text mark { border-radius: 3px; background: color-mix(in srgb, var(--attention) 32%, transparent); color: inherit; }
+.log-row[data-hit] .log-text mark { background: var(--attention); color: var(--ground); }
+
+.log-row[data-level='error'] .log-text { background: color-mix(in srgb, var(--trouble) 8%, transparent); box-shadow: -9px 0 color-mix(in srgb, var(--trouble) 8%, transparent); }
+.log-row[data-level='error'] .log-side { box-shadow: inset -3px 0 var(--trouble); }
+.log-row[data-level='error'] [data-kind='said'] { color: var(--trouble); }
+.log-row[data-level='warn'] .log-text { background: color-mix(in srgb, var(--attention) 8%, transparent); box-shadow: -9px 0 color-mix(in srgb, var(--attention) 8%, transparent); }
+.log-row[data-level='warn'] .log-side { box-shadow: inset -3px 0 var(--attention); }
+.log-row[data-level='warn'] [data-kind='said'] { color: var(--attention); }
+.log-row[data-level='info'] [data-kind='said'] { color: var(--moving); }
+.log-row[data-level='debug'] .log-text, .log-row[data-level='trace'] .log-text { color: var(--muted); }
+.log-row[data-chosen] { background: var(--fill-2); }
+@media (hover: hover) { .log-side button:hover { background: var(--fill-3); color: var(--text); } }
+
+.log-end { position: absolute; right: 24px; bottom: 44px; z-index: 3; border-radius: var(--round); background: var(--panel); animation: nb-appear 200ms var(--ease); }
+.log-foot { flex: none; min-height: 32px; padding: 7px var(--edge, 20px); color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-foot [data-trouble] { color: var(--trouble); }
+@media (max-width: 699px) {
+  .log-bar { flex-wrap: wrap; }
+  .log-find { flex: 1 1 100%; }
+  .log-foot { white-space: normal; }
+  .log-side { width: 38px; margin-right: 7px; padding-right: 5px; }
+  .log-side button { min-width: 0; padding: 0 4px; }
+  .log-side button { position: relative; }
+  .log-side button::after { content: ''; position: absolute; inset: -8px -12px; }
+}
+@media (prefers-reduced-motion: reduce) { .log-end { animation: none; } }

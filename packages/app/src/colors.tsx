@@ -3,9 +3,9 @@
 // them for the next start, and whose they were.
 
 import { type Choices, type Input, useAsk, useClient, useDo, useGoing } from '@node-black/client';
-import { type Colors, keepColors, keptColors, OneOf, type Once, PickColor, PLAIN, say, Section, type Shade, shadeOf, Switch, Text, tryColors, type Worn } from '@node-black/ui';
+import { type Colors, keepColors, keptColors, OneOf, type Once, PickColor, PLAIN, say, Section, type Shade, shadeOf, Switch, Text, tryColors, wearColors, type Worn } from '@node-black/ui';
 import { Contrast } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 
 const [ACCENT, SURFACE, CONTRAST, BRIGHTNESS] = ['colors/accent', 'colors/surface', 'colors/contrast', 'colors/brightness'] as const;
 
@@ -29,6 +29,9 @@ export function useOwnColors(onWear?: (worn: Worn) => void): { colors: Colors | 
   // What the page has on since before it was drawn, if that is theirs.
   const [had] = useState(() => keptColors()?.who === me);
   const known = data !== undefined;
+  // Usually it has them on already. Not if the server did not know yet who this is
+  // when it handed out the page.
+  useLayoutEffect(() => { const it = had && !known ? keptColors() : null; if (it) wearColors(it.worn); }, []);
   const wearing = useCallback((worn: Worn) => {
     if (known) keepColors({ who: me, worn });
     onWear?.(worn);

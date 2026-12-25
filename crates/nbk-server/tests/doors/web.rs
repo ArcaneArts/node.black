@@ -1,5 +1,6 @@
-use crate::client::Server;
+use crate::client::{Client, Server};
 use nbk_server::Web;
+use serde_json::json;
 
 fn app() -> Web {
     let script = "let a = 1;\n".repeat(500);
@@ -78,4 +79,49 @@ async fn a_build_without_the_app_says_so() {
     let server = Server::start().await;
     let page = server.stranger().get("/").await.ok();
     assert!(String::from_utf8_lossy(&page.body).contains("not in this build"));
+}
+
+/// The page puts on somebody's colors before it can ask who is there. So it hears that
+/// together with itself, and is told as well when they are not there any more.
+#[tokio::test]
+async fn a_page_says_who_is_signed_in_and_when_nobody_is_any_more() {
+    let server = Server::with(app(), None).await;
+    let stranger = server.stranger().get("/").await.ok();
+    assert!(!stranger.headers.contains_key("set-cookie"));
+
+    let (mut sam, mut keeps) = Client::sam(&server).await;
+    let name = format!("nbk_who_{}", server.at.port());
+    let script = sam.get("/assets/app-1a.js").await.ok();
+    assert!(!script.headers.contains_key("set-cookie"));
+    let page = sam.get("/projects").await.ok();
+    let told = page.header("set-cookie");
+    assert!(!told.contains("HttpOnly"), "a page has to read it: {told}");
+    sam.take_cookies(&page);
+    let me = sam.get("/v1/me").await.ok().json();
+    let who = sam.cookies[&name].replace("%2D", "-");
+    assert_eq!(who, me["user"]["id"]);
+    // It opens nothing, and is not said again.
+    let mut only = server.stranger();
+    only.cookies
+        .insert(name.clone(), sam.cookies[&name].clone());
+    assert_eq!(only.get("/v1/me").await.status, 401);
+    let again = sam.get("/projects").await.ok();
+    assert!(!again.headers.contains_key("set-cookie"));
+
+    // Cut off from somewhere else, while no page is open.
+    let mut other = server.browser();
+    let code = json!({"code": keeps.code()});
+    let got = other.post("/auth/code", code).await.ok();
+    other.take_cookies(&got);
+    let id = got.json()["connection"]["id"].clone();
+    other.take_cookies(&other.get("/").await.ok());
+    assert!(other.cookies.contains_key(&name));
+    let off = json!({"id": id, "on": false});
+    sam.post("/v1/set_connection", off).await.ok();
+    // Also if the browser has the page already.
+    let etag = page.header("etag").to_owned();
+    let had = other.with("if-none-match", &etag).get("/").await;
+    assert_eq!(had.status, 304);
+    other.take_cookies(&had);
+    assert!(!other.cookies.contains_key(&name));
 }

@@ -235,10 +235,40 @@ export const CASES: readonly Case[] = [
   { id: 'sign-in', to: '/at?out' },
   { id: 'sign-in-invitation', to: '/invite/welcome' },
   { id: 'sign-in-old', to: '/invite/old' },
+  { id: 'sign-in-app', to: '/?out&number' },
+  { id: 'sign-in-scan', to: '/?out', then: async (page) => { await page.getByRole('button', { name: 'Use a phone that is signed in' }).click(); } },
+  { id: 'sign-in-demo', to: '/?out&made-up' },
+  { id: 'sign-in-first', to: '/?first' },
+  { id: 'sign-in-organization', to: '/invite/welcome?first' },
+  { id: 'sign-in-codes', to: '/invite/welcome', then: async (page) => { await page.getByRole('button', { name: 'Make a passkey' }).click(); } },
+  { id: 'let-in', to: '/let-in?code=K7QF-93MD' },
   { id: 'user-invite', to: '/at/users?me=dana', then: async (page) => {
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Person or AI' }).click();
   } },
+  { id: 'domain', to: '/at/tidewater.example' },
+  { id: 'domain-setup', to: '/at/projects/plover.example?show=setup' },
+  { id: 'domain-in-use', to: '/at/tidewater.example?show=setup' },
+  { id: 'domain-details', to: '/at/tidewater.example?show=details' },
+  { id: 'domain-details-none', to: '/at/projects/plover.example?show=details' },
+  { id: 'domain-empty', to: '/at/projects/plover.example' },
+  { id: 'domain-copy', to: '/at/projects/harbor.example' },
+  { id: 'domain-reads', to: '/at/tidewater.example?me=lee' },
+  { id: 'domain-offline', to: '/at/tidewater.example?plug=off' },
+  { id: 'domain-loading', to: '/at/tidewater.example?slow' },
+  { id: 'domain-add', to: '/at/tidewater.example', then: async (page) => {
+    await page.getByRole('button', { name: 'Add a record' }).click();
+    await page.getByRole('dialog').getByLabel('Name', { exact: true }).fill('cellar');
+    await page.getByRole('dialog').getByLabel('Address').fill('192.168.4.9');
+    await page.getByRole('dialog').getByText('only works inside').waitFor();
+  } },
+  { id: 'domain-second', to: '/at/projects/plover.example?show=setup', then: async (page) => {
+    await page.getByRole('button', { name: 'Use a second server' }).click();
+    await page.getByRole('dialog').getByLabel('Address of the other server').fill('198.51.100.7');
+    await page.getByRole('dialog').getByRole('button', { name: 'Go on' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Done' }).waitFor();
+  } },
+  { id: 'domain-new', to: '/at/projects', then: async (page) => { await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByRole('menuitem', { name: 'Domain' }).click(); await page.getByRole('dialog').waitFor(); } },
   { id: 'table', to: TABLE, then: ready },
   { id: 'table-groups', to: `${TABLE}?view=by_status`, then: ready },
   { id: 'table-filtered', to: `${TABLE}?view=open`, then: ready },

@@ -16,7 +16,7 @@ pub enum Error {
     CutOff,
     /// Somebody is signed in, and has to show once more that it is them. After that,
     /// the same request works for a few minutes.
-    #[error("show that it is you first: enter your password or use a passkey")]
+    #[error("show that it is you first, with a passkey or a code from your app")]
     Prove,
     /// There is no such thing.
     #[error("{what} was not found")]
@@ -135,6 +135,7 @@ impl From<nbk_driver::Error> for Error {
             }
             Driver::Unsupported { what } => Self::Unsupported { what },
             Driver::Unavailable { what } => Self::Unavailable { what },
+            Driver::Prove => Self::Prove,
             Driver::Broken { why } => Self::Broken { why },
         }
     }

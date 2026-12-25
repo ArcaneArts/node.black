@@ -179,3 +179,38 @@ async fn a_word_file_that_unpacks_to_far_more_is_stopped() {
     let got = apart.markdown(file, "a.docx".into()).await;
     assert!(matches!(got, Err(Error::TooMuch { .. })), "{got:?}");
 }
+
+#[tokio::test]
+async fn a_part_of_what_is_packed_is_read_and_searched() {
+    use flate2::{Compression, write::GzEncoder};
+    use nbk_formats::lines::Search;
+    use nbk_formats::packed::Place;
+    use std::io::Write;
+    let lines = (0..60_000).map(|n| format!("{} tide {}\n", n, n * 7919 % 10_007));
+    let text = lines.collect::<String>();
+    let mut packed = GzEncoder::new(Vec::new(), Compression::default());
+    packed.write_all(text.as_bytes()).unwrap();
+    let packed = packed.finish().unwrap();
+    let formats = Apart::program(env!("CARGO_BIN_EXE_nbk-formats"));
+    let walked = formats.walk(packed.clone(), Place::gzip(), true, 200_000, u64::MAX);
+    let walked = walked.await.unwrap();
+    assert!(walked.done && walked.reached == text.len() as u64);
+    let place = walked.places.last().unwrap().clone();
+    let rest = packed[place.packed as usize..].to_vec();
+    let end = text.len() as u64 - 50;
+    let part = formats.unpack(rest.clone(), place.clone(), end, 1000).await;
+    assert_eq!(part.unwrap().0, &text.as_bytes()[end as usize..]);
+    let search = Search {
+        words: "59999 TIDE".into(),
+        exact: false,
+        from: place.at + 1,
+        to: u64::MAX,
+        most: 10,
+        text: 0,
+    };
+    let found = formats
+        .find_packed(rest, place, true, search)
+        .await
+        .unwrap();
+    assert_eq!(found.hits, [text.find("59999 tide").unwrap() as u64]);
+}

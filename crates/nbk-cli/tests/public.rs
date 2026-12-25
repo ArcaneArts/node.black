@@ -1,6 +1,8 @@
 //! Links that anybody can open, on the real program: what somebody without an
 //! account gets, and what they do not get.
 
+mod common;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
@@ -58,8 +60,7 @@ impl Server {
             sam: String::new(),
             _folder: folder,
         };
-        let accept = json!({"code": code, "password": "a long sentence", "app": "A test"});
-        server.sam = server.ok("/auth/accept", accept)["key"]
+        server.sam = common::let_in(&server.address, code)["key"]
             .as_str()
             .expect("a key")
             .into();

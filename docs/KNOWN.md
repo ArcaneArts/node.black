@@ -70,6 +70,20 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
 - A draft that was written without a connection is not in the list of drafts until there is one again.
 
+## Domains
+
+- Never tried with a real domain, a registrar, or from outside of one computer. BIND, NSD and Knot were not tried as the second server either.
+- Answers are not signed (DNSSEC). A domain that is signed where it is now has to be unsigned at the registrar first, or nobody finds it after the move.
+- A server at home cannot hand its domain to the second one. The second one comes for it, so it has to reach home through an open port or a private network.
+- Before `nbk serve --dns` answers, it reads every domain. Until then a question waits.
+- On a computer with several addresses, an answer over UDP can leave from another one than was asked, and is then thrown away. Give `--dns` the one address the world knows.
+- A name in another alphabet is shown the way it goes over the wire, as `xn--…`.
+- In a copy, records of a type we do not know are left out, and nobody is told. The first server still has them.
+- "What the world sees" asks one server of the ending. If the others disagree, it does not notice.
+- The page shows the first 1,000 records of a domain. A zone file and the command line have all of them.
+- A change to the comments or the price of a domain also gives it a new number, so that second servers look once for nothing.
+- On disk a domain is nothing yet, apart from its zone file when somebody takes it out.
+
 ## The demo
 
 - A letter can only go to people who are in somebody's inbox already. Any other address is refused, on purpose.
@@ -86,10 +100,11 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A search shows the source of a drawing (`.svg`) as if it were text.
 - The search page says "Search" three times, one next to the other.
 - Colors, the time zone and the ways to sign in are at the bottom of the panel of an account.
+- The page of an account begins with AIs, also for somebody who has none and came to change how they sign in. That is at the bottom of the panel.
 - The folder of all people shows the short names, and everywhere else people have their real ones.
 - Dates are written with the weekday on a board and without it in a list.
 - Signing in does not say which organization it is for.
-- If somebody was cut off while the page was closed, it opens in their colors for the moment until the server has said so.
+- In an app on a phone or a computer, if somebody was cut off while it was closed, it opens in their colors for the moment until the server has said so. In a browser the server says it together with the page.
 - An app on a phone starts with a plain picture, light or dark like the phone, and only then has the colors of the person. The system draws that picture before we run.
 - A Word file, a PDF and a page of a mail keep their own white paper in high contrast.
 - What an Admin moves in the settings shows to them at once, also over a color of their own. Once they let go it is their own again.
@@ -120,7 +135,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
 - One sign-in for all of our apps on a phone only works on an iPhone. On Android each app asks by itself. It is one key, so signing out in one app signs out all of them, and an account has one line for all of them.
-- An app signs in with a password only. Passkeys need the system's browser, and the server has no page for that yet.
+- An app cannot use a passkey itself. It opens the browser of the device for that, and somebody comes back to it by hand. The browser does not close by itself.
+- No app reads a picture with the camera. The camera of the phone does, and opens the browser. Whoever is signed in in the app and not in the browser types the code under the picture into the app: their account, "Let a device in".
 - An app trusts the certificates that browsers trust. A server with a certificate from a company's own authority cannot be reached.
 - A web view from 144 on tells a page about the edges of the screen, and older ones do not. On Android only the older kind was tried. The emulators with a newer one lost their own system services on GitHub and here.
 - When Android ends the only screen of an app and somebody opens the app in the same moment, it closes again and has to be opened once more. Tauri ends an app with its last screen.
@@ -161,8 +177,17 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Word files: the program is 16 MB larger for it, most of it fonts. Nobody downloads that before opening a Word file.
 - In the desktop and phone apps a Word file shows its text. The policy of the shell does not let it load the pages yet.
 - A table on the screen cannot be sorted, searched or changed. A CSV can be changed as text.
-- Every hundred rows of a table take the whole file apart again. Every file that is opened in an archive reads the whole archive again.
-- A film or a song in an archive loads all of it before one can jump ahead, and none over 64 MB can be opened.
+- A log in UTF-16, as some programs on Windows write it, is shown with a sign between all letters. Letters of older encodings show as a question mark, and a search does not find words with them.
+- Lines of a log that differ only in the time are folded where both are near what somebody looks at. One of 2 GB that says the same thing in every line shows how often it is there in the part that was read, and not in the whole file.
+- What `.log.bz2`, `.log.xz` and `.log.zst` have in them is not shown. Only `.gz` is unpacked.
+- A file in a letter or a mailbox is taken out whole each time a part of it is read, and none over 64 MB can be opened.
+- The server keeps in memory where a packed log or film can be read from. After a restart, or when 96 MB of it are used, it is gone through once more.
+- A search in a log looks for words as they are written. There are no patterns.
+- Every hundred rows of a table take the whole file apart again.
+- The first jump far ahead in a film that a zip has packed takes as long as unpacking it up to there, some seconds for each GB. After that it is quick. Most programs put films in a zip without packing them.
+- A `.tar` or `.tar.gz` over 128 MB does not open. It has no list, so all of it is gone through to make one. A zip can have any size.
+- An archive shows its first 50,000 files, and says that there are more.
+- What an archive holds cannot be put in a folder from its page. Files in it can be downloaded one by one.
 - A PDF from our server was only looked at in Chromium.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
@@ -196,7 +221,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 ## Web app
 
 - On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
-- Passkeys were tried with a device that the browser plays, and with no real one.
+- Passkeys were tried with a device that the browser plays, and with no real one. Authenticator apps were played by our own code, and no real one has read our picture.
 - Links to a file beside a page, and pictures there, do not work for somebody who cannot open the top. They see no path to that folder, and the server finds things only by a whole path or by their ID.
 - Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
 - The map for closing folders to an AI shows at most twelve folders in one, and three levels. The list above it has no such end, but what it names after "except" comes from the map.
@@ -346,9 +371,12 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - When the server is told to end, one of its threads sometimes panics, because the runtime under it is gone already. It was seen in three of five measuring runs, all on Linux. What the thread was doing was not looked into.
 - A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
 - Someone can fill the disk with uploads that are not finished, 50 at most. Each is removed after seven days.
-- Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
+- Showing again that it is you is forgotten when the server restarts, so changing how you sign in then asks once more.
 - At most half of the open files the system allows are connections; the other half is for the store and for uploads and downloads. When that many are open and all belong to people who are signed in, a new one is turned away. When some are strangers who have not signed in, the stranger who has been connected longest makes room.
-- When many people from many networks guess passwords at once, a person signing in for the first time from a new browser may be told to wait a few seconds and try again, because password checks use a lot of memory and only a few run at once. A browser that signed in before, and anybody already signed in, has a lane of its own and is never held up by guessing.
+- A stranger who guesses codes makes their owner type two in a row on a new computer, and goes on doing so until a right one comes. From the owner's own network they can also make a new browser wait, half a minute at most each time.
+- A stranger with thousands of computers could try pairs of codes for years. Nothing counts those apart from each network and one try a second for each account, because anything stricter would lock the owner out.
+- The secret of an authenticator app is in the central database as it is. Whoever can read the folder of the server can make codes. Passwords for other services are sealed there, and this is not.
+- Whoever scans a picture first can say yes with their own account, so the computer that shows it is signed in as them. It says whose account it is, and does not ask before.
 - A program that signs in with a key, such as a Git or calendar app, and anybody holding a link, is remembered only while the server runs, not across a restart the way a signed-in browser is. So just after a restart, while a stranger guesses the tries of that one account or link from many places, the program or the holder may be told to wait, at most half a minute at a time, until one try gets through and it is remembered again. Its own network's tries are counted apart, so the guessing from elsewhere only delays it and cannot shut it out.
 - Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
 - Only the number of connections limits how many Git programs run on the server at once. There is no limit for one account. Pushes to one repository take turns, but somebody with a key can keep many running for different ones.

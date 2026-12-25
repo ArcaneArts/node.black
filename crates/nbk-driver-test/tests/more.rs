@@ -246,3 +246,31 @@ async fn finds_sorts_and_counts() {
     assert_eq!(counts, expected);
     assert_eq!(cx.count(&all()).await.unwrap(), 4);
 }
+
+/// A vault asks for this before it gives anything out.
+#[tokio::test]
+async fn somebody_shows_who_they_are_and_not_for_long() {
+    use std::time::Duration;
+    let rig = table().await;
+    let minute = Duration::from_secs(60);
+    let proved = |user: &str| rig.cx(user, Level::Admin).proved(minute);
+    assert_eq!(proved("sam"), Err(Error::Prove));
+    rig.proves("sam");
+    assert_eq!(proved("sam"), Ok(()));
+    assert_eq!(proved("lee"), Err(Error::Prove));
+    rig.wait(60_000);
+    assert_eq!(proved("sam"), Ok(()));
+    rig.wait(1);
+    assert_eq!(proved("sam"), Err(Error::Prove));
+    let long = rig.cx("sam", Level::Admin).proved(60 * minute);
+    assert_eq!(long, Ok(()));
+    // Neither an AI nor a runner can.
+    let ai = Caller {
+        ai: true,
+        proved: Some(rig.now()),
+        ..rig.cx("sam", Level::Admin).caller
+    };
+    assert_eq!(rig.cx_for(ai).proved(minute), Err(Error::Prove));
+    let runner = rig.cx_for(Caller::nobody());
+    assert_eq!(runner.proved(minute), Err(Error::Prove));
+}

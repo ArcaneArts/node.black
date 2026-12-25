@@ -207,7 +207,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A62 | A path through a folder you cannot open always answers "no access", whether or not there is something behind it. |
 | A63 | When two devices meet and one changed a field of something the other removed, the change wins and the thing comes back. Losing work is worse than seeing something twice. |
 | A64 | Somebody without an account sees that this is node.black, and not whose. The organization's name appears once they sign in or open an invitation. |
-| A65 | A password has at least 10 characters and no other rules. A browser stays signed in for 90 days, counted from signing in. An app stays signed in until somebody cuts it off. |
+| A65 | A browser stays signed in for 90 days, counted from signing in. An app stays signed in until somebody cuts it off. |
 | A66 | A person who signed in before only gets a new invitation from an Admin of the whole organization, because that link lets whoever has it in. |
 | A67 | The bytes of a file are read through the node or record that mentions them, never by their hash alone. Knowing a hash gives nothing. |
 | A68 | Everything a person can do is one list of operations. HTTP has an address for each, such as `POST /v1/share`. The command line, MCP and the apps use the same list, so none of them can do more than another. |
@@ -219,7 +219,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A74 | A channel only notifies you when you are called. A direct message always does. |
 | A75 | AIs that answer each other in a channel pause after 6 messages in a row, longer each time, until a person writes. |
 | A76 | A folder's activity, such as "Lee pushed 2 commits", is shown beside the talk from the log. It is never copied into the channel, where people could read about things they cannot open. |
-| A77 | Changing your password can sign out all other browsers and devices. Keys for scripts and AIs stay connected, and the page lists them with one button to cut them all off. |
+| A77 | One button signs out all other browsers and devices. Keys for scripts and AIs stay connected, and the page lists them with one button to cut them all off. |
 | A78 | A driver may say that a runner works beside actions, for things that take minutes, such as copying a repository to another host. What it changes is still saved like everything else. |
 | A79 | Moving something gives nobody more access. With Write you can move it to where you have as much or less, and not to where you would be its Admin. Taking back your own move always works. |
 | A80 | Results of formulas in a table are worked out each time and never stored, so they are never out of date. Sorting by one reads every row. |
@@ -252,7 +252,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A107 | The file of a note is named after its title, until somebody gives it another name. |
 | A108 | An app for one job has no tray, no syncing and no notices on a computer. The main app does that for all of them. |
 | A109 | In the phone and desktop apps, the page never talks to the server. The Rust part does, and keeps the key where a page cannot read it. |
-| A110 | Git and calendar apps get in with a key made for that one app, never with the real password. A closed repository and one that does not exist get the same answer. |
+| A110 | Git and calendar apps get in with a key made for that one app, never with what a person signs in with. A closed repository and one that does not exist get the same answer. |
 | A111 | An AI connects to `/mcp` on your account, and to `/mcp/<name>` as an avatar. A key only works at its own address. |
 | A112 | An automation acts for whoever turned it on, with Write at most and only in the places it names, and only while it is exactly what they turned on. Whoever changes it has to turn it on again, with their own access. An avatar can be chosen instead, for one that should outlive a person. |
 | A113 | Every import makes one new folder, and undo puts that folder in the trash. Private channels and direct messages are left out unless somebody asks for them, and then go into a closed folder of their own. |
@@ -285,14 +285,32 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A140 | The number on the icon of such an app is the one of its bell. The main app has none, because it stays as it is. |
 | A141 | Pulling the first page of such an app looks again, and in Mail it asks the mail servers. In Chat a swipe reads or makes quiet, and in Calendar it goes to the next day. |
 | A142 | The trash of such an app has the things it is about, with a way to everything. |
-| A143 | Light, dark and high contrast go with the account, like the hues. "System" is what holds at first and follows each device. |
-| A144 | Signing in and opening an invitation have no colors of the organization, for the reason in A64. |
-| A145 | People choose a hue and how much of it, and never how light a color is. That is worked out, so that nobody can make a page they cannot read. |
-| A146 | In high contrast, menus and windows have a thin edge. Everywhere else nothing has one. |
-| A147 | A folder that somebody only came through on the way to something in it is not in Recent. One they went back to is. |
-| A148 | Direct messages count as places, like channels. Accounts do not. |
-| A149 | Whoever can open a place may see that it was given to somebody. The Share window of that place says the same. |
-| A150 | Pinned and Recent are in the sidebar of the main app only, and not in an app for one job. |
+| A143 | A log is only read in its viewer. "Show how it is written" opens it as text, to change it. Whether long lines wrap is remembered on the device. |
+| A144 | In a log two lines count as the same if only the time differs, and only where that time stands at the start of a line, in the brackets of a web server, or under a name such as `time`. A time anywhere else is part of what the line says. |
+| A145 | A log that was replaced while somebody follows its end shows the new one at once. While they read further up, the old one stays until they ask for the new one. |
+| A146 | An archive is only looked at. Nothing in it can be changed, moved or added, and a file in it can be downloaded by itself. |
+| A147 | A path in an archive with more than 200 folders or 4,096 letters is left out, and the page says that something is missing. |
+| A148 | `nbk serve` only answers as a name server if somebody starts it with `--dns`. It opens no port by itself. |
+| A149 | There is one of each domain in an organization. Whoever wants to make a second one hears that there is one already, and not where. Everybody can find that out by asking our name server. |
+| A150 | A server at home gets a second name server that fetches the domain from it, with a key both know. Setting that up needs Admin, because the key opens all of the records. |
+| A151 | The records of a domain need Write, like everything in a folder. What is probably a mistake is said and saved all the same. Only what cannot be sent at all is refused. |
+| A152 | Nobody outside is asked about a domain by itself: not its registry, and not the name servers of the world. Somebody presses a button, or switches the weekly question on. |
+| A153 | Notices that a domain runs out go to its Admins, not to everybody who can open it. |
+| A154 | Domains have no app of their own in the sidebar, because most people have one or two. They are found in the tree and by searching. |
+| A158 | After ten wrong codes of an authenticator app from strangers, one is not enough any more on a new computer: it takes two in a row. A wait would let a stranger lock somebody out, and without any limit a six-digit code can be guessed. |
+| A159 | Whoever runs the server can let anybody back in from the terminal, with `nbk serve --let-in <name>`. They can read everything on it anyway (A8), and the only Admin would otherwise lose the organization with their devices. |
+| A160 | Ten codes to keep, of 80 bits each. They let somebody in and do not count as a way in that lasts, so nobody can remove their last passkey or app and live on codes. |
+| A161 | Saying yes to a device beside you needs a passkey or a code from the last ten minutes. A phone that lies around unlocked would otherwise sign in whoever finds it, for good. |
+| A162 | The codes of the demo work as often as somebody likes, and it never asks twice whether it is still you. A server that is no demo has neither. |
+| A163 | While somebody acts as someone else, they cannot open what asks for proof, such as a vault. Only the person can show that they are the person. |
+| A164 | Light, dark and high contrast go with the account, like the hues. "System" is what holds at first and follows each device. |
+| A165 | Whoever is not signed in gets the plain colors: signing in, an invitation, a code, and a link for anybody. The colors of an organization would say whose it is, for the reason in A64, and those of the last account are nobody else's business. |
+| A166 | People choose a hue and how much of it, and never how light a color is. That is worked out, so that nobody can make a page they cannot read. |
+| A167 | In high contrast, menus and windows have a thin edge. Everywhere else nothing has one. |
+| A168 | A folder that somebody only came through on the way to something in it is not in Recent. One they went back to is. |
+| A169 | Direct messages count as places, like channels. Accounts do not. |
+| A170 | Whoever can open a place may see that it was given to somebody. The Share window of that place says the same. |
+| A171 | Pinned and Recent are in the sidebar of the main app only, and not in an app for one job. |
 
 ## Open questions
 

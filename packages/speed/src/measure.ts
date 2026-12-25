@@ -25,7 +25,6 @@ const { values: args } = parseArgs({
     cold: { type: 'boolean', default: false }, minutes: { type: 'string', default: '3' }, only: { type: 'string', default: '' },
   },
 });
-const PASSWORD = 'low tide at six';
 /** How often something is done, and for how long at most. */
 const TIMES = 200;
 const PATIENCE = 8_000;
@@ -444,7 +443,7 @@ async function again(): Promise<void> {
       await server.stop();
       forget();
       await server.start();
-      const me = await Person.enter(server, who, PASSWORD);
+      const me = await Person.enter(server, who);
       const start = performance.now();
       await run(me, 0);
       first.push(performance.now() - start);
@@ -462,7 +461,7 @@ async function main(): Promise<void> {
   flush('before anything else');
   await starting();
   notes.push(`Memory after the start: ${server.memory()} MB.`);
-  const enter = (handle: string) => Person.enter(server, handle, PASSWORD);
+  const enter = (handle: string) => Person.enter(server, handle);
   const [dana, vera] = [await enter('dana'), await enter('vera')];
   const { items: users } = await dana.ask('users', { limit: 1000 });
   const known = ['dana', 'sam', 'lee', 'mika', 'ines', 'jo', 'noor', 'vera'];

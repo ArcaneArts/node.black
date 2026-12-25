@@ -26,6 +26,7 @@ mod runs;
 mod search;
 mod several;
 mod stage;
+mod strangers;
 mod table;
 mod talks;
 mod zones;

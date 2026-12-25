@@ -1,6 +1,6 @@
 # The tree and the first day
 
-Done step by step on the demo by whoever built it. Everybody's password is `low tide at six`. Sign in as Dana unless a step says otherwise. ⌘ is Ctrl on Windows and Linux.
+Done step by step on the demo by whoever built it. `nbk demo` prints a link for each person. Open the one of Dana unless a step says otherwise. ⌘ is Ctrl on Windows and Linux.
 
 Most steps end in a message at the bottom right with **Undo** in it. Press it, and the demo is as before.
 
@@ -8,9 +8,9 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 
 | Step | Do | Then |
 | --- | --- | --- |
-| TREE-1 | Before signing in, open the address with `/at/workshop/safety.md` at its end. Type `jo` and a wrong password | "The name or the password is wrong". Nothing says which of the two |
-| TREE-2 | Now the right password | You are in, and on that page, not at the top |
-| TREE-3 | Sign out: press your name at the left, then "Sign out" at the right. Sign in as Dana | The top, called Tidewater, with folders like "launch" and "workshop" |
+| TREE-1 | Before signing in, open the address with `/at/workshop/safety.md` at its end. Type `jo-nonsense` as the code | "This code is wrong, or was used already" |
+| TREE-2 | Type the code of Jo, which is the end of Jo's link in the terminal | You are in, and on that page, not at the top |
+| TREE-3 | Sign out: press your name at the left, then "Sign out" at the right. Open the link of Dana | The top, called Tidewater, with folders like "launch" and "workshop" |
 
 ## Moving around
 

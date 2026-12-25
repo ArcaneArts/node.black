@@ -1,8 +1,10 @@
 //! Attempts to see or change what one should not, on the real program with every
 //! real driver, over HTTP, as several people. By somebody who wrote none of it.
 
+mod common;
 #[path = "attack/links.rs"]
 mod links;
+
 #[path = "attack/live.rs"]
 mod live;
 #[path = "attack/mcp.rs"]
@@ -163,10 +165,7 @@ fn start_in(folder: tempfile::TempDir, at: &std::path::Path) -> (Server, Person)
 }
 
 fn accept(address: &str, code: &str) -> Person {
-    let accept = json!({ "code": code, "password": "a long sentence", "app": "A test" });
-    let got = send(address, "", "/auth/accept", &[], &accept);
-    assert_eq!(got.status, 200, "{got:?}");
-    let got = got.json();
+    let got = common::let_in(address, code);
     Person {
         address: address.to_owned(),
         id: got["user"]["id"].as_str().unwrap().to_owned(),

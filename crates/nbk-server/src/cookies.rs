@@ -1,5 +1,6 @@
-//! The two cookies we set. One holds the key of a session. The other says that
-//! somebody signed in here before, see [`guard`](crate::guard).
+//! The cookies we set. One holds the key of a session. One says that somebody
+//! signed in here before, see [`guard`](crate::guard). No script can read those two.
+//! The third says to our own page who is signed in, before the page can ask.
 
 use axum::http::{HeaderMap, HeaderValue, header};
 use nbk_core::Error;
@@ -11,6 +12,10 @@ use url::Url;
 pub(crate) const SESSION: &str = "nbk";
 /// Tells that this browser was let in before. It opens nothing.
 pub(crate) const KNOWN: &str = "nbk_known";
+
+/// Tells our page whose session this browser has. The page puts on their colors with
+/// it before it draws anything, and nobody else's. It opens nothing.
+pub(crate) const WHO: &str = "nbk_who";
 
 /// The name of a cookie. On a protected connection, `__Host-` makes the browser
 /// refuse one that another site on the same domain tries to plant. Without
@@ -66,9 +71,56 @@ pub(crate) fn set(
     HeaderValue::from_str(&text).map_err(|_| Error::broken("a cookie could not be made"))
 }
 
+/// What to set with a page, so that [`WHO`] is right. `None` if it is already.
+pub(crate) fn who(
+    who: Option<&str>,
+    lasts: Duration,
+    known: Option<&Url>,
+    headers: &HeaderMap,
+) -> Option<HeaderValue> {
+    if read(headers, WHO, known).as_deref() == who {
+        return None;
+    }
+    // A page is asked for without saying from where. But the session has a name that
+    // there only is on a protected connection.
+    let sent = |what: &str| {
+        let name = format!("__Host-{what}=");
+        let mut all = headers.get_all(header::COOKIE).iter();
+        all.any(|c| c.to_str().is_ok_and(|c| c.contains(&name)))
+    };
+    let secure = sent(SESSION) || sent(WHO);
+    let name = name(WHO, secure, headers);
+    let value = utf8_percent_encode(who.unwrap_or_default(), NON_ALPHANUMERIC);
+    let secure = if secure { "; Secure" } else { "" };
+    let lasts = who.map_or(0, |_| lasts.as_secs());
+    let text = format!("{name}={value}; Path=/; Max-Age={lasts}; SameSite=Lax{secure}");
+    HeaderValue::from_str(&text).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_hears_who_is_signed_in_only_if_that_is_news() {
+        let day = Duration::from_secs(86_400);
+        let sent = |text: &'static str| {
+            let host = (header::HOST, HeaderValue::from_static("localhost:4747"));
+            HeaderMap::from_iter([host, (header::COOKIE, HeaderValue::from_static(text))])
+        };
+        let says = |now, headers: &HeaderMap| {
+            let set = who(now, day, None, headers)?;
+            Some(set.to_str().unwrap().to_owned())
+        };
+        let open = "nbk_who_4747=dana; Path=/; Max-Age=86400; SameSite=Lax";
+        assert_eq!(says(Some("dana"), &sent("nbk_4747=x")).unwrap(), open);
+        assert_eq!(says(Some("dana"), &sent("nbk_who_4747=dana")), None);
+        assert_eq!(says(None, &sent("nbk_4747=x")), None);
+        let over = "nbk_who_4747=; Path=/; Max-Age=0; SameSite=Lax";
+        assert_eq!(says(None, &sent("nbk_who_4747=dana")).unwrap(), over);
+        let safe = "__Host-nbk_who=dana; Path=/; Max-Age=86400; SameSite=Lax; Secure";
+        assert_eq!(says(Some("dana"), &sent("__Host-nbk=x")).unwrap(), safe);
+    }
 
     #[test]
     fn a_cookie_comes_back_as_it_was() {

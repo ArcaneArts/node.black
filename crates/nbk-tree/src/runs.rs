@@ -48,6 +48,8 @@ pub(crate) struct Runs {
     looking: Mutex<()>,
     /// Runners that run by the clock, all the time, or after a change.
     chores: Mutex<HashMap<(String, String), Chore>>,
+    /// Runners that somebody outside gave a reason to run, by node.
+    pub asked: Mutex<HashSet<(String, String)>>,
     /// Runners that failed, and when to try again.
     failed: Mutex<HashMap<Whose, Failed>>,
     /// Runs that go on beside the turns at a folder.
@@ -466,7 +468,11 @@ impl Inner {
                 slot: Whose::default(),
             });
         }
-        for ((node, runner), chore) in &*hold(&self.runs.chores) {
+        let asked = std::mem::take(&mut *hold(&self.runs.asked));
+        for ((node, runner), chore) in &mut *hold(&self.runs.chores) {
+            if asked.contains(&(node.clone(), runner.clone())) {
+                chore.next = now;
+            }
             if chore.next <= now {
                 jobs.push(Job {
                     node: node.clone(),

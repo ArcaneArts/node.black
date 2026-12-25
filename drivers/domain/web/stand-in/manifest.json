@@ -1,0 +1,1102 @@
+{
+  "id": "domain",
+  "version": "0.1.0",
+  "contract": 0,
+  "kinds": [
+    {
+      "id": "domain",
+      "name": "Domain",
+      "backing": "owned",
+      "sync": "records",
+      "extensions": [
+        "zone"
+      ],
+      "input": [
+        {
+          "id": "name",
+          "name": "Domain, such as example.org",
+          "holds": "text",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "file",
+          "name": "Zone file",
+          "holds": "blob",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "from",
+          "name": "Or fetch it from this name server",
+          "holds": "text",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "key_name",
+          "name": "Name of the key",
+          "holds": "text",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "key",
+          "name": "Key, in Base64",
+          "holds": "secret",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        }
+      ],
+      "records": [
+        {
+          "id": "domain",
+          "fields": [
+            {
+              "id": "name",
+              "name": "Domain",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "seen",
+              "name": "What the world sees",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "asked",
+              "name": "Registry last asked",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "from",
+              "name": "Fetched from",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "soa",
+              "name": "How it began there",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "fetched",
+              "name": "Last fetched",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "problem",
+              "name": "Problem",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "key_name",
+              "name": "Name of the key",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "registrar",
+              "name": "Bought at",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "manage",
+              "name": "Address of its page there",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "runs_out",
+              "name": "Runs out on",
+              "holds": "date",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "renews",
+              "name": "Renews by itself",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cost",
+              "name": "Costs",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "currency",
+              "name": "Currency",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "years",
+              "name": "For how many years",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "contact",
+              "name": "Mail address of whoever looks after it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ttl",
+              "name": "Kept by others for, in seconds",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "note",
+              "name": "Note",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "weekly",
+              "name": "Ask its registry every week when it runs out",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "server",
+          "fields": [
+            {
+              "id": "host",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ipv4",
+              "name": "IPv4 address",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ipv6",
+              "name": "IPv6 address",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "record",
+          "fields": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "A",
+                  "AAAA",
+                  "CNAME",
+                  "MX",
+                  "TXT",
+                  "SRV",
+                  "CAA",
+                  "NS",
+                  "PTR",
+                  "TLSA",
+                  "SSHFP",
+                  "HTTPS",
+                  "SVCB",
+                  "NAPTR",
+                  "DS"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "value",
+              "name": "Value",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "priority",
+              "name": "Priority",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ttl",
+              "name": "Kept by others for, in seconds",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "note",
+              "name": "Note",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "off",
+              "name": "Switched off",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "reader",
+          "fields": [
+            {
+              "id": "address",
+              "name": "Address",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "told",
+              "name": "Last told of a change",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "problem",
+              "name": "Problem",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        }
+      ],
+      "actions": [
+        {
+          "id": "add",
+          "name": "Add a record",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "A",
+                  "AAAA",
+                  "CNAME",
+                  "MX",
+                  "TXT",
+                  "SRV",
+                  "CAA",
+                  "NS",
+                  "PTR",
+                  "TLSA",
+                  "SSHFP",
+                  "HTTPS",
+                  "SVCB",
+                  "NAPTR",
+                  "DS"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "value",
+              "name": "Value",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "priority",
+              "name": "Priority",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ttl",
+              "name": "Kept by others for, in seconds",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "note",
+              "name": "Note",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "change",
+          "name": "Change",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "record",
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "A",
+                  "AAAA",
+                  "CNAME",
+                  "MX",
+                  "TXT",
+                  "SRV",
+                  "CAA",
+                  "NS",
+                  "PTR",
+                  "TLSA",
+                  "SSHFP",
+                  "HTTPS",
+                  "SVCB",
+                  "NAPTR",
+                  "DS"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "value",
+              "name": "Value",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "priority",
+              "name": "Priority",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ttl",
+              "name": "Kept by others for, in seconds",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "note",
+              "name": "Note",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "off",
+              "name": "Switched off",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove",
+          "name": "Remove",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "record",
+          "below": false,
+          "input": [
+            {
+              "id": "also",
+              "name": "And these records",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "save_server",
+          "name": "Save a name server",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "id",
+              "name": "Which one",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "host",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ipv4",
+              "name": "IPv4 address",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ipv6",
+              "name": "IPv6 address",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_server",
+          "name": "Remove",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "server",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "details",
+          "name": "Change the details",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "registrar",
+              "name": "Bought at",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "manage",
+              "name": "Address of its page there",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "runs_out",
+              "name": "Runs out on",
+              "holds": "date",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "renews",
+              "name": "Renews by itself",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cost",
+              "name": "Costs",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "currency",
+              "name": "Currency",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "years",
+              "name": "For how many years",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "contact",
+              "name": "Mail address of whoever looks after it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ttl",
+              "name": "Kept by others for, in seconds",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "note",
+              "name": "Note",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "weekly",
+              "name": "Ask its registry every week when it runs out",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "bring_in",
+          "name": "Bring in a zone file",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "file",
+              "name": "Zone file",
+              "holds": "blob",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Or its text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "replace",
+              "name": "Remove what is not in it",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "hints",
+          "name": "Look for mistakes",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "id",
+              "name": "In place of this record",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "A",
+                  "AAAA",
+                  "CNAME",
+                  "MX",
+                  "TXT",
+                  "SRV",
+                  "CAA",
+                  "NS",
+                  "PTR",
+                  "TLSA",
+                  "SSHFP",
+                  "HTTPS",
+                  "SVCB",
+                  "NAPTR",
+                  "DS"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "value",
+              "name": "Value",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "priority",
+              "name": "Priority",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ttl",
+              "name": "Kept by others for, in seconds",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "note",
+              "name": "Note",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "look",
+          "name": "Check what the world sees",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "never",
+          "can_wait": false
+        },
+        {
+          "id": "ask_registry",
+          "name": "Ask the registry when it runs out",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "never",
+          "can_wait": false
+        },
+        {
+          "id": "share_zone",
+          "name": "Let another name server fetch it",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "address",
+              "name": "Its address",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "key_name",
+              "name": "Name of the key",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "key",
+              "name": "Key, in Base64",
+              "holds": "secret",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "drop_reader",
+          "name": "Stop telling it",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": "reader",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "follow",
+          "name": "Fetch it from another name server",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "from",
+              "name": "Address of the other one",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "key_name",
+              "name": "Name of the key",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "key",
+              "name": "Key, in Base64",
+              "holds": "secret",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "unfollow",
+          "name": "Look after it here",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "fetch_now",
+          "name": "Fetch it now",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        }
+      ],
+      "activity": [
+        {
+          "id": "added",
+          "text": "added {what}"
+        },
+        {
+          "id": "changed",
+          "text": "changed {what}"
+        },
+        {
+          "id": "removed",
+          "text": "removed {what}"
+        },
+        {
+          "id": "removed_many",
+          "text": "removed {count} records"
+        },
+        {
+          "id": "on",
+          "text": "switched on {what}"
+        },
+        {
+          "id": "off",
+          "text": "switched off {what}"
+        },
+        {
+          "id": "server",
+          "text": "changed the name server {host}"
+        },
+        {
+          "id": "no_server",
+          "text": "removed the name server {host}"
+        },
+        {
+          "id": "details",
+          "text": "changed the details of {name}"
+        },
+        {
+          "id": "brought_in",
+          "text": "brought in a zone file: {added} added, {removed} removed"
+        },
+        {
+          "id": "looked",
+          "text": "checked what the world sees of {name}"
+        },
+        {
+          "id": "registry",
+          "text": "asked the registry when {name} runs out"
+        },
+        {
+          "id": "shared",
+          "text": "let {address} fetch {name}"
+        },
+        {
+          "id": "not_shared",
+          "text": "stopped telling {address}"
+        },
+        {
+          "id": "follows",
+          "text": "had {name} fetched from {from}"
+        },
+        {
+          "id": "no_follow",
+          "text": "had {name} looked after here"
+        },
+        {
+          "id": "fetched",
+          "text": "{name} changed on {from}"
+        }
+      ],
+      "runners": [
+        {
+          "id": "dates",
+          "when": {
+            "every": 21600
+          }
+        },
+        {
+          "id": "fetch",
+          "when": {
+            "every": 300
+          }
+        },
+        {
+          "id": "notice",
+          "when": "changed"
+        },
+        {
+          "id": "tell",
+          "when": "asked"
+        }
+      ],
+      "provides": [
+        {
+          "shape": "domains",
+          "record": "domain",
+          "fields": {
+            "name": "name"
+          }
+        }
+      ],
+      "notices": [
+        {
+          "id": "soon",
+          "text": "{name} runs out on {runs_out}",
+          "reaches": false
+        },
+        {
+          "id": "renews",
+          "text": "{name} renews on {runs_out}{cost}",
+          "reaches": false
+        },
+        {
+          "id": "over",
+          "text": "{name} ran out on {runs_out}",
+          "reaches": false
+        },
+        {
+          "id": "stuck",
+          "text": "{name} cannot be fetched: {problem}",
+          "reaches": false
+        }
+      ],
+      "live": [],
+      "defined_by": null,
+      "holds_nodes": false,
+      "settings": [],
+      "tucked": false,
+      "copy_last": []
+    }
+  ]
+}

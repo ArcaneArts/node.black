@@ -55,9 +55,12 @@ pub(crate) async fn send(
         door.open(caller, read.clone()).await?
     };
     let kind = kinds::of(&contents.name);
-    let size = contents.blob.as_ref().map(|blob| blob.bytes);
     // A part of it was asked for in the input already, by whoever knows how.
     let whole = read.from.is_none() && read.to.is_none();
+    // What a driver lists is not stored, and can be read from the middle as well,
+    // such as a film in an archive.
+    let size = contents.blob.as_ref().map(|blob| blob.bytes);
+    let size = size.or(contents.bytes.filter(|_| whole));
     let ranged = headers.contains_key(header::RANGE);
     let squeeze = whole && !ranged && will_shrink(kind, &contents, headers);
 
@@ -74,6 +77,8 @@ pub(crate) async fn send(
             return finish(out.status(StatusCode::NOT_MODIFIED), Body::empty());
         }
         set.insert(header::ETAG, tag);
+    }
+    if whole && size.is_some() {
         set.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     }
 

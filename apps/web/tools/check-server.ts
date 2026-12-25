@@ -12,7 +12,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { crc32 } from 'node:zlib';
 import { chromium, type Page } from 'playwright';
+import { comeIn, shows } from './come-in.ts';
 
 const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
 const WEB = fileURLToPath(new URL('../dist', import.meta.url));
@@ -26,9 +28,30 @@ for await (const line of createInterface(nbk.stdout)) {
 }
 if (!link) throw new Error('nbk ended before it gave a link');
 
+/** A zip with one file in it, not packed. */
+function zipOf(name: string, bytes: Buffer): Buffer {
+  const head = Buffer.alloc(26);
+  head.writeUInt16LE(20, 0);
+  head.writeUInt32LE(crc32(bytes), 10);
+  head.writeUInt32LE(bytes.length, 14);
+  head.writeUInt32LE(bytes.length, 18);
+  head.writeUInt16LE(Buffer.byteLength(name), 22);
+  const file = Buffer.concat([Buffer.from('PK\x03\x04'), head, Buffer.from(name), bytes]);
+  const list = Buffer.concat([Buffer.from('PK\x01\x02\x14\0'), head, Buffer.alloc(14), Buffer.from(name)]);
+  const end = Buffer.alloc(22);
+  end.write('PK\x05\x06', 0, 'latin1');
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(list.length, 12);
+  end.writeUInt32LE(file.length, 16);
+  return Buffer.concat([file, list, end]);
+}
+
 const browser = await chromium.launch();
 const wrong: string[] = [];
-const PASSWORD = 'ropes and tide tables';
+/** What Sam's authenticator app knows, and the codes that Sam keeps. */
+let secret = '';
+let codes: string[] = [];
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1, exact: true }).waitFor();
 let steps = 0;
@@ -59,11 +82,11 @@ try {
   const sam = await open(link);
   const { origin } = new URL(link);
   await step('the first link lets somebody in', sam, async () => {
-    await sam.getByRole('heading', { name: 'Welcome, Sam' }).waitFor();
-    const other = sam.getByRole('button', { name: 'Use a password instead' });
-    if (await other.count()) await other.click();
-    await sam.locator('input[type=password]').fill(PASSWORD);
-    await sam.getByRole('button', { name: 'Start' }).click();
+    await sam.getByRole('heading', { name: 'Make your organization' }).waitFor();
+    await sam.getByRole('textbox', { name: 'What is it called?' }).fill('Tidewater');
+    await sam.getByRole('textbox', { name: 'What are you called?' }).fill('Sam');
+    await sam.getByRole('button', { name: 'Continue' }).click();
+    ({ secret, codes } = await comeIn(sam, 'Sam'));
     await sam.getByRole('treegrid').or(sam.getByText(/^Nothing in/)).first().waitFor();
   });
   await step('a folder is made and named', sam, async () => {
@@ -150,6 +173,7 @@ try {
   await step('they come in with a passkey, and see nothing that is not theirs', lee, async () => {
     await lee.getByRole('heading', { name: 'Welcome, Lee' }).waitFor();
     await lee.getByRole('button', { name: 'Make a passkey' }).click();
+    await lee.getByRole('button', { name: 'I have them' }).click();
     await heading(lee, 'Shared with me');
     await lee.getByText('Nothing yet', { exact: true }).waitFor();
     await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
@@ -160,6 +184,72 @@ try {
     if (await lee.getByRole('link', { name: 'Home' }).count()) throw new Error('there is a way to a top they cannot open');
     const got = await lee.evaluate(async () => (await fetch('/v1/read?ref=/projects/launch.md')).status);
     if (got === 200) throw new Error('Lee can read what was never shared');
+  });
+  await step('a log opens at its end, stored and packed, follows it, and is searched', sam, async () => {
+    const refs = await sam.evaluate(async () => {
+      const lines = Array.from({ length: 300_000 }, (_, i) => `2026-12-25 14:03:01 INFO tide ${i}\n`).join('');
+      const packed = await new Response(new Blob([lines]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+      const make = async (name: string, body: BodyInit) => ((await (await fetch(`/v1/create?in=/&name=${name}`, { method: 'POST', body })).json()) as { entry: { ref: string } }).entry.ref;
+      return [await make('tide.log', lines), await make('packed.log.gz', packed)];
+    });
+    const seen = (words: string) => sam.locator('.log-row', { hasText: words }).last().waitFor();
+    for (const name of ['tide.log', 'packed.log.gz']) {
+      await sam.goto(`${origin}/at/${name}`);
+      await seen('tide 299999');
+      await sam.getByRole('searchbox', { name: 'Find in this log' }).fill('TIDE 12345');
+      await sam.getByText('11 of 11 lines').waitFor();
+      await seen('tide 123459');
+    }
+    await sam.goto(`${origin}/at/tide.log`);
+    await seen('tide 299999');
+    await sam.evaluate(async () => {
+      const before = await (await fetch('/v1/read?ref=/tide.log')).blob();
+      await fetch('/v1/write?ref=/tide.log', { method: 'POST', body: new Blob([before, 'something new\n']) });
+    });
+    await seen('something new');
+    // Somebody who cannot open them hears no more about what is in them than about
+    // the files, also now that the server knows its way through the packed one.
+    const said = await lee.evaluate(async (all) => {
+      const ask = async (ref: string) => {
+        const got = await fetch(`/v1/read?ref=${encodeURIComponent(ref)}`);
+        return `${got.status} ${await got.text()}`;
+      };
+      const out: string[] = [];
+      for (const ref of all) for (const part of ['', '/log.json', '/log/find/0/9000000/tide', '/log/lines/0/9000000/tide', '/inside/packed.log']) out.push(await ask(`${ref}${part}`));
+      return out;
+    }, refs);
+    if (new Set(said).size !== 1 || !said[0]?.startsWith('403')) throw new Error(`Lee hears ${said.join('\n')}`);
+  });
+  await step('an archive opens like a folder, and a part of what is in it can be read', sam, async () => {
+    const inner = Buffer.from(Array.from({ length: 300_000 }, (_, i) => i % 251));
+    const zip = zipOf('films/a.mp4', inner).toString('base64');
+    const got = await sam.evaluate(async (packed) => {
+      const body = Uint8Array.from(atob(packed), (letter) => letter.charCodeAt(0));
+      await fetch('/v1/create?in=/&name=films.zip', { method: 'POST', body });
+      const part = await fetch('/v1/read?ref=/films.zip/inside/films/a.mp4', { headers: { range: 'bytes=200000-200003' } });
+      return [part.status, part.headers.get('content-range'), [...new Uint8Array(await part.arrayBuffer())].join()];
+    }, zip);
+    const wanted = [206, 'bytes 200000-200003/300000', [0, 1, 2, 3].map((i) => (200_000 + i) % 251).join()];
+    if (JSON.stringify(got) !== JSON.stringify(wanted)) throw new Error(`it says ${JSON.stringify(got)}`);
+    await sam.goto(`${origin}/at/films.zip`);
+    await sam.locator(row('films')).dblclick();
+    await sam.locator(row('a.mp4')).waitFor();
+    await sam.goBack();
+    await sam.locator(row('films')).waitFor();
+  });
+  await step('a phone that is signed in lets the device beside it in', lee, async () => {
+    const computer = await open(origin);
+    await computer.getByRole('button', { name: 'Use a phone that is signed in' }).click();
+    const code = await computer.locator('.nb-scan figcaption').innerText();
+    // What the camera of a phone would open.
+    await lee.goto(`${origin}/let-in?code=${code}`);
+    await lee.getByRole('button', { name: 'Sign it in' }).click();
+    await lee.getByRole('heading', { name: 'Done' }).waitFor();
+    await computer.locator('.nb-side').getByRole('link', { name: 'Lee' }).waitFor();
+    await computer.context().close();
+    // Once.
+    await lee.goto(`${origin}/let-in?code=${code}`);
+    await lee.getByText('this code was used, or is too old').waitFor();
   });
   await step('a folder is shared with them, and they are told', sam, async () => {
     await sam.goto(`${origin}/at/projects?share=${await sam.evaluate(async () => ((await (await fetch('/v1/get?ref=/projects')).json()) as { ref: string }).ref)}`);
@@ -177,6 +267,22 @@ try {
   const differs = (page: Page, from: string) => page.waitForFunction((was) => getComputedStyle(document.body).backgroundColor !== was, from);
   const choose = (page: Page, op: string, values: object) => page.evaluate(async ([what, sent]) => { const got = await fetch(`/v1/${what}`, { method: 'POST', body: JSON.stringify({ values: sent }) }); if (!got.ok) throw new Error(await got.text()); }, [op, values] as const);
   const BLUE = { hue: 250, saturation: 100 };
+  const PLAIN = 'rgb(251, 251, 250)';
+  /** Keeps every color that its next pages have, from the first frame on. */
+  const watch = (page: Page) => page.addInitScript(() => {
+    const seen = new Set<string>();
+    const look = () => {
+      const [behind, body] = [document.documentElement, document.body].map((one) => one && getComputedStyle(one).backgroundColor);
+      if (behind) seen.add(!body || body === 'rgba(0, 0, 0, 0)' ? behind : body);
+      requestAnimationFrame(look);
+    };
+    look();
+    Object.assign(window, { seen });
+  });
+  const onlySaw = async (page: Page, wanted: string) => {
+    const seen = await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);
+    if (seen.length !== 1 || seen[0] !== wanted) throw new Error(`it was ${seen.join(', ')}, and not only ${wanted}`);
+  };
   await step('the colors an Admin chose arrive at everybody', sam, async () => {
     const [plain, theirs] = [await ground(sam), await ground(lee)];
     await sam.goto(`${origin}/settings`);
@@ -192,23 +298,33 @@ try {
     await differs(lee, blue);
     const red = await ground(lee);
     if ((await ground(sam)) !== blue) throw new Error('it is not theirs alone');
-    await lee.addInitScript(() => {
-      const seen = new Set<string>();
-      const look = () => {
-        const [behind, page] = [document.documentElement, document.body].map((one) => one && getComputedStyle(one).backgroundColor);
-        if (behind) seen.add(!page || page === 'rgba(0, 0, 0, 0)' ? behind : page);
-        requestAnimationFrame(look);
-      };
-      look();
-      Object.assign(window, { seen });
-    });
+    await watch(lee);
     await lee.reload();
     await lee.locator('.nb-side').waitFor();
     await lee.waitForTimeout(1500);
-    const seen = await lee.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);
-    if (seen.length !== 1 || seen[0] !== red) throw new Error(`it was ${seen.join(', ')}, and is ${red}`);
+    await onlySaw(lee, red);
     await choose(lee, 'set_choices', { 'colors/surface': null });
     await lee.waitForFunction((was) => getComputedStyle(document.body).backgroundColor === was, blue);
+  });
+  const there = await open(origin);
+  await step('whoever was cut off while the page was closed leaves no colors behind', there, async () => {
+    await there.getByRole('button', { name: 'Use a code I kept' }).click();
+    await there.getByRole('textbox', { name: 'Code' }).fill(codes[1] ?? '');
+    await there.keyboard.press('Enter');
+    await there.locator('.nb-side').waitFor();
+    await watch(there);
+    await there.reload();
+    await there.locator('.nb-side').waitFor();
+    // Those of the organization, which are not the plain ones by now.
+    await onlySaw(there, await ground(sam));
+    // The one that was made last is this one.
+    const id = await there.evaluate(async () => ((await (await fetch('/v1/connections')).json()) as { id: string; made: number }[]).sort((a, b) => b.made - a.made)[0]?.id);
+    await there.goto('about:blank');
+    await sam.evaluate(async (which) => { const got = await fetch('/v1/set_connection', { method: 'POST', body: JSON.stringify({ id: which, on: false }) }); if (!got.ok) throw new Error(await got.text()); }, id);
+    await there.goto(origin);
+    await there.getByRole('heading', { name: 'Sign in' }).waitFor();
+    await onlySaw(there, PLAIN);
+    await there.context().close();
   });
   await step('the default is taken back with undo', sam, async () => {
     const blue = await ground(sam);
@@ -261,7 +377,7 @@ try {
   });
   await step('the passkey lets them in again', lee, async () => {
     await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
-    await lee.getByRole('button', { name: 'Sign out' }).click();
+    await lee.getByRole('button', { name: 'Sign out', exact: true }).click();
     await lee.getByRole('heading', { name: 'Sign in' }).waitFor();
     await lee.getByRole('button', { name: 'Use a passkey' }).click();
     await lee.locator('.nb-shell').waitFor();
@@ -316,6 +432,18 @@ try {
     if (told) throw new Error(`a stranger reads ${told[0]}`);
     await anybody.goto(`${address}/at/payroll`);
     await anybody.getByText('payroll is not here').waitFor();
+    // Lee has an account and colors. The link shows what everybody sees who has it.
+    await choose(lee, 'set_choices', { 'colors/surface': { hue: 25, saturation: 100 } });
+    await differs(lee, PLAIN);
+    const theirs = await ground(lee);
+    await lee.goto(address);
+    await lee.locator(row('launch.md')).waitFor();
+    await onlySaw(lee, PLAIN);
+    await lee.goto(origin);
+    await lee.locator('.nb-shell').waitFor();
+    await onlySaw(lee, theirs);
+    await choose(lee, 'set_choices', { 'colors/surface': null });
+    await differs(lee, theirs);
     await dialog.getByRole('button', { name: 'Done' }).click();
     await dialog.getByText('Press', { exact: true }).waitFor();
     await dialog.getByRole('button', { name: /^More/ }).last().click();
@@ -394,7 +522,7 @@ try {
       const proof = sam.getByRole('dialog', { name: 'Is it still you?' });
       await proof.or(sam.getByText('You can close this page.')).first().waitFor();
       if (await proof.count()) {
-        await proof.locator('input[type=password]').fill(PASSWORD);
+        await proof.getByRole('textbox', { name: 'Code from your authenticator app' }).fill(shows(secret, 30_000));
         await sam.keyboard.press('Enter');
       }
       const got = await fetch(`${origin}/auth/app_key`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: await heard, verifier }) });
@@ -405,12 +533,12 @@ try {
     }
     await sam.goto(origin);
   });
-  await step('signing out, and in again with the password', sam, async () => {
+  await step('signing out, and in again with a code on paper', sam, async () => {
     await sam.locator('.nb-side').getByRole('link', { name: 'Sam' }).click();
-    await sam.getByRole('button', { name: 'Sign out' }).click();
+    await sam.getByRole('button', { name: 'Sign out', exact: true }).click();
     await sam.getByRole('heading', { name: 'Sign in' }).waitFor();
-    await sam.getByRole('textbox', { name: 'Name' }).fill('sam');
-    await sam.locator('input[type=password]').fill(PASSWORD);
+    await sam.getByRole('button', { name: 'Use a code I kept' }).click();
+    await sam.getByRole('textbox', { name: 'Code' }).fill(codes[0] ?? '');
     await sam.keyboard.press('Enter');
     await sam.locator('.nb-shell').waitFor();
   });
