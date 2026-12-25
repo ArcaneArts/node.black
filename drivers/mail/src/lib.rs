@@ -12,6 +12,7 @@ mod invite;
 mod manifest;
 mod message;
 mod net;
+mod page;
 mod read;
 mod rules;
 mod send;
@@ -272,6 +273,9 @@ impl Driver for Mail {
         let mut facts = Fields::new();
         for field in ["from", "to", "cc", "folders", "labels", "thread"] {
             facts.extend(it.fields.get(field).map(|v| (field.to_owned(), v.clone())));
+        }
+        if !names.is_empty() {
+            facts.insert("has".into(), json!(["file"]));
         }
         Ok(vec![Piece {
             title: it.text("subject").to_owned(),
