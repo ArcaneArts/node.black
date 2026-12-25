@@ -2,6 +2,7 @@
 
 import { ChevronDown, Maximize2, Minimize2, Paperclip, X } from 'lucide-react';
 import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import './letter.css';
 import { type Acts, Act, ActMenu } from './acts.tsx';
 import { type Address, Addresses, type Reachable, wrongAddress } from './addresses.tsx';
@@ -43,7 +44,7 @@ export interface LetterHandle {
 
 /** Writes one letter. Give another one another `key`. What is written belongs to whoever draws this: keep it on
  * every `onChange`, so closing it loses nothing. */
-export function Letter({ value, onChange, as, onSize, onSend, onClose, senders = [], suggest, files = [], onFiles, onNoFile, more = [], quoted, state, busy = false, ref }: {
+export function Letter({ value, onChange, as, onSize, onSend, onClose, answers = false, senders = [], suggest, files = [], onFiles, onNoFile, more = [], quoted, state, busy = false, ref }: {
   value: LetterText;
   onChange: (value: LetterText) => void;
   /** On a phone it is always the page. */
@@ -53,6 +54,9 @@ export function Letter({ value, onChange, as, onSize, onSend, onClose, senders =
   onSend: () => void;
   /** It was put away. The text stays with whoever keeps it. */
   onClose: () => void;
+  /** It answers something, so its subject is known. The field stays away until
+   * somebody wants to change it. */
+  answers?: boolean;
   /** Whom it can be from, if there is a choice. */
   senders?: readonly { id: string; name: string }[];
   /** People to offer, by what was typed. */
@@ -73,6 +77,7 @@ export function Letter({ value, onChange, as, onSize, onSend, onClose, senders =
   const phone = useMedia(PHONE);
   const now: LetterSize = phone ? 'page' : as;
   const [others, setOthers] = useState(value.cc.length > 0 || value.bcc.length > 0);
+  const [named, setNamed] = useState(!answers || value.subject === '');
   const [unfolded, setUnfolded] = useState(false);
   const box = useRef<HTMLFormElement>(null);
   const to = useRef<{ focus: () => void }>(null);
@@ -90,7 +95,7 @@ export function Letter({ value, onChange, as, onSize, onSend, onClose, senders =
 
   const focus = () => {
     if (value.to.length === 0) to.current?.focus();
-    else if (value.subject === '') subject.current?.focus();
+    else if (value.subject === '' && named) subject.current?.focus();
     else if (writing.current) writing.current.focus();
     else text.current?.focus({ preventScroll: as === 'corner' });
   };
@@ -126,7 +131,12 @@ export function Letter({ value, onChange, as, onSize, onSend, onClose, senders =
       </header>
       <div className="nb-write-in">
         <div className="nb-write-line">
-          <Addresses ref={to} lead label="To" value={value.to} suggest={suggest} onChange={(all) => set({ to: all })} tools={!others && <Act plain do={{ label: 'Cc, Bcc', does: () => setOthers(true) }} />} />
+          <Addresses ref={to} lead label="To" value={value.to} suggest={suggest} onChange={(all) => set({ to: all })} tools={(!others || !named) && (
+            <>
+              {!others && <Act plain do={{ label: 'Cc, Bcc', does: () => setOthers(true) }} />}
+              {!named && <Act plain do={{ label: 'Subject', does: () => { flushSync(() => setNamed(true)); subject.current?.focus(); } }} />}
+            </>
+          )} />
         </div>
         {others && <div className="nb-write-line"><Addresses lead label="Cc" value={value.cc} suggest={suggest} onChange={(all) => set({ cc: all })} /></div>}
         {others && <div className="nb-write-line"><Addresses lead label="Bcc" value={value.bcc} suggest={suggest} onChange={(all) => set({ bcc: all })} /></div>}
@@ -135,10 +145,12 @@ export function Letter({ value, onChange, as, onSize, onSend, onClose, senders =
             <span>From</span><PickOne label="From" options={senders} value={value.from ?? senders[0]?.id ?? null} onPick={(one) => set({ from: one ?? undefined })} />
           </div>
         )}
-        <div className="nb-write-line">
-          <label htmlFor={`${id}-subject`}>Subject</label>
-          <input ref={subject} id={`${id}-subject`} type="text" autoComplete="off" value={value.subject} onChange={(e) => set({ subject: e.target.value })} />
-        </div>
+        {named && (
+          <div className="nb-write-line">
+            <label htmlFor={`${id}-subject`}>Subject</label>
+            <input ref={subject} id={`${id}-subject`} type="text" autoComplete="off" value={value.subject} onChange={(e) => set({ subject: e.target.value })} />
+          </div>
+        )}
         {Writing ? (
           // It reads the text only when it appears. Another letter needs a `key`.
           <div className="nb-write-rich"><Writing ref={writing} label="Text" start={value.text} enter="breaks" onText={(to) => setNow.current({ text: to })} onSend={() => sendNow.current()} onFiles={onFiles} /></div>
