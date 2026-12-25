@@ -29,6 +29,8 @@
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); isolation: isolate;
   }
   .nb-tabbar::before { content: ''; position: absolute; inset: -18px 0 0; z-index: -1; background: linear-gradient(to top, var(--ground) 72%, transparent); pointer-events: none; }
+  /* What is written into has an edge of its own. */
+  .nb-shell:has(.nb-foot) .nb-tabbar::before { top: -6px; }
   .nb-tabbar a { display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 0; height: 50px; border-radius: 12px; font-size: 11px; color: var(--muted); transition: background 160ms var(--ease); }
   .nb-tabbar a > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nb-tabbar-icon { position: relative; display: grid; place-items: center; height: 24px; }
@@ -38,6 +40,6 @@
   .nb-tabbar a[aria-current] { color: var(--text); font-weight: 600; }
   .nb-tabbar a:active { background: var(--fill-2); }
   /* The keyboard is open, so there is no room to spare. */
-  .nb-shell:has(textarea:focus, input:not([type='range'], [type='checkbox']):focus) .nb-tabbar { display: none; }
+  .nb-shell:has(textarea:focus, [contenteditable='true']:focus, input:not([type='range'], [type='checkbox']):focus) .nb-tabbar { display: none; }
 }
 @media (hover: hover) and (max-width: 699px) { .nb-tabbar a:hover { background: var(--fill-1); } }
