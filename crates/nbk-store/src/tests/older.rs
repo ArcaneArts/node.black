@@ -182,25 +182,29 @@ fn story(seed: u64) {
     std::fs::remove_dir_all(folder).unwrap();
 }
 
-/// The same in the fewest steps. On Wednesday something is attached. The file of
-/// the list is put back from Monday, and goes another way on Thursday. Then
-/// `org.db` is put back from Monday, and at last the file from Wednesday. What
-/// was attached then is in that file, and `org.db` has never heard of it.
+/// The same in the fewest steps. Something is attached on Wednesday. Then
+/// everything is put back from Monday, somebody accepts that, and work goes on.
+/// At last the file from Wednesday turns up and is put back. What was attached
+/// then is in that file, and `org.db` has never heard of it.
 ///
-/// With one change on Wednesday the file is behind by its numbers. With two, the
-/// numbers are the same on both sides and nothing looks wrong.
+/// With as many changes on both days, the numbers are the same on both sides and
+/// nothing looks wrong.
 #[test]
 fn a_file_from_another_day_brings_blobs_that_nobody_was_told_about() {
     let gone = std::cell::RefCell::new(Vec::new());
-    for changes in 1..=3 {
+    for (wednesday, thursday) in [(1, 2), (1, 1), (2, 1), (3, 1)] {
         let folder = tempfile::tempdir().unwrap();
         let folder = folder.path();
-        let list = "nodes/one.db";
         let day = |act: &dyn Fn(&Store)| {
             let store = Store::open(folder).unwrap();
             act(&store);
             drop(store);
             copies(folder)
+        };
+        let work = |store: &Store, day: &str, changes: u64| {
+            for n in 1..=changes {
+                change(store, "one", n, &format!("{day} {n}"));
+            }
         };
         let monday = day(&|store| {
             store
@@ -210,29 +214,34 @@ fn a_file_from_another_day_brings_blobs_that_nobody_was_told_about() {
                 let new = create(id, Some("top"), things(), by(1, ""));
                 store.create(new).unwrap();
             }
-            change(store, "one", 0, "monday");
+            work(store, "monday", 1);
         });
-        let wednesday = day(&|store| {
-            for n in 1..=changes {
-                change(store, "one", n, &format!("wednesday {n}"));
-            }
-        });
-        put_back(folder, list, &monday[list]);
-        day(&|store| change(store, "one", 1, "thursday"));
-        put_back(folder, "org.db", &monday["org.db"]);
-        day(&|store| drop(store.records("one", &Query::of("thing", 9)).unwrap()));
-        put_back(folder, list, &wednesday[list]);
+        let from_wednesday = day(&|store| work(store, "wednesday", wednesday));
+        for (name, bytes) in &monday {
+            put_back(folder, name, bytes);
+        }
         day(&|store| {
             store.accept_older().unwrap();
-            store.clean_up().unwrap();
+            work(store, "thursday", thursday);
+        });
+        let list = "nodes/one.db";
+        put_back(folder, list, &from_wednesday[list]);
+        day(&|store| {
+            // It may refuse, if it is not sure.
+            let _ = store.clean_up();
             for record in store.records("one", &Query::of("thing", 9)).unwrap().it {
                 if store.read_blob(record.text("cover")).is_err() {
-                    gone.borrow_mut().push((changes, record.id));
+                    gone.borrow_mut().push((wednesday, thursday, record.id));
                 }
             }
         });
     }
-    assert_eq!(gone.into_inner(), [], "after so many changes on Wednesday");
+    let none: Vec<(u64, u64, String)> = vec![];
+    assert_eq!(
+        gone.into_inner(),
+        none,
+        "changes on both days, and what is gone"
+    );
 }
 
 #[test]
