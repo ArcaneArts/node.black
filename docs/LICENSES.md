@@ -16,12 +16,12 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [chardetng](https://github.com/hsivonen/chardetng) | MIT or Apache-2.0 | Guessing the encoding of a text |
 | [clap](https://github.com/clap-rs/clap) | MIT or Apache-2.0 | Reading what somebody typed after `nbk` |
 | [encoding_rs](https://github.com/hsivonen/encoding_rs) | MIT or Apache-2.0, and BSD-3-Clause | Text in other encodings than UTF-8 |
+| [jiff](https://github.com/BurntSushi/jiff), with the [time zone database](https://www.iana.org/time-zones) inside | MIT or Unlicense, public domain | Dates, times and time zones |
 | [flate2](https://github.com/rust-lang/flate2-rs) | MIT or Apache-2.0 | Unpacking what `git` compresses on its way to us |
 | [getrandom](https://github.com/rust-random/getrandom) | MIT or Apache-2.0 | Random IDs and keys, from the operating system |
 | [gitoxide](https://github.com/GitoxideLabs/gitoxide): `gix-hash`, `gix-object`, `gix-odb`, `gix-ref`, `gix-validate` | MIT or Apache-2.0 | Reading Git repositories |
 | [html5ever](https://github.com/servo/html5ever) | MIT or Apache-2.0 | Reading HTML the way browsers do |
 | [imara-diff](https://github.com/pascalkuthe/imara-diff) | Apache-2.0 | Comparing files line by line |
-| [jiff](https://github.com/BurntSushi/jiff) | MIT or Unlicense | Dates and times |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
 | [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |
 | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, and finding mentions in a message |
@@ -39,6 +39,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [webauthn-rs](https://github.com/kanidm/webauthn-rs), `uuid` | MPL-2.0, MIT or Apache-2.0 | Checking passkeys. No OpenSSL since 0.6. |
 | [zeroize](https://github.com/RustCrypto/utils) | MIT or Apache-2.0 | Clearing secrets from memory |
 
+The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/cldr) (Unicode-3.0) with what Windows calls each time zone.
 ## Programs that have to be installed
 
 | Program | License | For |
@@ -64,3 +65,4 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |
 | [ureq](https://github.com/algesten/ureq), to talk to the server in tests | MIT or Apache-2.0 |
 | [Vite](https://vite.dev) and its React plugin | MIT |
+| [python-dateutil](https://github.com/dateutil/dateutil), only for the results in `drivers/calendar/tests/known` | Apache-2.0 and BSD-3-Clause |
