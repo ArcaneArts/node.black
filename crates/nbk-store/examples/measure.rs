@@ -48,6 +48,7 @@ fn main() -> Done {
         calendars(&store)?;
         import(&store)?;
         many_at_once(&store)?;
+        ids(&store)?;
         println!("| | | | |");
     }
     Ok(())
@@ -159,6 +160,17 @@ fn each(threads: usize, count: usize, act: impl Fn(usize) -> Done + Sync) -> Don
     })
 }
 
+/// An ID that sorts by when it was made, with something random at the end.
+fn sorted_id(n: usize) -> String {
+    format!("{n:08x}{:06x}", scattered(n) & 0xff_ffff)
+}
+
+/// The same number every time, and nothing like the one before it.
+fn scattered(n: usize) -> u64 {
+    let n = (n as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    (n ^ (n >> 29)).wrapping_mul(0xBF58_476D_1CE4_E5B9)
+}
+
 /// Makes the tree, unless it is there: areas with projects with files. Returns
 /// how many projects there are.
 fn fill(store: &Store, nodes: usize) -> Done<usize> {
@@ -190,8 +202,7 @@ fn fill(store: &Store, nodes: usize) -> Done<usize> {
     // most of a day. In the databases that makes no difference.
     let held = store.put_blob("text", &mut &b"The same in every file."[..])?;
     each(256, nodes, |n| {
-        // Scattered, the way IDs are when they are made at random.
-        let id = format!("f{:x}", (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let id = sorted_id(n);
         let parent = Some(format!("p{}", n % projects));
         let mut new = create(id, parent, format!("Some file {n}.md"), file());
         new.outcome.changes = vec![Change::Contents(held.blob().clone())];
@@ -417,6 +428,45 @@ fn import(store: &Store) -> Done {
         said: vec![],
     };
     store.delete(gone)?;
+    Ok(())
+}
+
+/// Makes files with two kinds of IDs, many at once, as when a folder is
+/// uploaded. The difference is how many places in the database each one touches.
+fn ids(store: &Store) -> Done {
+    static ROUND: AtomicUsize = AtomicUsize::new(0);
+    let round = format!(
+        "{:x}{:x}",
+        std::process::id(),
+        ROUND.fetch_add(1, Ordering::Relaxed)
+    );
+    type Id<'a> = &'a (dyn Fn(usize) -> String + Sync);
+    let sorted: Id<'_> = &|n| format!("zz{round}{n:08x}");
+    let random: Id<'_> = &|n| format!("{:016x}-{round}", scattered(n));
+    for (what, id) in [("sort by time", sorted), ("are random", random)] {
+        const NEW: usize = 20_000;
+        let began = Instant::now();
+        each(256, NEW, |n| {
+            let parent = Some(format!("p{}", n % 50));
+            store.create(create(id(n), parent, format!("{} {n}", id(0)), file()))?;
+            Ok(())
+        })?;
+        let each_second = NEW as f64 / began.elapsed().as_secs_f64();
+        println!(
+            "| Make files with IDs that {what} | {each_second:.0} a second | | {} |",
+            load()
+        );
+        each(256, NEW, |n| {
+            let (node, by, said) = (id(n), by(START), vec![]);
+            store.delete(Delete {
+                node,
+                by,
+                base: 1,
+                said,
+            })?;
+            Ok(())
+        })?;
+    }
     Ok(())
 }
 

@@ -120,6 +120,9 @@ impl Repo {
     pub(super) fn run(&self, name: &str) -> Run {
         let mut run = self.git.run(name);
         run.command.current_dir(&self.folder).env("GIT_DIR", ".");
+        if let Some(who) = &self.who {
+            run.command.env("GIT_COMMITTER_EMAIL", who);
+        }
         run
     }
 }

@@ -99,12 +99,27 @@ impl Repo {
                 } else {
                     std::fs::remove_file(path)
                 };
-                removed.map_err(|e| Error::disk(path, &e))?;
-                gone.push(inside.to_owned());
+                match removed {
+                    Ok(()) => gone.push(inside.to_owned()),
+                    // Whoever it belonged to was still there, and is done.
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(Error::disk(path, &e)),
+                }
             }
             Ok(false)
         })?;
         Ok(gone)
+    }
+
+    /// How many packs there are. Every push adds one, and
+    /// [`tidy`](Repo::tidy) puts them together.
+    pub fn packs(&self) -> Result<usize> {
+        let mut packs = 0;
+        self.walk(&self.folder.join("objects/pack"), &mut |path, _| {
+            packs += usize::from(path.extension().is_some_and(|e| e == "pack"));
+            Ok(false)
+        })?;
+        Ok(packs)
     }
 
     /// How much room it takes on disk.
