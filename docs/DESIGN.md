@@ -517,6 +517,9 @@ Killing a program does not imitate losing power, because the operating system st
 | Dying again while picking up the pieces is safe too | Proven, for each different way that can go |
 | After a crash, sending the last request again ends in the same files as if nothing had happened, byte for byte | Proven at every step |
 | That test would notice a loss | Proven. It is run on eight stores with a flaw, such as counting a repeated note twice or cleaning up a blob that is held, and catches each one. |
+| Everything storage can do gives what a model of it in memory gives, however often the program dies | Proven with random stories, each of which can be told again by its number. A few run with every check. Thousands were told on Linux before this was merged. |
+| The tests would notice other flaws too | Somebody who did not write the store put in 18 new ones. The tests from before missed 12. Eleven of those are caught now. The last one, a key for secrets that is not flushed, is still noticed by none. |
+| A thousand saves at once, with no file left to open, lose nothing that was confirmed | Proven with a limit of 256 |
 | An older store is brought up to date, also if it dies halfway. A newer one is refused and not changed. | Proven for the central database, node files and logs |
 | Secrets are in no file in the open | Proven by searching every file, with the store open and closed |
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
@@ -527,6 +530,7 @@ Killing a program does not imitate losing power, because the operating system st
 | Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
 | A blob that was confirmed survives losing power, and none ever has the wrong bytes | Proven for the order of our own steps, on a stand-in disk that keeps or loses each unflushed name in every mix, and cuts short or blanks unflushed bytes. Leaving out any one of the flushes is caught. |
 | The folder is flushed before the first change to a new file | Proven for the order of our own steps |
+| The whole store survives losing power | Proven as far as a program can. It runs on a small disk that is really one file, and copies of that file are taken while several writers are at work. What the system had not handed to the disk is not in them. A store that never flushes comes back damaged. Only on macOS. |
 | SQLite flushes when it is told to, and its log survives losing power | Trusted. [Write-ahead log](https://www.sqlite.org/wal.html), [settings](https://www.sqlite.org/pragma.html#pragma_fullfsync), [how SQLite tests this](https://www.sqlite.org/testing.html) |
 | The disk really saves what it is asked to flush | Trusted. No program can check this. |
 

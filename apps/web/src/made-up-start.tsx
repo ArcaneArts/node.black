@@ -5,11 +5,12 @@
 // messages.
 // Never part of what a server sends.
 
-import { type Auth, madeUpDevice, type SignInWays, Start } from '@node-black/app';
+import { type Auth, madeUpDevice, Start } from '@node-black/app';
 import { withChannels } from '@node-black/chat-web/stand-in';
-import { memoryKeep, nodeOf, Problem, refOf, type Wire } from '@node-black/client';
+import { memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
 import { withMail } from '@node-black/mail-web/stand-in';
+import exampleCalendar from '@node-black/example-calendar-web';
 import type { Sync } from '@node-black/ui';
 import { DRIVERS } from './drivers.ts';
 import { madeUp } from './made-up.ts';
@@ -24,25 +25,30 @@ const wire: Wire = Object.assign(Object.create(played) as Wire, { run: ((op, inp
 
 /** Any name and `harbor` as the password. The code `welcome` is for Lee. */
 function auth(): Auth {
-  let ways: SignInWays = { password: true, passkeys: [{ id: 'k1', name: 'MacBook', made: THEN - 400 * 86_400_000 }, { id: 'k2', name: 'Phone', made: THEN - 35 * 86_400_000 }] };
+  let ways: Ways = { password: true, passkeys: [{ id: 'k1', name: 'MacBook', made: THEN - 400 * 86_400_000 }, { id: 'k2', name: 'Phone', made: THEN - 35 * 86_400_000 }] };
   let proven = false;
-  const enter = (user: string) => { played.as(user); isOut = false; };
+  const enter = async (id: string): Promise<SignedIn> => {
+    played.as(id);
+    isOut = false;
+    return { user: (await played.run('me', {})).user, connection: { id: 'here', name: 'This browser', kind: 'browser', user: { id, name: id, avatar: false }, made: THEN, made_by: { id, name: id, avatar: false }, used: THEN, until: null, on: true, limits: { level: 'admin', only: null } } };
+  };
   const sure = () => { if (!proven) throw new Problem({ error: 'refused', why: 'show that it is you first' }, undefined, true); };
   const isHarbor = (password: string) => { if (password !== 'harbor') throw new Problem({ error: 'refused', why: 'the name or the password is wrong' }); };
   return {
-    password: async (user, password) => { isHarbor(password); enter(user); },
-    passkey: async () => enter('sam'),
+    password: async (user, password) => { isHarbor(password); return enter(user); },
+    passkey: () => enter('sam'),
+    passkeysWork: () => true,
     invitation: async (code) => {
       if (code !== 'welcome') throw new Problem({ error: 'not_found', what: 'this invitation' });
-      return { id: 'lee', handle: 'lee', name: 'Lee', avatar: false, state: 'new', picture: null, made: THEN };
+      return { user: { id: 'lee', handle: 'lee', name: 'Lee', avatar: false, state: 'new', picture: null, made: THEN } };
     },
-    accept: async (_, password) => { if (password.length < 10) throw new Problem({ error: 'bad_input', field: 'password', why: 'needs at least 10 letters' }); enter('lee'); },
-    acceptWithPasskey: async () => enter('lee'),
+    accept: async (_, password) => { if (password.length < 10) throw new Problem({ error: 'bad_input', field: 'password', why: 'needs at least 10 letters' }); return enter('lee'); },
+    acceptWithPasskey: () => enter('lee'),
     ways: async () => ways,
     prove: async (password) => { isHarbor(password); proven = true; },
-    provePasskey: async () => { proven = true; },
+    proveWithPasskey: async () => { proven = true; },
     setPassword: async () => { sure(); ways = { ...ways, password: true }; },
-    addPasskey: async (name) => { sure(); ways = { ...ways, passkeys: [...ways.passkeys, { id: `k${ways.passkeys.length + 1}`, name: name || 'This browser', made: THEN }] }; },
+    addPasskey: async (name) => { sure(); const id = `k${ways.passkeys.length + 1}`; ways = { ...ways, passkeys: [...ways.passkeys, { id, name: name || 'This browser', made: THEN }] }; return { id }; },
     removePasskey: async (id) => { sure(); ways = { ...ways, passkeys: ways.passkeys.filter((one) => one.id !== id) }; },
     signOut: async () => { isOut = true; },
   };
@@ -60,7 +66,7 @@ device.keep?.(refOf('insurance'), 'online');
 if (asked.get('plug') === 'off') setTimeout(() => played.plug(false), 400);
 Object.assign(window, { wire: played });
 
-const drivers = [...DRIVERS, madeUp];
+const drivers = [...DRIVERS, exampleCalendar, madeUp];
 const keep = memoryKeep();
 const signIn = auth();
 export default () => <Start wire={wire} auth={signIn} drivers={drivers} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;
