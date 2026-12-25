@@ -39,6 +39,8 @@ fn open(
             Arc::new(Lists),
             Arc::new(crate::own::Boxes),
             Arc::new(crate::beside::Copied),
+            Arc::new(crate::errands::Robots),
+            Arc::new(crate::around::Around),
             Arc::new(crate::outside::Phones),
             Arc::new(crate::strangers::Posts),
             Arc::new(nbk_example_calendar::Calendars),
@@ -302,6 +304,8 @@ impl Driver for Lists {
                 ActionDef::new("clear", "Clear").needs(Level::Admin),
                 ActionDef::new("today", "Today").needs(Level::Read),
                 ActionDef::new("send", "Send").outside(),
+                ActionDef::new("unlock", "Unlock")
+                    .input(vec![FieldDef::new("key", "Key", Holds::Secret).required()]),
                 ActionDef::new("tell", "Tell").input(vec![
                     FieldDef::new("to", "To", Holds::Text).required(),
                     FieldDef::new("about", "About", Holds::Text),

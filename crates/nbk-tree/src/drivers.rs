@@ -151,6 +151,18 @@ impl Drivers {
         found.map(|known| known.kind.id.clone()).collect()
     }
 
+    /// Whether nodes of a kind do things in others.
+    pub fn acts(&self, kind: &str) -> bool {
+        let known = self.kinds.get(kind);
+        known.is_some_and(|known| !known.kind.acts_by.is_empty())
+    }
+
+    /// The kinds that do.
+    pub fn that_act(&self) -> Vec<String> {
+        let all = self.kinds.keys().filter(|kind| self.acts(kind));
+        all.cloned().collect()
+    }
+
     /// Whether other nodes can be in one of these.
     pub fn holds_nodes(&self, kind: &str) -> bool {
         let known = self.kinds.get(kind);
