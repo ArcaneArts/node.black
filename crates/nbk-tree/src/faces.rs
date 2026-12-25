@@ -67,7 +67,7 @@ impl Inner {
         };
         let mut new = None;
         if !picture.is_empty() {
-            let held = self.uploads.find(me.id(), picture)?;
+            let held = self.uploads.find(me, picture)?;
             let blob = held.blob().clone();
             if blob.bytes > LARGEST || self.picture_ending(&blob.id)?.is_none() {
                 let why = "must be a PNG, JPEG, WebP or GIF of at most 5 MB";

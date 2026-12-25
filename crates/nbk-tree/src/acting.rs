@@ -176,7 +176,7 @@ impl Inner {
             at.in_use(&me)?;
             let me = &me;
             let (contents, records) = self.revs_now(node.as_str())?;
-            let eyes = self.eyes(me, &at)?;
+            let eyes = self.eyes_to_act(me, &at)?;
             let cx = self.cx_with(me, &at, eyes.clone());
             let vetted = work_out(me, &at, &eyes, &cx);
             let noticed = vetted.as_ref().is_ok_and(changes_something);
@@ -223,12 +223,14 @@ impl Inner {
                 undo,
                 needs,
             } = vetted.map_err(trouble)?;
-            if me.only_looks() && noticed {
+            // What somebody with a link may do is in the action they use.
+            if me.only_looks() && noticed && !me.is_link() {
                 let needs = Level::Write;
                 return Err(trouble(Error::NoAccess { needs }));
             }
             let known = self.drivers.get(&at.entry.kind)?;
-            let doer = (!me.ai).then(|| me.id());
+            // A stranger is not whoever made the link, who wants to hear of it.
+            let doer = (!me.ai && !me.is_link()).then(|| me.id());
             let mut tell = self
                 .tells(doer, &at.place, &cx.node, known, &kind, &notices, work)
                 .map_err(trouble)?;
@@ -347,7 +349,7 @@ impl Inner {
             self.one_call(me, now, known, &kind, one, (cx, eyes), work)
         })?;
         // An action that shows what is in there, and nothing else.
-        if working == Working::Looking && !saved.reply.is_null() {
+        if working == Working::Looking && !saved.reply.is_null() && !me.is_link() {
             self.was_read(me, at);
         }
         Ok(Called {
@@ -375,6 +377,8 @@ impl Inner {
             let needs = def.needs;
             return Err(Error::NoAccess { needs });
         }
+        let by_link = def.by_link && me.is_link();
+        eyes.may_add(def.adds.as_deref().filter(|_| by_link));
         let mut call = Call {
             action: ask.action.to_owned(),
             input: self.input(me, &def.input, ask.input, eyes)?,
@@ -455,6 +459,13 @@ impl Inner {
         let Some(text) = value.as_str() else {
             return Ok(());
         };
+        // Any of these would say what there is in here, or bring it along.
+        let inside = matches!(holds, Holds::User | Holds::Node | Holds::Secret);
+        let from_here = *holds == Holds::Blob && (text.starts_with('/') || text.contains(':'));
+        if me.is_link() && (inside || from_here) {
+            let why = "is only for people with an account";
+            return Err(Error::bad_input(field, why));
+        }
         let new = match holds {
             Holds::User => {
                 // Somebody who left can stay where they were named before.
@@ -475,7 +486,7 @@ impl Inner {
                     self.attached(me, field, text, eyes)?
                 } else {
                     // Not just any blob whose name somebody knows.
-                    eyes.hold(self.uploads.find(me.id(), text)?);
+                    eyes.hold(self.uploads.find(me, text)?);
                     return Ok(());
                 }
             }
@@ -738,7 +749,7 @@ impl Inner {
         };
         let mut before: Option<BTreeSet<String>> = None;
         for blob in def.blobs(&record.fields) {
-            match self.uploads.find(me.id(), blob) {
+            match self.uploads.find(me, blob) {
                 Ok(held) => eyes.hold(held),
                 Err(missing) => {
                     let known = match &before {
@@ -931,7 +942,8 @@ impl Step<'_> {
             self.touched.insert(key.clone(), Edit { before, after });
         }
         let now = self.touched.get(&key).and_then(|edit| edit.after.clone());
-        if !self.eyes.is_personal(of) && !self.is_of(def, now.as_ref(), change) {
+        let adds = self.eyes.adds(of) && !matches!(change, Change::Remove { .. });
+        if !adds && !self.eyes.is_personal(of) && !self.is_of(def, now.as_ref(), change) {
             self.may_write()?;
         }
         let gone = || Error::not_found(format!("{of} {id}"));

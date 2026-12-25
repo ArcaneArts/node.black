@@ -46,6 +46,8 @@ struct Memory {
     rev: AtomicI64,
     /// The next thing to be saved comes from a device.
     from_device: Mutex<bool>,
+    /// What the last action may add and change for somebody without an account.
+    adds: Mutex<Option<String>>,
     /// Other nodes of the same driver, and who can open them.
     others: Mutex<BTreeMap<String, Other>>,
     opened: Mutex<Vec<String>>,
@@ -200,6 +202,8 @@ impl Rig {
         if cx.caller.level < def.needs {
             return Err(Error::NoAccess { needs: def.needs });
         }
+        let by_link = def.by_link && cx.caller.is_stranger();
+        *hold(&self.host.adds) = def.adds.clone().filter(|_| by_link);
         let mut call = Call {
             action: action.into(),
             input: as_fields(input)?,
@@ -258,6 +262,7 @@ impl Rig {
     pub async fn from_device_of(&self, user: &str, change: Change) -> Result<()> {
         let cx = self.cx(user, Level::Write);
         *hold(&self.host.from_device) = true;
+        *hold(&self.host.adds) = None;
         self.save_as(&cx, None, Outcome::default().change(change))
             .await
     }
@@ -553,7 +558,10 @@ impl Rig {
                 defined = false;
             }
             let mine = kind_of(&change).is_some_and(|k| self.host.is_personal(k));
-            if !mine && cx.caller.level < Level::Write && !self.is_of(next, &change, cx) {
+            let adds = kind_of(&change).cloned() == *hold(&self.host.adds)
+                && matches!(change, Change::Put(_) | Change::Patch(_));
+            let may = mine || adds || cx.caller.level >= Level::Write;
+            if !may && !self.is_of(next, &change, cx) {
                 let needs = Level::Write;
                 return Err(Error::NoAccess { needs });
             }
@@ -709,6 +717,34 @@ impl Rig {
         let reply = outcome.reply.clone();
         self.save(None, outcome).await?;
         Ok(reply)
+    }
+
+    /// Uses an action as somebody without an account, who has a link that leads to
+    /// the node.
+    pub async fn act_by_link(&self, action: &str, input: Value) -> Result<Value> {
+        let def = self.kind()?.action(action).cloned();
+        let def = def
+            .filter(|d| d.by_link)
+            .ok_or(Error::NoAccess { needs: Level::Read })?;
+        let cx = self.cx_for(Caller::stranger());
+        let given = as_fields(input)?;
+        for field in &def.input {
+            let inside = matches!(field.holds, Holds::User | Holds::Node | Holds::Secret);
+            if inside && given.get(&field.id).is_some_and(|v| !v.is_null()) {
+                let why = "is only for people with an account";
+                return Err(Error::bad_input(&field.id, why));
+            }
+        }
+        let outcome = self.try_act(&cx, action, None, given.into()).await?;
+        let reply = outcome.reply.clone();
+        self.save_as(&cx, None, outcome).await?;
+        Ok(reply)
+    }
+
+    /// Something that somebody uploaded, to send along with an action.
+    pub fn keep_blob(&self, id: &str, bytes: &[u8]) {
+        let kept = ("attachments".to_owned(), bytes.to_vec());
+        hold(&self.host.blobs).insert(id.into(), kept);
     }
 
     fn put(&self, kind: &Kind, next: &mut State, mut record: Record) -> Result<()> {
@@ -1077,6 +1113,15 @@ impl Host for Eyes {
             saves: None,
         };
         Ok((node, level, Arc::new(eyes)))
+    }
+
+    async fn look(&self, node: &str) -> Result<Node> {
+        let id = node.strip_prefix("node:").unwrap_or(node);
+        let found = hold(&self.of.others).get(id).cloned();
+        let (node, _, people) = found.ok_or_else(|| Error::not_found(format!("node {id}")))?;
+        let needs = Level::Read;
+        let may = people.contains_key(&self.user);
+        may.then_some(node).ok_or(Error::NoAccess { needs })
     }
 
     async fn people(&self, text: &str) -> Result<Vec<Person>> {

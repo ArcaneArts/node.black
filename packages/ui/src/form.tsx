@@ -261,7 +261,7 @@ function Files({ id, value, several = false, onSet }: { id: string; value: Value
   };
   return (
     <div className="nb-files" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.stopPropagation(); } }} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); add(e.dataTransfer.files); }}>
-      {files.map((one, i) => <p key={`${one.name}${i}`}><Paperclip size={15} aria-hidden /><b>{one.name}</b><small>{size(one.size)}</small><button type="button" className="nb-act" data-kind="icon" aria-label={`Leave out ${one.name}`} onClick={() => onSet(several ? files.filter((other) => other !== one) : null)}><X size={14} /></button></p>)}
+      {files.map((one, i) => <p key={`${one.name}${i}`}><Paperclip size={15} aria-hidden /><b>{one.name}</b>{one.size > 0 && <small>{size(one.size)}</small>}<button type="button" className="nb-act" data-kind="icon" aria-label={`Leave out ${one.name}`} onClick={() => onSet(several ? files.filter((other) => other !== one) : null)}><X size={14} /></button></p>)}
       {(several || files.length === 0) && <button id={id} type="button" className="nb-pick" data-empty onClick={() => input.current?.click()}><Paperclip size={16} aria-hidden /><span>{several ? 'Add files' : 'Choose a file'}, or drop {several ? 'them' : 'it'} here</span></button>}
       <input ref={input} type="file" hidden multiple={several} onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
     </div>

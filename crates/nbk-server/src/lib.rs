@@ -14,7 +14,8 @@
 //!   several people write in.
 //! - `connect` lets a program in through the browser, once a person said yes.
 //! - `mcp` is the way in for an AI, with a few tools made from the same list.
-//! - `open` shows one thing to anybody who has the link.
+//! - `open` shows one thing to anybody who has the link, and `strangers` limits
+//!   how much they can send with one.
 //! - `guard` slows down guessing.
 //! - `crowd` decides who leaves when too many are connected.
 
@@ -38,6 +39,7 @@ mod protocols;
 mod reply;
 mod serve;
 mod sign_in;
+mod strangers;
 mod texts;
 mod uploads;
 mod web;

@@ -2535,6 +2535,7 @@ dependencies = [
  "nbk-demo",
  "nbk-driver",
  "nbk-files",
+ "nbk-form",
  "nbk-formats",
  "nbk-import",
  "nbk-mail",
@@ -2658,6 +2659,24 @@ dependencies = [
  "nbk-tree-test",
  "serde_json",
  "sha2",
+ "tokio",
+]
+
+[[package]]
+name = "nbk-form"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "nbk-core",
+ "nbk-driver",
+ "nbk-driver-test",
+ "nbk-store",
+ "nbk-tree",
+ "nbk-tree-test",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
  "tokio",
 ]
 

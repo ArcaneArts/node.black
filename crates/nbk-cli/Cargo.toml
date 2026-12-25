@@ -26,6 +26,7 @@ nbk-core.workspace = true
 nbk-demo.workspace = true
 nbk-driver.workspace = true
 nbk-files = { path = "../../drivers/files" }
+nbk-form = { path = "../../drivers/form" }
 nbk-formats.workspace = true
 nbk-import.workspace = true
 nbk-mail = { path = "../../drivers/mail" }

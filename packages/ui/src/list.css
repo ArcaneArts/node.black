@@ -19,6 +19,10 @@
 .nb-row-main[aria-expanded] ~ .nb-row-end { color: var(--text); font-size: 14px; }
 .nb-row-turn { color: var(--muted); margin-right: 4px; transition: rotate 260ms var(--ease); }
 .nb-row[data-open] .nb-row-turn { rotate: 180deg; }
+.nb-row-grip { flex: none; color: var(--faint); cursor: grab; touch-action: none; }
+.nb-row-grip:active { cursor: grabbing; }
+@media (hover: hover) { .nb-row:hover .nb-row-grip { color: var(--muted); } }
+.nb-row[data-held] { background: var(--panel); box-shadow: 0 6px 24px var(--shade); }
 .nb-row-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 4px 10px 14px; animation: nb-fade-up 300ms var(--ease); }
 .nb-row[data-dim] :is(.nb-face, .nb-lead, b) { opacity: 0.5; }
 .nb-row[data-gone] b { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }

@@ -171,6 +171,16 @@ impl Me {
         connection.is_some_and(|c| c.kind == ConnectionKind::Link)
     }
 
+    /// Whose an upload is until something mentions it. Those of strangers are kept
+    /// apart from those of whoever made the link.
+    pub fn holder(&self) -> String {
+        let link = self.connection.as_ref().filter(|_| self.is_link());
+        link.map_or_else(
+            || self.id().to_string(),
+            |link| format!("{LINK}{}", link.id),
+        )
+    }
+
     /// What a link leads to, if this is somebody who only has one.
     pub fn link(&self) -> Option<&NodeId> {
         self.connection.as_ref().and_then(leads_to)
@@ -260,6 +270,15 @@ impl Me {
             speaks || c.limits != Limits::NONE
         };
         let through = self.connection.as_ref().filter(named);
+        // A stranger is nobody here, and least of all whoever made the link.
+        if self.is_link() {
+            return By {
+                through: Some(self.holder()),
+                at: self.now,
+                request: request.map(|id| self.request(id)),
+                ..By::default()
+            };
+        }
         By {
             user: Some(self.id().to_string()),
             through: through.map(|c| c.id.clone()),
@@ -439,7 +458,12 @@ impl Inner {
 
     /// Looks them up again after something slow.
     pub fn me_again(&self, me: &Me) -> Result<Me> {
-        self.whoever(&me.caller, me.late).and_then(no_link)
+        let again = self.whoever(&me.caller, me.late)?;
+        // Whoever came with a link was let in as that before.
+        match me.is_link() {
+            true => Ok(again),
+            false => no_link(again),
+        }
     }
 
     fn whoever(&self, caller: &Caller, late: bool) -> Result<Me> {
@@ -643,9 +667,11 @@ impl Inner {
         let name = |id: &str| Some(everybody.name(&id.parse().ok()?));
         let user = by.user.as_deref().and_then(name);
         let really = by.really.as_deref().and_then(name);
-        // A runner is no app that somebody uses.
+        // A runner is no app that somebody uses, and neither is a link.
         let through = by.through.as_deref();
-        let through = through.filter(|_| crate::runs::runner_of(by).is_none());
+        let by_link = through.is_some_and(|through| through.starts_with(LINK));
+        let runs = crate::runs::runner_of(by).is_some();
+        let through = through.filter(|_| !runs && !by_link);
         let through = through.map(|id| {
             let of = user.as_ref().and_then(|u| {
                 let left = || everybody.left.get(&u.id);
@@ -661,7 +687,7 @@ impl Inner {
             user,
             through,
             really,
-            name: None,
+            name: by_link.then(|| "Somebody with a link".into()),
         }
     }
 
@@ -741,6 +767,9 @@ impl Inner {
         found.cloned().ok_or(Error::SignedOut)
     }
 }
+
+/// Before the ID of a link, where storage writes down who did something.
+const LINK: &str = "link/";
 
 /// What a link leads to. Nothing for any other connection.
 fn leads_to(one: &Conn) -> Option<&NodeId> {
