@@ -196,23 +196,23 @@ async function storms(part: number): Promise<string> {
   return `${words.length} words, ${count.cuts} cuts, ${count.restarts} restarts, ${count.kills} kills, ${count.ai} by an AI`;
 }
 
-type Shown = Bench & { live: LiveNow; liveHears: { message: (text: string) => void; close: () => void } };
+type Shown = Bench & { live: LiveNow; liveHears: Record<number, { message: (text: string) => void; close: () => void }> };
 
 /** One page in a browser, connected to the server through this program. */
 async function seat(site: Site, server: Server, name: string, who: string, wrong: string[], context: BrowserContext | null = null, away = { yes: false }) {
-  let wire: (Wire & { cut: () => void }) | null = null;
+  const wires = new Map<number, Wire & { cut: () => void }>();
   const page = await site.open(name, 'live', context ?? DESKTOP, wrong, undefined, async (made) => {
-    const hears = {
+    const hearsOf = (id: number) => ({
       open: () => {},
-      message: (said: string) => void made.evaluate((words) => (window as unknown as Shown).liveHears.message(words), said).catch(() => {}),
-      close: () => void made.evaluate(() => (window as unknown as Shown).liveHears.close()).catch(() => {}),
-    };
-    await made.exposeFunction('liveSend', (said: string) => {
-      if (away.yes) return hears.close();
-      if ('client' in (JSON.parse(said) as object)) wire = server.connect(who, hears);
-      wire?.send(said);
+      message: (said: string) => void made.evaluate(([one, words]) => (window as unknown as Shown).liveHears[one]?.message(words), [id, said] as const).catch(() => {}),
+      close: () => void made.evaluate((one) => (window as unknown as Shown).liveHears[one]?.close(), id).catch(() => {}),
     });
-    await made.exposeFunction('liveLeave', () => wire?.close());
+    await made.exposeFunction('liveSend', (id: number, said: string) => {
+      if (away.yes) return hearsOf(id).close();
+      if ('client' in (JSON.parse(said) as object)) wires.set(id, server.connect(who, hearsOf(id)));
+      wires.get(id)?.send(said);
+    });
+    await made.exposeFunction('liveLeave', (id: number) => wires.get(id)?.close());
   });
   const how = (want: LiveNow['how']) => page.waitForFunction((one) => (window as unknown as Shown).live?.how === one, want);
   await how(away.yes ? 'away' : 'live');
@@ -221,7 +221,7 @@ async function seat(site: Site, server: Server, name: string, who: string, wrong
     how,
     cut: async () => {
       away.yes = true;
-      wire?.cut();
+      for (const wire of wires.values()) wire.cut();
       await how('away');
     },
     back: async () => {

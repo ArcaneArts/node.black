@@ -97,19 +97,22 @@ function Small({ one }: { one: Extract<Case, { is: 'small' }> }) {
 
 /** Talks to a server through whoever opened this page. */
 interface Bridge {
-  liveSend: (text: string) => void;
-  liveLeave: () => void;
-  liveHears: { open: () => void; message: (text: string) => void; close: () => void };
+  liveSend: (id: number, text: string) => void;
+  liveLeave: (id: number) => void;
+  /** One for each connection, as with real ones. */
+  liveHears: Record<number, { open: () => void; message: (text: string) => void; close: () => void }>;
 }
 
 function Together() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const bridge = window as unknown as Bridge;
   const live = useMemo(() => ({
-    connect: (hears: Bridge['liveHears']) => {
-      bridge.liveHears = hears;
+    connect: (hears: Bridge['liveHears'][number]) => {
+      bridge.liveHears ??= {};
+      const id = Object.keys(bridge.liveHears).length;
+      bridge.liveHears[id] = hears;
       setTimeout(hears.open);
-      return { send: (text: string) => bridge.liveSend(text), close: () => bridge.liveLeave() };
+      return { send: (text: string) => bridge.liveSend(id, text), close: () => bridge.liveLeave(id) };
     },
     keep: {
       get: async (key: string) => localStorage.getItem(key),
