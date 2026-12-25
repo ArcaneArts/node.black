@@ -640,6 +640,33 @@ async fn reading_is_not_writing_here_either() {
     }
 }
 
+/// Sam has two devices. What changes on one about a private event is only Sam's,
+/// and the other one hears that there is something new.
+#[tokio::test]
+async fn a_private_change_reaches_the_other_device() {
+    let (dav, room) = (dav(), room("sam", Level::Admin).await);
+    let secret = |more: &str| event("s", "20261231T180000", &format!("CLASS:PRIVATE\r\n{more}"));
+    let path = "/calendars/node1/s.ics";
+    let got = ask(&dav, &room, "PUT", path, &[], &secret("")).await;
+    assert_eq!(got.status, 201);
+    let mut token = sync(&dav, &room, "").await.1;
+    for more in [
+        "LOCATION:Hideout\r\n",
+        "LOCATION:Hideout\r\nATTENDEE:mailto:pat@example.org\r\n",
+    ] {
+        let got = ask(&dav, &room, "PUT", path, &[], &secret(more)).await;
+        assert_eq!(got.status, 204, "{}", got.text);
+        let (all, next) = sync(&dav, &room, &token).await;
+        assert_eq!(all, [("s.ics".to_owned(), true)], "{more}");
+        let got = ask(&dav, &room, "GET", path, &[], "").await;
+        assert!(got.text.contains("Hideout"), "{}", got.text);
+        let pat = |text: &str| text.contains("pat@example.org");
+        assert_eq!(pat(&got.text), pat(more), "{}", got.text);
+        token = next;
+    }
+    assert!(sync(&dav, &room, &token).await.0.is_empty());
+}
+
 #[tokio::test]
 async fn nonsense_gets_an_error_and_changes_nothing() {
     let (dav, room) = (dav(), room("sam", Level::Admin).await);

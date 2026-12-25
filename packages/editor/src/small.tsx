@@ -59,13 +59,14 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
       const parent = place.current;
       if (!parent) return;
       const words = kept.current;
+      const from = latest.current.above ? 0 : words.length;
       // The editor is empty for a moment while it is made. Whatever is above the
       // bar would move down into that gap, and not all of it back.
       parent.style.minHeight = `${parent.offsetHeight}px`;
       made = new SmallEditor({
         parent,
         text: words,
-        selection: box ? { from: box.selectionStart, to: box.selectionEnd } : { from: words.length, to: words.length },
+        selection: box ? { from: box.selectionStart, to: box.selectionEnd } : { from, to: from },
         now: () => ({
           ...latest.current,
           onText: (to) => {
@@ -109,6 +110,7 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
     };
     // One editor for as long as the bar is there. It asks for the rest when it needs it.
   }, []);
+  useEffect(() => { editor.current?.call(label); }, [label, ready]);
 
   useEffect(() => editor.current?.call(label), [label, ready]);
 
@@ -120,6 +122,11 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
   useImperativeHandle(ref, () => ({
     focus: () => (editor.current ? editor.current.view.focus() : plain.current?.focus()),
     clear: () => (editor.current ? editor.current.clear() : write('')),
+    swap: (words, by) => {
+      if (editor.current) return editor.current.swap(words, by);
+      const from = kept.current.lastIndexOf(words);
+      if (from >= 0 && words !== '') write(kept.current.slice(0, from) + by + kept.current.slice(from + words.length));
+    },
     put: (words) => {
       if (editor.current) return editor.current.put(words);
       const box = plain.current;

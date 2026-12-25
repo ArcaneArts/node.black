@@ -65,7 +65,7 @@ fn time(at: Time) -> String {
     here.strftime("%Y-%m-%d %H:%M").to_string()
 }
 
-fn size(bytes: u64) -> String {
+pub fn size(bytes: u64) -> String {
     let mut size = bytes as f64;
     for unit in ["B", "KB", "MB", "GB"] {
         if size < 1000.0 {

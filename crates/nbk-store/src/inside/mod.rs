@@ -21,7 +21,8 @@ use nbk_driver::Moved;
 use nbk_driver::{Query, Record, Tally, Value};
 use rusqlite::params;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// One connection to write and one to read, because thousands of these files
 /// have to share the few that a program may have open.
@@ -33,21 +34,33 @@ pub(crate) struct NodeFile {
     /// The last note the central database has heard, once the two were compared.
     /// Whoever passes notes on holds this, so it is one at a time and in order.
     pub heard: Mutex<Option<i64>>,
+    /// How many are looking at the whole store. Meanwhile no note is thrown away.
+    looks: Arc<AtomicUsize>,
 }
 
 impl NodeFile {
-    pub fn open(path: &Path, node: &str, missing: IfMissing, flush: Flush) -> Result<Self> {
+    pub fn open(
+        path: &Path,
+        node: &str,
+        missing: IfMissing,
+        flush: Flush,
+        looks: Arc<AtomicUsize>,
+    ) -> Result<Self> {
         Ok(Self {
             node: node.to_owned(),
             db: Db::open(path, layout::LAYOUT, missing, READERS, flush)?,
             heard: Mutex::default(),
+            looks,
         })
     }
 
     /// Saves a change and the note about it, in one write.
     /// Also returns whether there is a new revision.
     pub fn save(&self, save: Save) -> Result<(Saved, bool)> {
-        let heard = hold(&self.heard).unwrap_or(0);
+        let mut heard = hold(&self.heard).unwrap_or(0);
+        if self.looks.load(Ordering::SeqCst) > 0 {
+            heard = 0;
+        }
         let (saved, note) = self.db.write(move |conn| {
             // Notes that were heard have no use any more. This goes along with
             // a write that happens anyway.

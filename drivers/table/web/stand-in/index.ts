@@ -32,6 +32,7 @@ const FIELDS: readonly NodeRecord[] = [
   field('worth', 'Worth it', 'rating', { max: 5 }),
   field('notes', 'Notes', 'long_text'),
   field('files', 'Files', 'files'),
+  field('waits', 'Waits for', 'relation', { many: true }),
 ].map((one, i) => ({ ...one, fields: { ...one.fields, pos: place(i + 1) } }));
 
 const LONG = 'Ask everybody who was there last year whether the long ropes, the short ropes and the two blue fenders came back, and if not, who might know where they are now, before we buy all of it again'.padEnd(200, '.');
@@ -89,6 +90,8 @@ export function many(now: number, rows: number, columns = 60): NodeRecord[] {
 /** Reads what was typed, about as the real driver does. */
 function read(field: Field, value: Value, now: number, people: readonly string[]): { value: Value; end?: Value } | { why: string } {
   if (typeof value === 'object' && value !== null && 'start' in value) return { value: (value as { start: Value }).start, end: (value as { end?: Value }).end };
+  // Rows of the same table are kept by their ID, and nothing else is taken.
+  if (field.type === 'relation') { const all = Array.isArray(value) ? value.map(String) : value === null ? [] : [String(value)]; return all.some((one) => one.includes('#')) ? { why: `there is no row called ${all.join(', ')}` } : { value: all.length > 0 ? all : null }; }
   if (field.type === 'files') return Array.isArray(value) && value.every((one) => typeof one === 'string') ? { value: value.length > 0 ? value : null } : { why: 'must be uploaded first' };
   const guess = guessValue(field, value);
   if (guess === null || typeof guess !== 'string') return { value: guess };
@@ -137,11 +140,15 @@ function passes(row: Fields, filter: unknown, now: number, me: string): boolean 
   }
 }
 
+/** What the rows are called that these ones lead to. */
+const titlesOf = (some: readonly NodeRecord[], all: readonly NodeRecord[]): Record<string, string | null> => Object.fromEntries(some.flatMap((one) => (((one.fields as Fields).waits as string[] | undefined) ?? []).map((id) => [id, text(all.find((each) => each.id === id)?.fields.title)])));
+
 function look(records: readonly NodeRecord[], input: Fields, now: number, me: string): Looked {
   const all = records.filter((one) => one.kind === 'row' && one.fields.archived !== true).toSorted(byPlace);
   if (Array.isArray(input.rows)) {
     const wanted = new Set(input.rows as string[]);
-    return { rows: withSubtasks(all.filter((one) => wanted.has(one.id)), all) };
+    const some = all.filter((one) => wanted.has(one.id));
+    return { rows: withSubtasks(some, all), titles: titlesOf(some, all) };
   }
   const fields = records.filter((one) => one.kind === 'field').map((one) => readField(one));
   const view = records.find((one) => (one.kind === 'view' || one.kind === 'my_view') && one.id === input.view)?.fields as Fields | undefined;

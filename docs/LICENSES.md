@@ -12,14 +12,15 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [async-trait](https://github.com/dtolnay/async-trait) | MIT or Apache-2.0 | Async functions in the driver contract |
 | [axum](https://github.com/tokio-rs/axum), [hyper](https://hyper.rs), [tower-http](https://github.com/tower-rs/tower-http) and the small ones around them: `bytes`, `futures-util`, `http-body-util`, `hyper-util`, `tokio-util` | MIT, or MIT or Apache-2.0 | HTTP in both directions, WebSockets, and compressing answers |
 | [base64](https://github.com/marshallpierce/rust-base64) | MIT or Apache-2.0 | Files and passwords in mail, pictures inside a page and for an AI, and the names and keys of Git and calendar apps |
-| [chacha20poly1305](https://github.com/RustCrypto/AEADs) | MIT or Apache-2.0 | Encrypting secrets |
+| [chacha20poly1305](https://github.com/RustCrypto/AEADs) | MIT or Apache-2.0 | Encrypting secrets and backups |
 | [chardetng](https://github.com/hsivonen/chardetng) | MIT or Apache-2.0 | Guessing the encoding of a text |
 | [clap](https://github.com/clap-rs/clap), with clap_complete | MIT or Apache-2.0 | Reading what somebody typed after `nbk`, and completing it in a shell |
 | [emojis](https://github.com/rossmacarthur/emojis), with names from Unicode inside | MIT or Apache-2.0, and Unicode-3.0 | What `:tada:` means in an export of Slack |
 | [encoding_rs](https://github.com/hsivonen/encoding_rs) | MIT or Apache-2.0, and BSD-3-Clause | Text in other encodings than UTF-8 |
-| [flate2](https://github.com/rust-lang/flate2-rs) | MIT or Apache-2.0 | Unpacking what `git` compresses on its way to us, zip and office files, and packing the ones in the demo |
+| [flate2](https://github.com/rust-lang/flate2-rs) | MIT or Apache-2.0 | Unpacking what `git` compresses on its way to us, zip and office files, packing the ones in the demo, and making backups smaller |
 | [getrandom](https://github.com/rust-random/getrandom) | MIT or Apache-2.0 | Random IDs and keys, from the operating system |
 | [gitoxide](https://github.com/GitoxideLabs/gitoxide): `gix-hash`, `gix-object`, `gix-odb`, `gix-ref`, `gix-validate` | MIT or Apache-2.0 | Reading Git repositories |
+| [hkdf](https://github.com/RustCrypto/KDFs), [hmac](https://github.com/RustCrypto/MACs) | MIT or Apache-2.0 | Making other keys from the one of the organization, and naming the pieces of a backup |
 | [html5ever](https://github.com/servo/html5ever) | MIT or Apache-2.0 | Reading HTML the way browsers do |
 | [image](https://github.com/image-rs/image) | MIT or Apache-2.0 | Small copies of pictures. We do not write our own picture decoders. |
 | [imagesize](https://github.com/Roughsketch/imagesize) | MIT | How large a picture is, without unpacking it |

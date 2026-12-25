@@ -1,5 +1,5 @@
 import { ArrowLeft, PanelRight } from 'lucide-react';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './screen.css';
 import { type Acts, ActMenu, useOffer } from './acts.tsx';
 import { Dialog } from './dialog.tsx';
@@ -29,6 +29,51 @@ export interface Panel {
   /** To open and close it from outside. */
   open?: boolean;
   onOpen?: (open: boolean) => void;
+}
+
+/** What the tab of the browser is called where no screen says it. */
+const PLAIN = typeof document === 'undefined' ? '' : document.title;
+/** Names the tab after what is on the screen, so ten of them can be told apart,
+ * and so can the steps behind the Back button. */
+function useTitle(name: string | null): void {
+  useEffect(() => {
+    if (!name) return;
+    document.title = PLAIN && PLAIN !== name ? `${name} · ${PLAIN}` : name;
+    return () => { document.title = PLAIN; };
+  }, [name]);
+}
+
+/** How much of a long name has to be in sight. A phone has room for little else. */
+const ENOUGH = 180;
+/** Where the name would be cut off or something would hang over the edge, the
+ * bar gives way in steps: first the faces, because "Share" in the menu opens the
+ * same list, and then the words on the main button. */
+function useRoomForName(bar: RefObject<HTMLElement | null>, phone: boolean, again: string): void {
+  useLayoutEffect(() => {
+    const at = bar.current;
+    if (!at) return;
+    const isTight = () => {
+      const [name, does] = [at.querySelector('h1'), at.querySelector('.nb-bar-does')];
+      if (!name || !does) return false;
+      const [is, next, all] = [name, does, at].map((one) => one.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
+      const cut = name.scrollWidth > name.clientWidth + 1 && (phone || name.clientWidth < ENOUGH);
+      return cut || is.right > next.left - 8 || next.right > all.right + 1;
+    };
+    const fit = () => {
+      at.removeAttribute('data-tight');
+      for (const step of ['faces', 'faces words']) {
+        if (!isTight()) return;
+        at.setAttribute('data-tight', step);
+      }
+    };
+    fit();
+    const size = new ResizeObserver(fit);
+    size.observe(at);
+    return () => {
+      size.disconnect();
+      at.removeAttribute('data-tight');
+    };
+  }, [bar, phone, again]);
 }
 
 /** One screen: a bar that says where you are, the contents, and what belongs
@@ -78,6 +123,9 @@ export function Screen<T = void>(props: {
     panel?.onOpen?.(to);
   };
   useOffer(acts, on as T, name);
+  useTitle(name);
+  const bar = useRef<HTMLElement>(null);
+  useRoomForName(bar, width === 'phone', `${name} ${who?.ids.length} ${panel?.count}`);
   useUnder(scroller, room);
   const { on: menu } = useMenuOn(acts.length > 0 ? (at) => openMenu({ at, about: name, acts, on: on as T }) : undefined);
   const showsPanel = panel && isOpen && roomy;
@@ -103,7 +151,7 @@ export function Screen<T = void>(props: {
     <div className="nb-screen" data-room={room} data-beside={showsPanel || undefined}>
       <div className="nb-screen-main" {...menu}>
         <div className="nb-scroll" data-scroll data-head="64" data-foot={foot ? 120 : width === 'phone' ? 74 : 0} ref={scroller}>
-          <header className="nb-bar">
+          <header className="nb-bar" ref={bar}>
             <div className="nb-feather" aria-hidden><i /><i /><i /></div>
             {back && (
               <a className="nb-act nb-back" data-kind="icon" data-always={title !== undefined || undefined} {...link(back.to, path?.at(-1)?.id)} aria-label={`Back to ${back.name}`}><ArrowLeft size={18} /></a>
@@ -154,7 +202,7 @@ const LIST = 264;
  * and notes. It goes inside a `Screen` with `room="full"`. With a `title` it is
  * the other way round: the list has a bar of its own, and what is chosen is a
  * whole `Screen`, with its own bar, `panel` and `foot`. */
-export function Split({ list, label, title, tools, children }: {
+export function Split({ list, label, title, tools, none, children }: {
   list: ReactNode;
   /** What the list is, such as `Messages`. */
   label: string;
@@ -162,17 +210,22 @@ export function Split({ list, label, title, tools, children }: {
   title?: string;
   /** One or two icons next to the title: `<Act quiet …/>` */
   tools?: ReactNode;
+  /** What stands beside the list while nothing is chosen: `<Nothing …>` with the
+   * first thing to do. Left out where the list is empty too, and on a phone. */
+  none?: ReactNode;
   /** What is chosen, or null for only the list. */
   children: ReactNode;
 }) {
   const open = children !== null && children !== undefined && children !== false;
   const top = useRef<HTMLElement>(null);
+  // What is chosen is a screen, and names the tab itself.
+  useTitle(open ? null : (title ?? null));
   useUnder(top, label);
   if (title === undefined) {
     return (
       <div className="nb-split" data-open={open || undefined}>
         <section className="nb-split-list" aria-label={label} data-scroll>{list}</section>
-        <section className="nb-split-page" data-scroll>{children}</section>
+        <section className="nb-split-page" data-scroll>{open ? children : none}</section>
       </div>
     );
   }
@@ -190,7 +243,7 @@ export function Split({ list, label, title, tools, children }: {
           {list}
         </section>
       </div>
-      <div className="nb-split-page"><Taken value={LIST}>{children}</Taken></div>
+      <div className="nb-split-page" data-none={!open || undefined}><Taken value={LIST}>{open ? children : none}</Taken></div>
     </div>
   );
 }

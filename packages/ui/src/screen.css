@@ -14,7 +14,12 @@
 .nb-who { padding: 2px 6px; border-radius: 16px; }
 .nb-act.nb-back { color: var(--text); }
 .nb-back[data-always] { margin-left: -7px; }
-@media (min-width: 700px) { .nb-back:not([data-always]) { display: none; } }
+.nb-bar[data-tight] .nb-who { display: none; }
+@media (min-width: 700px) {
+  .nb-back:not([data-always]) { display: none; }
+  .nb-bar[data-tight~='words'] .nb-act[data-main]:has(svg) { width: 32px; padding: 0; }
+  .nb-bar[data-tight~='words'] .nb-act[data-main]:has(svg) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 .nb-panel-button[data-counted] { width: auto; min-width: 30px; padding: 0 6px; gap: 3px; }
 .nb-panel-button .nb-count { min-width: 0; padding: 0; color: inherit; font-weight: 600; }
 .nb-foot { position: relative; z-index: 4; flex: none; padding: 0 20px 14px var(--edge); }
@@ -61,6 +66,7 @@
 .nb-split[data-whole] .nb-split-list > .nb-bar { margin-right: -6px; padding-right: 10px; }
 .nb-split-side:not([data-over]) .nb-bar > .nb-feather { visibility: hidden; }
 .nb-split[data-whole] > .nb-split-page { display: block; padding: 0; overflow: hidden; }
+.nb-split[data-whole] > .nb-split-page[data-none] { display: flex; flex-direction: column; }
 @media (min-width: 961px) { .nb-split[data-whole] .nb-split-page .nb-back { display: none; } }
 /* Too narrow for the sidebar, the list and the page. */
 @media (max-width: 960px) {

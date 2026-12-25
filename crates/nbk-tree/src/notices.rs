@@ -31,9 +31,9 @@ struct Told {
 /// Someone's choices.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-struct Choices {
-    hours: Option<QuietHours>,
-    until: Option<Time>,
+pub(crate) struct Choices {
+    pub hours: Vec<QuietHours>,
+    pub until: Option<Time>,
     nodes: BTreeMap<NodeId, Tell>,
 }
 
@@ -61,7 +61,7 @@ impl Told {
 }
 
 impl Inner {
-    fn choices(&self, user: &NodeId) -> Result<Choices> {
+    pub fn choices(&self, user: &NodeId) -> Result<Choices> {
         let kept = self.storage.kept(CHOICES, user.as_str());
         let kept = kept.map_err(|e| self.wrong(e))?;
         Ok(kept.map_or_else(Choices::default, |kept| {
@@ -217,6 +217,7 @@ impl Inner {
             at: it.by.at,
             times: u32::try_from(it.times).unwrap_or(u32::MAX),
             seen: it.seen.is_some(),
+            quiet: self.is_quiet(&me.person, it.by.at),
         })
     }
 
@@ -334,6 +335,10 @@ impl Inner {
             }
         };
         me.may_change_own()?;
+        let which = match me.is_small() {
+            true => self.for_the_small(me, which)?,
+            false => which,
+        };
         // Somebody who acts as them has seen it, and not they. Otherwise it would
         // hide that somebody did.
         if me.really.is_none() {
@@ -341,6 +346,29 @@ impl Inner {
             seen.map_err(|e| self.wrong(e))?;
         }
         Ok(Done {})
+    }
+
+    /// Those of some notices that an AI with a few folders hears of itself. It must
+    /// not hide the others from whoever it works for.
+    fn for_the_small(&self, me: &Me, which: Which) -> Result<Which> {
+        let wanted = |number: &i64| match &which {
+            Which::These(all) => all.contains(number),
+            _ => true,
+        };
+        let (mut before, mut theirs) = (None, Vec::new());
+        loop {
+            let page = self.storage.notices(me.id().as_str(), true, before, 500);
+            let page = page.map_err(|e| self.wrong(e))?;
+            let Some(last) = page.last() else {
+                return Ok(Which::These(theirs));
+            };
+            before = Some(last.number);
+            for it in page.iter().filter(|it| wanted(&it.number)) {
+                if self.is_for(me, it)? {
+                    theirs.push(it.number);
+                }
+            }
+        }
     }
 
     pub fn notice_settings(&self, me: &Me) -> Result<NoticeSettings> {
@@ -357,12 +385,13 @@ impl Inner {
         }
         Ok(NoticeSettings {
             hours: choices.hours,
+            zone: me.person.zone(),
             until: choices.until,
             nodes,
         })
     }
 
-    fn choose(&self, me: &Me, choose: impl FnOnce(&mut Choices)) -> Result<NoticeSettings> {
+    pub fn choose(&self, me: &Me, choose: impl FnOnce(&mut Choices)) -> Result<NoticeSettings> {
         me.may_change_own()?;
         let mut choices = self.choices(me.id())?;
         choose(&mut choices);
@@ -391,23 +420,6 @@ impl Inner {
             value,
         }]);
         kept.map_err(|e| self.wrong(e))
-    }
-
-    pub fn set_quiet(&self, me: &Me, ask: op::SetQuiet) -> Result<NoticeSettings> {
-        let day = 24 * 60;
-        if ask
-            .hours
-            .is_some_and(|hours| hours.from >= day || hours.to >= day)
-        {
-            return Err(Error::bad_input(
-                "hours",
-                "are minutes after midnight, up to 1439",
-            ));
-        }
-        self.choose(me, |choices| {
-            choices.hours = ask.hours;
-            choices.until = ask.until;
-        })
     }
 
     pub fn silence(&self, me: &Me, at: &Found, tell: Option<Tell>) -> Result<NoticeSettings> {
@@ -490,22 +502,36 @@ impl Inner {
         if to.is_empty() {
             return Ok(());
         }
-        let values = json!({ "level": wish.level, "message": wish.message });
+        // Everybody's page of notices begins a line with who it was. For a program
+        // on their own account that would be themselves, so its name comes first.
+        let program = connection.map(|one| one.name.as_str());
+        let to_do = match wish.level {
+            Level::Read => "open",
+            Level::Write | Level::Admin => "change",
+        };
+        let text = match program {
+            Some(_) => format!("{{title}} would like to {to_do} this, on your account"),
+            None => format!("would like to {to_do} this"),
+        };
+        let mut values = json!({ "level": wish.level, "message": wish.message });
+        if let Some(program) = program {
+            values["title"] = program.into();
+        }
         let wrong = |e| Error::broken(format!("a wish cannot be written: {e}"));
         let value = serde_json::to_value(&wish).map_err(wrong)?;
         self.keep(ASKED, key, Some(&place.id), Some(value))?;
         let mut tells = Vec::new();
         for admin in &to {
-            let text = "would like to have {level} here";
-            let mut tell = self.core_tells(NoticeKind::Asked, admin, text, values.clone())?;
-            tell.group = Some(format!("asked {}", me.id()));
+            let mut tell = self.core_tells(NoticeKind::Asked, admin, &text, values.clone())?;
+            let who = connection.map_or(me.id().as_str(), |one| one.id.as_str());
+            tell.group = Some(format!("asked {who}"));
             tells.push(tell);
         }
         self.tell_now(&place.id, &me.by(None), tells)
     }
 
     /// Everybody who decides who can open a node: people, not AIs.
-    fn admins(&self, place: &Place, now: Time) -> Vec<NodeId> {
+    pub fn admins(&self, place: &Place, now: Time) -> Vec<NodeId> {
         let everybody = self.everybody();
         let people = everybody.all.values().filter(|person| {
             !person.account.avatar
@@ -515,7 +541,8 @@ impl Inner {
         people.map(|person| person.id.clone()).collect()
     }
 
-    /// Who asked for access to a node.
+    /// Who asked for access to a node. Not the programs on somebody's account: what
+    /// those may do is for that person to say, on the page of their account.
     pub fn asked(&self, node: &NodeId) -> Result<Vec<Asked>> {
         let everybody = self.everybody();
         let kept = self.storage.kept_by(ASKED, Some(node.as_str()));
@@ -527,14 +554,11 @@ impl Inner {
             let Some(person) = everybody.all.get(&wish.user) else {
                 continue;
             };
-            let who = self.who(&By {
-                user: Some(wish.user.to_string()),
-                through: wish.connection,
-                ..By::default()
-            });
+            if wish.connection.is_some() {
+                continue;
+            }
             out.push(Asked {
                 user: person.name(),
-                through: who.through,
                 level: wish.level,
                 message: wish.message,
                 at: wish.at,

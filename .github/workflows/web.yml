@@ -53,14 +53,13 @@ jobs:
       - run: pnpm test
       # Screens are made of components. This also lists every canvas.
       - run: pnpm lint
-      - run: pnpm exec playwright install $WITH_DEPS chromium webkit
+      - run: pnpm exec playwright install $WITH_DEPS chromium
+      # Phones and Macs use WebKit, which does not start on our machine: it needs
+      # packages of the system. Whoever changes the editor runs it on a Mac, with
+      # `pnpm --dir packages/editor check webkit` and `pnpm --dir packages/editor live`.
       - run: pnpm --recursive --if-present --workspace-concurrency=1 check
-      # Phones and Macs use this engine, and the editor leans on it the most. It
-      # runs even if a check above failed, so that one failure does not hide another.
-      - if: ${{ !cancelled() }}
-        run: pnpm --dir packages/editor check webkit
       # Several people in one text, with the real server.
-      - run: pnpm --dir packages/editor live
+      - run: pnpm --dir packages/editor live storm chromium
       # Memory is not given back by itself.
       - if: ${{ always() && runner.environment != 'github-hosted' }}
         run: rm -rf "/dev/shm/nbk-${RUNNER_NAME:?}"

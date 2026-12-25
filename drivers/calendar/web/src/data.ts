@@ -59,8 +59,10 @@ export function useEvents(from: DayNumber, to: DayNumber, zone: ZoneClock): { ev
     const [first, second] = shapes;
     // A row that is both is there once, and knows whether it is done.
     const gives = first && second?.record === first.record ? [{ ...first, fields: { ...first.fields, ...second.fields } }] : shapes;
-    return gives.map((one) => {
-      const [field, holds] = one.fields.start ? [one.fields.start, first?.holds('start')] : [one.fields.due ?? '', one.holds('due')];
+    return gives.flatMap((one) => {
+      const [field, holds] = one.fields.start ? [one.fields.start, first?.holds('start')] : [one.fields.due, one.holds('due')];
+      // A list of tasks does not have to have dates.
+      if (!field) return [];
       const edge = (day: DayNumber) => (holds === 'date' ? toDate(day) : zone.toMoment(day * DAY));
       const only = [{ field, is: 'at_least' as const, value: edge(from) }, { field, is: 'below' as const, value: edge(to + 1) }];
       return { node, one, input: { ref: node.ref, query: { kind: one.record, only, limit: 500 } } };

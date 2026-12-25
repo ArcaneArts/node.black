@@ -227,6 +227,17 @@ The running memory of this project. If you are picking up the work, read this fi
 | A113 | Every import makes one new folder, and undo puts that folder in the trash. Private channels and direct messages are left out unless somebody asks for them, and then go into a closed folder of their own. |
 | A114 | What was brought in from another service shows the name of whoever wrote it there. It never counts as written by an account here, also if the address fits. |
 | A115 | A pull request only runs the checks of the side it changes, Rust or the web. `main` runs both. |
+| A116 | A message, an event or a row as it was before a change is only for whoever wrote it that way, and for whoever changed it. An Admin can take the change back in the open, and cannot read it in silence. The versions of a file are for everybody who can open it. |
+| A117 | Taking something back needs the same level as doing it. What only an Admin may do, only an Admin can undo. |
+| A118 | Removing somebody gives nobody their Admin rights. Whoever gets their things gets the things. |
+| A119 | A program that does several actions in one step cannot use that for what reaches other people, such as sharing or sending mail. |
+| A120 | "Delete for good" asks first. Everything else that is taken away can be brought back, and does not ask. |
+| A121 | Somebody who cannot open the top begins at "Shared with me". |
+| A122 | "Add" has Note, and no longer Document. A Word file is made by bringing one in. |
+| A123 | Changing a signed Word file takes the signature out, because it would be wrong from then on. The app says so. |
+| A124 | A new branch with a protected name has to start from a commit that is protected already. |
+| A125 | An automation only stops when somebody changes what it does. Another name or another place in the list does not stop it. |
+| A126 | Our checks run on our own machine only, never on machines of GitHub, and never for a pull request from a fork. Builds for Mac, Windows and phones are made by hand until that changes. |
 
 ## Open questions
 

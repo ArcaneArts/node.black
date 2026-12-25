@@ -70,6 +70,7 @@ pub(crate) fn take(conn: &Connection, node: &str, notes: Vec<Note>) -> Result<()
                 was: &Value::Null,
                 only_for: note.only_for.as_deref(),
                 undo: note.undo.clone().unwrap_or(Undo::Automatic),
+                needs: note.needs,
             };
             list(conn, &happened)?;
             let sql = "UPDATE nodes SET inside = ?2 WHERE id = ?1";

@@ -217,6 +217,9 @@ impl Taking<'_> {
     /// Whether something in the node is waiting for a place on the disk, and this
     /// could be it.
     fn is_free(&self, node: &Node) -> Result<bool> {
+        if super::elsewhere(self.tx, self.root)?.contains(&node.id) {
+            return Ok(false);
+        }
         let row = row(self.tx, self.root.id, &node.id)?;
         Ok(row.is_none_or(|row| row.parent.is_none()))
     }
@@ -355,6 +358,16 @@ impl Taking<'_> {
             let Some(parent) = row.parent else {
                 return Ok(());
             };
+            // If a new one was made from this very file already, this is its next
+            // version.
+            if let Ok(called) = name_for_node(OsStr::new(&row.name)) {
+                for one in nodes::named(self.tx, &parent, &called)? {
+                    if one.told.is_none() && one.hash == old && !one.holds && self.is_free(&one)? {
+                        self.write_row(&one.id, &parent, row.name, Some(hash.clone()), seen)?;
+                        return self.write(&one.id, old, hash, bytes);
+                    }
+                }
+            }
             return self.file(parent, row.name, seen, hash, bytes, aside);
         }
         store(self.tx, self.root.id, &row)?;

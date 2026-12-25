@@ -73,7 +73,9 @@ impl Inner {
             Err(Error::NotFound { .. }) => return Ok(None),
             Err(e) => return Err(e),
         };
-        if !me.sees(&place) {
+        // What is in the trash is no place to go to, also for whoever can take it
+        // out again.
+        if !me.sees(&place) || place.in_trash().is_some() {
             return Ok(None);
         }
         if let Some(Part::Record { kind, id }) = &from.part {

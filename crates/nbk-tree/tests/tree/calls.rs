@@ -306,7 +306,7 @@ async fn whoever_is_gone_without_a_word_is_out() {
 #[tokio::test(flavor = "multi_thread")]
 async fn it_rings_until_somebody_answers_or_says_no() {
     let stage = Stage::new().await;
-    let sam = stage.person("Sam").await;
+    let (sam, lee) = (stage.person("Sam").await, stage.person("Lee").await);
     let list = stage.make("/", "list", "list").await;
     stage.share(&list, "sam", "write").await;
     stage
@@ -316,9 +316,16 @@ async fn it_rings_until_somebody_answers_or_says_no() {
     stage.ok(&sam, "leave_call", json!({ "ref": list })).await;
     let now = stage.ok(&stage.dana, "calls", json!({})).await;
     assert_eq!(now[0]["away"], json!([sam.user]));
+    // Whoever begins to listen in the middle of it hears of it at once, and only
+    // of what they can open.
+    let mut late = watch(&stage, &sam, json!({})).await;
+    assert_eq!(heard(&mut late).await, ["call: Dana"]);
+    let mut lees = watch(&stage, &lee, json!({})).await;
+    assert_eq!(heard(&mut lees).await, [""; 0]);
     // Saying no twice is not news.
     stage.ok(&sam, "leave_call", json!({ "ref": list })).await;
-    assert_eq!(heard(&mut danas).await, ["call: Dana"]);
+    // The first is from when Dana began to listen.
+    assert_eq!(heard(&mut danas).await, ["call: Dana", "call: Dana"]);
     // Changing their mind is fine.
     stage.ok(&sam, "join_call", screen(&list, "s1")).await;
     let now = stage.ok(&stage.dana, "calls", json!({})).await;
@@ -357,12 +364,32 @@ async fn a_call_goes_on_after_the_server_was_started_again() {
         let mut back = screen(&list, name);
         back["id"] = call["call"]["id"].clone();
         back["since"] = json!(started);
+        back["by"] = json!(stage.dana.user);
         back
     };
+    // Sam may not start one, and a call that never was does not go on either.
+    for (field, made_up) in [
+        ("id", json!("madeup")),
+        ("id", json!("0123456789abcdefghjkmnpqrstvwxyz0123")),
+        ("since", json!(started - 60_000)),
+        ("by", json!(sam.user)),
+        ("by", Value::Null),
+    ] {
+        let mut forged = back("s1");
+        forged[field] = made_up;
+        let answer = stage.run(&sam, "join_call", forged).await;
+        assert!(
+            matches!(answer, Err(Error::NotFound { .. })),
+            "{field}: {answer:?}"
+        );
+    }
+    assert_eq!(calls(&stage, &stage.dana).await, [""; 0]);
     // Sam comes back first, and could not have started one.
     let again = stage.ok(&sam, "join_call", back("s1")).await;
     assert_eq!(again["call"]["started"], json!(started));
     assert_eq!(again["call"]["rings"], Value::Null);
+    // Whoever comes back first did not start it.
+    assert_eq!(again["call"]["by"], json!(stage.dana.user));
     stage.ok(&stage.dana, "join_call", back("d1")).await;
     assert_eq!(calls(&stage, &stage.dana).await, ["Sam, Dana"]);
     // Later on nobody can say that there was a call.
@@ -373,4 +400,50 @@ async fn a_call_goes_on_after_the_server_was_started_again() {
     stage.wait(130_000);
     let late = stage.run(&stage.dana, "join_call", back("d1")).await;
     assert!(matches!(late, Err(Error::NotFound { .. })), "{late:?}");
+}
+
+/// "It goes to that one screen." Everybody who can open the node sees what the
+/// screens in a call are called. Lee joins with the name of Dana's. What Sam's
+/// browser tells Dana's, with the addresses of Sam in it, is still for Dana, and
+/// what Lee's says is not from Dana's screen.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_takes_the_place_of_another_screen() {
+    let stage = Stage::new().await;
+    let (sam, lee) = (stage.person("Sam").await, stage.person("Lee").await);
+    let list = stage.make("/", "list", "list").await;
+    for who in ["sam", "lee"] {
+        stage.share(&list, who, "read").await;
+    }
+    stage
+        .ok(&stage.dana, "join_call", screen(&list, "d1"))
+        .await;
+    stage.ok(&sam, "join_call", screen(&list, "s1")).await;
+    let taken = stage.run(&lee, "join_call", screen(&list, "d1")).await;
+    // Dana's window is opened again, as it is when the network was gone.
+    let leave = json!({ "ref": list, "screen": "d1" });
+    stage.ok(&stage.dana, "leave_call", leave).await;
+    stage
+        .ok(&stage.dana, "join_call", screen(&list, "d1"))
+        .await;
+
+    let on = json!({ "on": [list] });
+    let mut danas = watch(&stage, &stage.dana, on.clone()).await;
+    let mut lees = watch(&stage, &lee, on.clone()).await;
+    let mut sams = watch(&stage, &sam, on).await;
+    let tell = |from: &str, to: &str| json!({ "ref": list, "screen": from, "to": to, "values": { "sdp": "192.0.2.1" } });
+    stage.ok(&sam, "signal_call", tell("s1", "d1")).await;
+    let _ = stage.run(&lee, "signal_call", tell("d1", "s1")).await;
+    let (danas, lees) = (heard(&mut danas).await, heard(&mut lees).await);
+    let next = tokio::time::timeout(Duration::from_secs(2), sams.next()).await;
+    let forged = match next {
+        Ok(Some(Event::Live { who, values, .. })) => {
+            format!("{} says it is {}", who.user.unwrap().name, values["from"])
+        }
+        _ => String::new(),
+    };
+    assert!(
+        taken.is_err() && danas == ["call"] && lees.is_empty() && forged.is_empty(),
+        "Lee may be d1: {}. Dana hears {danas:?}, Lee {lees:?}. Sam hears: {forged}",
+        taken.is_ok()
+    );
 }

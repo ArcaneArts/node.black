@@ -20,6 +20,7 @@ nbk-import = { path = "crates/nbk-import" }
 nbk-live = { path = "crates/nbk-live" }
 nbk-reach = { path = "crates/nbk-reach" }
 nbk-remote = { path = "crates/nbk-remote" }
+nbk-safe = { path = "crates/nbk-safe" }
 nbk-search = { path = "crates/nbk-search" }
 nbk-server = { path = "crates/nbk-server" }
 nbk-store = { path = "crates/nbk-store" }
@@ -29,6 +30,7 @@ nbk-tree-test = { path = "crates/nbk-tree-test" }
 async-trait = "0.1.92"
 chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
 getrandom = "0.4.4"
+hkdf = "0.13.0"
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
 rustix = { version = "1.1.7", features = ["process"] }
 schemars = "1.2.3"

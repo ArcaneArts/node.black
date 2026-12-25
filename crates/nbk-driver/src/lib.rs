@@ -228,6 +228,15 @@ pub trait Driver: Send + Sync + 'static {
         Ok(Vec::new())
     }
 
+    /// The paths of files this driver lists that are worth finding by name, such
+    /// as those on the main branch of a repository. All of them at once, so leave
+    /// some out if there are very many. Asked again when something in the node
+    /// changed: look at the records that say whether these did, and it is only
+    /// asked again when one of those does.
+    async fn names(&self, _cx: &Cx) -> Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
     /// Numbers only this driver knows, such as unread messages. Bytes and
     /// access counts are measured by the core and do not belong here.
     async fn stats(&self, _cx: &Cx) -> Result<Vec<Stat>> {

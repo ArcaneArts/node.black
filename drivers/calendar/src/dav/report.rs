@@ -28,7 +28,8 @@ fn moment(text: &str) -> Result<i64> {
     Ok(Zone::utc().moment(at))
 }
 
-fn window(range: Node<'_, '_>) -> Result<Window> {
+/// A whole day begins and ends where `viewer` is.
+fn window(range: Node<'_, '_>, viewer: &Zone) -> Result<Window> {
     let at = |name: &str, otherwise: i64| range.attribute(name).map_or(Ok(otherwise), moment);
     // Far enough for every event, and not so far that sums run over.
     let far = 200_000_000_000_000;
@@ -36,7 +37,7 @@ fn window(range: Node<'_, '_>) -> Result<Window> {
     Ok(Window {
         from,
         to,
-        viewer: Zone::utc(),
+        viewer: viewer.clone(),
     })
 }
 
@@ -51,7 +52,7 @@ struct Filter {
 }
 
 impl Filter {
-    fn read(filter: Option<Node<'_, '_>>) -> Result<Self> {
+    fn read(filter: Option<Node<'_, '_>>, viewer: &Zone) -> Result<Self> {
         let mut out = Self::default();
         let Some(whole) = filter.and_then(|f| child(f, CALDAV, "comp-filter")) else {
             return Ok(out);
@@ -63,7 +64,7 @@ impl Filter {
             }
             for test in part.children().filter(Node::is_element) {
                 if is(test, CALDAV, "time-range") {
-                    out.window = Some(window(test)?);
+                    out.window = Some(window(test, viewer)?);
                 } else if is(test, CALDAV, "prop-filter") && test.attribute("name") == Some("UID") {
                     out.uid = child(test, CALDAV, "text-match")
                         .and_then(|t| t.text())
@@ -103,6 +104,7 @@ impl Room<'_> {
             return Err(Error::unsupported("this question here"));
         };
         let may = self.here().await?.may_write();
+        let viewer = self.book.zone(None).await?;
         let (book, calendar, cx) = (&self.book, &self.calendar, self.cx);
         let (me, wanted) = (&self.me, Wanted::of(root));
         let mut out = Writer::new(&d("multistatus"));
@@ -126,11 +128,11 @@ impl Room<'_> {
                 }
             }
         } else if is(root, CALDAV, "calendar-query") {
-            let filter = Filter::read(child(root, CALDAV, "filter"))?;
+            let filter = Filter::read(child(root, CALDAV, "filter"), &viewer)?;
             let data = child(root, DAV, "prop").and_then(|p| child(p, CALDAV, "calendar-data"));
             let expand = data
                 .and_then(|d| child(d, CALDAV, "expand"))
-                .map(window)
+                .map(|range| window(range, &viewer))
                 .transpose()?;
             let all = if filter.nothing {
                 Vec::new()
@@ -189,7 +191,7 @@ impl Room<'_> {
         } else if is(root, CALDAV, "free-busy-query") {
             let range = child(root, CALDAV, "time-range")
                 .ok_or_else(|| Error::bad_input("filter", "has no time"))?;
-            let window = window(range)?;
+            let window = window(range, &viewer)?;
             return Ok(with(
                 200,
                 "text/calendar; charset=utf-8",

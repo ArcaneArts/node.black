@@ -119,7 +119,10 @@ export function restart(state: Shared, { session, version, text, accepted }: { s
   }
   const now = Text.of(text.split('\n'));
   const moved = over(mine, between(known.toString(), text));
-  const next: Shared = { ...state, session, version, known: now, confirmed: Math.max(confirmed, accepted), mine: moved.mine.map(({ change }) => ({ change, sent: false })) };
+  // One change is enough for all of it. The server refuses more work than any
+  // person makes, and what it refused must not come again as it was.
+  const all = moved.mine.reduce<ChangeSet | null>((sum, { change }) => (sum ? sum.compose(change) : change), null);
+  const next: Shared = { ...state, session, version, known: now, confirmed: Math.max(confirmed, accepted), mine: all ? [{ change: all, sent: false }] : [] };
   return step(next, moved.theirs);
 }
 

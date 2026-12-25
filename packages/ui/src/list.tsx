@@ -127,6 +127,10 @@ export interface Did {
   at: number;
   /** Still going on, so it has no time. */
   now?: boolean | undefined;
+  /** Which thing it was, where the words do not say. */
+  about?: string | undefined;
+  /** Where that thing opens. */
+  to?: string | undefined;
 }
 
 /** What happened lately, newest first. */
@@ -140,6 +144,7 @@ export function Feed<D extends Did>({ happened, title = 'Lately', most = 4, chos
   onPress?: (one: D) => void;
 }) {
   const { person } = useHost();
+  const link = useLink();
   const [all, setAll] = useState(false);
   if (happened.length === 0) return null;
   return (
@@ -149,13 +154,13 @@ export function Feed<D extends Did>({ happened, title = 'Lately', most = 4, chos
         const inner = (
           <>
             <FaceAt who={one.who} px={20} here={one.now ?? false} />
-            <span>{person(one.who).name}{one.through && <small>, through {one.through},</small>} {one.did}</span>
+            <span>{person(one.who).name}{one.through && <small>, through {one.through},</small>} {one.did}{one.about && <small data-about>{one.about}</small>}</span>
             {!one.now && <Ago at={one.at} />}
           </>
         );
         return onPress && !one.now
           ? <button key={one.id} type="button" data-chosen={chosen === one.id || undefined} onClick={() => onPress(one)}>{inner}</button>
-          : <p key={one.id}>{inner}</p>;
+          : one.to ? <a key={one.id} {...link(one.to)}>{inner}</a> : <p key={one.id}>{inner}</p>;
       })}
       {happened.length > most && !all && <button type="button" className="nb-feed-all" onClick={() => setAll(true)}>Show all {happened.length.toLocaleString('en')}</button>}
     </section>

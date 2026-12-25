@@ -16,7 +16,7 @@ export const SIGN_IN: Check[] = [
       await page.locator('input[type=password]').fill('harbor');
       await page.keyboard.press('Enter');
       await page.getByRole('heading', { name: 'api', level: 1, exact: true }).waitFor();
-      await page.getByRole('link', { name: 'Dana' }).waitFor();
+      await page.locator('.nb-side').getByRole('link', { name: 'Dana' }).waitFor();
     },
   },
   {

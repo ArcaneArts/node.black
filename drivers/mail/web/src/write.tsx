@@ -9,6 +9,7 @@ import { askWhen } from './ask.tsx';
 import { orWaits } from './do.ts';
 import { personOf } from './model.ts';
 import { textPage } from './page.ts';
+import { type Sender, signedBy } from './senders.ts';
 import { soon } from './when.ts';
 import { Framed } from './frame.tsx';
 
@@ -55,7 +56,14 @@ const isEmpty = ({ text, files, answers }: Draft): boolean => answers === undefi
 
 const save = (client: Client, draft: Draft) => client.do('call', { ref: draft.inbox.ref, action: 'save_draft', input: { id: draft.id, ...fieldsOf(draft) } }, { waits: true, quiet: true });
 
-export function Write({ draft: start, as, onSize, onClose }: { draft: Draft; as: LetterSize; onSize: (as: LetterSize) => void; onClose: () => void }) {
+export function Write({ draft: start, senders: all, as, onSize, onClose }: {
+  draft: Draft;
+  /** Every address this person can write from, in all of their inboxes. */
+  senders: readonly Sender[];
+  as: LetterSize;
+  onSize: (as: LetterSize) => void;
+  onClose: () => void;
+}) {
   const client = useClient();
   const words = useWords();
   const [draft, setDraft] = useState(start);
@@ -67,7 +75,6 @@ export function Write({ draft: start, as, onSize, onClose }: { draft: Draft; as:
   /** What waits for a connection. The next one takes its place. */
   const waits = useRef<(() => void) | undefined>(undefined);
   const { inbox } = draft;
-  const { records: identities } = useRecords(inbox.ref, { kind: 'identity', limit: 50 });
   const { records: known } = useRecords(inbox.ref, { kind: 'person', only: [{ field: 'written', is: 'there', value: null }], sort: [{ field: 'written', down: true }], limit: 500 });
   const { records: answered } = useRecords(draft.answers ? inbox.ref : null, { kind: 'message', only: [{ field: 'mid', is: 'there', value: null }, { field: 'thread', is: 'equal', value: draft.thread ?? '' }], limit: 200 });
   const old = answered.find((one) => one.id === draft.answers);
@@ -158,10 +165,23 @@ export function Write({ draft: start, as, onSize, onClose }: { draft: Draft; as:
     '-',
     { id: 'write.drop', label: 'Throw away', icon: Trash2, does: drop },
   ];
-  const senders = identities.map((one) => ({ id: String(one.fields.address), name: typeof one.fields.name === 'string' ? `${one.fields.name} <${String(one.fields.address)}>` : String(one.fields.address) }));
+  // An answer stays in the inbox where the conversation is.
+  const senders = draft.answers ? all.filter((one) => one.inbox.ref === inbox.ref) : all;
+  const here = senders.filter((one) => one.inbox.ref === inbox.ref);
+  const sender = here.find((one) => one.address === draft.text.from) ?? here[0];
+  const change = (text: LetterText) => {
+    const to = senders.find((one) => one.id === text.from);
+    // Nobody chose another one, so the inbox goes on choosing by itself.
+    if (!to || to.id === sender?.id) return setDraft((was) => ({ ...was, text: { ...text, from: was.text.from } }));
+    if (to.inbox.ref === inbox.ref) return setDraft((was) => ({ ...was, text: { ...text, from: to.address } }));
+    // It is kept where it is sent from.
+    if (saved.current) client.do('call', { ref: inbox.ref, action: 'drop_draft', on: draft.id, input: {} }, { waits: true, quiet: true }).done.catch(() => {});
+    saved.current = '';
+    setDraft((was) => ({ ...was, inbox: to.inbox, id: newId(), text: { ...text, from: to.address, text: signedBy(text.text, sender?.signature ?? '', to.signature) } }));
+  };
   return (
     <Paper
-      key={draft.id} value={draft.text} onChange={(text) => setDraft((was) => ({ ...was, text }))} as={as} onSize={onSize} onSend={() => void send()} onClose={onClose} answers={draft.answers !== undefined}
+      key={draft.id} value={{ ...draft.text, from: sender?.id }} onChange={change} as={as} onSize={onSize} onSend={() => void send()} onClose={onClose} answers={draft.answers !== undefined}
       senders={senders} suggest={suggest} files={draft.files} onFiles={add} onNoFile={(id) => setDraft((was) => ({ ...was, files: was.files.filter((one) => one.id !== id) }))}
       more={more} state={state} busy={busy}
       quoted={old && <Framed page={{ text: String(old.fields.start ?? ''), html: textPage(`${personOf(String(old.fields.name ?? '')).name}:\n${String(old.fields.start ?? '')}…`) }} label="What it answers" />}

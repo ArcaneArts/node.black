@@ -191,7 +191,7 @@ test('changes made without a connection arrive later, in order and once', async 
   assert.equal(client.onTheWay().length, 0);
   assert.ok(names(list.now())?.includes('three.md'));
   const { items } = await wire.run('history', { ref: 'node:readme' });
-  assert.deepEqual(items.slice(0, 3).map((one) => one.said[0]?.values.name), ['three.md', 'two.md', 'one.md']);
+  assert.deepEqual(items.slice(0, 3).map((one) => one.name), ['three.md', 'two.md', 'one.md']);
   assert.deepEqual(problems, []);
 });
 

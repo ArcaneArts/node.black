@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom';
 import './letter.css';
 import { type Acts, Act, ActMenu } from './acts.tsx';
 import { type Address, Addresses, type Reachable, wrongAddress } from './addresses.tsx';
-import { useHost } from './host.tsx';
+import { useHost, type WritingHandle } from './host.tsx';
 import { PickOne } from './pick.tsx';
 import { Status } from './marks.tsx';
 import type { Live } from './types.ts';
@@ -84,7 +84,7 @@ export function Letter({ value, onChange, as, onSize, onSend, onClose, answers =
   const subject = useRef<HTMLInputElement>(null);
   const { Writing } = useHost();
   const text = useRef<HTMLTextAreaElement>(null);
-  const writing = useRef<{ focus: () => void; clear: () => void; put: (text: string) => void }>(null);
+  const writing = useRef<WritingHandle>(null);
   const pick = useRef<HTMLInputElement>(null);
   const id = useId();
   const set = (change: Partial<LetterText>) => onChange({ ...value, ...change });
@@ -153,7 +153,7 @@ export function Letter({ value, onChange, as, onSize, onSend, onClose, answers =
         )}
         {Writing ? (
           // It reads the text only when it appears. Another letter needs a `key`.
-          <div className="nb-write-rich"><Writing ref={writing} label="Text" start={value.text} enter="breaks" onText={(to) => setNow.current({ text: to })} onSend={() => sendNow.current()} onFiles={onFiles} /></div>
+          <div className="nb-write-rich"><Writing ref={writing} label="Text" start={value.text} enter="breaks" above onText={(to) => setNow.current({ text: to })} onSend={() => sendNow.current()} onFiles={onFiles} /></div>
         ) : (
           <div className="nb-write-text" data-value={value.text}>
             <textarea

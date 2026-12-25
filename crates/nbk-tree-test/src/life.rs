@@ -98,12 +98,21 @@ impl Life {
         let kind = &described["kind"];
         for def in kind["records"].as_array().into_iter().flatten() {
             let kind = def["id"].as_str().unwrap_or_default();
+            // Undo leaves what only keeps count as it is.
+            let fields = def["fields"].as_array().into_iter().flatten();
+            let counts = fields.filter(|field| field["keeps_count"] == json!(true));
+            let counts: Vec<_> = counts.filter_map(|field| field["id"].as_str()).collect();
             let mut all = Vec::new();
             let mut after = Value::Null;
             loop {
                 let query = json!({ "kind": kind, "limit": 200, "after": after });
                 let page = self.ask(who, "query", json!({ "query": query })).await?;
-                let items = page["items"].as_array().cloned().unwrap_or_default();
+                let mut items = page["items"].as_array().cloned().unwrap_or_default();
+                for item in &mut items {
+                    if let Some(fields) = item["fields"].as_object_mut() {
+                        fields.retain(|field, _| !counts.contains(&field.as_str()));
+                    }
+                }
                 after = match items.last().filter(|_| page["more"] == json!(true)) {
                     Some(last) => json!({ "values": [], "id": last["id"] }),
                     None => Value::Null,

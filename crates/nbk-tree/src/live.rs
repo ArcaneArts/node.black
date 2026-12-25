@@ -53,6 +53,8 @@ pub(crate) enum Bell {
     Changed(Arc<Changed>),
     /// An account or a connection is different now.
     Accounts,
+    /// People have other names, pictures or statuses now.
+    People,
     Here(NodeId, Vec<Present>),
     Live(Arc<Message>),
     /// A message for one connection of one person, and nobody else.
@@ -132,6 +134,10 @@ impl Live {
     /// The number of the last change that everybody heard of.
     pub fn last(&self) -> i64 {
         *hold(&self.last)
+    }
+
+    pub fn people_changed(&self) {
+        let _ = self.bells.send(Bell::People);
     }
 
     pub fn accounts_changed(&self) {
@@ -434,6 +440,7 @@ impl Inner {
         Ok(match bell {
             Bell::Changed(changed) => self.about(&me, on, changed)?,
             Bell::Accounts => vec![],
+            Bell::People => vec![Event::People],
             Bell::Here(node, who) if opens(node)? => vec![Event::Here {
                 r#ref: node.clone().into(),
                 who: who.clone(),
@@ -478,7 +485,12 @@ impl Inner {
         self.guests(&at.place.id)
     }
 
-    pub fn arrive(&self, me: &Me, at: &Found, ask: op::Arrive) -> Vec<Present> {
+    pub fn arrive(&self, me: &Me, at: &Found, ask: op::Arrive) -> Result<Vec<Present>> {
+        // It goes to everybody who watches, each time somebody comes or moves.
+        let said = serde_json::to_string(&(&ask.screen, &ask.place));
+        if said.is_ok_and(|text| text.len() > LONGEST) {
+            return Err(Error::bad_input("place", "is too long to pass on"));
+        }
         let node = &at.place.id;
         let who = self.who(&me.by(None));
         let connection = me.connection.as_ref().map(|c| c.id.clone());
@@ -518,10 +530,10 @@ impl Inner {
             let which = nbk_store::Which::Node(node.to_string());
             let _ = self.storage.see(me.id().as_str(), which, me.now);
         }
-        match news {
+        Ok(match news {
             true => self.ring_here(node),
             false => self.guests(node),
-        }
+        })
     }
 
     pub fn leave(&self, me: &Me, ask: &op::Leave) -> Done {
@@ -669,7 +681,15 @@ pub(crate) async fn watch(tree: Tree, caller: Caller, ask: op::Watch) -> Result<
         let me = tree.me(&from)?;
         let mut on = Vec::new();
         for target in &ask.on {
-            on.push(tree.find_open(&me, target, true)?.place.id.clone());
+            // The same for what is closed and for what is not there.
+            let found = tree.find_open(&me, target, true).map_err(|e| match e {
+                Error::NotFound { .. } if matches!(target, Target::Ref(_)) => {
+                    let needs = Level::Read;
+                    Error::NoAccess { needs }
+                }
+                e => e,
+            })?;
+            on.push(found.place.id.clone());
         }
         let (mut waiting, mut told) = (VecDeque::new(), 0);
         if let Some(after) = ask.after {
@@ -683,6 +703,14 @@ pub(crate) async fn watch(tree: Tree, caller: Caller, ask: op::Watch) -> Result<
                     waiting.extend(tree.about_late(&me, &on, changed)?);
                 }
             }
+        }
+        // A call is not in the list of changes. One that began after somebody asked
+        // which there are, and before now, would never ring for them.
+        if on.is_empty() {
+            waiting.extend(tree.calls(&me)?.into_iter().map(|call| Event::Call {
+                r#ref: call.r#ref.clone(),
+                call: Some(call),
+            }));
         }
         let newest = tree.storage.notices(me.id().as_str(), false, None, 1);
         let newest = newest.map_err(|e| tree.wrong(e))?;

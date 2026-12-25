@@ -2531,6 +2531,7 @@ dependencies = [
  "nbk-notes",
  "nbk-remote",
  "nbk-repository",
+ "nbk-safe",
  "nbk-search",
  "nbk-server",
  "nbk-store",
@@ -2578,7 +2579,9 @@ dependencies = [
  "nbk-formats",
  "nbk-mail",
  "nbk-mail-testserver",
+ "nbk-notes",
  "nbk-repository",
+ "nbk-search",
  "nbk-store",
  "nbk-table",
  "nbk-tree",
@@ -2828,6 +2831,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-safe"
+version = "0.0.0"
+dependencies = [
+ "chacha20poly1305",
+ "flate2",
+ "getrandom 0.4.4",
+ "hmac",
+ "nbk-driver",
+ "nbk-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.24",
+ "zeroize",
+]
+
+[[package]]
 name = "nbk-search"
 version = "0.0.0"
 dependencies = [
@@ -2885,6 +2907,7 @@ name = "nbk-store"
 version = "0.0.0"
 dependencies = [
  "chacha20poly1305",
+ "hkdf",
  "nbk-core",
  "nbk-driver",
  "nbk-driver-test",

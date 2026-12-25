@@ -602,6 +602,9 @@ export class Client {
       case 'notice':
         for (const held of this.held.values()) if (held.op === 'notices' || held.op === 'me') this.refresh(held, FAST);
         return;
+      case 'people':
+        for (const held of this.held.values()) if (held.op === 'users' || held.op === 'me') this.refresh(held, FAST);
+        return;
       case 'access':
       case 'behind':
         for (const held of this.held.values()) this.refresh(held, FAST);

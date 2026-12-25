@@ -141,4 +141,154 @@ export const CODE_CHECKS: readonly Check[] = [
       await page.locator(row('main.rs')).waitFor();
     },
   },
+  {
+    name: 'pulls: approving, and merging as one commit, and the files are there', at: `${CODE}?show=pulls`, on: desktop,
+    async run(page) {
+      await page.locator(row('Let the water rise and fall')).dblclick();
+      await heading(page, 'Let the water rise and fall');
+      await page.getByText('Lee wants to merge 2 commits into main. It can go in.').waitFor();
+      await page.getByRole('button', { name: 'Approve' }).click();
+      await page.getByText(/^Sam approved it/).waitFor();
+      await page.getByRole('button', { name: 'Merge' }).click();
+      await page.getByRole('menuitem', { name: 'Merge as one commit' }).click();
+      await page.getByText('is merged as one commit').waitFor();
+      await page.getByText('Lee made this, and Sam merged it into main.').waitFor();
+      same(await page.getByRole('button', { name: 'Merge' }).count(), 0, 'merge again');
+      await page.goBack();
+      await page.locator(row('Let the water rise and fall')).waitFor({ state: 'detached' });
+      await tab(page, /Files/).click();
+      await page.locator(row('tests')).waitFor();
+    },
+  },
+  {
+    name: 'pulls: a comment on a line stands beside it, and a file that was seen folds away', at: `${CODE}?on=pull/water&show=changes`, on: desktop,
+    async run(page) {
+      await page.locator('.ed-face', { hasText: 'D' }).first().waitFor();
+      const line = page.locator('.rp-difference').first().locator('.cm-line', { hasText: 'let turn' });
+      await line.hover();
+      const box = await line.boundingBox();
+      if (!box) throw new Error('no line');
+      await page.mouse.click(box.x - 34, box.y + 8);
+      await page.getByText('src/tide.rs, line 10').waitFor();
+      await page.waitForFunction(() => document.activeElement?.closest('.nb-panel'));
+      await page.keyboard.type('Why not a sine?');
+      await page.keyboard.press('Enter');
+      await page.locator('.rp-difference .ed-face', { hasText: 'S' }).first().waitFor();
+      await page.locator('.nb-panel').getByText('Why not a sine?').waitFor();
+      await page.getByRole('button', { name: 'Mark as seen' }).first().click();
+      await page.getByText('2 files changed, 1 seen').waitFor();
+      same(await page.locator('.rp-difference').count(), 1, 'files that are open');
+      await page.getByRole('button', { name: 'Show it again' }).click();
+      await page.locator('.rp-difference').nth(1).waitFor();
+    },
+  },
+  {
+    name: 'pulls: what stands in the way is said, and the button says it too', at: `${CODE}?on=pull/paper`, on: desktop,
+    async run(page) {
+      await page.getByText('It is not finished.').waitFor();
+      await page.getByRole('list', { name: 'Before it goes in' }).getByText('Failed').waitFor();
+      await page.getByRole('button', { name: 'Merge' }).click();
+      must(await page.getByRole('menuitem', { name: 'Merge as one commit' }).getAttribute('aria-disabled') === 'true' || await page.getByRole('menuitem', { name: 'Merge as one commit' }).isDisabled(), 'it can be merged');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: /^More/ }).first().click();
+      await page.getByRole('menuitem', { name: 'Close without merging' }).click();
+      await page.getByText('Dana wanted to merge this into main.').waitFor();
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await page.getByText('It is not finished.').waitFor();
+    },
+  },
+  {
+    name: 'pulls: a new one, and a branch that is in one already', at: `${CODE}?show=pulls`, on: desktop,
+    async run(page) {
+      await page.getByRole('button', { name: 'New pull request' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Ask for a review' }).click();
+      await dialog.getByText('is in pull request 2 already').waitFor();
+      await page.keyboard.press('Escape');
+    },
+  },
+  {
+    name: 'code: searching finds names and lines, and Back finds the search again', at: CODE, on: desktop,
+    async run(page) {
+      await tab(page, /Search/).click();
+      await page.keyboard.type('boats');
+      const lines = page.getByLabel('Lines');
+      await lines.getByText('println!("{} boats are free"').first().waitFor();
+      await page.getByRole('searchbox').fill('tide.rs');
+      await page.getByLabel('Files').getByRole('link', { name: /tide\.rs/ }).waitFor();
+      await page.getByRole('searchbox').fill('retain');
+      await lines.getByRole('link', { name: /mod\.rs/ }).click();
+      await heading(page, 'mod.rs');
+      await page.locator('.cm-activeLine', { hasText: 'all.retain' }).waitFor();
+      await page.goBack();
+      await lines.getByRole('link', { name: /mod\.rs/ }).waitFor();
+      same(await page.getByRole('searchbox').inputValue(), 'retain', 'what was typed');
+      // Also for whoever does not wait for the new results.
+      await page.getByRole('searchbox').fill('retai');
+      await lines.getByRole('link', { name: /mod\.rs/ }).first().click();
+      await heading(page, 'mod.rs');
+      await page.goBack();
+      same(await page.getByRole('searchbox').inputValue(), 'retai', 'what was typed last');
+    },
+  },
+  {
+    name: 'code: pressing a line says who wrote it', at: `${CODE}/tide/real-water/src/main.rs`, on: desktop,
+    async run(page) {
+      await page.getByText('Press a line to see.').waitFor();
+      await page.locator('.cm-line', { hasText: 'let boats' }).click();
+      await page.getByText('Who wrote line 9').waitFor();
+      await page.locator('.nb-panel').getByRole('list', { name: 'Last change' }).getByText('Begin with an empty harbor').waitFor();
+      await page.locator('.cm-line', { hasText: 'harbor::serve' }).click();
+      await page.locator('.nb-panel').getByRole('list', { name: 'Last change' }).getByText('Say which port to use').waitFor();
+    },
+  },
+  {
+    name: 'code: changing a file here makes a commit, and what was typed waits for whoever goes elsewhere', at: `${CODE}/main/src/tide.rs`, on: desktop,
+    async run(page) {
+      await page.getByRole('button', { name: 'Change this file' }).click();
+      const text = page.getByRole('textbox', { name: 'tide.rs' });
+      await text.click();
+      await page.keyboard.press('ControlOrMeta+A');
+      await page.keyboard.type('// Ask Jo.');
+      await page.getByRole('link', { name: 'src' }).first().click();
+      await page.locator(row('main.rs')).waitFor();
+      await page.goBack();
+      await page.locator('.cm-line', { hasText: '// Ask Jo.' }).waitFor();
+      await page.getByRole('button', { name: 'Save' }).click();
+      await page.getByRole('dialog').getByRole('textbox', { name: 'What changed' }).fill('Leave it to Jo');
+      await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+      await page.getByText('Saved on main').waitFor();
+      await page.locator('.nb-panel').getByText('Leave it to Jo').first().waitFor();
+      same(await text.getAttribute('contenteditable'), 'false', 'still being changed');
+    },
+  },
+  {
+    name: 'code: a change on a new branch asks for a review, and a change of somebody else is not written over', at: `${CODE}/main/src/tide.rs`, on: desktop,
+    async run(page) {
+      const change = async (words: string) => {
+        await page.getByRole('button', { name: 'Change this file' }).click();
+        await page.getByRole('textbox', { name: 'tide.rs' }).click();
+        await page.keyboard.press('ControlOrMeta+End');
+        await page.keyboard.type(words);
+        await page.getByRole('button', { name: 'Save' }).click();
+      };
+      const dialog = page.getByRole('dialog');
+      await change('// Mine.');
+      await page.evaluate(() => (window as unknown as { wire: { other: (...all: unknown[]) => Promise<unknown> } }).wire.other('dana', 'call', { ref: 'node:code/main/src/tide.rs', action: 'write_file', input: { text: '// Of Dana.\n' } }));
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await dialog.getByText('Somebody else changed this file meanwhile.').waitFor();
+      await page.keyboard.press('Escape');
+      await dialog.getByRole('button', { name: 'Cancel' }).click({ timeout: 1000 }).catch(() => {});
+      await page.locator('.cm-line', { hasText: '// Mine.' }).waitFor();
+      await page.getByRole('button', { name: 'Do not change it' }).click();
+      await page.locator('.cm-line', { hasText: '// Of Dana.' }).waitFor();
+      await change('// Mine again.');
+      await dialog.getByRole('button', { name: 'Where' }).click();
+      await page.getByRole('option', { name: /On a new branch/ }).click();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await heading(page, 'Change src/tide.rs');
+      await page.getByText('Sam wants to merge 1 commit into main.').waitFor();
+      same(await where(page).then((at) => at.split('?')[0]), CODE, 'address');
+    },
+  },
 ];

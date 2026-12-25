@@ -3,6 +3,7 @@
 
 use super::play::Dice;
 use crate::cache::hash_of;
+use crate::folder::disk::{Disk, ThisDisk};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::fs;
@@ -250,8 +251,11 @@ impl Hands {
                 };
                 let to = folder.join(name);
                 let taken = fs::symlink_metadata(&to).is_ok();
+                // On some disks two names that differ in letter case are two files.
+                let number = |path: &Path| ThisDisk.look(path).ok().flatten().map(|it| it.file);
                 let only_letters = from.parent() == to.parent()
-                    && from.as_os_str().eq_ignore_ascii_case(to.as_os_str());
+                    && from.as_os_str().eq_ignore_ascii_case(to.as_os_str())
+                    && number(&from) == number(&to);
                 if (taken && !only_letters) || to.starts_with(&from) && to != from {
                     return;
                 }

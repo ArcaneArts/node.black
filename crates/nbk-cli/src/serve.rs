@@ -1,5 +1,6 @@
 //! `nbk serve`: the store, the tree, every driver and the doors, in one process.
 
+use crate::backup::Keeping;
 use crate::{drivers, keep, limits};
 use bytes::Bytes;
 use clap::Args;
@@ -154,6 +155,7 @@ fn greet(address: &str, folder: &Path, first: Option<&str>) -> Result<()> {
 pub(crate) struct House {
     /// Everything in it.
     pub tree: Tree,
+    store: Arc<Store>,
     core: Importing,
     folder: PathBuf,
     listener: TcpListener,
@@ -180,9 +182,10 @@ impl House {
 
         keep::make(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let store = Store::open(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        let store = Arc::new(store);
         let formats = Apart::this_program().map_err(|e| format!("reading files: {e}"))?;
         let tree = Tree::open(Setup {
-            storage: Arc::new(store),
+            storage: store.clone(),
             drivers: drivers::all(&formats),
             kinds: drivers::kinds(),
             clock: clock.clone(),
@@ -199,6 +202,7 @@ impl House {
         let core = core.map_err(|e| format!("{}: {e}", folder.display()))?;
         Ok(Self {
             tree,
+            store,
             core,
             folder: folder.to_owned(),
             listener,
@@ -242,9 +246,12 @@ impl House {
         say()?;
         // What has to happen with nobody asking, for as long as the doors are
         // open.
+        let keeping = Keeping::begin(&self.folder, self.store, tended.clone());
         let tending = tokio::spawn(async move { tended.tend().await });
         let served = nbk_server::serve(self.listener, door, end()).await;
         tending.abort();
+        // Off this thread, because it waits for the end of a piece.
+        let _ = tokio::task::spawn_blocking(move || drop(keeping)).await;
         // Whatever was still running is cut off by then.
         let _ = tending.await;
         served.map_err(|e| e.to_string())
