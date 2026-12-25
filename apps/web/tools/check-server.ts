@@ -199,6 +199,46 @@ try {
     await sam.keyboard.press('Enter');
     await sam.locator('.nb-shell').waitFor();
   });
+  /** What the server has in one of Sam's own files. */
+  const has = (path: string, words: string) => sam.waitForFunction(async ([ref, find]) => {
+    const got = await fetch(`/v1/read?ref=${encodeURIComponent(ref)}`);
+    return got.ok && (await got.text()).includes(find);
+  }, [path, words] as const, { polling: 300 });
+  await step('a note is called what its title says, and links to another', sam, async () => {
+    await sam.goto(`${origin}/apps/notes`);
+    await sam.locator(row('launch')).waitFor();
+    await sam.keyboard.press('n');
+    await sam.locator('.cm-content:focus').waitFor();
+    await sam.keyboard.type('Winter storage\nTwelve boats, see [[laun');
+    await sam.locator('.ed-offers li', { hasText: 'launch' }).first().waitFor();
+    await sam.keyboard.press('Enter');
+    await sam.keyboard.type('and [[Rules for guests');
+    await sam.locator('.ed-offers li', { hasText: 'New note' }).click();
+    await has('/users/sam/notes/Winter storage.md', '# Winter storage\n\nTwelve boats, see [launch](node:');
+    await has('/users/sam/notes/Winter storage.md', 'and [Rules for guests](node:');
+    await has('/users/sam/notes/Rules for guests.md', '# Rules for guests');
+  });
+  await step('a thought goes on the page of today, twice', sam, async () => {
+    const today = await sam.evaluate(() => { const now = new Date(); return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((one) => String(one).padStart(2, '0')).join('-'); });
+    for (const thought of ['The lamp is out', 'Ice on the jetty']) {
+      await sam.locator('.nb-split-list').click({ position: { x: 5, y: 5 } });
+      await sam.keyboard.press('Shift+N');
+      await sam.getByRole('dialog').getByRole('textbox').fill(thought);
+      await sam.keyboard.press('Enter');
+      await has(`/users/sam/journal/${today}.md`, thought);
+    }
+  });
+  await step('a note that is written offline arrives, with its name', sam, async () => {
+    await sam.context().setOffline(true);
+    await sam.getByText('No connection.').first().waitFor();
+    await sam.locator('.nb-split-list').click({ position: { x: 5, y: 5 } });
+    await sam.keyboard.press('n');
+    await sam.locator('.cm-content:focus').waitFor();
+    await sam.keyboard.type('On the train\nNo signal here.');
+    await sam.locator(row('On the train')).waitFor();
+    await sam.context().setOffline(false);
+    await has('/users/sam/notes/On the train.md', '# On the train\n\nNo signal here.');
+  });
   await step('without the server it says so, and still shows what was open', sam, async () => {
     await sam.goto(`${origin}/at/projects`);
     await sam.locator(row('launch.md')).waitFor();

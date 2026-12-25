@@ -480,6 +480,30 @@ test('changes to one thing go out one after the other', async (t) => {
   assert.deepEqual(order, ['first', 'second']);
 });
 
+test('what goes into something new comes after it, however slow that is', async (t) => {
+  const real = standIn();
+  let cut = false;
+  const wire: Wire = { ...real, run: async (op, input, options) => {
+    const { kind, name } = input as { kind?: string; name?: string };
+    if (op === 'create' && kind === 'folder') {
+      await settle(60);
+      if (name === 'cut') { cut = !cut; if (cut) throw new Unreachable(); }
+    }
+    return real.run(op, input, options);
+  } };
+  const { client, problems } = open(t, { wire });
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((one) => one.repeat(32));
+  client.do('create', { in: 'node:api', id: a, name: 'slow', kind: 'folder' });
+  client.do('create', { in: `node:${a}`, id: b, name: 'one.md', kind: 'file', text: 'one' });
+  await client.do('move', { ref: 'node:readme', to: `node:${a}` }).done;
+  assert.deepEqual((await real.run('list', { ref: `node:${a}` })).items.map((one) => one.name), ['one.md', 'README.md']);
+  // The folder does not get through at first, and the server is there for the rest.
+  client.do('create', { in: 'node:api', id: c, name: 'cut', kind: 'folder' });
+  await client.do('create', { in: `node:${c}`, id: d, name: 'two.md', kind: 'file', text: 'two' }).done;
+  assert.equal((await real.run('read', { ref: `node:${d}` })).text, 'two');
+  assert.deepEqual(problems, []);
+});
+
 test('an upload says how far it is', async (t) => {
   const { client } = open(t, { wire: standIn({ wait: 4 }) });
   const seen: (number | undefined)[] = [];

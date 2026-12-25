@@ -334,12 +334,18 @@ export class Client {
 
   private async send(pending: Pending): Promise<void> {
     if (pending.waits && (!this.wire.online.get() || this.pending.some((one) => one.waiting && !one.stuck && one !== pending))) return this.wait(pending);
-    const target = String(pending.input.ref ?? pending.input.in ?? pending.op);
-    const before = this.tails.get(target) ?? Promise.resolve();
-    const run = before.then(() => this.attempt(pending));
-    this.tails.set(target, run);
+    const { ref, in: into, to, id } = pending.input;
+    const before = [ref, into, to].flatMap((one) => this.tails.get(String(one)) ?? []);
+    const run = Promise.all(before).then(async (): Promise<void> => {
+      // The one before it may have begun to wait, and this must not overtake it.
+      if (pending.waits && this.pending.some((one) => one.waiting && !one.stuck && one !== pending)) await this.wait(pending);
+      else await this.attempt(pending);
+    });
+    // What is done to something new, or put in it, comes after it is made.
+    const targets = [String(ref ?? into ?? pending.op), ...(pending.op === 'create' && id ? [`node:${id}`] : [])];
+    for (const one of targets) this.tails.set(one, run);
     await run;
-    if (this.tails.get(target) === run) this.tails.delete(target);
+    for (const one of targets) if (this.tails.get(one) === run) this.tails.delete(one);
   }
 
   /** Sends it once. False if nobody answered. */

@@ -191,6 +191,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Notes
 
+- "Linked from" stays empty on a real server until the core says what points at a node. The store has it already.
 - A Markdown file that was there before this driver stays a plain file. It opens and edits the same, and is not in the Notes app.
 - `[[Name]]` and links with a path, such as `../plan.md`, open and do not count as "Linked from". Links made here do.
 - A tag is plain text on the page. `tag:boats` in the search finds it.
