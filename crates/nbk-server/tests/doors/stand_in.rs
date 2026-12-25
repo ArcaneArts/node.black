@@ -643,8 +643,10 @@ impl Accounts for StandIn {
     async fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller> {
         let state = self.state();
         let mut all = state.connections.iter();
-        let found = all.find(|c| c.key == key && c.it.on);
-        let found = found.ok_or(Error::SignedOut)?;
+        let found = all.find(|c| c.key == key).ok_or(Error::SignedOut)?;
+        if !found.it.on {
+            return Err(Error::CutOff);
+        }
         let user = found.it.user.id.clone();
         let connection = Some(found.it.id.clone());
         let mut caller = Caller {
