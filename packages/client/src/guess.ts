@@ -148,7 +148,7 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
     case 'see_notices': {
       const { ids } = all.input;
       const seen = (one: Notice) => (!ids || ids.includes(one.id) ? { ...one, seen: true } : one);
-      return only((op, _, answer) => (op === 'notices' ? { ...(answer as Page<Notice>), items: (answer as Page<Notice>).items.map(seen) } : op === 'me' && !ids ? { ...(answer as Answer<'me'>), unseen: 0 } : answer));
+      return only((op, _, answer) => (op === 'notices' ? { ...(answer as Page<Notice>), items: (answer as Page<Notice>).items.map(seen) } : op === 'me' ? { ...(answer as Answer<'me'>), unseen: ids ? Math.max(0, (answer as Answer<'me'>).unseen - ids.length) : 0 } : answer));
     }
     default:
       return undefined;

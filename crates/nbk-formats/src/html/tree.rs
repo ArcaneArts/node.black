@@ -82,6 +82,9 @@ impl Tree {
             tree_builder: TreeBuilderOpts {
                 // Nothing we show may run scripts, so `noscript` is shown.
                 scripting_enabled: false,
+                // It is shown in a frame from `srcdoc`, and browsers read that
+                // the modern way even if it does not ask for it.
+                iframe_srcdoc: true,
                 ..TreeBuilderOpts::default()
             },
             ..ParseOpts::default()

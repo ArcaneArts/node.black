@@ -1,9 +1,9 @@
 //! Saving what a driver returned for a node with a file of its own: records, a
 //! memo, history, totals and the note about it, in one write.
 
-use super::{history, leave_note, read};
+use super::{about, history, leave_note, read};
 use crate::central::{
-    Floor, blobs_are_known, held, named, nobody_is_forgotten, ran, read_json, write_json,
+    blobs_are_known, held, named, nobody_is_forgotten, ran, read_json, write_json,
 };
 use crate::note::{Note, Points, Wakes};
 use crate::types::{Base, By, Did, Line, Rev, Save, Saved, Usage};
@@ -18,15 +18,11 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) const RECORDS: &str = "records";
 
 /// Saves it all. Returns the note as well, which is already in the outbox.
-pub(super) fn save(conn: &Connection, save: Save, floor: Floor) -> Result<(Saved, Option<Note>)> {
+pub(super) fn save(conn: &Connection, save: Save) -> Result<(Saved, Option<Note>)> {
     if let Some(before) = first_answer(conn, &save.node, &save.by)? {
         return Ok((before, None));
     }
-    let sql = "SELECT rev, noted FROM about";
-    let (rev, noted): (Rev, i64) = conn
-        .prepare_cached(sql)?
-        .query_row([], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    let (current, noted) = (rev.max(floor.inside), noted.max(floor.told));
+    let (current, noted) = about(conn)?;
 
     let mut saving = Saving {
         conn,
@@ -104,7 +100,7 @@ pub(super) fn save(conn: &Connection, save: Save, floor: Floor) -> Result<(Saved
     }
     if let Some(request) = &save.by.request {
         let sql = "INSERT INTO requests VALUES (?1, ?2, ?3)";
-        let reply = outcome.reply.to_string();
+        let reply = write_json(&outcome.reply)?;
         conn.prepare_cached(sql)?
             .execute(params![request, after, reply])?;
     }
@@ -200,6 +196,9 @@ impl Saving<'_> {
     fn touch(&mut self, kind: &str, id: &str) -> Result<&mut Touched> {
         let key = (kind.to_owned(), id.to_owned());
         if !self.touched.contains_key(&key) {
+            if id.is_empty() {
+                return Err(Error::refused(format!("a {kind} needs an ID")));
+            }
             if let Base::Touched(base) = self.base {
                 // Removed records have history too, so this finds those.
                 let sql = "SELECT max(rev) FROM changes WHERE kind = ?1 AND id = ?2";

@@ -3,7 +3,7 @@
 
 import { Canvas } from '@node-black/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { frameOf, type Page } from './page.ts';
+import { frameOf, isRich, type Page } from './page.ts';
 
 const COLORS = ['--text', '--muted', '--fill-2'];
 
@@ -28,10 +28,10 @@ function useColors(): string {
   return colors;
 }
 
-export function Framed({ page, label, address }: { page: Page; label: string; address?: ((path: string) => string) | undefined }) {
+export function Framed({ page, label, address, outside = false }: { page: Page; label: string; address?: ((path: string) => string) | undefined; outside?: boolean }) {
   const colors = useColors();
   const [height, setHeight] = useState(0);
-  const html = useMemo(() => frameOf(page, colors, address), [page, colors, address]);
+  const html = useMemo(() => frameOf(page, colors, address, outside), [page, colors, address, outside]);
   const stop = useRef<() => void>(undefined);
   // The frame has no scripts of its own, so we measure it from here.
   const measure = useCallback((frame: HTMLIFrameElement | null) => {
@@ -54,7 +54,7 @@ export function Framed({ page, label, address }: { page: Page; label: string; ad
         ref={measure} title={label} srcDoc={html} referrerPolicy="no-referrer"
         // Without scripts, "same origin" only lets us measure its height.
         sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-        style={{ display: 'block', width: '100%', height: `${height}px`, border: 0, borderRadius: page.html ? 'var(--round)' : 0 }}
+        style={{ display: 'block', width: '100%', height: `${height}px`, border: 0, borderRadius: isRich(page) ? 'var(--round)' : 0 }}
       />
     </Canvas>
   );
