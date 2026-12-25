@@ -78,7 +78,8 @@ They are in `web/`, and [`index.ts`](web/index.ts) says what they bring to the a
 | --- | --- |
 | `src/model.ts` | What the records mean, and which stretch of a long channel is loaded. Draws nothing, asks nothing. |
 | `src/talk.ts` | The messages around wherever somebody reads, a thread, and where to begin |
-| `src/outbox.ts` | Messages on their way out |
+| `src/outbox.ts` | Messages on their way out, and their files before them |
+| `src/carried.tsx` | What hangs on a message: pictures, files, and a live card for each thing it leads to |
 | `src/doing.ts` | Everything somebody does, and what it looks like before the server has answered |
 | `src/list.ts` | The list of the Chat app: what stands where, and which one is next. Draws nothing, asks nothing. |
 | `src/app.tsx`, `src/begin.tsx` | The Chat app, and how a talk or a channel begins |
@@ -90,6 +91,8 @@ They are in `web/`, and [`index.ts`](web/index.ts) says what they bring to the a
 - **It opens at the first message that is new**, or at the end for somebody who was never there. The line above what is new does not move while they read.
 
 - **The app is a list and the same page of a channel.** New things come first: what was said to somebody alone, then mentions, then the rest. After that people, then each folder with its channels. The one that is open keeps its place while somebody reads.
+- **A file that somebody brings to a channel becomes a file in its folder**, and the message has its ref. Without Write in that folder, and between a few people, it stays with the message. Either way the message is on screen at once, and goes when its files have arrived.
+- **A link to something here gets a card** that says what is going on with it right now. Whoever cannot open it sees only the words.
 - **`Messages` in somebody's own folder** has the conversations they started. It is limited to its own list, so sharing the own folder does not share them.
 - **Alt with the arrows** goes to the next conversation, also while writing. With Shift it goes to the next one with something new.
 
