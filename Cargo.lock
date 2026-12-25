@@ -2592,6 +2592,7 @@ dependencies = [
  "nbk-files",
  "nbk-formats",
  "nbk-import",
+ "nbk-jobs",
  "nbk-link",
  "nbk-mail",
  "nbk-mail-testserver",
@@ -2792,6 +2793,29 @@ dependencies = [
  "nbk-table",
  "nbk-tree",
  "nbk-users",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "nbk-jobs"
+version = "0.0.0"
+dependencies = [
+ "chacha20poly1305",
+ "getrandom 0.4.4",
+ "nbk-computer",
+ "nbk-core",
+ "nbk-dial",
+ "nbk-driver",
+ "nbk-files",
+ "nbk-link",
+ "nbk-store",
+ "nbk-tree",
+ "nbk-users",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",
@@ -3127,6 +3151,7 @@ dependencies = [
  "getrandom 0.4.4",
  "nbk-link",
  "reqwest",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

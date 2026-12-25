@@ -3,6 +3,7 @@
 
 use crate::{serve, show};
 use clap::{Args, Subcommand};
+use nbk_link::words::what;
 use nbk_worker::{Home, Rules, Worker};
 use std::io::Read as _;
 use std::path::PathBuf;
@@ -77,7 +78,10 @@ impl Work {
 
 /// Stays connected until the program has to end.
 async fn stay(home: &Home, say: nbk_worker::Say) -> Result<()> {
-    let worker = Worker::open(home, say)?;
+    let worker = Worker::open(home, say.clone())?;
+    let program = std::env::current_exe().map_err(|e| format!("this program: {e}"))?;
+    let jobs = nbk_worker::jobs::Jobs::open(home, program, say).await?;
+    let worker = worker.giving(what::JOBS, Arc::new(jobs));
     tokio::select! {
         done = worker.run() => done,
         () = serve::end() => Ok(()),

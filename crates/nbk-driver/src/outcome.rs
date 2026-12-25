@@ -1,4 +1,4 @@
-use crate::{Blob, Fields, Record, Time};
+use crate::{Blob, Fields, JobAsk, Record, Time};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -34,6 +34,9 @@ pub struct Outcome {
     /// When to run a runner again.
     #[serde(default)]
     pub wakes: Vec<Wake>,
+    /// What to run on a computer, once this is saved.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jobs: Vec<JobAsk>,
     /// For runners: what to hand to the next run, saved with the changes.
     pub memo: Value,
 }
@@ -206,6 +209,11 @@ impl Outcome {
             at,
             mine: true,
         });
+        self
+    }
+    /// Starts a job once this is saved.
+    pub fn job(mut self, job: JobAsk) -> Self {
+        self.jobs.push(job);
         self
     }
     /// Sets the answer.

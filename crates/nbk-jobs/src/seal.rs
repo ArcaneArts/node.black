@@ -1,10 +1,9 @@
 //! Secrets of jobs, encrypted with a key that is kept with the other secrets of the
 //! organization and not in the same file.
 
-use crate::{Inner, wrong};
+use crate::{Inner, Result, wrong};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
-use nbk_core::Result;
 use std::collections::BTreeMap;
 
 const NONCE: usize = 24;

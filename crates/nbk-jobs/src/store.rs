@@ -70,6 +70,9 @@ pub(crate) struct Wanted {
     /// Secrets of the node it uses: what the job calls each, and its name there.
     #[serde(default)]
     pub borrowed: std::collections::BTreeMap<String, String>,
+    /// What its secrets are called, whichever sort they are.
+    #[serde(default)]
+    pub secrets: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

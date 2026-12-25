@@ -98,6 +98,7 @@ impl Inner {
                 whole.outcome.changes.extend(outcome.changes);
                 whole.outcome.activity.extend(outcome.activity);
                 whole.outcome.wakes.extend(outcome.wakes);
+                whole.outcome.jobs.extend(outcome.jobs);
                 whole.notices.extend(notices);
                 whole.undo = undo;
                 // All of it is taken back at once, so whoever does could have done

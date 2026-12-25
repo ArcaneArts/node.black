@@ -614,11 +614,14 @@ impl One {
         let mut stop = self.stop.subscribe();
         let (mut pipe, mut why) = (Some(pipe), None);
         let status = loop {
+            // Out of its lock right away, which must not be held while we wait.
+            let asked = async {
+                let asked = stop.wait_for(Option::is_some).await;
+                asked.ok().and_then(|asked| asked.clone())
+            };
             tokio::select! {
                 status = keeper.wait() => break status,
-                Ok(asked) = stop.wait_for(Option::is_some), if pipe.is_some() => {
-                    let (because, gently) = asked.clone().unwrap_or_default();
-                    drop(asked);
+                Some((because, gently)) = asked, if pipe.is_some() => {
                     why = Some(because);
                     if let Some(mut pipe) = pipe.take().filter(|_| !gently) {
                         let _ = pipe.write_all(b"!").await;

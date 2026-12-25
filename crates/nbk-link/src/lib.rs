@@ -22,7 +22,7 @@ pub mod words;
 
 pub use code::Code;
 pub use keys::{Pair, Public};
-pub use link::{Heard, Link, Piece, Side, Stream};
+pub use link::{Heard, In, Link, Out, Piece, Side, Stream};
 pub use shake::{Coming, Shaken};
 
 use tokio::sync::mpsc;

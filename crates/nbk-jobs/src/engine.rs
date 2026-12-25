@@ -33,7 +33,6 @@ const LONGEST_WAIT: Time = 3600 * 1000;
 
 /// A job that a computer has.
 pub(crate) struct Live {
-    pub job: String,
     pub turn: u32,
     pub computer: NodeId,
     pub cores: u32,
@@ -67,6 +66,11 @@ impl Live {
 pub(crate) fn pause(first: Time, wrong: u32) -> Time {
     let doubled = first.saturating_mul(1 << wrong.saturating_sub(1).min(20));
     doubled.clamp(0, LONGEST_WAIT)
+}
+
+/// When a job is tried again, if that is what it waits for.
+pub(crate) fn waiting_until(state: State, due: Time, now: Time, first: bool) -> Option<Time> {
+    (state == State::Waiting && !first && due > now).then_some(due)
 }
 
 impl Jobs {
@@ -147,7 +151,6 @@ impl Inner {
     pub fn goes_live(&self, job: &Job, turn: u32, computer: &NodeId) -> Arc<Live> {
         let printed = self.store.printed(&job.id, turn).metadata();
         let live = Arc::new(Live {
-            job: job.id.clone(),
             turn,
             computer: computer.clone(),
             cores: job.wanted.spec.cores,

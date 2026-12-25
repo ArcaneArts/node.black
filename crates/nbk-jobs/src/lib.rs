@@ -22,7 +22,7 @@ mod engine;
 mod seal;
 mod store;
 
-use nbk_core::{Core, Error, Result, Time};
+use nbk_core::{Core, Error, Time};
 use nbk_dial::Dials;
 use nbk_tree::Tree;
 use std::collections::HashMap;
@@ -73,6 +73,8 @@ pub(crate) struct Inner {
     taking: Semaphore,
 }
 
+type Result<T, E = Error> = std::result::Result<T, E>;
+
 fn hold<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -83,7 +85,7 @@ fn wrong(e: impl std::fmt::Display) -> Error {
 
 impl Jobs {
     /// Stands around `setup.core`. `folder` belongs to jobs alone.
-    pub fn open(setup: Setup, folder: &Path) -> Result<Self> {
+    pub fn open(setup: Setup, folder: &Path) -> nbk_core::Result<Self> {
         Ok(Self(Arc::new(Inner {
             core: setup.core,
             dials: setup.dials,

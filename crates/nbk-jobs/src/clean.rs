@@ -45,7 +45,9 @@ fn escape(rest: &mut Rest<'_>, out: &mut String) {
         // A title, a link, the clipboard, a picture.
         Some(']' | 'P' | 'X' | '^' | '_') => until_the_end(rest),
         // One more sign that says which letters are used.
-        Some('(' | ')' | '*' | '+' | '#' | '%' | ' ') => drop(rest.next()),
+        Some('(' | ')' | '*' | '+' | '#' | '%' | ' ') => {
+            rest.next();
+        }
         _ => {}
     }
 }
@@ -85,7 +87,10 @@ fn until_the_end(rest: &mut Rest<'_>) {
         rest.next();
         match sign {
             '\u{7}' | '\u{9c}' => return,
-            '\u{1b}' if rest.peek() == Some(&'\\') => return drop(rest.next()),
+            '\u{1b}' if rest.peek() == Some(&'\\') => {
+                rest.next();
+                return;
+            }
             _ => {}
         }
     }

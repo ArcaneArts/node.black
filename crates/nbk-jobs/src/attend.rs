@@ -15,9 +15,9 @@
 
 use crate::engine::{Live, Stop, caller};
 use crate::store::{How, Job, State};
-use crate::{Inner, hold, wrong};
+use crate::{Inner, Result, hold, wrong};
 use nbk_core::op::{Create, Get};
-use nbk_core::{Core as _, Error, Level, Result, Target, Time};
+use nbk_core::{Error, Level, Target, Time};
 use nbk_dial::{Here, Using};
 use nbk_link::words::jobs::{Ask, Ended, Put, Said, is_below};
 use nbk_link::words::{Open, Who, tidy, what};

@@ -11,6 +11,7 @@
 mod content;
 mod cx;
 mod error;
+mod jobs;
 mod manifest;
 mod outcome;
 mod query;
@@ -22,6 +23,7 @@ pub use async_trait::async_trait;
 pub use content::*;
 pub use cx::*;
 pub use error::*;
+pub use jobs::*;
 pub use manifest::*;
 pub use outcome::*;
 pub use query::*;

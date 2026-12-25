@@ -2,8 +2,9 @@
 
 use super::common::{read_json, write_json};
 use super::node::exists;
-use crate::types::{Keep, Kept};
+use crate::types::{By, Keep, Kept};
 use crate::{Error, Result};
+use nbk_driver::{JobAsk, json};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 pub(crate) fn keep(conn: &Connection, all: &[Keep]) -> Result<()> {
@@ -26,6 +27,18 @@ pub(crate) fn keep(conn: &Connection, all: &[Keep]) -> Result<()> {
             it.owner,
             write_json(value)?
         ])?;
+    }
+    Ok(())
+}
+
+/// Keeps what is to be run on a computer, until somebody takes it from here. See
+/// [`JOBS`](crate::JOBS).
+pub(super) fn ask_for_jobs(conn: &Connection, node: &str, by: &By, jobs: &[JobAsk]) -> Result<()> {
+    for job in jobs {
+        let sql = "INSERT INTO kept VALUES (?1, ?2, NULL, ?3) ON CONFLICT DO NOTHING";
+        let value = write_json(&json!({ "node": node, "by": by, "job": job }))?;
+        conn.prepare_cached(sql)?
+            .execute([crate::JOBS, &job.id, &value])?;
     }
     Ok(())
 }

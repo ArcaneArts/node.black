@@ -308,10 +308,16 @@ impl Inner {
                 return Err(Error::unsupported("bringing things in"));
             }
 
-            // The same, by whoever holds the connections. See `nbk-computers`.
+            // The same. See `nbk-dial`, and `nbk-jobs` for the others.
             Op::JoinCode(_) | Op::Programs(_) | Op::CutOff(_) | Op::Uses(_) | Op::EndUse(_) => {
                 return Err(Error::unsupported("programs that dial in"));
             }
+            Op::StartJob(_)
+            | Op::Jobs(_)
+            | Op::GetJob(_)
+            | Op::JobOutput(_)
+            | Op::StopJob(_)
+            | Op::RunJobAgain(_) => return Err(Error::unsupported("jobs")),
 
             Op::GetAccess(_) => Answer::GetAccess(self.get_access(me, &at()?)?),
             Op::Share(it) => Answer::Share(self.share(me, by, &at()?, it)?),

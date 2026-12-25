@@ -7,6 +7,7 @@ mod demo;
 mod drivers;
 mod export;
 mod import;
+mod job;
 mod keep;
 mod limits;
 mod login;
@@ -75,6 +76,8 @@ enum What {
     Do(acts::Do),
     /// Does any operation there is. Alone, it lists them
     Op(acts::Operate),
+    /// Runs something on a computer of the organization, and shows what it prints
+    Job(job::Jobs),
     /// Makes this computer a part of an organization: a terminal, files, the screen
     /// and jobs, for whom you say
     Worker(worker::Work),
@@ -96,6 +99,8 @@ fn main() -> ExitCode {
     // Before anything else: this program starts itself again to read a file from
     // a stranger, and that one must not do anything but read.
     nbk_formats::apart::serve_if_asked();
+    // The same for one that keeps a job, so that it ends when we do.
+    nbk_worker::jobs::serve_if_asked();
     let done = match Cli::parse().what {
         What::Serve(serve) => serve.run(),
         What::Demo(demo) => demo.run(),
@@ -116,6 +121,7 @@ fn main() -> ExitCode {
         What::Unshare(it) => it.run(),
         What::Do(it) => it.run(),
         What::Op(it) => it.run(),
+        What::Job(it) => it.run(),
         What::Worker(it) => it.run(),
         What::Backup(backup) => backup.run(),
         What::Key(key) => key.run(),

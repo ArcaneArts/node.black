@@ -521,6 +521,7 @@ impl Inner {
             outcome.activity.extend(more.activity);
             outcome.notices.extend(more.notices);
             outcome.wakes.extend(more.wakes);
+            outcome.jobs.extend(more.jobs);
         }
         let edits = step.edits();
         if !edits.is_empty() {
@@ -537,6 +538,7 @@ impl Inner {
         outcome.changes = std::mem::take(&mut step.changes);
         let kind = step.kind;
         let notices = self.vet_words(cx, &kind, &mut outcome, from)?;
+        self.vet_jobs(cx, eyes, &kind, &mut outcome)?;
         // What is only theirs is in no list that others read, whatever the driver
         // has to say about it.
         if personal {
@@ -639,6 +641,59 @@ impl Inner {
             }
         }
         Ok(notices)
+    }
+
+    /// Checks what a driver wants to run on a computer. In place of a stand-in for a
+    /// secret comes the name of the secret, so nothing in there can be used by whoever
+    /// reads it later.
+    fn vet_jobs(
+        &self,
+        cx: &Cx,
+        eyes: &Eyes,
+        kind: &Kind,
+        outcome: &mut Outcome,
+    ) -> Result<()> {
+        if outcome.jobs.is_empty() {
+            return Ok(());
+        }
+        if cx.caller.user.is_none() {
+            let why = "a job of nobody. A runner asks for a run as somebody first";
+            return Err(Error::broken(why));
+        }
+        if cx.caller.level < Level::Write {
+            let needs = Level::Write;
+            return Err(Error::NoAccess { needs });
+        }
+        let stand_ins = eyes.stand_ins()?;
+        let held = eyes.held();
+        for job in &mut outcome.jobs {
+            if job.id.is_empty() {
+                return Err(Error::broken(format!("{}: a job without an ID", kind.id)));
+            }
+            if let Some(over) = &job.over {
+                let asked = |def: &&nbk_driver::RunnerDef| {
+                    def.id == *over && def.when == nbk_driver::When::Asked
+                };
+                if kind.runners.iter().find(asked).is_none() {
+                    let why = format!("{} has no runner called {over} that is asked", kind.id);
+                    return Err(Error::broken(why));
+                }
+            }
+            for file in &job.files {
+                let here = held.iter().any(|held| held.blob().id == file.blob);
+                let known = || self.storage.mentions(&cx.node.id, &file.blob);
+                if !here && !known().map_err(|e| self.wrong(e))? {
+                    let why = format!("a file for a job that was never saved: {}", file.to);
+                    return Err(Error::broken(why));
+                }
+            }
+            for secret in job.secrets.values_mut() {
+                let found = stand_ins.iter().find(|(_, fake)| fake == secret);
+                let missing = || Error::broken("a secret for a job that is no stand-in");
+                *secret = found.ok_or_else(missing)?.0.clone();
+            }
+        }
+        Ok(())
     }
 
     /// The contents of a file somebody can open, to go with something else.
@@ -1065,6 +1120,7 @@ fn changes_something(vetted: &Vetted) -> bool {
     !outcome.changes.is_empty()
         || !outcome.activity.is_empty()
         || !outcome.wakes.is_empty()
+        || !outcome.jobs.is_empty()
         || !vetted.notices.is_empty()
 }
 
