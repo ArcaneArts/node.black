@@ -66,6 +66,22 @@ pub fn journal(path: &Path) -> Vec<(Value, bool)> {
     all
 }
 
+/// Some scenarios go on until the parent ends them. If somebody stops the parent
+/// first, nobody would, and the child would write to the disk for ever.
+#[cfg(unix)]
+fn end_with_the_parent() {
+    let parent = rustix::process::getppid();
+    std::thread::spawn(move || {
+        while rustix::process::getppid() == parent {
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        std::process::exit(1);
+    });
+}
+
+#[cfg(not(unix))]
+fn end_with_the_parent() {}
+
 /// Runs in the child.
 #[test]
 #[ignore = "the kill test starts this"]
@@ -74,6 +90,7 @@ fn child() {
         return;
     };
     let folder = PathBuf::from(std::env::var(FOLDER).unwrap());
+    end_with_the_parent();
     match scenario.as_str() {
         "blobs" => super::blobs::scenario(&folder),
         "blobs many" => super::blobs::many_uploads(&folder),
