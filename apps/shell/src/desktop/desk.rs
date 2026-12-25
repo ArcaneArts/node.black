@@ -27,6 +27,7 @@ pub(crate) struct Desk {
     bell: mpsc::Sender<Wake>,
 }
 
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 enum Wake {
     Heard(Heard),
     /// Somebody pressed something, or the engine is another one.
@@ -72,7 +73,9 @@ fn signed_out() -> nbk_desktop::Status {
 }
 
 impl Desk {
-    /// Watches this engine from now on, or none after signing out.
+    /// Watches this engine from now on, or none after signing out. Only builds for looking at it
+    /// have one until the real engine is here.
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     pub(crate) fn follow(&self, engine: Option<Arc<dyn Engine>>) {
         if let Some(engine) = &engine {
             let heard = engine.hear();
