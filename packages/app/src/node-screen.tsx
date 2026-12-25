@@ -1,7 +1,7 @@
 // The frame around any node: its path, who has it, what can be done, comments,
 // and what to show when it cannot be opened. A driver fills the middle.
 
-import { type Entry, pathOf, type Said, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
+import { type Entry, type Part, pathOf, refInto, type Said, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
 import { type Acts, Comments, type Did, Feed, Keep, NoAccess, NotHere, Offline, type Panel, type PathPart, People, Screen, Strip, type Talk, Act, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
@@ -10,10 +10,12 @@ import { suggestIn } from './places.tsx';
 import { go, toPath, useRoute, withQuery } from './route.ts';
 import { useAddress, useDevice, useKinds, useMe } from './setup.tsx';
 
-/** The path of a node, each part ready to be pressed. */
-export function usePath(node: Entry): readonly PathPart[] {
+/** The path of a node, each part ready to be pressed. A path in the node goes
+ * on after it. */
+export function usePath(node: Entry, at?: Part): readonly PathPart[] {
   const address = useAddress();
-  return useMemo(() => [...node.above.map((one) => ({ id: one.ref, name: one.name, to: address({ ...one, above: node.above.slice(0, node.above.indexOf(one)), kind: 'folder' }) })), { id: node.ref, name: node.name, to: address(node) }], [node, address]);
+  return useMemo(() => [...node.above.map((one) => ({ id: one.ref, name: one.name, to: address({ ...one, above: node.above.slice(0, node.above.indexOf(one)), kind: 'folder' }) })), { id: node.ref, name: node.name, to: address(node) },
+    ...(at?.kind === 'path' ? at.path.split('/').map((name, i, all) => { const path = all.slice(0, i + 1).join('/'); return { id: refInto(node.ref, path), name, to: address(node, { at: { kind: 'path', path } }) }; }) : [])], [node, address, at?.kind === 'path' ? at.path : '']);
 }
 
 /** A sentence from the core or a driver, with the values in their places. */
@@ -96,8 +98,11 @@ export function useOfflineStrip(): ReactNode {
 
 /** A page for one node. Start every kind's screen from this:
  * `<NodeScreen node={node} main={…}>…</NodeScreen>` */
-export function NodeScreen({ node, main, tools, acts, panel, foot, strip, room = 'normal', here = true, children }: {
+export function NodeScreen({ node, at, main, tools, acts, panel, foot, strip, room = 'normal', here = true, children }: {
   node: Entry;
+  /** Which part of it, as the screen of the kind got it. A path is shown after
+   * the path of the node, and Back goes up in it. */
+  at?: Part;
   /** The one thing people come here to do. */
   main?: ReactNode;
   tools?: ReactNode;
@@ -113,7 +118,7 @@ export function NodeScreen({ node, main, tools, acts, panel, foot, strip, room =
   children: ReactNode;
 }) {
   const client = useClient();
-  const path = usePath(node);
+  const path = usePath(node, at);
   const all = useNodeActs();
   const { query } = useRoute();
   const { nameOf } = useKinds();
@@ -134,7 +139,7 @@ export function NodeScreen({ node, main, tools, acts, panel, foot, strip, room =
     <Screen
       path={path} suggest={suggest} back={up ? { to: up.to, name: up.name } : undefined}
       who={closed ? undefined : { ids: (access?.users ?? []).map((one) => one.user.id), here: online ? [...new Set(others.map((one) => one.user.id).filter((id) => id !== me?.user.id))] : [], onPress: () => go(withQuery(query, { share: node.ref })) }}
-      acts={[...(acts ?? []), ...(acts?.length ? ['-' as const] : []), ...all.filter((one) => one === '-' || one.id !== 'node.open')]} on={node}
+      acts={[...(acts ?? []), ...(acts?.length ? ['-' as const] : []), ...all.filter((one) => one === '-' || (one.id !== 'node.open' && !(at?.kind === 'path' && one.id === 'node.rename')))]} on={node}
       {...(tools !== undefined && { tools })} {...(main !== undefined && !closed && { main })}
       strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put it back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(toPath(pathOf(back))) }); } }} />}{strip}</>}
       panel={mine} foot={closed ? undefined : foot} room={room}

@@ -10,6 +10,7 @@ import {
 import { Art } from '../art.tsx';
 import type { Example } from '../bench.ts';
 import { adding, ago, DAY, drawNode, HOURS, host, mailActs, MovePlace, node, type Node, nodeActs, NOW, PICTURES, TREE } from '../sample.tsx';
+import { Writing } from '../parts/talk.tsx';
 
 const PLACES: Record<string, Place> = {
   tree: { id: 'tree', name: 'Tidewater', to: '/screen/tree', icon: Waves },
@@ -351,6 +352,7 @@ export const EXAMPLES: Example[] = [
   { id: 'notices', title: 'Notices', draw: () => <Window at="tree"><Opened open={notices} /></Window> },
   { id: 'mail', title: 'Mail', draw: () => <Window at="mail"><MailApp chosen={null} /></Window> },
   { id: 'letter', title: 'A letter', draw: () => <Window at="mail"><MailApp chosen="e1" /></Window> },
+  { id: 'writing', title: 'Writing a letter', draw: () => <Window at="mail"><MailApp chosen="e2" /><Writing as="corner" /></Window> },
   { id: 'chat', title: 'Chat', draw: () => <Window at="chat"><Chat /></Window> },
   { id: 'channel', title: '100,000 messages', draw: () => <Window at="chat"><LongChannel /></Window> },
   { id: 'signs', title: 'Picking an emoji', draw: () => <Window at="tree"><Opened open={() => { const timer = setTimeout(() => pickSign({ x: 420, y: 180 }, () => {}), 30); return () => clearTimeout(timer); }} /></Window> },

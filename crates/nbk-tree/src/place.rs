@@ -3,7 +3,7 @@
 
 use crate::bag::Bag;
 use crate::{Inner, hold, stored};
-use nbk_core::{Crumb, Error, Gate, NodeId, Reach, Ref, Result, Share, Spot};
+use nbk_core::{Crumb, Error, Gate, NodeId, Reach, Ref, Result, Share, Spot, Time};
 use nbk_store::Entry;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -19,6 +19,8 @@ pub(crate) struct Place {
     pub limited: bool,
     /// Where it leads, if it is a link.
     pub link: Option<Ref>,
+    /// When it was put in the trash, if it was. Not if a folder it is in was.
+    pub trashed: Option<Time>,
     pub shares: BTreeMap<NodeId, Share>,
     pub bag: Bag,
     /// What each user may do here, worked out when first asked.
@@ -150,6 +152,7 @@ impl Inner {
             holds_nodes: self.drivers.holds_nodes(&entry.kind),
             limited: entry.limited,
             link: entry.link.as_deref().map(str::parse).transpose()?,
+            trashed: entry.trashed,
             shares: stored::shares(shares.map_err(|e| self.wrong(e))?)?,
             bag: Bag::read(bag.map_err(|e| self.wrong(e))?)?,
             reaches: Mutex::default(),
@@ -190,6 +193,7 @@ mod tests {
             holds_nodes: true,
             limited: false,
             link: None,
+            trashed: None,
             shares: BTreeMap::new(),
             bag: Bag::default(),
             reaches: Mutex::default(),
