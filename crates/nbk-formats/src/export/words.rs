@@ -441,7 +441,7 @@ pub(super) fn linked(text: &str, mut ask: impl FnMut(&str) -> Leads) -> String {
 
 /// What the address begins with of a link that was led elsewhere. Whoever leads
 /// one puts something behind it that nobody can guess.
-pub(super) const LED: &str = "led-";
+pub const LED: &str = "led-";
 
 /// Plain text as Markdown that shows just that, line by line.
 pub(super) fn as_plain_markdown(text: &str) -> String {

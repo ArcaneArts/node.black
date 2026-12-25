@@ -6,11 +6,36 @@
 use nbk_core::{Ask, Caller, Core, Error, NodeId, Request, Result, Target};
 use nbk_driver::{Fields, Value};
 use sha2::{Digest, Sha256};
+use std::fs::File;
+use std::io::{Cursor, Seek as _};
 use std::sync::Arc;
 use std::time::Duration;
 
 /// How often something is tried that does not answer.
 const TRIES: u32 = 6;
+
+/// What is in a file.
+pub(crate) enum Contents {
+    /// All of it.
+    Bytes(Vec<u8>),
+    /// It is on the disk, because it is large.
+    File(File),
+}
+
+impl Contents {
+    /// From the start, as often as somebody asks.
+    fn read(&self) -> Result<nbk_core::Bytes> {
+        let disk = |e: std::io::Error| Error::broken(format!("reading a file again: {e}"));
+        Ok(match self {
+            Self::Bytes(bytes) => Box::new(Cursor::new(bytes.clone())),
+            Self::File(file) => {
+                let mut file = file.try_clone().map_err(disk)?;
+                file.rewind().map_err(disk)?;
+                Box::new(file)
+            }
+        })
+    }
+}
 
 /// Does things as somebody, for one import.
 #[derive(Clone)]
@@ -100,6 +125,60 @@ impl Hand {
             base: None,
         };
         Ok(self.step(step, call).await?.reply)
+    }
+
+    /// Makes a file, or whatever its ending says it is, with what is in it.
+    pub async fn put(
+        &self,
+        id: NodeId,
+        folder: &NodeId,
+        name: &str,
+        contents: Contents,
+    ) -> Result<nbk_core::Entry> {
+        let mut tried = 0;
+        loop {
+            let request = Request {
+                id: Some(format!("import-{}-put-{id}", self.import)),
+                op: nbk_core::op::Create {
+                    r#in: Target::from(folder.clone()),
+                    id: Some(id.clone()),
+                    name: name.to_owned(),
+                    kind: None,
+                    input: Fields::new(),
+                    text: None,
+                    blob: None,
+                    rename: true,
+                }
+                .into(),
+            };
+            match self
+                .core
+                .send(&self.caller, request, contents.read()?)
+                .await
+            {
+                Ok(nbk_core::Answer::Create(made)) => return Ok(made.entry),
+                Ok(_) => return Err(Error::broken("another answer came back")),
+                Err(Error::Unavailable { .. } | Error::Conflict { .. }) if tried < TRIES => {
+                    tokio::time::sleep(Duration::from_millis(250 << tried)).await;
+                    tried += 1;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    /// Stores bytes, to be named in the action that follows.
+    pub async fn upload(&self, contents: &Contents) -> Result<String> {
+        let ask = nbk_core::op::Upload { label: None };
+        let request = Request::from(nbk_core::Op::from(ask));
+        match self
+            .core
+            .send(&self.caller, request, contents.read()?)
+            .await?
+        {
+            nbk_core::Answer::Upload(blob) => Ok(blob.id),
+            _ => Err(Error::broken("another answer came back")),
+        }
     }
 
     /// Makes a node.

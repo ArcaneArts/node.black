@@ -11,6 +11,10 @@ test('what a file is from, by its names', () => {
   assert.equal(serviceIn(['dms.json', 'org_users.json']), 'Slack');
   assert.equal(serviceIn(['users.json', 'a.txt']), null);
   assert.equal(serviceIn([]), null);
+  assert.equal(serviceIn(['Takeout']), 'Google');
+  const id = '0123456789abcdef0123456789abcdef';
+  for (const name of [`Handbook ${id}.md`, `Tasks ${id}_all.csv`, `Handbook ${id}`, 'ExportBlock-1b2c-Part-1.zip', 'Export-01234567-89ab-cdef-0123-456789abcdef']) assert.equal(serviceIn([name]), 'Notion', name);
+  for (const name of ['Handbook.md', `${id}x.md`, 'Exports', 'Export.zip']) assert.equal(serviceIn([name]), null, name);
 });
 
 test('what a file is from, by how it begins', () => {

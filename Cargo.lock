@@ -2659,12 +2659,14 @@ name = "nbk-import"
 version = "0.0.0"
 dependencies = [
  "getrandom 0.4.4",
+ "nbk-calendar",
  "nbk-chat",
  "nbk-core",
  "nbk-demo",
  "nbk-driver",
  "nbk-files",
  "nbk-formats",
+ "nbk-notes",
  "nbk-store",
  "nbk-table",
  "nbk-tree",

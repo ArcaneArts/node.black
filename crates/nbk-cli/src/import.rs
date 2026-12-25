@@ -19,7 +19,7 @@ const OFTEN: Duration = Duration::from_millis(500);
 
 #[derive(Args)]
 pub struct Import {
-    /// The file you got from Slack or Trello
+    /// The file you got from Slack, Trello, Notion or Google
     file: PathBuf,
     /// The folder at the server to put it in, such as /projects
     folder: Target,

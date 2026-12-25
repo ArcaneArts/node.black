@@ -1,14 +1,15 @@
 //! What happens in the background: looking into a file, and making what is in it.
 
-use crate::hand::Hand;
+use crate::hand::{Contents, Hand};
 use crate::jobs::Job;
-use crate::{Inner, slack, trello};
+use crate::{Inner, google, notion, plant, slack, trello};
 use nbk_core::op::Read;
 use nbk_core::{Caller, Crumb, Entry, Error, ImportPart, ImportState, NodeId, Rev, Target};
 use nbk_driver::Value;
 use nbk_formats::export::Service;
 use nbk_formats::{Apart, Error as Unreadable, Source};
 use std::fs::File;
+use std::io::Write as _;
 use std::sync::Arc;
 
 /// Why something ended before its end.
@@ -40,7 +41,8 @@ fn words(end: &End) -> String {
     let said = match end {
         End::Asked => return String::new(),
         End::File(Unreadable::NotThat { .. }) => {
-            return "This is not a file from a service we know: Slack or Trello.".into();
+            return "This is not a file from a service we know: Slack, Trello, Notion or Google."
+                .into();
         }
         End::File(e) => e.to_string(),
         End::Core(Error::NoAccess { .. }) => "you may not add things there any more".into(),
@@ -54,14 +56,24 @@ fn words(end: &End) -> String {
 
 /// An open export. Each reader gets it from the start.
 pub(crate) struct Export {
-    file: File,
+    /// More than one if it was packed in parts.
+    files: Vec<File>,
     pub formats: Apart,
 }
 
 impl Export {
     pub fn again(&self) -> Did<Source> {
-        let file = self.file.try_clone();
-        Ok(Source::File(file.map_err(Unreadable::not_working)?))
+        self.nth(0)
+    }
+    /// How many archives there are.
+    pub fn count(&self) -> usize {
+        self.files.len()
+    }
+    pub fn nth(&self, n: usize) -> Did<Source> {
+        let file = self.files.get(n);
+        let file = file.ok_or_else(|| Error::broken("there is no such archive"))?;
+        let file = file.try_clone().map_err(Unreadable::not_working)?;
+        Ok(Source::File(file))
     }
 }
 
@@ -99,6 +111,14 @@ impl Work<'_> {
                 *job.lost.entry((*what).to_owned()).or_default() += count;
             }
             job.settle();
+        })?;
+        Ok(())
+    }
+
+    /// Remembers something for going on.
+    pub fn mark(&self, name: &str, value: Value) -> Did<()> {
+        self.it.jobs.progress(self.id, |job| {
+            job.at.insert(name.to_owned(), value);
         })?;
         Ok(())
     }
@@ -207,8 +227,43 @@ impl Inner {
         let copied = copied.await.map_err(|e| Error::broken(e.to_string()))?;
         let file = copied.map_err(|e| Error::broken(format!("copying the file: {e}")))?;
         Ok(Export {
-            file,
+            files: vec![file],
             formats: self.formats.clone(),
+        })
+    }
+
+    pub(crate) fn folder(&self) -> &std::path::Path {
+        &self.folder
+    }
+
+    /// Notion packs a large export twice: a zip with zips in it.
+    async fn unpack(&self, id: &str, hand: &Hand, export: Export) -> Did<Export> {
+        let packed = notion::packed(&export).await?;
+        if packed.is_empty() {
+            return Ok(export);
+        }
+        let work = Work {
+            it: self,
+            hand,
+            id,
+            export: &export,
+        };
+        let mut files = Vec::new();
+        for item in &packed {
+            let file = match plant::take_out(&work, item).await? {
+                Contents::File(file) => file,
+                Contents::Bytes(bytes) => {
+                    let disk = |e: std::io::Error| Error::broken(format!("unpacking it: {e}"));
+                    let mut file = tempfile::tempfile_in(&self.folder).map_err(disk)?;
+                    file.write_all(&bytes).map_err(disk)?;
+                    file
+                }
+            };
+            files.push(file);
+        }
+        Ok(Export {
+            files,
+            formats: export.formats,
         })
     }
 
@@ -224,6 +279,11 @@ impl Inner {
             match service {
                 Service::Slack => slack::look(&export, &job.import.file.name).await,
                 Service::Trello => trello::look(&export).await,
+                Service::Notion => {
+                    let hand = Hand::new(self.core.clone(), caller.clone(), id);
+                    notion::look(&self.unpack(id, &hand, export).await?).await
+                }
+                Service::Google => google::look(&export).await,
             }
         };
         let looked: Did<Found> = looked.await;
@@ -251,6 +311,10 @@ impl Inner {
             let job = job.ok_or_else(|| Error::not_found(format!("import {id}")))?;
             let file = Target::from(job.import.file.r#ref.clone());
             let export = self.copy(hand.caller(), file, job.rev).await?;
+            let export = match job.import.service.as_str() {
+                notion::NAME => self.unpack(id, &hand, export).await?,
+                _ => export,
+            };
             let work = Work {
                 it: &self,
                 hand: &hand,
@@ -259,6 +323,8 @@ impl Inner {
             };
             match job.import.service.as_str() {
                 trello::NAME => trello::bring(&work).await,
+                notion::NAME => notion::bring(&work).await,
+                google::NAME => google::bring(&work).await,
                 _ => slack::bring(&work).await,
             }
         };

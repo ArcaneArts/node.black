@@ -244,6 +244,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A line that a comment is about is lost if the file was renamed and more than half of it changed.
 - Whoever may write can report a check. There is no way to say that only a certain program may.
 
+## Bringing things in
+
+- No real export was ever tried. All samples are ours, after what the services say about theirs.
+- Taking an import back also takes along what others added to its folder since. All of it is in the trash.
+- A Takeout in several files makes several folders, and notes that lead to a picture in another file lose it.
+- An AI that brings in a board on somebody's account tells them about each comment it writes.
+- A row of a Notion database finds its page by the title. With two rows of the same name, the first page goes to the first row.
+- Slack exports as text, for a single person, are not read. Neither is a whole Workspace of Trello in one zip.
+
 ## Server
 
 - A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.

@@ -199,6 +199,12 @@ pub fn as_text(text: &str) -> String {
     words::words_only(&one_line(text))
 }
 
+/// A day as people write it, such as `3 March 2025`, from milliseconds since 1970.
+pub fn day(at: i64) -> Option<String> {
+    let at = jiff::Timestamp::from_millisecond(at).ok()?;
+    Some(at.strftime("%-d %B %Y").to_string())
+}
+
 /// A text without what nobody can see and what breaks other programs.
 fn plain(text: &str) -> String {
     let text = text.replace("\r\n", "\n");

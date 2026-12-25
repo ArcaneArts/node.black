@@ -7,6 +7,7 @@
 //! with and without them, a database is there twice, and all of it can be packed
 //! once more as `Export-…-Part-1.zip`.
 
+pub use super::words::LED;
 use super::words::{Leads, linked};
 use super::{one_line, plain, unpointed};
 use crate::archive::{safe_path, zip::Zip};
@@ -41,7 +42,7 @@ pub struct Page {
     /// values at the top.
     pub text: String,
     /// Where its links lead that do not lead to the web, by number. In the text
-    /// they lead to the mark and that number.
+    /// they lead to [`LED`], the mark and that number: `led-mark-7`.
     pub links: Vec<Lead>,
 }
 
@@ -138,7 +139,7 @@ fn page(raw: &str, wanted: &Wanted, mark: &str) -> Page {
         None => Leads::Nowhere,
         Some(found) => {
             links.push(found);
-            Leads::To(format!("{mark}{}", links.len() - 1))
+            Leads::To(format!("{LED}{mark}-{}", links.len() - 1))
         }
     });
     Page {
