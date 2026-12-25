@@ -65,6 +65,21 @@ pub fn raise_open_files() {
 #[cfg(not(unix))]
 pub fn raise_open_files() {}
 
+/// How many can be connected at once: half as many as there can be open files.
+/// The other half is for the store and for what people upload and download, or
+/// whoever opens many connections would keep everybody else from saving.
+#[cfg(unix)]
+pub fn connections() -> Option<usize> {
+    let most = rustix::process::getrlimit(rustix::process::Resource::Nofile).current?;
+    usize::try_from(most / 2).ok()
+}
+
+/// Windows has no such limit.
+#[cfg(not(unix))]
+pub fn connections() -> Option<usize> {
+    None
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::check_root;

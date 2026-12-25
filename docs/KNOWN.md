@@ -27,6 +27,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A thread shows its latest 1,000 replies.
 - A message whose files were still on their way when the app was closed keeps its text and asks for the files again. Without a connection, files between two people wait only as long as the app is open.
 - A message has cards for the first three things it leads to.
+- There is no list of messages that somebody saved. `Remind me` sends a notice, and that is all it does so far.
+- A poll shows its first 1,000 answers.
 - A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 - The menu of a channel lists everything its driver can do, also what the page does by itself.
@@ -234,6 +236,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - More than 500,000 files that differ are not compared, merged or put in an archive.
 - Git comes in over HTTP. SSH has no door yet.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
+- Somebody who may write can still keep half of the processor cores busy, by pushing something that is nothing but work again and again. Each push is stopped after ten minutes.
 - A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
 - Someone who can read a repository and knows the ID of a commit can fetch it, even if no branch they can see leads to it. Git works this way. What nobody else may see belongs in a repository of its own.
 - A repository that already has two branches with almost the same name, such as `fix` and `Fix`, cannot be imported on a Mac. The import names them.
@@ -250,10 +253,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Server
 
 - A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
-- Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
+- Someone can fill the disk with uploads that are not finished, 50 at most. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
-- There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
-- Whoever starts a download and never reads it keeps that connection until they leave.
+- At most half of the open files the system allows are connections; the other half is for the store and for uploads and downloads. When that many are open and all belong to people who are signed in, a new one is turned away. When some are strangers who have not signed in, the stranger who has been connected longest makes room.
+- When many people from many networks guess passwords at once, a person signing in for the first time from a new browser may be told to wait a few seconds and try again, because password checks use a lot of memory and only a few run at once. A browser that signed in before, and anybody already signed in, has a lane of its own and is never held up by guessing.
+- Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
+- A connection that takes nothing of what the server sends for five minutes is closed. Bytes in either direction count, so a slow download, a long clone or a long push is fine as long as something keeps moving.
+- Reading the text of a crafted office file (a tiny `.docx` whose XML is enormous) can take up to half a gigabyte in the reader, and the few readers that run at once can be busy with it for several seconds. Somebody with Read on a folder that holds such a file could ask for its text many times and make everyone's file reads wait a few seconds. The readers are limited in number and memory, so it ends. This is in `nbk-formats`.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
@@ -306,7 +312,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - After a link or the like was in the way of a folder and then went, an empty folder can stay beside the real one.
 - Real folders were never tried on Windows, and on Linux only by our tests. On a disk that is shared over a network they were not tried either.
 - If a disk with a synced folder is not there when a device is cut off, the files on it stay.
-- A device hears of a change within five seconds, because it asks. The server has no way to say so over HTTP yet, and notices do not arrive that way either.
+- Behind a proxy that lets no WebSocket through, a device hears of a change within five seconds, because it asks. Notices do not arrive that way.
 - A server with a certificate of its own, or one from a company, is not trusted. Only the usual authorities are.
 - A device uses a proxy only if the environment names one, as in `HTTPS_PROXY`, and none was tried. The proxy in the settings of the system is not used.
 - `create` that is sent twice without an ID for the new node says that the name is taken. Devices always send one.
