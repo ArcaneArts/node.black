@@ -95,6 +95,9 @@ fn records() -> Vec<RecordDef> {
                 time("until", "Open until").indexed(),
                 time("closed", "Closed"),
                 time("edited", "Edited"),
+                // Set if somebody else wrote it, in another service, and `from`
+                // only brought it here: `name`, `service` and `reactions`.
+                FieldDef::new("brought", "Brought in", Holds::Any),
                 time("gone", "Deleted"),
                 user("gone_by", "Deleted by"),
                 time("pinned", "Pinned").indexed(),
@@ -208,6 +211,15 @@ fn actions(direct: bool) -> Vec<ActionDef> {
             thread(),
             id(),
         ]),
+        ActionDef::new("bring_in", "Bring in from another service").input(vec![
+            text("service", "Where they are from, such as Slack").required(),
+            FieldDef::new(
+                "messages",
+                "Up to 500 messages, the oldest first, each with id, name (who wrote it), at (when, in milliseconds since 1970), text, and if needed thread, also, edited and reactions: { emoji, count, names }",
+                Holds::Any,
+            )
+            .required(),
+        ]),
         ActionDef::new("vote", "Vote")
             .on("message")
             .needs(Level::Read)
@@ -293,6 +305,7 @@ fn kind(id: &str, name: &str) -> Kind {
             say("started", "started talking here"),
             say("wrote", "wrote a message"),
             say("replied", "replied in a thread"),
+            say("brought_in", "brought in {count} messages from {service}"),
             say("asked", "started a poll"),
             say("closed", "closed a poll"),
             say("voted", "voted in a poll"),

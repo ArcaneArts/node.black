@@ -1,5 +1,6 @@
 //! What people do with a message once it is there, and how a channel is set up.
 
+use crate::bring;
 use crate::send::{self, Sender, describe, heard, set_list};
 use crate::text;
 use nbk_driver::*;
@@ -75,6 +76,10 @@ fn difference(old: &Record, new: &Record) -> Record {
 
 pub async fn edit(cx: &Cx, message: &Record, to: &str) -> Result<Outcome> {
     not_gone(message)?;
+    if bring::is_brought(message) {
+        let why = "is from another service and stays as it was";
+        return Err(Error::bad_input("message", why));
+    }
     may(cx, message, false)?;
     if message.fields.contains_key("call") {
         return Err(Error::unsupported("other words for a call"));
@@ -130,6 +135,11 @@ pub async fn follow(cx: &Cx, edits: &[Edit]) -> Result<Outcome> {
     for (before, after) in messages.filter(|(_, after)| after.kind == "message") {
         let gone = after.fields.contains_key("gone");
         match before {
+            // A device could say anything about where it is from.
+            None if bring::is_brought(after) => {
+                let why = "only comes with the action bring_in";
+                return Err(Error::bad_input("brought", why));
+            }
             None => sender.follow(after).await?,
             Some(old) if gone && !old.fields.contains_key("gone") => {
                 let less = one_less(cx, after).await?;

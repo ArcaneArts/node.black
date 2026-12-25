@@ -12,6 +12,8 @@
 .nb-place > .nb-lead { margin: 0 1px; }
 .nb-place > .nb-swatch { margin: 0 3.5px; }
 .nb-place > span:not(.nb-face, .nb-thumb, .nb-count) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.nb-place-find { flex: none; width: 100%; margin-bottom: 14px; text-align: left; }
+.nb-place-find kbd { font: inherit; font-size: 12px; }
 .nb-place[data-news] > span { font-weight: 600; }
 .nb-place[aria-current] { background: var(--fill-2); }
 .nb-place[aria-current] > .nb-lead { color: var(--text); }

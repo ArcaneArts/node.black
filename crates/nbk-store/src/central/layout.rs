@@ -291,6 +291,14 @@ CREATE INDEX changes_of_place ON changes (node, number) WHERE what = 'place';
         ),
         // The keys know more names that are one file on some computers.
         Step::Code(give_names_their_keys),
+        Step::Sql(
+            "
+-- Everything in a folder by ID, a page at a time. Without it, each page reads and
+-- sorts the whole folder, and one with 50,000 things takes a hundred pages. With
+-- the kind, looking for folders among them reads nothing but this.
+CREATE INDEX nodes_by_parent ON nodes (parent, id, kind);
+",
+        ),
     ],
 };
 

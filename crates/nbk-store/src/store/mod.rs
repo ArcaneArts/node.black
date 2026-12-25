@@ -520,6 +520,17 @@ impl Storage for Store {
             .read(|conn| central::all_children(conn, node, after, limit))
     }
 
+    fn ids_in(
+        &self,
+        node: &str,
+        kinds: &[&str],
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<String>> {
+        self.central
+            .read(|conn| central::ids_in(conn, node, kinds, after, limit))
+    }
+
     fn trashed(&self, before: Option<(Time, String)>, limit: usize) -> Result<Vec<Entry>> {
         self.central
             .read(|conn| central::trashed(conn, before, limit))
