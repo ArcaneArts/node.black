@@ -8,7 +8,7 @@ use super::node::{exists, free};
 use super::point::{Found, point};
 use super::read::node_mentions;
 use super::tell::{blobs_are_known, tell};
-use super::total::carry;
+use super::total::{carry, throw};
 use crate::seal::{Seal, Secret};
 use crate::types::{Account, By, Edit, Rev, Saved, Share, To};
 use crate::{Error, Result};
@@ -168,8 +168,11 @@ fn trash(conn: &Connection, node: &str, new: Option<Time>) -> Result<Option<Valu
     if new.is_none() {
         free(conn, &parent, &name, Some(node))?;
     }
-    let sql = "UPDATE nodes SET trashed = ?2 WHERE id = ?1";
-    conn.prepare_cached(sql)?.execute(params![node, new])?;
+    throw(conn, node, &parent, || {
+        let sql = "UPDATE nodes SET trashed = ?2 WHERE id = ?1";
+        conn.prepare_cached(sql)?.execute(params![node, new])?;
+        Ok(())
+    })?;
     Ok(Some(json!({ "trashed": was })))
 }
 
