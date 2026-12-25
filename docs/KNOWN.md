@@ -52,6 +52,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
 - A draft that was written without a connection is not in the list of drafts until there is one again.
 
+## Automations
+
+- The page shows an automation, moves and removes its steps, and has its runs. Writing one takes `save`, from the command line, a script or an AI. The form for it is being built.
+- Forms, and addresses that can be called from outside, do not start one yet.
+- Words from a mail go into a chat message as they are. So `@everyone` in a subject calls everyone in that channel.
+- A mail of more than 5 MB arrives without its list of files at first, so a condition about files does not hold for it.
+- A run that waits is stopped when the automation is changed, also by a change that has nothing to do with it.
+- Whoever sees that it did something sees its name, also if they cannot open it.
+
 ## The demo
 
 - Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
