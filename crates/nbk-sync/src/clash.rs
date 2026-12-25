@@ -827,7 +827,7 @@ pub(crate) fn refuse(tx: &Tx<'_>, here: &Here, wait: &Wait, why: nbk_core::Error
         // in there, and nobody wanted that to go.
         spare(tx, here, &id, true)?;
     }
-    if matches!(wait.what, What::Move { .. })
+    if matches!(wait.what, What::Move { .. } | What::Trash { .. })
         && let Some(node) = find(tx, &id)?
         && let Some(folder) = &node.parent
         && !broken!("lets two things have one name after a refusal")
