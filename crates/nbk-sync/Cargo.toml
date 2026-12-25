@@ -1,0 +1,25 @@
+[package]
+name = "nbk-sync"
+description = "What a device holds, and how it stays in step with the server and with real folders"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nbk-core.workspace = true
+nbk-driver.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+# Without this feature a decimal number can come back a tiny bit different.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

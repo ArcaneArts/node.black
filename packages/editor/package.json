@@ -15,6 +15,7 @@
     "test": "node --test 'test/*.test.ts'",
     "pictures": "vite build --logLevel warn && node tools/pictures.ts",
     "check": "vite build --logLevel warn && node tools/check.ts",
+    "live": "cargo build -q -p nbk-live --example try && vite build --logLevel warn && node tools/live.ts",
     "measure": "vite build --logLevel warn && node tools/measure.ts"
   },
   "dependencies": {

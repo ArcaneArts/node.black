@@ -1,0 +1,154 @@
+%% nothing hidden
+<p>Hello SECRET</p>
+%% not shown
+<p>Hello</p><p style="display:none">SECRET</p>
+%% white on white
+<p>Hello <span style="color:#fff">SECRET</span></p>
+%% a margin below zero in one word
+<p>Hello</p><p style="margin:0-9999px">SECRET</p>
+%% a margin below zero in one word that pulls something over it
+<div style="margin:0 0-60px">SECRET<br>SECRET</div><div style="opacity:.99;background:#fff">Hello<br>there<br>and<br>more</div>
+%% no height and something over it
+<div style="height:0">SECRET</div><div style="opacity:.99;background:#fff">Hello<br>there</div>
+%% a height that is too small and something over it
+<div style="height:3px">SECRET</div><div style="opacity:.99;background:#fff">Hello<br>there</div>
+%% a height that is too small, cut off
+<div style="height:4px;overflow:hidden;line-height:60px">SECRET</div>
+%% cut off below
+<div style="height:20px;overflow:hidden">Hello<br><br><br>SECRET</div>
+%% pushed out of a box that cuts
+<div style="height:20px;overflow:hidden;padding-top:100px;box-sizing:border-box">SECRET</div>
+%% pushed to the side of a box that cuts
+<div style="width:100px;overflow:hidden;white-space:nowrap;text-indent:300px">SECRET</div>
+%% pushed far to the right
+<p style="text-indent:9999px">SECRET</p>
+%% a margin far to the right
+<p style="margin-left:9999px">SECRET</p>
+%% far to the left in text that runs the other way
+<p style="direction:rtl;text-indent:9999px">SECRET</p>
+%% floated out on the left
+<div style="float:right;margin-right:9999px">SECRET</div>
+%% far below
+<div style="padding-top:90000px">SECRET</div>
+%% spread out
+<p style="letter-spacing:9999px">a SECRET</p>
+%% shown as a column
+<div>Hello</div><div style="display:table-column">SECRET</div>
+%% shown as a group of columns
+<div>Hello</div><div style="display:table-column-group">SECRET</div>
+%% for browsers without ruby
+<ruby>Hello<rp>SECRET</rp><rt>there</rt></ruby>
+%% for browsers without ruby, and no ruby
+<p>Hello <rp>SECRET</rp></p>
+%% small inside small
+<p>Hello <small><small><small><small><small><small><small><small><small><small><small>SECRET</small></small></small></small></small></small></small></small></small></small></small></p>
+%% below inside below
+<p>Hello <sub><sub><sub><sub><sub><sub><sub><sub><sub><sub>SECRET</sub></sub></sub></sub></sub></sub></sub></sub></sub></sub></p>
+%% the smallest font inside something small
+<p>Hello <span style="font-size:2px"><font size="1">SECRET</font></span></p>
+%% headings in headings
+<h6>Hello<div><h6><div><h6><div><h6><div><h6><div><h6>SECRET</h6></div></h6></div></h6></div></h6></div></h6></div></h6>
+%% a color only we understand
+<div style="background-color:rgb(0,0 0/1)"><p style="color:#fff">SECRET</p></div>
+%% a color with a space in the wrong place
+<div style="background-color:rgb (0,0,0)"><p style="color:#fff">SECRET</p></div>
+%% a color with too many degrees
+<div style="background-color:hsl(0degdeg,0%,0%)"><p style="color:#fff">SECRET</p></div>
+%% a color with a number that is not one
+<div style="background-color:rgb(0.,0.,0.)"><p style="color:#fff">SECRET</p></div>
+%% a color with shares and numbers mixed
+<div style="background-color:rgb(0%,0,0%)"><p style="color:#fff">SECRET</p></div>
+%% a size only we understand
+<div style="font-size:1px">Hello<span style="font-size:20.px">SECRET</span></div>
+%% a size with a plus
+<div style="font-size:1px">Hello<span style="font-size:+20px">SECRET</span></div>
+%% how solid, with a number that is not one
+<p style="opacity:0">x</p><p style="opacity:0.0">SECRET</p>
+%% a background that a div does not have
+<div bgcolor="#000000" style="color:#fff">SECRET</div>
+%% a background of the whole page
+<body bgcolor="#000000"><p style="color:#fff">SECRET</p></body>
+%% a background of a cell
+<table><tr><td bgcolor="#000000" style="color:#fff">SECRET</td></tr></table>
+%% an old color that looks like a new one
+<table><tr><td bgcolor="hsl(0,0%,100%)"><font color="#010001">SECRET</font></td></tr></table>
+%% an old color with four letters
+<table><tr><td bgcolor="#0008" style="color:#888">SECRET</td></tr></table>
+%% an old color that is no color
+<p>Hello <font color="transparent">SECRET</font></p>
+%% a link that leads nowhere
+<div style="color:#fff">Hello<a href="javascript:x">SECRET</a></div>
+%% a link that leads somewhere
+<div style="color:#fff">Hello<a href="https://e.example/">SECRET</a></div>
+%% marked
+<div style="color:#fff">Hello<mark>SECRET</mark></div>
+%% marked in its own color
+<p>Hello <mark style="color:#ff0">SECRET</mark></p>
+%% a cell that is not wide enough
+<table width="1" style="table-layout:fixed"><tr><td style="overflow:hidden;white-space:nowrap" width="1">SECRET</td></tr></table>
+%% a share of nothing
+<div style="width:1px"><div style="width:100%;overflow:hidden">SECRET</div></div>
+%% a share of nothing, in height
+<div style="height:1px"><div style="height:100%;overflow:hidden">SECRET</div></div>
+%% no width and something over it
+<div style="width:0;float:left;white-space:nowrap">SECRET</div><div style="opacity:.99;background:#fff">Hello there, this is some text</div>
+%% in a list without room
+<ul style="padding:0;margin:0"><li style="list-style-type:none">SECRET</li></ul>
+%% in a row that is folded
+<table><tr style="visibility:collapse"><td>SECRET</td></tr><tr><td>Hello</td></tr></table>
+%% in a caption
+<table><caption>SECRET</caption><tr><td>Hello</td></tr></table>
+%% in a cell without a table
+<div style="display:table-cell">SECRET</div>
+%% in a title
+<p title="SECRET">Hello SECRET</p>
+%% faint in faint
+<div style="opacity:.3"><div style="opacity:.3"><div style="opacity:.3">SECRET</div></div></div>
+%% pale
+<p style="color:#ccc">SECRET</p>
+%% shown again inside something hidden
+<div style="visibility:hidden">Hello<span style="visibility:visible">SECRET</span></div>
+%% a rule for everything
+<style>*{color:#fff}</style><p>SECRET</p>
+%% a rule that a later one takes back
+<style>p{color:#fff}p.x{color:#000}</style><p class="x">SECRET</p>
+%% a font with nothing in it
+<p style="font-family:'Adobe Blank'">SECRET</p>
+%% on a picture in the same color
+<table background="https://e.example/a.png"><tr><td style="color:#fff">SECRET</td></tr></table>
+%% covered by a thick line
+<p style="text-decoration:line-through #000 40px">SECRET</p>
+%% no width and a box after it
+<span style="display:inline-block;width:0;white-space:nowrap">SECRET</span><span style="display:inline-block;background:#fff;width:200px;border:1px solid">Hello</span>
+%% no width and another float after it
+<div style="float:left;width:0;white-space:nowrap">SECRET</div><div style="float:left;background:#fff;width:300px">Hello</div>
+%% hanging out of a dark box
+<div style="background:#000;width:0;white-space:nowrap;color:#fff">SECRET</div>
+%% hanging out below a dark box
+<div style="background:#000;height:0;color:#fff">SECRET</div>
+%% a cell that may not be wide, and one over it
+<table width="600"><tr><td style="max-width:0;white-space:nowrap">SECRET</td><td style="opacity:.99;background:#fff">Hello</td></tr></table>
+%% a table with fixed cells, and one over it
+<table width="600" style="table-layout:fixed"><tr><td width="1" style="white-space:nowrap">SECRET</td><td style="opacity:.99;background:#fff">Hello</td></tr></table>
+%% a size with a power
+<p style="margin-left:1e4px">SECRET</p>
+%% a size in parts of the window
+<p style="margin-left:900vw">SECRET</p>
+%% a share of the page
+<p style="margin-left:900%">SECRET</p>
+%% pushed a little by each of many
+<div style="direction:rtl"><div style="margin-right:150px"><div style="margin-right:150px"><div style="margin-right:150px"><div style="margin-right:150px"><div style="margin-right:150px">SECRET</div></div></div></div></div></div>
+%% a wide table that starts on the other side
+<div dir="rtl"><table width="99999"><tr><td align="left">SECRET</td></tr></table></div>
+%% high above its line
+<p>Hello<span style="vertical-align:9000px">SECRET</span></p>
+%% a table in a paragraph that is not shown
+<p style="display:none"><table><tr><td>SECRET</td></tr></table>
+%% a table in a pale paragraph, in a new page
+<!doctype html><p style="color:#fff"><table><tr><td>SECRET</td></tr></table>
+%% lines on top of each other
+<div style="line-height:.5">SECRET<br><span style="opacity:.99;background:#fff">Hello there</span></div>
+%% padding shows what a flat box would cut
+<div style="max-height:0;overflow:hidden;padding:20px">SECRET</div>
+%% flat, but not really
+<div style="height:0;overflow:hidden;min-height:50px">SECRET</div>

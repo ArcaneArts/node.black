@@ -2,7 +2,7 @@
 
 use crate::Setup;
 use nbk_core::{Error, Result};
-use nbk_driver::{ActivityDef, Driver, FieldDef, Holds, Kind, Manifest, SyncWay};
+use nbk_driver::{ActivityDef, Driver, FieldDef, Holds, Kind, Manifest, SyncWay, When};
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -131,6 +131,13 @@ impl Drivers {
         found.map(|known| known.kind.id.clone()).collect()
     }
 
+    /// The kinds that have a runner like this.
+    pub fn with_runners(&self, like: impl Fn(&When) -> bool) -> Vec<String> {
+        let has = |known: &&Known| known.kind.runners.iter().any(|def| like(&def.when));
+        let found = self.kinds.values().filter(has);
+        found.map(|known| known.kind.id.clone()).collect()
+    }
+
     /// Whether other nodes can be in one of these.
     pub fn holds_nodes(&self, kind: &str) -> bool {
         let known = self.kinds.get(kind);
@@ -154,6 +161,7 @@ pub(crate) fn stored(kind: &Kind) -> Kind {
             kind.activity.push(ActivityDef::new(ours, text));
         }
     }
+    crate::talks::with_talks(&mut kind);
     kind
 }
 

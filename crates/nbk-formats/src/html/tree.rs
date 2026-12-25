@@ -17,6 +17,9 @@ use std::rc::Rc;
 const WORK: u64 = 30_000_000;
 /// After how many bytes to look at that.
 const PIECE: usize = 4096;
+/// The parser compares each attribute with the ones before it in its tag. That
+/// is quick, so this many count as one piece of work.
+const QUICK: u64 = 20;
 
 /// The top of every tree.
 pub const TOP: usize = 0;
@@ -91,6 +94,11 @@ impl Tree {
         };
         let building = Building::default();
         let work = building.work.clone();
+        // The parser says nothing until a tag is over, so this comes first.
+        work.set(attributes(html) / QUICK);
+        if work.get() > WORK {
+            return None;
+        }
         let mut parser = parse_document(building, options);
         let mut rest = html;
         while !rest.is_empty() {
@@ -208,6 +216,40 @@ impl Tree {
             _ => false,
         }
     }
+}
+
+/// How many attributes will be compared with each other. This only looks for tags
+/// and quotes. It takes some text in scripts for a tag, which does no harm.
+fn attributes(html: &str) -> u64 {
+    let (mut all, mut inside, mut quote, mut blank) = (0_u64, None::<u64>, None, false);
+    let mut last = b' ';
+    for b in html.bytes() {
+        match (inside, quote) {
+            (None, _) => {
+                if last == b'<' && b.is_ascii_alphabetic() {
+                    (inside, blank) = (Some(0), false);
+                }
+            }
+            (Some(_), Some(q)) => {
+                if b == q {
+                    (quote, blank) = (None, true);
+                }
+            }
+            (Some(many), None) => match b {
+                b'>' => {
+                    all = all.saturating_add(many.saturating_mul(many) / 2);
+                    inside = None;
+                }
+                b'"' | b'\'' if last == b'=' || last.is_ascii_whitespace() => quote = Some(b),
+                b if b.is_ascii_whitespace() || b == b'/' => blank = true,
+                _ if blank => (inside, blank) = (Some(many + 1), false),
+                _ => {}
+            },
+        }
+        last = b;
+    }
+    let many = inside.unwrap_or_default();
+    all.saturating_add(many.saturating_mul(many) / 2)
 }
 
 struct Building {
@@ -345,6 +387,7 @@ impl TreeSink for Building {
     fn set_quirks_mode(&self, _: QuirksMode) {}
     fn add_attrs_if_missing(&self, target: &Handle, more: Vec<Attribute>) {
         if let What::Element(element) = &mut self.tree.borrow_mut().nodes[target.at].what {
+            self.worked((element.attributes.len() * more.len()) as u64);
             for (name, value) in plain(more) {
                 if element.get(&name).is_none() {
                     element.attributes.push((name, value));

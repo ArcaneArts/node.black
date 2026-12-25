@@ -265,3 +265,11 @@
   .ed-small.ed-small .cm-content { padding: 7px 0; }
   .ed-small .ed-box { margin-top: 5px; } .ed-small .ed-bullet::before { top: 10px; }
 }
+
+/* Somebody else's cursor. Its name shows while it moves. */
+.ed-guest { position: relative; display: inline-block; width: 0; height: 1.15em; margin: 0 -1px; vertical-align: text-bottom; border-left: 2px solid var(--who); pointer-events: auto; }
+.ed-guest::after { content: ''; position: absolute; left: -4px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--who); }
+.ed-guest i { position: absolute; z-index: 5; left: -2px; bottom: 100%; padding: 0 6px; border-radius: 6px 6px 6px 0; font: 600 11px/17px system-ui, sans-serif; white-space: nowrap; color: light-dark(#fff, #101011); background: var(--who); opacity: 0; pointer-events: none; animation: ed-guest 3.2s var(--ease, ease-out); transition: opacity 160ms var(--ease, ease-out); }
+.ed-guest:hover i { opacity: 1; }
+.ed-guest-range { background: color-mix(in srgb, var(--who) 22%, transparent); border-radius: 2px; }
+@keyframes ed-guest { 0%, 86% { opacity: 1; } 100% { opacity: 0; } }
