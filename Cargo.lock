@@ -2678,6 +2678,7 @@ dependencies = [
 name = "nbk-remote"
 version = "0.0.0"
 dependencies = [
+ "jiff 1.1.1",
  "nbk-core",
  "nbk-driver",
  "nbk-files",
@@ -2829,6 +2830,7 @@ version = "0.0.0"
 dependencies = [
  "getrandom 0.4.4",
  "imara-diff",
+ "jiff 1.1.1",
  "nbk-core",
  "nbk-driver",
  "nbk-example-calendar",

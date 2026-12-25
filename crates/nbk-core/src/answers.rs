@@ -477,6 +477,12 @@ answers! {
         pub users: Ref,
         /// Notices you have not seen.
         pub unseen: u64,
+        /// The time zone of your account, such as `Europe/Berlin`. It counts for
+        /// what happens while you are away, such as reminders. For what you do
+        /// yourself, that of your device counts.
+        pub zone: String,
+        /// Whether you chose it. If not, it follows the device you used last.
+        pub zone_chosen: bool,
     }
 
     /// A way in for someone who cannot sign in yet.

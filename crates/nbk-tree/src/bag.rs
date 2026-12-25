@@ -44,6 +44,9 @@ pub(crate) struct Account {
     /// Such as `Europe/Berlin`.
     #[serde(default)]
     pub zone: Option<String>,
+    /// Whether they chose it, or it only follows their device.
+    #[serde(default)]
+    pub zone_chosen: bool,
     /// The hash of the code in their invitation, and when it ends.
     #[serde(default)]
     pub invited: Option<(String, Time)>,
