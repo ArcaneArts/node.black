@@ -227,4 +227,7 @@ impl Storage for Hooked {
     fn answered(&self, node: &str, request: &str) -> Result<Option<Saved>> {
         self.store.answered(node, request)
     }
+    fn last_change(&self) -> Result<i64> {
+        self.store.last_change()
+    }
 }

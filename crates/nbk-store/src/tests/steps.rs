@@ -1126,7 +1126,7 @@ fn a_disk_that_is_really_full_breaks_nothing() {
         }
     }
 
-    let home = tempfile::tempdir().unwrap();
+    let home = super::power::place_for_disks();
     let path = home.path().join("clean");
     std::fs::write(&path, serde_json::to_vec(clean()).unwrap()).unwrap();
     // From nothing at all to more than a chapter needs.

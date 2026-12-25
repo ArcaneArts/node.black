@@ -415,3 +415,25 @@ fn an_upgrade_that_fails_can_be_done_again() {
     }
     assert!(failed >= steps.len(), "only {failed} failed");
 }
+
+/// The program died while it made the file of a month. There is nothing in it,
+/// not even its layout.
+#[test]
+fn a_month_that_was_only_being_made_is_finished() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    std::fs::write(folder.path().join("logs/1970-01.db"), "").unwrap();
+    std::fs::write(folder.path().join("logs/1969-12.db"), "").unwrap();
+    let ask = Ask {
+        limit: 9,
+        ..Ask::default()
+    };
+    assert_eq!(store.activity(&ask).unwrap(), []);
+    assert_eq!(store.openings(&ask).unwrap(), []);
+    let mut said = save("list", things(), by(5, ""), Base::Whole(0), vec![]);
+    let values = fields(json!({ "what": "one", "title": "x" }));
+    said.outcome.activity = vec![Activity::new("said", values)];
+    store.save(said).unwrap();
+    store.tidy().unwrap();
+    assert_eq!(store.activity(&ask).unwrap().len(), 1);
+}

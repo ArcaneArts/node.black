@@ -21,6 +21,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+/// Not wherever tests usually are: that may be a disk in memory, and the system
+/// does not mount a disk that is a file on such a one.
+pub fn place_for_disks() -> tempfile::TempDir {
+    tempfile::tempdir_in("/private/tmp").unwrap()
+}
+
 /// A disk in a file, and where it is mounted.
 struct SmallDisk(PathBuf);
 
@@ -71,7 +77,7 @@ fn count(journal: &Path, word: &str) -> [usize; WRITERS] {
 
 /// Cuts the power so many times, and says what was wrong afterwards.
 fn cut(times: usize, flaw: &str) -> Vec<String> {
-    let home = tempfile::tempdir().unwrap();
+    let home = place_for_disks();
     let image = home.path().join("disk.dmg");
     let on = image.to_str().unwrap();
     hdiutil(&[
@@ -126,7 +132,7 @@ fn cut(times: usize, flaw: &str) -> Vec<String> {
 /// a moment before.
 #[test]
 fn a_power_cut_after_the_first_secret_keeps_the_key() {
-    let home = tempfile::tempdir().unwrap();
+    let home = place_for_disks();
     let image = home.path().join("disk.dmg");
     let on = image.to_str().unwrap();
     hdiutil(&[

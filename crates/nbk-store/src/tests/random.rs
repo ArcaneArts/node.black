@@ -1649,7 +1649,6 @@ pub fn scenario(folder: &Path) {
         // Something was tried. It happened or it did not.
         let mut after = model.clone();
         let op = tell(&mut after, done);
-        note_look(done);
         let found = found(store.as_ref().unwrap(), folder).lines();
         let happened = difference(&found, &after.lines());
         let did_not = difference(&found, &model.lines());
@@ -1661,7 +1660,22 @@ pub fn scenario(folder: &Path) {
                 did_not.unwrap_or_default()
             );
         }
-        if happened.is_none() && did_not.is_some() {
+        // A save may leave nothing that can be seen, and then only its request
+        // tells that it was made.
+        let known = match &op {
+            Op::Write { node, .. } | Op::Things { node, .. } => {
+                let answered = store.as_ref().unwrap().answered(node, &format!("r{done}"));
+                answered.is_ok_and(|answer| answer.is_some())
+            }
+            _ => false,
+        };
+        let was_made = happened.is_none() && (did_not.is_some() || known);
+        // What was due was handed out after the step if it was made, and before it
+        // if it is still to come.
+        if !was_made {
+            note_look(done);
+        }
+        if was_made {
             if op.has_request() && !matches!(op, Op::Again(_)) {
                 let request = format!("r{done}");
                 let answer = act(&mut store, folder, &model, &op, done, &request);
