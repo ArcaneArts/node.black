@@ -5,6 +5,7 @@ mod life;
 mod screens;
 mod sending;
 mod sorting;
+mod strangers;
 mod syncing;
 mod writing;
 
