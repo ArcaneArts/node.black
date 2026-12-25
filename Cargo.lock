@@ -1058,6 +1058,7 @@ dependencies = [
  "nbk-core",
  "nbk-driver",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
