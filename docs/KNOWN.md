@@ -92,7 +92,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - `text.md` and `inside` of a file are worked out again each time, and only for files up to 128 MB. Search takes files apart up to 64 MB.
 - `text.md` is always about the newest version, also when somebody looks at an older one.
 - Photos in HEIC, as iPhones take them, have no small copy, and only Safari shows them.
-- Small copies are made again each time somebody asks for one.
+- The server keeps 32 MB of small copies in memory, about a thousand. The others are made again when somebody asks, and all of them after a restart.
 - `about.json` of a video over 128 MB does not say how long it is.
 - On a phone, a PDF shows its text and not its pages.
 - A PDF from our server was only looked at in Chromium.
