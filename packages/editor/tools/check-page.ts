@@ -233,6 +233,57 @@ export const PAGE_CHECKS: Check[] = [
     },
   },
   {
+    name: 'page: a link in the middle of the text leaves the lines below alone',
+    at: 'empty',
+    async run(page) {
+      await page.locator('.cm-content').click();
+      await page.keyboard.type('one\nlast');
+      await goTo(page, 'one');
+      await page.keyboard.type(' [[hand');
+      await page.locator('.ed-offers li', { hasText: 'Handbook' }).waitFor();
+      await press(page, 'Enter');
+      await page.keyboard.type('and more');
+      await page.waitForFunction(() => (window as unknown as Bench).editor.text.includes('h4ndb'));
+      same(await text(page), 'one [Handbook](node:h4ndb) and more\n\nlast');
+    },
+  },
+  {
+    name: 'page: a link to something that is made for it, while somebody goes on typing',
+    at: 'empty',
+    async run(page) {
+      await page.locator('.cm-content').click();
+      await page.keyboard.type('see [[Lighthouse');
+      await page.locator('.ed-offers li', { hasText: 'New page' }).waitFor();
+      await press(page, 'Enter');
+      await page.keyboard.type('and the pier');
+      await page.waitForFunction(() => (window as unknown as Bench).editor.text.includes('node:made'));
+      same((await text(page)).replace(/ +/g, ' '), 'see [Lighthouse](node:made) and the pier');
+    },
+  },
+  {
+    name: 'page: saved as a web page it has everything, and nothing that runs',
+    at: 'empty',
+    async run(page) {
+      const paper = await page.evaluate(() => (window as unknown as { toPaper: (text: string, options: object) => Promise<string> }).toPaper(
+        '# T & <b>\n\n[a](node:x) [bad](javascript:alert(1)) <img src=x onerror=alert(1)>\n\n![in](node:pic) ![gone](node:none)\n\n- [x] done\n\n<script>alert(1)</script>\n',
+        {
+          title: '</title><script>alert(1)</script>',
+          link: (address: string) => address.replace('node:', 'https://example.org/'),
+          picture: async (address: string) => { if (address !== 'node:pic') throw new Error('not here'); return new Blob(['<svg/>'], { type: 'image/svg+xml' }); },
+        },
+      ));
+      const found = await page.evaluate((html) => {
+        const made = new DOMParser().parseFromString(html, 'text/html');
+        return {
+          title: made.title, head: made.querySelector('h1')?.textContent, links: [...made.querySelectorAll('a')].map((one) => one.getAttribute('href')),
+          pictures: [...made.querySelectorAll('img')].map((one) => one.src.slice(0, 19)), scripts: made.querySelectorAll('script, iframe, object').length,
+          handlers: [...made.querySelectorAll('*')].flatMap((one) => one.getAttributeNames()).filter((name) => name.startsWith('on')).length, gone: made.body.textContent?.includes('gone'), done: made.querySelectorAll('input[checked]').length,
+        };
+      }, paper);
+      same(found, { title: '</title><script>alert(1)</script>', head: 'T & ', links: ['https://example.org/x', ''], pictures: ['data:image/svg+xml;'], scripts: 0, handlers: 0, gone: true, done: 1 });
+    },
+  },
+  {
     name: 'page: a link is made, changed, opened and removed',
     at: 'empty',
     async run(page) {

@@ -198,3 +198,15 @@ test('what is personal is given to its owner, and told to nobody else', async ()
   assert.deepEqual(heard, ['did it']);
   assert.deepEqual([await unread('lee'), await unread('dana')], [3, 1]);
 });
+
+test('a kind alone finds all of it, and names and links lead somewhere', async () => {
+  const wire = standIn();
+  const files = await wire.run('search', { text: '', kind: 'file' });
+  assert.ok(files.items.length > 5);
+  const changed = files.items.slice(0, 8).map((one) => one.entry.changed);
+  assert.deepEqual(changed, changed.toSorted((a, b) => Number(b) - Number(a)), 'the latest first');
+  assert.deepEqual((await wire.run('suggest', { text: 'laun' })).map((one) => one.name), ['launch', 'launch brief.md']);
+  assert.deepEqual((await wire.run('suggest', { text: 'da', what: 'people' })).map((one) => [one.name, one.user?.id]), [['Dana', 'dana']]);
+  await wire.run('write', { ref: 'node:readme', text: 'See [the brief](node:brief).' });
+  assert.deepEqual((await wire.run('backlinks', { ref: 'node:brief' })).items.map((one) => one.entry.name), ['README.md']);
+});

@@ -1,7 +1,7 @@
 // A channel on screen: a few hundred messages around wherever somebody reads,
 // however long it is.
 
-import { type NodeRecord, Problem, refToRecord, useAsk, useAskAll, useClient, useGoing, useRecords, type State } from '@node-black/client';
+import { type Entry, type NodeRecord, Problem, refToRecord, useAsk, useAskAll, useClient, useGoing, useNode, useRecords, type State } from '@node-black/client';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { blockQuery, blocksIn, firstNew, kept, LAST, newThreads, newer, older, readSaid, readSigns, repliesQuery, type Said, shows, type Sign, signsOf, signsQuery, startAt, type Stretch } from './model.ts';
 import { outboxOf, shown, type Shown } from './outbox.ts';
@@ -30,12 +30,12 @@ export interface Talk {
 /** What is on its way in a channel, or in one thread of it. */
 function useOuts(ref: string, thread: string | undefined, all: readonly NodeRecord[]): readonly Shown[] {
   const box = outboxOf(useClient());
-  const { moving } = useGoing();
+  const { moving, online } = useGoing();
   const outs = useSyncExternalStore(box.subscribe, () => box.of(ref));
   const ids = useMemo(() => new Set(all.map((one) => one.id)), [all]);
   useEffect(() => box.adopt(ref, moving), [box, ref, moving]);
   useEffect(() => box.arrived(ref, (id) => ids.has(id)), [box, ref, ids, outs]);
-  return useMemo(() => shown(outs, ref, moving, thread, (id) => ids.has(id)), [outs, ref, moving, thread, ids]);
+  return useMemo(() => shown(outs, ref, moving, thread, (id) => ids.has(id), box.isBringing, online), [box, outs, ref, moving, thread, ids, online]);
 }
 
 /** The channel itself. `begin` is where to start: a number, the end, or null
@@ -86,6 +86,15 @@ export function useTalk(ref: string, begin: number | 'end' | null): Talk {
 }
 
 const STEP = 100;
+/** Where files go that somebody brings: the folder the channel is in, if they may
+ * put something there. Otherwise they stay with the message, as between a few
+ * people. */
+export function useFolder(node: Entry): string | null {
+  const folder = node.kind === 'direct' ? undefined : node.above.at(-1);
+  const { data } = useNode(folder?.ref ?? null);
+  return data && data.holds_nodes && (data.level === 'write' || data.level === 'admin') ? data.ref : null;
+}
+
 /** One thread: the message it hangs from, and what was said in it. */
 export function useThread(ref: string, root: string): Omit<Talk, 'last' | 'newer' | 'toEnd' | 'to'> & { root: Said | undefined } {
   const [want, setWant] = useState(STEP);
