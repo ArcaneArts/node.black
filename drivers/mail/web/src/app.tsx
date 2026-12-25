@@ -90,15 +90,15 @@ export default function MailApp({ at, open }: AppScreen) {
   const begin = useCallback((draft: Draft, as: LetterSize) => { setSize(as); setWriting(draft); }, []);
   // Known before they are needed, for writing without a connection.
   const identities = useAskAll('query', inboxes.map((one) => ({ ref: one.ref, query: { kind: 'identity', limit: 50 } })));
-  const choices = useAskAll('query', inboxes.map((one) => ({ ref: one.ref, query: { kind: 'choices', limit: 1 } })));
-  const senders = useMemo(() => inboxes.flatMap((one, i) => sendersOf(one, identities[i]?.data?.items ?? [], choices[i]?.data?.items[0])), [inboxes, identities, choices]);
+  const given = useAskAll('query', inboxes.map((one) => ({ ref: one.ref, query: { kind: 'choices', limit: 1 } })));
+  const senders = useMemo(() => inboxes.flatMap((one, i) => sendersOf(one, identities[i]?.data?.items ?? [], given[i]?.data?.items[0])), [inboxes, identities, given]);
   const home = refOf(client.me);
   const to = writesFrom(scope, home);
   const write = () => { if (to) begin(emptyDraft(to, senders.find((one) => one.inbox.ref === to.ref)?.signature), 'corner'); };
   // `?new` is what a phone offers when somebody holds the icon of the app. It
   // waits for the signature, which cannot be added later.
   const { query } = useRoute();
-  const begins = query.has('new') && !finding && !identities.some((one) => one.loading) && !choices.some((one) => one.loading);
+  const begins = query.has('new') && !finding && !identities.some((one) => one.loading) && !given.some((one) => one.loading);
   useEffect(() => {
     if (!begins) return;
     replace(withQuery(new URLSearchParams(location.search), { new: null }));
