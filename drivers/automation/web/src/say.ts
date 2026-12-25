@@ -92,11 +92,14 @@ export function sayStep(step: Step, names: Names): string {
   }
 }
 
+/** "Text, in Markdown" is for whoever fills it in. */
+const named = (name: string): string => name.split(',')[0] ?? name;
+
 /** What goes into a step, with where it comes from. Whoever turns it on should not
  * have to open each step to see what it passes on. */
 export function sayInput(step: Step, names: Names): string {
   const given: [string, unknown][] = step.does === 'call'
-    ? Object.entries(step.input ?? {}).map(([id, value]) => [names.value?.(step.at ?? '', step.action ?? '', id) ?? words(id), value])
+    ? Object.entries(step.input ?? {}).map(([id, value]) => [named(names.value?.(step.at ?? '', step.action ?? '', id) ?? words(id)), value])
     : step.does === 'create' || step.does === 'write' || step.does === 'comment' ? [['Text', step.text]] : [];
   const said = given.map(([name, value]) => [name, sayValue(value)] as const).filter(([, value]) => value !== '');
   return [...(step.on ? [`On ${sayValue(step.on)}`] : []), ...said.map(([name, value]) => `${name}: ${value}`)].join(', ');
