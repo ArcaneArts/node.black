@@ -1,0 +1,23 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Mail",
+  "identifier": "black.node.mail",
+  "version": "0.0.1",
+  "build": {
+    "frontendDist": "../shell/dist"
+  },
+  "plugins": {
+    "node-black": {
+      "only": "mail",
+      "takes": [
+        "*/*"
+      ],
+      "adds": [
+        {
+          "name": "New mail",
+          "link": "/apps/mail?new"
+        }
+      ]
+    }
+  }
+}

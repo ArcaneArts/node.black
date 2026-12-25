@@ -203,6 +203,9 @@ Certificates are checked against the list Mozilla keeps, which is built in, and 
 | A link into the right app and place | `nbk-main:/…`. iOS asks "Open in node.black?" first. | The same, without a question | `src/links.rs` |
 | Taking and choosing pictures | An ordinary file field gives the system's menu | The same | The page |
 | Calendar | Every calendar in one | Calendar files | New event |
+| Notes | Every note you can open | Text and pictures | New note |
+| Mail | Your inboxes | Anything | New mail |
+| Code | Repositories, changes and issues | Not offered | Nothing |
 
 ### The phone plugin
 
