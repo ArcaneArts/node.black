@@ -25,6 +25,6 @@ test('it always makes the new text, and never cuts an emoji in two', () => {
     const [old, now] = [text(), text()];
     const change = between(old, now);
     assert.equal(change.apply(Text.of(old.split('\n'))).toString(), now);
-    change.iterChanges((_a, _b, _c, _d, put) => assert.ok(put.toString().isWellFormed(), JSON.stringify([old, now])));
+    change.iterChanges((_a, _b, _c, _d, put) => assert.ok(!/\p{Surrogate}/u.test(put.toString()), JSON.stringify([old, now])));
   }
 });

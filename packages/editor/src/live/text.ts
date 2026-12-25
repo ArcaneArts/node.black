@@ -40,16 +40,17 @@ export const shared = StateField.define<Shared | null>({
   },
 });
 
+const HALF = /\p{Surrogate}/u;
 /** Half of an emoji cannot be sent to anybody, so it never gets into the text. */
 const whole = EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged || tr.annotation(settled)) return tr;
   let broken = false;
   tr.changes.iterChanges((_a, _b, _c, _d, text) => {
-    broken ||= !text.toString().isWellFormed();
+    broken ||= HALF.test(text.toString());
   });
   if (!broken) return tr;
   const changes: { from: number; to: number; insert: string }[] = [];
-  tr.changes.iterChanges((from, to, _c, _d, text) => changes.push({ from, to, insert: text.toString().toWellFormed() }));
+  tr.changes.iterChanges((from, to, _c, _d, text) => changes.push({ from, to, insert: text.toString().replace(new RegExp(HALF, 'gu'), '\uFFFD') }));
   return [{ changes, selection: tr.selection, effects: tr.effects, scrollIntoView: tr.scrollIntoView }];
 });
 

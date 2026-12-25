@@ -2199,6 +2199,10 @@ version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
  "jiff 1.1.1",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
  "tokio",
 ]
 
@@ -2298,6 +2302,7 @@ dependencies = [
  "nbk-driver",
  "nbk-example-calendar",
  "nbk-example-note",
+ "nbk-search",
  "nbk-store",
  "serde",
  "serde_json",

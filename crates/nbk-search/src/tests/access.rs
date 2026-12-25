@@ -224,10 +224,11 @@ impl Game {
             text,
             under: self.chance.one_in(6).then(|| id(&self.any())),
             kind: self.chance.one_in(10).then(|| "file".into()),
-            person: self
+            by: self
                 .chance
                 .one_in(10)
                 .then(|| id(USERS[self.chance.below(USERS.len())])),
+            has: self.chance.one_in(12).then(|| "file".into()),
             from: around(&mut self.chance),
             to: around(&mut self.chance),
             ahead: 0,

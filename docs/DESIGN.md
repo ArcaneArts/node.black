@@ -178,7 +178,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 
 | Operations | Do |
 | --- | --- |
-| `get`, `describe`, `list`, `find`, `search`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. |
+| `get`, `describe`, `list`, `find`, `search`, `suggest`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. `suggest` gives names while somebody types. |
 | `create`, `link`, `move`, `trash`, `restore`, `delete` | Change the tree. `delete` is for good, and only works on what is in the trash. |
 | `read`, `write`, `upload`, `query`, `tally`, `get_record`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, and `call` uses an action. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
@@ -682,6 +682,7 @@ kind:calendar in:projects before:2026-12-01 after:2026-11 on:yesterday
 ```
 
 - **Words** are found with and without accents, `Müller` also as `mueller`. `HarborMaster_v2.md` is found by `harbor`, `master`, `harbormaster` and `md`. Japanese, Chinese and Thai have no spaces, so they are kept as pairs of characters.
+- **Names while typing**, for links, the path bar and pickers, come from the same index: nodes and people, with what you used lately first. `projects/ap` is what starts with `ap` in a folder called `projects`.
 - **Who** wrote something counts as a word. `sam invoice` finds an invoice that Sam sent.
 - **Mistakes** are forgiven when there are fewer than five results: a wrong, missing or swapped letter, the second half of a compound such as `plan` in `Hafenplan`, two words written as one. If there is nothing at all, one word may be missing.
 - **The order** comes from where the words are, how close together, how new it is, and how often you opened it. Names count about three times as much as text. What you open is only ever used for you.
@@ -723,13 +724,33 @@ Somebody who can open very little would still wait while a common word is gone t
 1. **Following.** Every search first reads the list of changes to its end. That tells it where nodes are and who can open them, and writes nothing. So access is never late.
 2. **Reading.** Texts come after that, in bites of a fifth of a second. How far it got is saved in the same step as what it read. New changes go before old texts, so what you just wrote is found while the index is still being made.
 
+The tree owns the index and keeps it up to date in the background, from [one file](../crates/nbk-tree/src/search.rs). A server turns that on with one line, and without it everything else works. The tree also has the last word: each result that is about to be shown is checked once more, by the same code that every other operation uses.
+
+A driver is asked for the text of a record as nobody, or for a personal one as its owner.
+
 Moving or sharing a folder touches nothing that is in it. A changed record is read alone. If a driver cannot read something, its name is still found, and it is asked again after the next start.
 
 The file is thrown away and made again if it is damaged, if it is from another version, or if the list of changes is not the one it knows, as after a backup was put back.
 
 ### By meaning, later
 
-The text of everything is kept in the index, cut the same way every time. So embeddings can be made from it without asking a driver again.
+*Not built. Off by default when it is.*
+
+The text of everything is kept in the index, cut the same way every time. So embeddings can be made from it without asking a driver again. They would sit in the same file under the same numbers, which means that access works for them as it does for words: checked before anything is counted.
+
+What could run on the same machine, with no internet and an open license, looked up in December 2026:
+
+| Model | License | Size | What it takes to run |
+| --- | --- | --- | --- |
+| [bekko-static-embedding-v1](https://huggingface.co/hotchpotch/bekko-static-embedding-v1), 40 languages | MIT | 52 MB with 256 numbers for each piece, and 5 MB for its words | A table. Look up each word, take the average. No library. |
+| [potion-multilingual-128M](https://huggingface.co/minishlab/potion-multilingual-128M), 101 languages | MIT | About 128 million numbers | The same |
+| [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) | MIT | A real language model | A library to run it, and much more time for each text |
+
+By their authors' own tests, the first one is not far behind the third at finding texts (43.8 against 51.2 on one test, 50.0 against 50.9 on another), and well ahead of the second (32.2 and 37.9). Nobody else has confirmed that. In the same tests, plain word search was better in 21 of 37 comparisons. So it would add results to those from words, and never replace them.
+
+**What it would cost.** 256 bytes for each piece of text. The 200,000 messages and 20,000 files that the measurements below use come to about 300,000 pieces, so 77 MB. Comparing a question with all of them is one pass over that memory. That size needs no special index, and [sqlite-vec](https://github.com/asg017/sqlite-vec), which has one, still calls itself unfinished.
+
+The model would not come with the program. Whoever wants it puts the file in a folder.
 
 ## Ways to run it
 
