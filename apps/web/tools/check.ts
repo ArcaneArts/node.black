@@ -4,7 +4,8 @@
 
 import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollFrames, start, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
-import { MAIL } from './mail.ts';
+import { FILE } from './check-file.ts';
+import { MAIL } from './check-mail.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
 const FOLDER = ['Open', 'Share', 'Always sync', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Move to trash'];
@@ -15,7 +16,6 @@ const heading = (page: Page, name: string) => page.getByRole('heading', { name, 
 const dialog = (page: Page) => page.getByRole('dialog');
 
 const CHECKS: Check[] = [
-  ...MAIL,
   {
     name: 'tree: right-click, the button and the keyboard open the same menu', at: '/at/projects/api', on: desktop,
     async run(page) {
@@ -354,4 +354,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks(CHECKS, await start((to) => to.slice(1)));
+await runChecks([...CHECKS, ...FILE, ...MAIL], await start((to) => to.slice(1)));

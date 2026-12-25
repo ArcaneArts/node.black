@@ -10,7 +10,7 @@ use crate::seal::Seal;
 use crate::types::{Create, Delete, Rev, Saved};
 use crate::{Error, Result};
 use nbk_core::name_key;
-use nbk_driver::{Value, json};
+use nbk_driver::{Undo, Value, json};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// The first half of making a node that has its own file.
@@ -76,6 +76,7 @@ pub(crate) fn create(
         revs: (0, 1),
         was: &Value::Null,
         only_for: None,
+        undo: Undo::Automatic,
     };
     let change = list(conn, &happened)?;
     for to in new.also {
@@ -89,16 +90,16 @@ pub(crate) fn create(
         Some(notes) => take(conn, &new.id, notes)?,
         None => {
             // In the same revision that makes the node.
-            save::outcome(
-                conn,
-                &new.id,
-                &new.kind,
-                &new.by,
-                (1, 1),
-                None,
-                new.outcome,
-                &new.blobs,
-            )?;
+            let doing = save::Doing {
+                node: &new.id,
+                kind: &new.kind,
+                by: &new.by,
+                revs: (1, 1),
+                runner: None,
+                blobs: &new.blobs,
+                undo: Undo::Automatic,
+            };
+            save::outcome(conn, doing, new.outcome)?;
         }
     }
     changed_by(conn, &new.id, &new.by)?;
@@ -206,6 +207,7 @@ pub(crate) fn delete(conn: &Connection, gone: Delete, on_disk: bool) -> Result<S
         revs: (found.rev, after),
         was: &was,
         only_for: None,
+        undo: Undo::Automatic,
     };
     let change = list(conn, &happened)?;
     answer(conn, &gone.by, node, (after, Some(change)), Value::Null)

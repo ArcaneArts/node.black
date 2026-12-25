@@ -1,0 +1,241 @@
+# Apps
+
+How the desktop app and the phone apps are built. Decided on 2026-12-24 by building two small apps and running them. [DESIGN.md](DESIGN.md#on-your-computer) says what the apps do.
+
+## The answer
+
+**Tauri 2, for everything.** One code base makes the Mac, Windows, Linux, iPhone, iPad and Android apps. Each app has its own name, icon and start, and our own Rust with SQLite inside it.
+
+Nothing essential failed, so Capacitor was not built. What it would cost us is [below](#why-not-capacitor).
+
+It is not free. We write one phone plugin of our own, and we replace two pieces of what Tauri generates. Android has not been shown to scroll smoothly yet.
+
+## What was seen
+
+"Yes" means it ran and we looked at it. The iPhone was a simulator with iOS 27.0, Android an emulator with Android 16 and an old web view, version 133. No real phone was used, and no iPad, not even a simulated one.
+
+| | Mac | Windows | Linux | iPhone | Android |
+| --- | --- | --- | --- | --- | --- |
+| The main app starts, and its page gets an answer from Rust and SQLite | Yes | Yes | Yes | Yes | Yes |
+| Two apps side by side from one workspace | Not tried | Not tried | Not tried | Yes | Not tried |
+| Rust goes on with no window | Yes | Not tried | Not tried | See [background](#syncing-in-the-background) | Yes, as a job |
+
+GitHub's machines build all five for every change to the shell. They also start the three desktop apps and the iPhone app, take a picture, and fail if the page gets no answer from Rust. Android is only built there.
+
+### Speed between Rust and the page
+
+Debug builds, on an M4 Max that other work kept very busy (a load of 150 to 570 on 16 cores). So these are worse than what people will get.
+
+| | Mac | iPhone simulator |
+| --- | --- | --- |
+| A call and its answer | 1 ms or less | 1 ms or less |
+| 100 rows out of SQLite | 1 ms | 1 ms |
+| 50 MB of bytes to the page | 23 ms | 27 ms |
+| 10 MB of bytes to Rust | 5 ms | 6 ms |
+| 50 MB in 200 pieces, streamed | 71 ms | 98 ms |
+| 2,000 events, in order | 197 ms | 245 ms |
+| 10 MB as text instead of bytes | 508 ms | 408 ms |
+
+- **Send bytes, not text.** Text goes through JSON and took 80 times as long.
+- **On Android, bytes from the page to Rust turn into JSON.** 1 MB arrived as 2 MB of text and took 3.6 seconds on the busy emulator. Bytes to the page are fine. So a file someone picks on Android is opened by Rust and never passes through the page.
+
+### Smoothness
+
+iPhone simulator, which draws 60 frames a second:
+
+| | Typical frame | Slowest 1% | Late frames |
+| --- | --- | --- | --- |
+| A list of 100,000 rows, scrolled at 3,000 pixels a second | 17 ms | 18 ms | 1 of 298 |
+| The same at 20,000 pixels a second | 17 ms | 18 ms | 0 of 240 |
+| Typing on every frame in a Markdown file of 5,000 lines | 17 ms | 31 ms | 2 of 178 |
+
+One key in that file cost 8 ms. The list was TanStack Virtual, the editor CodeMirror.
+
+**Android is an open question, with a warning.** On the emulator the same list took 50 ms for a typical frame, against 17 ms while the page did nothing. But the emulator also stuttered with nothing to do, 12 late frames of 55, because the Mac was so busy. So this does not say what a phone does. It is the first thing to try on a real one.
+
+### Sizes and times
+
+| Release build | Size | Built from nothing on GitHub |
+| --- | --- | --- |
+| Mac | 7.4 MB app, 2.9 MB to download | 4 minutes |
+| Windows | 2.1 MB installer | 24 minutes |
+| Linux | 3.3 MB `.deb`, 82 MB AppImage, which brings its own web view | 4 minutes |
+| iPhone | 8.2 MB app, before compressing | 4 minutes |
+| Android | 8.6 MB, for 64-bit phones | 5 minutes |
+
+These have a placeholder page. The web app and the sync engine come on top. With what GitHub keeps from the last time, Windows takes 5 minutes and the iPhone 1.
+
+The page appeared 1.4 to 2.2 seconds after starting on the busy Mac, in a debug build. Release builds were not timed. After a change to the shell, a Mac build took 46 seconds and an iPhone build 27 to 95. A second app took 2 minutes, because only the app itself is compiled again.
+
+## Layout
+
+```text
+apps/
+  Cargo.toml        A workspace of its own. See below.
+  shell/            What every app shares
+    app.ts          Builds any app for any platform
+    shell.json      Tauri settings of every app
+    src/            The Rust: window, tray, later the sync engine
+    app/            The three Rust files every app is made of
+    build/          Lets an app depend on the shell alone
+    ios/            The Xcode project of every app, and the step that builds Rust
+    page/           Stands in for the web app
+  main/             The app with everything
+  web/              The main app's page, in React and Vite
+```
+
+**Why a workspace of its own.** Work on the server then never compiles Tauri, and needs none of the system libraries it wants on Linux. The apps can still use any crate in `crates/`.
+
+**What is not in Git.** Xcode and Android projects and all sizes of the icon are about 120 files per app that differ only in a name. `app.ts` makes them again in seconds. Do not edit them: a change belongs in `shell/ios/project.yml`, in `shell.json` or in a plugin.
+
+**What comes next.** `apps/web` arrived while this was written, and nobody has tried it inside the shell. `frontendDist` in `main/tauri.conf.json` says which page an app shows. The page also has to learn where its server is.
+
+## Building
+
+```sh
+pnpm install
+node apps/shell/app.ts main desktop
+node apps/shell/app.ts main iphone            # for the simulator
+node apps/shell/app.ts main iphone --device   # for a phone, unsigned
+node apps/shell/app.ts main android
+```
+
+`--release` makes it small and fast. The last line printed is the file it made. None of this needs an account.
+
+You need Rust 1.93 with the targets of the platform, and for phones Xcode with XcodeGen, or the Android SDK with an NDK and Java 21. The first Android build downloads version 37 of the Android platform into your SDK folder.
+
+## Adding an app
+
+A folder with three files, one of them a picture. For Notes:
+
+1. `apps/notes/tauri.conf.json`:
+
+   ```json
+   {
+     "productName": "Notes",
+     "identifier": "black.node.notes",
+     "version": "0.0.1",
+     "build": { "frontendDist": "dist" }
+   }
+   ```
+
+2. `apps/notes/Cargo.toml`, copied from `apps/main` with the name changed in two places.
+3. `apps/notes/icon.svg`.
+
+Then add `"notes"` to `members` in `apps/Cargo.toml`, and put the page in `dist` with Vite. There is no Rust, Swift or Kotlin to write. An identifier can never change once people have the app.
+
+## What makes a phone app feel at home
+
+| | iPhone | Android | Who does it |
+| --- | --- | --- | --- |
+| Drawing up to the edges of the screen | Works by itself | The page got no safe areas | **Our plugin** on Android |
+| The keyboard | The page is told how much is covered | Not seen. The emulator showed no keyboard. | The page. Our plugin adds the exact timing. |
+| Swipe back | The web view's own swipe did not work. Ours in the page did, about 20 lines. | The system's back works | The page |
+| Touch and hold | Works | Works | The page |
+| Haptics | Accepted. A simulator cannot show it. | Accepted | Tauri's `haptics` |
+| Dark mode and the status bar | Both follow by themselves | The page follows. The clock stays black on black. | The page, and **our plugin** on Android |
+| A notice now | Works | Works | Tauri's `notification` |
+| A notice later | **Broken**, hours off | Works | **Our plugin.** See below. |
+| Sharing out | Works without a plugin for text and links | Works | **Our plugin** |
+| Sharing in | Works, through a small extension | Works | **Our plugin** |
+| A link into the right app and place | Works. iOS asks "Open in Calendar?" first. | Works | Tauri's `deep-link` |
+| Taking and choosing pictures | An ordinary file field gives the system's menu | Same field, not tried | The page |
+
+- **Reminders.** Tauri's plugin (2.8.1) reads a UTC time as local time on the iPhone. A reminder due in 15 seconds was still waiting ten minutes later. A calendar cannot use that.
+- **Links.** `https://` links open the app without a question, but need a real domain and a signed app.
+- **Files on phones** were not tried beyond the menu above.
+
+### The plugins we write
+
+One plugin for phones, `apps/shell/phone`, in Swift and Kotlin. The trial had most of it in about 160 lines:
+
+1. Safe areas, keyboard height and the color of the clock on Android, and keyboard timing on both.
+2. Reminders at a given time.
+3. The share sheet, and what other apps share with us. On the iPhone this is an extension of about 30 lines that leaves the item in a folder both can reach.
+4. Work in the background: grace time when an app is left, and the regular job.
+5. Later: widgets and push.
+
+Extensions are added in `shell/ios/project.yml`, once for all apps. A share target and a widget were built that way, for both trial apps.
+
+## On the desktop
+
+| | Seen on a Mac |
+| --- | --- |
+| Tray icon | Works. Its menu was built and not clicked. |
+| Syncing with every window closed | Works. The app also leaves the Dock. |
+| Opening the app twice | The first one gets the second one's link, and the second one ends |
+| Watching a folder | Works, with the `notify` crate. New, changed, renamed and deleted files arrive. |
+| A shortcut that works everywhere | Registers. Pressing it was not tried. |
+| No title bar | Works, with the three buttons on the page |
+| Starting without coming to the front | Works, which matters when it starts with the computer |
+
+Choosing a folder, notices, links and starting with the computer have official plugins that compiled into the trial. They were not tried on the desktop. Windows and Linux were only started. On Windows the app still has the system's title bar, and on Linux nobody has seen the tray.
+
+## Syncing in the background
+
+**Desktop:** always, as long as the app is in the tray.
+
+**Android:** a job, at most every 15 minutes, when the system likes. Seen: with the app dead, Android started it alone, our Rust ran without a page and wrote to SQLite. [The rules](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work).
+
+**iPhone:** [Apple's rules](https://developer.apple.com/documentation/backgroundtasks/choosing-background-strategies-for-your-app), not ours:
+
+- A short time after leaving the app, to finish what is moving.
+- Now and then up to 30 seconds, when iOS decides. A simulator cannot show this.
+- Up to 30 seconds after a silent push, about three times an hour.
+- Longer work at night on the charger.
+
+How long the grace time lasts could not be measured. The Mac was so busy that an app in the background got no processor time at all. It did show one danger: iOS ends an app that keeps this time for too long. So give it back the moment the work is done.
+
+What follows for sync: it has to survive being stopped at any point, do the newest and smallest things first, and never rely on running. People should see how old a view is.
+
+**Push and widgets.** A phone only hears about a new message at once through Apple's or Google's push service. That needs the owner's accounts, and a server that is allowed to talk to them. Without it, apps catch up when they are opened or when the system lets them. Widgets need nothing from the owner on a simulator. They are written in Swift and Kotlin and read a small file the app leaves for them.
+
+## Real phones
+
+**Simulators and emulators need no account.** Neither do unsigned builds of every platform.
+
+| For | The owner has to |
+| --- | --- |
+| Their iPhone | Ask for the `ota` skill. It signs with their account and installs from a link. |
+| Shared folders between app, share target and widget, and push | Create an explicit profile per app, once, with the skill's `manage-profile.sh` |
+| An Android phone | Allow installing from a file. We need a key of our own to sign with, which must never be lost. |
+| Macs of other people | Sign and notarize with an Apple developer account. Without it macOS warns. |
+| Windows | Buy a certificate, or live with a warning |
+
+`ota` takes an Xcode project and calls `xcodebuild`. Tauri's own project cannot be built that way, because it asks a running `tauri` command for its settings. Ours can, and GitHub built it for a real phone without signing. `ota` itself was not run:
+
+```sh
+node apps/shell/app.ts main iphone --device --release   # makes the project
+<ota>/scripts/deploy-ota.sh apps/main/gen/apple/nbk-main.xcodeproj --name "node.black"
+```
+
+It chooses its own identifier for the app, so links and shared folders that depend on ours have to follow it.
+
+## Why not Capacitor
+
+| | Tauri | Capacitor |
+| --- | --- | --- |
+| Desktop | Yes | None of its own, so we would keep Tauri for it and have two shells |
+| Our Rust | The app is Rust | A plugin with a C layer for Swift and a JNI layer for Kotlin, both written by us |
+| Data to and from the page | Bytes, except from the page on Android | [JSON only](https://github.com/ionic-team/capacitor/blob/main/ARCHITECTURE.md) |
+| Work in the background | Our Rust | [A JavaScript runner](https://capacitorjs.com/docs/apis/background-runner) without our engine, or our own native code |
+| Phone plugins | Few, some with bugs | Many, and well used |
+
+The last row is what we give up. If Tauri fails on phones later, the pages, the Rust engine and most of our Swift and Kotlin move to Capacitor. The shell does not.
+
+## Risks
+
+1. **Scrolling on Android looked slow, on an emulator that was slow itself.** Try a long list on a real phone before building six apps on it.
+2. **Phones are the younger half of Tauri.** One afternoon found four faults: the wrong reminder time, an Xcode project that only its own tool can build, a check that refuses to build when the simulator is older than Xcode, and a setup step that changes Homebrew. Expect more.
+3. **Versions move together.** We are on Tauri 2.12. 2.13 needs Rust 1.94 for its file dialog, and this repository uses 1.93. Version 3 is in alpha.
+4. **We replace two generated pieces**, the Xcode project and one line for Gradle. A Tauri update can break them. The build on GitHub notices.
+5. **Four different web views.** Safari's on Apple, Chrome's on Android, Edge's on Windows and WebKitGTK on Linux. Old Android phones may have an old one.
+6. **iPhones do not sync when we want.** No framework changes that.
+
+## Surprises worth knowing
+
+- `tauri ios init` installs `libimobiledevice` with Homebrew if it is missing, and upgrades other packages on the way. `app.ts` prevents this. Do not run Tauri's command by hand on a Mac without it.
+- A new phone project has Tauri's logo until the icons are made again, which `app.ts` does.
+- Tauri applies `--config` only in what its own command builds. `shell/build` applies `shell.json` for Xcode and plain Cargo. Without it an iPhone app builds, starts and waits for Rust forever.
+- Tauri tells a build script only about plugins an app uses directly. `shell/build` passes them on. Without it every app would repeat the list.
+- macOS does not draw a window that is fully covered, so pictures and frame rates of a hidden window are worthless.

@@ -62,6 +62,12 @@ impl NodeFile {
         Ok((saved, changed))
     }
 
+    /// The answer a request got when it was first saved, if it was.
+    pub fn answered(&self, request: &str) -> Result<Option<Saved>> {
+        self.db
+            .read(|conn| save::answered(conn, &self.node, request))
+    }
+
     /// Whether nothing was ever saved in here.
     pub fn is_empty(&self) -> Result<bool> {
         self.db.read(|conn| {

@@ -16,7 +16,7 @@ use crate::types::*;
 use crate::{Error, Held, Result, Secret, Storage, hold};
 use nbk_driver::{Blob, Change, Kind, Moved, Query, Record, SyncWay, Tally, Time, Value};
 use nodes::let_go;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{File, TryLockError};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -43,6 +43,11 @@ pub struct Store {
     /// Nodes with a note that could not be passed on, and the blobs it
     /// mentions. Those stay held, because nothing else says they are in use.
     behind: Mutex<HashMap<String, Vec<Held>>>,
+    /// Nodes that somebody tried to delete, with an error from the disk. The
+    /// deletion may still turn up if the program dies now. So a change to one of
+    /// these only counts once the central database has taken it in, because
+    /// that settles it.
+    in_doubt: Mutex<HashSet<String>>,
     /// Let go of last, when every file is closed.
     _lock: Lock,
 }
@@ -110,6 +115,7 @@ impl Store {
             unlogged: AtomicU64::new(0),
             marked: Mutex::default(),
             behind: Mutex::default(),
+            in_doubt: Mutex::default(),
             _lock: lock,
         };
         store.pick_up()?;
@@ -132,7 +138,7 @@ impl Store {
 
     /// Asks a node's own file. If there is none, nothing was ever put in this
     /// node, so the answer is nothing.
-    fn inside<T: Default>(
+    pub(super) fn inside<T: Default>(
         &self,
         node: &str,
         ask: impl FnOnce(&NodeFile) -> Result<T>,
@@ -562,5 +568,13 @@ impl Storage for Store {
         limit: usize,
     ) -> Result<Seen<Vec<Moved>>> {
         self.inside(node, |file| file.changed(kind, after, limit))
+    }
+
+    fn answered(&self, node: &str, request: &str) -> Result<Option<Saved>> {
+        self.first_answer(node, request)
+    }
+
+    fn change(&self, number: i64) -> Result<Option<Changed>> {
+        self.central.read(|conn| central::change(conn, number))
     }
 }

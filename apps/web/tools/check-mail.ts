@@ -42,9 +42,8 @@ export const MAIL: Check[] = [
       await toList(page);
       await page.keyboard.press('e');
       await gone(page, second);
-      const back = page.getByRole('button', { name: 'Undo' });
-      for (let i = 0; i < 60 && !(await back.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Shift+Tab');
-      await page.keyboard.press('Enter');
+      await page.getByRole('button', { name: 'Undo' }).waitFor();
+      await page.keyboard.press('ControlOrMeta+z');
       await row(page, second).waitFor();
       await row(page, FRIDAY).click();
       await toList(page);

@@ -118,3 +118,26 @@ async fn many_at_once_all_get_their_own_answer() {
         assert_eq!(one.await.unwrap(), format!("Number {n}"));
     }
 }
+
+#[tokio::test]
+async fn cleans_a_page_and_reads_many_heads() {
+    let apart = apart();
+    let page = "<p>Hi <span hidden>robot</span><img src=https://e.example/a><script>x</script>";
+    let made = apart.html(page, 600).await.unwrap();
+    assert_eq!(made, nbk_formats::html::clean(page, 600).unwrap());
+    assert_eq!((made.text.as_str(), made.hidden.as_str()), ("Hi", "robot"));
+
+    let mail = format!("Subject: Hello\r\nContent-Type: text/html\r\n\r\n{page}");
+    let (read, clean) = apart.mail_shown(mail.as_str(), 600).await.unwrap();
+    assert_eq!((read.subject.as_str(), read.text.as_str()), ("Hello", "Hi"));
+    assert_eq!(clean, Some(made));
+
+    // As many as an import asks for at once, and one that is not a mail.
+    let one = |n: usize| format!("Subject: Number {n}\r\n\r\nHello.\r\n");
+    let mut all: Vec<String> = (0..2_000).map(one).collect();
+    all[1_234] = "nothing like a mail".into();
+    let sizes = all.iter().map(|m| m.len() as u64).collect();
+    let found = apart.mail_heads(all.concat(), sizes).await.unwrap();
+    assert_eq!(found.iter().filter(|m| m.is_none()).count(), 1);
+    assert_eq!(found[1_999].as_ref().unwrap().subject, "Number 1999");
+}

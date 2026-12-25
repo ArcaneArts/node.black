@@ -11,7 +11,7 @@ use super::total::keep_up;
 use crate::note::Wakes;
 use crate::types::{Base, By, Line, Rev, Save, Saved, Usage};
 use crate::{Error, Hash, Held, Result};
-use nbk_driver::{Blob, Change, Kind, Outcome, Value, json};
+use nbk_driver::{Blob, Change, Kind, Outcome, Undo, Value, json};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeMap;
 
@@ -46,13 +46,16 @@ pub(crate) fn save(conn: &Connection, save: Save) -> Result<Saved> {
     let reply = save.outcome.reply.clone();
     let change = outcome(
         conn,
-        &save.node,
-        &save.kind,
-        &save.by,
-        (found.rev, found.rev + 1),
-        save.runner.as_deref(),
+        Doing {
+            node: &save.node,
+            kind: &save.kind,
+            by: &save.by,
+            revs: (found.rev, found.rev + 1),
+            runner: save.runner.as_deref(),
+            blobs: &save.blobs,
+            undo: save.undo.clone(),
+        },
         save.outcome,
-        &save.blobs,
     )?;
     tell(conn, &save.node, &save.by, &save.tell)?;
     let rev = found.rev + Rev::from(change.is_some());
@@ -64,20 +67,23 @@ pub(crate) fn ran(save: &Save) -> Option<(String, i64)> {
     save.runner.clone().zip(save.woken)
 }
 
+/// What an outcome is for, and who it is from.
+pub(super) struct Doing<'a> {
+    pub node: &'a str,
+    pub kind: &'a Kind,
+    pub by: &'a By,
+    /// The revision before and after.
+    pub revs: (Rev, Rev),
+    pub runner: Option<&'a str>,
+    pub blobs: &'a [Held],
+    pub undo: Undo,
+}
+
 /// Saves an outcome in the given revision. Returns the number of the change if
 /// the contents are different now. If not, there is no new revision. If the two
 /// revisions are the same one, the node was just made, and that is listed.
-#[expect(clippy::too_many_arguments, reason = "making a node shares this")]
-pub(super) fn outcome(
-    conn: &Connection,
-    node: &str,
-    kind: &Kind,
-    by: &By,
-    (before, after): (Rev, Rev),
-    runner: Option<&str>,
-    outcome: Outcome,
-    blobs: &[Held],
-) -> Result<Option<i64>> {
+pub(super) fn outcome(conn: &Connection, it: Doing<'_>, outcome: Outcome) -> Result<Option<i64>> {
+    let Doing { node, kind, by, .. } = it;
     nobody_is_forgotten(&outcome)?;
     let mut new = None;
     for change in outcome.changes {
@@ -90,10 +96,10 @@ pub(super) fn outcome(
         }
     }
     let changed = match new {
-        Some(blob) => set_contents(conn, node, by, (before, after), &blob, blobs)?,
+        Some(blob) => set_contents(conn, &it, &blob)?,
         None => None,
     };
-    if let Some(runner) = runner {
+    if let Some(runner) = it.runner {
         set_memo(conn, node, runner, &outcome.memo)?;
     }
     if !outcome.wakes.is_empty() {
@@ -122,14 +128,14 @@ struct Version {
     bytes: u64,
 }
 
-fn set_contents(
-    conn: &Connection,
-    node: &str,
-    by: &By,
-    (before, after): (Rev, Rev),
-    blob: &Blob,
-    blobs: &[Held],
-) -> Result<Option<i64>> {
+fn set_contents(conn: &Connection, it: &Doing<'_>, blob: &Blob) -> Result<Option<i64>> {
+    let Doing {
+        node,
+        by,
+        revs: (before, after),
+        blobs,
+        ..
+    } = *it;
     let hash = named(blob.id.as_str())?;
     let old = current(conn, node)?;
     if old.as_ref().is_some_and(|old| old.hash == hash) {
@@ -193,6 +199,7 @@ fn set_contents(
         revs: (before, after),
         was: &was,
         only_for: None,
+        undo: it.undo.clone(),
     };
     list(conn, &happened).map(Some)
 }

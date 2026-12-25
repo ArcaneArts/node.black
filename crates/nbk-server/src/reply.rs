@@ -1,0 +1,127 @@
+//! Turning answers and errors into HTTP.
+
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use nbk_core::Error;
+use serde::Serialize;
+use serde_json::Value;
+use std::time::Duration;
+
+/// An [`Error`] on its way out. The body is always the error from the one list,
+/// with the same in words as `message`.
+#[derive(Debug)]
+pub(crate) struct Fail {
+    error: Error,
+    status: StatusCode,
+    wait: Option<Duration>,
+    prove: bool,
+}
+
+/// What everything that answers over HTTP gives back.
+pub(crate) type Reply<T = Response> = Result<T, Fail>;
+
+impl Fail {
+    /// The same error with another status, where HTTP has a better word for it.
+    pub(crate) fn with(error: Error, status: StatusCode) -> Self {
+        Self {
+            status,
+            ..error.into()
+        }
+    }
+
+    /// Whether it is only that nobody is signed in.
+    pub(crate) fn signed_out(&self) -> bool {
+        self.error == Error::SignedOut
+    }
+
+    /// Too many tries. Nothing was looked at.
+    pub(crate) fn wait(wait: Duration) -> Self {
+        let seconds = wait.as_secs().max(1);
+        let why = format!("too many tries. Wait {seconds} seconds and try again");
+        Self {
+            wait: Some(wait),
+            ..Self::with(Error::refused(why), StatusCode::TOO_MANY_REQUESTS)
+        }
+    }
+
+    /// Somebody is signed in, and has to show once more that it is them.
+    pub(crate) fn prove() -> Self {
+        let why = "show that it is you first: enter your password or use a passkey";
+        Self {
+            prove: true,
+            ..Self::with(Error::refused(why), StatusCode::FORBIDDEN)
+        }
+    }
+}
+
+/// Every error has one status. There is no catch-all, so a new error does not
+/// compile until somebody has decided.
+fn status(error: &Error) -> StatusCode {
+    match error {
+        Error::SignedOut => StatusCode::UNAUTHORIZED,
+        Error::NotFound { .. } => StatusCode::NOT_FOUND,
+        Error::NoAccess { .. } => StatusCode::FORBIDDEN,
+        Error::BadInput { .. } => StatusCode::BAD_REQUEST,
+        Error::Refused { .. } | Error::Taken { .. } | Error::Conflict { .. } => {
+            StatusCode::CONFLICT
+        }
+        Error::Full { .. } => StatusCode::INSUFFICIENT_STORAGE,
+        Error::Unsupported { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+        Error::Unavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
+        Error::Broken { .. } => StatusCode::INTERNAL_SERVER_ERROR,
+    }
+}
+
+impl From<Error> for Fail {
+    fn from(error: Error) -> Self {
+        Self {
+            status: status(&error),
+            error,
+            wait: None,
+            prove: false,
+        }
+    }
+}
+
+/// The error as every door sends it: the fields from the list, and `message`.
+pub(crate) fn error_json(error: &Error) -> Value {
+    let mut out = serde_json::to_value(error).unwrap_or_default();
+    if let Value::Object(out) = &mut out {
+        out.insert("message".into(), error.to_string().into());
+    }
+    out
+}
+
+impl IntoResponse for Fail {
+    fn into_response(self) -> Response {
+        let mut body = error_json(&self.error);
+        if let (true, Value::Object(body)) = (self.prove, &mut body) {
+            body.insert("prove".into(), true.into());
+        }
+        let mut out = json(self.status, &body);
+        if let Some(wait) = self.wait {
+            let seconds = HeaderValue::from(wait.as_secs().max(1));
+            out.headers_mut().insert(header::RETRY_AFTER, seconds);
+        }
+        out
+    }
+}
+
+/// An answer as JSON. Never kept by a browser, because access can end.
+pub(crate) fn json(status: StatusCode, body: &impl Serialize) -> Response {
+    match serde_json::to_vec(body) {
+        Ok(bytes) => {
+            let headers = [
+                (header::CONTENT_TYPE, "application/json"),
+                (header::CACHE_CONTROL, "no-store"),
+            ];
+            (status, headers, bytes).into_response()
+        }
+        Err(e) => Fail::from(Error::broken(format!("the answer is not JSON: {e}"))).into_response(),
+    }
+}
+
+/// [`json`] for something that worked.
+pub(crate) fn ok(body: &impl Serialize) -> Response {
+    json(StatusCode::OK, body)
+}
