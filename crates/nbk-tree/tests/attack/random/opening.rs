@@ -46,12 +46,14 @@ impl Opening {
             && lists(model, &self.to).is_subset(&self.within)
     }
 
-    /// Whether somebody may hear what it is called: every Admin of something it
-    /// leads to, or that is in there.
+    /// Whether somebody may hear what it is called: whoever made it, whoever
+    /// manages accounts, and every Admin of what it leads to or of something in
+    /// there.
     pub fn is_told_to(&self, model: &Model, seat: &Seat) -> bool {
         let decides = |id: &Id| model.level(seat, id) == Some(Level::Admin);
+        let shown = |id: &Id| model.nodes.contains_key(&self.to) && model.is_in(id, &self.to);
         let mut all = model.nodes.keys();
-        all.any(|id| model.is_in(id, &self.to) && decides(id))
+        self.maker == seat.user || all.any(|id| (id == "node:users" || shown(id)) && decides(id))
     }
 
     /// Whether a node is part of what it shows.
@@ -102,6 +104,12 @@ impl World {
                 until,
                 ended: false,
             });
+            // From here on, and not only after the next step.
+            for (seat, ear) in self.seats.iter().zip(&mut self.ears) {
+                if self.model.works(seat) {
+                    ear.learn(&self.model, seat, &self.openings);
+                }
+            }
         }
     }
 

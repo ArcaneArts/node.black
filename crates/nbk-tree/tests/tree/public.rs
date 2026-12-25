@@ -172,7 +172,9 @@ async fn a_link_asks_no_driver() {
         // That it is there may be seen, like any other thing in the folder.
         stage.ok(&anybody, "get", json!({ "ref": list })).await;
     }
-    stage.ok(&stage.dana, "read", json!({ "ref": thing })).await;
+    stage
+        .ok(&stage.dana, "get_record", json!({ "ref": thing }))
+        .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
