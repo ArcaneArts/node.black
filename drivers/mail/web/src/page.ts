@@ -134,6 +134,7 @@ export function frameOf(page: Page, colors: string, address: (path: string) => s
 /** Whether it is shown on white paper of its own. */
 export const isRich = (page: Page): boolean => Boolean(page.html && isPainted(page.html));
 
+// inside a canvas: the frame around a letter from a stranger, in frame.tsx
 const STYLE = `
 html{overflow:hidden;color-scheme:light dark}
 /* A frame is see-through only if it is as dark as the page around it. */

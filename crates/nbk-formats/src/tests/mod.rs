@@ -7,4 +7,5 @@ mod mail;
 mod mbox;
 mod mutate;
 mod office;
+mod pdf;
 mod text;

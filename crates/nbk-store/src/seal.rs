@@ -93,7 +93,13 @@ impl Seal {
         }
         let key = match std::fs::read(&self.file).map(Zeroizing::new) {
             Err(e) if e.kind() == ErrorKind::NotFound && make => self.make_key()?,
-            read => read.map_err(|e| Error::io(&self.file, &e))?,
+            read => {
+                let key = read.map_err(|e| Error::io(&self.file, &e))?;
+                // The program may have died last time between giving the key its
+                // name and flushing that. Nothing may be sealed with it before.
+                self.flush_name()?;
+                key
+            }
         };
         let cipher = XChaCha20Poly1305::new_from_slice(&key);
         let cipher = cipher.map_err(|_| self.wrong("this is not a key"))?;
@@ -114,9 +120,14 @@ impl Seal {
         drop(file);
         passed!("a key is written");
         ThisDisk.rename(&unfinished, &self.file).map_err(about)?;
-        flush_folder(self.file.parent().unwrap_or(Path::new(".")))?;
+        self.flush_name()?;
         passed!("a key is made");
         Ok(key)
+    }
+
+    fn flush_name(&self) -> Result<()> {
+        step!("flush the folder of the key");
+        flush_folder(self.file.parent().unwrap_or(Path::new(".")))
     }
 
     fn wrong(&self, why: &str) -> Error {

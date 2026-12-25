@@ -3,11 +3,12 @@
 mod folders;
 mod handoff;
 mod nodes;
+mod reached;
 mod upkeep;
 
 use crate::blobs::Blobs;
-use crate::central::{self, Floor, Found};
-use crate::db::Db;
+use crate::central::{self, Found};
+use crate::db::{Db, IfMissing};
 use crate::disk::{Disk, ThisDisk, flush_folder};
 use crate::inside::{Files, NodeFile};
 use crate::logs::Logs;
@@ -18,7 +19,7 @@ use nbk_driver::{Blob, Change, Kind, Moved, Query, Record, SyncWay, Tally, Time,
 use nodes::let_go;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{File, TryLockError};
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
@@ -26,6 +27,7 @@ use std::time::{Duration, Instant};
 
 /// Everything in one folder.
 pub struct Store {
+    folder: PathBuf,
     central: Db,
     files: Files,
     /// Where nodes that sync in their own way have their folders.
@@ -37,9 +39,14 @@ pub struct Store {
     logging: Mutex<()>,
     /// Changes since that was last done.
     unlogged: AtomicU64,
-    /// Node files that are marked, with what the central database had heard
-    /// from them by then.
-    marked: Mutex<HashMap<String, Floor>>,
+    /// Node files that are marked.
+    marked: Mutex<HashSet<String>>,
+    /// Node files that were compared with the central database since the store
+    /// was opened.
+    met: Mutex<HashSet<String>>,
+    /// A change that the central database is known to have had, on disk outside
+    /// of it.
+    reached: Mutex<i64>,
     /// Nodes with a note that could not be passed on, and the blobs it
     /// mentions. Those stay held, because nothing else says they are in use.
     behind: Mutex<HashMap<String, Vec<Held>>>,
@@ -89,7 +96,14 @@ impl Store {
         let folder = &std::path::absolute(folder).map_err(|e| Error::io(folder, &e))?;
         std::fs::create_dir_all(folder).map_err(|e| Error::io(folder, &e))?;
         let lock = lock(folder)?;
-        let central = central::open(&folder.join("org.db"))?;
+        // Made only if there is nothing yet that it could be missing for.
+        // Starting over would take everything there is for unused.
+        let missing = if is_used(folder)? {
+            IfMissing::Fail
+        } else {
+            IfMissing::Make
+        };
+        let central = central::open(&folder.join("org.db"), missing)?;
         let (nodes, logs) = (folder.join("nodes"), folder.join("logs"));
         let folders = folder.join("folders");
         for one in [&nodes, &logs, &folders] {
@@ -105,6 +119,7 @@ impl Store {
             flush_folder(above)?;
         }
         let store = Self {
+            folder: folder.clone(),
             central,
             files: Files::new(nodes, limits.node_files),
             folders,
@@ -114,10 +129,13 @@ impl Store {
             logging: Mutex::default(),
             unlogged: AtomicU64::new(0),
             marked: Mutex::default(),
+            met: Mutex::default(),
+            reached: Mutex::default(),
             behind: Mutex::default(),
             in_doubt: Mutex::default(),
             _lock: lock,
         };
+        store.look_for_older()?;
         store.pick_up()?;
         // If this does not work now, the lines wait where they are.
         let _ = store.log();
@@ -147,7 +165,7 @@ impl Store {
             // It would be the path of some other file.
             return Err(Error::not_found(format!("node {node}")));
         }
-        let answer = self.files.get(node).and_then(|file| ask(&file));
+        let answer = self.file(node).and_then(|file| ask(&file));
         match answer {
             Err(Error::Missing { file }) => {
                 let entry = self.entry(node)?;
@@ -167,8 +185,9 @@ impl Drop for Store {
     fn drop(&mut self) {
         let _ = self.log();
         let _ = self.write_visits();
+        let _ = self.write_reached();
         if hold(&self.behind).is_empty() {
-            let nodes: Vec<String> = hold(&self.marked).drain().map(|(node, _)| node).collect();
+            let nodes: Vec<String> = hold(&self.marked).drain().collect();
             if !nodes.is_empty() {
                 passed!("the store is closing");
                 let _ = self
@@ -215,6 +234,30 @@ fn lock(folder: &Path) -> Result<Lock> {
             Err(TryLockError::Error(e)) => return Err(Error::io(&path, &e)),
         }
     }
+}
+
+/// Whether there is anything in this folder that a central database would know
+/// about. Without one it is all unexplained, and the database is missing.
+fn is_used(folder: &Path) -> Result<bool> {
+    let list = |folder: &Path| match std::fs::read_dir(folder) {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Vec::new()),
+        found => {
+            let files = found.and_then(|files| files.collect::<std::io::Result<Vec<_>>>());
+            files.map_err(|e| Error::io(folder, &e))
+        }
+    };
+    for name in ["nodes", "logs", "folders"] {
+        if !list(&folder.join(name))?.is_empty() {
+            return Ok(true);
+        }
+    }
+    // The folders for blobs, apart from the one for half-written files.
+    let blobs = list(&folder.join("blobs"))?;
+    let reached = folder.join(reached::REACHED).exists();
+    // Changes that were not moved into the database yet, and it is gone.
+    let log = std::fs::metadata(folder.join("org.db-wal"));
+    let only_log = !folder.join("org.db").exists() && log.is_ok_and(|log| log.len() > 0);
+    Ok(reached || only_log || blobs.iter().any(|one| one.file_name() != "new"))
 }
 
 /// Whether what is inside this kind of node gets a file of its own.
@@ -278,11 +321,6 @@ impl Storage for Store {
     }
 
     fn delete(&self, delete: Delete) -> Result<Saved> {
-        let by = delete.by.clone();
-        if let Some(before) = self.central.read(|conn| central::first_answer(conn, &by))? {
-            return Ok(before);
-        }
-        self.entry(&delete.node)?;
         let saved = self.delete_all(delete)?;
         self.after_a_change();
         Ok(saved)
@@ -382,13 +420,13 @@ impl Storage for Store {
 
     fn activity(&self, ask: &Ask) -> Result<Vec<Logged>> {
         // First the lines that are still on their way, so nothing is missing.
-        self.log()?;
-        self.logs.activity(ask)
+        let failed = self.log()?;
+        self.logs.activity(ask, failed)
     }
 
     fn openings(&self, ask: &Ask) -> Result<Vec<Opening>> {
-        self.write_visits()?;
-        self.logs.openings(ask)
+        let failed = self.write_visits()?;
+        self.logs.openings(ask, failed)
     }
 
     fn tidy(&self) -> Result<()> {
@@ -452,7 +490,12 @@ impl Storage for Store {
     }
 
     fn due(&self, by: Time, limit: usize) -> Result<Vec<Due>> {
-        self.central.read(|conn| central::due(conn, by, limit))
+        let next = self.next_wake()?;
+        if next.is_none_or(|next| next > by) {
+            return Ok(Vec::new()); // Nothing to write down.
+        }
+        self.central
+            .write(move |conn| central::due(conn, by, limit))
     }
 
     fn next_wake(&self) -> Result<Option<Time>> {
