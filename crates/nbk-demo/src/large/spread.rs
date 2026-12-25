@@ -79,6 +79,19 @@ struct Pool {
 
 async fn pools(yard: &Yard, count: usize) -> Result<Arc<Vec<Pool>>> {
     let texts = (count / 20).clamp(1, TEXTS);
+    let paint = |n: usize| {
+        let scene = Scene {
+            seed: n as u32,
+            sky: n % 6,
+            sun: (0.3, 0.4),
+            fog: 0.2,
+            boats: &[],
+            jetty: n.is_multiple_of(2),
+        };
+        scene.paint(48).jpeg()
+    };
+    let pictures = 0..(count / 50).clamp(1, PICTURES);
+    let painted: Vec<_> = pictures.map(paint).collect();
     let mut out = Vec::new();
     for hand in yard.hands() {
         let uploaded = Arc::new(Mutex::new(vec![String::new(); texts]));
@@ -95,16 +108,8 @@ async fn pools(yard: &Yard, count: usize) -> Result<Arc<Vec<Pool>>> {
         })
         .await?;
         let mut pictures = Vec::new();
-        for n in 0..PICTURES {
-            let scene = Scene {
-                seed: n as u32,
-                sky: n % 6,
-                sun: (0.3, 0.4),
-                fog: 0.2,
-                boats: &[],
-                jetty: n % 2 == 0,
-            };
-            pictures.push(hand.upload(scene.paint(48).jpeg()).await?);
+        for picture in &painted {
+            pictures.push(hand.upload(picture.clone()).await?);
         }
         let texts = std::mem::take(&mut *uploaded.lock().unwrap_or_else(PoisonError::into_inner));
         out.push(Pool {
