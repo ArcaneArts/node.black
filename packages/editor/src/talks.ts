@@ -126,7 +126,8 @@ function facesOf(state: EditorState, talks: readonly Talk[], chosen: string | nu
   const at = places(marks);
   for (const talk of talks) {
     const place = at.get(talk.id);
-    if (!place) continue;
+    // Words that nobody said something about, such as the ones a search found.
+    if (!place || talk.who === '') continue;
     const line = state.doc.lineAt(place.from);
     const nth = lines.get(line.from) ?? 0;
     lines.set(line.from, nth + 1);

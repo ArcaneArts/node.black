@@ -357,10 +357,10 @@ async fn replies(book: &Book<'_>, found: Found, post: Post<'_>) -> Result<Outcom
                 }
             }
             let mut values = crate::tell::sentence(&whole, &one);
-            values.insert("who".into(), guest.called().into());
             values.insert("answer".into(), answer.unwrap_or("nothing").into());
-            out.activity
-                .push(Activity::new("their_answer", values.clone()));
+            let line = crate::tell::about(&guest, ("user_answer", "their_answer"), &values);
+            values = line.values.clone();
+            out.activity.push(line);
             // Somebody with an account here said so themselves already.
             let maker = whole.maker.as_ref().and_then(|m| m.user.clone());
             if let Some(user) = maker.filter(|_| guest.user.is_none()) {

@@ -220,10 +220,13 @@ async fn an_ai_that_is_refused_asks_once() {
     stage.ok(&stage.dana, "see_notices", json!({})).await;
     let names = stage.ok(&ada, "list", json!({ "ref": "/legal" })).await;
     for file in names["items"].as_array().unwrap() {
-        for _ in 0..2 {
-            let refused = stage.run(&bot, "read", json!({ "ref": file["ref"] })).await;
-            assert_eq!(refused, Err(Error::NoAccess { needs: Level::Read }));
-        }
+        let no = Err(Error::NoAccess { needs: Level::Read });
+        let read = json!({ "ref": file["ref"] });
+        assert_eq!(stage.run(&bot, "read", read.clone()).await, no);
+        // The other way to get contents, which a download and an AI use.
+        let read = serde_json::from_value(read).unwrap();
+        let opened = stage.tree.open(&bot, read).await;
+        assert_eq!(opened.map(|_| Value::Null), no);
     }
     let expected = ["would like to have read here (Some(10) times)"];
     assert_eq!(told(&stage, &ada).await, expected);
