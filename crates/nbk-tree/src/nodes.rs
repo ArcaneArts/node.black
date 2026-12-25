@@ -1,14 +1,16 @@
 //! Looking at nodes, making them, and moving them around.
 
+use crate::acting::weight;
 use crate::drivers::{LINK, Work};
 use crate::find::Found;
 use crate::people::Me;
 use crate::place::Place;
-use crate::{Inner, TOP, USERS, ids, limit, not_yet, stored};
+use crate::{Inner, USERS, ids, limit, not_yet, stored};
 use nbk_core::*;
 use nbk_driver::{Change, Fields, Kind, SyncWay, Thing, Value};
 use nbk_store::{By, Create, Entry as Stored, Line, To};
 use std::collections::HashSet;
+use std::sync::Arc;
 
 impl Inner {
     /// A node, as somebody may see it.
@@ -120,7 +122,7 @@ impl Inner {
 
     pub fn get(&self, me: &Me, at: &Found) -> Result<Entry> {
         at.whole()?;
-        Ok(self.entry(me, &at.place, &at.entry))
+        self.trashed_entry(me, &at.place, &at.entry)
     }
 
     pub fn describe(&self, me: &Me, at: &Found) -> Result<Description> {
@@ -183,7 +185,7 @@ impl Inner {
     }
 
     /// The name something gets in a folder: this one, or a free one like it.
-    fn name_in(&self, folder: &NodeId, name: &str, rename: bool) -> Result<String> {
+    pub fn name_in(&self, folder: &NodeId, name: &str, rename: bool) -> Result<String> {
         check_name(name)?;
         match self.is_free(folder, name) {
             Err(Error::Taken { .. }) if rename => {
@@ -211,6 +213,9 @@ impl Inner {
         if at.place.id.as_str() == USERS {
             let why = "only accounts are in here. Add a user instead";
             return Err(Error::refused(why));
+        }
+        if let Some(thrown) = at.place.in_trash() {
+            return Err(Error::refused(format!("{} is in the trash", thrown.name)));
         }
         Ok(())
     }
@@ -274,6 +279,8 @@ impl Inner {
             host.hold(held);
         }
         let vetted = self.vet(&cx, &host, known, &known.kind, outcome, false, work)?;
+        let more = weight(&vetted.outcome, &host.held());
+        self.has_room(&folder.place, more)?;
         let made = self.storage.create(Create {
             id: id.clone(),
             parent: Some(folder_id.to_string()),
@@ -341,7 +348,7 @@ impl Inner {
     pub fn move_node(&self, me: &Me, by: &By, at: &Found, ask: op::Move) -> Result<Entry> {
         at.whole()?;
         let (place, id) = (&at.place, &at.place.id);
-        if id.as_str() == TOP || id.as_str() == USERS || place.bag.user.is_some() {
+        if place.is_fixed() {
             let why = format!("{} has to stay where it is", place.name);
             return Err(Error::refused(why));
         }
@@ -349,19 +356,7 @@ impl Inner {
         let from = from.ok_or_else(|| Error::broken("a node that is nowhere"))?;
         let to = match &ask.to {
             None => from.clone(),
-            Some(to) => {
-                let to = self.find(me, to, true)?;
-                if to.level < Some(Level::Write) {
-                    let needs = Level::Write;
-                    return Err(Error::NoAccess { needs });
-                }
-                self.takes_nodes(&to)?;
-                if to.place.is_in(id) {
-                    let why = format!("{} cannot be moved into itself", place.name);
-                    return Err(Error::refused(why));
-                }
-                to.place
-            }
+            Some(to) => self.goes_to(me, place, to)?,
         };
         let elsewhere = to.id != from.id;
         // Nobody limits anything between looking and moving.
@@ -379,8 +374,23 @@ impl Inner {
             parent: to.id.to_string(),
             name,
         };
-        self.edit(id, by, base, to)?;
+        self.edit(place, by, base, to)?;
         self.entry_now(me, id)
+    }
+
+    /// The folder somebody wants to put a node in.
+    pub fn goes_to(&self, me: &Me, place: &Place, to: &Target) -> Result<Arc<Place>> {
+        let to = self.find(me, to, true)?;
+        if to.level < Some(Level::Write) {
+            let needs = Level::Write;
+            return Err(Error::NoAccess { needs });
+        }
+        self.takes_nodes(&to)?;
+        if to.place.is_in(&place.id) {
+            let why = format!("{} cannot be moved into itself", place.name);
+            return Err(Error::refused(why));
+        }
+        Ok(to.place)
     }
 
     /// Whether somebody may take a node to another folder.
@@ -389,7 +399,7 @@ impl Inner {
     /// something limited in it would open to the Admins of wherever it goes,
     /// perhaps to the very person who moves it. That is for an Admin of what is
     /// limited to decide.
-    fn may_leave(&self, me: &Me, place: &Place) -> Result<()> {
+    pub fn may_leave(&self, me: &Me, place: &Place) -> Result<()> {
         for limited in self.storage.all_limited().map_err(|e| self.wrong(e))? {
             let limited = self.place(&stored::id(&limited)?)?.0;
             if !limited.is_in(&place.id) || me.level(&limited) >= Some(Level::Admin) {
@@ -436,7 +446,7 @@ impl Inner {
         let mut bag = at.place.bag.clone();
         bag.own = own.into();
         let base = ask.base.unwrap_or(at.entry.rev);
-        let rev = self.set_bag(&at.place.id, by, base, &bag)?;
+        let rev = self.set_bag(&at.place, by, base, &bag)?;
         Ok(Settings {
             rev,
             quota: bag.quota,

@@ -8,7 +8,7 @@ It starts with people, files, repositories, sync and basic documents. Other kind
 
 Open source and self-hostable, including on a machine that never touches the internet.
 
-**Status: starting on the foundation.** The driver contract exists as code, with a test kit and two example drivers. There is nothing to run yet beyond `cargo test`.
+**Status: building the foundation.** The driver contract and storage are done, and the tree is next. There is nothing to run yet beyond `cargo test`.
 
 The first screens can be opened in a browser. They use made-up data. [How to open them](drafts/README.md).
 

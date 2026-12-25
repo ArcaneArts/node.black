@@ -1,6 +1,7 @@
 //! Accounts, what is connected to them, and who is calling.
 
 use crate::bag::{Account, Bag, Conn};
+use crate::past::words;
 use crate::place::Place;
 use crate::{Inner, TOP, Tree, USERS, hold, ids, stored};
 use nbk_core::*;
@@ -209,32 +210,52 @@ impl Inner {
         let mut bag = place.bag.clone();
         let account = bag.user.as_mut();
         let done = change(account.ok_or_else(|| Error::not_found("that user"))?)?;
-        self.set_bag(id, by, entry.rev, &bag)?;
+        self.set_bag(&place, by, entry.rev, &bag)?;
         Ok((self.meet_again(id)?, done))
     }
 
     /// Replaces what the core keeps about a node.
-    pub fn set_bag(&self, id: &NodeId, by: &By, base: Rev, bag: &Bag) -> Result<Rev> {
-        self.edit(id, by, base, To::Settings(bag.write()?))
+    pub fn set_bag(&self, place: &Place, by: &By, base: Rev, bag: &Bag) -> Result<Rev> {
+        self.edit(place, by, base, To::Settings(bag.write()?))
     }
 
-    /// Changes something about a node. What was remembered about places is
-    /// forgotten before this returns, even if it failed: after an error from the
-    /// disk nobody knows whether it was saved.
-    pub fn edit(&self, id: &NodeId, by: &By, base: Rev, to: To) -> Result<Rev> {
+    /// Changes something about a node, and says so in the activity list.
+    pub fn edit(&self, place: &Place, by: &By, base: Rev, to: To) -> Result<Rev> {
+        Ok(self.edit_told(place, by, base, to, vec![])?.rev)
+    }
+
+    /// The same, and tells somebody.
+    pub fn edit_told(
+        &self,
+        place: &Place,
+        by: &By,
+        base: Rev,
+        to: To,
+        tell: Vec<nbk_store::Tell>,
+    ) -> Result<nbk_store::Saved> {
         let edit = Edit {
-            node: id.to_string(),
+            node: place.id.to_string(),
             by: by.clone(),
             base,
+            said: Vec::from_iter(words(&to, place)),
             to,
-            said: vec![],
-            tell: vec![],
+            tell,
         };
-        let saved = self.storage.edit(edit);
+        let mut saved = self.edit_all(vec![edit])?;
+        saved
+            .pop()
+            .ok_or_else(|| Error::broken("nothing was saved"))
+    }
+
+    /// Several edits in one step. What was remembered about places is forgotten
+    /// before this returns, even if it failed: after an error from the disk nobody
+    /// knows whether it was saved.
+    pub fn edit_all(&self, edits: Vec<Edit>) -> Result<Vec<nbk_store::Saved>> {
+        let saved = self.storage.edit_all(edits);
         self.places.forget();
         let saved = saved.map_err(|e| self.wrong(e))?;
         self.tell();
-        Ok(saved.rev)
+        Ok(saved)
     }
 
     /// Looks a caller up. This happens at every call, so it ends the moment
@@ -631,13 +652,13 @@ impl Inner {
             if handle.chars().any(char::is_whitespace) {
                 return Err(Error::bad_input("handle", "cannot have a space in it"));
             }
-            let (_, entry) = self.place(&person.id)?;
+            let (place, entry) = self.place(&person.id)?;
             if *handle != entry.name {
                 let to = To::Place {
                     parent: USERS.into(),
                     name: handle.clone(),
                 };
-                self.edit(&person.id, by, entry.rev, to)?;
+                self.edit(&place, by, entry.rev, to)?;
                 self.meet_again(&person.id)?;
             }
         }

@@ -236,6 +236,11 @@ pub(crate) fn changes(conn: &Connection, after: i64, limit: usize) -> Result<Vec
     list(conn, sql, [after, most(limit)])
 }
 
+pub(crate) fn last_change(conn: &Connection) -> Result<i64> {
+    let sql = "SELECT ifnull(max(number), 0) FROM changes";
+    Ok(conn.query_row(sql, [], |r| r.get(0))?)
+}
+
 /// What happened to one node, newest first.
 pub(crate) fn changes_of(
     conn: &Connection,

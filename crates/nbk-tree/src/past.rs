@@ -1,0 +1,541 @@
+//! What happened, and who looked.
+
+use crate::find::Found;
+use crate::people::{Me, Rights};
+use crate::place::Place;
+use crate::{Inner, limit, stored};
+use nbk_core::{
+    CaughtUp, Error, Event, Happened, Label, Level, NodeId, Opened, Page, Part, Result, Rev, Said,
+    Settings, Size, Time, Usage, What, Who, op,
+};
+use nbk_driver::{Fields, Holds, Value};
+use nbk_store::{Changed, Entry, Line, Logged, Opening};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+/// A place in the logs: the time and number of a line.
+fn place_in_log(after: Option<&str>) -> Result<Option<(Time, i64)>> {
+    let Some(after) = after else { return Ok(None) };
+    let wrong = || Error::bad_input("after", "is not from this list");
+    let (at, number) = after.split_once('/').ok_or_else(wrong)?;
+    let at = at.parse().map_err(|_| wrong())?;
+    Ok(Some((at, number.parse().map_err(|_| wrong())?)))
+}
+
+impl Inner {
+    /// What happened lately in everything somebody can open.
+    pub fn activity(&self, me: &Me, ask: &op::Activity) -> Result<Page<Happened>> {
+        let below = self.under(me, ask.under.as_ref())?;
+        let user = match &ask.user {
+            Some(user) => Some(self.person(user)?.id.to_string()),
+            None => None,
+        };
+        let limit = limit(ask.limit);
+        let mut query = nbk_store::Ask {
+            below: below.map(|id| id.to_string()),
+            user,
+            through: ask.through.clone(),
+            before: place_in_log(ask.after.as_deref())?,
+            limit: 500,
+            ..Default::default()
+        };
+        let mut items = Vec::new();
+        loop {
+            let page = self.storage.activity(&query);
+            let page = page.map_err(|e| self.wrong(e))?;
+            let Some(last) = page.last() else {
+                return Ok(Page { items, next: None });
+            };
+            query.before = Some((last.by.at, last.number));
+            for logged in &page {
+                let Some((place, entry)) = self.still_open(me, &logged.node)? else {
+                    continue;
+                };
+                items.push(self.said(&place, entry, logged));
+                if items.len() == limit {
+                    let next = Some(format!("{}/{}", logged.by.at, logged.number));
+                    return Ok(Page { items, next });
+                }
+            }
+        }
+    }
+
+    /// A node that is still there, and that somebody can open now.
+    fn still_open(&self, me: &Me, node: &str) -> Result<Option<(Arc<Place>, Entry)>> {
+        match self.place(&stored::id(node)?) {
+            Ok((place, entry)) => Ok(me.level(&place).map(|_| (place, entry))),
+            Err(Error::NotFound { .. }) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn said(&self, place: &Place, entry: Entry, logged: &Logged) -> Happened {
+        Happened {
+            change: None,
+            r#ref: place.id.clone().into(),
+            name: entry.name,
+            who: self.who_said(logged),
+            at: logged.by.at,
+            what: What::Nothing,
+            rev: None,
+            said: vec![self.sentence(&entry.kind, &logged.line)],
+            can_undo: false,
+        }
+    }
+
+    /// Whoever a line is about. That can be somebody else than whoever saved it,
+    /// if it was found out later.
+    fn who_said(&self, logged: &Logged) -> Who {
+        let mut by = logged.by.clone();
+        if let Some(user) = &logged.line.by {
+            by.user = Some(user.clone());
+            (by.through, by.really) = (None, None);
+        }
+        self.who(&by)
+    }
+
+    /// A line with what its values are, so that a reader sees times in their own
+    /// time zone and people by their names.
+    pub fn sentence(&self, kind: &str, line: &Line) -> Said {
+        let known = self.drivers.find(kind);
+        let kinds = known.into_iter().map(|known| &known.kind);
+        let mut holds = BTreeMap::new();
+        for kind in kinds {
+            let records = kind.records.iter().flat_map(|record| &record.fields);
+            let inputs = kind.actions.iter().flat_map(|action| &action.input);
+            for field in records.chain(inputs) {
+                let plain = matches!(field.holds, Holds::Text | Holds::OneOf(_));
+                if !plain && line.values.contains_key(&field.id) {
+                    let known = holds.entry(field.id.clone());
+                    known.or_insert_with(|| field.holds.clone());
+                }
+            }
+        }
+        if line.id.starts_with('_') && line.values.contains_key("user") {
+            holds.insert("user".into(), Holds::User);
+        }
+        Said {
+            id: line.id.clone(),
+            text: line.text.clone(),
+            values: line.values.clone(),
+            holds,
+        }
+    }
+
+    /// Everything that was changed in one node, or in one record of it.
+    pub fn history(&self, me: &Me, at: &Found, ask: &op::History) -> Result<Page<Happened>> {
+        let limit = limit(ask.limit);
+        let wrong = |_| Error::bad_input("after", "is not from this list");
+        let after = ask.after.as_deref().map(str::parse::<i64>);
+        let mut before = after.transpose().map_err(wrong)?;
+        let node = at.entry.id.as_str();
+        // Only the changes that touched this record, if it is about one.
+        let only = match &at.part {
+            None => None,
+            Some(Part::Path(_)) => return crate::not_yet("the history of what a driver lists"),
+            Some(Part::Record { kind, id }) => {
+                let eyes = self.eyes(me, at)?;
+                let was = self.history_of(at, &eyes, kind, id)?;
+                Some(was.into_iter().map(|was| was.rev).collect::<Vec<_>>())
+            }
+        };
+        let mut items = Vec::new();
+        loop {
+            let page = self.storage.changes_of(node, before, 200);
+            let page = page.map_err(|e| self.wrong(e))?;
+            let Some(last) = page.last() else {
+                return Ok(Page { items, next: None });
+            };
+            before = Some(last.number);
+            for changed in &page {
+                if !self.concerns(me, changed) {
+                    continue;
+                }
+                let touched =
+                    |revs: &Vec<Rev>| changed.what == "inside" && revs.contains(&changed.after);
+                if !only.as_ref().is_none_or(touched) {
+                    continue;
+                }
+                let mut it = self.happened(me, changed, at.entry.name.clone())?;
+                it.r#ref = at.at();
+                items.push(it);
+                if items.len() == limit {
+                    let next = Some(changed.number.to_string());
+                    return self.with_words(at, Page { items, next });
+                }
+            }
+            if only.as_ref().is_some_and(|only| {
+                let first = only.last().copied().unwrap_or(Rev::MAX);
+                page.iter().any(|c| c.what == "inside" && c.after <= first)
+            }) {
+                return self.with_words(at, Page { items, next: None });
+            }
+            if page.len() < 200 {
+                return self.with_words(at, Page { items, next: None });
+            }
+        }
+    }
+
+    /// Whether a change is any business of somebody who can open the node.
+    pub fn concerns(&self, me: &Me, changed: &Changed) -> bool {
+        let mine = |user: &String| user == me.id().as_str();
+        changed.only_for.as_ref().is_none_or(mine)
+    }
+
+    /// Adds what was said about each change. A save writes its lines with the
+    /// same user and the same time.
+    fn with_words(&self, at: &Found, mut page: Page<Happened>) -> Result<Page<Happened>> {
+        let (Some(first), Some(last)) = (page.items.first(), page.items.last()) else {
+            return Ok(page);
+        };
+        let (newest, oldest) = (first.at, last.at);
+        let mut query = nbk_store::Ask {
+            node: Some(at.entry.id.clone()),
+            before: Some((newest + 1, 0)),
+            limit: 500,
+            ..Default::default()
+        };
+        loop {
+            let lines = self.storage.activity(&query);
+            let lines = lines.map_err(|e| self.wrong(e))?;
+            let Some(end) = lines.last() else { break };
+            query.before = Some((end.by.at, end.number));
+            let done = end.by.at < oldest || lines.len() < 500;
+            for logged in &lines {
+                let user = logged.by.user.as_deref();
+                let same = |it: &&mut Happened| {
+                    let who = it.who.user.as_ref().map(|user| user.id.as_str());
+                    it.at == logged.by.at && who == user
+                };
+                if let Some(it) = page.items.iter_mut().find(same) {
+                    it.said.push(self.sentence(&at.entry.kind, &logged.line));
+                }
+            }
+            if done {
+                break;
+            }
+        }
+        Ok(page)
+    }
+
+    /// Everything that happened since a number, for a device that was away.
+    pub fn changes(&self, me: &Me, ask: &op::Changes) -> Result<CaughtUp> {
+        let limit = limit(ask.limit);
+        let mut out = CaughtUp {
+            items: vec![],
+            entries: vec![],
+            last: 0,
+            more: false,
+            access: false,
+        };
+        let Some(after) = ask.after else {
+            let last = self.storage.last_change();
+            out.last = last.map_err(|e| self.wrong(e))?;
+            return Ok(out);
+        };
+        let mine = self.storage.shared_with(me.id().as_str());
+        let mine = mine.map_err(|e| self.wrong(e))?;
+        // A share that ran out in the meantime leaves no line in the list.
+        let known = self.storage.changes(after.saturating_sub(1), 1);
+        let since = known.map_err(|e| self.wrong(e))?;
+        let since = since.first().map_or(0, |change| change.by.at);
+        let over = |until: Time| until > since && until <= me.now;
+        out.access = mine.iter().any(|(_, share)| share.until.is_some_and(over));
+        let mut shared = Vec::new();
+        for (id, _) in &mine {
+            shared.extend(self.place(&stored::id(id)?).ok().map(|(place, _)| place));
+        }
+        out.last = after;
+        let mut seen = BTreeSet::new();
+        loop {
+            let page = self.storage.changes(out.last, 500);
+            let page = page.map_err(|e| self.wrong(e))?;
+            let full = page.len() == 500;
+            let end = page.last().map_or(out.last, |last| last.number);
+            for changed in page {
+                out.last = changed.number;
+                for event in self.about(me, &[], &changed)? {
+                    if let Event::Changed { it, .. } = event {
+                        seen.insert(it.r#ref.node.clone());
+                        out.items.push(*it);
+                    }
+                }
+                out.access |= self.may_open_or_close(me, &changed, &shared)?;
+                if out.items.len() >= limit {
+                    break;
+                }
+            }
+            out.more = full || out.last < end;
+            if out.items.len() >= limit || !full {
+                break;
+            }
+        }
+        for id in seen {
+            let Ok((place, entry)) = self.place(&id) else {
+                continue;
+            };
+            // What is in the trash is only there for people who may change it.
+            let needs = match place.in_trash() {
+                Some(_) => Level::Write,
+                None => Level::Read,
+            };
+            if me.level(&place) >= Some(needs) {
+                out.entries.push(self.trashed_entry(me, &place, &entry)?);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Whether a change may have opened or closed something to somebody, other
+    /// than what it was made to. Better once too often than not.
+    fn may_open_or_close(&self, me: &Me, changed: &Changed, shared: &[Arc<Place>]) -> Result<bool> {
+        let was = |field: &str| changed.was.get(field).and_then(Value::as_str);
+        if !matches!(&*changed.what, "share" | "limited" | "place" | "trashed") {
+            return Ok(false);
+        }
+        if changed.what == "share" {
+            return Ok(was("user") == Some(me.id().as_str()));
+        }
+        let place = match self.place(&stored::id(&changed.node)?) {
+            Ok((place, _)) => place,
+            Err(Error::NotFound { .. }) => return Ok(false),
+            Err(e) => return Err(e),
+        };
+        // Something in it was shared with them by itself, or somewhere above.
+        let within = shared.iter().any(|one| one.is_in(&place.id));
+        let level = me.level(&place);
+        let above = place.above.as_ref().and_then(|above| me.level(above));
+        Ok(match &*changed.what {
+            "limited" => within || above.is_some(),
+            // Whoever can open the folder hears that it was thrown away.
+            "trashed" => within && level.is_none(),
+            _ => {
+                let from = was("parent").map(str::parse::<NodeId>);
+                let from = match from {
+                    Some(Ok(from)) => self.place(&from).ok().and_then(|(from, _)| me.level(&from)),
+                    // It was only renamed.
+                    _ => return Ok(false),
+                };
+                within || from != above
+            }
+        })
+    }
+
+    pub fn opened(&self, ask: &op::Opened, at: &Found, me: &Me) -> Result<Page<Opened>> {
+        at.whole()?;
+        let user = match &ask.user {
+            Some(user) => Some(self.person(user)?.id.to_string()),
+            None => None,
+        };
+        let query = nbk_store::Ask {
+            below: Some(at.entry.id.clone()),
+            user,
+            before: place_in_log(ask.after.as_deref())?,
+            limit: 500,
+            ..Default::default()
+        };
+        self.openings(me, query, limit(ask.limit), false)
+    }
+
+    /// What somebody opened. Whoever only manages users sees no more of it than
+    /// what they can open themselves, and nothing from that person's own folder.
+    pub fn opened_by(&self, me: &Me, ask: &op::OpenedBy) -> Result<Page<Opened>> {
+        let person = self.account_of(me, ask.user.as_deref(), Rights::Look)?;
+        let full = me.id() == &person.id || self.rights(me, &person.id)? == Rights::Full;
+        let query = nbk_store::Ask {
+            user: Some(person.id.to_string()),
+            through: ask.through.clone(),
+            since: ask.since,
+            before: place_in_log(ask.after.as_deref())?,
+            limit: 500,
+            ..Default::default()
+        };
+        self.openings(me, query, limit(ask.limit), full)
+    }
+
+    fn openings(
+        &self,
+        me: &Me,
+        mut query: nbk_store::Ask,
+        limit: usize,
+        all: bool,
+    ) -> Result<Page<Opened>> {
+        // Written down now, or the last minutes would be missing.
+        self.storage.tidy().map_err(|e| self.wrong(e))?;
+        let mut items = Vec::new();
+        loop {
+            let page = self.storage.openings(&query);
+            let page = page.map_err(|e| self.wrong(e))?;
+            let Some(last) = page.last() else {
+                return Ok(Page { items, next: None });
+            };
+            query.before = Some((last.last, last.number));
+            for opening in &page {
+                let Some(it) = self.opening(me, opening, all)? else {
+                    continue;
+                };
+                items.push(it);
+                if items.len() == limit {
+                    let next = Some(format!("{}/{}", opening.last, opening.number));
+                    return Ok(Page { items, next });
+                }
+            }
+        }
+    }
+
+    fn opening(&self, me: &Me, it: &Opening, all: bool) -> Result<Option<Opened>> {
+        let id = stored::id(&it.node)?;
+        let name = match self.place(&id) {
+            Ok((place, _)) if !all && me.level(&place).is_none() => return Ok(None),
+            Ok((_, entry)) => entry.name,
+            Err(Error::NotFound { .. }) if all => "Something that is gone".into(),
+            Err(Error::NotFound { .. }) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let at = it.item.as_ref().and_then(|item| item.parse().ok());
+        let who = self.who(&nbk_store::By {
+            user: it.user.clone(),
+            through: it.through.clone(),
+            really: it.really.clone(),
+            ..Default::default()
+        });
+        Ok(Some(Opened {
+            r#ref: at.unwrap_or_else(|| id.into()),
+            name,
+            who,
+            at: it.first,
+            last: it.last,
+            times: u32::try_from(it.times).unwrap_or(u32::MAX),
+        }))
+    }
+
+    /// What a node takes up.
+    pub fn usage(&self, at: &Found) -> Result<Usage> {
+        at.whole()?;
+        let id = at.entry.id.as_str();
+        let wrong = |e| self.wrong(e);
+        let total = self.storage.total(id).map_err(wrong)?;
+        let labels = self.storage.usage(id).map_err(wrong)?.into_iter();
+        let mut labels: Vec<_> = labels
+            .map(|(label, usage)| Label {
+                label,
+                now: usage.now,
+                old: usage.old,
+            })
+            .collect();
+        labels.sort_by_key(|label| std::cmp::Reverse(label.now + label.old));
+        let (mut inside, mut trash, mut after) = (Vec::new(), 0, None::<String>);
+        loop {
+            let page = self.storage.all_children(id, after.as_deref(), 500);
+            let page = page.map_err(wrong)?;
+            let Some(last) = page.last() else { break };
+            after = Some(last.id.clone());
+            for child in page {
+                let bytes = child.total.now + child.total.old;
+                if child.trashed.is_some() {
+                    trash += bytes;
+                    continue;
+                }
+                inside.push(Size {
+                    r#ref: stored::id(&child.id)?.into(),
+                    name: child.name,
+                    bytes,
+                });
+            }
+        }
+        inside.sort_by_key(|size| std::cmp::Reverse(size.bytes));
+        inside.truncate(100);
+        Ok(Usage {
+            r#ref: at.at(),
+            now: total.now,
+            old: total.old,
+            trash,
+            labels,
+            quota: at.place.bag.quota,
+            inside,
+        })
+    }
+
+    pub fn set_quota(
+        &self,
+        by: &nbk_store::By,
+        at: &Found,
+        bytes: Option<u64>,
+    ) -> Result<Settings> {
+        at.whole()?;
+        if !at.place.holds_nodes {
+            return Err(Error::bad_input("ref", "only a folder has a quota"));
+        }
+        let mut bag = at.place.bag.clone();
+        bag.quota = bytes;
+        let rev = self.set_bag(&at.place, by, at.entry.rev, &bag)?;
+        Ok(Settings {
+            rev,
+            quota: bag.quota,
+            own: bag.own,
+        })
+    }
+
+    /// An error if so many more bytes do not fit in a folder, or in one above it.
+    pub fn has_room(&self, place: &Place, more: u64) -> Result<()> {
+        for folder in place.up() {
+            let Some(quota) = folder.bag.quota else {
+                continue;
+            };
+            let total = self.storage.total(folder.id.as_str());
+            let total = total.map_err(|e| self.wrong(e))?;
+            if more > 0 && (total.now + total.old).saturating_add(more) > quota {
+                let what = folder.name.clone();
+                return Err(Error::Full { what });
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What the core itself says about a change to a node.
+pub(crate) fn words(to: &nbk_store::To, was: &Place) -> Option<Line> {
+    use nbk_store::To;
+    let mut values = Fields::new();
+    let (id, text) = match to {
+        To::Place { parent, name } => {
+            let here = was.above.as_ref().is_some_and(|a| a.id.as_str() == parent);
+            values.insert("name".into(), Value::from(was.name.as_str()));
+            match here {
+                true => ("_renamed", "renamed it from {name}"),
+                false if *name == was.name => ("_moved", "moved it here"),
+                false => ("_moved", "moved it here, and renamed it from {name}"),
+            }
+        }
+        To::Share { user, share } => {
+            values.insert("user".into(), user.as_str().into());
+            match share {
+                Some(share) => {
+                    let level = match share.level {
+                        Level::Read => "Read",
+                        Level::Write => "Write",
+                        Level::Admin => "Admin",
+                    };
+                    values.insert("level".into(), level.into());
+                    ("_shared", "gave {user} {level}")
+                }
+                None => ("_unshared", "took back what {user} had here"),
+            }
+        }
+        To::Trashed(true) => ("_trashed", "put it in the trash"),
+        To::Trashed(false) => ("_restored", "took it out of the trash"),
+        To::Limited(true) => ("_limited", "limited it to its own list of people"),
+        To::Limited(false) => ("_opened", "opened it to everybody who can open the folder"),
+        To::Secret { .. } => ("_secret", "changed a password"),
+        // What is kept about an account is between them and the core.
+        To::Settings(_) if was.bag.user.is_some() => return None,
+        To::Settings(_) => ("_settings", "changed the settings"),
+        To::Account(_) | To::Link(_) => return None,
+    };
+    Some(Line {
+        id: id.into(),
+        text: text.into(),
+        values,
+        by: None,
+    })
+}

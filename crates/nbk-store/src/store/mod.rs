@@ -232,6 +232,7 @@ fn check_id(id: &str) -> Result<()> {
 impl Storage for Store {
     fn create(&self, create: Create) -> Result<Saved> {
         check_id(&create.id)?;
+        self.clear_leftovers(&create.id)?;
         let made = if has_file(&create.kind) {
             self.create_with_file(create)
         } else {
@@ -321,6 +322,10 @@ impl Storage for Store {
     fn changes(&self, after: i64, limit: usize) -> Result<Vec<Changed>> {
         self.central
             .read(|conn| central::changes(conn, after, limit))
+    }
+
+    fn last_change(&self) -> Result<i64> {
+        self.central.read(central::last_change)
     }
 
     fn contents(&self, node: &str) -> Result<Seen<Option<Blob>>> {

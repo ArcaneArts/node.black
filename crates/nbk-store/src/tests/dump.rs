@@ -78,12 +78,20 @@ pub fn everything(folder: &Path) -> Vec<String> {
         lines.extend(all(&open(&path), sql, |r| Ok((r.get(0)?, r.get(1)?))));
     }
     lines.sort();
+    // For a moment it is in both, until it is removed from the first.
+    lines.dedup();
     out.extend(
         lines
             .iter()
             .map(|(number, line)| format!("line {number}: {line}")),
     );
-    for (node, path) in databases(&folder.join("nodes")) {
+    // Files that no node knows are looked for in the recount.
+    let known = all(&central, "SELECT id FROM nodes WHERE own_file = 1", |r| {
+        r.get(0)
+    });
+    let known: BTreeSet<String> = known.into_iter().collect();
+    let files = databases(&folder.join("nodes")).into_iter();
+    for (node, path) in files.filter(|(node, _)| known.contains(node)) {
         let inside = open(&path);
         rows(&node, &inside, &["outbox"], &mut out);
         let told = format!("SELECT coalesce(max(told), 0) FROM nodes WHERE id = '{node}'");

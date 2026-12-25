@@ -75,6 +75,8 @@ pub trait Storage: Send + Sync {
     fn total(&self, node: &str) -> Result<Usage>;
     /// The list of changes, starting after a number.
     fn changes(&self, after: i64, limit: usize) -> Result<Vec<Changed>>;
+    /// The number of the last change there is, or 0.
+    fn last_change(&self) -> Result<i64>;
     /// The changes of one node, newest first, starting before a number.
     fn changes_of(&self, node: &str, before: Option<i64>, limit: usize) -> Result<Vec<Changed>>;
     /// What a user changed since a time, newest first. If `through` is given,

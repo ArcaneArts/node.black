@@ -259,6 +259,7 @@ impl Driver for Lists {
                     .needs(Level::Read)
                     .input(vec![FieldDef::new("at", "At", Holds::Number).required()]),
                 ActionDef::new("clear", "Clear").needs(Level::Admin),
+                ActionDef::new("send", "Send").outside(),
                 ActionDef::new("misbehave", "Misbehave")
                     .needs(Level::Read)
                     .input(misdeed),
@@ -330,6 +331,10 @@ impl Driver for Lists {
                 let before = cx.find("mark", "here").await?;
                 let before = before.and_then(|mark| mark.number("at"));
                 Ok(Outcome::default().put(mark).reply(json!(before)))
+            }
+            "send" => {
+                let sent = Record::new("thing", cx.new_id()).with("title", "sent");
+                Ok(Outcome::default().say("added", &sent).put(sent))
             }
             "clear" => {
                 let all = cx.all(Query::of("thing", 0)).await?;

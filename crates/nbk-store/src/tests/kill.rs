@@ -82,6 +82,8 @@ fn child() {
         "store" => super::steps::scenario(&folder),
         "store: check" => super::steps::check(&folder),
         "store: crowd" => super::crowd::scenario(&folder),
+        "store: full" => super::steps::scenario_on_a_full_disk(&folder),
+        "store: many files" => super::many::scenario(&folder),
         "store: open" => super::steps::just_open(&folder),
         other => panic!("there is no scenario {other}"),
     }
@@ -89,7 +91,17 @@ fn child() {
 
 /// Starts a child.
 pub fn start(scenario: &str, folder: &Path, extra: &[(&str, &str)]) -> Child {
-    let mut command = Command::new(std::env::current_exe().unwrap());
+    let command = Command::new(std::env::current_exe().unwrap());
+    start_with(command, scenario, folder, extra)
+}
+
+/// Starts a child in some special way.
+pub fn start_with(
+    mut command: Command,
+    scenario: &str,
+    folder: &Path,
+    extra: &[(&str, &str)],
+) -> Child {
     command
         .args(["tests::kill::child", "--exact", "--ignored", "--nocapture"])
         .env(SCENARIO, scenario)
