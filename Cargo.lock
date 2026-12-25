@@ -2149,6 +2149,7 @@ dependencies = [
 name = "nbk-formats"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "chardetng",
  "encoding_rs",
  "flate2",

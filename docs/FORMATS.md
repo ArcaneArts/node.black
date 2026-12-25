@@ -37,14 +37,17 @@ A page is built anew out of what is on a list of elements, attributes and styles
 
 - **Nothing runs and nothing loads.** No scripts, forms, frames, SVG or style sheets. Every picture from outside is taken out and listed with its address and size, and its place is marked so it can be put back.
 - **Styles are applied by us** and written on each element. Selectors with tags, classes and IDs are understood, and `@media` for the width that was asked for. Everything else is left out, such as `:hover`.
-- **Hidden text comes apart.** Text can be there for an AI that reads along and invisible to people. We work out what can be seen from the same styles that we pass on: not shown, too small, too faint, the color of what is behind it, cut off, or spelled in invisible characters. Tricks that move text out of sight, such as `position`, are not on the list, so that text simply shows up.
-- **Links keep their real address** next to the text a person sees.
-- **It checks itself.** Leaving something out can change how a browser puts the rest together. So the result is read again, and only given if it comes out the same.
+- **Hidden text comes apart.** Text can be there for an AI that reads along and invisible to people. We work out what can be seen from the same styles that we pass on: not shown, too small, too faint, the color of what is behind it, or spelled in invisible characters.
+- **Tricks that move, cover or cut off text are taken out**, so that the text simply shows up. A box is always as large as what is in it, nothing is pushed further to the side than two thirds of the page, and nothing is half see-through.
+- **Colors and sizes are written our way.** A browser may understand something else than we do, or nothing, so it gets what we understood and not what the page said.
+- **Links say where they really lead**, next to the text a person sees. A name in front of the server is left out, and invisible characters are spelled out.
+- **It checks itself.** Leaving something out can change how a browser puts the rest together. So the result is read again, until it comes out the same, and everything we say is about that.
+- **Pictures inside a page have a size.** A file of 48 KB can take three gigabytes to show. What is larger than 64 million pixels, all together, is left out.
 - **There is an end to it.** A page made to be endless work is given up, and the mail around it can still be read.
 
-37 pages made to run or load something were opened in headless Chromium with scripts allowed. As sent, 7 ran a script and they made 19 requests. Cleaned, none did either.
+[`tools/browsers.ts`](../crates/nbk-formats/tools/browsers.ts) looks at this in Chromium, WebKit and Firefox. It opens [pages made to run or load something](../crates/nbk-formats/tests/hostile.txt), as sent and cleaned, also in the frame of the Mail app, and counts what they do. It compares how each browser reads thousands of broken pages with how we wrote them. And it compares what we say about [hidden text](../crates/nbk-formats/tests/hiding.txt) with the pixels. Run it after changing anything about HTML.
 
-Show the result in a frame from `srcdoc`, with an empty `sandbox` all the same. What we say is hidden is worked out for such a frame. Give it a policy that loads nothing: `default-src 'none'; style-src 'unsafe-inline'; img-src data:`, plus our own address once somebody asks for the pictures.
+Show the result in a frame from `srcdoc`, with a `sandbox` that does not have `allow-scripts`, all the same. What we say is hidden is worked out for such a frame. Give it a policy that loads nothing: `default-src 'none'; style-src 'unsafe-inline'; img-src data:`, plus our own address once somebody asks for the pictures.
 
 What this cannot tell: words in a picture, text that is only white on a dark picture that was not loaded, and text that is plain to see and lies.
 
@@ -91,7 +94,7 @@ let mail = formats.mail(bytes).await?;
 | A file that | Gives |
 | --- | --- |
 | Crashes the reader | An error. The reader's last words are kept for a log. |
-| Keeps it busy | An error after 10 seconds |
+| Keeps it busy | An error after 10 seconds of work, or a minute if the computer is busy with something else |
 | Fills the memory | An error at 512 MB |
 | Has an endless answer | An error at 64 MB |
 | Tries to open files, use the network or start a program | Nothing to reach. The reader gives those up before it looks at the file. |

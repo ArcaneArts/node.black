@@ -3,6 +3,7 @@
 use super::Package;
 use super::xml::{Piece, Tag, Xml};
 use crate::doc::{Block, Document, Span, Table, is_blank, push};
+use crate::html;
 use crate::source::ReadSeek;
 use crate::{Error, Result};
 use std::collections::HashMap;
@@ -283,8 +284,8 @@ impl Reading {
                             strike: own.strike.or(look.strike),
                             hidden: own.hidden.or(look.hidden),
                         };
-                        let leads = tag.get("xlink:href").filter(|l| l.contains(':'));
-                        looks.push((look, leads.map(str::to_owned).or(link)));
+                        let leads = tag.get("xlink:href").and_then(html::address);
+                        looks.push((look, leads.or(link)));
                         continue;
                     }
                 },

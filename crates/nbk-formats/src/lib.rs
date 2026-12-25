@@ -32,6 +32,7 @@ pub mod mbox;
 mod name;
 pub mod office;
 pub mod pdf;
+pub mod picture;
 mod source;
 pub mod table;
 pub mod text;
