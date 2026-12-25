@@ -29,6 +29,13 @@ pub enum Error {
         /// What is wrong with it.
         why: String,
     },
+    /// Something else in the same place has this name, or one that some computers
+    /// take for the same.
+    #[error("there is something called {name} here already")]
+    Taken {
+        /// The name that is there.
+        name: String,
+    },
     /// Another program, or another part of this one, has the store open.
     #[error("{folder} is in use by another program")]
     InUse {
@@ -102,7 +109,7 @@ impl Error {
     pub(crate) fn is_refusal(&self) -> bool {
         matches!(
             self,
-            Self::NotFound { .. } | Self::Stale { .. } | Self::Refused { .. }
+            Self::NotFound { .. } | Self::Stale { .. } | Self::Refused { .. } | Self::Taken { .. }
         )
     }
 

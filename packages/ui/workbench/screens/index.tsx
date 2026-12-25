@@ -1,15 +1,16 @@
 // Whole windows made only from components, one for each app that is coming.
 // They show how the parts go together. Copy from here.
 
-import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Code as CodeIcon, Hash, LayoutGrid, Mail, MessagesSquare, MessageSquare, NotebookText, Pencil, Plus, Reply, Settings, Share2, Table2, Waves } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Code as CodeIcon, Hash, LayoutGrid, Mail, MessagesSquare, MessageSquare, NotebookText, Pencil, Plus, Reply, Search, Settings, Share2, Table2, Waves } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Act, ActMenu, Browse, Board, Canvas, Checklist, CommandBar, Comments, Compose, closeMenu, Dialog, DropArea, Facts, Feed, Find, Form, Heading, Headline, History, Keep, Largest, Loading, Mark, Month, NoAccess, Nothing, Offline, OneOf, openCommandBar, openMenu, People, PickTime, say, show,
-  type Place, Screen, Section, Shell, size, SomeOf, type Sort, Split, Status, Summary, Tabs, Tag, Text, Thread, useWords,
+  Act, ActMenu, Browse, Board, Canvas, Checklist, CommandBar, Comments, Compose, closeMenu, Dialog, DropArea, Facts, Feed, Find, Form, Heading, Headline, History, Keep, Largest, Loading, Mark, type Message, Month, NoAccess, Nothing, Offline, OneOf, openCommandBar, openMenu, People, pickSign, PickTime, say, show,
+  type Place, Screen, Section, Shell, size, SomeOf, type Sort, Split, Status, Summary, Tabs, Tag, Text, Thread, type ThreadHandle, useWords,
 } from '../../src/index.ts';
 import { Art } from '../art.tsx';
 import type { Example } from '../bench.ts';
 import { adding, ago, DAY, drawNode, HOURS, host, mailActs, MovePlace, node, type Node, nodeActs, NOW, PICTURES, TREE } from '../sample.tsx';
+import { Writing } from '../parts/talk.tsx';
 
 const PLACES: Record<string, Place> = {
   tree: { id: 'tree', name: 'Tidewater', to: '/screen/tree', icon: Waves },
@@ -170,6 +171,55 @@ function Chat() {
   );
 }
 
+const MANY = 100_000;
+const SAID = ['The crane is booked for Friday, but only until noon.', 'After that it goes to the fishing boats.', 'Yes.', 'Then we do the two heavy ones first, and the small one waits until somebody has time to look at the ropes. They are older than they look, and nobody wrote down when they were bought.', 'I moved both to 8:00.', 'Who has the key?', 'It hangs on hook 7.'];
+/** One of 100,000 messages, always the same for the same number. */
+const messageAt = (i: number): Message => ({
+  id: `m${i}`, who: ALL[(i * 7) % 4] ?? 'sam', at: NOW - (MANY - i) * 6 * 60_000, body: i % 97 === 5 ? 'pushed 2 commits to code' : `${SAID[(i * 5) % SAID.length]} (${i})`, note: i % 97 === 5,
+  reactions: i % 41 === 0 ? [{ sign: '👍', who: ['sam', 'lee'] }] : undefined,
+});
+
+/** A channel far too long to have all of it here. It keeps 200 messages around
+ * whatever is being read. */
+function LongChannel() {
+  const [end, setEnd] = useState(MANY);
+  const [from, setFrom] = useState(MANY - 240);
+  const thread = useRef<ThreadHandle>(null);
+  const [typed, setTyped] = useState(0);
+  const size = 200;
+  const messages = useMemo(() => Array.from({ length: Math.min(size, end - from) }, (_, i) => messageAt(from + i)), [from, end]);
+  const atEnd = from + size >= end;
+  const move = (to: number) => setFrom(Math.max(0, Math.min(end - size, to)));
+  const goTo = (i: number) => {
+    thread.current?.goTo(`m${i}`);
+    if (i < from || i >= from + size) move(i - 100);
+  };
+  useEffect(() => {
+    Object.assign(window, {
+      channel: {
+        older: () => move(from - 60), newer: () => move(from + 60), goTo,
+        // Somebody writes something.
+        add: () => { setEnd(end + 1); if (atEnd) setFrom(from + 1); },
+        read: [] as string[], typed, ...((window as { channel?: { read: string[] } }).channel && { read: (window as unknown as { channel: { read: string[] } }).channel.read }),
+      },
+    });
+  });
+  return (
+    <Screen
+      title="harbor" lead={{ icon: Hash }}
+      tools={<Act quiet do={{ label: 'Go to an old message', icon: Search, does: () => goTo(41_000) }} />}
+      foot={<Compose label="Message #harbor" onSend={() => {}} onTyping={() => setTyped((now) => now + 1)} onUp={() => say('Up in an empty bar')} />}
+    >
+      <Thread
+        ref={thread} label="Messages in #harbor" messages={messages} newFrom={`m${MANY - 60}`} below={atEnd ? 0 : end - from - size}
+        onOlder={from > 0 ? () => setTimeout(() => move(from - 60), 30) : undefined} onNewer={atEnd ? undefined : () => setTimeout(() => move(from + 60), 30)} onEnd={() => move(end)}
+        onRead={(id) => { (window as unknown as { channel: { read: string[] } }).channel.read.push(id); }}
+        onReact={(message, sign) => { say(`${sign} on ${message.id}`); }} acts={[{ id: 'message.reply', label: 'Reply', does: () => {} }]}
+      />
+    </Screen>
+  );
+}
+
 function Tasks() {
   type Task = { id: string; name: string; in: string; who: string[]; tag?: 'phone' | 'server' };
   const [tasks, setTasks] = useState<Task[]>([
@@ -302,7 +352,10 @@ export const EXAMPLES: Example[] = [
   { id: 'notices', title: 'Notices', draw: () => <Window at="tree"><Opened open={notices} /></Window> },
   { id: 'mail', title: 'Mail', draw: () => <Window at="mail"><MailApp chosen={null} /></Window> },
   { id: 'letter', title: 'A letter', draw: () => <Window at="mail"><MailApp chosen="e1" /></Window> },
+  { id: 'writing', title: 'Writing a letter', draw: () => <Window at="mail"><MailApp chosen="e2" /><Writing as="corner" /></Window> },
   { id: 'chat', title: 'Chat', draw: () => <Window at="chat"><Chat /></Window> },
+  { id: 'channel', title: '100,000 messages', draw: () => <Window at="chat"><LongChannel /></Window> },
+  { id: 'signs', title: 'Picking an emoji', draw: () => <Window at="tree"><Opened open={() => { const timer = setTimeout(() => pickSign({ x: 420, y: 180 }, () => {}), 30); return () => clearTimeout(timer); }} /></Window> },
   { id: 'board', title: 'Tasks', draw: () => <Window at="tables"><Tasks /></Window> },
   { id: 'calendar', title: 'Calendar', draw: () => <Window at="calendar"><CalendarApp /></Window> },
   { id: 'note', title: 'A note', draw: () => <Window at="notes"><Note /></Window> },

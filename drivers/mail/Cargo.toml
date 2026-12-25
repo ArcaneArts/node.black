@@ -1,0 +1,30 @@
+[package]
+name = "nbk-mail"
+description = "node.black driver: an inbox"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nbk-driver.workspace = true
+nbk-formats.workspace = true
+base64 = "0.22.1"
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["io-util", "time"] }
+
+[dev-dependencies]
+nbk-driver-test.workspace = true
+nbk-mail-testserver = { path = "testserver" }
+nbk-store.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

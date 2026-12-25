@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Input, OpId } from '../src/generated.ts';
-import { nodeOf, partOf, pathOf, refInto, refToRecord } from '../src/refs.ts';
+import { nodeOf, partOf, pathOf, refInto, refToRecord, refWith } from '../src/refs.ts';
 import { LONG, standIn } from '../src/stand-in/index.ts';
 import { Problem } from '../src/wire.ts';
 
@@ -14,6 +14,9 @@ test('refs are written the way nbk-core writes them', () => {
   assert.deepEqual(partOf('node:k29x#event/a%20b'), { kind: 'record', type: 'event', id: 'a b' });
   assert.equal(nodeOf('node:k29x#event/ev1'), 'k29x');
   assert.deepEqual(partOf('node:k29x'), { kind: 'node' });
+  for (const ref of ['node:k29x', 'node:k29x/a/b%20c', 'node:k29x#event/a%20b']) assert.equal(refWith('k29x', partOf(ref)), ref);
+  // Typed by hand, and not written right.
+  assert.deepEqual(partOf('node:k29x/100% sure'), { kind: 'path', path: '100% sure' });
 });
 
 /** What each person may do, by the rules in docs/DESIGN.md. */
@@ -88,4 +91,17 @@ test('it holds the awkward things the screens are tried with', async () => {
   const minutes = await wire.run('get', { ref: `/projects/boathouse/${LONG}` });
   assert.equal(pathOf(minutes), `/projects/boathouse/${LONG}`);
   assert.equal((await wire.run('history', { ref: 'node:handbook', limit: 1000 })).items.length, 342);
+});
+
+test('what a driver lists in a node can be listed, read, and reached by its path', async () => {
+  const wire = standIn({ me: 'sam' });
+  const names = async (ref: string) => (await wire.run('list', { ref })).items.map((one) => one.name);
+  assert.deepEqual(await names('node:code'), ['main']);
+  assert.deepEqual(await names('/projects/api/code/main'), ['README.md', 'src', 'docs']);
+  const file = await wire.run('get', { ref: '/projects/api/code/main/src/main.rs' });
+  assert.equal(file.ref, 'node:code/main/src/main.rs');
+  assert.equal(pathOf(file), '/projects/api/code/main/src/main.rs');
+  assert.match((await wire.run('read', { ref: file.ref })).text ?? '', /fn main/);
+  assert.equal(await wrong(wire.run('get', { ref: 'node:code/main/nothing' })), 'not_found');
+  assert.equal(await wrong(wire.other('claude', 'list', { ref: 'node:boathouse' })), 'not_found');
 });

@@ -1,8 +1,8 @@
 # node.black design
 
-Status: draft 5. The [driver contract](DRIVERS.md) is written and tested, and [storage](#storage) is being built. [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
+Status: draft 5. The [driver contract](DRIVERS.md) is written and tested, and so is [storage](#storage). [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
 
-This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
+This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [MAIL.md](MAIL.md) for mail, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
 
 ## The idea
 
@@ -232,12 +232,38 @@ The fine print, which is code in [`access.rs`](../crates/nbk-core/src/access.rs)
 - A share that ends is simply over at that moment. Nothing has to run for it.
 - What a folder gives is worked out once and kept, for each user. It says how long each level lasts and not what applies now, so time passing never makes it wrong.
 
-Two more rules belong to the tree, which is being built next:
+Two more rules belong to the tree:
 
 - Asking for a path that leads through a folder you cannot see says "no access", whether or not there is something. Otherwise the answer would tell.
 - Only someone with Admin on the folder above can set a quota, so nobody lifts their own.
 
 Search results are filtered by access before they are counted. A count is a leak, and so is the order they come in. [Search](#search) says how.
+
+### One gate for everything
+
+[`nbk-tree`](../crates/nbk-tree/src/tree.rs) does the operations. Every one passes the same gate first, which goes by the list of operations and the level each one needs. So an operation that is added to the list is checked from the start. A test tries all of them as people with every level, and fails if one has no row in its table.
+
+- **Moving** a folder with something limited in it needs Admin of that. Admins from above can open what is limited, so otherwise anybody with Write could move it under themselves and look.
+- **A blob** in the input of an action has to be one you uploaded, or a file you can open. Knowing the hash of a file is not having it.
+- **Nobody can be locked out.** The last person who is Admin of everything cannot step down, and neither can the last one of an avatar. Avatars do not count, because they cannot let anybody in again.
+- **Acting as somebody** gives what they have, and not both. It is checked again at every call, so it ends when your own rights do.
+- **Watching** is checked for each thing that happens, at that moment. If something moves where you cannot follow, you hear that it is gone, and not its new name.
+- **What was remembered** about a folder is forgotten before whoever changed access hears that it is done.
+
+### Trash and undo
+
+- **The trash.** Something in it stays a node in its place, and gives up its name. People who may change it can look at it and put it back. For everybody else it is gone. Deleting for good needs Admin, and only works on what is in the trash.
+- **Taking something back** looks at each part by itself: every field of a record, the contents, the place, what each person was given. If somebody changed that part afterwards, it stays the way they left it and is listed. Half an undo is never saved, because it would leave something nobody ever wrote.
+- **What counts is the change, not the name on it.** An AI on your account has your name on what it does. If you went on with something it made, undoing the AI leaves that alone.
+- **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
+- **Undoing an undo** puts everything back. It is a change like any other.
+- Undo needs what the change itself needed. Taking back a share takes Admin.
+
+### When a driver does something wrong
+
+It is asked on the thread of the one call it is for. If it panics, that call fails. If it takes too long, the call fails and whatever it returns later is not saved. Everything it returns is checked before anything is saved: the types of all fields, blobs that nobody stored, refs that are none, sentences without their values, and changes to what others see by somebody who only has Read.
+
+If two people change the same node at once, the second one is worked out again from what the first one left. After the first try they take turns, so nobody waits forever.
 
 ### Two ways to connect an AI
 
@@ -324,11 +350,19 @@ Making a node with its own file goes mark, file, node. Removing one goes node an
 
 **Telling people, and running later.** A change can carry notices for people and times at which a runner should run again. They are saved with it and travel in the same note, so neither can get lost. The core says who gets a notice, because that depends on access. A notice that happens again before it was seen counts up and stays one. A runner stays due until its work is saved, and what it is asked for while it works is kept.
 
-**What came before.** Each change keeps the values it replaced and nothing more. Following those back from a record gives every earlier state and the revision that set each field, which is what undo, history and merging need. Every version of a file's contents is kept.
+**Names and the trash.** Two names in one place cannot differ only by letter case or by how an accent is written, because some computers take those for the same file. The check happens in the write that gives the name. Something in the trash keeps its place and frees its name, so taking it out again can fail if the name is in use.
+
+**Several changes in one step.** Edits of several nodes can be made together, all or none. A new user is their node, their account and their first share in one step.
+
+**What came before.** Each change keeps the values it replaced and nothing more. Following those back from a record gives every earlier state and the revision that set each field, which is what undo, history and merging need. The list of changes says which request made each one, so whoever made it can take it back. A change that is only about one person's own records, such as how far they have read, says so and does not count as a change for others. Every version of a file's contents is kept.
 
 **Totals.** Every record counts the full size of its own blobs, even if another record has the same one. What only older versions still have is counted once, on its own line. It is what clearing the history would free.
 
-**Logs.** A line for the activity list is written with the change it describes, into the central database, and moves on to the file of its month in groups. It is removed here only once it is safe there. Reading the list takes the last lines along first, so nothing is ever missing from it. The month is that of the line's own time, in UTC.
+Each node also has the total of everything below it. A change adds its difference to every node above, in the same write. So checking a quota is reading one number, and moving a folder takes its whole total along.
+
+**What points at what.** Fields that hold a node, and links, are followed by the store. The core adds refs it finds in text. So a node can always say what points at it, before somebody deletes it.
+
+**Logs.** A line for the activity list is written with the change it describes, into the central database, and moves on to the file of its month in groups. It is removed here only once it is safe there. Reading the list takes the last lines along first, so nothing is ever missing from it. Each line remembers every folder it was in at the time. So a folder can be asked what happened in it, and moving something later does not show its past to the Admins of its new folder. The month is that of the line's own time, in UTC.
 
 The access log is not that safe. Who opened what is kept in memory and written down every minute or so, and what was not written yet is lost if the program dies. Opening something is not a change, and waiting for the disk each time would make reading slow.
 
@@ -376,6 +410,8 @@ Killing a program does not imitate losing power, because the operating system st
 | Secrets are in no file in the open | Proven by searching every file, with the store open and closed |
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
 | Cleaning up never takes a blob that is needed | Proven while several writers store, mention and let go of the same few blobs |
+| A full disk confirms nothing and breaks nothing. Once there is room, the same request works. | Proven twice. Every step that can fail is made to fail, and everything after it, until somebody makes room. And the same story is told on small disks that really are full, with 0 to 720 KB to spare. The second part ran on macOS only. |
+| Thousands of node files work in a program that may have 256 files open | Proven with 2,000 |
 | Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
 | A blob that was confirmed survives losing power, and none ever has the wrong bytes | Proven for the order of our own steps, on a stand-in disk that keeps or loses each unflushed name in every mix, and cuts short or blanks unflushed bytes. Leaving out any one of the flushes is caught. |
 | The folder is flushed before the first change to a new file | Proven for the order of our own steps |
@@ -504,7 +540,35 @@ An app is a saved question plus a good way to draw the answer. It owns no data, 
 
 Packfiles never change once written, so they go on the volume. Pull requests and reviews live in the repository's node file. Branches, commits and files are virtual nodes. Editing a file in the browser makes a commit.
 
-[Gitoxide](https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md), the Rust Git library, lists server support as not done. The first version runs the standard `git` program in a sandbox behind our access check, and uses Gitoxide for reading.
+Everything we do with Git is one Rust module, [`drivers/repository/src/git`](../drivers/repository/src/git/mod.rs), over a bare repository in a folder. It knows nothing about nodes or access.
+
+| Job | Done by | Why |
+| --- | --- | --- |
+| Names, commits, folders, file contents | [Gitoxide](https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md), in our process | A screen reads many small things, and starting a program for each takes milliseconds |
+| Clone, fetch and push | Git's own server commands | Gitoxide lists server support as not done |
+| Merge, rebase, history, renames, blame, search, archives, import | `git` | People should get the answers their own Git gives |
+| Changing branches and tags | `git update-ref` | It takes the same locks as a push that arrives at that moment |
+
+`git` has to be installed, 2.41 or newer. It runs with an empty environment, none of the computer's Git settings, no network and a time limit. Nothing checks for it up front. If a call fails because Git is missing or too old, the error says which version is there and which is needed.
+
+- **Merging needs no working folder.** Git makes the result in a folder of its own. Then it is flushed and moved in, or thrown away if it was only a try. A conflict comes back as a list of files, cut into what is settled and what someone has to choose.
+- **Whether a push may change a branch** is asked once per branch, after everything has arrived, so the answer can look at the commits. If the question cannot be asked for any reason, Git refuses the push.
+- **`MAIN` is not a way around `main`.** On most Macs the two are one file, so a push to one would move the other. A new branch whose name differs from an existing one only in capital letters or in how an accent is written is refused, on every system.
+- **A push is confirmed when it is on disk.** The end of the answer is held back until the files and the names of the files are flushed.
+- **An edit from the browser** goes on top of whatever the branch has by then, unless someone changed the same file since it was opened.
+- **Old commits are kept,** also when no branch leads to them. That is what makes it possible to undo a force push or a removed branch.
+
+| 100,000 commits, 5,000 files | Typical |
+| --- | --- |
+| Find a branch, list a folder or open a file | 0.1 ms |
+| A page of 50 commits, at the top or far down | 0.11 to 0.14 s |
+| The last change of everything in a folder | 0.09 to 0.13 s |
+| History of one file | 1.3 s |
+| Who wrote each line of a file | 1.6 s |
+| Compare with 50,000 commits ago, first 50 files | 0.4 s |
+| Search the text of all files | 0.13 s |
+
+Measured without optimizing our own code, on a Mac so busy that around 500 programs were waiting for its 16 cores. So these are close to the worst case. `tests/git/measuring.rs` measures again.
 
 A project is an ordinary folder that holds a repository next to its documents and files. Cloning gets the repository and nothing else.
 
@@ -518,7 +582,7 @@ The first editor shows the finished result as you type, with no Markdown symbols
 
 - **The toolbar follows the file.** RTF can hold a font color and Markdown cannot, so a Markdown file does not offer one.
 - **Nothing is lost quietly.** If a file contains something the editor cannot keep, it says so at the top of the page before you type. The version from before your edit is always in history.
-- **Only what you touched changes.** Saving a Markdown file must not reformat the rest of it, or every edit to a README would show up as a rewrite.
+- **Only what you touched changes.** Saving a Markdown file must not reformat the rest of it, or every edit to a README would show up as a rewrite. So the editor works on the file's own text and only draws it as a page. [Its README](../packages/editor/README.md) says how.
 - **Two people in one file** edit it live while both are connected. Edits made apart follow the rule for files, and both versions are kept.
 
 Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write the saving half ourselves.
@@ -535,7 +599,7 @@ Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write t
 
 Running this on a private network removes a lot of exposure, and we stop depending on other companies' incident response. It does not remove zero-days. We will write our own, and fewer people will be looking for them. One break-in would reach everything at once, so:
 
-- The core is safe Rust, and everything that parses untrusted files runs in a separate sandboxed process.
+- The core is safe Rust, and everything that parses untrusted files runs in a separate process with limits. [FORMATS.md](FORMATS.md) says which ones, and what is still missing for a full sandbox.
 - Keys live in a separate process. The web server asks it to act and never holds them.
 - We do not write our own cryptography, TLS or image decoders.
 
@@ -627,8 +691,8 @@ crates/
   nbk-driver-test Plays the core, to test a driver. Exists.
   nbk-core        Refs, operations, access rules, errors. No I/O. Exists.
   nbk-search      The index over everything. Exists.
-  nbk-store       The central database, node files, blobs, logs. Being built.
-  nbk-tree        The tree, accounts, access checks, logs, storage use
+  nbk-store       The central database, node files, blobs, logs. Exists.
+  nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-sync        What a device holds, and the three ways to sync
   nbk-server      Doors
   nbk-cli         The nbk program, including the server
@@ -637,6 +701,8 @@ drivers/          One folder per driver, screens included. Two examples exist.
 packages/
   client          Generated TypeScript client
   ui              Components. See UI.md.
+  app             The window, addresses, the tree and sharing, for every app
+  users           The screens for people and avatars, which are part of the core
   editor          Edits Markdown, code and plain text
 apps/
   web             The main app, in React and Vite

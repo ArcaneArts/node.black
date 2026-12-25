@@ -2,9 +2,12 @@
 //! contents, a memo and what it said, in one write.
 
 use super::common::{
-    Counted, answer, first_answer, list, row, say, set_usage, usage_here, write_json,
+    Counted, Happened, answer, changed_by, first_answer, list, row, say, set_usage, usage_here,
+    write_json,
 };
-use super::tell::{nobody_is_forgotten, tell, wake};
+use super::read::node_mentions;
+use super::tell::{blobs_are_known, nobody_is_forgotten, tell, wake};
+use super::total::keep_up;
 use crate::note::Wakes;
 use crate::types::{Base, By, Line, Rev, Save, Saved, Usage};
 use crate::{Error, Hash, Held, Result};
@@ -32,13 +35,16 @@ pub(crate) fn save(conn: &Connection, save: Save) -> Result<Saved> {
         let (what, current) = (format!("node {}", save.node), found.rev);
         return Err(Error::Stale { what, current });
     }
+    blobs_are_known(&save.tell, &save.blobs, |hash| {
+        node_mentions(conn, &save.node, hash)
+    })?;
     if let Some(ran) = ran(&save) {
         // First, so the runner can ask for itself again.
         let (ran, asked) = (Some(ran), vec![]);
-        wake(conn, &save.node, save.by.at, &Wakes { ran, asked })?;
+        wake(conn, &save.node, &save.by, &Wakes { ran, asked })?;
     }
     let reply = save.outcome.reply.clone();
-    let changed = outcome(
+    let change = outcome(
         conn,
         &save.node,
         &save.kind,
@@ -49,8 +55,8 @@ pub(crate) fn save(conn: &Connection, save: Save) -> Result<Saved> {
         &save.blobs,
     )?;
     tell(conn, &save.node, &save.by, &save.tell)?;
-    let rev = found.rev + Rev::from(changed);
-    answer(conn, &save.by, &save.node, rev, reply)
+    let rev = found.rev + Rev::from(change.is_some());
+    answer(conn, &save.by, &save.node, (rev, change), reply)
 }
 
 /// The runner that did this, and the wake it did it for.
@@ -58,8 +64,9 @@ pub(crate) fn ran(save: &Save) -> Option<(String, i64)> {
     save.runner.clone().zip(save.woken)
 }
 
-/// Saves an outcome in the given revision. Returns whether the contents are
-/// different now. If not, there is no new revision.
+/// Saves an outcome in the given revision. Returns the number of the change if
+/// the contents are different now. If not, there is no new revision. If the two
+/// revisions are the same one, the node was just made, and that is listed.
 #[expect(clippy::too_many_arguments, reason = "making a node shares this")]
 pub(super) fn outcome(
     conn: &Connection,
@@ -70,7 +77,7 @@ pub(super) fn outcome(
     runner: Option<&str>,
     outcome: Outcome,
     blobs: &[Held],
-) -> Result<bool> {
+) -> Result<Option<i64>> {
     nobody_is_forgotten(&outcome)?;
     let mut new = None;
     for change in outcome.changes {
@@ -84,14 +91,14 @@ pub(super) fn outcome(
     }
     let changed = match new {
         Some(blob) => set_contents(conn, node, by, (before, after), &blob, blobs)?,
-        None => false,
+        None => None,
     };
     if let Some(runner) = runner {
         set_memo(conn, node, runner, &outcome.memo)?;
     }
     if !outcome.wakes.is_empty() {
         let (ran, asked) = (None, outcome.wakes);
-        wake(conn, node, by.at, &Wakes { ran, asked })?;
+        wake(conn, node, by, &Wakes { ran, asked })?;
     }
     let lines = outcome.activity.into_iter();
     let lines = lines.map(|said| Line::from_driver(kind, said));
@@ -122,11 +129,11 @@ fn set_contents(
     (before, after): (Rev, Rev),
     blob: &Blob,
     blobs: &[Held],
-) -> Result<bool> {
+) -> Result<Option<i64>> {
     let hash = named(blob.id.as_str())?;
     let old = current(conn, node)?;
     if old.as_ref().is_some_and(|old| old.hash == hash) {
-        return Ok(false);
+        return Ok(None);
     }
     // Known to this node, or stored just now. Never just a name that somebody
     // made up, or cleaning up could take it, or it could be another node's.
@@ -158,9 +165,9 @@ fn set_contents(
         new.label,
         new.bytes as i64
     ])?;
-    let sql = "UPDATE nodes SET rev = ?2, contents = ?2, changed_at = ?3 WHERE id = ?1";
-    conn.prepare_cached(sql)?
-        .execute(params![node, after, by.at])?;
+    let sql = "UPDATE nodes SET rev = ?2, contents = ?2 WHERE id = ?1";
+    conn.prepare_cached(sql)?.execute(params![node, after])?;
+    changed_by(conn, node, by)?;
 
     let mut usage: BTreeMap<String, Usage> = usage_here(conn, node)?;
     let mut was = Value::Null;
@@ -175,11 +182,19 @@ fn set_contents(
     if had {
         count.old -= new.bytes;
     }
-    set_usage(conn, node, Counted::Here, &usage)?;
-    if before != after {
-        list(conn, node, by, "contents", (before, after), &was)?;
+    keep_up(conn, node, || set_usage(conn, node, Counted::Here, &usage))?;
+    if before == after {
+        return Ok(None);
     }
-    Ok(true)
+    let happened = Happened {
+        node,
+        by,
+        what: "contents",
+        revs: (before, after),
+        was: &was,
+        only_for: None,
+    };
+    list(conn, &happened).map(Some)
 }
 
 fn current(conn: &Connection, node: &str) -> Result<Option<Version>> {

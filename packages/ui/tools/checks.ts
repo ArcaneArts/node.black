@@ -5,6 +5,17 @@ const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
 const ENTRIES = ['Open', 'Share', 'Always sync', 'Copy link', 'Rename', 'Move', 'Move to trash'];
 const lanes = (page: import('playwright').Page) => page.locator('[data-lane]').evaluateAll((all) => Object.fromEntries(all.map((one) => [one.getAttribute('data-lane'), [...one.querySelectorAll('[data-card]')].map((card) => card.getAttribute('data-card'))])));
 
+/** The channel with 100,000 messages. */
+const channel = (page: import('playwright').Page) => ({
+  does: (what: 'older' | 'newer' | 'add' | 'goTo', to?: number) => page.evaluate(([name, number]) => (window as unknown as { channel: Record<string, (to?: number) => void> }).channel[String(name)]?.(number as number), [what, to] as const),
+  place: (id: string) => page.locator(`[data-message=${id}]`).boundingBox(),
+  /** Whatever is in the middle of the window. */
+  inSight: () => page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>('[data-message]')];
+    return all.find((one) => one.getBoundingClientRect().top > innerHeight / 3)?.dataset.message ?? '';
+  }),
+});
+
 export const CHECKS: Check[] = [
   {
     name: 'menu: right-click, the button and the keyboard open the same one', at: '/screen/tree', on: desktop,
@@ -221,7 +232,15 @@ export const CHECKS: Check[] = [
       must(await page.getByRole('option', { name: 'Never' }).isDisabled(), 'Never can be picked');
       await page.getByRole('combobox', { name: 'Find status' }).fill('harbor');
       await page.keyboard.press('Enter');
-      same(await field.innerText(), 'Waiting for the harbor', 'picked');
+      await field.filter({ hasText: 'Waiting for the harbor' }).waitFor();
+      // Typed and entered in one go, faster than anybody types.
+      await field.click();
+      await page.getByRole('combobox', { name: 'Find status' }).evaluate((el: HTMLInputElement) => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, 'done');
+        el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      await field.filter({ hasText: 'Done' }).waitFor();
     },
   },
   {
@@ -232,7 +251,7 @@ export const CHECKS: Check[] = [
       await page.getByRole('dialog').getByRole('button', { name: 'Thu 31 Dec' }).click();
       await page.getByRole('textbox', { name: 'Time' }).fill('3:30pm');
       await page.keyboard.press('Enter');
-      same(await field.innerText(), 'Thu 31 Dec, 15:30', 'picked');
+      await field.filter({ hasText: 'Thu 31 Dec, 15:30' }).waitFor();
     },
   },
   {
@@ -252,10 +271,163 @@ export const CHECKS: Check[] = [
     },
   },
   {
+    name: 'thread: a stranger who is called like a user does not look like them', at: '/sheet/talk', on: desktop,
+    async run(page) {
+      const letter = page.locator('.nb-letter', { hasText: 'Please send the plans' });
+      same(await letter.locator('.nb-face').getAttribute('data-is'), 'stranger', 'face');
+      must((await letter.locator('header b').innerText()).includes('sam@elsewhere.example'), 'the address is not beside the name');
+    },
+  },
+  {
     name: 'thread: starts at the newest message', at: '/screen/chat', on: { ...desktop, viewport: { width: 1200, height: 420 } },
     async run(page) {
       const gap = await page.locator('.nb-scroll').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
       must(gap < 2, `${gap} pixels from the end`);
+    },
+  },
+  {
+    name: 'long thread: opens at the first unread one, with read ones above it', at: '/screen/channel', on: desktop,
+    async run(page) {
+      const { place } = channel(page);
+      const [first, view] = [await place('m99940'), await page.locator('.nb-scroll').boundingBox()];
+      must(first !== null && view !== null, 'it is not there');
+      const share = (first.y - view.y) / view.height;
+      must(share > 0.2 && share < 0.45, `it is ${Math.round(share * 100)}% of the way down`);
+    },
+  },
+  {
+    name: 'long thread: what is in sight stays put while messages come and go on both sides', at: '/screen/channel', on: desktop,
+    async run(page) {
+      const { does, inSight, place } = channel(page);
+      // In the middle, so both ends can come and go.
+      await does('goTo', 41_000);
+      await page.locator('[data-message=m41000]').waitFor();
+      await page.waitForTimeout(150);
+      let most = 0;
+      for (const step of ['older', 'newer', 'newer', 'older', 'older', 'newer'] as const) {
+        const id = await inSight();
+        const before = await place(id);
+        await does(step);
+        await page.waitForTimeout(120);
+        const after = await place(id);
+        must(before !== null && after !== null, `${id} is gone after ${step}`);
+        most = Math.max(most, Math.abs(after.y - before.y));
+      }
+      must(most <= 1, `it moved ${most} pixels`);
+      return `moved ${most} pixels at most`;
+    },
+  },
+  {
+    name: 'long thread: scrolling up goes on and on, without a jump', at: '/screen/channel', on: desktop,
+    async run(page) {
+      await page.mouse.move(700, 400);
+      let jump = 0;
+      // Every frame, whatever was in sight before may only move by what was
+      // scrolled.
+      await page.evaluate(() => {
+        const outer = document.querySelector('.nb-scroll');
+        const jumps: number[] = [];
+        let last = new Map<string, number>();
+        const tick = () => {
+          const now = new Map([...document.querySelectorAll<HTMLElement>('[data-message]')].map((el) => [el.dataset.message ?? '', el.getBoundingClientRect().top] as const).filter(([, top]) => top > 0 && top < innerHeight));
+          const shared = [...now].filter(([id]) => last.has(id)).map(([id, top]) => top - (last.get(id) ?? 0));
+          if (shared.length > 0) jumps.push(Math.max(...shared));
+          else if (last.size > 0 && now.size > 0) jumps.push(9999);
+          last = now;
+          requestAnimationFrame(tick);
+        };
+        tick();
+        Object.assign(window, { jumps, outer });
+      });
+      for (let i = 0; i < 200; i++) {
+        await page.mouse.wheel(0, -240);
+        await page.waitForTimeout(12);
+      }
+      await page.waitForTimeout(200);
+      jump = await page.evaluate(() => Math.max(...(window as unknown as { jumps: number[] }).jumps));
+      const first = await page.locator('[data-message]').first().getAttribute('data-message');
+      must(Number(first?.slice(1)) < 99_400, `it only got to ${first}`);
+      must(jump < 1000, `it jumped ${jump} pixels in one frame`);
+      return `to ${first}, ${Math.round(jump)} pixels at most in one frame`;
+    },
+  },
+  {
+    name: 'long thread: a new message does not move somebody who reads further up', at: '/screen/channel', on: desktop,
+    async run(page) {
+      const { does, inSight, place } = channel(page);
+      const id = await inSight();
+      const before = await place(id);
+      await does('add');
+      await page.waitForTimeout(100);
+      same(Math.round((await place(id))?.y ?? 0), Math.round(before?.y ?? -1), 'its place');
+      await page.getByRole('button', { name: /new messages? below|Go to the newest/ }).click();
+      await page.locator('[data-message=m100000]').waitFor();
+      await page.waitForTimeout(500);
+      await does('add');
+      await page.waitForTimeout(150);
+      const gap = await page.locator('.nb-scroll').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+      must(gap < 2, `at the end, it is ${gap} pixels from it`);
+      await page.locator('[data-message=m100001]').waitFor();
+    },
+  },
+  {
+    name: 'long thread: goes to a message that is not loaded, and marks it', at: '/screen/channel', on: desktop,
+    async run(page) {
+      const { does, place } = channel(page);
+      await does('goTo', 41_000);
+      await page.locator('[data-message=m41000][data-marked]').waitFor();
+      const spot = await place('m41000');
+      must(spot !== null && spot.y > 200 && spot.y < 650, `it is at ${spot?.y}`);
+    },
+  },
+  {
+    name: 'long thread: says how far somebody read, only forward', at: '/screen/channel', on: desktop,
+    async run(page) {
+      const read = () => page.evaluate(() => (window as unknown as { channel: { read: string[] } }).channel.read.map((one) => Number(one.slice(1))));
+      const said = (times: number) => page.waitForFunction((many) => (window as unknown as { channel: { read: string[] } }).channel.read.length >= many, times);
+      await said(1);
+      const [start = 0] = await read();
+      must(start >= 99_940, `it began with ${start}`);
+      await page.mouse.move(700, 400);
+      await page.mouse.wheel(0, -900);
+      await page.waitForTimeout(700);
+      await page.mouse.wheel(0, 2400);
+      await said(2);
+      const all = await read();
+      must(all.every((one, i) => i === 0 || one > (all[i - 1] ?? 0)), `it said ${all.join(', ')}`);
+      // How many fit depends on the fonts of the machine, so it is compared
+      // with what is really in view.
+      const inView = () => page.evaluate(() => {
+        const end = document.querySelector('.nb-thread')?.closest('.nb-scroll')?.getBoundingClientRect().bottom ?? 0;
+        return Number([...document.querySelectorAll<HTMLElement>('[data-message]')].findLast((one) => one.getBoundingClientRect().bottom <= end + 4)?.dataset.message?.slice(1));
+      });
+      same(all.at(-1), await inView(), 'the last one it said, and the last one in view');
+    },
+  },
+  {
+    name: 'signs: any emoji, by name or by typing it', at: '/screen/channel', on: desktop,
+    async run(page) {
+      await page.locator('[data-message]').filter({ hasText: '(99943)' }).hover();
+      await page.locator('[data-message]').filter({ hasText: '(99943)' }).getByRole('button', { name: 'React with something else' }).click();
+      await page.getByRole('textbox', { name: 'Find an emoji' }).fill('rocket');
+      await page.keyboard.press('Enter');
+      await page.getByText('🚀 on m99943').waitFor();
+      await page.locator('[data-message]').filter({ hasText: '(99943)' }).hover();
+      await page.locator('[data-message]').filter({ hasText: '(99943)' }).getByRole('button', { name: 'React with something else' }).click();
+      await page.getByRole('textbox', { name: 'Find an emoji' }).fill('🧑‍🚒');
+      await page.keyboard.press('Enter');
+      await page.getByText('🧑‍🚒 on m99943').waitFor();
+    },
+  },
+  {
+    name: 'compose: says that somebody writes, not too often, and Up edits', at: '/screen/channel', on: desktop,
+    async run(page) {
+      const box = page.getByRole('textbox', { name: 'Message #harbor' });
+      await box.click();
+      await page.keyboard.press('ArrowUp');
+      await page.getByText('Up in an empty bar').waitFor();
+      await page.keyboard.type('a longer message', { delay: 20 });
+      same(await page.evaluate(() => (window as unknown as { channel: { typed: number } }).channel.typed), 1, 'times it said so');
     },
   },
   {
@@ -303,7 +475,66 @@ export const CHECKS: Check[] = [
       must((await ground()) !== light, 'the background stayed the same');
     },
   },
-  ...['tree', 'letter', 'chat', 'board', 'note', 'code', 'settings'].map((id): Check => ({
+  {
+    name: 'addresses: typing, offers, pasting and taking back', at: '/sheet/ask', on: desktop,
+    async run(page) {
+      const box = page.locator('article[id="Addresses"]');
+      const field = box.getByRole('combobox', { name: 'Guests' });
+      const pieces = () => box.locator('.nb-address > span:first-child').allInnerTexts();
+      same(await box.locator('.nb-address[data-wrong]').count(), 1, 'marked as wrong');
+      await field.click();
+      await page.keyboard.press('Backspace');
+      same(await pieces(), ['Noor Aziz'], 'after Backspace');
+      await page.keyboard.type('mi');
+      await box.getByRole('option', { name: 'Milo Brandt' }).waitFor();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('lee@tidewater.example,');
+      await page.keyboard.type('noor@example.org ');
+      same(await pieces(), ['Noor Aziz', 'Milo Brandt', 'lee@tidewater.example'], 'nobody twice');
+      await field.evaluate((el) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text', '"Holm, Mika" <mika@holm.example>, kim@example.org; Pat <pat@example.org>');
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+      });
+      same((await pieces()).slice(3), ['Holm, Mika', 'kim@example.org', 'Pat'], 'pasted');
+      await page.keyboard.type('mik');
+      same(await box.getByRole('option').count(), 0, 'offers for somebody who is there');
+    },
+  },
+  {
+    name: 'letter: sends with the keyboard, says why it cannot, and loses nothing', at: '/screen/writing', on: desktop,
+    async run(page) {
+      const letter = page.locator('.nb-write');
+      const text = letter.getByRole('textbox', { name: 'Text' });
+      await text.evaluate((el: HTMLTextAreaElement) => { el.focus(); el.setSelectionRange(el.value.length, el.value.length); });
+      await page.keyboard.type(' P.S. Bring a coat.');
+      await letter.getByRole('button', { name: 'Whole page' }).click();
+      must((await text.inputValue()).endsWith('Bring a coat.'), 'the text is gone after a change of size');
+      same((await letter.boundingBox())?.width, page.viewportSize()?.width, 'width as a page');
+      await letter.getByRole('button', { name: 'Smaller' }).click();
+      await text.press('ControlOrMeta+Enter');
+      await page.getByText('Goes to 1').waitFor();
+      await letter.getByRole('button', { name: 'Leave out Noor Aziz' }).click();
+      must(await letter.getByRole('button', { name: 'Send', exact: true }).isDisabled(), 'it can be sent to nobody');
+      await page.keyboard.press('Escape');
+      same(await letter.count(), 0, 'letters after Escape');
+    },
+  },
+  {
+    name: 'letter: is the whole page on a phone', at: '/screen/writing', on: phone,
+    async run(page) {
+      // It comes in from below.
+      await page.locator('.nb-write').evaluate((el) => Promise.all(el.getAnimations().map((one) => one.finished)).then(() => undefined));
+      const box = await boxOf(page, '.nb-write');
+      const size = page.viewportSize();
+      same([box.x, box.y, box.width, box.height], [0, 0, size?.width, size?.height], 'the letter');
+      same(await page.locator('.nb-write').getByRole('button', { name: 'Whole page' }).count(), 0, 'buttons for its size');
+      const send = await boxOf(page, '.nb-write footer .nb-act[data-main]');
+      must(send.y + send.height <= (size?.height ?? 0), 'Send is out of sight');
+    },
+  },
+  ...['tree', 'letter', 'writing', 'chat', 'board', 'note', 'code', 'settings'].map((id): Check => ({
     name: `${id}: fits a small phone`, at: `/screen/${id}`, on: { ...phone, viewport: { width: 320, height: 568 } },
     async run(page) {
       same(await page.evaluate(() => document.documentElement.scrollWidth), 320, 'width');

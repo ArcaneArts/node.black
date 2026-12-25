@@ -1,33 +1,35 @@
 import { ArrowUp, Paperclip, X } from 'lucide-react';
 import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import './compose.css';
-import { type Lead, LeadMark } from './marks.tsx';
+import { type Offer, useHost } from './host.tsx';
+import { LeadMark } from './marks.tsx';
 import { size } from './words.ts';
 
-/** Something offered while a word is being typed: a person, a command. */
-export interface Offer extends Lead {
-  id: string;
-  name: string;
-  note?: string | undefined;
-  /** What goes into the text. The name if left out. */
-  text?: string | undefined;
-}
+export type { Offer } from './host.tsx';
 
 export interface ComposeHandle {
   focus: () => void;
+  /** Puts something where the cursor is, such as an emoji. */
+  put: (text: string) => void;
 }
 
 /** A bar for writing: a comment, a reply, a chat message. For a whole document
  * use the editor. */
-export function Compose({ label, onSend, start = '', onText, enter = 'sends', files = false, suggest, about, onNotAbout, tools, busy = false, not, ref }: {
+export function Compose({ label, onSend, start = '', onText, onTyping, onUp, enter = 'sends', files = false, suggest, about, onNotAbout, tools, busy = false, not, ref }: {
   /** Shown while it is empty: `Write a comment`, `Message #harbor`. */
   label: string;
   /** Return false to keep what was written. */
   onSend: (text: string, files: readonly File[]) => void | boolean;
-  /** An unfinished text from before. */
+  /** An unfinished text from before. Only read when the bar appears. */
   start?: string;
   /** Called for every change, to keep it or to say that someone is typing. */
   onText?: (text: string) => void;
+  /** Somebody is writing. Called at most every three seconds, so it can be sent
+   * to others as it is. */
+  onTyping?: () => void;
+  /** Up, while nothing is written: usually to edit the last message. Show its
+   * text by giving the bar another `key` and `start`. */
+  onUp?: () => void;
   /** `breaks` for longer texts: Enter makes a new line, and Command+Enter
    * sends. */
   enter?: 'sends' | 'breaks';
@@ -49,9 +51,12 @@ export function Compose({ label, onSend, start = '', onText, enter = 'sends', fi
   const [added, setAdded] = useState<readonly File[]>([]);
   const [at, setAt] = useState(0);
   const [cut, setCut] = useState<{ sign: string; from: number; typed: string } | null>(null);
+  const { Writing } = useHost();
+  const writing = useRef<{ focus: () => void; clear: () => void; put: (text: string) => void }>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const pick = useRef<HTMLInputElement>(null);
   const list = useId();
+  const typed = useRef(Number.NEGATIVE_INFINITY);
   /** Where the cursor goes once the chosen word has been drawn. */
   const caret = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -59,7 +64,18 @@ export function Compose({ label, onSend, start = '', onText, enter = 'sends', fi
     box.current?.setSelectionRange(caret.current, caret.current);
     caret.current = null;
   }, [text]);
-  useImperativeHandle(ref, () => ({ focus: () => box.current?.focus() }), []);
+  useImperativeHandle(ref, () => ({
+    focus: () => (writing.current ?? box.current)?.focus(),
+    put: (some) => {
+      if (writing.current) return writing.current.put(some);
+      const el = box.current;
+      if (!el) return;
+      const [from, to] = [el.selectionStart, el.selectionEnd];
+      caret.current = from + some.length;
+      write(el.value.slice(0, from) + some + el.value.slice(to));
+      el.focus();
+    },
+  }));
   const offers = (cut && suggest?.[cut.sign]?.(cut.typed).slice(0, 7)) || [];
   const chosen = offers[Math.min(at, offers.length - 1)];
   useEffect(() => setAt(0), [cut?.typed]);
@@ -69,6 +85,10 @@ export function Compose({ label, onSend, start = '', onText, enter = 'sends', fi
   const write = (to: string) => {
     setText(to);
     onText?.(to);
+    if (onTyping && to.trim() !== '' && performance.now() - typed.current > 3000) {
+      typed.current = performance.now();
+      onTyping();
+    }
   };
   /** Looks back from the cursor for a sign that starts a word. */
   const look = (el: HTMLTextAreaElement) => {
@@ -92,6 +112,9 @@ export function Compose({ label, onSend, start = '', onText, enter = 'sends', fi
   const send = () => {
     if (!can || onSend(text.trim(), added) === false) return;
     write('');
+    writing.current?.clear();
+    // The next message says so again at once.
+    typed.current = Number.NEGATIVE_INFINITY;
     setAdded([]);
     setCut(null);
   };
@@ -126,7 +149,11 @@ export function Compose({ label, onSend, start = '', onText, enter = 'sends', fi
           <input ref={pick} type="file" multiple hidden onChange={(e) => { add(e.target.files ?? []); e.target.value = ''; }} />
         </>
       )}
-      <div className="nb-compose-text" data-value={text}>
+      {Writing ? (
+        <div className="nb-compose-writing">
+          <Writing ref={writing} label={label} start={start} enter={enter} suggest={suggest} onText={write} onSend={send} onUp={onUp} onFiles={files ? add : undefined} />
+        </div>
+      ) : <div className="nb-compose-text" data-value={text}>
         <textarea
           ref={box}
           rows={1}
@@ -162,12 +189,16 @@ export function Compose({ label, onSend, start = '', onText, enter = 'sends', fi
                 return setCut(null);
               }
             }
+            if (e.key === 'ArrowUp' && onUp && text === '' && !e.shiftKey && !e.metaKey && !e.altKey) {
+              e.preventDefault();
+              return onUp();
+            }
             if (e.key !== 'Enter' || e.shiftKey || (enter === 'breaks' && !e.metaKey && !e.ctrlKey)) return;
             e.preventDefault();
             send();
           }}
         />
-      </div>
+      </div>}
       {!can && tools}
       {can && <button type="submit" className="nb-act nb-send" data-kind="icon" data-main aria-label="Send"><ArrowUp size={16} /></button>}
       {offers.length > 0 && (

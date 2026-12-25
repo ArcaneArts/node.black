@@ -6,7 +6,7 @@ mod nodes;
 mod upkeep;
 
 use crate::blobs::Blobs;
-use crate::central::{self, Floor};
+use crate::central::{self, Floor, Found};
 use crate::db::Db;
 use crate::disk::{Disk, ThisDisk, flush_folder};
 use crate::inside::{Files, NodeFile};
@@ -14,7 +14,7 @@ use crate::logs::Logs;
 use crate::seal::Seal;
 use crate::types::*;
 use crate::{Error, Held, Result, Secret, Storage, hold};
-use nbk_driver::{Blob, Change, Kind, Query, Record, SyncWay, Tally, Time, Value};
+use nbk_driver::{Blob, Change, Kind, Moved, Query, Record, SyncWay, Tally, Time, Value};
 use nodes::let_go;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{File, TryLockError};
@@ -160,7 +160,7 @@ impl Drop for Store {
     /// nothing is lost: every marked file is looked at then.
     fn drop(&mut self) {
         let _ = self.log();
-        let _ = self.logs.write_visits();
+        let _ = self.write_visits();
         if hold(&self.behind).is_empty() {
             let nodes: Vec<String> = hold(&self.marked).drain().map(|(node, _)| node).collect();
             if !nodes.is_empty() {
@@ -232,14 +232,16 @@ fn check_id(id: &str) -> Result<()> {
 impl Storage for Store {
     fn create(&self, create: Create) -> Result<Saved> {
         check_id(&create.id)?;
+        self.clear_leftovers(&create.id)?;
         let made = if has_file(&create.kind) {
             self.create_with_file(create)
         } else {
             let held = create.blobs.clone();
+            let seal = self.seal.clone();
             let made = self
                 .central
-                .write(move |conn| central::create(conn, create, None));
-            let_go(held, &made);
+                .write(move |conn| central::create(conn, create, None, &seal));
+            let_go(held, made.as_ref().err());
             made
         }?;
         self.after_a_change();
@@ -253,7 +255,7 @@ impl Storage for Store {
         } else {
             let held = save.blobs.clone();
             let saved = self.central.write(move |conn| central::save(conn, save));
-            let_go(held, &saved);
+            let_go(held, saved.as_ref().err());
             saved
         }?;
         self.after_a_change();
@@ -375,7 +377,7 @@ impl Storage for Store {
     }
 
     fn openings(&self, ask: &Ask) -> Result<Vec<Opening>> {
-        self.logs.write_visits()?;
+        self.write_visits()?;
         self.logs.openings(ask)
     }
 
@@ -412,6 +414,8 @@ impl Storage for Store {
         let node = node.to_owned();
         self.central.write(move |conn| {
             central::entry(conn, &node)?;
+            let has = |hash| central::node_mentions(conn, &node, hash);
+            central::blobs_are_known(&tell, &[], has)?;
             central::tell(conn, &node, &by, &tell)
         })
     }
@@ -443,5 +447,120 @@ impl Storage for Store {
 
     fn next_wake(&self) -> Result<Option<Time>> {
         self.central.read(central::next_wake)
+    }
+
+    fn edit_all(&self, edits: Vec<Edit>) -> Result<Vec<Saved>> {
+        let seal = self.seal.clone();
+        let saved = self
+            .central
+            .write(move |conn| central::edit_all(conn, edits, &seal))?;
+        self.after_a_change();
+        Ok(saved)
+    }
+
+    fn child(&self, node: &str, name: &str) -> Result<Option<Entry>> {
+        self.central.read(|conn| central::child(conn, node, name))
+    }
+
+    fn all_children(&self, node: &str, after: Option<&str>, limit: usize) -> Result<Vec<Entry>> {
+        self.central
+            .read(|conn| central::all_children(conn, node, after, limit))
+    }
+
+    fn trashed(&self, before: Option<(Time, String)>, limit: usize) -> Result<Vec<Entry>> {
+        self.central
+            .read(|conn| central::trashed(conn, before, limit))
+    }
+
+    fn of_kinds(
+        &self,
+        kinds: &[&str],
+        after: Option<(&str, &str)>,
+        limit: usize,
+    ) -> Result<Vec<Entry>> {
+        self.central
+            .read(|conn| central::of_kinds(conn, kinds, after, limit))
+    }
+
+    fn shared_with(&self, user: &str) -> Result<Vec<(String, Share)>> {
+        self.central.read(|conn| central::shared_with(conn, user))
+    }
+
+    fn all_limited(&self) -> Result<Vec<String>> {
+        self.central.read(central::all_limited)
+    }
+
+    fn mentions(&self, node: &str, blob: &str) -> Result<bool> {
+        let hash = central::named(blob)?;
+        self.central
+            .read(|conn| central::node_mentions(conn, node, hash))
+    }
+
+    fn changes_of(&self, node: &str, before: Option<i64>, limit: usize) -> Result<Vec<Changed>> {
+        self.central
+            .read(|conn| central::changes_of(conn, node, before, limit))
+    }
+
+    fn changes_by(
+        &self,
+        user: &str,
+        through: Option<&str>,
+        since: Time,
+        limit: usize,
+    ) -> Result<Vec<Changed>> {
+        self.central
+            .read(|conn| central::changes_by(conn, user, through, since, limit))
+    }
+
+    fn changed_by_request(&self, request: &str) -> Result<Vec<i64>> {
+        self.central
+            .read(|conn| central::changed_by_request(conn, request))
+    }
+
+    fn changed_in(&self, node: &str, rev: Rev) -> Result<Vec<(String, String, Was)>> {
+        self.inside(node, |file| file.changed_in(rev))
+    }
+
+    fn keep(&self, all: Vec<Keep>) -> Result<()> {
+        self.central.write(move |conn| central::keep(conn, &all))
+    }
+
+    fn kept(&self, kind: &str, key: &str) -> Result<Option<Kept>> {
+        self.central.read(|conn| central::kept(conn, kind, key))
+    }
+
+    fn kept_by(&self, kind: &str, owner: Option<&str>) -> Result<Vec<Kept>> {
+        self.central
+            .read(|conn| central::kept_by(conn, kind, owner))
+    }
+
+    fn total(&self, node: &str) -> Result<Usage> {
+        self.central.read(|conn| central::total(conn, node))
+    }
+
+    fn point(&self, from: &str, to: Vec<String>) -> Result<()> {
+        let from = from.to_owned();
+        self.central
+            .write(move |conn| central::point(conn, &from, Found::Text, &to))
+    }
+
+    fn pointing_at(
+        &self,
+        node: &str,
+        after: Option<&Pointer>,
+        limit: usize,
+    ) -> Result<Vec<Pointer>> {
+        self.central
+            .read(|conn| central::pointing_at(conn, node, after, limit))
+    }
+
+    fn changed(
+        &self,
+        node: &str,
+        kind: &str,
+        after: Rev,
+        limit: usize,
+    ) -> Result<Seen<Vec<Moved>>> {
+        self.inside(node, |file| file.changed(kind, after, limit))
     }
 }

@@ -18,24 +18,33 @@
 @media (hover: none) { .nb-talk-done { opacity: 1; } }
 .nb-talk .nb-compose { background: var(--ground); }
 
+/* It keeps its own place when something above changes, so the browser must not
+ * try to as well. */
+[data-scroll]:has(.nb-thread[data-as='talk']) { overflow-anchor: none; }
 .nb-thread { display: flex; flex-direction: column; min-width: 0; }
 .nb-thread[data-as='talk'] { min-height: 100%; justify-content: flex-end; padding: 12px 0 14px; }
 .nb-thread-day { align-self: center; margin: 20px 0 8px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .nb-thread-new { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--moving); }
 .nb-thread-typing { display: flex; align-items: center; gap: 10px; min-height: 30px; margin-top: 8px; padding-left: 5px; font-size: 13px; color: var(--muted); }
-.nb-said { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 12px; margin: 10px -10px 0; padding: 4px 10px; border-radius: 12px; content-visibility: auto; contain-intrinsic-size: auto 52px; -webkit-touch-callout: none; }
-.nb-said:hover, .nb-said:focus-within { content-visibility: visible; }
+.nb-said { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 12px; margin: 10px -10px 0; padding: 4px 10px; border-radius: 12px; -webkit-touch-callout: none; }
 .nb-said[data-joined] { margin-top: 0; padding-block: 2px; }
 .nb-said[data-loud] { background: color-mix(in srgb, var(--attention) 9%, transparent); }
 .nb-said[data-menu] { background: var(--fill-2); }
 .nb-said[data-state='sending'] .nb-said-body { opacity: 0.55; }
+.nb-said[data-marked], .nb-noted[data-marked] { animation: nb-marked 2.4s var(--ease); }
+@keyframes nb-marked { 0%, 45% { background: var(--fill-3); } }
+@media (prefers-reduced-motion: reduce) { .nb-said[data-marked], .nb-noted[data-marked] { background: var(--fill-3); } }
+.nb-noted { margin: 8px 0 0; padding: 2px 0 2px 44px; font-size: 13px; line-height: 18px; color: var(--muted); overflow-wrap: anywhere; }
+.nb-noted b { font-weight: 500; } .nb-noted time { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.nb-thread-down { position: sticky; bottom: 10px; z-index: 3; height: 0; display: flex; justify-content: center; align-items: flex-end; pointer-events: none; }
+.nb-thread-down > .nb-act { flex: none; border-radius: 16px; pointer-events: auto; animation: nb-notice 260ms var(--ease); }
 .nb-said-in { min-width: 0; }
 .nb-said-head { display: flex; align-items: baseline; gap: 7px; line-height: 20px; }
 .nb-said-head i { padding: 0 5px; border-radius: 5px; background: var(--fill-2); font-style: normal; font-size: 11px; line-height: 16px; color: var(--muted); }
 .nb-said time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nb-said-time { justify-self: end; line-height: 21px; opacity: 0; font-size: 11px !important; }
 .nb-said:hover .nb-said-time { opacity: 1; }
-.nb-said-body { overflow-wrap: anywhere; white-space: pre-wrap; } .nb-said-body small { color: var(--muted); }
+.nb-said-body { overflow-wrap: anywhere; } .nb-said-body > .nb-prose:has(+ small) { display: inline-block; } .nb-said-body small { color: var(--muted); }
 .nb-said > .nb-face { margin-top: 2px; }
 .nb-said .nb-status { font-size: 12px; }
 .nb-said-answers { grid-column: 2; display: flex; align-items: center; gap: 6px; min-width: 0; margin-bottom: 2px; font-size: 12px; color: var(--muted); }
@@ -58,7 +67,7 @@
 .nb-letter > header { display: flex; align-items: center; gap: 2px; padding-right: 8px; }
 .nb-letter-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 6px 6px 12px; border-radius: 12px; text-align: left; }
 .nb-letter-main > span:not(.nb-face) { flex: 1; min-width: 0; display: grid; }
-.nb-letter-main b { font-weight: 600; }
+.nb-letter-main b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nb-letter-main b > i { margin-left: 8px; font-style: normal; font-weight: 400; font-size: 13px; color: var(--muted); }
 .nb-letter-main small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-letter-main > svg { color: var(--muted); transition: rotate 240ms var(--ease); }
 .nb-letter[data-open] .nb-letter-main > svg { rotate: 180deg; }

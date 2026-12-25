@@ -16,8 +16,14 @@ Remarks about a thing, with the bar to add one. Goes in the `panel` of a `Screen
 Messages in the order they were written. `talk` for chat: close together, by day, starting at the newest. `letters` for mail: one block each, with the old ones closed. Put it straight into a `Screen` or a `Split`, because it follows the end of whatever scrolls around it.
 
 - `body` is text, or what the editor draws, or a `Canvas` for HTML mail.
-- `onOlder` is called near the top. Add what came before to the front of `messages`, and the page stays put.
-- `newFrom` is the first message this person has not read.
+- `who` is the ID of a user. For somebody without an account it is `{ name, address }`, and the address stands next to the name.
+- **It opens** at `at` if you give one, such as a message from a search, which is marked for a moment. Otherwise at `newFrom`, the first one this person has not read, with a few read ones above it. Otherwise at the end.
+- **Keep a few hundred in `messages`.** `onOlder` and `onNewer` ask for more near either side. Add to one side and drop from the other in one step if you like: what is in sight stays where it is, as long as it is still in `messages`.
+- **Give `onNewer` only while there is more below.** Without it the last message is the newest, and the thread stays at the end when one arrives. With it, a button leads to the newest and calls `onEnd`. `below` is the number on that button.
+- **`onRead`** gets the last message that was in sight while somebody was looking. Only ever later ones, and not more than twice a second.
+- `ref` gives `goTo(id)` and `goToEnd()`. A message that is not there yet is shown as soon as it is.
+- `note: true` on a message makes it a quiet line for something that happened: `{ who: 'lee', body: 'pushed 2 commits', note: true }`.
+- `signs` are the marks that take one press. Any other emoji is behind the button next to them.
 
 ```tsx
 <Thread
@@ -31,10 +37,45 @@ Messages in the order they were written. `talk` for chat: close together, by day
 
 A bar for writing. In the `foot` of a `Screen`, or under a letter. `suggest` offers people after `@` and commands after `/`. `enter="breaks"` for longer texts. For a whole document use the editor.
 
+- `start` is a draft from before, read when the bar appears. Keep it with `onText`. Give the bar another `key` for another conversation, or it goes on with the old text.
+- `onTyping` is called at most every three seconds, so it can be sent to others as it is.
+- `onUp` is the arrow up in an empty bar. To edit a message: another `key`, its text as `start`, and `about="Editing"`.
+
 ```tsx
 <Compose
   label="Message #harbor" files
   onSend={(text) => { say(text); }}
   suggest={{ '@': (typed) => [{ id: 'dana', name: 'Dana', face: 'dana' }].filter((one) => one.name.toLowerCase().startsWith(typed)) }}
 />
+```
+
+## Letter
+
+Writing a mail. It holds nothing itself: keep what it gives in `onChange`, and closing it loses nothing. Put it at the end of the page, or under the letters it answers.
+
+- `as` is `under` what it answers, in a `corner` while somebody reads on, or the whole `page`. The app keeps the size and changes it in `onSize`. On a phone it is always the page.
+- Command+Enter sends and Escape puts it away. Send says why it cannot yet.
+- `files` are shown with how far they are. Adding them is up to you: start the upload in `onFiles`.
+- `more` stands beside Send: send later, throw away.
+- `state` says `Saved`, or what went wrong.
+
+```tsx
+const [letter, setLetter] = useState<LetterText>({ to: [], cc: [], bcc: [], subject: '', text: '' });
+const [as, setAs] = useState<LetterSize>('corner');
+return (
+  <Letter
+    value={letter} onChange={setLetter} as={as} onSize={setAs}
+    onSend={() => { say('Goes out in 10 seconds', () => {}); }} onClose={() => {}}
+    more={[{ id: 'letter.drop', label: 'Throw away', icon: Trash2, does: () => {} }]}
+  />
+);
+```
+
+## pickSign
+
+Opens the choice of emoji at a place on the screen, such as from an action of your own. `Thread` brings it already.
+
+```tsx
+const does = () => pickSign({ x: 200, y: 300 }, (sign) => { say(`You picked ${sign}`); });
+return <Act do={{ label: 'Set a status', does }} />;
 ```

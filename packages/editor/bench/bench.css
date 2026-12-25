@@ -1,0 +1,11 @@
+.bench-list a { width: fit-content; }
+.bench-list { display: grid; gap: 6px; align-content: start; padding: 60px; }
+.bench-page { height: 100%; overflow-y: auto; padding: 0 max(24px, calc(50vw - 330px)); }
+.bench-page { --covered: 56px; }
+.bench-code { height: 100%; }
+.bench-top { position: sticky; top: 0; z-index: 20; height: 56px; display: grid; align-items: center; margin: 0 -10px 10px; background: var(--ground); }
+.bench-card { display: flex; align-items: baseline; gap: 10px; width: fit-content; padding: 10px 14px; border-radius: 12px; background: var(--fill-1); font-size: 14px; }
+.bench-card small { color: var(--muted); }
+@media (max-width: 699px) { .bench-page { padding: 0 20px; } }
+.bench-chat { height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; max-width: 640px; margin: 0 auto; padding: 32px 20px; }
+.bench-chat article > b { font-weight: 600; }

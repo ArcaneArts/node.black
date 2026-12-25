@@ -6,7 +6,7 @@
 //! request IDs, and has to end the same.
 
 use super::dump::{everything, recount};
-use super::faults::{QUICK, TRACE};
+use super::faults::{self, QUICK, TRACE};
 use super::kill::{Journal, die_at, journal, places, run, side_by_side};
 use super::kinds::*;
 use crate::types::*;
@@ -14,6 +14,7 @@ use crate::{Held, Result, Secret, Storage, Store};
 use nbk_driver::{Activity, Change, Level, Value, Wake, json};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
@@ -21,6 +22,10 @@ use std::sync::{Mutex, OnceLock};
 const CLEAN: &str = "NBK_CLEAN";
 /// Which chapter a child tells, by the step it starts at.
 const CHAPTER: &str = "NBK_CHAPTER";
+/// A file that takes up room on a small disk.
+const BALLAST: &str = "NBK_BALLAST";
+/// How many bytes are left on it.
+const SPARE: &str = "NBK_SPARE";
 
 type Step = fn(&Store, By) -> Result<Saved>;
 
@@ -30,14 +35,14 @@ fn rev(store: &Store, node: &str) -> i64 {
 fn inside(store: &Store, node: &str) -> Base {
     Base::Whole(store.entry(node).map_or(0, |e| e.inside.unwrap_or(0)))
 }
-fn blob(store: &Store, label: &str, bytes: &[u8]) -> Held {
-    store.put_blob(label, &mut &bytes[..]).unwrap()
+fn blob(store: &Store, label: &str, bytes: &[u8]) -> Result<Held> {
+    store.put_blob(label, &mut &bytes[..])
 }
 fn folder(store: &Store, id: &str, parent: Option<&str>, by: By) -> Result<Saved> {
     store.create(create(id, parent, page(), by))
 }
 fn write(store: &Store, by: By, bytes: &[u8]) -> Result<Saved> {
-    let held = blob(store, "text", bytes);
+    let held = blob(store, "text", bytes)?;
     let base = Base::Whole(rev(store, "readme"));
     let changes = vec![Change::Contents(held.blob().clone())];
     let mut save = save("readme", page(), by, base, changes);
@@ -58,6 +63,7 @@ fn tell(user: &str, group: Option<&str>) -> Tell {
         user: user.into(),
         group: group.map(Into::into),
         value: json!({ "news": 1 }),
+        blob: None,
     }
 }
 fn said(what: &str) -> Activity {
@@ -75,7 +81,7 @@ const STEPS: &[Step] = &[
     },
     // A page, two versions, and back to the first.
     |s, by| {
-        let held = blob(s, "text", b"one");
+        let held = blob(s, "text", b"one")?;
         let mut new = create("readme", Some("top"), page(), by);
         new.outcome = outcome(vec![Change::Contents(held.blob().clone())]);
         new.outcome.activity = vec![said("hello")];
@@ -97,7 +103,7 @@ const STEPS: &[Step] = &[
         ))
     },
     |s, by| {
-        let held = blob(s, "files", b"a big file");
+        let held = blob(s, "files", b"a big file")?;
         let changes = vec![Change::Put(thing(
             "a",
             json!({ "files": [held.blob().id] }),
@@ -110,7 +116,7 @@ const STEPS: &[Step] = &[
     },
     // Something with records and blobs in it from the start.
     |s, by| {
-        let held = blob(s, "covers", b"a cover");
+        let held = blob(s, "covers", b"a cover")?;
         let mut new = create("list", Some("top"), things(), by);
         let cover = held.blob().id.clone();
         new.outcome = outcome(vec![Change::Put(thing(
@@ -124,8 +130,8 @@ const STEPS: &[Step] = &[
     },
     |s, by| {
         // One is shared with the page, one with another record.
-        let (one, two) = (blob(s, "files", b"one"), blob(s, "files", b"a big file"));
-        let cover = blob(s, "covers", b"a cover");
+        let (one, two) = (blob(s, "files", b"one")?, blob(s, "files", b"a big file")?);
+        let cover = blob(s, "covers", b"a cover")?;
         let ids = json!([one.blob().id, two.blob().id]);
         let changes = vec![
             Change::Put(thing(
@@ -136,23 +142,32 @@ const STEPS: &[Step] = &[
                 "c",
                 json!({ "rank": 10, "score": 0.1, "cover": cover.blob().id }),
             )),
-            Change::Patch(thing("c", json!({ "done": true }))),
+            Change::Patch(thing(
+                "c",
+                json!({ "done": true, "about": ["node:sam", "nowhere"] }),
+            )),
         ];
         let mut save = save("list", things(), by, inside(s, "list"), changes);
         save.outcome.reply = json!([1, 2, 3]);
         save.outcome.activity = vec![said("one"), said("two")];
         save.outcome.wakes = vec![wake("remind", 5), wake("remind", i64::MAX)];
-        save.tell = vec![tell("sam", Some("news")), tell("lee", None)];
-        save.blobs = vec![one, two, cover];
+        // With a file that nothing but the notice needs.
+        let invite = blob(s, "files", b"an invitation")?;
+        let with_file = Tell {
+            blob: Some(invite.blob().clone()),
+            ..tell("lee", None)
+        };
+        save.tell = vec![tell("sam", Some("news")), with_file];
+        save.blobs = vec![one, two, cover, invite];
         s.save(save)
     },
     // Changes a field, clears one, and lets go of a blob. Cleans up while the
     // new blob is stored and not mentioned yet, and while another never will be.
     |s, by| {
-        drop(blob(s, "files", b"never mentioned"));
-        let new = blob(s, "covers", b"a new cover");
-        s.clean_up().unwrap();
-        s.tidy().unwrap();
+        drop(blob(s, "files", b"never mentioned")?);
+        let new = blob(s, "covers", b"a new cover")?;
+        s.clean_up()?;
+        s.tidy()?;
         let cover = new.blob().id.clone();
         let patch = json!({ "title": "Rye", "rank": null, "files": [], "cover": cover });
         let changes = vec![Change::Patch(thing("b", patch))];
@@ -162,7 +177,7 @@ const STEPS: &[Step] = &[
     },
     // Removes one and brings an old blob back in another.
     |s, by| {
-        let big = blob(s, "files", b"a big file");
+        let big = blob(s, "files", b"a big file")?;
         let changes = vec![
             remove("a"),
             Change::Patch(thing("b", json!({ "files": [big.blob().id] }))),
@@ -224,14 +239,10 @@ const STEPS: &[Step] = &[
     // One that comes and goes, with things in it and a folder.
     |s, by| s.create(create("brief", Some("top"), things(), by)),
     |s, by| {
-        let held = blob(s, "files", b"soon gone");
+        let held = blob(s, "files", b"soon gone")?;
         let changes = vec![Change::Put(thing("x", json!({ "cover": held.blob().id })))];
         let mut save = save("brief", things(), by, inside(s, "brief"), changes);
         save.blobs = vec![held];
-        let folder = s.folder("brief").unwrap();
-        std::fs::create_dir_all(folder.join("objects/pack")).unwrap();
-        std::fs::write(folder.join("objects/pack/one"), "12345").unwrap();
-        assert_eq!(s.measure("brief").unwrap(), 5);
         s.save(save)
     },
     |s, by| {
@@ -243,11 +254,72 @@ const STEPS: &[Step] = &[
         let changes = vec![Change::Put(thing("y", json!({})))];
         s.save(save("brief", things(), by, Base::Whole(0), changes))
     },
+    // A folder is made, filled and measured, each by itself.
+    |s, _| {
+        let folder = s.folder("brief")?;
+        std::fs::create_dir_all(folder.join("objects/pack")).unwrap();
+        std::fs::write(folder.join("objects/pack/one"), "12345").unwrap();
+        assert_eq!(s.measure("brief")?, 5);
+        Ok(Saved {
+            node: "brief".into(),
+            rev: 1,
+            change: None,
+            reply: Value::Null,
+            repeated: false,
+            shown: true,
+        })
+    },
     |s, by| delete(s, "brief", by),
     |s, by| {
         let gone = delete(s, "readme", by);
-        s.clean_up().unwrap();
+        // Whether this works says nothing about the node.
+        let _ = s.clean_up();
         gone
+    },
+    // Several at once, and several that are refused together.
+    |s, by| {
+        let mut new = create("dana", Some("people"), page(), by);
+        let level = Level::Admin;
+        let share = Some(Share {
+            level,
+            only_here: false,
+            until: None,
+        });
+        new.also = vec![
+            To::Account(Some(Account::default())),
+            To::Share {
+                user: "dana".into(),
+                share,
+            },
+            To::Limited(true),
+        ];
+        s.create(new)
+    },
+    |s, by| {
+        both(
+            s,
+            by,
+            To::Trashed(true),
+            To::Link(Some("node:list#thing/b".into())),
+        )
+    },
+    |s, by| {
+        both(
+            s,
+            by,
+            To::Trashed(false),
+            To::Place {
+                parent: "nowhere".into(),
+                name: "x".into(),
+            },
+        )
+    },
+    // One person's own business.
+    |s, by| {
+        let changes = vec![Change::Put(thing("read by sam", json!({ "rank": 5 })))];
+        let mut save = save("list", things(), by, inside(s, "list"), changes);
+        save.only_for = Some("sam".into());
+        s.save(save)
     },
     // The same place and the same ID again.
     |s, by| s.create(create("brief", Some("top"), things(), by)),
@@ -275,6 +347,7 @@ fn edit(store: &Store, node: &str, by: By, to: To) -> Result<Saved> {
         id: "edited".into(),
         text: "edited this".into(),
         values: fields(json!({})),
+        by: None,
     };
     store.edit(Edit {
         node: node.into(),
@@ -284,6 +357,21 @@ fn edit(store: &Store, node: &str, by: By, to: To) -> Result<Saved> {
         said: vec![line],
         tell: vec![],
     })
+}
+
+/// Edits two nodes in one step.
+fn both(store: &Store, by: By, sam: To, people: To) -> Result<Saved> {
+    let edit = |node: &str, to| Edit {
+        node: node.into(),
+        by: by.clone(),
+        base: rev(store, node),
+        to,
+        said: vec![],
+        tell: vec![],
+    };
+    let mut saved = store.edit_all(vec![edit("sam", sam), edit("people", people)])?;
+    assert_eq!(saved.len(), 2);
+    Ok(saved.remove(0))
 }
 
 fn delete(store: &Store, node: &str, by: By) -> Result<Saved> {
@@ -300,6 +388,9 @@ fn delete(store: &Store, node: &str, by: By) -> Result<Saved> {
 /// the first change to a file after a start is in the story too.
 const CHAPTERS: &[usize] = &[0, 5, 8, 12, 14, 20, 22];
 
+/// The step that does several things which are each done by themselves.
+const A_FOLDER: usize = 22;
+
 /// The steps of the chapter that starts here.
 fn chapter(start: usize) -> std::ops::Range<usize> {
     let next = CHAPTERS.iter().find(|next| **next > start);
@@ -309,15 +400,19 @@ fn chapter(start: usize) -> std::ops::Range<usize> {
 /// Does one step. Returns the answer as text, without whether it was repeated,
 /// because that is the one thing a retry may change.
 fn take(store: &Store, i: usize) -> String {
-    // From a day before the end of 2026, half a day at a time.
-    let at = 1_798_675_200_000 + i as i64 * 43_200_000;
-    let by = by(at, &format!("step {i}"));
-    let answer = STEPS[i](store, by).map(|mut saved| {
+    let answer = act(store, i).map(|mut saved| {
         assert!(saved.shown, "at step {i}");
         saved.repeated = false;
         saved
     });
     format!("{answer:?}")
+}
+
+fn act(store: &Store, i: usize) -> Result<Saved> {
+    // From a day before the end of 2026, half a day at a time.
+    let at = 1_798_675_200_000 + i as i64 * 43_200_000;
+    let by = by(at, &format!("step {i}"));
+    STEPS[i](store, by)
 }
 
 /// What a clean run gives: the answers, and what is in the files before the
@@ -412,11 +507,168 @@ pub fn just_open(folder: &Path) {
     drop(Store::open(&folder.join("store")).unwrap());
 }
 
+/// What is wrong with the files, if they are not as they were before a step or
+/// after it.
+///
+/// Only the step with a folder does several things that are each done by
+/// themselves. So folders, their size and the totals may be from before or after,
+/// one by one.
+fn compare(found: &[String], before: &[String], after: &[String]) -> Option<String> {
+    if found == before || found == after {
+        return None;
+    }
+    let by_itself = ["folder ", "org folders:", "org nodes:"];
+    let by_itself = |row: &&String| by_itself.iter().any(|start| row.starts_with(start));
+    let together = |rows: &[String]| -> Vec<String> {
+        rows.iter().filter(|r| !by_itself(r)).cloned().collect()
+    };
+    let known = |row: &String| before.contains(row) || after.contains(row);
+    let has_folders = |rows: &[String]| rows.iter().filter(|r| r.starts_with("folder ")).count();
+    if has_folders(before) < has_folders(after)
+        && found.iter().filter(by_itself).all(known)
+        && together(before) == together(found)
+        && together(after) == together(found)
+    {
+        return None;
+    }
+    let differs = |a: &[String], b: &[String]| -> Vec<String> {
+        a.iter().filter(|row| !b.contains(row)).cloned().collect()
+    };
+    let (more, less) = (differs(found, before), differs(before, found));
+    Some(format!(
+        "there is too much: {more:#?} and too little: {less:#?}"
+    ))
+}
+
+fn known_clean() -> Clean {
+    let clean = std::fs::read(std::env::var(CLEAN).unwrap()).unwrap();
+    serde_json::from_slice(&clean).unwrap()
+}
+
+/// In the child: tells a chapter while the disk gets full somewhere. Whoever is
+/// told that something was not saved makes room and tries again.
+pub fn scenario_on_a_full_disk(folder: &Path) {
+    let clean = known_clean();
+    let start = std::env::var(CHAPTER).unwrap().parse().unwrap();
+    let folder = folder.join("store");
+    let mut was_full = false;
+    let mut open = || {
+        Store::open(&folder).unwrap_or_else(|e| {
+            assert!(!e.is_refusal() && room(), "{e:?}");
+            was_full = true;
+            Store::open(&folder).unwrap()
+        })
+    };
+    let store = open();
+    if let Ok(spare) = std::env::var(SPARE) {
+        fill_the_disk(spare.parse().unwrap());
+    }
+    for i in chapter(start) {
+        let (before, after) = (&clean.files[i], &clean.files[i + 1]);
+        let mut told = false;
+        // Until it works, and then the same request once more.
+        for _ in 0..2 {
+            loop {
+                let answer = act(&store, i);
+                match answer {
+                    Err(e) if !e.is_refusal() => {
+                        let there_was_none = room();
+                        assert!(there_was_none, "step {i} failed for no reason: {e}");
+                        was_full = true;
+                        // What was not confirmed is not there, and what was is.
+                        let now = if told { after } else { before };
+                        let other = if i == A_FOLDER { after } else { now };
+                        if let Some(wrong) = compare(&everything(&folder), now, other) {
+                            panic!("step {i} failed with {e}, and {wrong}");
+                        }
+                    }
+                    // It was saved, and only the central database could not be
+                    // told. So it is told now, and asked again.
+                    Ok(saved) if !saved.shown => {
+                        assert!(room(), "step {i} was not passed on for no reason");
+                        was_full = true;
+                        told = true;
+                        store.tidy().unwrap();
+                    }
+                    answer => {
+                        let answer = answer.map(|saved| Saved {
+                            repeated: false,
+                            ..saved
+                        });
+                        assert_eq!(format!("{answer:?}"), clean.answers[i], "step {i}");
+                        told = true;
+                        break;
+                    }
+                }
+            }
+        }
+        // Something that can wait may have failed without anyone being told.
+        if std::env::var(SPARE).is_err() {
+            was_full |= room();
+        }
+    }
+    drop(store);
+    was_full |= room();
+    // What could wait and did not work out is done at the next start.
+    let mut open_again = || {
+        Store::open(&folder).or_else(|e| {
+            was_full |= room();
+            assert!(!e.is_refusal(), "{e:?}");
+            Store::open(&folder)
+        })
+    };
+    drop(open_again().unwrap());
+    was_full |= room();
+    drop(Store::open(&folder).unwrap());
+    assert_eq!(everything(&folder), clean.files[chapter(start).end]);
+    assert_eq!(recount(&folder), Vec::<String>::new());
+    assert!(
+        was_full || std::env::var(SPARE).is_ok(),
+        "nothing ever failed"
+    );
+}
+
+/// Makes room again. Returns whether there was none.
+fn room() -> bool {
+    let ballast = std::env::var(BALLAST).ok();
+    let removed = ballast.is_some_and(|ballast| {
+        let there = Path::new(&ballast).exists();
+        if there {
+            std::fs::remove_file(ballast).unwrap();
+        }
+        there
+    });
+    faults::make_room() || removed
+}
+
+/// Takes up all the room there is on a small disk, except for some bytes. Those
+/// are taken first and given back, because a full disk does not even let a file
+/// become shorter.
+fn fill_the_disk(spare: usize) {
+    let ballast = std::env::var(BALLAST).unwrap();
+    let kept = format!("{ballast} to spare");
+    let write = |path: &str, parts: &[usize], most: usize| {
+        let mut file = std::fs::File::create(path).unwrap();
+        let mut left = most;
+        for part in parts {
+            while left > 0 {
+                match file.write(&vec![7; (*part).min(left)]) {
+                    Ok(written) => left -= written,
+                    Err(_) => break,
+                }
+            }
+        }
+        let _ = file.sync_all();
+    };
+    write(&kept, &[1 << 12], spare);
+    write(&ballast, &[1 << 20, 1 << 16, 1 << 12, 1 << 9], usize::MAX);
+    std::fs::remove_file(kept).unwrap();
+}
+
 /// In the child: whether what is there is right, and whether the chapter can go
 /// on from there. If it ends in the same files, so would the rest of the story.
 pub fn check(folder: &Path) {
-    let clean = std::fs::read(std::env::var(CLEAN).unwrap()).unwrap();
-    let clean: Clean = serde_json::from_slice(&clean).unwrap();
+    let clean = known_clean();
     let (start, steps) = progress(folder);
     let done = start + steps.iter().filter(|(_, confirmed)| *confirmed).count();
     let tried = start + steps.len();
@@ -424,25 +676,8 @@ pub fn check(folder: &Path) {
     let store = Store::open(&folder).unwrap();
     assert_eq!(recount(&folder), Vec::<String>::new());
     let found = everything(&folder);
-    // A folder is made and measured by itself, before the save that comes with
-    // it. So what is said about folders may be from before that save or after.
-    let is_folder = |row: &&String| row.starts_with("folder ") || row.starts_with("org folders:");
-    let saved = |rows: &[String]| -> Vec<String> {
-        rows.iter().filter(|r| !is_folder(r)).cloned().collect()
-    };
-    let (before, after) = (&clean.files[done], &clean.files[tried]);
-    let known = |row: &String| before.contains(row) || after.contains(row);
-    let fine = found.iter().filter(is_folder).all(known)
-        && [before, after]
-            .iter()
-            .any(|rows| saved(rows) == saved(&found));
-    if !fine {
-        let differs = |a: &[String], b: &[String]| -> Vec<String> {
-            a.iter().filter(|row| !b.contains(row)).cloned().collect()
-        };
-        let expected = &clean.files[done];
-        let (more, less) = (differs(&found, expected), differs(expected, &found));
-        panic!("after step {done} there is too much: {more:#?} and too little: {less:#?}");
+    if let Some(wrong) = compare(&found, &clean.files[done], &clean.files[tried]) {
+        panic!("after step {done} {wrong}");
     }
     let rest = done..chapter(start).end;
     let end = rest.end;
@@ -648,7 +883,21 @@ fn first_version(files: &Files) -> Files {
     };
     sql(
         &folder.path().join("org.db"),
-        "DROP TABLE folders; DROP TABLE secrets; DROP TABLE notices; DROP TABLE wakes;
+        "DROP TABLE kept; DROP TABLE points;
+         ALTER TABLE nodes DROP COLUMN total_now; ALTER TABLE nodes DROP COLUMN total_old;
+         ALTER TABLE requests DROP COLUMN others;
+         DROP INDEX changes_by_user; DROP INDEX changes_by_request;
+         ALTER TABLE changes DROP COLUMN only_for; ALTER TABLE changes DROP COLUMN request;
+         DROP INDEX nodes_by_name; DROP INDEX nodes_by_kind;
+         DROP INDEX nodes_trashed; DROP INDEX nodes_limited;
+         ALTER TABLE nodes DROP COLUMN name_key; ALTER TABLE nodes DROP COLUMN trashed;
+         ALTER TABLE nodes DROP COLUMN limited; ALTER TABLE nodes DROP COLUMN link;
+         ALTER TABLE nodes DROP COLUMN changed_user;
+         ALTER TABLE nodes DROP COLUMN changed_through;
+         ALTER TABLE nodes DROP COLUMN changed_really;
+         CREATE UNIQUE INDEX nodes_by_name ON nodes (parent, name);
+         CREATE INDEX nodes_by_kind ON nodes (kind) WHERE own_file = 1;
+         DROP TABLE folders; DROP TABLE secrets; DROP TABLE notices; DROP TABLE wakes;
          ALTER TABLE changes DROP COLUMN really;
          ALTER TABLE usage RENAME TO usage_now;
          CREATE TABLE usage (node TEXT NOT NULL, label TEXT NOT NULL, now INTEGER NOT NULL,
@@ -657,11 +906,24 @@ fn first_version(files: &Files) -> Files {
          DROP TABLE usage_now;
          PRAGMA user_version = 1;",
     );
-    for (kind, table) in [("nodes", "saves"), ("logs", "opens")] {
+    for (kind, table, more) in [
+        (
+            "nodes",
+            "saves",
+            "DROP INDEX changes_by_rev; DROP INDEX changes_by_kind;",
+        ),
+        (
+            "logs",
+            "opens",
+            "DROP TABLE activity_below; DROP TABLE opens_below;
+             ALTER TABLE activity DROP COLUMN through;",
+        ),
+    ] {
         for (path, _) in files.iter().filter(|(p, _)| p.starts_with(kind)) {
             if path.extension().is_some_and(|e| e == "db") {
-                let back =
-                    format!("ALTER TABLE {table} DROP COLUMN really; PRAGMA user_version = 1;");
+                let back = format!(
+                    "{more} ALTER TABLE {table} DROP COLUMN really; PRAGMA user_version = 1;"
+                );
                 sql(&folder.path().join(path), &back);
             }
         }
@@ -679,16 +941,17 @@ fn the_story_covers_what_it_should() {
         .iter()
         .filter(|a| a.starts_with("Err"))
         .collect();
-    assert_eq!(refused.len(), 5, "{refused:#?}");
+    assert_eq!(refused.len(), 6, "{refused:#?}");
     assert!(refused[0].contains("thing nobody"), "{refused:?}");
     assert!(refused[1].contains("node nowhere"), "{refused:?}");
+    assert!(refused[2].contains("node nowhere"), "{refused:?}");
     assert!(
-        refused[2].contains("something called My brief"),
+        refused[3].contains("Taken") && refused[3].contains("My brief"),
         "{refused:?}"
     );
-    assert!(refused[3].contains("thing nobody"), "{refused:?}");
+    assert!(refused[4].contains("thing nobody"), "{refused:?}");
     assert!(
-        refused[4].contains("Stale") && refused[4].contains("current: 4"),
+        refused[5].contains("Stale") && refused[5].contains("current: 5"),
         "{refused:?}"
     );
     assert_eq!(
@@ -709,7 +972,7 @@ fn an_older_store_is_upgraded_even_if_it_dies() {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("clean");
     std::fs::write(&path, serde_json::to_vec(clean()).unwrap()).unwrap();
-    // The last moment without a folder or a secret, which version 1 did not have.
+    // Before the first comment, folder and secret, which version 1 did not have.
     let start = CHAPTERS[1];
     let number = start.to_string();
     let how = [QUICK, (CLEAN, path.to_str().unwrap()), (CHAPTER, &number)];
@@ -769,4 +1032,136 @@ fn a_store_from_a_newer_version_is_left_alone() {
     after.remove(Path::new("org.db-wal"));
     after.remove(Path::new("org.db-shm"));
     assert!(files == after, "something was changed");
+}
+
+/// Every step that can fail does, one after the other, and everything after it
+/// fails too until somebody makes room.
+#[test]
+fn a_full_disk_confirms_nothing_and_breaks_nothing() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("clean");
+    std::fs::write(&path, serde_json::to_vec(clean()).unwrap()).unwrap();
+    let numbers: Vec<String> = CHAPTERS.iter().map(usize::to_string).collect();
+    let about = |chapter: usize| {
+        let clean = (CLEAN, path.to_str().unwrap());
+        vec![QUICK, clean, (CHAPTER, &*numbers[chapter])]
+    };
+    let begin = |chapter: usize| {
+        let folder = tempfile::tempdir_in(home.path()).unwrap();
+        unpack(
+            &clean().starts[&CHAPTERS[chapter]],
+            &folder.path().join("store"),
+        );
+        folder
+    };
+    let mut all: Vec<(usize, String)> = Vec::new();
+    for chapter in 0..CHAPTERS.len() {
+        let folder = begin(chapter);
+        let steps = folder.path().join("steps");
+        let mut about = about(chapter);
+        about.push((faults::STEPS, steps.to_str().unwrap()));
+        run("store", folder.path(), &about).unwrap();
+        let steps = std::fs::read_to_string(steps).unwrap();
+        let steps = no_repeats(steps.lines().map(str::to_owned).collect());
+        all.extend(steps.into_iter().map(|step| (chapter, step)));
+    }
+    assert!(all.len() > 100, "{all:?}");
+    side_by_side(&all, |(chapter, step)| {
+        let folder = begin(*chapter);
+        let mut about = about(*chapter);
+        about.push((faults::FULL_AT, step));
+        if let Err(said) = run("store: full", folder.path(), &about) {
+            panic!("in chapter {chapter} at {step}: {said}");
+        }
+    });
+}
+
+/// The same on a disk that really is full, so the errors come from the system at
+/// whatever moment they do. Only a Mac can make a small disk without asking
+/// for a password.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_disk_that_is_really_full_breaks_nothing() {
+    struct SmallDisk(PathBuf);
+    impl SmallDisk {
+        fn new(home: &Path, number: usize) -> Self {
+            let (image, at) = (
+                home.join(format!("{number}.dmg")),
+                home.join(format!("disk {number}")),
+            );
+            std::fs::create_dir(&at).unwrap();
+            let hdiutil = |args: &[&str]| {
+                let done = std::process::Command::new("hdiutil")
+                    .args(args)
+                    .output()
+                    .unwrap();
+                assert!(
+                    done.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&done.stderr)
+                );
+            };
+            let (image, on) = (image.to_str().unwrap(), at.to_str().unwrap());
+            hdiutil(&[
+                "create", "-size", "40m", "-fs", "APFS", "-volname", "small", image,
+            ]);
+            hdiutil(&[
+                "attach",
+                "-nobrowse",
+                "-noautoopen",
+                "-mountpoint",
+                on,
+                image,
+            ]);
+            Self(at)
+        }
+    }
+    impl Drop for SmallDisk {
+        fn drop(&mut self) {
+            let mut detach = std::process::Command::new("hdiutil");
+            let _ = detach.args(["detach", "-force"]).arg(&self.0).output();
+        }
+    }
+
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("clean");
+    std::fs::write(&path, serde_json::to_vec(clean()).unwrap()).unwrap();
+    // From nothing at all to more than a chapter needs.
+    let spare: Vec<usize> = (0..8)
+        .map(|n| n * 12_000)
+        .chain((1..9).map(|n| n * 90_000))
+        .collect();
+    let mut all: Vec<(usize, usize)> = Vec::new();
+    for spare in spare {
+        all.extend(CHAPTERS.iter().map(|chapter| (*chapter, spare)));
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for number in 0..3 {
+            let (home, path, all, next) = (home.path(), &path, &all, &next);
+            scope.spawn(move || {
+                let disk = SmallDisk::new(home, number);
+                let ballast = disk.0.join("ballast");
+                while let Some((start, spare)) =
+                    all.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                {
+                    let folder = disk.0.join("story");
+                    unpack(&clean().starts[start], &folder.join("store"));
+                    let (start, spare) = (start.to_string(), spare.to_string());
+                    let about = [
+                        QUICK,
+                        (CLEAN, path.to_str().unwrap()),
+                        (CHAPTER, &start),
+                        (SPARE, &spare),
+                        (BALLAST, ballast.to_str().unwrap()),
+                    ];
+                    if let Err(said) = run("store: full", &folder, &about) {
+                        panic!("in chapter {start} with {spare} bytes left: {said}");
+                    }
+                    std::fs::remove_dir_all(&folder).unwrap();
+                    let _ = std::fs::remove_file(&ballast);
+                }
+            });
+        }
+    });
 }

@@ -1,0 +1,355 @@
+// Uses the app the way a person would, and says what does not work.
+//   pnpm check            everything
+//   pnpm check sharing    only checks with this in their name
+
+import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollFrames, start, touch } from '@node-black/ui/testing';
+import type { Page } from 'playwright';
+
+const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
+const FOLDER = ['Open', 'Share', 'Always sync', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Move to trash'];
+/** The made-up server, to pull its plug or act as somebody else. */
+const other = (page: Page, user: string, op: string, input: unknown) => page.evaluate(([who, what, sent]) => (window as unknown as { wire: { other: (...all: unknown[]) => Promise<unknown> } }).wire.other(who, what, sent), [user, op, input] as const);
+const plug = (page: Page, on: boolean) => page.evaluate((to) => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(to), on);
+const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1, exact: true }).waitFor();
+const dialog = (page: Page) => page.getByRole('dialog');
+
+const CHECKS: Check[] = [
+  {
+    name: 'tree: right-click, the button and the keyboard open the same menu', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator(row('contracts')).click({ button: 'right' });
+      same(await menu(page), FOLDER, 'right-click');
+      await page.locator(row('contracts')).getByRole('button', { name: 'More' }).click();
+      same(await menu(page), FOLDER, 'button');
+      await page.getByRole('treegrid').focus();
+      await page.keyboard.press('Shift+F10');
+      same(await menu(page), FOLDER, 'keyboard');
+    },
+  },
+  {
+    name: 'tree: touch and hold opens the menu, and a tap the folder', at: '/at/projects/api', on: phone,
+    async run(page) {
+      const box = await boxOf(page, row('contracts'));
+      await touch(page, box.x + 120, box.y + 20, { hold: 700 });
+      same(await menu(page), FOLDER.map((one) => one.replace('Mac', 'phone')), 'hold');
+      must(page.url().endsWith('/projects/api'), 'holding opened the folder');
+      await touch(page, box.x + 120, box.y + 20);
+      await heading(page, 'contracts');
+    },
+  },
+  {
+    name: 'tree: the keyboard reaches everything', at: '/at', on: desktop,
+    async run(page) {
+      const list = page.getByRole('treegrid');
+      for (let i = 0; i < 40 && !(await list.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+      must(await list.evaluate((el) => el === document.activeElement), 'Tab never reached the list');
+      const at = () => page.locator('[role=row][aria-selected=true] b').innerText();
+      same(await at(), 'photos', 'first row');
+      await page.keyboard.press('ArrowRight');
+      await page.locator(row('archive')).waitFor();
+      await page.keyboard.press('ArrowRight');
+      same(await at(), 'archive', 'inside photos');
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('ArrowLeft');
+      same(await page.locator(row('photos')).getAttribute('aria-expanded'), 'false', 'closed again');
+      await page.keyboard.press('/');
+      await page.keyboard.type('projects/bo');
+      await page.getByRole('option', { name: 'boathouse/' }).waitFor();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      await heading(page, 'boathouse');
+    },
+  },
+  {
+    name: 'tree: renaming in place, and undoing it', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator(row('README.md')).click();
+      await page.getByRole('treegrid').focus();
+      await page.keyboard.press('F2');
+      await page.keyboard.type('rules');
+      await page.keyboard.press('Enter');
+      await page.locator(row('rules.md')).waitFor();
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await page.locator(row('README.md')).waitFor();
+    },
+  },
+  {
+    name: 'tree: a name that is taken is refused, and the old one comes back', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator(row('README.md')).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Rename' }).click();
+      await page.getByRole('textbox', { name: 'Name' }).fill('launch brief.md');
+      await page.keyboard.press('Enter');
+      await page.getByText('There is something called launch brief.md here already').waitFor();
+      await page.locator(row('README.md')).waitFor();
+    },
+  },
+  {
+    name: 'tree: enter opens, back returns to the same row', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator(row('contracts')).dblclick();
+      await heading(page, 'contracts');
+      await page.goBack();
+      await heading(page, 'api');
+      same(await page.locator('[role=row][aria-selected=true] b').innerText(), 'contracts', 'chosen row');
+    },
+  },
+  {
+    name: 'tree: the address follows a folder that is renamed while it is open', at: '/at/projects/api/contracts', on: desktop,
+    async run(page) {
+      await heading(page, 'contracts');
+      await other(page, 'dana', 'move', { ref: 'node:contracts', name: 'papers' });
+      await heading(page, 'papers');
+      await page.waitForFunction(() => location.pathname === '/at/projects/api/papers');
+      await page.locator(row('lease 2026.pdf')).waitFor();
+    },
+  },
+  {
+    name: 'tree: what somebody else adds appears by itself', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator(row('README.md')).waitFor();
+      await other(page, 'dana', 'create', { in: 'node:api', name: 'tide table.md', text: 'low' });
+      await page.locator(row('tide table.md')).waitFor();
+    },
+  },
+  {
+    name: 'tree: always sync covers what is inside, and can be undone', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      const marks = () => page.locator('[role=rowgroup] .nb-sync').evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')));
+      await page.locator(row('contracts')).getByRole('button', { name: 'Look inside' }).click();
+      await page.locator(row('lease 2026.pdf')).waitFor();
+      const before = await marks();
+      await page.locator(row('contracts')).click({ button: 'right' });
+      await page.getByRole('menuitemcheckbox', { name: 'Always sync' }).click();
+      await page.keyboard.press('Escape');
+      same((await marks()).slice(1, 4), ['Always synced', 'Always synced', 'Always synced'], 'after');
+      await page.getByRole('button', { name: 'Undo' }).click();
+      same((await marks())[1], before[1], 'after undo');
+    },
+  },
+  {
+    name: 'tree: dropping a file on a folder sends it there', at: '/at/projects', on: desktop,
+    async run(page) {
+      await page.locator(row('boathouse')).waitFor();
+      const data = await page.evaluateHandle(() => {
+        const all = new DataTransfer();
+        all.items.add(new File(['x'.repeat(2000)], 'tide table.txt'));
+        return all;
+      });
+      await page.dispatchEvent(row('boathouse'), 'dragenter', { dataTransfer: data });
+      await page.getByText('Drop to add to boathouse').waitFor();
+      await page.dispatchEvent(row('boathouse'), 'drop', { dataTransfer: data });
+      await page.locator(row('tide table.txt')).waitFor();
+    },
+  },
+  {
+    name: 'tree: moving shows places that do not fit, with the reason', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator(row('README.md')).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Move', exact: true }).click();
+      await dialog(page).getByText('It is here now').waitFor();
+      await dialog(page).getByRole('button', { name: 'Tidewater' }).click();
+      await dialog(page).getByText('No access').waitFor();
+      await dialog(page).getByRole('button', { name: 'photos' }).click();
+      await dialog(page).getByRole('button', { name: 'Move here' }).click();
+      await page.locator(row('README.md')).waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await page.locator(row('README.md')).waitFor();
+    },
+  },
+  {
+    name: 'tree: several can go in the trash at once', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator(row('README.md')).click();
+      await page.locator(row('harbor at dusk.png')).click({ modifiers: ['ControlOrMeta'] });
+      await page.locator(row('README.md')).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Move to trash' }).click();
+      await page.getByText('2 things are in the trash').waitFor();
+      same(await page.locator(`${row('README.md')}, ${row('harbor at dusk.png')}`).count(), 0, 'left');
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await page.locator(row('README.md')).waitFor();
+    },
+  },
+  {
+    name: 'offline: a change waits, and goes out once there is a connection', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator(row('README.md')).waitFor();
+      await plug(page, false);
+      await page.getByText('No connection.').waitFor();
+      await page.locator(row('README.md')).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Move to trash' }).click();
+      await page.getByText('One change goes out when you are back.').waitFor();
+      same(await page.locator(row('README.md')).count(), 0, 'it shows at once');
+      await plug(page, true);
+      await page.getByText('No connection.').waitFor({ state: 'detached' });
+      const left = await page.evaluate(async () => ((await (window as unknown as { wire: { run: (op: string, input: unknown) => Promise<{ items: { name: string }[] }> } }).wire.run('list', { ref: 'node:api' })).items.map((one) => one.name)));
+      must(!left.includes('README.md'), 'the server never heard of it');
+    },
+  },
+  {
+    name: 'links: a ref leads to the path, and what is shared alone has none', at: '/node/brief', on: desktop,
+    async run(page) {
+      await heading(page, 'launch brief.md');
+      await page.waitForFunction(() => decodeURIComponent(location.pathname) === '/at/projects/api/launch brief.md');
+      await page.goto(new URL('/node/brief?me=claude', page.url()).href);
+      await heading(page, 'launch brief.md');
+      must(page.url().includes('/node/brief'), 'it made up a path');
+      await page.goto(new URL('/shared?me=claude', page.url()).href);
+      await page.getByRole('main').getByRole('link', { name: /^api/ }).click();
+      await page.locator(row('README.md')).waitFor();
+    },
+  },
+  {
+    name: 'tree: a folder says what is wrong right inside it', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.getByText('code: 1 of 2 pull requests is failing').waitFor();
+    },
+  },
+  {
+    name: 'places: a file in a repository opens in its screen, and Back goes back', at: '/at/projects/api/code/main/src', on: desktop,
+    async run(page) {
+      await page.locator(row('main.rs')).waitFor();
+      // Whatever belongs to the screen stays when only the place changes.
+      await page.evaluate(() => document.querySelector('.nb-screen')?.setAttribute('data-same', ''));
+      await page.locator(row('main.rs')).dblclick();
+      await heading(page, 'main.rs');
+      await page.getByText('let boats = harbor::boats()').waitFor();
+      same(new URL(page.url()).pathname, '/at/projects/api/code/main/src/main.rs', 'address');
+      same(await page.locator('.nb-screen[data-same]').count(), 1, 'the same screen');
+      await page.goBack();
+      await page.locator(row('harbor')).waitFor();
+      await page.goto(new URL('/node/code/main/docs/tide%20table%2C%202027%20%26%20later.md?line=3', page.url()).href);
+      await heading(page, 'tide table, 2027 & later.md');
+      await page.getByText('Line 3').waitFor();
+      await page.waitForFunction(() => location.pathname.startsWith('/at/projects/api/code/main/docs/') && location.search === '?line=3');
+      await page.goto(new URL('/node/code%23pull/12', page.url()).href);
+      await page.getByText('The pull').waitFor();
+      await page.waitForFunction(() => location.pathname === '/at/projects/api/code' && location.search === '?on=pull/12');
+      await page.reload();
+      await page.getByText('The pull').waitFor();
+    },
+  },
+  {
+    name: 'sharing: adding, changing and removing somebody, and one undo for all', at: '/at/projects/boathouse?share=node:boathouse', on: desktop,
+    async run(page) {
+      await page.getByRole('searchbox', { name: 'Add or find someone' }).fill('cl');
+      await dialog(page).getByRole('button', { name: /Claude/ }).click();
+      await dialog(page).getByText('Whoever is Admin of Claude can connect AIs to it').waitFor();
+      await dialog(page).getByRole('radio', { name: /Write/ }).click();
+      await dialog(page).getByText('nbk share /projects/boathouse claude --as write').waitFor();
+      await dialog(page).getByRole('button', { name: 'Share', exact: true }).click();
+      await dialog(page).getByRole('button', { name: /Claude/ }).click();
+      await dialog(page).getByRole('radio', { name: /Read/ }).click();
+      await page.keyboard.press('Escape');
+      await dialog(page).waitFor({ state: 'detached' });
+      await page.getByText('2 changes to who has access').waitFor();
+      must(!page.url().includes('share'), 'the address still says share');
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await page.waitForFunction(async () => {
+        const { users } = await (window as unknown as { wire: { run: (op: string, input: unknown) => Promise<{ users: { user: { id: string } }[] }> } }).wire.run('get_access', { ref: 'node:boathouse' });
+        return !users.some((one) => one.user.id === 'claude');
+      });
+    },
+  },
+  {
+    name: 'sharing: cannot be changed without a connection, or without Admin', at: '/at/projects/boathouse?share=node:boathouse', on: desktop,
+    async run(page) {
+      await page.getByRole('searchbox', { name: 'Add or find someone' }).waitFor();
+      await plug(page, false);
+      await page.getByRole('searchbox', { name: 'Add or find someone' }).waitFor({ state: 'detached' });
+      await page.goto(new URL('/at/projects/boathouse?share=node:boathouse&me=lee', page.url()).href);
+      await dialog(page).getByText('Who can open boathouse').waitFor();
+      await dialog(page).getByRole('button', { name: 'Ask for Write' }).click();
+      const asked = await other(page, 'dana', 'get_access', { ref: 'node:boathouse' }) as { asked: { user: { id: string }; level: string }[] };
+      same(asked.asked.map((one) => [one.user.id, one.level]), [['lee', 'write']], 'who asked');
+    },
+  },
+  {
+    name: 'sharing: on a phone it closes with a swipe', at: '/at/projects/api?share=node:api', on: phone,
+    async run(page) {
+      await dialog(page).waitFor();
+      await page.waitForTimeout(450);
+      const box = await boxOf(page, '[role=dialog]');
+      await touch(page, 195, box.y + 30, { dy: 220 });
+      await dialog(page).waitFor({ state: 'detached' });
+    },
+  },
+  {
+    name: 'actions: one from a manifest gets a form, and says what is missing', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator(row('launch')).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Add an event' }).click();
+      await dialog(page).getByRole('button', { name: 'Add an event' }).click();
+      await dialog(page).getByText('Title is needed').waitFor();
+      await dialog(page).getByRole('textbox', { name: 'Title' }).fill('Regatta');
+      await dialog(page).getByRole('button', { name: 'Starts' }).click();
+      await page.getByRole('button', { name: 'Thu 31 Dec' }).click();
+      await page.keyboard.press('Escape');
+      await dialog(page).getByRole('button', { name: 'Add an event' }).click();
+      await page.getByText('Add an event: launch').waitFor();
+      await page.goto(new URL('/apps/example-calendar', page.url()).href);
+      await page.locator(row('Launch call')).waitFor();
+    },
+  },
+  {
+    name: 'command bar: finds a file, and what can be done here', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator(row('README.md')).waitFor();
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+K' : 'Control+K');
+      await page.keyboard.type('budget');
+      await page.getByRole('option', { name: /budget\.md/ }).waitFor();
+      await page.keyboard.press('Enter');
+      await heading(page, 'budget.md');
+      // Enter right after the last letter opens what was meant, and not what
+      // was found one letter earlier.
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+K' : 'Control+K');
+      await page.getByRole('combobox', { name: 'Search, or do something' }).evaluate((el: HTMLInputElement) => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, 'handbook');
+        el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      await heading(page, 'handbook.md');
+    },
+  },
+  {
+    name: 'nothing moves with reduced motion', at: '/at', on: { ...desktop, reducedMotion: 'reduce' },
+    async run(page) {
+      await page.locator(row('projects')).dblclick();
+      await heading(page, 'projects');
+      same(await page.evaluate(() => document.getAnimations().length), 0, 'animations');
+    },
+  },
+  ...['/at/projects/api', '/at/projects/api?share=node:api', '/shared?me=claude', '/apps/example-calendar'].map((at): Check => ({
+    name: `fits a small phone: ${at}`, at, on: { ...phone, viewport: { width: 320, height: 568 } },
+    async run(page) {
+      await page.waitForTimeout(200);
+      same(await page.evaluate(() => document.documentElement.scrollWidth), 320, 'width');
+    },
+  })),
+  {
+    name: 'installed: opens without any connection, on a page that was never open', at: '/at/projects', on: desktop, alone: true,
+    async run(page) {
+      await page.evaluate(() => navigator.serviceWorker.ready);
+      await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+      await page.context().setOffline(true);
+      await page.goto(new URL('/apps/example-calendar', page.url()).href);
+      await page.locator(row('Launch call')).waitFor();
+      await page.context().setOffline(false);
+    },
+  },
+  {
+    name: '50,000 files as rows, scrolling', at: '/at/photos/archive?as=rows', on: { ...desktop, deviceScaleFactor: 2 }, alone: true,
+    async run(page) {
+      await page.locator('[role=rowgroup] [role=row]').first().waitFor();
+      await page.mouse.move(700, 500);
+      const { typical, slow, frames } = await scrollFrames(page);
+      const far = await page.locator('.nb-scroll').evaluate((el) => el.scrollTop);
+      must(far > 5000, `it only scrolled ${far} pixels`);
+      const drawn = await page.locator('[role=rowgroup] [role=row]').count();
+      must(drawn > 0 && drawn < 120, `${drawn} rows are drawn`);
+      return `${drawn} drawn, ${frames} frames, ${typical} ms typical, ${slow} ms slowest 1%`;
+    },
+  },
+];
+
+await runChecks(CHECKS, await start((to) => to.slice(1)));

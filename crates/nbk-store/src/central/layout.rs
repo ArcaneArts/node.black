@@ -1,10 +1,15 @@
-use crate::db::Layout;
+use super::point::{Found, point};
+use crate::Result;
+use crate::db::{Layout, Step};
+use nbk_core::name_key;
+use rusqlite::Connection;
 
 /// The central database, `org.db`. New versions add a step at the end. Never
 /// change a step that has been released.
 pub(super) const LAYOUT: Layout = Layout {
     steps: &[
-        "
+        Step::Sql(
+            "
 CREATE TABLE nodes (
   id         TEXT PRIMARY KEY,
   parent     TEXT REFERENCES nodes (id),
@@ -113,7 +118,9 @@ CREATE TABLE outbox (
   entry  TEXT NOT NULL
 ) STRICT;
 ",
-        "
+        ),
+        Step::Sql(
+            "
 -- A node can have contents and, since this version, also a file for what is
 -- inside. Those are counted by two different writers.
 ALTER TABLE usage RENAME TO usage_before;
@@ -173,5 +180,99 @@ CREATE INDEX wakes_by_time ON wakes (at);
 -- The person behind it, when somebody acts as somebody else.
 ALTER TABLE changes ADD COLUMN really TEXT;
 ",
+        ),
+        Step::Sql(
+            "
+-- What the tree shows for each node, and finds it by.
+ALTER TABLE nodes ADD COLUMN name_key TEXT NOT NULL DEFAULT ''; -- see nbk_core::name_key
+ALTER TABLE nodes ADD COLUMN trashed INTEGER;                   -- when, if it is in the trash
+ALTER TABLE nodes ADD COLUMN limited INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE nodes ADD COLUMN link TEXT;                         -- where a link leads
+ALTER TABLE nodes ADD COLUMN changed_user TEXT;
+ALTER TABLE nodes ADD COLUMN changed_through TEXT;
+ALTER TABLE nodes ADD COLUMN changed_really TEXT;
+UPDATE nodes SET (changed_user, changed_through, changed_really) =
+  (SELECT user, through, really FROM changes WHERE node = nodes.id ORDER BY number DESC LIMIT 1);
+DROP INDEX nodes_by_name;
+DROP INDEX nodes_by_kind;
+-- Not unique, because something in the trash keeps its name and does not take it
+-- up. Whoever gives a node its name checks that, in the same write.
+CREATE INDEX nodes_by_name ON nodes (parent, name_key);
+CREATE INDEX nodes_by_kind ON nodes (kind);
+CREATE INDEX nodes_trashed ON nodes (trashed) WHERE trashed IS NOT NULL;
+CREATE INDEX nodes_limited ON nodes (id) WHERE limited = 1;
+
+-- A change that is only about one person's own records says whose.
+ALTER TABLE changes ADD COLUMN only_for TEXT;
+ALTER TABLE changes ADD COLUMN request TEXT;
+CREATE INDEX changes_by_user ON changes (user, number);
+CREATE INDEX changes_by_request ON changes (request) WHERE request IS NOT NULL;
+
+-- Answers to a request that changed several nodes.
+ALTER TABLE requests ADD COLUMN others TEXT;
+
+-- What the core keeps that is in no node, such as invitations.
+CREATE TABLE kept (
+  kind  TEXT NOT NULL,
+  key   TEXT NOT NULL,
+  owner TEXT,           -- the node it goes with
+  value TEXT NOT NULL,
+  PRIMARY KEY (kind, key)
+) STRICT;
+CREATE INDEX kept_by_owner ON kept (owner, kind);
+",
+        ),
+        Step::Code(give_names_their_keys),
+        Step::Sql(
+            "
+-- What a node uses together with everything below it. Kept up with every change,
+-- because a quota is checked at every save.
+ALTER TABLE nodes ADD COLUMN total_now INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE nodes ADD COLUMN total_old INTEGER NOT NULL DEFAULT 0;
+
+-- What points at what. Both ends are refs, see nbk_core::Ref.
+CREATE TABLE points (
+  node   TEXT NOT NULL,    -- the node in `source`
+  source TEXT NOT NULL,
+  found  TEXT NOT NULL,    -- field, text or link
+  target TEXT NOT NULL,
+  leads  TEXT NOT NULL,    -- the node in `target`
+  PRIMARY KEY (node, source, found, target)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX points_by_target ON points (leads, source, target);
+
+-- A wake can be somebody's own, next to those of the node.
+ALTER TABLE wakes ADD COLUMN user TEXT;
+DROP INDEX wakes_by_runner;
+CREATE INDEX wakes_by_runner ON wakes (node, runner, user, number);
+
+-- A file that goes with a notice, which stays as long as the notice does.
+ALTER TABLE notices ADD COLUMN blob BLOB;
+ALTER TABLE notices ADD COLUMN bytes INTEGER;
+CREATE INDEX notices_by_blob ON notices (blob) WHERE blob IS NOT NULL;
+",
+        ),
+        Step::Code(count_all),
     ],
 };
+
+fn give_names_their_keys(conn: &Connection) -> Result<()> {
+    let mut find = conn.prepare("SELECT id, name FROM nodes")?;
+    let mut give = conn.prepare("UPDATE nodes SET name_key = ?2 WHERE id = ?1")?;
+    let found = find.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    // All of them first, because the table must not change while it is read.
+    for (id, name) in found.collect::<rusqlite::Result<Vec<_>>>()? {
+        give.execute([id, name_key(&name)])?;
+    }
+    Ok(())
+}
+
+fn count_all(conn: &Connection) -> Result<()> {
+    super::total::count_all(conn)?;
+    let mut find = conn.prepare("SELECT id, link FROM nodes WHERE link IS NOT NULL")?;
+    let found = find.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?)))?;
+    for (id, link) in found.collect::<rusqlite::Result<Vec<_>>>()? {
+        point(conn, &format!("node:{id}"), Found::Link, &[link])?;
+    }
+    Ok(())
+}

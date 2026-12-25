@@ -21,6 +21,7 @@ function Contents({ folder }: { folder: string }) {
 | Hook | Gives |
 | --- | --- |
 | `useAsk(op, input)` | Any answer: `data`, `error`, `loading`, `old`. Pass `null` as the input while something is not known yet. |
+| `useAskAll(op, inputs)` | The same about several things, such as the events of every calendar |
 | `useList(op, input)` | A long list in parts: `items`, `more`, `bringMore` |
 | `useNode(target)`, `useInside(target)` | One node, and what is in it. A target is a ref or a path. |
 | `useRecords(ref, query)` | Records, such as the events in a calendar |

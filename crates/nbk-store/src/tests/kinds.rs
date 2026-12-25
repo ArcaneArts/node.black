@@ -23,6 +23,7 @@ pub fn thing_def() -> RecordDef {
             FieldDef::new("rank", "Rank", Holds::Time).indexed(),
             FieldDef::new("score", "Score", Holds::Number).indexed(),
             FieldDef::new("done", "Done", Holds::Bool).indexed(),
+            FieldDef::new("about", "About", Holds::Many(Box::new(Holds::Node))),
             FieldDef::new("cover", "Cover", Holds::Blob),
             FieldDef::new("files", "Files", many),
             FieldDef::new("tags", "Tags", Holds::Many(Box::new(Holds::Text))),
@@ -88,6 +89,7 @@ pub fn create(id: &str, parent: Option<&str>, kind: Arc<Kind>, by: By) -> Create
         by,
         outcome: Outcome::default(),
         blobs: vec![],
+        also: vec![],
         said: vec![],
         tell: vec![],
     }
@@ -104,5 +106,6 @@ pub fn save(node: &str, kind: Arc<Kind>, by: By, base: Base, changes: Vec<Change
         outcome: outcome(changes),
         blobs: vec![],
         tell: vec![],
+        only_for: None,
     }
 }
