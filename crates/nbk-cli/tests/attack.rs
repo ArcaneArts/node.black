@@ -698,3 +698,47 @@ fn a_private_event_says_busy_and_nothing_else() {
     }
     assert!(told.is_empty(), "{}", told.join("\n"));
 }
+
+/// Dana says something, changes it, deletes it, agrees, and votes. All of that is
+/// Dana's. Lee, who may write in the channel too, takes each of it back.
+#[test]
+fn nobody_takes_back_what_somebody_else_did_with_their_words() {
+    let mut wrong = Vec::new();
+    for what in ["edit", "delete", "react", "vote"] {
+        let (_server, sam) = start();
+        let (dana, lee, at, _) = channel(&sam);
+        let act = |action: &str, on: &Value, input: Value| {
+            let mut call = json!({ "ref": at, "action": action, "input": input });
+            if !on.is_null() {
+                call["on"] = on.clone();
+            }
+            dana.ok("call", call)
+        };
+        let mut id = messages(&dana, &at)[0]["id"].clone();
+        let done = match what {
+            "edit" => act("edit", &id, json!({ "text": "I take that back. Dana" })),
+            "delete" => act("delete", &id, json!({})),
+            "react" => act("react", &id, json!({ "emoji": "👍" })),
+            _ => {
+                let poll = json!({ "question": "Lunch?", "options": ["Yes", "No"] });
+                act("poll", &Value::Null, poll);
+                id = messages(&dana, &at)[1]["id"].clone();
+                act("vote", &id, json!({ "picks": [0] }))
+            }
+        };
+        let all = || {
+            let of = |kind: &str| {
+                let query = json!({ "ref": at, "query": { "kind": kind, "limit": 100 } });
+                sam.ok("query", query)["items"].clone()
+            };
+            json!([of("message"), of("reaction"), of("vote")])
+        };
+        let before = all();
+        let undone = lee.run("undo", json!({ "changes": [done["change"]] }));
+        let now = all();
+        if now != before {
+            wrong.push(format!("{what}: {undone:?}\n  was {before}\n  now {now}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
