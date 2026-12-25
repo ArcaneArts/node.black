@@ -391,8 +391,8 @@ export const CHAT: Check[] = [
       await open1(page, 'weather');
       const to = async (keys: string, name: string) => { await page.keyboard.press(keys); await open1(page, name); };
       await to('Alt+ArrowDown', 'regatta');
-      await to('Alt+ArrowDown', 'Dana');
-      await to('Alt+ArrowUp', 'regatta');
+      await to('Alt+ArrowUp', 'weather');
+      await to('Alt+ArrowDown', 'regatta');
       await page.locator('.nb-foot .cm-content').first().click();
       await page.keyboard.type('Half a thought');
       await to('Alt+Shift+ArrowDown', 'Dana');
