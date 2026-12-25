@@ -5,6 +5,8 @@
 mod live;
 #[path = "attack/mcp.rs"]
 mod mcp;
+#[path = "attack/phone.rs"]
+mod phone;
 #[path = "attack/texts.rs"]
 mod texts;
 
@@ -39,7 +41,9 @@ impl Drop for Server {
 static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
     let agent = ureq::Agent::config_builder().http_status_as_error(false);
     let agent = agent.timeout_global(Some(Duration::from_secs(120)));
-    let agent = agent.max_idle_connections(64);
+    let agent = agent
+        .max_idle_connections(64)
+        .allow_non_standard_methods(true);
     agent.max_idle_connections_per_host(16).build().new_agent()
 });
 
