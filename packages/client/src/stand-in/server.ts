@@ -3,7 +3,7 @@
 // leaves out says so with "unsupported".
 
 import { openedIn, type PlayedConnection } from './accounts.ts';
-import type { Access, Answer, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
+import type { Access, Answer, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
 import { isRef, nodeOf, partOf, refInto, refOf, refToRecord } from '../refs.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
 import { find, tally } from './query.ts';
@@ -52,6 +52,8 @@ export interface PlayedDriver {
   manifest: Manifest;
   /** Returns what should change, like a real one. */
   act?: (does: { action: string; on: NodeRecord | undefined; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[]; said?: string; values?: Record<string, unknown>; reply?: unknown };
+  /** The text of something below its node, such as a file in a repository. */
+  read?: (path: string, cx: Acting) => string | undefined;
 }
 
 export interface World {
@@ -61,6 +63,7 @@ export interface World {
   happened?: readonly { on: string; who: string; through?: string; at: number; said: string }[];
   threads?: readonly { on: string; id: string; place?: unknown; rev?: number; remarks: readonly { who: string; at: number; text: string }[] }[];
   here?: readonly { on: string; who: string; place?: unknown }[];
+  notices?: readonly { to: string; what: Notice['what']; on?: string; who?: string; at: number; said: string; times?: number; seen?: boolean }[];
   /** What acts as somebody: AIs, scripts and devices. */
   connections?: readonly PlayedConnection[];
   /** Makes what is in a node when somebody first looks, for very large ones. */
@@ -133,6 +136,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   const present = new Map<string, Present[]>();
   const watchers = new Set<{ who: () => string; on: readonly string[]; hear: (event: Event) => void }>();
   const onlineTells = new Set<() => void>();
+  const settings = new Map<string, NoticeSettings>();
+  const listens = (who: string): NoticeSettings => settings.get(who) ?? { hours: null, until: null, nodes: [] };
   const askedAccess = new Map<string, Access['asked']>();
   const connections = (world.connections ?? []).map((one) => ({ ...one }));
   /** Through which connection a change was made, by its number. */
@@ -224,7 +229,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const part = partOf(target);
       if (part.kind === 'path') into = part.path;
     }
-    if (!node || !seen(node) || (into && !(node.lists && Object.keys(node.lists).some((path) => path === into || path.startsWith(`${into}/`))))) return fail({ error: 'not_found', what: target });
+    // A driver that is played with `read` says itself what it has.
+    const reads = node !== undefined && kinds.get(node.kind)?.driver.read !== undefined;
+    if (!node || !seen(node) || (into && !reads && !(node.lists && Object.keys(node.lists).some((path) => path === into || path.startsWith(`${into}/`))))) return fail({ error: 'not_found', what: target });
     return { node, into };
   };
   const find1 = (target: string): Node => aim(target).node;
@@ -261,11 +268,12 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const level = levelOf(node.id, user);
     const way = chain(node.id).slice(0, -1);
     const from = way.findIndex((one) => levelOf(one.id, user) !== null);
-    const empty = { rev: null, inside: null, bytes: null, made: null, changed: null, changed_by: null, link: null, trashed: null, total: null };
+    const empty = { rev: null, inside: null, bytes: null, hash: null, made: null, changed: null, changed_by: null, link: null, trashed: null, total: null };
     const base = { ref: refOf(node.id), name: node.name, kind: node.kind, holds_nodes: holds(node), level, above: from < 0 ? [] : way.slice(from).map(crumb), limited: node.limited, facts: {} };
     if (level === null) return { ...base, ...empty };
     return {
       ...base, rev: node.rev, inside: node.records.size > 0 || node.inside > 0 ? node.inside : null, bytes: holds(node) ? null : (node.versions.at(-1)?.bytes ?? null), total: totals(node),
+      hash: holds(node) || node.versions.at(-1)?.bytes === undefined ? null : `${node.id}-${node.versions.at(-1)?.rev}`,
       made: node.made, changed: node.changed, changed_by: whoIs(node.by), link: node.link ? refOf(node.link) : null, trashed: node.trashed ? { by: whoIs(node.trashed.by), at: node.trashed.at } : null,
     };
   };
@@ -466,18 +474,19 @@ export function play(world: World, options: { me: string; now?: () => number; wa
         if (title < 0 && at < 0) return [];
         const from = Math.max(0, at - 40);
         const around = at < 0 ? '' : words.slice(from, at + like.length + 60).replace(/\s+/g, ' ');
-        return [{ ref: refOf(one.id), entry: entryOf(one), title: one.name, text: around, marks: at < 0 ? [] : [[at - from, at - from + like.length]], when: one.changed }];
+        return [{ ref: refOf(one.id), entry: entryOf(one), title: one.name, text: around, marks: at < 0 ? [] : [[at - from, at - from + like.length]], title_marks: title < 0 ? [] : [[title, title + like.length]], at: null, when: one.changed }];
       });
       return page(hits.sort((a, b) => a.title.toLowerCase().indexOf(like) - b.title.toLowerCase().indexOf(like) || names.compare(a.title, b.title)), after, limit);
     },
     kinds: () => world.drivers.map((one) => one.manifest),
-    create: ({ in: into, name, kind, text, rename }, _, bytes) => {
+    create: ({ in: into, id, name, kind, text, rename }, _, bytes) => {
       const folder = need(into, 'write');
+      if (id && nodes.has(id)) fail({ error: 'refused', why: 'something else has this ID' });
       if (!holds(folder)) fail({ error: 'unsupported', what: `putting something in a ${folder.kind}` });
       checkName(name);
       const free = freeName(folder.id, name, rename ?? false);
       const ending = free.slice(free.lastIndexOf('.') + 1).toLowerCase();
-      const node = add({ id: `made${(made += 1)}`, name: free, kind: kind ?? [...kinds.values()].find((one) => one.kind.extensions.includes(ending))?.kind.id ?? 'file', parent: folder.id, by: caller, at: now(), text: bytes?.text ?? text ?? undefined, bytes: bytes?.size, picture: bytes?.picture });
+      const node = add({ id: id ?? `made${(made += 1)}`, name: free, kind: kind ?? [...kinds.values()].find((one) => one.kind.extensions.includes(ending))?.kind.id ?? 'file', parent: folder.id, by: caller, at: now(), text: bytes?.text ?? text ?? undefined, bytes: bytes?.size, picture: bytes?.picture });
       node.rev = 0;
       did(node, 'made', 'added {name}', { name: free }, () => { node.trashed = { by: caller, at: now() }; });
       return { entry: entryOf(node), reply: null };
@@ -508,8 +517,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       });
       return entryOf(node);
     },
-    trash: ({ ref }) => {
+    trash: ({ ref, base }) => {
       const node = need(ref, 'write');
+      if (base !== undefined && base !== null && base !== node.rev) fail({ error: 'conflict', what: node.name, current: node.rev });
       if (node.parent === null || node.kind === 'user') fail({ error: 'refused', why: 'this cannot go in the trash' });
       node.trashed = { by: caller, at: now() };
       did(node, 'trashed', 'put {name} in the trash', { name: node.name }, () => { node.trashed = undefined; });
@@ -550,11 +560,13 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const { into } = aim(ref);
       const file = into ? node.lists?.[into] : undefined;
       if (file !== undefined) return { name: into.split('/').at(-1) ?? '', rev: 1, blob: { id: `${node.id}-${into}`, bytes: file.length }, bytes: file.length, text: file.slice(from ?? 0, to ?? undefined) };
+      const played = into ? kinds.get(node.kind)?.driver.read?.(into, { node: refOf(node.id), me: caller, now: now(), records: [...node.records.values()], newId: () => '' }) : undefined;
+      if (played !== undefined) return { name: into.split('/').at(-1) ?? '', rev: null, blob: null, bytes: played.length, text: played };
       if (into || (isRef(ref) && partOf(ref).kind === 'record')) fail({ error: 'unsupported', what: 'reading a part of something here' });
       const version = rev ? node.versions.findLast((one) => one.rev <= rev) : node.versions.at(-1);
       if (!version) return fail({ error: 'not_found', what: `revision ${rev} of ${node.name}` });
-      const part = version.text?.slice(from ?? 0, to ?? undefined);
-      return { name: node.name, rev: version.rev, blob: { id: `${node.id}-${version.rev}`, bytes: version.bytes ?? 0 }, bytes: version.bytes ?? null, text: part ?? null };
+      const some = version.text?.slice(from ?? 0, to ?? undefined);
+      return { name: node.name, rev: version.rev, blob: { id: `${node.id}-${version.rev}`, bytes: version.bytes ?? 0 }, bytes: version.bytes ?? null, text: some ?? null };
     },
     write: ({ ref, text, base, blob }, _, bytes) => {
       const node = need(ref, 'write');
@@ -695,6 +707,16 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       }))).filter((one) => !since || one.last >= since).sort((a, b) => b.last - a.last);
       return page(all, after, limit);
     },
+    add_user: ({ name, handle, avatar }) => {
+      const folder = [...nodes.values()].find((one) => one.kind === 'folder' && listOf(one.id).some((id) => nodes.get(id)?.kind === 'user')) as Node;
+      if (reach(folder.id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
+      checkName(name);
+      const free = freeName(folder.id, handle ?? name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), false);
+      const node = add({ id: `made${(made += 1)}`, name: free, called: name, kind: 'user', parent: folder.id, by: caller, at: now(), avatar: avatar ?? false, shares: avatar ? { [caller]: { level: 'admin', only_here: false, until: null } } : {} });
+      did(node, 'made', 'made the account {name}', { name });
+      return userOf(node);
+    },
+    invite: ({ user, days }) => ({ user: userOf(looksAfter(user)), code: 'q7m2-hx9c-41vt-zr8k', until: now() + (days ?? 7) * 86_400_000 }),
     turn_user: ({ user, on }) => {
       const node = looksAfter(user);
       node.off = !on;
@@ -757,7 +779,15 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       for (const one of notices) if (one.to === caller && (!ids || ids.includes(one.id))) one.seen = true;
       return {};
     },
-    get_notice_settings: () => ({ hours: null, until: null, nodes: [] }),
+    get_notice_settings: () => listens(caller),
+    set_quiet: ({ hours, until }) => { settings.set(caller, { ...listens(caller), hours: hours ?? null, until: until ?? null }); did(nodes.get(caller) as Node, 'nothing', 'changed what they hear about'); return listens(caller); },
+    silence: ({ ref, tell }) => {
+      const node = need(ref, 'read');
+      const now = listens(caller);
+      settings.set(caller, { ...now, nodes: [...now.nodes.filter((one) => one.node.ref !== refOf(node.id)), ...(tell ? [{ node: crumb(node), tell }] : [])] });
+      did(nodes.get(caller) as Node, 'nothing', 'changed what they hear about');
+      return listens(caller);
+    },
     here: ({ ref }) => present.get(need(ref, 'read').id) ?? [],
     arrive: ({ ref, screen, place: where }) => {
       const node = need(ref, 'read');
@@ -783,6 +813,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
 
   for (const one of world.nodes) add(one);
   for (const one of world.happened ?? []) log.push({ it: { change: null, ref: refOf(one.on), name: nodes.get(one.on)?.name ?? one.on, who: whoIs(one.who, one.through), at: one.at, what: 'nothing', rev: null, said: [{ id: 'seed', text: one.said, values: {}, holds: {} }], can_undo: false }, request: undefined, undo: undefined, touches: one.on, who: one.who });
+  for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? refOf(one.on) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, what: one.what, said: { id: one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false });
   for (const one of world.threads ?? []) {
     threads.set(one.on, [...(threads.get(one.on) ?? []), { id: one.id, ref: refOf(one.on), place: one.place ?? null, rev: one.rev ?? null, remarks: one.remarks.map((each, i) => ({ id: `${one.id}-${i}`, who: whoIs(each.who), at: each.at, edited: null, text: each.text })), resolved: null }]);
   }

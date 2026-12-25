@@ -178,9 +178,9 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 
 | Operations | Do |
 | --- | --- |
-| `get`, `describe`, `list`, `find`, `search`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. |
+| `get`, `describe`, `list`, `find`, `search`, `suggest`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. `suggest` gives names while somebody types. |
 | `create`, `link`, `move`, `trash`, `restore`, `delete` | Change the tree. `delete` is for good, and only works on what is in the trash. |
-| `read`, `write`, `upload`, `query`, `tally`, `get_record`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, and `call` uses an action. |
+| `read`, `write`, `upload`, `upload_part`, `query`, `tally`, `get_record`, `record_changes`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, `record_changes` is how a device catches up, and `call` uses an action. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
 | `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `get_usage`, `changes` | See what happened, and take it back |
@@ -376,7 +376,7 @@ These come from a throwaway test on a fast laptop, so they compare the two desig
 | 3. The central database takes in the note: new revision, list of changes, totals, line for the logs | The note is delivered again and skipped |
 | 4. Whoever made the change is told | |
 
-Making a node with its own file goes mark, file, node. Removing one goes node and mark together, then the file. So a mark without a node means that the file has to go, and nothing else ever removes a file. If an older central database is put back, files it does not know are left alone.
+Making a node with its own file goes mark, file, node. Removing one goes node and mark together, then the file. The mark says which of the two it was. If the node was removed, its file has to go. If it was only being made, the file goes as long as nothing was saved in it since. Nothing else ever removes a file.
 
 **What you see after saving.** A save returns after step 3, so whoever saves and then lists the folder sees the change. If step 3 fails, for example because the disk is full, the change is still safe in its file. The save counts and says so, and the folder catches up with the next change that works.
 
@@ -386,7 +386,7 @@ Making a node with its own file goes mark, file, node. Removing one goes node an
 
 **Records in any node.** A node gets its own file with the first record in it. So a picture can have comments, and a file nobody commented on costs nothing extra. Contents and records are kept in different files, so one save changes one or the other.
 
-**Telling people, and running later.** A change can carry notices for people and times at which a runner should run again. They are saved with it and travel in the same note, so neither can get lost. The core says who gets a notice, because that depends on access. A notice that happens again before it was seen counts up and stays one. A runner stays due until its work is saved, and what it is asked for while it works is kept.
+**Telling people, and running later.** A change can carry notices for people and times at which a runner should run again. They are saved with it and travel in the same note, so neither can get lost. The core says who gets a notice, because that depends on access. A notice that happens again before it was seen counts up and stays one. A runner stays due until its work is saved. What it is asked for once it was told that it is due is kept as well, because it may have looked already.
 
 **Names and the trash.** Two names in one place cannot differ only by letter case or by how an accent is written, because some computers take those for the same file. The check happens in the write that gives the name. Something in the trash keeps its place and frees its name, so taking it out again can fail if the name is in use.
 
@@ -400,7 +400,7 @@ Each node also has the total of everything below it. A change adds its differenc
 
 **What points at what.** Fields that hold a node, and links, are followed by the store. The core adds refs it finds in text. So a node can always say what points at it, before somebody deletes it.
 
-**Logs.** A line for the activity list is written with the change it describes, into the central database, and moves on to the file of its month in groups. It is removed here only once it is safe there. Reading the list takes the last lines along first, so nothing is ever missing from it. Each line remembers every folder it was in at the time. So a folder can be asked what happened in it, and moving something later does not show its past to the Admins of its new folder. The month is that of the line's own time, in UTC.
+**Logs.** A line for the activity list is written with the change it describes, into the central database, and moves on to the file of its month in groups. It is removed here only once it is safe there. Reading the list takes the last lines along first, so nothing is ever missing from it. Each line remembers every folder it was in at the time. So a folder can be asked what happened in it, and moving something later does not show its past to the Admins of its new folder. The month is that of the line's own time, in UTC. If the file of one month is damaged, its new lines wait in the central database, and other months are written and shown as usual.
 
 The access log is not that safe. Who opened what is kept in memory and written down every minute or so, and what was not written yet is lost if the program dies. Opening something is not a change, and waiting for the disk each time would make reading slow.
 
@@ -424,9 +424,24 @@ Storing one takes four steps, in this order: write it to a file with a temporary
 
 Reading checks the hash on the way, and a damaged blob gives an error at the end. Storing the same bytes again repairs it.
 
-**Cleaning up.** Blobs that no version of any node mentions are removed, at most once a day. A blob that was just stored is held until the change that mentions it is saved and the central database knows, so cleaning up can run while everybody works. It stops if it finds a node file that is not in the tree. That happens after an older central database is put back, and then nobody can say which blobs are still needed.
+**Cleaning up.** Blobs that no version of any node mentions are removed, at most once a day. A blob that was just stored is held until the change that mentions it is saved and the central database knows, so cleaning up can run while everybody works. It removes nothing if it cannot be certain: if a node file is damaged or is not in the tree, or if [an older central database was put back](#putting-back-an-older-copy).
 
 **Blobs are not encrypted yet.** That is [settled](#encryption) and comes with volumes. Until then, use a disk the operating system encrypts.
+
+### Putting back an older copy
+
+A backup of everything at once needs nothing special. These are for when one file was damaged and only that one is put back. Everything around it is newer then, and the store must neither lose what is there nor get stuck.
+
+| Put back | What the store does |
+| --- | --- |
+| An older node file | It counts on from the revision the central database knows. What was saved in it since the backup is gone. |
+| An older central database, next to newer node files | It takes over from each file how things are now: the revision, what it uses and every blob. That happens when the file is opened, and for all files before anything is cleaned up. |
+| The same, next to blobs and nodes it never heard of | They stay, and nothing is cleaned up until somebody says that they may go |
+| Nothing, and the central database is missing or empty | It does not open. Starting over would take everything there is for unused. |
+
+To notice an older central database, the store keeps the number of its last change in a small file called `reached`, written every minute or so. If the database is ever behind that, it is an older copy. New changes then get numbers well past the old ones, so whoever syncs does not take them for changes they have seen.
+
+What the central database alone had is lost with it: the tree as it was, access, contents saved since, notices, and when runners wanted to run again. So this is no replacement for good backups of `org.db`.
 
 ### Folders and secrets
 
@@ -448,6 +463,7 @@ Killing a program does not imitate losing power, because the operating system st
 | Secrets are in no file in the open | Proven by searching every file, with the store open and closed |
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
 | Cleaning up never takes a blob that is needed | Proven while several writers store, mention and let go of the same few blobs |
+| Putting back an older copy of one file loses nothing that is still there | Proven for each row of [that table](#putting-back-an-older-copy). Somebody who did not write the store found where it was not so. |
 | A full disk confirms nothing and breaks nothing. Once there is room, the same request works. | Proven twice. Every step that can fail is made to fail, and everything after it, until somebody makes room. And the same story is told on small disks that really are full, with 0 to 720 KB to spare. The second part ran on macOS only. |
 | Thousands of node files work in a program that may have 256 files open | Proven with 2,000 |
 | Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
@@ -614,6 +630,14 @@ Below the node, `main/src/lib.rs` is a file on a branch, and a commit's ID in pl
 
 An Admin can protect branches by a pattern such as `release/*`: commits cannot be taken out, the branch cannot be removed, or it changes only through a pull request. The rules hold for pushes and for every action, and can leave out certain people.
 
+**Pull requests** are records in the node.
+
+- They follow their branch. When somebody merges by hand and pushes the result, or a crash comes between moving the branch and writing it down, the pull request still ends up as merged.
+- A protected branch can ask for a number of approvals, for certain checks and for one way of merging. An approval by someone who may only read is shown and does not count. An approval is for one target branch, and a rule can make it end with the next commit.
+- Checks come from outside. A program reports `passed` or `failed` for a commit with the action `report_check`.
+- Comments on lines are ordinary comments on the pull request that name a commit, a file and a line. `follow_lines` says where those lines are now, also in a file that was renamed. A suggestion is applied with one press, or several as one commit.
+- Conflicts can be solved in the browser, while merging or on the branch itself.
+
 A project is an ordinary folder that holds a repository next to its documents and files. Cloning gets the repository and nothing else.
 
 Running CI needs somewhere to run code, and that is part of the parked cloud work. Until then a repository can mirror to GitHub and use its CI.
@@ -666,6 +690,7 @@ kind:calendar in:projects before:2026-12-01 after:2026-11 on:yesterday
 ```
 
 - **Words** are found with and without accents, `Müller` also as `mueller`. `HarborMaster_v2.md` is found by `harbor`, `master`, `harbormaster` and `md`. Japanese, Chinese and Thai have no spaces, so they are kept as pairs of characters.
+- **Names while typing**, for links, the path bar and pickers, come from the same index: nodes and people, with what you used lately first. `projects/ap` is what starts with `ap` in a folder called `projects`.
 - **Who** wrote something counts as a word. `sam invoice` finds an invoice that Sam sent.
 - **Mistakes** are forgiven when there are fewer than five results: a wrong, missing or swapped letter, the second half of a compound such as `plan` in `Hafenplan`, two words written as one. If there is nothing at all, one word may be missing.
 - **The order** comes from where the words are, how close together, how new it is, and how often you opened it. Names count about three times as much as text. What you open is only ever used for you.
@@ -707,13 +732,33 @@ Somebody who can open very little would still wait while a common word is gone t
 1. **Following.** Every search first reads the list of changes to its end. That tells it where nodes are and who can open them, and writes nothing. So access is never late.
 2. **Reading.** Texts come after that, in bites of a fifth of a second. How far it got is saved in the same step as what it read. New changes go before old texts, so what you just wrote is found while the index is still being made.
 
+The tree owns the index and keeps it up to date in the background, from [one file](../crates/nbk-tree/src/search.rs). A server turns that on with one line, and without it everything else works. The tree also has the last word: each result that is about to be shown is checked once more, by the same code that every other operation uses.
+
+A driver is asked for the text of a record as nobody, or for a personal one as its owner.
+
 Moving or sharing a folder touches nothing that is in it. A changed record is read alone. If a driver cannot read something, its name is still found, and it is asked again after the next start.
 
 The file is thrown away and made again if it is damaged, if it is from another version, or if the list of changes is not the one it knows, as after a backup was put back.
 
 ### By meaning, later
 
-The text of everything is kept in the index, cut the same way every time. So embeddings can be made from it without asking a driver again.
+*Not built. Off by default when it is.*
+
+The text of everything is kept in the index, cut the same way every time. So embeddings can be made from it without asking a driver again. They would sit in the same file under the same numbers, which means that access works for them as it does for words: checked before anything is counted.
+
+What could run on the same machine, with no internet and an open license, looked up in December 2026:
+
+| Model | License | Size | What it takes to run |
+| --- | --- | --- | --- |
+| [bekko-static-embedding-v1](https://huggingface.co/hotchpotch/bekko-static-embedding-v1), 40 languages | MIT | 52 MB with 256 numbers for each piece, and 5 MB for its words | A table. Look up each word, take the average. No library. |
+| [potion-multilingual-128M](https://huggingface.co/minishlab/potion-multilingual-128M), 101 languages | MIT | About 128 million numbers | The same |
+| [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) | MIT | A real language model | A library to run it, and much more time for each text |
+
+By their authors' own tests, the first one is not far behind the third at finding texts (43.8 against 51.2 on one test, 50.0 against 50.9 on another), and well ahead of the second (32.2 and 37.9). Nobody else has confirmed that. In the same tests, plain word search was better in 21 of 37 comparisons. So it would add results to those from words, and never replace them.
+
+**What it would cost.** 256 bytes for each piece of text. The 200,000 messages and 20,000 files that the measurements below use come to about 300,000 pieces, so 77 MB. Comparing a question with all of them is one pass over that memory. That size needs no special index, and [sqlite-vec](https://github.com/asg017/sqlite-vec), which has one, still calls itself unfinished.
+
+The model would not come with the program. Whoever wants it puts the file in a folder.
 
 ## Ways to run it
 

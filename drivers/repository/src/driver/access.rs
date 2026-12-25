@@ -13,6 +13,23 @@ struct Rule {
     keep_history: bool,
     keep: bool,
     through_pull: bool,
+    approvals: i64,
+    fresh: bool,
+    checks: Vec<String>,
+    ways: Vec<String>,
+}
+
+/// What a pull request needs before it can go into a branch.
+#[derive(Default)]
+pub struct Gate {
+    /// How many people have to approve.
+    pub approvals: i64,
+    /// Whether an approval is only good for the commit it was given for.
+    pub fresh: bool,
+    /// Which checks have to pass.
+    pub checks: Vec<String>,
+    /// How it may be merged, or nothing if that does not matter.
+    pub ways: Vec<String>,
 }
 
 /// The rules that hold for one person.
@@ -32,6 +49,10 @@ impl Rules {
                 keep_history: rule.yes("keep_history"),
                 keep: rule.yes("keep"),
                 through_pull: rule.yes("through_pull"),
+                approvals: rule.number("approvals").unwrap_or(0),
+                fresh: rule.yes("fresh"),
+                checks: texts(rule, "checks"),
+                ways: texts(rule, "ways"),
             })
             .collect(),
         ))
@@ -41,6 +62,24 @@ impl Rules {
         self.0
             .iter()
             .filter(move |rule| fits(&rule.branches, branch))
+    }
+
+    /// What all rules for a branch ask for together.
+    pub fn gate(&self, branch: &str) -> Gate {
+        let mut gate = Gate::default();
+        for rule in self.on(branch) {
+            gate.approvals = gate.approvals.max(rule.approvals);
+            gate.fresh |= rule.fresh;
+            gate.checks.extend(rule.checks.iter().cloned());
+            if gate.ways.is_empty() {
+                gate.ways.clone_from(&rule.ways);
+            } else if !rule.ways.is_empty() {
+                gate.ways.retain(|way| rule.ways.contains(way));
+            }
+        }
+        gate.checks.sort();
+        gate.checks.dedup();
+        gate
     }
 
     /// Whether a branch or tag may change like this. The text is for whoever
@@ -81,6 +120,10 @@ impl Rules {
         }
         Ok(())
     }
+}
+
+fn texts(record: &Record, field: &str) -> Vec<String> {
+    record.texts(field).into_iter().map(str::to_owned).collect()
 }
 
 /// Only an Admin decides what is protected, also from a device that was offline.

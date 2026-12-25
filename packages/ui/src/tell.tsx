@@ -2,9 +2,9 @@
 // that it is still coming, or that it is not for them.
 
 import { CircleAlert, Diamond, KeyRound, type LucideIcon, X } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import './tell.css';
-import { Act, type Action, type Once } from './acts.tsx';
+import { Act, type Action, isTyping, type Once, pressed } from './acts.tsx';
 import { useHost, useWords } from './host.tsx';
 import { Faces, SyncMark } from './marks.tsx';
 import { held } from './store.ts';
@@ -28,10 +28,23 @@ export function say(text: string, undo?: () => void): () => void {
   return close;
 }
 
-/** Draws the notices. `Ui` has it already. */
+const close = (id: number) => notices.set((all) => all.filter((one) => one.id !== id));
+
+/** Draws the notices. `Ui` has it already. Command+Z takes back what the newest
+ * one offers, so nobody has to reach it in time. A text keeps its own undo. */
 export function NoticeHost() {
   const now = notices.use();
-  const close = (id: number) => notices.set((all) => all.filter((one) => one.id !== id));
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => {
+      const last = notices.get().findLast((one) => one.undo);
+      if (!last || e.defaultPrevented || isTyping(e.target) || !pressed(e, 'Mod+Z')) return;
+      e.preventDefault();
+      close(last.id);
+      last.undo?.();
+    };
+    addEventListener('keydown', listen);
+    return () => removeEventListener('keydown', listen);
+  }, []);
   return (
     <div className="nb-notices" role="status">
       {now.map(({ id, text, undo }) => (
@@ -142,3 +155,15 @@ export function Loading({ as = 'rows' }: { as?: 'rows' | 'page' | 'pictures' | '
   );
 }
 
+/** A page before the app: signing in, or an invitation. Nothing else is on it. */
+export function Front({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) {
+  return (
+    <main className="nb-front" data-scroll>
+      <div>
+        <h1>{title}</h1>
+        {note && <p>{note}</p>}
+        {children}
+      </div>
+    </main>
+  );
+}

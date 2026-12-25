@@ -3,7 +3,7 @@
 //! anywhere.
 
 use super::Store;
-use crate::central::{self, Begun, Floor};
+use crate::central::{self, Begun, Mark};
 use crate::inside::NodeFile;
 use crate::types::*;
 use crate::{Error, Held, Result, Storage, hold};
@@ -21,18 +21,25 @@ impl Store {
         if !has_folder && !self.files.is_there(node)? {
             return Ok(());
         }
+        // Nobody can make or remove the node from here on.
         let mut alone = self.files.alone(node);
-        let (marked, in_the_tree) = self.central.read(|conn| central::is_marked(conn, node))?;
-        if in_the_tree {
-            return Ok(()); // Whoever makes the node will say so.
+        let mark = self.central.read(|conn| central::mark_of(conn, node))?;
+        match mark {
+            Some(Mark::Used) => return Ok(()), // Whoever makes the node will say so.
+            Some(Mark::Making) => self.remove_half_made(&mut alone)?,
+            Some(Mark::Gone) => {
+                alone.remove()?;
+                self.remove_folder(node)?;
+            }
+            None => {}
         }
-        if !marked {
+        if alone.is_there()? || folder.is_dir() {
             let why = format!("node {node} has a file or folder already, and nothing says why");
             return Err(Error::refused(why));
         }
-        alone.remove()?;
-        self.remove_folder(node)
+        Ok(())
     }
+
     pub(super) fn create_with_file(&self, create: Create) -> Result<Saved> {
         let mut alone = self.files.alone(&create.id);
         let there = alone.is_there()?;
@@ -50,9 +57,7 @@ impl Store {
         }
         let file = alone.make()?;
         let first = first_save(&create);
-        let notes = file
-            .save(first, Floor::default())
-            .and_then(|_| file.notes(0));
+        let notes = file.save(first).and_then(|_| file.notes(0));
         let notes = match notes {
             Ok(notes) => notes,
             Err(e) => {
@@ -71,8 +76,9 @@ impl Store {
             .write(move |conn| central::create(conn, create, Some(notes), &seal));
         match &created {
             Ok(saved) if !saved.repeated => {
-                *hold(&alone.open()?.heard) = last;
-                hold(&self.marked).insert(id, Floor::default());
+                *hold(&alone.open()?.heard) = Some(last);
+                hold(&self.met).insert(id.clone());
+                hold(&self.marked).insert(id);
             }
             // Someone else made it first, or it cannot be made. Not after an
             // error from the disk: then the node may still turn up after a
@@ -86,16 +92,16 @@ impl Store {
     }
 
     pub(super) fn save_inside(&self, save: Save) -> Result<Saved> {
-        let floor = self.mark(&save.node)?;
+        self.mark(&save.node)?;
         let held = save.blobs.clone();
-        let file = match self.files.get(&save.node) {
+        let file = match self.file(&save.node) {
             Err(Error::Missing { .. }) if self.entry(&save.node)?.inside.is_none() => {
-                return self.save_first(save, floor);
+                return self.save_first(save);
             }
             file => file?,
         };
         let (node, request) = (save.node.clone(), save.by.request.clone());
-        match file.save(save, floor) {
+        match file.save(save) {
             Ok((saved, changed)) => {
                 passed!("a change is in its node file");
                 self.show(&file, &held, saved, changed, request)
@@ -159,21 +165,25 @@ impl Store {
     }
 
     /// Makes the file of a node that had none, with the first change in it.
-    fn save_first(&self, save: Save, floor: Floor) -> Result<Saved> {
+    fn save_first(&self, save: Save) -> Result<Saved> {
         let mut alone = self.files.alone(&save.node);
         // Nobody can make or remove it from here on, so ask again.
         let expected = self.entry(&save.node)?.inside.is_some();
-        if !expected
-            && !alone.is_there()?
-            && let Err(e) = alone.make().map(drop)
-        {
+        let made = match (expected, alone.is_there()?) {
+            (true, _) => Ok(()),
+            (false, false) => alone.make().map(drop),
+            (false, true) => alone.open_new().map(drop),
+        };
+        let made = made.and_then(|()| self.meet(alone.open()?));
+        if let Err(e) = made {
             drop(alone);
             self.remove_if_unused(&save.node);
             return Err(e);
         }
+
         let held = save.blobs.clone();
         let (node, request) = (save.node.clone(), save.by.request.clone());
-        let saved = alone.open()?.save(save, floor);
+        let saved = alone.open()?.save(save);
         match saved {
             Ok((saved, changed)) => {
                 passed!("a first change is in its new file");
@@ -190,14 +200,28 @@ impl Store {
 
     /// Removes a node, its file and its folder.
     pub(super) fn delete_all(&self, delete: Delete) -> Result<Saved> {
-        let mut alone = self.files.alone(&delete.node);
-        let folder = self.folders.join(&delete.node);
-        let has_file = alone.is_there()?;
-        let on_disk = has_file || folder.is_dir();
-        if has_file {
-            self.pass_on(alone.open()?, &[])?;
+        let (node, by) = (delete.node.clone(), delete.by.clone());
+        let before = || self.central.read(|conn| central::first_answer(conn, &by));
+        if let Some(before) = before()? {
+            return Ok(before);
         }
-        let node = delete.node.clone();
+        self.entry(&node)?;
+        let mut alone = self.files.alone(&node);
+        // Again, now that nobody else can be at it. If the same request got here
+        // first, whatever is on disk may be of a new node with the same ID.
+        if let Some(before) = before()? {
+            return Ok(before);
+        }
+        self.entry(&node)?;
+        let has_file = alone.is_there()?;
+        let on_disk = has_file || self.folders.join(&node).is_dir();
+        if has_file {
+            match alone.open().and_then(|file| self.pass_on(file, &[])) {
+                // It has nothing to say any more, and may still be deleted.
+                Err(Error::Damaged { file, .. }) if file.ends_with(&format!("{node}.db")) => {}
+                passed => passed?,
+            }
+        }
         if broken!("removes a file before its node") {
             alone.remove()?;
             passed!("a file is gone before its node");
@@ -210,6 +234,9 @@ impl Store {
                 hold(&self.in_doubt).insert(node.clone());
             }
         })?;
+        if saved.repeated {
+            return Ok(saved);
+        }
         passed!("a node is removed from the tree");
         // The node is gone, which is what was asked. If the rest cannot be
         // removed now, the mark has that done at the next start.
@@ -218,6 +245,7 @@ impl Store {
             let _ = self.remove_folder(&node);
         }
         hold(&self.marked).remove(&node);
+        hold(&self.behind).remove(&node);
         Ok(saved)
     }
 }

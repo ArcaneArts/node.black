@@ -118,6 +118,8 @@ pub(crate) struct Worker {
 
 /// How many nodes, changes or records to ask for at a time.
 const PAGE: usize = 500;
+/// How many new nodes are written in one step.
+const MANY: usize = 4000;
 /// How long one bite of work takes, more or less.
 const BITE: Duration = Duration::from_millis(200);
 /// How many bytes of text go into one step.
@@ -427,7 +429,7 @@ impl Index {
             self.try_to_follow(source)?;
             self.settle(worker)?;
             let next = self.db().read(next)?;
-            let Some((what, num, mark)) = next else {
+            let Some((what, num)) = next else {
                 if !self.try_again(source, worker)? {
                     break;
                 }
@@ -435,7 +437,7 @@ impl Index {
             };
             match what {
                 What::Remove => self.remove(num)?,
-                What::List => self.list(source, num, mark, worker)?,
+                What::List => self.list(source, worker)?,
                 What::Contents | What::OldContents => self.contents(source, what, worker)?,
                 What::Inside | What::OldInside => self.inside(source, what, num, worker)?,
             }
@@ -637,33 +639,53 @@ impl Index {
         })
     }
 
-    /// Finds out which nodes are in a node.
-    fn list(&self, source: &dyn Source, num: Num, mark: String, worker: &mut Worker) -> Result<()> {
-        let id = self.db().read(|conn| node_id(conn, num))?;
-        let after: Option<NodeId> = mark.parse().ok();
-        let page = match &id {
-            Some(id) => source.inside(id, after.as_ref(), PAGE)?,
-            None => vec![],
-        };
-        let end = page
-            .last()
-            .filter(|_| page.len() == PAGE)
-            .map(|spot| spot.id.clone());
-        {
-            // Nobody may follow a change while these are taken in, because they
-            // may be older than that change.
-            let _alone = hold(&self.following);
-            for spot in page {
-                if self.num(&spot.id)?.is_none() {
-                    self.put(spot, true)?;
+    /// Finds out which nodes are in the next few nodes.
+    fn list(&self, source: &dyn Source, worker: &mut Worker) -> Result<()> {
+        type Next = (Num, Option<NodeId>, Option<NodeId>);
+        let next: Vec<Next> = self.db().read(|conn| {
+            let mut ask = conn.prepare_cached(
+                "SELECT num, mark FROM waiting WHERE what = ?1 ORDER BY num LIMIT 64",
+            )?;
+            let rows = ask.query_map([What::List as u8], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            let rows: Vec<(Num, String)> = rows.collect::<rusqlite::Result<_>>()?;
+            let all = rows.into_iter();
+            all.map(|(num, mark)| Ok((num, node_id(conn, num)?, mark.parse().ok())))
+                .collect()
+        })?;
+        let (started, mut count) = (Instant::now(), 0);
+        let mut ends = Vec::new();
+        for (num, id, after) in next {
+            let page = match &id {
+                Some(id) => source.inside(id, after.as_ref(), PAGE)?,
+                None => vec![],
+            };
+            let last = page.last().filter(|_| page.len() == PAGE);
+            ends.push((num, last.map(|spot| spot.id.clone())));
+            count += page.len();
+            {
+                // Nobody may follow a change while these are taken in, because
+                // they may be older than that change.
+                let _alone = hold(&self.following);
+                for spot in page {
+                    if self.num(&spot.id)?.is_none() {
+                        self.put(spot, true)?;
+                    }
                 }
+            }
+            if count >= MANY || started.elapsed() >= BITE {
+                break;
             }
         }
         // What was just found is written before this counts as done.
         self.settle(worker)?;
-        self.db().write(|conn| match end {
-            Some(end) => set_mark(conn, What::List, num, end.as_str()),
-            None => done_with(conn, What::List, num),
+        self.db().write(|conn| {
+            for (num, end) in &ends {
+                match end {
+                    Some(end) => set_mark(conn, What::List, *num, end.as_str())?,
+                    None => done_with(conn, What::List, *num)?,
+                }
+            }
+            Ok(())
         })
     }
 
@@ -894,10 +916,10 @@ fn there(conn: &Connection, num: Num, part: &str) -> Result<bool> {
 }
 
 /// The next thing to do.
-fn next(conn: &Connection) -> Result<Option<(What, Num, String)>> {
+fn next(conn: &Connection) -> Result<Option<(What, Num)>> {
     let mut ask =
-        conn.prepare_cached("SELECT what, num, mark FROM waiting ORDER BY what, num LIMIT 1")?;
-    let row = |row: &rusqlite::Row<'_>| Ok((What::read(row.get(0)?), row.get(1)?, row.get(2)?));
+        conn.prepare_cached("SELECT what, num FROM waiting ORDER BY what, num LIMIT 1")?;
+    let row = |row: &rusqlite::Row<'_>| Ok((What::read(row.get(0)?), row.get(1)?));
     Ok(ask.query_row((), row).optional()?)
 }
 

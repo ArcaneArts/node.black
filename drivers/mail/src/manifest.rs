@@ -378,8 +378,8 @@ fn actions() -> Vec<ActionDef> {
             .needs(Level::Read),
         ActionDef::new("send_draft", "Send")
             .on("draft")
-            .input(vec![time("at", "Later, at")])
-            .now(),
+            // Written on a train, it goes out when there is a connection again.
+            .input(vec![time("at", "Later, at")]),
         ActionDef::new("send", "Write and send")
             .input(
                 [

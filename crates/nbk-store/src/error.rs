@@ -42,8 +42,8 @@ pub enum Error {
         /// The store's folder.
         folder: String,
     },
-    /// The file is not where it has to be.
-    #[error("{file} is missing")]
+    /// The file is not where it has to be, or there is nothing in it.
+    #[error("{file} is missing or empty")]
     Missing {
         /// Which file.
         file: String,

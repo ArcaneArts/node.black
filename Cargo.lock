@@ -1784,6 +1784,7 @@ checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
 dependencies = [
  "jiff-core 1.1.1",
  "jiff-static 1.1.1",
+ "jiff-tzdb 1.0.0",
  "jiff-tzdb-platform 1.0.0",
  "log",
  "portable-atomic",
@@ -2023,6 +2024,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
+name = "nbk-calendar"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "jiff-tzdb 1.0.0",
+ "nbk-core",
+ "nbk-driver",
+ "nbk-driver-test",
+ "nbk-formats",
+ "nbk-store",
+ "nbk-tree",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "nbk-chat"
 version = "0.0.0"
 dependencies = [
@@ -2133,11 +2151,13 @@ version = "0.0.0"
 dependencies = [
  "chardetng",
  "encoding_rs",
+ "flate2",
  "html5ever",
  "jiff 1.1.1",
  "mail-parser",
  "nbk-driver",
  "nix",
+ "quick-xml",
  "rustix",
  "serde",
  "serde_json",
@@ -2171,6 +2191,10 @@ version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
  "jiff 1.1.1",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
  "tokio",
 ]
 
@@ -2270,6 +2294,7 @@ dependencies = [
  "nbk-driver",
  "nbk-example-calendar",
  "nbk-example-note",
+ "nbk-search",
  "nbk-store",
  "serde",
  "serde_json",
@@ -2662,6 +2687,15 @@ name = "pulldown-cmark-escape"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae"
+
+[[package]]
+name = "quick-xml"
+version = "0.42.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "quote"

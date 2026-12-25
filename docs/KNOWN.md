@@ -11,6 +11,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Making thousands of nodes at once gets slower as the store grows, because SQLite moves its log into the file after every 4 MB. A longer log would be faster and would make somebody wait longer now and then.
 - Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
+- After an older `org.db` is put back, records that changed since the backup are missing from the list of what points at a node, until they change again.
+- After an older copy of one node's file is put back, a device that has the newer one is not told until something in that node changes.
+- Saying that blobs an older `org.db` does not know may go is one function in the store. No program has a button for it yet.
 
 ## Chat
 
@@ -31,6 +34,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A domain that keeps its mail at Google or Microsoft is not recognized, because we cannot ask for `MX` records. The servers have to be typed in.
 - Each message is held in memory once while it is fetched or sent. More than 100 MB is not fetched, and more than 25 MB of files is not sent.
 - When a label that only is a mark on a message gets another name, the server keeps the old one.
+- Pictures from outside are fetched again each time somebody looks. They are not kept.
+- Quotes in a page are only folded away if the mail program marked them as quotes. Outlook does not.
+- The screens were only tried with made-up mail, and only in Chromium.
+- Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
+- A draft that was written without a connection is not in the list of drafts until there is one again.
 
 ## Components
 
@@ -53,10 +61,24 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
+- Office files: money and other number formats of a sheet show the plain number. Charts and formulas in a text are left out.
+- A PDF that opens without a password but forbids printing or copying cannot be read. Many banks send those.
+- A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
+## Calendar
+
+- An invitation to one time of a series, without the series, is an event by itself. If the rest arrives later, that is a second event.
+- Tasks in a calendar file (`VTODO`) are left out, and the import says so.
+- A file that repeats in two ways at once, with two rules or with `EXRULE`, is refused. Programs stopped writing those long ago.
+- Reminders by mail, or counted from the end of an event, are kept in the file and do nothing here.
+- One event with a reminder of its own has it for all its times.
+- Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
+- `understand` and `quick_add` know English only.
 ## Web app
 
-- There is no server behind it yet. `apps/web` runs on made-up data in memory.
+- There is no server behind it yet. `apps/web` runs on made-up data in memory, also where it says "Sign in".
+- Passkeys were written and only tried with a made-up server.
+- Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
 - The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
@@ -83,10 +105,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
+- What a driver lists and does not store, such as the files in a repository, is not in the index. A repository has its own search for code.
+- Comments are not found yet.
+- If somebody's account is turned off while the index is being made, their personal records are read after the next start.
 
 ## The tree
 
-- Not built yet, and says so: search, what points at a node, comments, notices, runners, secrets, asking for access, removing a user, protocols of a node's own, and connecting to other servers.
+- Not built yet, and says so: what points at a node, comments, notices, runners, secrets, asking for access, removing a user, protocols of a node's own, and connecting to other servers.
 - Undo in a node that syncs its own way, such as a repository, is not built yet.
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
 - Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.
@@ -114,6 +139,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Files kept with Git LFS show up as the small text files that stand for them.
 - A link in a repository, or a file from another repository in it, is listed below a branch as something of its own and cannot be opened there.
 - Notes in Git can be pushed and fetched, and nothing shows them.
+- A pull request cannot merge itself once everything is ready. Somebody has to press.
+- A branch can be brought up to date with a merge, not with a rebase.
+- A line that a comment is about is lost if the file was renamed and more than half of it changed.
+- Whoever may write can report a check. There is no way to say that only a certain program may.
 
 ## Server
 

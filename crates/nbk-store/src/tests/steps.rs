@@ -189,7 +189,7 @@ const STEPS: &[Step] = &[
         let mut save = save("list", things(), by, inside(s, "list"), vec![]);
         // It was asked to run, and asks to run again.
         save.runner = Some("remind".into());
-        save.woken = s.due(i64::MAX, 1).unwrap().pop().map(|due| due.number);
+        save.woken = s.due(i64::MAX, 1)?.pop().map(|due| due.number);
         save.outcome.memo = json!({ "until": 5 });
         save.outcome.wakes = vec![wake("remind", i64::MAX)];
         s.save(save)
@@ -690,12 +690,6 @@ pub fn check(folder: &Path) {
     assert_eq!(recount(&folder), Vec::<String>::new());
 }
 
-/// Leaves out the 2nd to 256th time of the step that makes 256 folders.
-fn no_repeats(mut places: Vec<String>) -> Vec<String> {
-    places.retain(|p| !p.starts_with("make a folder for blobs#") || p.ends_with("#1"));
-    places
-}
-
 fn names(places: &[String]) -> Vec<String> {
     places
         .iter()
@@ -741,13 +735,13 @@ fn kill_everywhere(flaw: Option<Flaw>) -> Vec<String> {
         let passed = std::fs::read_to_string(trace).unwrap_or_default();
         let passed = passed.lines().map(str::to_owned);
         let picking_up = passed.take_while(|p| !p.starts_with("the store is open"));
-        no_repeats(picking_up.collect())
+        picking_up.collect()
     };
 
     let mut all: Vec<(usize, String)> = Vec::new();
     for start in CHAPTERS {
         let whole = begin(*start);
-        let passed = no_repeats(places("store", whole.path(), &about(*start)));
+        let passed = places("store", whole.path(), &about(*start));
         all.extend(passed.into_iter().map(|place| (*start, place)));
         if flaw.is_none() {
             check(*start, whole.path(), "without dying");
@@ -842,7 +836,10 @@ fn catches_a_store_that_mentions_a_blob_before_it_is_in_place() {
 #[test]
 fn catches_a_store_that_saves_records_and_their_note_separately() {
     let how = "saves records and their note separately";
-    catches(how, "org.db heard", "a change is saved without its note");
+    // The store works out most of such a note by itself, as after an older
+    // central database was put back. Who asked and what was said is gone.
+    let reason = "'inside', 0, 1, 'null', NULL, NULL, 'never'";
+    catches(how, reason, "a change is saved without its note");
 }
 
 #[test]
@@ -884,7 +881,8 @@ fn first_version(files: &Files) -> Files {
     };
     sql(
         &folder.path().join("org.db"),
-        "DROP TABLE kept; DROP TABLE points; ALTER TABLE changes DROP COLUMN undo;
+        "DROP TABLE about; ALTER TABLE marks DROP COLUMN gone;
+         DROP TABLE kept; DROP TABLE points; ALTER TABLE changes DROP COLUMN undo;
          ALTER TABLE nodes DROP COLUMN total_now; ALTER TABLE nodes DROP COLUMN total_old;
          ALTER TABLE requests DROP COLUMN others;
          DROP INDEX changes_by_user; DROP INDEX changes_by_request;
@@ -984,7 +982,7 @@ fn an_older_store_is_upgraded_even_if_it_dies() {
         folder
     };
     let whole = begin();
-    let all = no_repeats(places("store: open", whole.path(), &how));
+    let all = places("store: open", whole.path(), &how);
     let upgrades = all
         .iter()
         .filter(|p| p.starts_with("a file is one version further"));
@@ -1063,8 +1061,7 @@ fn a_full_disk_confirms_nothing_and_breaks_nothing() {
         about.push((faults::STEPS, steps.to_str().unwrap()));
         run("store", folder.path(), &about).unwrap();
         let steps = std::fs::read_to_string(steps).unwrap();
-        let steps = no_repeats(steps.lines().map(str::to_owned).collect());
-        all.extend(steps.into_iter().map(|step| (chapter, step)));
+        all.extend(steps.lines().map(|step| (chapter, step.to_owned())));
     }
     assert!(all.len() > 100, "{all:?}");
     side_by_side(&all, |(chapter, step)| {

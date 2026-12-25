@@ -266,6 +266,47 @@ fn folders_kinds_people_and_times_narrow_it_down() {
 }
 
 #[test]
+fn by_a_person_and_with_a_file() {
+    let world = office();
+    let said = |part: &str, from: &str, has: nbk_driver::Value| {
+        let facts = json!({ "from": from, "has": has });
+        let piece = Piece {
+            title: format!("crane {part}"),
+            facts: facts.as_object().unwrap().clone(),
+            ..Piece::default()
+        };
+        world.put("talk", &format!("#message/{part}"), None, piece);
+    };
+    said("a", "sam", json!(["file", "link"]));
+    said("b", "dana", json!(["file"]));
+    said("c", "sam@harbor.example", json!([]));
+    let (_folder, index) = empty();
+    world.index(&index);
+    let find = |by: Option<&str>, has: Option<&str>| {
+        let ask = Ask {
+            text: "crane".into(),
+            by: by.map(id),
+            has: has.map(str::to_owned),
+            limit: 9,
+            ..Ask::default()
+        };
+        let page = world.page(&index, "dana", &ask);
+        let mut all: Vec<_> = page.items.iter().map(|it| it.title.clone()).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(find(Some("dana"), None), ["crane b"]);
+    assert_eq!(find(None, Some("file")), ["crane a", "crane b"]);
+    assert_eq!(find(Some("sam"), Some("files")), ["crane a"]);
+    // A mail from their own address is from them as well.
+    assert_eq!(
+        find(Some("sam"), None).len(),
+        3,
+        "a, c, and what office() has"
+    );
+}
+
+#[test]
 fn what_you_open_comes_first_for_you_only() {
     let world = World::new();
     for user in ["dana", "sam"] {

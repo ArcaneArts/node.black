@@ -27,6 +27,10 @@ export interface Field {
   example?: string | undefined;
   /** Text of more than one line. */
   long?: boolean | undefined;
+  /** What a password manager may put in. */
+  fills?: 'username' | 'current-password' | 'new-password' | undefined;
+  /** Shown, and not to be changed. */
+  locked?: boolean | undefined;
   /** After a number: `GB`, `minutes`. */
   unit?: string | undefined;
   /** For one of a list: what each is called, means and looks like. */
@@ -175,7 +179,7 @@ function Input({ id, field, value, onSet }: { id: string; field: Field; value: V
     case 'date':
       return <PickTime label={name} value={typeof value === 'string' ? fromDate(value) : null} clears={!field.required} onPick={(at) => onSet(at === null ? null : date(at))} />;
     case 'secret':
-      return <input id={id} type="password" autoComplete="new-password" defaultValue={typeof value === 'string' ? value : ''} placeholder={example} onChange={(e) => onSet(e.target.value)} />;
+      return <input id={id} type="password" name={field.id} autoComplete={field.fills ?? 'new-password'} defaultValue={typeof value === 'string' ? value : ''} placeholder={example} onChange={(e) => onSet(e.target.value)} />;
     case 'user':
       return <PickPerson label={name} people={field.people ?? [me]} value={texts(value)} onPick={([one]) => onSet(one ?? null)} />;
     case 'node': {
@@ -210,7 +214,7 @@ function Input({ id, field, value, onSet }: { id: string; field: Field; value: V
       const text = typeof value === 'string' ? value : '';
       return field.long
         ? <span className="nb-long" data-value={text}><textarea id={id} rows={3} value={text} placeholder={example} onChange={(e) => onSet(e.target.value)} /></span>
-        : <input id={id} type="text" autoComplete="off" value={text} placeholder={example} onChange={(e) => onSet(e.target.value)} />;
+        : <input id={id} type="text" name={field.fills && field.id} autoComplete={field.fills ?? 'off'} {...(field.fills && { autoCapitalize: 'none', spellCheck: false })} readOnly={field.locked} value={text} placeholder={example} onChange={(e) => onSet(e.target.value)} />;
     }
     default: {
       const never: never = holds;

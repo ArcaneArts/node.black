@@ -97,6 +97,34 @@ export const CASES: readonly Case[] = [
     await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
     await page.getByText('No connection.').waitFor();
   } },
+  { id: 'notices', to: '/notices' },
+  { id: 'notices-quiet', to: '/notices', then: async (page) => { await page.getByRole('button', { name: 'What you hear about' }).click(); } },
+  { id: 'sign-in', to: '/at?out' },
+  { id: 'sign-in-invitation', to: '/invite/welcome' },
+  { id: 'sign-in-old', to: '/invite/old' },
+  { id: 'user-invite', to: '/at/users?me=dana', then: async (page) => {
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Person or AI' }).click();
+  } },
   { id: 'app-example', to: '/apps/example-calendar' },
+  { id: 'mail', to: '/apps/mail' },
+  { id: 'mail-letter', to: '/apps/mail/inbox/support/t1' },
+  { id: 'mail-files', to: '/apps/mail/inbox/support/t2', then: async (page) => { await page.getByText('Hi, something went wrong').click(); await page.getByText('booking 1.pdf').waitFor(); } },
+  { id: 'mail-invite', to: '/apps/mail/inbox/support/t6' },
+  { id: 'mail-html', to: '/apps/mail/inbox/support/t5' },
+  { id: 'mail-warning', to: '/apps/mail/spam/support/t7' },
+  { id: 'mail-reply', to: '/apps/mail/inbox/support/t1', then: async (page) => { await page.getByRole('button', { name: 'Reply' }).last().click(); await page.locator('.nb-write').waitFor(); } },
+  { id: 'mail-write', to: '/apps/mail', then: async (page) => { await page.getByRole('button', { name: 'Write' }).first().click(); await page.locator('.nb-write').waitFor(); } },
+  { id: 'mail-search', to: '/apps/mail', then: async (page) => { await page.getByRole('searchbox', { name: 'Search mail' }).fill('mika'); await page.waitForTimeout(500); } },
+  { id: 'mail-out', to: '/apps/mail/out' },
+  { id: 'mail-empty', to: '/apps/mail/trash' },
+  { id: 'mail-loading', to: '/apps/mail?slow' },
+  { id: 'mail-settings', to: '/apps/mail/settings?open=node:support' },
+  { id: 'mail-read', to: '/apps/mail/inbox/sams-mail/u1?me=lee' },
+  { id: 'mail-none', to: '/apps/mail?me=claude' },
+  { id: 'mail-offline', to: '/apps/mail', then: async (page) => {
+    await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
+    await page.getByText('No connection.').waitFor();
+  } },
   { id: 'lost', to: '/at/projects/nowhere' },
 ];

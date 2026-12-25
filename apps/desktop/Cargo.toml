@@ -1,0 +1,22 @@
+[package]
+name = "nbk-desktop"
+description = "What the desktop app does besides showing pages: the tray, notices, links and folders. No windows in here."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nbk-core = { path = "../../crates/nbk-core" }
+nbk-driver = { path = "../../crates/nbk-driver" }
+serde.workspace = true
+serde_json.workspace = true
+url = "2.5.8"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

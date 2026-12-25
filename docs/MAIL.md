@@ -1,6 +1,6 @@
 # Mail
 
-Status: the driver is written and tested against servers on the same computer. It has never talked to a real provider. The screens come next. The code is [`drivers/mail`](../drivers/mail/src/lib.rs).
+Status: the driver is written and tested against servers on the same computer. It has never talked to a real provider. The screens are written and tested with made-up mail, not yet with the driver behind them. The code is [`drivers/mail`](../drivers/mail/src/lib.rs), with the screens in [`web`](../drivers/mail/web/index.ts).
 
 An inbox is a node. It belongs to an account somewhere else, so the truth is on that server. We keep a copy of everything and send changes back. Deleting the node only lets go of the account.
 
@@ -63,10 +63,32 @@ Everything that arrives is read [in a process of its own](FORMATS.md#reading-a-f
 - the name of the sender has somebody else's address in it
 - answers would go to another domain
 - the server found that it does not come from where it says
+- a link says one address and leads to another
+- it holds more hidden text than the line a mailbox shows before a mail is opened
+
+**A page in a mail is built anew** from [what is harmless](FORMATS.md#html-from-strangers), and shown in a frame that can do nothing. A page without colors or tables of its own looks like the rest of the app.
+
+**Pictures from outside stay out** until you ask for them, for one message or always for one sender. Then our server fetches them, so the sender learns that the message was opened, and not where you are. The address is taken from the message, so nobody can use this to fetch something else. Only real pictures are passed on, judged by their first bytes. Pictures that only count readers are never fetched.
+
+**An AI reads what a person sees.** A mail can hold one text for programs and another page for people. For such a mail the text comes from the page, without what is hidden in it.
 
 Text aimed at an AI is only text. Nothing in a message is ever carried out.
 
 **Notes between colleagues are comments on a message.** Comments belong to the core, and the driver cannot read them. So there is no way for one to end up in a mail.
+
+## The screens
+
+The Mail app shows every inbox you can open, together or one at a time. A click on an inbox in the tree opens the same app with only that one.
+
+- **The list** says who, what and when, and is bold if something is new. Behind the inbox are what waits for an answer, what you put off, and the rest.
+- **A long list** is read in slices of time. New mail only changes the first slice, so nothing moves under somebody who has scrolled down.
+- **Sorting shows at once**, for one or for many, and one Undo takes all of it back. It also works without a connection.
+- **Writing** happens under the conversation, in a corner, or as the whole page. Every pause in typing saves it. Without a connection you can still answer, and it goes out when there is one again.
+- **A message is shown in a frame of its own.** Nothing in it can run, and it cannot ask any other server for anything.
+- **Reading marks it as read for everyone** who shares the inbox, because the server only knows one state. Whoever may only read changes nothing.
+- **A message becomes a task or an event** in any table or calendar you can write in. A comment on it leads back to the message.
+
+To see it without a server: `pnpm --dir apps/web dev`, then `/apps/mail`. `?big=100000` adds an inbox with that many conversations.
 
 ## Below an inbox
 
@@ -74,7 +96,9 @@ Text aimed at an AI is only text. Nothing in a message is ever carried out.
 | --- | --- |
 | `m4k…/2-report.pdf` | A file that came with a message |
 | `m4k…/message.eml` | The whole message, as it arrived |
-| `m4k…/page.json` | What a screen shows: text, invitation, warnings, how to unsubscribe |
+| `m4k…/page.json` | What a screen shows: text, page, invitation, warnings, how to unsubscribe. `page-400.json` is the same for a screen 400 pixels wide. |
+| `m4k…/picture/2.png` | A picture that the page shows and that came with it |
+| `m4k…/outside-400/3.png` | A picture from outside, fetched now |
 
 On disk an inbox is a folder of `.eml` files.
 
@@ -84,7 +108,23 @@ Gmail has one folder with everything, and labels. We read that folder, the trash
 
 ## The server for tests and the demo
 
-[`drivers/mail/testserver`](../drivers/mail/testserver/src/lib.rs) is a small mail server with IMAP and SMTP. It listens on this computer only and refuses every address it does not have, so nothing can leave through it. It can also be slow, hang up at any byte, lack what others have, number everything again, and say things that are not true.
+[`drivers/mail/testserver`](../drivers/mail/testserver/src/lib.rs) is a small mail server with IMAP and SMTP. It listens on this computer only and refuses every address it does not have, so nothing can leave through it. With a folder to keep things in, it has the same mail and the same numbers after a restart, and it does not start if some of that is missing. It can also be slow, hang up at any byte, lack what others have, number everything again, and say things that are not true.
+
+## How fast it is
+
+200,000 messages in 100,000 conversations, in the real store. The computer was very busy at the time, with a load of about 180 on 16 cores, so processor time says more than the clock.
+
+| | Took | Processor |
+| --- | --- | --- |
+| The newest 50 in the inbox, in everything, or in a large folder | under 1.1 ms | |
+| One conversation | 0.05 ms | |
+| A slice far down in the list, as the screen asks for it | 1.2 ms | 0.5 ms |
+| A folder with three conversations | 1.2 to 5 s | 0.15 s |
+| Saving all of it | about 10 minutes | 1 minute |
+
+A small folder is slower because the store has no index for what is in a list of values, so it looks at every conversation. The data was in memory, because the disk was too busy to measure anything. `cargo run -p nbk-mail --example speed -- 200000` does it again.
+
+The list was scrolled in a browser with 100,000 made-up conversations. 32 rows are drawn at a time, and a frame typically takes 17 ms.
 
 ## How it was tested
 
@@ -94,3 +134,5 @@ Gmail has one folder with everything, and labels. We read that folder, the trash
 - Six kinds of lies, such as a message of four billion gigabytes.
 - Sending: stopped in time, stopped too late, refused, refused for now, cut off, taken without a word, and found interrupted after a crash.
 - Four messages of one conversation, arriving in each of the 24 possible orders.
+- A newsletter with scripts, a hidden picture, a lying link, hidden orders for an AI, and a file that claims to be a picture. Reading it loads nothing.
+- The screens, in Chromium, used the way a person would: only with the keyboard, with a finger, without a connection, with Read only, and on a screen 320 pixels wide. `pnpm --dir apps/web check mail` does it.

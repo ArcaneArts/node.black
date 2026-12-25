@@ -10,7 +10,7 @@ const only = process.argv.slice(2).filter((one) => one !== '--');
 const cases = CASES.filter((one) => only.length === 0 || only.some((start) => one.id.startsWith(start)));
 const folder = new URL('../pictures/', import.meta.url).pathname;
 await mkdir(folder, { recursive: true });
-const site = await start((to) => to.slice(1));
+const site = await start((to) => to.slice(1), { mode: 'made-up' });
 const wrong: string[] = [];
 
 // One after the other for each size and theme, and those four side by side.
@@ -21,7 +21,7 @@ await Promise.all([desktop, phone].flatMap((size) => (['light', 'dark'] as const
     page.setDefaultTimeout(8000);
     try {
       if (!to.includes('slow')) {
-        await page.locator('.nb-bar h1').first().waitFor();
+        await page.locator('.nb-bar h1, .nb-front h1').first().waitFor();
         await page.waitForFunction(() => document.querySelector('.nb-loading') === null);
       }
       await page.waitForTimeout(250);

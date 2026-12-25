@@ -6,6 +6,7 @@ Asks for several things. Made from field definitions, which use the same words a
 
 - `onSave` may return what is wrong, by field, to keep it open. A promise keeps the button waiting.
 - `when` shows a field only if another was filled in a certain way.
+- `fills` lets a password manager put in a name or a password. `locked` shows something that is not to be changed.
 - `steps` for a long one with several separate decisions.
 - For one setting that takes effect at once use `Switch` or `OneOf`.
 

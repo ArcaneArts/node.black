@@ -16,7 +16,7 @@ static LOOKS: LazyLock<Vec<String>> = LazyLock::new(|| {
     let kinds = kind::manifest().kinds;
     let actions = kinds.into_iter().flat_map(|kind| kind.actions);
     actions
-        .filter(|a| a.needs == Level::Read)
+        .filter(|a| a.needs == Level::Read && a.on.is_none())
         .map(|a| a.id)
         .collect()
 });
@@ -307,6 +307,18 @@ pub async fn scrape(cx: &Cx, item: &Item) -> Result<Vec<Piece>> {
     let Item::Record(tip) = item else {
         return Ok(Vec::new());
     };
+    if let "pull" | "review" = tip.kind.as_str() {
+        let (title, when) = match tip.number("number") {
+            Some(number) => (format!("{} (#{number})", tip.text("title")), "opened"),
+            None => ("Review".to_owned(), "at"),
+        };
+        return Ok(vec![Piece {
+            title,
+            text: tip.text("text").to_owned(),
+            when: tip.number(when),
+            ..Piece::default()
+        }]);
+    }
     let Ok(id) = tip.text("commit").parse::<Id>() else {
         return Ok(Vec::new());
     };
