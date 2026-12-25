@@ -4,6 +4,7 @@ use crate::bag::Bag;
 use crate::drivers::Work;
 use crate::find::Found;
 use crate::people::Me;
+use crate::place::Place;
 use crate::{Inner, stored};
 use nbk_core::*;
 use nbk_driver::{Activity, Change, Fields, Outcome, Record, Value};
@@ -25,11 +26,16 @@ const PART: char = '\u{1f}';
 /// Whatever somebody else did afterwards stays. If that is in the way, the
 /// answer has the one that is, and nothing changes: half of an undo would leave
 /// something nobody ever wrote.
+///
+/// `counts` are fields that the driver sets by itself with every change. They
+/// are nobody's work, so they are never in the way, and stay as they are now.
 pub(crate) fn without<'a>(
     now: Option<&Fields>,
     history: &'a [Was],
     back: &BTreeSet<Rev>,
+    counts: &BTreeSet<&str>,
 ) -> std::result::Result<Option<Fields>, &'a Was> {
+    let counts = |field: &str| counts.contains(field);
     let mut state = now.cloned();
     // What others changed after the point we have come to.
     let mut others: BTreeMap<&str, &Was> = BTreeMap::new();
@@ -38,8 +44,14 @@ pub(crate) fn without<'a>(
     // was another life of it.
     let mut other_life: Option<&Was> = None;
     for was in history {
+        let mut real = was.before.keys().filter(|f| !counts(f)).peekable();
+        // Something that only kept count did nothing to the record. So it is in
+        // nobody's way, and there is nothing to take back.
+        if was.did == Did::Changed && real.peek().is_none() && !was.before.is_empty() {
+            continue;
+        }
         if !back.contains(&was.rev) {
-            for field in was.before.keys() {
+            for field in real {
                 others.entry(field).or_insert(was);
             }
             anybody = anybody.or(Some(was));
@@ -62,7 +74,7 @@ pub(crate) fn without<'a>(
             },
             Did::Changed => {
                 let Some(state) = &mut state else { continue };
-                for (field, value) in &was.before {
+                for (field, value) in was.before.iter().filter(|(field, _)| !counts(field)) {
                     if let Some(other) = others.get(field.as_str()) {
                         return Err(other);
                     }
@@ -395,6 +407,30 @@ impl Inner {
         }
     }
 
+    /// Whether somebody may have less at a node than when a change was made: a share
+    /// of theirs on the way up was changed or ran out, or something up there was
+    /// limited or went somewhere else.
+    fn lost_since(&self, me: &Me, place: &Place, number: i64, then: Time) -> Result<bool> {
+        let them = me.id().as_str();
+        for up in place.up() {
+            let share = up.shares.get(me.id());
+            let end = share.and_then(|share| share.until);
+            if end.is_some_and(|end| end > then && end <= me.now) {
+                return Ok(true);
+            }
+            let less = |changed: &Changed| match &*changed.what {
+                "share" => changed.was.get("user").and_then(Value::as_str) == Some(them),
+                "limited" => true,
+                "place" => up.id != place.id,
+                _ => false,
+            };
+            if self.last_after(up.id.as_str(), number, less)?.is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Whether this very request took back a part of a node before, with the
     /// number of the change that did it.
     fn taken_back_before(&self, by: &By, node: &str, preview: bool) -> Result<Option<Option<i64>>> {
@@ -471,6 +507,12 @@ impl Inner {
                 return Ok(Some(Err(Skip::CannotBeUndone)));
             }
         }
+        // As much as the change itself. A driver that lets only an Admin use an
+        // action may guard what it does nowhere else.
+        let needs = changes.iter().filter_map(|changed| changed.needs).max();
+        if at.level < needs {
+            return Ok(Some(Err(Skip::NoAccess)));
+        }
         let back: BTreeSet<Rev> = changes.iter().map(|changed| changed.after).collect();
         let mut records = BTreeSet::new();
         for rev in &back {
@@ -483,6 +525,9 @@ impl Inner {
         let mut base = None;
         let mut gone = Vec::new();
         let said = records.iter().any(|(kind, _)| crate::talks::is_ours(kind));
+        // Which fields only keep count. A kind that nobody knows any more has
+        // none, and undo stops where it would have.
+        let known = self.kind_of(&at.place, &at.entry).ok();
         for (kind, id) in records {
             let now = self.storage.record(node, &kind, &id);
             let now = now.map_err(|e| self.wrong(e))?;
@@ -490,7 +535,11 @@ impl Inner {
             let history = self.storage.history(node, &kind, &id);
             let history = history.map_err(|e| self.wrong(e))?;
             let fields = now.it.map(|record| record.fields);
-            let then = match without(fields.as_ref(), &history, &back) {
+            let def = known.as_ref().and_then(|known| known.record(&kind));
+            let counts = def.into_iter().flat_map(|def| &def.fields);
+            let counts = counts.filter(|field| field.keeps_count);
+            let counts = counts.map(|field| field.id.as_str()).collect();
+            let then = match without(fields.as_ref(), &history, &back, &counts) {
                 Ok(then) => then,
                 Err(other) => return Ok(Some(Err(self.changed_since(&other.by)))),
             };
@@ -530,7 +579,7 @@ impl Inner {
         }
         let base = base.unwrap_or(0);
         if in_folder {
-            return self.folder_back(me, by, at, puts, base, work);
+            return self.folder_back(me, by, at, puts, (base, needs), work);
         }
         // Whoever works on a folder must not find the records changed.
         let own = self.is_own(&at.entry.kind);
@@ -540,7 +589,8 @@ impl Inner {
             turn.ok_or(Error::Unavailable { what: what() })
         });
         let _turn = turn.transpose()?;
-        let saved = self.put_back(me, by, at, puts, vec![], Base::Whole(base), personal, work);
+        let base = Base::Whole(base);
+        let saved = self.put_back(me, by, at, puts, vec![], base, needs, personal, work);
         match saved {
             Ok(change) => Ok(change.map(Ok)),
             // The driver says that this cannot be.
@@ -613,7 +663,7 @@ impl Inner {
         by: &By,
         at: &Found,
         puts: Vec<Change>,
-        seen: Rev,
+        (seen, needs): (Rev, Option<Level>),
         work: &Work,
     ) -> Result<Option<std::result::Result<Option<i64>, Skip>>> {
         let known = self.drivers.get(&at.entry.kind)?;
@@ -644,7 +694,11 @@ impl Inner {
             // makes sense, as for every other undo.
             let vetted = self.vet_undo(now, known, outcome, work)?;
             let undo = nbk_driver::Undo::Driver;
-            Ok(crate::acting::Vetted { undo, ..vetted })
+            Ok(crate::acting::Vetted {
+                undo,
+                needs,
+                ..vetted
+            })
         });
         match saved {
             Ok(saved) => Ok(Some(Ok(saved.change))),
@@ -715,7 +769,7 @@ impl Inner {
         };
         let puts = vec![Change::Contents(blob)];
         let base = Base::Touched(now.rev);
-        match self.put_back(me, by, at, puts, held, base, false, work) {
+        match self.put_back(me, by, at, puts, held, base, None, false, work) {
             Err(Error::NoAccess { .. }) => Ok(Some(Err(Skip::NoAccess))),
             saved => Ok(saved?.map(Ok)),
         }
@@ -735,6 +789,7 @@ impl Inner {
         changes: Vec<Change>,
         held: Vec<nbk_store::Held>,
         base: Base,
+        needs: Option<Level>,
         personal: bool,
         work: &Work,
     ) -> Result<Option<Option<i64>>> {
@@ -767,6 +822,7 @@ impl Inner {
             tell: vec![],
             only_for: personal.then(|| me.id().to_string()),
             undo: nbk_driver::Undo::Automatic,
+            needs,
         });
         match saved {
             Ok(saved) => {
@@ -834,7 +890,9 @@ impl Inner {
                     by.user.as_deref() == Some(me.id().as_str()) && by.really.is_none()
                 };
                 if elsewhere {
-                    let back = changes.iter().all(mine);
+                    let last = &changes[0];
+                    let back = changes.iter().all(mine)
+                        && !self.lost_since(me, &at.place, last.number, last.by.at)?;
                     match self.may_go(me, &at.place, &folder, back) {
                         Err(Error::Full { .. }) => return Ok(Err(Skip::CannotBeUndone)),
                         Err(Error::Refused { .. }) => return Ok(Err(Skip::NoAccess)),
@@ -1003,7 +1061,9 @@ mod tests {
             for keep in 0..=12_usize {
                 let back = (keep as i64 + 1..=12).collect();
                 let now = states[12].as_ref();
-                let then = without(now, &history, &back).unwrap_or_else(|_| panic!("refused"));
+                let none = BTreeSet::new();
+                let then = without(now, &history, &back, &none);
+                let then = then.unwrap_or_else(|_| panic!("refused"));
                 assert_eq!(then, states[keep], "seed {seed}, back to {keep}");
             }
         }
@@ -1019,7 +1079,7 @@ mod tests {
             for mask in 0..256_u32 {
                 let back: BTreeSet<Rev> = (1..=8).filter(|n| mask >> (n - 1) & 1 == 1).collect();
                 let now = states[8].as_ref();
-                let Ok(then) = without(now, &history, &back) else {
+                let Ok(then) = without(now, &history, &back, &BTreeSet::new()) else {
                     refused += 1;
                     continue;
                 };
@@ -1038,6 +1098,59 @@ mod tests {
         assert!(refused > 1000, "nothing was ever in the way");
     }
 
+    /// A field that keeps count changes nothing about what can be undone, and
+    /// nothing about what comes out: it is as if it were not there.
+    #[test]
+    fn what_keeps_count_is_never_in_the_way() {
+        let counts = BTreeSet::from(["c"]);
+        let bare = |fields: &Fields| {
+            let mut fields = fields.clone();
+            fields.remove("c");
+            fields
+        };
+        for seed in 0..3000_u64 {
+            let Life { states, history } = life(seed, 8);
+            // The same life, had nobody ever kept count.
+            let plain: Vec<Was> = history
+                .iter()
+                .filter(|was| was.did != Did::Changed || !bare(&was.before).is_empty())
+                .map(|was| Was {
+                    rev: was.rev,
+                    by: By::default(),
+                    did: was.did,
+                    before: bare(&was.before),
+                })
+                .collect();
+            let now = states[8].as_ref();
+            for mask in 0..256_u32 {
+                let back: BTreeSet<Rev> = (1..=8).filter(|n| mask >> (n - 1) & 1 == 1).collect();
+                let got = without(now, &history, &back, &counts);
+                let bare_now = now.map(bare);
+                let expected = without(bare_now.as_ref(), &plain, &back, &BTreeSet::new());
+                match (got, expected) {
+                    (Ok(got), Ok(expected)) => {
+                        assert_eq!(got.as_ref().map(bare), expected, "seed {seed}, {back:?}");
+                        // It stays as it is now, unless the whole record goes or
+                        // comes back.
+                        if let (Some(got), Some(now)) = (&got, now)
+                            && history
+                                .iter()
+                                .all(|w| w.did == Did::Changed || !back.contains(&w.rev))
+                        {
+                            assert_eq!(got.get("c"), now.get("c"), "seed {seed}, {back:?}");
+                        }
+                    }
+                    (Err(got), Err(expected)) => assert_eq!(got.rev, expected.rev),
+                    (got, expected) => panic!(
+                        "seed {seed}, {back:?}: {:?} and {:?}",
+                        got.map_err(|w| w.rev),
+                        expected.map_err(|w| w.rev)
+                    ),
+                }
+            }
+        }
+    }
+
     #[test]
     fn it_says_who_is_in_the_way() {
         let was = |rev, did, before| Was {
@@ -1053,7 +1166,8 @@ mod tests {
         ];
         let now = fields(json!({ "title": "Raft", "place": "Harbor" }));
         let back = |revs: &[Rev]| {
-            let answer = without(Some(&now), &history, &revs.iter().copied().collect());
+            let revs = revs.iter().copied().collect();
+            let answer = without(Some(&now), &history, &revs, &BTreeSet::new());
             answer.map_err(|other| other.rev)
         };
         assert_eq!(back(&[2]), Err(3));

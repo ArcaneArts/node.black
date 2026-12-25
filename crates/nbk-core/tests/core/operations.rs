@@ -149,9 +149,12 @@ fn a_mistake_names_the_field() {
     assert!(why.contains("starts with a slash"), "{why}");
     let (field, _) = wrong("query", json!({ "ref": "/", "query": { "kind": 1 } }));
     assert_eq!(field, "query.kind");
-    let hours = json!({ "hours": { "from": 1 } });
+    let hours = json!({ "hours": [{ "days": ["monday"], "from": 1 }] });
     let (field, why) = wrong("set_quiet", hours);
-    assert_eq!((field.as_str(), why.as_str()), ("hours.to", "is required"));
+    assert_eq!(
+        (field.as_str(), why.as_str()),
+        ("hours[0].to", "is required")
+    );
     let input = json!({ "name": "x", "kind": "ai", "level": "read", "only": ["/", "api"] });
     let (field, _) = wrong("connect", input);
     assert_eq!(field, "only[1]");

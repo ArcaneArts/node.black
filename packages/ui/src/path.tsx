@@ -3,7 +3,6 @@ import './path.css';
 import { isTyping } from './acts.tsx';
 import { useHost, useLink } from './host.tsx';
 import { Naming, useNaming } from './naming.tsx';
-import { grows } from './travel.ts';
 
 /** One part of a path, from the organization down to the thing itself. */
 export interface PathPart {
@@ -58,11 +57,11 @@ export function PathBar({ path, suggest }: { path: readonly PathPart[]; suggest?
         </span>
       ) : (
         <span key={one.id} className="nb-path-part" data-last={i === parents.length - 1 || undefined}>
-          <a {...link(one.to, path[i + 1]?.id)}>{one.name}</a>
+          <a {...link(one.to)}>{one.name}</a>
           <i aria-hidden>/</i>
         </span>
       )))}
-      <h1 style={grows(here.id)} title={here.name.length > 30 ? here.name : undefined}>{here.name}</h1>
+      <h1 title={here.name.length > 30 ? here.name : undefined}>{here.name}</h1>
       {can && <button type="button" className="nb-path-type" onClick={type} aria-label="Type a path" title="Type a path  /" />}
     </div>
   );

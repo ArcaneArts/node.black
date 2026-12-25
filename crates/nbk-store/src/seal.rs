@@ -4,13 +4,11 @@
 //! RustCrypto project, with a new random nonce each time. The node and the name
 //! are part of what is checked, so a sealed secret only opens where it belongs.
 
-use crate::disk::{Disk, Flush, ThisDisk};
-use crate::{Error, Result, hold};
+use crate::disk::Flush;
+use crate::{Error, Key, Result, hold};
 use chacha20poly1305::aead::{Aead, Generate, Payload};
-use chacha20poly1305::{Key, KeyInit, XChaCha20Poly1305, XNonce};
-use std::fs::File;
-use std::io::{ErrorKind, Write};
-use std::path::{Path, PathBuf};
+use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce};
+use std::path::PathBuf;
 use std::sync::Mutex;
 use zeroize::Zeroizing;
 
@@ -93,44 +91,14 @@ impl Seal {
         if let Some(cipher) = &*known {
             return Ok(cipher.clone());
         }
-        let key = match std::fs::read(&self.file).map(Zeroizing::new) {
-            Err(e) if e.kind() == ErrorKind::NotFound && make => self.make_key()?,
-            read => {
-                let key = read.map_err(|e| Error::io(&self.file, &e))?;
-                // The program may have died last time between giving the key its
-                // name and flushing that. Nothing may be sealed with it before.
-                self.flush_name()?;
-                key
-            }
+        let key = match make {
+            true => Key::read_or_make_with(&self.file, self.flush)?,
+            false => Key::read_with(&self.file, self.flush)?,
         };
-        let cipher = XChaCha20Poly1305::new_from_slice(&key);
+        let cipher = XChaCha20Poly1305::new_from_slice(key.bytes());
         let cipher = cipher.map_err(|_| self.wrong("this is not a key"))?;
         *known = Some(cipher.clone());
         Ok(cipher)
-    }
-
-    /// The key is safely on disk before anything is sealed with it.
-    fn make_key(&self) -> Result<Zeroizing<Vec<u8>>> {
-        let about = |e| Error::io(&self.file, &e);
-        let key = Key::try_generate().map_err(|e| self.wrong(&e.to_string()))?;
-        let key = Zeroizing::new(key.to_vec());
-        let unfinished = self.file.with_extension("new");
-        step!("make a key");
-        let mut file = private_file(&unfinished).map_err(about)?;
-        file.write_all(&key).map_err(about)?;
-        self.flush.file(&file).map_err(about)?;
-        drop(file);
-        passed!("a key is written");
-        ThisDisk.rename(&unfinished, &self.file).map_err(about)?;
-        self.flush_name()?;
-        passed!("a key is made");
-        Ok(key)
-    }
-
-    fn flush_name(&self) -> Result<()> {
-        step!("flush the folder of the key");
-        let folder = self.file.parent();
-        self.flush.folder(folder.unwrap_or(Path::new(".")))
     }
 
     fn wrong(&self, why: &str) -> Error {
@@ -144,13 +112,4 @@ impl Seal {
 /// What a secret belongs to. The lengths keep `a`, `bc` apart from `ab`, `c`.
 fn about(node: &str, name: &str) -> Vec<u8> {
     format!("{}:{node}{}:{name}", node.len(), name.len()).into_bytes()
-}
-
-/// A file that only this user can read.
-fn private_file(path: &Path) -> std::io::Result<File> {
-    let mut options = File::options();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(path)
 }

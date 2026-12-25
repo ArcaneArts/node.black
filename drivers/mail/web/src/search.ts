@@ -1,6 +1,8 @@
 // Finding mail by its words. Names, subjects and first words are asked for
-// here, and the text itself through the search over everything.
+// here, and the text itself through the search over everything. That one also
+// understands `from:mika has:file "these words"`.
 
+import { ahead } from '@node-black/app';
 import { type Entry, nodeOf, type Only, partOf, useAsk, useAskAll } from '@node-black/client';
 import { useEffect, useMemo, useState } from 'react';
 import { type Talk, talkOf } from './model.ts';
@@ -17,15 +19,18 @@ function useSettled(text: string): string {
   return settled;
 }
 
-export function useSearch(inboxes: readonly Entry[], typed: string, on: Readonly<Record<string, string>>): { talks: readonly Talk[]; loading: boolean } {
+/** Whether it is only words, without anything that narrows them. */
+export const isPlain = (text: string): boolean => !/["“”„]|(^|\s)-[\p{L}\p{N}]|(^|\s)\p{L}[\p{L}\p{N}_]*:\S/u.test(text);
+
+export function useSearch(inboxes: readonly Entry[], typed: string, on: { unread: boolean; assigned: string | undefined }): { talks: readonly Talk[]; loading: boolean } {
   const text = useSettled(typed.trim());
   const refs = inboxes.map((one) => one.ref);
-  const more: Only[] = [...(on.is === 'unread' ? [{ field: 'unread', is: 'there' as const, value: null }] : []), ...(on.has === 'files' ? [{ field: 'files', is: 'there' as const, value: null }] : [])];
+  const more: Only[] = on.unread ? [{ field: 'unread', is: 'there', value: null }] : [];
   // Each word has to be somewhere, and each field is one question.
   const [first = '', ...rest] = text.split(/\s+/);
-  const asks = text === '' ? [] : inboxes.flatMap((inbox) => FIELDS.map((field) => ({ ref: inbox.ref, query: { kind: 'message', only: [{ field, is: 'has' as const, value: rest.length === 0 ? first : text }, ...more], sort: [{ field: 'at', down: true }], limit: 60 } })));
+  const asks = !isPlain(text) || text === '' ? [] : inboxes.flatMap((inbox) => FIELDS.map((field) => ({ ref: inbox.ref, query: { kind: 'message', only: [{ field, is: 'has' as const, value: rest.length === 0 ? first : text }, ...more], sort: [{ field: 'at', down: true }], limit: 60 } })));
   const near = useAskAll('query', asks);
-  const { data: far, loading } = useAsk('search', text.length < 3 ? null : { text, kind: 'inbox', limit: 60 });
+  const { data: far, loading } = useAsk('search', text.length < 3 ? null : { text, ahead: ahead(), limit: 60, ...(inboxes.length === 1 && inboxes[0] ? { under: inboxes[0].ref } : { kind: 'inbox' }) });
   // From messages to the conversations they are in.
   const found = useMemo(() => {
     const out = new Map<string, Set<string>>();
@@ -39,17 +44,19 @@ export function useSearch(inboxes: readonly Entry[], typed: string, on: Readonly
     const part = partOf(one.ref);
     return part.kind === 'record' && part.type === 'message' && refs.includes(one.entry.ref) ? [{ ref: one.ref }] : [];
   });
-  const records = useAskAll('get_record', more.length > 0 ? [] : hits);
-  for (const { data } of records) if (data) {
+  const records = useAskAll('get_record', hits);
+  // A copy, because what was found for the last words is not true for these.
+  const all = new Map([...found].map(([ref, ids]) => [ref, new Set(ids)]));
+  for (const { data } of records) if (data && (!on.unread || data.record.fields.unread === true)) {
     const at = hits[records.findIndex((one) => one.data === data)]?.ref;
     const ref = at && `node:${nodeOf(at)}`;
-    if (ref) (found.get(ref) ?? found.set(ref, new Set()).get(ref))?.add(String(data.record.fields.thread));
+    if (ref) (all.get(ref) ?? all.set(ref, new Set()).get(ref))?.add(String(data.record.fields.thread));
   }
-  const threads = [...found].flatMap(([ref, ids]) => [...ids].map((id) => ({ inbox: inboxes.find((one) => one.ref === ref), ref: `${ref}#thread/${id}` })));
+  const threads = [...all].flatMap(([ref, ids]) => [...ids].map((id) => ({ inbox: inboxes.find((one) => one.ref === ref), ref: `${ref}#thread/${id}` })));
   const answers = useAskAll('get_record', threads.map(({ ref }) => ({ ref })));
   const talks = useMemo(() => answers.flatMap(({ data }, i): Talk[] => {
     const inbox = threads[i]?.inbox;
     return data && inbox ? [talkOf(inbox, data.record)] : [];
-  }).sort((a, b) => b.at - a.at), [answers]);
+  }).filter((one) => on.assigned === undefined || one.assigned === on.assigned).sort((a, b) => b.at - a.at), [answers, on.assigned]);
   return { talks, loading: loading || near.some((one) => one.loading) || answers.some((one) => one.loading) || text !== typed.trim() };
 }

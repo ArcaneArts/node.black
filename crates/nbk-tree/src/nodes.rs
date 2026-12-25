@@ -63,14 +63,16 @@ impl Inner {
         entry.rev = Some(stored.rev);
         entry.inside = stored.inside;
         entry.bytes = stored.bytes;
-        if stored.bytes.is_some() {
-            let contents = self.storage.contents(&stored.id).ok();
-            entry.hash = contents.and_then(|seen| seen.it).map(|blob| blob.id);
-        }
+        entry.hash = stored.hash.clone();
         // With something in it that is closed to them, the number would tell how
         // much that is.
         let hides = place.holds_nodes && self.hidden(me).is_none_or(|h| h.contains(&place.id));
-        entry.total = Some(stored.total.now).filter(|_| !hides);
+        // What is in the trash is gone for whoever cannot take it out again.
+        let gone = match level {
+            Some(Level::Read) => stored.in_trash,
+            _ => 0,
+        };
+        entry.total = Some(stored.total.now.saturating_sub(gone)).filter(|_| !hides);
         entry.made = Some(stored.made);
         entry.changed = Some(stored.changed);
         entry.changed_by = Some(self.who(&stored.changed_by));
@@ -663,7 +665,8 @@ impl Inner {
     /// What somebody has comes from the folders above. So a move could give them
     /// more than they were given, most of all by carrying something home. Nobody
     /// gets more by moving. An Admin has everything already, and can do it.
-    /// `back` is for whoever takes back their own move: they had this.
+    /// `back` is for whoever takes back their own move and has lost nothing since:
+    /// they had this.
     ///
     /// Admins from above can also open what is limited. So a folder that has
     /// something limited in it would open to the Admins of wherever it goes.

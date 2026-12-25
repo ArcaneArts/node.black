@@ -56,6 +56,23 @@ const writeAfter = async (page: Page, start: string, text: string) => {
 
 export const FILE: Check[] = [
   {
+    name: 'file: saving and comments stay clear of the phone keyboard', at: '/at/projects/api/README.md', on: phone,
+    async run(page) {
+      await page.locator('.cm-content').tap();
+      await page.setViewportSize({ width: 390, height: 490 });
+      const bar = await boxOf(page, '.ed-keys');
+      await page.keyboard.type('a');
+      const saving = await boxOf(page, '.nb-history-top .nb-status');
+      const comments = await boxOf(page, '.nb-foot .nb-panel-button');
+      must(saving.x + saving.width <= comments.x, 'saving covers comments');
+      must(Math.max(saving.y + saving.height, comments.y + comments.height) <= bar.y, 'keyboard covers the footer');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator('.nb-tabbar').waitFor();
+      await page.locator('.nb-foot .nb-panel-button').tap();
+      await page.getByRole('dialog').waitFor();
+    },
+  },
+  {
     name: 'file: the menu is the same everywhere', at: HERO, on: desktop,
     async run(page) {
       await shown(page);
@@ -81,6 +98,42 @@ export const FILE: Check[] = [
       await page.getByRole('button', { name: 'Back to now' }).click();
       await until(page, async () => (await src(page)) === now, 'it is not the newest');
       await page.waitForFunction(() => location.search === '');
+    },
+  },
+  {
+    name: 'file: raster sampling follows physical pixel size at each zoom', at: '/at/projects/api', on: { ...desktop, ...still, deviceScaleFactor: 2 },
+    async run(page) {
+      const data = await page.evaluateHandle(async () => {
+        const all = new DataTransfer();
+        const canvas = document.createElement('canvas');
+        for (const width of [16, 2400]) {
+          canvas.width = width;
+          canvas.height = width / 2;
+          const blob = await new Promise<Blob>((resolve) => canvas.toBlob((png) => resolve(png!)));
+          all.items.add(new File([blob], `test-${width}.png`, { type: 'image/png' }));
+        }
+        return all;
+      });
+      await page.locator('[role=rowgroup]').waitFor();
+      await page.dispatchEvent('.nb-screen', 'dragenter', { dataTransfer: data });
+      await page.dispatchEvent('.nb-screen', 'drop', { dataTransfer: data });
+      const sample = (mode: string) => page.waitForFunction((want) => {
+        const image = document.querySelector('.nb-picture-frame:not([data-side]) img');
+        return image && getComputedStyle(image).imageRendering === want;
+      }, mode);
+      await page.getByRole('row').filter({ hasText: 'test-16.png' }).dblclick();
+      await shown(page);
+      await sample('pixelated');
+      const fit = await boxOf(page, '.nb-picture-frame:not([data-side])');
+      must(fit.width > 160 && Math.abs(fit.width - 2 * fit.height) < 1, 'texture did not fit proportionally');
+      await page.goBack();
+      await page.getByRole('row').filter({ hasText: 'test-2400.png' }).dblclick();
+      await shown(page);
+      await sample('auto');
+      await page.keyboard.press('+');
+      await sample('pixelated');
+      await page.keyboard.press('0');
+      await sample('auto');
     },
   },
   {

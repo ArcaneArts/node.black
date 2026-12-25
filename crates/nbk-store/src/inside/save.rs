@@ -81,6 +81,7 @@ pub(super) fn save(conn: &Connection, save: Save) -> Result<(Saved, Option<Note>
         request: save.by.request.clone(),
         only_for: save.only_for,
         undo: (save.undo != Undo::Automatic).then_some(save.undo),
+        needs: save.needs,
         before: current,
         after,
         usage: saving.usage,

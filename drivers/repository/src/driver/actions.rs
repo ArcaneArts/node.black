@@ -4,7 +4,7 @@ use super::access::Rules;
 use super::door::Arriving;
 use super::kind::{ABOUT, RULE, TIP};
 use super::tips::{self, HEADS, TAGS};
-use super::{below, open, person, reviewing, used_by, wait};
+use super::{below, mirroring, open, person, releases, reviewing, unfinished, used_by, wait};
 use crate::git::{self, Content, EntryKind, Git, Id, NewCommit, RefChange, Repo, RepoPath, Tidy};
 use nbk_driver::*;
 use std::io;
@@ -110,6 +110,17 @@ pub async fn act(cx: &Cx, call: &Call) -> Result<Outcome> {
             | "set_main",
             _,
         ) => names(cx, call).await,
+        (
+            "make_release"
+            | "change_release"
+            | "remove_release"
+            | "add_release_file"
+            | "remove_release_file"
+            | "release_notes",
+            _,
+        ) => releases::act(cx, call).await,
+        ("set_mirror" | "remove_mirror", _) => mirroring::act(cx, call).await,
+        ("unfinished", _) => unfinished::look(cx).await,
         _ => reviewing::act(cx, call).await,
     }
 }

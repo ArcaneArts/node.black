@@ -59,7 +59,7 @@ export interface Placed {
 
 /** Many calendars are called `calendar`: one's own, the company's, a friend's.
  * Those with the same name say where they are as well, and as much of the way
- * as it takes to tell them apart: `calendar, yours` and `calendar, company`. */
+ * as it takes to tell them apart: `yours / calendar` and `company / calendar`. */
 export function named<T extends Pick<Entry, 'ref' | 'name' | 'above'>>(all: readonly T[], me: string): T[] {
   const same = (one: T, other: T) => one.name.trim().toLowerCase() === other.name.trim().toLowerCase();
   const way = (one: T, steps: number): string => {
@@ -71,7 +71,7 @@ export function named<T extends Pick<Entry, 'ref' | 'name' | 'above'>>(all: read
     if (others.length === 0) return one;
     let steps = 1;
     while (steps < one.above.length && others.some((other) => way(other, steps) === way(one, steps))) steps += 1;
-    return { ...one, name: `${one.name}, ${way(one, steps)}` };
+    return { ...one, name: `${way(one, steps)} / ${one.name}` };
   });
 }
 

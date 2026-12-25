@@ -188,6 +188,13 @@ pub struct FieldDef {
     /// it.
     #[serde(default)]
     pub worked_out: bool,
+    /// Whether the driver sets it by itself with every change, such as when a
+    /// record was last changed. It only keeps count, so undoing an older change
+    /// does not stop because it was set again since, and does not put it back.
+    /// Never for something people set, because undo would write over it without
+    /// a word.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keeps_count: bool,
 }
 
 /// What a field can hold.
@@ -266,6 +273,11 @@ pub struct ActionDef {
     /// [`Outcome::stand`](crate::Outcome::stand). People are told first.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stands: bool,
+    /// Whether it looks around in other nodes as whoever uses it, with
+    /// [`Cx::look`](crate::Cx::look). Then it may only reply. What somebody can
+    /// open must not end up in a node that others can open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub looks_around: bool,
 }
 
 /// Whether an action can be taken back.
@@ -551,6 +563,11 @@ impl ActionDef {
         self.can_wait = false;
         self
     }
+    /// Looks around in other nodes as whoever uses it, and only replies.
+    pub fn looks_around(mut self) -> Self {
+        self.looks_around = true;
+        self
+    }
     /// Has to happen while the device is connected.
     pub fn now(mut self) -> Self {
         self.can_wait = false;
@@ -592,11 +609,30 @@ impl FieldDef {
             required: false,
             indexed: false,
             worked_out: false,
+            keeps_count: false,
         }
     }
     /// Is worked out and not stored.
     pub fn worked_out(mut self) -> Self {
         self.worked_out = true;
+        self
+    }
+
+    /// The driver sets it by itself with every change, and undo looks past it.
+    ///
+    /// ```
+    /// use nbk_driver::{FieldDef, Holds, RecordDef};
+    ///
+    /// // Whoever changes three things in a task can take all three back, one
+    /// // after the other, although each of them set `changed_at` again.
+    /// let task = RecordDef::new("task", vec![
+    ///     FieldDef::new("title", "Title", Holds::Text).required(),
+    ///     FieldDef::new("changed_at", "Changed", Holds::Time).keeps_count(),
+    /// ]);
+    /// assert!(task.fields[1].keeps_count);
+    /// ```
+    pub fn keeps_count(mut self) -> Self {
+        self.keeps_count = true;
         self
     }
     /// Must be there.
@@ -812,6 +848,24 @@ impl Kind {
             }
         }
         for r in &self.records {
+            for field in r.fields.iter().filter(|f| f.keeps_count) {
+                let id = &field.id;
+                if field.worked_out {
+                    out.push(format!(
+                        "{me}: {}.{id} is worked out, so there is nothing to keep count in",
+                        r.id
+                    ));
+                }
+                // Whoever sets it by hand could lose that to an undo of
+                // somebody else, and nobody would hear of it.
+                let asks = |a: &&ActionDef| a.input.iter().any(|f| f.id == *id);
+                if let Some(action) = self.actions.iter().find(asks) {
+                    out.push(format!(
+                        "{me}: {}.{id} keeps count, and action {} takes it from people",
+                        r.id, action.id
+                    ));
+                }
+            }
             if let Some(of) = &r.of {
                 let user = |f: &FieldDef| f.id == *of && f.holds == Holds::User && f.required;
                 if !r.fields.iter().any(user) {
@@ -874,6 +928,20 @@ impl Kind {
                     out.push(format!("{me}: acts by {by}, which only one person sees"));
                 }
                 Some(_) => {}
+            }
+        }
+        for a in self.actions.iter().filter(|a| a.stands) {
+            if a.needs < Level::Write {
+                out.push(format!(
+                    "{me}: action {} decides for whom it acts, and whoever only reads can use it",
+                    a.id
+                ));
+            }
+            if a.looks_around {
+                out.push(format!(
+                    "{me}: action {} looks around, so it cannot let it act for somebody",
+                    a.id
+                ));
             }
         }
         if self.acts_by.is_empty() {

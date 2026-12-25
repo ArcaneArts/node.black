@@ -119,6 +119,25 @@ The first four exist. The other two come next.
 - **Pictures.** CI compares each screen to its approved picture.
 - **Fresh agent test.** Keep about ten short briefs, such as "a screen for managing backup schedules". An agent with no history gets the brief and the component docs, and builds it. If the result looks wrong, the components are wrong. This tests them, not the agent.
 
+## So it stays one product
+
+Found by going through every screen as somebody new. Each of these was broken somewhere.
+
+- **What can be undone needs a place to do it later.** A message with "Undo" is gone after nine seconds. The trash is in the sidebar, and with the apps on a phone.
+- **An arrow means there are things inside that somebody put there.** Not comments, and not files a driver makes by itself.
+- **A line that says what happened says to what.** "Noor added it" only works on the page of that thing. In a folder it is "Noor added list.md", and pressing it leads there.
+- **A link is a way, not a place.** It opens what it leads to, and looks like a link in a list.
+- **No half of a window is empty.** With nothing chosen, `Split` says what to do first.
+- **The name comes first.** Where a bar is too narrow, faces go before the name is cut. The menu has the same way to share.
+- **The tab is called what is on the screen.** Ten tabs called "node.black" are one tab ten times.
+- **What is chosen looks chosen in one way**, a light gray fill, whether it is one of a few or several. Black is for the one thing a screen is for. In a menu, one of a few has a check mark, and a switch is for something that is on by itself.
+- **A line about people begins with who and what they did.** "Mika mentioned you", and below it where, when and the words. Not a name by itself.
+- **A menu is for what somebody would look for there**, about ten entries at most. `menu` in a driver's `web/index.ts` names the actions that belong in it. The rest stays in the command line and in MCP.
+- **A column that is empty for everybody is left out.**
+- **The same thing has one word.** `Open`, `Put back`, `Add`. A person reads Note, not Document in one menu and Note in the next.
+- **Nobody reads our words.** No driver, node, ref or kind on a screen.
+- **Only what cannot be taken back asks first.** That is deleting for good, and nothing else.
+
 ## What sits underneath
 
 Focus, menus, dialogs and keyboard handling are hard to get right and invisible when they are. [Radix](https://www.radix-ui.com/primitives) handles menus, dialogs and what opens under a button. Lists, boards, forms and the rest are ours. Drafts can use anything.

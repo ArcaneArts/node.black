@@ -52,7 +52,7 @@ pub(crate) fn read(text: &str) -> Option<Typed> {
 }
 
 /// Whether it is on this computer or on the same network, as far as the name tells.
-fn near(address: &Address) -> bool {
+pub(super) fn near(address: &Address) -> bool {
     let host = address.host_str().unwrap_or_default();
     if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
         return match ip {

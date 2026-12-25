@@ -40,10 +40,10 @@ test('what ends at midnight is not on the next day, and a night in which clocks 
 test('calendars with the same name say where they are, and no more than it takes', () => {
   const at = (ref: string, name: string, ...above: string[]) => ({ ref, name, above: above.map((one) => ({ ref: `node:${one}`, name: one.split('.').at(-1) ?? one })) }) as unknown as Entry;
   const names = (...all: Entry[]) => named(all, 'sam').map((one) => one.name);
-  assert.deepEqual(names(at('node:1', 'calendar', 'top', 'users', 'sam'), at('node:2', 'calendar', 'top', 'company'), at('node:3', 'boats', 'top')), ['calendar, yours', 'calendar, company', 'boats']);
+  assert.deepEqual(names(at('node:1', 'calendar', 'top', 'users', 'sam'), at('node:2', 'calendar', 'top', 'company'), at('node:3', 'boats', 'top')), ['yours / calendar', 'company / calendar', 'boats']);
   // Only the last folder is the same, so the one before it helps.
-  assert.deepEqual(names(at('node:1', 'Plan', 'top', 'web', 'a.docs'), at('node:2', 'plan', 'top', 'shop', 'b.docs')), ['Plan, web / docs', 'plan, shop / docs']);
-  assert.deepEqual(names(at('node:1', 'calendar'), at('node:2', 'calendar', 'top')), ['calendar, shared with you', 'calendar, top']);
+  assert.deepEqual(names(at('node:1', 'Plan', 'top', 'web', 'a.docs'), at('node:2', 'plan', 'top', 'shop', 'b.docs')), ['web / docs / Plan', 'shop / docs / plan']);
+  assert.deepEqual(names(at('node:1', 'calendar'), at('node:2', 'calendar', 'top')), ['shared with you / calendar', 'top / calendar']);
 });
 
 test('a calendar keeps its color when others come and go by name', () => {

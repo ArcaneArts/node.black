@@ -1,7 +1,7 @@
 //! Keeping the records and the folder in line.
 
 use super::access::Rules;
-use super::kind::{ABOUT, TIP};
+use super::kind::{ABOUT, RELEASE, TIP};
 use super::{open, pulls, wait};
 use crate::git::{self, Id, Move, RefChange, Repo};
 use nbk_driver::*;
@@ -256,6 +256,8 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
 /// moves a branch like anything else, so what protects it counts here too.
 pub async fn undo(cx: &Cx, back: Vec<Change>) -> Result<Outcome> {
     let (mut moves, mut main) = (Vec::new(), None);
+    // A release that goes away lets go of its tag.
+    let mut free = Vec::new();
     for change in &back {
         let (kind, id) = match change {
             Change::Put(r) | Change::Patch(r) => (&r.kind, &r.id),
@@ -277,6 +279,8 @@ pub async fn undo(cx: &Cx, back: Vec<Change>) -> Result<Outcome> {
             }));
         } else if kind == ABOUT {
             main = then.map(|then| then.text("main").to_owned());
+        } else if kind == RELEASE && then.is_none() {
+            free.extend(now.map(|now| now.text("tag").to_owned()));
         }
     }
     // An Admin chooses the main branch. Everybody else only takes it along when
@@ -302,7 +306,7 @@ pub async fn undo(cx: &Cx, back: Vec<Change>) -> Result<Outcome> {
     }
     let first = moves.first().map(|m: &RefChange| short(&m.name).to_owned());
     let name = first.or(main.clone()).unwrap_or_default();
-    let (repo, rules) = (open(cx).await?, Rules::of(cx).await?);
+    let (repo, rules) = (open(cx).await?, Rules::of(cx).await?.without(&free));
     wait(move || {
         rules.check(&repo, &moves)?;
         repo.change(&moves, "undo")?;

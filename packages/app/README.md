@@ -28,13 +28,35 @@ export default driver({
 
 Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [`apps/web/src/drivers.ts`](../../apps/web/src/drivers.ts), and to `apps/web/package.json`.
 
-- **Words come from the manifest.** The name of the kind, its actions and their forms are in the driver already. They show up in the menu, in the command bar and as a dialog with a form, with nothing written here.
+- **Words come from the manifest.** The name of the kind, its actions and their forms are in the driver already. They show up in the menu, in the command bar and as a dialog with a form, with nothing written here. With more than a few, name those a person would look for in `menu`.
 - **A kind without a screen still works.** With other nodes in it, it opens as a folder. Otherwise the page says that there is no preview, and has its comments, its people and its history of what happened.
 - **`menu` names the actions that belong in the menu.** Without it, all of them are there, also those that only answer a question for a screen.
 - **`screen` and `look` load when they are needed.** Each is the default export of its file.
 - **An app owns nothing.** It finds every node of a kind or a shape, wherever it lives. `finds: { shape: 'events' }` also finds calendars from a driver nobody has written yet.
+- **An app can take what is shared from outside.** `takes` gets the text and the files when somebody picks it, right before it opens at `?new`. It keeps them until its screen asks. [Chat](../../drivers/chat/web/src/given.ts) asks which conversation they go to.
 
 **A file can have an offer beside its page**, such as "Bring it in" for what another service gave somebody. `offers` in the `driver()` says for which names, what stands at the top of the file, and the page behind it. [`packages/import`](../import/index.ts) is the one there is.
+
+## A node in the middle of a text
+
+`![Tasks](node:k29x)` in a note shows the node itself, alive. A driver says how with `embed`, a component that gets `node`, `path` and `part`. Without it there is a card with its name.
+
+```tsx
+import { type KindEmbed, useOfNode } from '@node-black/app';
+import { useRecords } from '@node-black/client';
+import { Embed, List } from '@node-black/ui';
+
+export default function TasksEmbed({ node }: KindEmbed) {
+  const { records } = useRecords(node.ref, { kind: 'task', limit: 8 });
+  return <Embed {...useOfNode(node)}><List label={node.name} rows={records.map((one) => ({ id: one.id, name: String(one.fields.title) }))} /></Embed>;
+}
+```
+
+- **Access is looked after.** The app asks for the node as whoever reads the text. Without access, or if it is gone, there is one calm sentence that says neither what it is nor which of the two. When access ends, it leaves the page.
+- **`part` is what stands after the `#`**, such as `{ type: 'view', id: 'board' }` for `node:k29x#view/board`. People type it too, so it can be anything.
+- **It ends.** A text in itself is a card, and so is whatever is more than two deep.
+- **It costs nothing out of sight.** Only what is near the screen is asked for.
+- `EmbedText` and `EmbedCode` draw Markdown and lines of code.
 
 ## A screen for a node
 
@@ -84,6 +106,8 @@ export default function Note({ node }: KindScreen) {
 
 **Where a search leads.** A result opens with the words that were found in the address: `?find=harbor&near=1240&page=4`. `useFoundAt()` gives them to a screen, and `placeOf(text, words, near)` finds them in a text. `TextPage` marks them and scrolls there by itself. A record comes as `at`, like any other.
 
+A path that somebody writes, such as `/clients/ferry`, becomes a link when it leads to something they can open. `pathLinks(client, swap)` does that for any place to write: `look` with the text while they write, and `finish` right before it is sent.
+
 A comment can point at a place in the contents. `NodeComments` takes it as `place`, the core keeps it without knowing what it means, and [the page of a file](../../drivers/files/web/src/file.tsx) shows how to draw it.
 
 ## A page of its own
@@ -106,6 +130,12 @@ A comment can point at a place in the contents. `NodeComments` takes it as `plac
 | `pickFolder(…)` | "Where to?", with what does not fit shown and why |
 | `toSearch(words, folder)` | Everything that a search finds, or only what is in a folder |
 | `chooseIn(folder, ref)` | Has a folder open with one of its things chosen |
+
+## Searching inside
+
+Every folder, and everything that is made of records, has "Search inside" in its menu. It opens the page of a search, only for what is in there, so a driver has nothing to do. `toSearch('', node.ref)` is its address, for a button.
+
+A page with its own list, such as mail, can take the same words and choices. `readTyped` takes `boats from:dana` apart, `writeTyped` puts it together for `search`, and `useChoices` gives the filters for `Find`.
 
 ## Working with any list of tasks, calendar or address book
 

@@ -32,6 +32,25 @@ pub(crate) fn found_older(conn: &Connection, reached: i64) -> Result<()> {
     Ok(())
 }
 
+/// Goes on after a whole backup was restored. Changes that were made after it are
+/// gone, and devices may have seen their numbers. So the next ones are higher than
+/// `at`, the time in milliseconds, which goes up faster than anybody makes changes.
+/// Then also a backup that is restored twice gives no number out again.
+///
+/// `whole` is false if this file itself had to be taken from an older backup than
+/// the others.
+pub(crate) fn go_on(conn: &Connection, at: i64, whole: bool) -> Result<()> {
+    conn.execute("UPDATE about SET older = ?1", [!whole])?;
+    for name in ["changes", "notices", "wakes"] {
+        let sql = "SELECT coalesce(max(seq), 0) FROM sqlite_sequence WHERE name = ?1";
+        let last: i64 = conn.query_row(sql, [name], |r| r.get(0))?;
+        conn.execute("DELETE FROM sqlite_sequence WHERE name = ?1", [name])?;
+        let sql = "INSERT INTO sqlite_sequence (name, seq) VALUES (?1, ?2)";
+        conn.execute(sql, params![name, last.saturating_add(LEFT_OUT).max(at)])?;
+    }
+    Ok(())
+}
+
 /// Whether this is an older copy, and nobody has said yet that this is fine.
 pub(crate) fn is_older(conn: &Connection) -> Result<bool> {
     Ok(conn.query_row("SELECT older FROM about", [], |r| r.get(0))?)

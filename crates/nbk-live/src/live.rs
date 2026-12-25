@@ -7,7 +7,7 @@ use crate::say::{Ask, Join, Tell, Update, Who, Why};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
@@ -104,7 +104,8 @@ enum Note {
         can_write: bool,
         send: Reply,
     },
-    Ask(u64, Ask),
+    /// The [`Turn`] ends when this has been looked at.
+    Ask(u64, Ask, Turn),
     Allow(u64, bool),
     Leave(u64),
     /// The file has this version now.
@@ -112,6 +113,62 @@ enum Note {
     /// Save now, and say when it is done.
     Settle(Sender<()>),
     Stop,
+}
+
+/// How many messages of one editor may wait. It sends a few in a second.
+const WAITING: usize = 1000;
+
+/// Why something an editor said was not passed on. It does not follow the rules,
+/// so its connection should end.
+#[derive(Debug, thiserror::Error)]
+pub enum Nonsense {
+    /// It is no message.
+    #[error("it makes no sense: {0}")]
+    Unknown(#[from] serde_json::Error),
+    /// It sent changes before the answer to those it had sent.
+    #[error("the changes before these have no answer yet")]
+    Early,
+    /// More is waiting already than anybody types.
+    #[error("too much at once")]
+    Many,
+}
+
+/// What one editor has waiting here.
+#[derive(Default)]
+struct Queue {
+    many: AtomicUsize,
+    pushes: AtomicBool,
+}
+
+/// One message that waits. It counts until this is dropped.
+struct Turn {
+    queue: Arc<Queue>,
+    push: bool,
+}
+
+impl Turn {
+    fn new(queue: &Arc<Queue>, push: bool) -> Result<Self, Nonsense> {
+        if push && queue.pushes.swap(true, Ordering::AcqRel) {
+            return Err(Nonsense::Early);
+        }
+        let turn = Self {
+            queue: queue.clone(),
+            push,
+        };
+        if queue.many.fetch_add(1, Ordering::AcqRel) >= WAITING {
+            return Err(Nonsense::Many);
+        }
+        Ok(turn)
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        self.queue.many.fetch_sub(1, Ordering::AcqRel);
+        if self.push {
+            self.queue.pushes.store(false, Ordering::Release);
+        }
+    }
 }
 
 struct Inner {
@@ -194,6 +251,7 @@ impl Live {
             live: self.clone(),
             node: node.to_owned(),
             seat,
+            queue: Arc::default(),
         }
     }
 
@@ -272,13 +330,16 @@ pub struct Seat {
     live: Live,
     node: String,
     seat: u64,
+    queue: Arc<Queue>,
 }
 
 impl Seat {
-    /// Passes on what their editor said.
-    pub fn ask(&self, message: &str) -> Result<(), serde_json::Error> {
-        let ask = serde_json::from_str(message)?;
-        self.live.tell(&self.node, false, Note::Ask(self.seat, ask));
+    /// Passes on what their editor said. After an error, end the connection.
+    pub fn ask(&self, message: &str) -> Result<(), Nonsense> {
+        let ask: Ask = serde_json::from_str(message)?;
+        let turn = Turn::new(&self.queue, matches!(ask, Ask::Push { .. }))?;
+        self.live
+            .tell(&self.node, false, Note::Ask(self.seat, ask, turn));
         Ok(())
     }
 
@@ -531,7 +592,7 @@ impl Keeper {
         while let Some(note) = self.notes.pop_front() {
             // Nobody waits for a disk that is away. Then what was there before is
             // saved first as well, but not what follows.
-            if let (Note::Ask(seat, Ask::Push { .. }), None) = (&note, clock.not_before)
+            if let (Note::Ask(seat, Ask::Push { .. }, _), None) = (&note, clock.not_before)
                 && room.changes_hands(*seat)
             {
                 self.notes.push_front(note);
@@ -558,7 +619,9 @@ impl Keeper {
                     welcome.push((seat, join.session, join.version));
                     moved = true;
                 }
-                Note::Ask(seat, Ask::Push { version, changes }) => {
+                Note::Ask(seat, Ask::Push { version, changes }, turn) => {
+                    // Before the answer goes out, because they may send more then.
+                    drop(turn);
                     match room.push(seat, version, changes) {
                         Ok(updates) => fresh.extend(updates),
                         Err(Refused::Lost) => lost.push(seat),
@@ -578,7 +641,7 @@ impl Keeper {
                         }
                     }
                 }
-                Note::Ask(seat, Ask::At { version, ranges }) => {
+                Note::Ask(seat, Ask::At { version, ranges }, _) => {
                     moved |= room.at(seat, version, ranges)
                 }
                 Note::Allow(seat, can_write) => {

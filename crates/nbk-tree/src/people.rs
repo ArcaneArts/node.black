@@ -31,6 +31,10 @@ impl Person {
                 None => self.account.state,
             },
             picture: self.account.picture.clone(),
+            // These depend on more than the account. See `Inner::user`.
+            status: None,
+            quiet: false,
+            connects: vec![],
             made: self.made,
         }
     }
@@ -127,6 +131,9 @@ pub(crate) struct Me {
     pub connection: Option<Conn>,
     /// Whether that may have ended since they did this.
     pub late: bool,
+    /// Whether a driver looks around for them. Then nothing may change, whatever
+    /// they could change themselves.
+    pub looking: bool,
     pub really: Option<NodeId>,
     /// Whether an AI is doing this.
     pub ai: bool,
@@ -155,6 +162,7 @@ impl Me {
             person,
             connection: None,
             late: false,
+            looking: false,
             really: None,
             also: vec![],
             rounds: 0,
@@ -195,6 +203,12 @@ impl Me {
         level: Option<Level>,
         way: impl IntoIterator<Item = &'a NodeId>,
     ) -> Option<Level> {
+        let level = match self.looking {
+            // Refused before a driver is asked. What it does in a folder, or
+            // outside, could not be stopped any more when it comes to saving.
+            true => level.min(Some(Level::Read)),
+            false => level,
+        };
         let Some(connection) = &self.connection else {
             return level;
         };
@@ -232,7 +246,7 @@ impl Me {
     /// would keep them from hearing of something.
     pub fn only_looks(&self) -> bool {
         let connection = self.connection.as_ref();
-        connection.is_some_and(|c| c.limits.level < Level::Write)
+        self.looking || connection.is_some_and(|c| c.limits.level < Level::Write)
     }
 
     /// For what is only about the caller's own account, and changes it.
@@ -428,7 +442,11 @@ impl Inner {
 
     /// Looks them up again after something slow.
     pub fn me_again(&self, me: &Me) -> Result<Me> {
-        self.whoever(&me.caller, me.late)
+        Ok(Me {
+            // Or something that may only look could save after all.
+            looking: me.looking,
+            ..self.whoever(&me.caller, me.late)?
+        })
     }
 
     fn whoever(&self, caller: &Caller, late: bool) -> Result<Me> {
@@ -485,6 +503,7 @@ impl Inner {
             person,
             connection,
             late,
+            looking: false,
             really: None,
             also: vec![],
             rounds: 0,
@@ -781,7 +800,7 @@ impl Inner {
         let connection = me.connection.as_ref();
         let really = me.really.as_ref().and_then(|id| everybody.all.get(id));
         Ok(nbk_core::Me {
-            user: me.person.user(),
+            user: self.user(&me.person),
             through: connection.map(|one| self.connection(&me.person, one)),
             really: really.map(|p| p.name()),
             top: top.crumb(),
@@ -801,7 +820,7 @@ impl Inner {
         let found = everybody.all.values().chain(left);
         let found = found.filter(|p| has(&text, &p.account.name) || has(&text, &p.handle));
         let mut found: Vec<_> = found
-            .map(|p| (format!("{} {}", name_key(&p.handle), p.id), p.user()))
+            .map(|p| (format!("{} {}", name_key(&p.handle), p.id), self.user(p)))
             .collect();
         found.sort_by(|a, b| a.0.cmp(&b.0));
         crate::page(found, ask.after.as_deref(), ask.limit)
@@ -836,7 +855,9 @@ impl Inner {
             secrets: BTreeMap::new(),
         };
         let admin = new.avatar.then(|| me.id().clone());
-        Ok(self.make_user(&handle, account, admin.as_ref(), by)?.user())
+        let person = self.make_user(&handle, account, admin.as_ref(), by)?;
+        self.live.people_changed();
+        Ok(self.user(&person))
     }
 
     /// Makes the folder and the account. `admin` gets Admin on it, which for an
@@ -884,9 +905,7 @@ impl Inner {
             return Err(Error::NoAccess { needs });
         }
         if let Some(picture) = &ask.picture {
-            // Kept by the account and not by its folder.
-            self.uploads.find(me.id(), picture)?;
-            return Err(Error::unsupported("pictures of users, for now"));
+            self.set_picture(me, &person, by, picture)?;
         }
         if let Some(handle) = &ask.handle {
             check_name(handle)?;
@@ -944,7 +963,9 @@ impl Inner {
         if !edits.is_empty() {
             self.edit_all(edits)?;
         }
-        Ok(self.meet_again(&person.id)?.user())
+        let person = self.meet_again(&person.id)?;
+        self.live.people_changed();
+        Ok(self.user(&person))
     }
 
     pub fn invite(&self, me: &Me, ask: op::Invite, by: &By) -> Result<Invitation> {
@@ -1028,7 +1049,8 @@ impl Inner {
             }
             Ok(())
         })?;
-        Ok(person.user())
+        self.live.people_changed();
+        Ok(self.user(&person))
     }
 
     pub fn connections(&self, me: &Me, ask: op::Connections) -> Result<Vec<Connection>> {

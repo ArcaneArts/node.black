@@ -118,6 +118,18 @@ export class SmallEditor {
     this.view.dispatch({ changes: { from: 0, to: this.view.state.doc.length }, selection: { anchor: 0 } });
   }
 
+  /** Puts something else in the place of words that are there, and leaves the
+   * cursor where it was among the rest. */
+  swap(words: string, by: string): void {
+    const { doc, selection } = this.view.state;
+    const from = doc.toString().lastIndexOf(words);
+    if (from < 0 || words === '') return;
+    const to = from + words.length;
+    const place = (at: number) => (at <= from ? at : at >= to ? at + by.length - words.length : from + by.length);
+    const { anchor, head } = selection.main;
+    this.view.dispatch({ changes: { from, to, insert: by }, selection: { anchor: place(anchor), head: place(head) } });
+  }
+
   put(text: string): void {
     const spec = markdown(text)(this.view.state);
     if (spec) this.view.dispatch(spec);

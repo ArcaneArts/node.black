@@ -19,6 +19,7 @@ export { Canvas, Code, Copy, Go, Headline, Mark, Prose, Strong, Text } from './t
 // Show
 export { Browse, type BrowseProps, type Column, type Sort, type Thing } from './browse.tsx';
 export { Board, type Card, type Lane } from './board.tsx';
+export { Embed, EmbedEmpty, EmbedPicture } from './embed.tsx';
 export { Checklist, type Did, Facts, Feed, List, type Row } from './list.tsx';
 export { Heading, Keep, Look, type LookAt, Summary } from './look.tsx';
 export { Figure, Largest, type Part, Trend, Used } from './charts.tsx';

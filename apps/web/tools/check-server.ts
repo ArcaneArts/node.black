@@ -150,6 +150,10 @@ try {
   await step('they come in with a passkey, and see nothing that is not theirs', lee, async () => {
     await lee.getByRole('heading', { name: 'Welcome, Lee' }).waitFor();
     await lee.getByRole('button', { name: 'Make a passkey' }).click();
+    await heading(lee, 'Shared with me');
+    await lee.getByText('Nothing yet', { exact: true }).waitFor();
+    await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
+    await lee.getByText('Open folder', { exact: true }).click();
     await heading(lee, 'lee');
     await lee.getByText('Nothing in lee yet').waitFor();
     if (await lee.getByText('Organization').count()) throw new Error('their folder is taken for the top');
@@ -249,7 +253,7 @@ try {
   };
   await step('two people talk in a channel, and see each other write', sam, async () => {
     await sam.goto(`${origin}/apps/chat`);
-    await sam.getByRole('button', { name: 'New channel' }).last().click();
+    await sam.getByRole('button', { name: 'New channel', exact: true }).click();
     await sam.getByRole('dialog').getByRole('button', { name: /^Folder/ }).click();
     await sam.getByRole('dialog').last().getByText('projects').click();
     await sam.getByRole('button', { name: 'Choose' }).click();
@@ -276,7 +280,7 @@ try {
     if (times.some((one) => one !== 1)) throw new Error(`it is there ${times.join(' and ')} times`);
   });
   await step('what one says to the other alone comes first in their list', sam, async () => {
-    await sam.getByRole('button', { name: 'New message' }).click();
+    await sam.getByRole('button', { name: 'New', exact: true }).click(); await sam.getByRole('menuitem', { name: 'New message' }).click();
     await sam.getByRole('dialog').getByRole('option', { name: /Lee/ }).click();
     await sam.getByRole('dialog').getByRole('button', { name: 'Write', exact: true }).click();
     await heading(sam, 'Lee');
