@@ -205,6 +205,19 @@ CREATE TABLE problems (
   PRIMARY KEY (folder, path)
 ) STRICT, WITHOUT ROWID;
 ",
+    "
+-- The kind of a folder that something else keeps in step, such as Git.
+ALTER TABLE folders ADD COLUMN own TEXT;
+-- The folder that it came to this computer with. Null if somebody chose it by itself.
+ALTER TABLE folders ADD COLUMN inside INTEGER;
+-- The number that the disk gave it, to know it again after somebody moved it. Null if
+-- it was never there.
+ALTER TABLE folders ADD COLUMN file INTEGER;
+-- Where it was, while it is on its way to another place.
+ALTER TABLE folders ADD COLUMN was TEXT;
+-- How it stood the last time.
+ALTER TABLE folders ADD COLUMN said TEXT;
+",
 ];
 
 /// An open file, with one writer and a few readers.

@@ -437,6 +437,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - `nbk sync` does not know a folder again that was moved on this computer. It says who has it. Removing the hidden `.node.black` in it starts from the beginning, and then a file that differs is there twice.
 - After `nbk sync` was cut off and let in again, or its folder was closed to it for a while, it no longer knows what was the same. A file that is different on both sides by then is there twice.
 - After a link or the like was in the way of a folder and then went, an empty folder can stay beside the real one.
+- A repository that somebody has on their computer already is left alone in a synced folder, and does not become one on the server. If somebody runs `git init` in a folder that is synced already, only `.git` stays out, and the files go on as files.
+- If only the letter case in the name of a repository changes, the folder of its checkout keeps the old one.
 - A file that somebody moves on the disk from one synced folder to another is a new file there, without its history. The old one is in the trash.
 - Real folders were never tried on Windows, and on Linux only by our tests. On a disk that is shared over a network they were not tried either.
 - If a disk with a synced folder is not there when a device is cut off, the files on it stay.

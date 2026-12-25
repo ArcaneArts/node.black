@@ -16,42 +16,42 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use unicode_normalization::UnicodeNormalization;
 
-const SAM: usize = 0;
-const DANA: usize = 1;
+pub(super) const SAM: usize = 0;
+pub(super) const DANA: usize = 1;
 
 /// Sam's Mac has everything in a real folder. Dana's PC has it as well, and no
 /// folder.
-struct Case {
-    play: Play,
+pub(super) struct Case {
+    pub play: Play,
     disks: tempfile::TempDir,
-    root: PathBuf,
-    number: i64,
+    pub root: PathBuf,
+    pub number: i64,
 }
 
 /// Text by path. A folder has none.
-type Tree = BTreeMap<String, Option<String>>;
+pub(super) type Tree = BTreeMap<String, Option<String>>;
 
-fn tree(of: &[(&str, Option<&str>)]) -> Tree {
+pub(super) fn tree(of: &[(&str, Option<&str>)]) -> Tree {
     let owned = |(path, text): &(&str, Option<&str>)| ((*path).into(), text.map(Into::into));
     of.iter().map(owned).collect()
 }
 
 impl Case {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self::with(|_| {})
     }
 
     /// The same with a folder that the app put there.
-    fn made() -> Self {
+    pub fn made() -> Self {
         Self::connected(|_| {}, Connect::Made)
     }
 
     /// The same with something in the folder before it is connected.
-    fn with(before: impl FnOnce(&Path)) -> Self {
+    pub fn with(before: impl FnOnce(&Path)) -> Self {
         Self::connected(before, Connect::Existing)
     }
 
-    fn connected(before: impl FnOnce(&Path), how: Connect) -> Self {
+    pub fn connected(before: impl FnOnce(&Path), how: Connect) -> Self {
         let mut play = Play::new(1);
         for actor in &mut play.actors {
             // Long enough for everything on the disk to be quiet and looked at.
@@ -74,32 +74,32 @@ impl Case {
         case
     }
 
-    fn settle(&mut self) {
+    pub fn settle(&mut self) {
         for _ in 0..2 {
             self.play.settle_all().unwrap();
         }
     }
 
-    fn device(&mut self, who: usize) -> Device {
+    pub fn device(&mut self, who: usize) -> Device {
         self.play.actors[who].device()
     }
 
-    fn folder(&mut self) -> Folder {
+    pub fn folder(&mut self) -> Folder {
         let number = self.number;
         let all = self.device(SAM).folders().unwrap();
         all.into_iter().find(|one| one.id == number).unwrap()
     }
 
-    fn at(&self, path: &str) -> PathBuf {
+    pub fn at(&self, path: &str) -> PathBuf {
         self.root.join(path)
     }
 
-    fn write(&self, path: &str, text: &str) {
+    pub fn write(&self, path: &str, text: &str) {
         fs::write(self.at(path), text).unwrap();
     }
 
     /// Everything on the server that is not in the trash.
-    fn there(&self) -> Tree {
+    pub fn there(&self) -> Tree {
         let world = crate::hold(&self.play.world);
         let mut out = Tree::new();
         for (node, it) in &world.nodes {
@@ -116,7 +116,7 @@ impl Case {
     }
 
     /// Everything in the real folder.
-    fn here(&self) -> Tree {
+    pub fn here(&self) -> Tree {
         let (folders, files) = below(&self.root);
         let name = |path: &Path| {
             let path = path.strip_prefix(&self.root).unwrap().display().to_string();
@@ -134,14 +134,14 @@ impl Case {
     }
 
     #[track_caller]
-    fn both_are(&self, of: &[(&str, Option<&str>)]) {
+    pub fn both_are(&self, of: &[(&str, Option<&str>)]) {
         let right = tree(of);
         assert_eq!(self.there(), right, "on the server");
         assert_eq!(self.here(), right, "on the disk");
     }
 
     /// The node at a path, and how many versions it has.
-    fn node(&self, path: &str) -> (NodeId, usize) {
+    pub fn node(&self, path: &str) -> (NodeId, usize) {
         let world = crate::hold(&self.play.world);
         let names: Vec<_> = path.split('/').collect();
         let found = world.nodes.iter().find(|(node, _)| {
@@ -154,11 +154,11 @@ impl Case {
     }
 
     /// Somebody does something elsewhere.
-    fn dana(&mut self, op: impl Into<Op>) {
+    pub fn dana(&mut self, op: impl Into<Op>) {
         self.device(DANA).run(Request::from(op.into())).unwrap();
     }
 
-    fn dana_writes(&mut self, path: &str, text: &str) {
+    pub fn dana_writes(&mut self, path: &str, text: &str) {
         let node = self.node(path).0;
         self.dana(op::Write {
             r#ref: node.into(),
@@ -168,7 +168,7 @@ impl Case {
         });
     }
 
-    fn dana_makes(&mut self, name: &str, text: Option<&str>) {
+    pub fn dana_makes(&mut self, name: &str, text: Option<&str>) {
         self.dana(op::Create {
             r#in: id(TOP).into(),
             id: None,
@@ -181,7 +181,7 @@ impl Case {
         });
     }
 
-    fn dana_moves(&mut self, path: &str, to: Option<&str>, name: Option<&str>) {
+    pub fn dana_moves(&mut self, path: &str, to: Option<&str>, name: Option<&str>) {
         let to = to.map(|to| self.node(to).0.into());
         let node = self.node(path).0;
         self.dana(op::Move {
@@ -193,7 +193,7 @@ impl Case {
         });
     }
 
-    fn whys(&mut self) -> Vec<(String, Why)> {
+    pub fn whys(&mut self) -> Vec<(String, Why)> {
         let problems = self.folder().problems.into_iter();
         let mut out: Vec<_> = problems
             .map(|one| (one.path.display().to_string(), one.why))

@@ -83,8 +83,13 @@ fn plan(conn: &Connection, root: &Root) -> Result<Plan> {
                 .filter_map(|node| known(node))
                 .map(|n| name_key(&n)),
         );
-        // What is not kept in step keeps its place too.
-        if let Some(path) = path_of(conn, root, &folder)?
+        // What is not kept in step keeps its place too, and what something else looks
+        // after.
+        let at = path_of(conn, root, &folder)?;
+        if let Some(at) = &at {
+            taken.extend(super::own::names_in(conn, root, at)?);
+        }
+        if let Some(path) = &at
             && let Ok(path) = path.strip_prefix(&root.path)
         {
             taken.extend(in_the_way.remove(path).into_iter().flatten());
