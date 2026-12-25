@@ -2491,6 +2491,7 @@ dependencies = [
 name = "nbk-cli"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "bytes",
  "clap",
  "futures-util",
@@ -2794,6 +2795,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff 1.1.1",
+ "nbk-calendar",
  "nbk-core",
  "nbk-driver",
  "nbk-live",
@@ -2807,6 +2809,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-tungstenite",
+ "tokio-util",
  "tower-http",
  "unicode-normalization",
  "url",
