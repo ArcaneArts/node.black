@@ -19,6 +19,7 @@ fn open(folder: &Path, clock: &Clock) -> Tree {
             Arc::new(nbk_chat::Chat),
             Arc::new(nbk_calendar::Calendars::default()),
             Arc::new(nbk_table::Tables),
+            Arc::new(nbk_applet::Applets::default()),
             Arc::new(nbk_repository::Repositories::default()),
             Arc::new(nbk_mail::Mail::new(nbk_mail::Reader::Here)),
         ],
