@@ -561,7 +561,8 @@ answers! {
         /// What the values are, where that is known and not plain text.
         pub holds: BTreeMap<String, Holds>,
         /// Who did it, if that is somebody else than who the whole change is by.
-        /// It happens when two people push to a repository at the same moment.
+        /// It happens when two people change what is in one folder at the same
+        /// moment.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub who: Option<Who>,
     }

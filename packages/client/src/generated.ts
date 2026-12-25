@@ -988,7 +988,8 @@ export type Said = {
   values: { [name: string]: unknown };
   /**
    * Who did it, if that is somebody else than who the whole change is by.
-   * It happens when two people push to a repository at the same moment.
+   * It happens when two people change what is in one folder at the same
+   * moment.
    */
   who?: Who | null | undefined;
 };

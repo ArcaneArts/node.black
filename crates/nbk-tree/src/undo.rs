@@ -392,7 +392,7 @@ impl Inner {
         let own = self.is_own(&at.entry.kind);
         let what = || "a node that is busy".into();
         let turn = own.then(|| {
-            let turn = self.turn_for(&at.place.id, self.patience);
+            let turn = self.turn_for(&at.place.id, self.patience.max(crate::own::QUEUE));
             turn.ok_or(Error::Unavailable { what: what() })
         });
         let _turn = turn.transpose()?;

@@ -18,6 +18,9 @@ use tokio::io::{AsyncRead, ReadBuf};
 
 /// How long a driver may work on a folder. A large one takes a while.
 const PATIENCE: Duration = Duration::from_secs(5 * 60);
+/// How long somebody waits for their turn at a folder. Those before them may be
+/// doing something that takes a while.
+pub(crate) const QUEUE: Duration = Duration::from_secs(60);
 /// How long the end of an answer waits for the records to be in line. After
 /// that they get there without anybody waiting.
 const LAST_WORD: Duration = Duration::from_secs(10);

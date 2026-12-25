@@ -149,7 +149,7 @@ impl Inner {
         let own = self.is_own(&self.place(node)?.1.kind);
         let my_turn = || {
             let what = "a node that is busy".into();
-            let turn = self.turn(node);
+            let turn = self.turn_for(node, self.patience.max(crate::own::QUEUE));
             turn.ok_or(Error::Unavailable { what })
         };
         if own && working == Working::Changing {
