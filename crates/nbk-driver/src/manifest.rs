@@ -71,6 +71,15 @@ pub struct Kind {
     /// does may have no records of its own.
     #[serde(default)]
     pub holds_nodes: bool,
+    /// Whether what is in one of these is a folder on another server. Its files and
+    /// folders are ordinary nodes, and the core keeps them in step with what the
+    /// driver finds over there, see [`Elsewhere`](crate::Elsewhere). Only for a
+    /// kind that [`holds_nodes`](Kind::holds_nodes).
+    ///
+    /// Making one takes its [`settings`](Kind::settings), and only an Admin of the
+    /// node sees them later.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub elsewhere: bool,
     /// What an Admin of the node can set, checked and drawn like the input of an
     /// action. Read with [`Cx::settings`](crate::Cx::settings).
     #[serde(default)]
@@ -810,6 +819,12 @@ impl Kind {
             self.runners.iter().map(|r| &r.id),
             out,
         );
+        if self.elsewhere && !(self.holds_nodes && self.input.is_empty()) {
+            out.push(format!(
+                "{me}: a folder on another server has to hold nodes, and takes its settings \
+                 and no other input"
+            ));
+        }
         for runner in self.runners.iter().filter(|r| r.beside) {
             if self.sync != SyncWay::Own {
                 let id = &runner.id;

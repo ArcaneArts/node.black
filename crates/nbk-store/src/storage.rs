@@ -25,6 +25,10 @@ pub trait Storage: Send + Sync {
     /// the first is that of all. Two edits of one node are both based on its
     /// revision before any of this.
     fn edit_all(&self, edits: Vec<Edit>) -> Result<Vec<Saved>>;
+    /// Makes several nodes that have no records, in one step: all of them, or
+    /// none. For what somebody else has a lot of, such as a folder on another
+    /// server.
+    fn create_all(&self, all: Vec<Create>) -> Result<Vec<Saved>>;
     /// Removes an empty node for good. Something in the trash still counts as
     /// in it, see [`all_children`](Storage::all_children).
     fn delete(&self, delete: Delete) -> Result<Saved>;
@@ -32,6 +36,13 @@ pub trait Storage: Send + Sync {
     /// Stores a blob and holds it, until a change mentions it or [`Held`] is
     /// dropped. The label is what its bytes are counted under.
     fn put_blob(&self, label: &str, from: &mut dyn Read) -> Result<Held>;
+    /// A mark for contents that are somewhere else and that nobody has read, to
+    /// save as the contents of a node. `what` says which they are: another version
+    /// of them has to get another mark, and so has the same in another place.
+    fn mark(&self, label: &str, what: &str, bytes: u64) -> Held;
+    /// Notes where the bytes of one version of a node's contents are by now. That
+    /// is no change: the node keeps its revision, and nobody is told.
+    fn settle(&self, node: &str, rev: Rev, to: Settled) -> Result<()>;
     /// Reads a blob from the start. Damage is an error at the end.
     fn read_blob(&self, id: &str) -> Result<Box<dyn Read + Send>>;
     /// How many bytes a blob has.
