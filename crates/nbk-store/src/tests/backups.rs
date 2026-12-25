@@ -474,7 +474,8 @@ fn putting_back_any_copy_at_any_time_loses_nothing_that_is_there() {
             }
         }
     };
-    side_by_side(&[1, 2, 3, 4, 5, 6], |seed| run(*seed));
+    // The last two found that an old note was left waiting.
+    side_by_side(&[1, 2, 3, 4, 15, 25], |seed| run(*seed));
     // Or it would show nothing.
     let (put_back, cleaned_up) = (put_back.into_inner(), cleaned_up.into_inner());
     assert!(put_back > 20 && cleaned_up > 40, "{put_back}, {cleaned_up}");
