@@ -87,6 +87,10 @@ export const firstNew = (mark: number, me: string): Query => ({
   only: [{ field: 'line', is: 'at_least', value: mark + 1 }, { field: 'from', is: 'not', value: me }, { field: 'gone', is: 'missing' }],
 });
 /** A thread, newest first, so the latest come first however long it is. */
+/** Threads that somebody is in and where something was said after a number. */
+export const newThreads = (after: number, me: string): Query => ({
+  kind: 'message', limit: 50, sort: [{ field: 'last_n', down: true }], only: [{ field: 'last_n', is: 'at_least', value: after + 1 }, { field: 'people', is: 'has', value: me }],
+});
 export const repliesQuery = (root: string, limit: number): Query => ({
   kind: 'message', limit, sort: [{ field: 'spot', down: true }],
   only: [{ field: 'spot', is: 'at_least', value: `${root}/` }, { field: 'spot', is: 'below', value: `${root}0` }],

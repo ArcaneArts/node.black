@@ -99,8 +99,8 @@ function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
     { name: 'Apps', places: appPlaces },
     { name: 'Always synced', places: kept.map((one): Place => ({ ...leadOf(one), id: `kept-${one.ref}`, name: one.name, to: address(one), sync: device.of(one.ref) })) },
   ];
-  const tabs = only ? appPlaces.filter((one) => one.id === `app-${only}`) : [top, { ...shared, name: 'Shared' }, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
-  const at = route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : 'tree';
+  const tabs = only ? [...appPlaces.filter((one) => one.id === `app-${only}`), notices, mine].filter((one) => one !== undefined) : [top, { ...shared, name: 'Shared' }, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
+  const at = route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree';
 
   const search = useMemo(() => async (text: string): Promise<readonly Hit[]> => {
     if (!text) return (await client.ask('activity', { limit: 30 })).items.flatMap((one, i, all): Hit[] => (all.findIndex((each) => each.ref === one.ref) === i ? [{ id: one.ref, name: one.name, to: toRef(one.ref), icon: undefined }] : []));
@@ -233,8 +233,11 @@ function NodePage({ node, at }: { node: Entry; at: Part }) {
   const { web, appOf, nameOf: called, shut } = useKinds();
   const address = useAddress();
   const route = useRoute();
+  const { only } = useSetup();
   const app = appOf(node.kind);
-  const own = web(node.kind)?.screen;
+  const screen = web(node.kind)?.screen;
+  // In an app for one job, what it is about opens in it.
+  const own = only !== undefined && app?.id === only ? undefined : screen;
   const away = !own && app && node.level !== null && !route.query.has('files');
   useEffect(() => {
     if (away) replace(address(node, { at }));
