@@ -8,7 +8,7 @@
 export type What = 'picture' | 'page' | 'rich' | 'code' | 'plain' | 'log' | 'video' | 'sound' | 'pdf' | 'web' | 'grid' | 'font' | 'archive' | 'mailbox' | 'people' | 'reading' | 'other';
 
 const ENDINGS: Readonly<Record<Exclude<What, 'other'>, string>> = {
-  picture: 'png apng jpg jpeg jfif gif webp avif svg bmp ico heic heif tif tiff psd tga qoi dds ppm pgm pbm pnm pam dng cr2 cr3 nef nrw arw srf sr2 orf rw2 raf pef srw 3fr erf kdc mrw iiq rwl',
+  picture: 'png apng jpg jpeg jfif gif webp avif svg bmp ico heic heif tif tiff psd psb tga qoi dds ppm pgm pbm pnm pam dng cr2 cr3 nef nrw arw srf sr2 orf rw2 raf pef srw 3fr erf kdc mrw iiq rwl',
   page: 'md markdown',
   rich: 'rtf',
   plain: 'txt text srt vtt',

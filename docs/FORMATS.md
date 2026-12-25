@@ -94,7 +94,7 @@ If a browser cannot draw it, the server makes a copy that every browser can. The
 | HEIC, HEIF, as iPhones take photos | A copy | Drawn | The photo itself, with its colors and the right way up |
 | TIFF | A copy | Drawn | The first page |
 | DNG, CR2, CR3, NEF, NRW, ARW, SRF, SR2, ORF, RW2, RAF, PEF, SRW and other files of cameras | A copy | A copy | The largest finished picture that the camera put inside. What the sensor saw is not developed. |
-| Photoshop (`.psd`) | A copy | A copy | All layers together, as Photoshop saves them for others |
+| Photoshop (`.psd`, `.psb`) | A copy | A copy | All layers together, as Photoshop saves them for others |
 | TGA, DDS, QOI, PPM, PGM, PBM, PAM | A copy | A copy | The picture itself. One with few pixels, such as a texture, stays exact. |
 
 A picture is unpacked in the process for files from strangers. One with more than 64 million pixels, or that would take more than 400 MB, is refused.

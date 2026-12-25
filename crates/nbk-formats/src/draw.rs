@@ -5,11 +5,9 @@ use crate::picture::{self, PIXELS};
 use crate::source::ReadSeek;
 use crate::{Error, Limit, Result};
 use image::{DynamicImage, ImageDecoder, ImageError, ImageFormat, ImageReader};
-use image::{RgbImage, RgbaImage, metadata::Orientation};
+use image::{GrayImage, RgbImage, RgbaImage, metadata::Orientation};
 use memchr::memmem;
-use std::io::{Cursor, Read};
-use zune_core::result::DecodingResult;
-use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+use std::io::{BufReader, Cursor, Read};
 
 /// The longest side of a picture that is unpacked.
 const LONGEST: u32 = 30_000;
@@ -59,7 +57,7 @@ pub(crate) fn other(bytes: &[u8]) -> Option<Other> {
         () if is(4, b"ftypcrx ") => Some(Other::Raw),
         () if is(4, b"ftyp") && is_heic(bytes) => Some(Other::Heic),
         () if raw.iter().any(|raw| is(0, raw)) || is_raw_tiff(bytes) => Some(Other::Raw),
-        () if is(0, b"8BPS\0\x01") => Some(Other::Photoshop),
+        () if is(0, b"8BPS\0\x01") || is(0, b"8BPS\0\x02") => Some(Other::Photoshop),
         () if is_targa(bytes) => Some(Other::Targa),
         () => None,
     }
@@ -180,6 +178,14 @@ pub(crate) fn size(file: &mut impl ReadSeek) -> Result<Option<(u32, u32)>> {
     }
 }
 
+/// How large a picture is that only the library for unpacking knows.
+pub(crate) fn measure(file: &mut impl ReadSeek) -> Result<(u32, u32)> {
+    let not = |_| Error::not_that("a picture");
+    file.rewind()?;
+    let reader = ImageReader::new(BufReader::new(file)).with_guessed_format()?;
+    reader.into_dimensions().map_err(not)
+}
+
 /// Whether [`draw`] knows it, by its first bytes.
 pub(crate) fn can_draw(start: &[u8]) -> bool {
     other(start).is_some()
@@ -269,34 +275,122 @@ fn turned(bytes: &[u8]) -> Option<Orientation> {
     Orientation::from_exif(u8::try_from(field.value.get_uint(0)?).ok()?)
 }
 
-/// The picture of all layers together, which Photoshop puts at the end.
+/// The picture of all layers together, which Photoshop puts at the end for programs
+/// that know nothing about layers. One color after the other, each for all of the
+/// picture.
 fn photoshop(bytes: &[u8]) -> Result<Drawn> {
-    let wrong = |e: zune_psd::errors::PSDDecodeErrors| Error::damaged(format!("{e:?}"));
-    let options = DecoderOptions::default()
-        .set_max_width(LONGEST as usize)
-        .set_max_height(LONGEST as usize);
-    let mut decoder = zune_psd::PSDDecoder::new_with_options(ZCursor::new(bytes), options);
-    decoder.decode_headers().map_err(wrong)?;
-    let (wide, high) = decoder
-        .dimensions()
-        .ok_or_else(|| Error::damaged("it has no size"))?;
-    if (wide * high) as u64 > PIXELS {
+    let short = || Error::damaged("it stops halfway");
+    let number = |at: usize, long: usize| {
+        let part = bytes.get(at..at.checked_add(long)?)?;
+        Some(part.iter().fold(0_u64, |n, b| n << 8 | u64::from(*b)))
+    };
+    let head = || {
+        Some([
+            number(4, 2)?,
+            number(12, 2)?,
+            number(22, 2)?,
+            number(24, 2)?,
+        ])
+    };
+    let [version, channels, depth, mode] = head().ok_or_else(short)?;
+    let (high, wide) = number(14, 4).zip(number(18, 4)).ok_or_else(short)?;
+    if wide == 0 || high == 0 || wide * high > PIXELS {
         return Err(Error::too_much(Limit::Memory));
     }
-    let colors = decoder.colorspace();
-    let bytes = match decoder.decode().map_err(wrong)? {
-        DecodingResult::U8(bytes) => bytes,
-        DecodingResult::U16(all) => all.into_iter().map(|n| (n >> 8) as u8).collect(),
-        _ => return Err(Error::unsupported("a picture with this many colors")),
+    // Gray, red with green and blue, and what printers use.
+    let colors = match mode {
+        1 | 8 => 1,
+        3 => 3,
+        4 => 4,
+        _ => 0,
     };
+    if colors == 0 || channels < colors || channels > 56 || !matches!(depth, 8 | 16) {
+        return Err(Error::unsupported("a picture with these colors"));
+    }
+    // Large ones have longer numbers.
+    let large = version == 2;
+    let mut at = 26_usize;
+    for long in [4, 4, if large { 8 } else { 4 }] {
+        let skip = number(at, long).and_then(|n| usize::try_from(n).ok());
+        at = skip
+            .and_then(|n| at.checked_add(long)?.checked_add(n))
+            .ok_or_else(short)?;
+    }
+    let packed = number(at, 2).ok_or_else(short)?;
+    at += 2;
+    let (wide, high, colors) = (wide as usize, high as usize, colors as usize);
+    let each = depth as usize / 8;
+    let row = wide * each;
+    // How long each row is comes first, if they are packed.
+    let count = if large { 4 } else { 2 };
+    let mut lengths = at;
+    if packed == 1 {
+        at += high * channels as usize * count;
+    } else if packed != 0 {
+        return Err(Error::unsupported("the way this picture is packed"));
+    }
+    let mut out = vec![0_u8; wide * high * colors];
+    let mut line = Vec::with_capacity(row);
+    for color in 0..colors {
+        for y in 0..high {
+            line.clear();
+            let long = match packed {
+                1 => number(lengths, count).ok_or_else(short)? as usize,
+                _ => row,
+            };
+            lengths += count;
+            let end = at.checked_add(long).ok_or_else(short)?;
+            let from = bytes.get(at..end).ok_or_else(short)?;
+            match packed {
+                1 => unroll(from, row, &mut line),
+                _ => line.extend(from),
+            }
+            at = end;
+            line.resize(row, 0);
+            let start = y * wide * colors + color;
+            let pixels = out[start..].iter_mut().step_by(colors);
+            for (pixel, value) in pixels.zip(line.chunks_exact(each)) {
+                *pixel = value[0];
+            }
+        }
+    }
     let (w, h) = (wide as u32, high as u32);
     let none = || Error::damaged("its size makes no sense");
     Ok(match colors {
-        Some(ColorSpace::RGB) => Drawn::of(RgbImage::from_raw(w, h, bytes).ok_or_else(none)?),
-        Some(ColorSpace::RGBA) => Drawn::of(RgbaImage::from_raw(w, h, bytes).ok_or_else(none)?),
-        Some(ColorSpace::Luma) => {
-            Drawn::of(image::GrayImage::from_raw(w, h, bytes).ok_or_else(none)?)
+        1 => Drawn::of(GrayImage::from_raw(w, h, out).ok_or_else(none)?),
+        3 => Drawn::of(RgbImage::from_raw(w, h, out).ok_or_else(none)?),
+        _ => {
+            // Without the profile of a printer this is only close.
+            let mix = |ink: u8, black: u8| (u16::from(ink) * u16::from(black) / 255) as u8;
+            let rgb = out
+                .chunks_exact(4)
+                .flat_map(|p| [0, 1, 2].map(|i| mix(p[i], p[3])));
+            Drawn::of(RgbImage::from_raw(w, h, rgb.collect()).ok_or_else(none)?)
         }
-        _ => return Err(Error::unsupported("a picture with these colors")),
     })
+}
+
+/// One row: a number, and then as many bytes as they are, or one of them many
+/// times.
+fn unroll(mut from: &[u8], row: usize, into: &mut Vec<u8>) {
+    while let [head, rest @ ..] = from
+        && into.len() < row
+    {
+        let head = head.cast_signed();
+        from = match (head, rest) {
+            (-128, rest) => rest,
+            (0.., rest) => {
+                let long = (head as usize + 1).min(rest.len());
+                into.extend(&rest[..long]);
+                &rest[long..]
+            }
+            (_, [value, rest @ ..]) => {
+                let times = (1 - isize::from(head)).unsigned_abs();
+                into.extend(std::iter::repeat_n(*value, times));
+                rest
+            }
+            (_, []) => return,
+        };
+    }
+    into.truncate(row);
 }

@@ -58,12 +58,14 @@ pub fn read(file: impl ReadSeek) -> Result<Photo> {
         Some(size) => size,
         None => {
             file.rewind()?;
-            let size = imagesize::reader_size(&mut file);
-            let size = size.map_err(|_| Error::not_that("a picture"))?;
+            let size = imagesize::reader_size(&mut file).ok();
             // A Windows bitmap may be stored from the top down, and says so with a
             // height below zero.
             let side = |n: usize| (n as u32).cast_signed().unsigned_abs();
-            (side(size.width), side(size.height))
+            match size {
+                Some(size) => (side(size.width), side(size.height)),
+                None => draw::measure(&mut file)?,
+            }
         }
     };
     file.rewind()?;
@@ -163,7 +165,7 @@ const FEW: u64 = 512 * 512;
 
 /// The picture in a file, or the file itself if it is one.
 fn to_look_at(mut file: impl ReadSeek) -> Result<Vec<u8>> {
-    let none = || Error::unsupported("a picture of this file");
+    let none = || Error::unsupported("a small picture of this file");
     let mut all = Vec::new();
     file.rewind()?;
     file.read_to_end(&mut all)?;

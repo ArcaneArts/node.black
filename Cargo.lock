@@ -2838,8 +2838,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "tokio",
- "zune-core",
- "zune-psd",
 ]
 
 [[package]]
@@ -5653,15 +5651,6 @@ name = "zune-jpeg"
 version = "0.5.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
-dependencies = [
- "zune-core",
-]
-
-[[package]]
-name = "zune-psd"
-version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8a518b7a7bee76246a6c783d795c56204cd9184ce0e2e4483717f1b9438c902c"
 dependencies = [
  "zune-core",
 ]

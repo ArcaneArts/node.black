@@ -32,7 +32,6 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [keyring](https://github.com/open-source-cooperative/keyring-rs) | MIT or Apache-2.0 | Keeps the key of a desktop app in the system's keychain |
 | [lofty](https://github.com/Serial-ATA/lofty-rs) | MIT or Apache-2.0 | The title, the length and the cover of a song |
 | [heic](https://github.com/imazen/heic), with `heic-core` and the small libraries of its makers for vector instructions | AGPL-3.0, those MIT or Apache-2.0 | Unpacking photos of iPhones. We take it under the AGPL. A commercial license exists as well. |
-| [zune-psd](https://github.com/etemesi254/zune-image) | MIT, Apache-2.0 or Zlib | Photoshop files |
 | [memchr](https://github.com/BurntSushi/memchr), [regex](https://github.com/rust-lang/regex) | MIT or Unlicense, MIT or Apache-2.0 | Finding words in logs |
 | [miniz_oxide](https://github.com/Frommi/miniz_oxide), [crc32fast](https://github.com/srijs/rust-crc32fast) | MIT, Zlib or Apache-2.0, MIT or Apache-2.0 | Reading a part of what is packed |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |

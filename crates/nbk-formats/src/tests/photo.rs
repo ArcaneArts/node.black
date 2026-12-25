@@ -307,7 +307,7 @@ fn a_photo_of_an_iphone_has_a_copy_that_every_browser_shows() {
 
 /// The file of a camera: a TIFF with a tiny picture first, what the sensor saw in a
 /// JPEG of its own kind, and a finished picture.
-fn raw(orientation: u16) -> Vec<u8> {
+pub fn raw(orientation: u16) -> Vec<u8> {
     let entry = |tag: u16, kind: u16, value: u32| {
         let mut out = tag.to_le_bytes().to_vec();
         out.extend(kind.to_le_bytes());
@@ -345,6 +345,32 @@ fn the_file_of_a_camera_shows_the_picture_it_has_inside() {
     assert!(matches!(none, Err(Error::Unsupported { .. })), "{none:?}");
 }
 
+/// Red and blue, 64 by 32 pixels: the head, and all of the red, the green and the
+/// blue one after the other.
+fn planes() -> (&'static [u8], Vec<Vec<u8>>) {
+    let rgb = painted(64, 32, false).to_rgb8();
+    let one = |color: usize| rgb.pixels().map(|p| p.0[color]).collect();
+    let head = b"8BPS\0\x01\0\0\0\0\0\0\0\x03\0\0\0\x20\0\0\0\x40\0\x08\0\x03";
+    (head, (0..3).map(one).collect())
+}
+
+/// Without a palette, notes or layers.
+pub fn photoshop() -> Vec<u8> {
+    let (head, planes) = planes();
+    [head, &[0; 14], &planes.concat()].concat()
+}
+
+/// The same, packed row by row: half of one color and half of the other.
+fn photoshop_packed() -> Vec<u8> {
+    let (head, planes) = planes();
+    let row = |row: &[u8]| [0xe1, row[0], 0xe1, row[63]];
+    let rows: Vec<u8> = planes
+        .iter()
+        .flat_map(|plane| plane.chunks(64).flat_map(row))
+        .collect();
+    [head, &[0; 12], &[0, 1], &[0, 4].repeat(96), &rows].concat()
+}
+
 #[test]
 fn other_pictures_that_browsers_do_not_know() {
     let picture = painted(64, 32, false);
@@ -363,19 +389,13 @@ fn other_pictures_that_browsers_do_not_know() {
         assert!(same == picture.to_rgb8(), "{format:?}");
         assert_eq!(read(Cursor::new(&file)).unwrap().width, 64, "{format:?}");
     }
-    // Photoshop: the head, no colors, notes or layers, and all of the red, the green
-    // and the blue one after the other.
-    let mut file = b"8BPS\0\x01\0\0\0\0\0\0\0\x03\0\0\0\x20\0\0\0\x40\0\x08\0\x03".to_vec();
-    file.extend([0; 12]);
-    file.extend([0; 2]);
-    let rgb = picture.to_rgb8();
-    for color in 0..3 {
-        file.extend(rgb.pixels().map(|p| p.0[color]));
+    for file in [photoshop(), photoshop_packed()] {
+        let copy = preview(Cursor::new(&file), 3200).unwrap();
+        assert_eq!(is_painted(&copy.bytes), (64, 32));
+        for end in (0..file.len()).step_by(7) {
+            assert!(preview(Cursor::new(&file[..end]), 3200).is_err());
+        }
     }
-    assert_eq!(
-        is_painted(&preview(Cursor::new(&file), 3200).unwrap().bytes),
-        (64, 32)
-    );
     // Large ones are made smaller, and are photos.
     let large = saved(&painted(4000, 1000, false), ImageFormat::Tiff);
     let copy = preview(Cursor::new(large), 3200).unwrap();
