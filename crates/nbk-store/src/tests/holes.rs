@@ -5,6 +5,7 @@
 use super::dump::recount;
 use super::faults::{fails_from, fails_once, when, works_again};
 use super::kinds::*;
+use super::steps::an_old_store;
 use crate::db::{Db, IfMissing, Layout, Step};
 use crate::types::*;
 use crate::{Error, Storage, Store};
@@ -376,4 +377,41 @@ fn a_node_in_doubt_keeps_its_file() {
     assert!(folder.path().join("nodes/new.db").exists());
     assert!(!store.create(new).unwrap().repeated);
     assert_eq!(recount(folder.path()), Vec::<String>::new());
+}
+
+/// An older store is brought up to date on a disk that fails somewhere on the
+/// way. It has to be the old one still, or the new one, and open the next time.
+#[test]
+fn an_upgrade_that_fails_can_be_done_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut failed = 0;
+    let steps = [
+        "begin a write",
+        "flush a write",
+        "upgrade a file by one version",
+        "flush the folder of a file",
+        "flush the folder of the store",
+    ];
+    for step in steps {
+        for nth in 1.. {
+            let at = folder.path().join(format!("{step} {nth}"));
+            an_old_store(&at);
+            fails_from(step, nth);
+            let opened = Store::open(&at).map(drop);
+            works_again();
+            let Err(e) = opened else {
+                break; // It never comes there that often.
+            };
+            assert!(matches!(e, Error::Full { .. }), "{step} {nth}: {e}");
+            failed += 1;
+            let store = Store::open(&at).unwrap();
+            let names = store.children("top", None, 9).unwrap().into_iter();
+            let names: Vec<_> = names.map(|e| e.id).collect();
+            assert_eq!(names, ["people", "readme"], "{step} {nth}");
+            assert_eq!(store.versions("readme").unwrap().len(), 1);
+            drop(store);
+            assert_eq!(recount(&at), Vec::<String>::new(), "{step} {nth}");
+        }
+    }
+    assert!(failed >= steps.len(), "only {failed} failed");
 }

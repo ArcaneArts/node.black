@@ -3,6 +3,8 @@
 //! never half there.
 
 use super::dump::recount;
+use super::faults::QUICK;
+use super::kill::{finish, start_with};
 use super::kinds::*;
 use crate::types::*;
 use crate::{Error, Storage, Store};
@@ -312,4 +314,117 @@ fn a_repeated_deletion_never_touches_the_next_node() {
         let _: Value = Value::Null;
     }
     assert_eq!(recount(folder.path()), Vec::<String>::new());
+}
+
+/// In the child: far more at once than there are files to open. Most of it may
+/// fail. What was confirmed is written down.
+pub fn no_files_left(folder: &Path) {
+    let store = &Store::open(&folder.join("store")).unwrap();
+    store
+        .create(create("top", None, page(), by(1, "")))
+        .unwrap();
+    let blob = store.put_blob("text", &mut &b"downloaded"[..]).unwrap();
+    let nodes: Vec<_> = (0..60).map(|n| format!("n{n}")).collect();
+    for node in &nodes {
+        store
+            .create(create(node, Some("top"), things(), by(2, "")))
+            .unwrap();
+    }
+    let done = &super::kill::Journal::open(&folder.join("journal"));
+    let nodes = &nodes;
+    std::thread::scope(|scope| {
+        // Downloads that nobody finishes, until no more can be opened.
+        let mut open = Vec::new();
+        while let Ok(reader) = store.read_blob(&blob.blob().id) {
+            open.push(reader);
+        }
+        assert!(open.len() > 50, "{}", open.len());
+        for who in 0..1000 {
+            scope.spawn(move || {
+                let id = format!("t{who}");
+                let held = store.put_blob("files", &mut id.as_bytes());
+                let Ok(held) = held else { return };
+                let node = &nodes[who % nodes.len()];
+                let cover = held.blob().id.clone();
+                let changes = vec![Change::Put(thing(&id, json!({ "cover": cover })))];
+                let mut save = save(node, things(), by(5, &id), Base::Touched(9999), changes);
+                save.blobs = vec![held];
+                if store.save(save).is_ok() {
+                    done.confirmed(&json!([node, id]));
+                }
+            });
+            if who % 20 == 0 {
+                open.pop();
+            }
+        }
+    });
+    // Everything works again.
+    let changes = vec![Change::Put(thing("last", json!({ "rank": 1 })))];
+    let last = save("n1", things(), by(9, "last"), Base::Touched(9999), changes);
+    assert!(store.save(last).unwrap().shown);
+    store.tidy().unwrap();
+    store.clean_up().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_thousand_calls_without_a_file_to_open_lose_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut shell = std::process::Command::new("sh");
+    shell
+        .args(["-c", "ulimit -n 256 && exec \"$0\" \"$@\""])
+        .arg(std::env::current_exe().unwrap());
+    finish(start_with(
+        shell,
+        "store: no files left",
+        folder.path(),
+        &[QUICK],
+    ));
+    let at = folder.path().join("store");
+    let store = Store::open(&at).unwrap();
+    assert_eq!(recount(&at), Vec::<String>::new());
+    let done = super::kill::journal(&folder.path().join("journal"));
+    assert!(!done.is_empty(), "nothing worked at all");
+    println!("{} of 1000 were confirmed", done.len());
+    for (change, _) in done {
+        let (node, id) = (change[0].as_str().unwrap(), change[1].as_str().unwrap());
+        let there = store.record(node, "thing", id).unwrap().it.unwrap();
+        assert_eq!(read(&store, there.text("cover")).unwrap(), id);
+    }
+}
+
+/// Whoever runs what is due uses the number of the wake to recognize the save,
+/// as [`Due::number`] says. After an older central database was put back it gives
+/// the same numbers out again, and the node's file still knows the first ones.
+#[test]
+fn a_number_of_a_wake_is_never_used_twice() {
+    let folder = tempfile::tempdir().unwrap();
+    drop(prepared(folder.path()));
+    let org = back_up(folder.path());
+    let round = |rank: i64| {
+        let store = Store::open(folder.path()).unwrap();
+        let mut ask = save("list", things(), by(1, ""), Base::Touched(99), vec![]);
+        ask.outcome.wakes = vec![Wake {
+            runner: "send".into(),
+            at: 5,
+            mine: false,
+        }];
+        store.save(ask).unwrap();
+        let due = store.due(9, 9).unwrap().pop().unwrap();
+        let changes = vec![Change::Put(thing("sent", json!({ "rank": rank })))];
+        let request = format!("wake-{}", due.number);
+        let mut run = save("list", things(), by(9, &request), Base::Touched(99), changes);
+        run.runner = Some("send".into());
+        run.woken = Some(due.number);
+        store.save(run).unwrap();
+        let sent = store.record("list", "thing", "sent").unwrap().it.unwrap();
+        (sent.number("rank"), store.due(9, 9).unwrap())
+    };
+    assert_eq!(round(1), (Some(1), vec![]));
+    put_back(folder.path(), &org);
+    assert_eq!(
+        round(2),
+        (Some(2), vec![]),
+        "what the runner did is not saved, and it is due for ever"
+    );
 }

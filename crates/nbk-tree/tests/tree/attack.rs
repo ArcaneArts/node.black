@@ -232,3 +232,52 @@ async fn a_quota_does_not_bring_back_an_account_as_it_was() {
         .find(|c| c["id"] == *connection);
     assert_eq!(one.unwrap()["on"], false, "the AI is back in: {one:#?}");
 }
+
+/// A request whose answer got lost is sent again. It is not done twice, and the
+/// answer is the first one, not an error about what the first one did.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_that_is_sent_again_gets_its_answer_again() {
+    let stage = Stage::new().await;
+    let list = stage.make("/", "list", "list").await;
+    let old = stage.make("/", "old.txt", "text").await;
+    stage.make("/", "folder", "folder").await;
+    let gone = stage.make("/", "gone.txt", "text").await;
+    stage.ok(&stage.dana, "trash", json!({ "ref": gone })).await;
+    let mut wrong = Vec::new();
+    let all = [
+        (
+            "create",
+            json!({ "in": "/", "name": "new.txt", "text": "x" }),
+        ),
+        ("write", json!({ "ref": "/old.txt", "text": "y" })),
+        (
+            "move",
+            json!({ "ref": old, "to": "/folder", "name": "z.txt" }),
+        ),
+        ("link", json!({ "in": "/", "name": "link", "to": list })),
+        (
+            "call",
+            json!({ "ref": list, "action": "add", "input": { "title": "x" } }),
+        ),
+        ("set_settings", json!({ "ref": list, "own": { "n": 1 } })),
+        ("trash", json!({ "ref": old })),
+        ("restore", json!({ "ref": old })),
+        ("delete", json!({ "ref": gone })),
+    ];
+    for (id, input) in all {
+        let mut answers = Vec::new();
+        for _ in 0..2 {
+            let op = Op::parse(id, input.clone()).unwrap();
+            let id = Some(format!("one {id}"));
+            answers.push(stage.tree.run(&stage.dana, Request { op, id }).await);
+        }
+        let [first, again] = &answers[..] else {
+            unreachable!()
+        };
+        first.as_ref().unwrap_or_else(|e| panic!("{id}: {e}"));
+        if format!("{first:?}") != format!("{again:?}") {
+            wrong.push(format!("{id}: {again:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

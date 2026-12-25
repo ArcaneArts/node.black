@@ -85,6 +85,7 @@ fn child() {
         "store: full" => super::steps::scenario_on_a_full_disk(&folder),
         "store: many files" => super::many::scenario(&folder),
         "store: open" => super::steps::just_open(&folder),
+        "store: no files left" => super::attack::no_files_left(&folder),
         "store: random" => super::random::scenario(&folder),
         other => panic!("there is no scenario {other}"),
     }
