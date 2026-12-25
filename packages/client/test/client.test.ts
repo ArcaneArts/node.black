@@ -79,6 +79,15 @@ test('a refused change is taken back, and somebody is told', async (t) => {
   assert.deepEqual(problems.map((one) => one.message), ['There is something called launch brief.md here already']);
 });
 
+test('a new name counts everywhere from the first moment', async (t) => {
+  const { client } = open(t);
+  await look(t, client, 'get', { ref: '/projects/api/README.md' });
+  const it = client.do('move', { ref: 'node:readme', name: 'rules.md' });
+  assert.equal(client.entry('node:readme')?.name, 'rules.md');
+  await it.done;
+  assert.equal(client.entry('node:readme')?.name, 'rules.md');
+});
+
 test('something that moves leaves one list and arrives in the other', async (t) => {
   const { client } = open(t, { wire: standIn({ wait: 20 }) });
   const from = await look(t, client, 'list', { ref: 'node:api' });
@@ -206,6 +215,129 @@ test('waiting changes survive closing the app', async (t) => {
   const now = (await wire.run('list', { ref: 'node:api' })).items.map((one) => one.name);
   assert.ok(now.includes('written at sea.md') && !now.includes('README.md'));
   assert.deepEqual(await keep.all('change:'), []);
+});
+
+test('something made without a connection can be opened, written and renamed at once', async (t) => {
+  const wire = standIn();
+  const keep = memoryKeep();
+  const first = open(t, { wire, keep });
+  await look(t, first.client, 'get', { ref: 'node:api' });
+  await look(t, first.client, 'list', { ref: 'node:api' });
+  wire.plug(false);
+  const [id, ref] = ['0'.repeat(32), `node:${'0'.repeat(32)}`];
+  first.client.do('create', { in: 'node:api', id, name: 'new note.md', kind: 'file', text: 'calm' });
+  const [node, text] = [await look(t, first.client, 'get', { ref }), await look(t, first.client, 'read', { ref })];
+  assert.deepEqual([node.now().data?.name, node.now().data?.above.at(-1)?.name, node.now().loading], ['new note.md', 'api', false]);
+  assert.equal(text.now().data?.text, 'calm');
+  first.client.do('write', { ref, text: 'calm, and then not' });
+  assert.equal((await first.client.ask('read', { ref })).text, 'calm, and then not');
+  assert.ok((await first.client.ask('list', { ref: 'node:api' })).items.some((one) => one.ref === ref));
+  first.client.do('move', { ref, name: 'wind.md' });
+  assert.equal(text.now().data?.text, 'calm, and then not');
+  assert.equal(node.now().data?.name, 'wind.md');
+  await calm();
+  first.stop();
+  // The app was closed, and there is still no connection.
+  const second = open(t, { wire, keep });
+  const list = await look(t, second.client, 'list', { ref: 'node:api' });
+  assert.ok(names(list.now())?.includes('wind.md'), `it has ${names(list.now())?.join(', ')}`);
+  assert.equal((await look(t, second.client, 'read', { ref })).now().data?.text, 'calm, and then not');
+  wire.plug(true);
+  await calm();
+  assert.equal((await wire.run('read', { ref })).text, 'calm, and then not');
+  assert.equal((await wire.run('get', { ref })).name, 'wind.md');
+  assert.ok(names(list.now())?.includes('wind.md'));
+  assert.deepEqual([...first.problems, ...second.problems], []);
+});
+
+test('what was written without a connection never ends with a no', async (t) => {
+  const wire = standIn();
+  const keep = memoryKeep();
+  const first = open(t, { wire, keep });
+  for (const ref of ['node:api', 'node:contracts', 'node:readme', 'node:brief']) await look(t, first.client, 'get', { ref });
+  const base = (await wire.run('read', { ref: 'node:readme' })).rev;
+  wire.plug(false);
+  const [folder, inside, late] = ['a', 'b', 'c'].map((one) => one.repeat(32));
+  // The name is taken, by a folder nobody here could know of.
+  first.client.do('create', { in: 'node:api', id: folder, name: 'launch brief.md', kind: 'folder' });
+  first.client.do('create', { in: `node:${folder}`, id: inside, name: 'swell.md', kind: 'file', text: 'high' });
+  first.client.do('write', { ref: `node:${inside}`, text: 'very high' });
+  // The folder is thrown away meanwhile.
+  first.client.do('create', { in: 'node:contracts', id: late, name: 'tide.md', kind: 'file', text: 'low' });
+  // So is the page, and somebody else writes on the other one.
+  first.client.do('write', { ref: 'node:brief', text: 'mine' });
+  first.client.do('write', { ref: 'node:readme', base, text: 'from the boat' });
+  await calm();
+  first.stop();
+  await wire.other('dana', 'write', { ref: 'node:readme', text: 'from the desk' });
+  await wire.other('dana', 'trash', { ref: 'node:contracts' });
+  const moved: string[] = [];
+  const second = open(t, { wire, keep, onElsewhere: ({ name, above }) => moved.push(`${above.at(-1)?.name}/${name}`) });
+  await calm();
+  // Still without one, more is written on the same page. It counts as one change.
+  second.client.do('write', { ref: 'node:brief', text: 'mine, and more' });
+  await calm();
+  assert.equal(second.client.onTheWay().filter((one) => one.input.ref === 'node:brief').length, 1);
+  wire.plug(true);
+  await settle(400);
+  assert.deepEqual(second.client.onTheWay(), []);
+  assert.deepEqual(await keep.all('change:'), []);
+  assert.equal((await wire.run('read', { ref: `node:${inside}` })).text, 'very high');
+  assert.equal((await wire.run('get', { ref: `node:${folder}` })).name, 'launch brief 2.md');
+  const tide = await wire.run('get', { ref: `node:${late}` });
+  assert.deepEqual([tide.name, tide.above.at(-1)?.ref], ['tide.md', 'node:sam']);
+  assert.equal((await wire.run('read', { ref: 'node:readme' })).text, 'from the desk');
+  const copy = (await wire.run('list', { ref: 'node:api' })).items.find((one) => one.name === 'README (from sam).md');
+  assert.equal(copy && (await wire.run('read', { ref: copy.ref })).text, 'from the boat');
+  assert.equal((await wire.run('read', { ref: 'node:brief' })).text, 'mine, and more');
+  assert.deepEqual(moved.sort(), ['api/README (from sam).md', 'api/launch brief 2.md', 'sam/tide.md']);
+  assert.deepEqual(second.problems, []);
+});
+
+test('a page that is gone when the words arrive gives them back', async (t) => {
+  const wire = standIn();
+  const { client, problems } = open(t, { wire });
+  await look(t, client, 'get', { ref: 'node:readme' });
+  wire.plug(false);
+  const it = client.do('write', { ref: 'node:readme', text: 'only here' }, { quiet: true });
+  const answer = assert.rejects(it.done, (e) => e instanceof Problem);
+  await calm();
+  await wire.other('sam', 'trash', { ref: 'node:readme' });
+  await wire.other('sam', 'delete', { ref: 'node:readme' });
+  wire.plug(true);
+  await answer;
+  await calm();
+  const [copy] = (await wire.run('list', { ref: 'node:sam' })).items.filter((one) => one.name.startsWith('README'));
+  assert.equal(copy && (await wire.run('read', { ref: copy.ref })).text, 'only here');
+  assert.deepEqual(problems, []);
+});
+
+test('being signed out, or a full server, throws nothing away', async (t) => {
+  const real = standIn();
+  const keep = memoryKeep();
+  let wrong: 'signed_out' | 'full' | undefined = 'signed_out';
+  const wire: Wire = { ...real, run: async (op, input, options) => {
+    if (wrong && op === 'write') throw new Problem(wrong === 'full' ? { error: wrong, what: 'server' } : { error: wrong });
+    return real.run(op, input, options);
+  } };
+  let out = 0;
+  const first = open(t, { wire, keep, onSignedOut: () => { out += 1; } });
+  first.client.do('write', { ref: 'node:readme', text: 'half a sentence' });
+  await calm();
+  assert.ok(out > 0);
+  first.stop();
+  wrong = 'full';
+  const second = open(t, { wire, keep });
+  await calm();
+  assert.equal(second.problems.length, 1);
+  // Everything else goes on.
+  await second.client.do('move', { ref: 'node:brief', name: 'later.md' }).done;
+  second.stop();
+  wrong = undefined;
+  const third = open(t, { wire, keep });
+  await calm();
+  assert.equal((await real.run('read', { ref: 'node:readme' })).text, 'half a sentence');
+  assert.deepEqual([third.problems, await keep.all('change:')], [[], []]);
 });
 
 test('if the answer gets lost, the change is still made only once', async (t) => {
@@ -346,6 +478,30 @@ test('changes to one thing go out one after the other', async (t) => {
   const second = client.do('write', { ref: 'node:readme', text: 'second' });
   await Promise.all([first.done, second.done]);
   assert.deepEqual(order, ['first', 'second']);
+});
+
+test('what goes into something new comes after it, however slow that is', async (t) => {
+  const real = standIn();
+  let cut = false;
+  const wire: Wire = { ...real, run: async (op, input, options) => {
+    const { kind, name } = input as { kind?: string; name?: string };
+    if (op === 'create' && kind === 'folder') {
+      await settle(60);
+      if (name === 'cut') { cut = !cut; if (cut) throw new Unreachable(); }
+    }
+    return real.run(op, input, options);
+  } };
+  const { client, problems } = open(t, { wire });
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((one) => one.repeat(32));
+  client.do('create', { in: 'node:api', id: a, name: 'slow', kind: 'folder' });
+  client.do('create', { in: `node:${a}`, id: b, name: 'one.md', kind: 'file', text: 'one' });
+  await client.do('move', { ref: 'node:readme', to: `node:${a}` }).done;
+  assert.deepEqual((await real.run('list', { ref: `node:${a}` })).items.map((one) => one.name), ['one.md', 'README.md']);
+  // The folder does not get through at first, and the server is there for the rest.
+  client.do('create', { in: 'node:api', id: c, name: 'cut', kind: 'folder' });
+  await client.do('create', { in: `node:${c}`, id: d, name: 'two.md', kind: 'file', text: 'two' }).done;
+  assert.equal((await real.run('read', { ref: `node:${d}` })).text, 'two');
+  assert.deepEqual(problems, []);
 });
 
 test('an upload says how far it is', async (t) => {

@@ -100,7 +100,11 @@ export function TextEditor({ file, id, show, locked = false, onChange, onSave, C
       performance.measure('opened', { start });
       setEditor(editor);
       shared?.attach(editor.view);
-      if (focus) editor.focus();
+      if (focus) {
+        // Where somebody goes on writing.
+        editor.view.dispatch({ selection: { anchor: editor.view.state.doc.length } });
+        editor.focus();
+      }
     };
     // Something typed here may never have reached the server.
     if (store) void store.read().then(make, () => make(null));

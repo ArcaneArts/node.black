@@ -332,7 +332,7 @@ impl Inner {
             Op::Undo(it) => Answer::Undo(self.undo(me, by, &it, work)?),
             Op::UndoSince(it) => Answer::UndoSince(self.undo_since(me, by, &it, work)?),
 
-            Op::Backlinks(_) => return not_yet("backlinks"),
+            Op::Backlinks(it) => Answer::Backlinks(self.backlinks(me, &at()?, &it)?),
             Op::SetSecret(it) => {
                 self.type_secret(me, by, &at()?, &it)?;
                 Answer::SetSecret(Done {})

@@ -28,7 +28,7 @@ export { Ago, Count, Face, Faces, type Lead, People, Status, SyncMark, Tag } fro
 export { type Pin, Picture, Steps } from './picture.tsx';
 
 // Talk
-export { Comments, type Message, type Remark, type Talk, Thread, type ThreadHandle } from './talk.tsx';
+export { Comments, type Message, type Remark, type Shot, Shots, type Talk, Thread, type ThreadHandle } from './talk.tsx';
 export { pickSign } from './sign.tsx';
 export { Compose, type ComposeHandle, type Offer } from './compose.tsx';
 export { CallBar, CallControls, type Caller, CallStage, Ringing } from './call.tsx';
