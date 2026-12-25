@@ -606,6 +606,31 @@ To notice an older central database, the store keeps the number of its last chan
 
 What the central database alone had is lost with it: the tree as it was, access, contents saved since, notices, and when runners wanted to run again. So this is no replacement for good backups of `org.db`.
 
+### Backup and restore
+
+`nbk backup add <folder>` makes a copy of everything every hour from then on, while the server runs and people work. The folder can be on another disk or a mounted share. `nbk restore <folder>` makes the organization again on an empty machine, to any state the backup keeps.
+
+**One moment, without stopping anybody.** Several files cannot be read at the same moment. So `org.db` is read first, in one read transaction, and the node files after it. A node file may then be newer. That is fine as long as it has every note since, and [notes](#one-central-database-and-small-ones-for-what-is-inside) are how the store catches up anyway. So while a backup is made, node files keep the notes that were heard, files of deleted nodes stay until later, and no blobs are cleaned up. The folder of a repository is kept still while it is read, one at a time.
+
+Databases are read page by page through SQLite and never as files. Some pages are only in the log, and [closing a file drops the locks](https://www.sqlite.org/howtocorrupt.html#_posix_advisory_locks_canceled_by_a_separate_thread_doing_close_) this program has on it.
+
+**Only what is new.** Everything is cut into pieces: 16 KB of a database, a whole blob, or 1 MB of a longer one. A piece is named by what is in it, so it is there once however many states have it. Many pieces go into one file of about 8 MB. A state lists its pieces and is written last. If the program dies before that, there are pieces nobody needs, and the next backup uses them.
+
+**Which states stay.** The last one of each of the last 24 hours, 31 days and 13 months that have one. It counts hours that have a state and not how long ago they were, so a clock that was wrong once removes nothing.
+
+**The key.** Everything in a backup is encrypted, also the names of the pieces. Whoever finds it sees how much there is and when it was made. The key is the one that [secrets](#folders-and-secrets) are sealed with, in the file `key`. It is never in the backup. `nbk key` shows it as 14 groups of four letters and digits to write down, and the last four tell whether it was typed right. Until somebody says `nbk key --saved`, every command about backups says that the key is only on this computer.
+
+| If this happens | Then |
+| --- | --- |
+| The program dies or the disk is pulled out while a backup is made | Every state from before is as good as it was |
+| It dies while restoring | What is there cannot be opened, and has to be removed before the next try |
+| A part of the backup is damaged | What was in it is copied again with the next backup, as far as the organization still has it. `nbk backup check --all` reads every byte to find that. |
+| It is damaged, and the organization is gone | Everything else is restored. A damaged database comes from the nearest state that has it whole. It says what is lost, by name. |
+| A calendar is damaged in the organization | The backup keeps the good one from before, and everybody who runs the organization gets a notice |
+| The backup does not work for an hour | They get one notice, and no other until it has worked again |
+
+**After restoring.** What happened since that state is gone. Somebody whose access was taken away since has it again, and a mail that was sent since may be sent once more. New changes get numbers that no device has seen, so devices notice and start over.
+
 ### Folders and secrets
 
 A node that syncs in its own way, such as a repository, gets a real folder. The store makes it, measures it and removes it with the node. It does not promise that what other programs write there survives losing power. That is up to them.
@@ -647,6 +672,9 @@ Killing a program does not imitate losing power, because the operating system st
 | Everything storage can do gives what a model of it in memory gives, however often the program dies | Proven with random stories, each of which can be told again by its number. A few run with every check. Thousands were told on Linux before this was merged. |
 | The tests would notice other flaws too | Somebody who did not write the store put in 18 new ones. The tests from before missed 12. Eleven of those are caught now. The last one, a key for secrets that is not flushed, is still noticed by none. |
 | A thousand saves at once, with no file left to open, lose nothing that was confirmed | Proven with a limit of 256 |
+| What comes back from a backup is what was there | Proven by reading everything on both sides: every node, record, version, history, secret, notice and file, compared by hash. Also for a backup made while four writers were at work and nodes came and went, and with the real program killed in the middle of either. |
+| A backup that is cut off costs nothing | Proven at every single step it asks of the disk, with the step done and not done |
+| A damaged backup gives back the rest and says what is lost | Proven with every file of it missing, cut short, changed and empty |
 | An older store is brought up to date, also if it dies halfway. A newer one is refused and not changed. | Proven for the central database, node files and logs |
 | Secrets are in no file in the open | Proven by searching every file, with the store open and closed |
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
@@ -679,7 +707,7 @@ In plain layout, an edit made directly on the disk is a real edit. The server ta
 
 ### Encryption
 
-*Not built yet.*
+*Not built yet, apart from [backups](#backup-and-restore), which are always encrypted.*
 
 Everything in packed layout is encrypted before it reaches a volume, with keys stored apart from the data. A leaked bucket or a stolen backup is unreadable. Plain layout has real files, so its disk should be encrypted by the operating system.
 
@@ -1110,6 +1138,7 @@ crates/
   nbk-search      The index over everything. Exists.
   nbk-store       The central database, node files, blobs, logs. Exists.
   nbk-reach       Connections to other servers. Exists.
+  nbk-safe        Backups, and restoring from one. Exists.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Exists.
   nbk-tree-test   A life on the real core, to test a driver. Exists.
   nbk-live        Several people in one text at the same time. Exists.

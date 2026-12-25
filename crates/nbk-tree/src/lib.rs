@@ -33,6 +33,7 @@ mod records;
 mod removal;
 mod repeated;
 mod runs;
+mod safe;
 mod search;
 mod stored;
 mod talks;
@@ -41,6 +42,7 @@ mod tree;
 mod undo;
 mod zones;
 
+pub use safe::Safekeeping;
 pub use tree::Tree;
 
 use drivers::Drivers;
@@ -110,6 +112,8 @@ pub(crate) struct Inner {
     passages: talks::Passages,
     /// What searching uses, once somebody turned that on.
     index: OnceLock<Arc<nbk_search::Index>>,
+    /// Who makes backups, if somebody does.
+    safe: OnceLock<Arc<dyn Safekeeping>>,
     /// This very tree, for calls to drivers, which outlive a borrow.
     this: OnceLock<Weak<Inner>>,
     /// Who has access. Whoever saves something shares this while they look whether

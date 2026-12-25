@@ -14,6 +14,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - After an older `org.db` is put back, records that changed since the backup are missing from the list of what points at a node, until they change again.
 - After an older copy of one node's file is put back, a device that has the newer one is not told until something in that node changes.
 - Saying that blobs an older `org.db` does not know may go is one function in the store. No program has a button for it yet.
+- Backups go to folders only. Buckets come later, and what they need is five small functions.
+- A backup reads all of `org.db` each time, about 1 GB for 2 million nodes. Everything else is only read if it changed.
+- If something in an older state of a backup is damaged, old states still go, and the room they took is not given back until that state goes as well.
+- A mail or a message that was waiting to be sent when a backup was made is sent again after restoring it, even if it had gone out since.
+- Restoring starts over if it was interrupted. It does not go on from where it was.
 
 ## Chat
 
@@ -198,7 +203,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - What a driver started in a folder cannot be stopped. After five minutes the core gives up on it, and looks at the folder again 20 seconds and 10 minutes later.
 - A runner in a node with a folder of its own keeps everybody else from changing it until it is done, unless it says that it only reads the folder.
 - A runner beside the others starts again whenever something is pushed. If pushes come faster than it is done, it never gets to the end.
-- Nothing in the program makes backups yet. When it does, it has to keep a folder still the way settling does (`Inner::still`).
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
 - A folder's size counts what is in its trash, also for people for whom that is gone. The size of a node counts drafts, so others can see that somebody has one and how long it is.
 - Somebody with Write can move something to a folder where a friend is Admin. The friend can share it with themselves there, and keeps that when it is moved back.

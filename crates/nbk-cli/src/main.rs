@@ -2,6 +2,7 @@
 //! do from a terminal.
 
 mod acts;
+mod backup;
 mod demo;
 mod drivers;
 mod keep;
@@ -59,6 +60,12 @@ enum What {
     Do(acts::Do),
     /// Does any operation there is. Alone, it lists them
     Op(acts::Operate),
+    /// Copies of the organization on another disk, always encrypted
+    Backup(backup::Backups),
+    /// Shows the key that opens the backups
+    Key(backup::ShowKey),
+    /// Makes an organization again from a backup and its key
+    Restore(backup::Restore),
     /// Prints what makes a shell complete the commands. For zsh:
     /// nbk completion zsh > ~/.zfunc/_nbk
     Completion {
@@ -88,6 +95,9 @@ fn main() -> ExitCode {
         What::Unshare(it) => it.run(),
         What::Do(it) => it.run(),
         What::Op(it) => it.run(),
+        What::Backup(backup) => backup.run(),
+        What::Key(key) => key.run(),
+        What::Restore(restore) => restore.run(),
         What::Completion { shell } => {
             let mut out = Vec::new();
             clap_complete::generate(shell, &mut Cli::command(), "nbk", &mut out);

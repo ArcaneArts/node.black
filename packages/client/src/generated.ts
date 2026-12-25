@@ -107,6 +107,36 @@ export type BacklinkPage = {
   next: string | null;
 };
 
+/** A place that backups go to. */
+export type BackupPlace = {
+  /** How many minutes there are between two backups. */
+  every: number;
+  /** Set if it does not work. */
+  failing: Failing | null;
+  /** Everything until then is safe. Null if there is no backup yet. */
+  good: number | null;
+  /** The folder, on the computer that runs the server. */
+  path: string;
+  /** How many moments the organization can be brought back to. */
+  states: number;
+};
+
+/** How the backups of an organization are doing. */
+export type Backups = {
+  /**
+   * Whether somebody said that the key is written down somewhere else.
+   * Without it no backup can be opened.
+   */
+  key_saved: boolean;
+  /** Where backups go. */
+  places: BackupPlace[];
+  /**
+   * What is damaged in the organization itself, in words. The backups keep it
+   * as it was before.
+   */
+  troubles: string[];
+};
+
 /**
  * How people call each other at a node. Whoever can open it sees who is in a
  * call there, and can join.
@@ -407,6 +437,14 @@ export type Event = {
   type: "access";
 } | {
   type: "behind";
+};
+
+/** Something that does not work any more. */
+export type Failing = {
+  /** Since when. */
+  since: number;
+  /** Why, in words. */
+  why: string;
 };
 
 /** One field of a record or of an action's input. */
@@ -1851,6 +1889,16 @@ export interface Operations {
     };
     answer: Settings;
   };
+  /** How the backups of this organization are doing. Where they go is decided on the computer that runs the server, with `nbk backup add`. */
+  get_backups: {
+    input: { [none: string]: never };
+    answer: Backups;
+  };
+  /** Makes a backup now, in the background. `get_backups` says when it is done. */
+  backup_now: {
+    input: { [none: string]: never };
+    answer: Done;
+  };
   /** Keeps a password or key that a node uses for another server. Nobody can read it again, and neither can the node's driver. */
   set_secret: {
     input: {
@@ -2611,6 +2659,8 @@ export const OPERATIONS = {
   set_settings: { does: 'changes', body: 'none' },
   set_quota: { does: 'changes', body: 'none' },
   allow_servers: { does: 'changes', body: 'none' },
+  get_backups: { does: 'looks', body: 'none' },
+  backup_now: { does: 'changes', body: 'none' },
   set_secret: { does: 'changes', body: 'none' },
   read: { does: 'looks', body: 'bytes_out' },
   write: { does: 'changes', body: 'bytes_in' },
