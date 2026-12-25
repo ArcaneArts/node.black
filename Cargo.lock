@@ -2475,6 +2475,7 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "clap",
+ "futures-util",
  "nbk-calendar",
  "nbk-chat",
  "nbk-core",
@@ -2497,6 +2498,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "ureq",
  "url",
 ]
@@ -2755,6 +2757,8 @@ dependencies = [
  "nbk-live",
  "p256",
  "percent-encoding",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",
@@ -2766,6 +2770,7 @@ dependencies = [
  "url",
  "uuid",
  "webauthn-rs",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -2830,6 +2835,7 @@ dependencies = [
  "nbk-example-note",
  "nbk-search",
  "nbk-store",
+ "nbk-sync",
  "serde",
  "serde_json",
  "sha2",

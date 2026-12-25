@@ -31,11 +31,13 @@ fn upto(mark: Option<&Record>) -> i64 {
     mark.and_then(|m| m.number("n")).unwrap_or(0)
 }
 
-/// Counts messages from others, and how many of those call somebody. In one go,
+/// Counts messages from others, and how many of those call somebody. What was
+/// brought in from another service is old, and new to nobody. In one go,
 /// because for somebody who was never here that is every message there is.
 async fn count(cx: &Cx, query: Query, user: &str) -> Result<(u64, u64)> {
     let new = query
         .only("from", Is::Not, user)
+        .only("brought", Is::Missing, ())
         .only("gone", Is::Missing, ());
     let (mut all, mut calls) = (0, 0);
     for some in cx.tally(&new, Some("calls"), &[]).await? {
