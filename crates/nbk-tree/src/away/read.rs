@@ -103,7 +103,7 @@ impl Inner {
         blob: &str,
     ) -> Result<Option<(NodeId, String, String)>> {
         let known = self.known(node)?.and_then(|known| known.file);
-        if let Some(file) = known.filter(|file| file.is(blob)) {
+        if let Some(file) = known.filter(|file| file.is(blob) && !file.version.is_empty()) {
             let way = self.way_there(node)?;
             return Ok(way.map(|(root, at)| (root, at, file.version)));
         }

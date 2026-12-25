@@ -280,7 +280,7 @@ impl Elsewhere for Sheds {
         let shed = enter(cx).await?;
         let mut shed = shed.now();
         shed.reads += 1;
-        let number: u64 = version[1..].parse().unwrap_or_default();
+        let number: u64 = version.strip_prefix('v').unwrap().parse().unwrap();
         let kept = shed
             .keeps
             .as_ref()

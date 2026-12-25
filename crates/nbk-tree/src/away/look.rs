@@ -1023,10 +1023,13 @@ impl Inner {
             // The one here is on its way there. Whoever carries it finds this one.
             // In the trash it stays here, and the other one is another thing.
             (Some(_), false) if entry.lies == nbk_store::Lies::Here => return Ok(!it.thrown),
-            // Which version nobody knows, so its contents count as changed.
-            (Some(_), false) => {
+            (Some(is), false) => {
                 let blob = entry.hash.as_deref().unwrap_or_default();
-                Some(KnownFile::new("", entry.bytes.unwrap_or_default(), blob))
+                // The mark is made from the version, so it says whether it is this one.
+                let same = self.mark_of(&id, is).blob().id == blob;
+                let version = if same { &*is.version } else { "" };
+                let bytes = entry.bytes.unwrap_or_default();
+                Some(KnownFile::new(version, bytes, blob))
             }
             _ => return Ok(false),
         };
@@ -1040,7 +1043,8 @@ impl Inner {
             looked: None,
         };
         self.note_known(vec![(id.clone(), Some(known.clone()))])?;
-        if let Some(is) = &thing.file {
+        let was = known.file.as_ref().map(|file| &file.version);
+        if let Some(is) = thing.file.as_ref().filter(|is| was != Some(&is.version)) {
             self.take_theirs(&id, &entry, &known, is.clone(), true)?;
         }
         Ok(true)

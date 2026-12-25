@@ -104,6 +104,8 @@ struct Known {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct KnownFile {
+    /// Empty if nobody knows which one it is, because the program ended before that
+    /// was noted. Then it is compared and never asked for.
     version: String,
     bytes: u64,
     /// The contents that are over there, as the tree names them.

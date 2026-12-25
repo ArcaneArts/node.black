@@ -689,6 +689,11 @@ impl Inner {
                 Err(e) => Err(e.into()),
             };
         }
+        let version = known.as_ref().and_then(|known| known.file.as_ref());
+        if version.is_some_and(|file| file.version.is_empty()) {
+            // Nobody knows what exactly is there, so nothing is written over it.
+            return self.both_changed(id, entry, &way, &at, known.as_ref(), &now.blob, work);
+        }
         // What is over there is about to be replaced.
         if let Some(file) = known.as_ref().and_then(|known| known.file.as_ref()) {
             if way.promises().versions {
