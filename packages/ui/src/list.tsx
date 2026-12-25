@@ -6,11 +6,11 @@ import { type CSSProperties, type ReactNode, useRef, useState } from 'react';
 import './list.css';
 import { useEntrance } from './travel.ts';
 import { type Acts, More, readyAll } from './acts.tsx';
-import { useHost, useLink } from './host.tsx';
+import { useLink, useWho } from './host.tsx';
 import { FaceAt, Ago, type Lead, LeadMark, Status } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { type OnPlace, useOrder } from './order.tsx';
-import type { At, Live, Tint } from './types.ts';
+import type { At, Live, Tint, Who } from './types.ts';
 
 /** One line of a short list. */
 export interface Row extends Lead {
@@ -133,7 +133,8 @@ export function Facts({ facts }: { facts: readonly { name: string; value: ReactN
 /** One thing someone did. */
 export interface Did {
   id: string;
-  who: string;
+  /** The ID of a user, or a name for somebody without an account. */
+  who: Who;
   /** The AI or script that did it on their account, by its name. */
   through?: string | undefined;
   /** After their name: `changed the title`. */
@@ -157,7 +158,7 @@ export function Feed<D extends Did>({ happened, title = 'Lately', most = 4, chos
   /** For lines that lead somewhere, such as to an older version. */
   onPress?: (one: D) => void;
 }) {
-  const { person } = useHost();
+  const person = useWho();
   const link = useLink();
   const [all, setAll] = useState(false);
   if (happened.length === 0) return null;

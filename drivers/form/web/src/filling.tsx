@@ -66,8 +66,8 @@ export function Filling({ node, form, earlier, titled = true, choosable, most, o
       <>
         <Headline>{sent.thanks ? 'Sent' : 'Thank you'}</Headline>
         <Prose text={sent.thanks || 'It was sent.'} />
-        <ActRow>{last && <Act do={{ label: 'Change it', does: () => change(last) }} />}<Act do={{ label: 'Fill in another', does: again }} /></ActRow>
-        {last && <Text quiet small>It can be changed until {clock(last.until)}.</Text>}
+        <Section><ActRow>{last && <Act do={{ label: 'Change it', does: () => change(last) }} />}<Act do={{ label: 'Fill in another', does: again }} /></ActRow>
+          {last && <Text quiet small>It can be changed until {clock(last.until)}.</Text>}</Section>
       </>
     );
   }

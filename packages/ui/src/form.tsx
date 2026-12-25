@@ -63,7 +63,8 @@ const texts = (value: Value | undefined): string[] => (Array.isArray(value) ? va
 
 /** The first thing wrong with a field, or nothing. */
 export function wrongWith(field: Field, value: Value | undefined): string | undefined {
-  if (field.required && isEmpty(value) && isEmpty(field.usual)) return `${field.name} is needed`;
+  // `Do you come? is needed` is no sentence.
+  if (field.required && isEmpty(value) && isEmpty(field.usual)) return /[?!.:]$/.test(field.name.trim()) ? 'This needs an answer' : `${field.name} is needed`;
   const wrong = typeof field.holds === 'object' && 'many' in field.holds && field.holds.many === 'address' ? texts(value).flatMap(readAddresses).find((one) => wrongAddress(one.address)) : undefined;
   if (wrong) return `${wrong.address} is not an address`;
   if (field.holds === 'number' && !isEmpty(value) && typeof value !== 'number') return 'This is not a number';
