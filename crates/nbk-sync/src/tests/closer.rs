@@ -962,7 +962,15 @@ fn flaws_are_noticed_one_by_one() {
     use super::attack;
     let closed = "puts a copy of something closed where others can open it";
     let only_copy = "clears what the server does not have";
-    let tests: [(&'static str, fn()); 14] = [
+    let tests: [(&'static str, fn()); 16] = [
+        (
+            "looks for a name where it is not",
+            a_name_is_looked_for_where_the_thing_still_is,
+        ),
+        (
+            "takes what is left for all there is",
+            a_device_that_is_let_in_again_gets_everything,
+        ),
         (
             "lets two things have one name after a refusal",
             a_name_that_comes_back_is_there_once,
@@ -1057,14 +1065,15 @@ fn what_could_not_be_moved_out_is_not_thrown_away() {
     }
 }
 
-/// Dana gives a folder and a file other names and makes new ones with the old names.
-/// The server refuses, because Dana may only read there by now, so the old ones are
+/// Dana gives a folder and a file other names, throws another file away, and makes new
+/// ones with the old names. The server refuses, because Dana may only read there by now, so the old ones are
 /// back under their names.
 #[test]
 fn a_name_that_comes_back_is_there_once() {
     let mut desk = Desk::new();
     let docs = desk.folder(MAC, &id(TOP), "docs");
     let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+    let notes = desk.file(MAC, &id(TOP), "notes.md", "one");
     desk.settle();
     desk.on(DANA).line.plug(false);
     for (node, name) in [(&docs, "papers"), (&plan, "old plan.md")] {
@@ -1077,14 +1086,23 @@ fn a_name_that_comes_back_is_there_once() {
         };
         desk.do_it(DANA, rename).unwrap();
     }
+    let trash = op::Trash {
+        r#ref: notes.into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
     let new = desk.folder(DANA, &id(TOP), "docs");
     desk.file(DANA, &new, "a.md", "a");
     desk.file(DANA, &id(TOP), "plan.md", "new");
+    desk.file(DANA, &id(TOP), "notes.md", "new");
     desk.world().share(TOP, "dana", Some(Level::Read));
     desk.on(DANA).line.plug(true);
     desk.settle();
     let names = desk.names(DANA, &id(TOP));
-    assert_eq!(names, ["docs", "plan (from Dana's PC).md", "plan.md"]);
+    let both = |name: &str| [format!("{name} (from Dana's PC).md"), format!("{name}.md")];
+    let mut right = vec!["docs".to_owned()];
+    right.extend(both("notes").into_iter().chain(both("plan")));
+    assert_eq!(names, right);
     assert_eq!(desk.text(DANA, "/plan.md").unwrap(), "one");
     assert_eq!(desk.text(DANA, "/docs/a.md").unwrap(), "a");
 }
@@ -1126,6 +1144,69 @@ fn what_was_moved_to_a_folder_that_is_gone_gets_a_place() {
     let status = desk.device(DANA).status().unwrap();
     assert!(status.waiting == 0 && status.stuck.is_empty(), "{status:?}");
     assert_eq!(desk.text(MAC, "/second/new.md").unwrap(), "Dana's");
+}
+
+/// Sam renames something on a train, and then moves it. Meanwhile Dana took that name in
+/// the first folder, and also the one that something gets when its name is taken. What is
+/// in the way is where the thing still is, not where it will be.
+#[test]
+fn a_name_is_looked_for_where_the_thing_still_is() {
+    let mut desk = Desk::new();
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    let plan = desk.file(MAC, &docs, "plan.md", "one");
+    desk.settle();
+    desk.on(MAC).line.plug(false);
+    for (to, name) in [(None, Some("notes.md")), (Some(id(TOP).into()), None)] {
+        let step = op::Move {
+            r#ref: plan.clone().into(),
+            to,
+            name: name.map(Into::into),
+            base: None,
+            rename: false,
+        };
+        desk.do_it(MAC, step).unwrap();
+    }
+    for name in ["notes.md", "notes (from Sam's Mac).md"] {
+        desk.file(DANA, &docs, name, "in the way");
+    }
+    desk.on(DANA).settle().unwrap();
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    let status = desk.device(MAC).status().unwrap();
+    assert!(status.waiting == 0 && status.stuck.is_empty(), "{status:?}");
+    assert_eq!(desk.text(DANA, "/notes.md").unwrap(), "one");
+    assert_eq!(desk.names(DANA, &docs).len(), 2);
+}
+
+/// A device was cut off while something in a folder waited to go out, so that folder is
+/// still known. The server says no to it, so the folder is exactly as it was. Once
+/// everything should be on the device again, that folder is looked into all the same.
+#[test]
+fn a_device_that_is_let_in_again_gets_everything() {
+    let mut desk = Desk::new();
+    let work = desk.folder(MAC, &id(TOP), "work");
+    let deep = desk.folder(MAC, &work, "deep");
+    let plan = desk.file(MAC, &work, "plan.md", "one");
+    desk.file(MAC, &deep, "a.md", "a");
+    desk.world().share(TOP, "dana", Some(Level::Read));
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    let trash = op::Trash {
+        r#ref: plan.into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.on(DANA).line.cut_off(true);
+    desk.settle();
+    desk.on(DANA).line.cut_off(false);
+    desk.on(DANA).settle().unwrap();
+    let top = Target::from(id(TOP));
+    desk.device(DANA).always(&top, true).unwrap();
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    assert_eq!(desk.text(DANA, "/work/plan.md").unwrap(), "one");
+    assert_eq!(desk.text(DANA, "/work/deep/a.md").unwrap(), "a");
 }
 
 /// Somebody shares a deep folder, and the one above it is closed.

@@ -827,7 +827,7 @@ pub(crate) fn refuse(tx: &Tx<'_>, here: &Here, wait: &Wait, why: nbk_core::Error
         // in there, and nobody wanted that to go.
         spare(tx, here, &id, true)?;
     }
-    if matches!(wait.what, What::Move { .. })
+    if matches!(wait.what, What::Move { .. } | What::Trash { .. })
         && let Some(node) = find(tx, &id)?
         && let Some(folder) = &node.parent
         && !broken!("lets two things have one name after a refusal")
@@ -836,6 +836,73 @@ pub(crate) fn refuse(tx: &Tx<'_>, here: &Here, wait: &Wait, why: nbk_core::Error
         make_way(tx, here, folder, &node.name)?;
     }
     Ok(())
+}
+
+/// The contents of a change are nowhere any more. They were only in a file in a real
+/// folder, and somebody wrote to it or removed it before they could go out. What is in
+/// the file now goes out as well, so this one has nothing to say, and everything after
+/// it would wait forever.
+pub(crate) fn nothing_to_send(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
+    let (Some(id), Some((hash, _))) = (&wait.node, wait.contents()) else {
+        return Ok(());
+    };
+    let is_near = nodes::is_near(tx, hash)?;
+    let now = waiting::find(tx, wait.seq)?;
+    let Some(mut now) = now.filter(|now| now == wait && !is_near) else {
+        return Ok(());
+    };
+    passed!("a change had nothing to send any more");
+    let node = nodes::get(tx, id)?;
+    let mut later = waiting::of_node(tx, id)?;
+    later.retain(|one| one.seq > wait.seq);
+    let next = later
+        .iter()
+        .find(|one| matches!(one.what, What::Write { .. }))
+        .cloned();
+    match (&mut now.what, next) {
+        // The next version takes its place.
+        (What::Make { hash, bytes, .. }, Some(next)) => {
+            let contents = next
+                .contents()
+                .map(|(hash, bytes)| (hash.to_owned(), bytes));
+            (*hash, *bytes) = contents.unzip();
+            now.request = nodes::random_id(tx)?;
+            waiting::store(tx, &now)?;
+            waiting::remove(tx, next.seq)?;
+        }
+        (What::Make { hash, bytes, .. }, None) => {
+            let says_more = |one: &Wait| matches!(one.what, What::Merge { .. } | What::Ask { .. });
+            if node.holds || later.iter().any(says_more) {
+                // There is more to it than its contents.
+                (*hash, *bytes) = (None, None);
+                now.request = nodes::random_id(tx)?;
+                waiting::store(tx, &now)?;
+            } else {
+                for one in later.iter().chain([&now]) {
+                    waiting::remove(tx, one.seq)?;
+                }
+            }
+        }
+        (What::Write { on, .. }, next) => {
+            if let Some(mut next) = next
+                && let What::Write { on: before, .. } = &mut next.what
+                && before.as_deref() == Some(hash)
+            {
+                *before = on.take();
+                next.request = nodes::random_id(tx)?;
+                waiting::store(tx, &next)?;
+            }
+            waiting::remove(tx, now.seq)?;
+        }
+        _ => return Ok(()),
+    }
+    if !crate::folder::is_version(tx, hash)? {
+        // Nobody has this version. Whoever wrote over it knows that, and whoever did
+        // not should.
+        let why = nbk_core::Error::not_found("what was in it");
+        note(tx, here, &refusal(wait, node.name, why))?;
+    }
+    nodes::refresh(tx, id)
 }
 
 fn refusal(wait: &Wait, name: String, why: nbk_core::Error) -> Note {

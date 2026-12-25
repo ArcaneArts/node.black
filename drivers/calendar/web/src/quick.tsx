@@ -22,22 +22,24 @@ function Quick({ into, zone, hour12, start, onClose }: { into: Listed; zone: Zon
   const [found, setFound] = useState<{ text: string; it: AnswerTo['understand'] } | null>(null);
   const turn = useRef(0);
   const { ref } = into.node;
+  // So that 7:00 is in the morning for whoever reads 24 hours.
+  const clock = hour12 ? '12' : '24';
 
   useEffect(() => {
     const mine = ++turn.current;
     if (text.trim() === '') return setFound(null);
     const later = setTimeout(() => {
-      client.ask('call', { ref, action: 'understand', input: { text, zone: zone.name } }).then((answer) => {
+      client.ask('call', { ref, action: 'understand', input: { text, zone: zone.name, clock } }).then((answer) => {
         // An older answer may arrive after a newer one.
         if (turn.current === mine) setFound({ text, it: answer.reply as AnswerTo['understand'] });
       }, () => {});
     }, 120);
     return () => clearTimeout(later);
-  }, [text, client, ref, zone]);
+  }, [text, client, ref, zone, clock]);
 
   const add = () => {
     if (text.trim() === '') return;
-    const it = client.do('call', { ref, action: 'quick_add', input: { text, zone: zone.name } }, { waits: true, quiet: true });
+    const it = client.do('call', { ref, action: 'quick_add', input: { text, zone: zone.name, clock } }, { waits: true, quiet: true });
     it.done.then((answer) => {
       const { understood } = answer.reply as { understood: AnswerTo['understand'] };
       say(`${understood.title} is added`, it.undo);

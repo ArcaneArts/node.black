@@ -26,7 +26,7 @@ pub(crate) struct Cache {
 /// changes, so that it takes no time and no room.
 pub(crate) fn copies_are_free() -> bool {
     #[cfg(test)]
-    if std::env::var("NBK_PLAIN").is_ok() {
+    if crate::tests::faults::is_plain() || std::env::var("NBK_PLAIN").is_ok() {
         // To try on a Mac what happens elsewhere.
         return false;
     }

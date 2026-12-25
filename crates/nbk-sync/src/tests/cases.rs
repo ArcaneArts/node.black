@@ -1460,10 +1460,92 @@ fn signing_out_leaves_the_folder_as_it_is() {
     case.both_are(&[("new.txt", Some("new")), ("plan.md", Some("two"))]);
 }
 
+/// On most disks a file in a folder is the only copy on this computer. When nobody
+/// keeps the folder in step any more, what has to be here comes again.
+#[test]
+fn what_went_with_a_folder_comes_again() {
+    super::faults::on_a_plain_disk(|| {
+        let mut case = Case::new();
+        case.write("plan.md", "one");
+        case.settle();
+        case.device(SAM).it.clear_useless().unwrap();
+        let hash = crate::cache::hash_of(b"one");
+        let place = case.device(SAM).it.find_contents(&hash).unwrap();
+        assert_eq!(place, Some(case.at("plan.md")), "it is here once");
+        let number = case.number;
+        case.device(SAM).disconnect(number).unwrap();
+        case.settle();
+        fs::remove_file(case.at("plan.md")).unwrap();
+        let place = case.device(SAM).it.find_contents(&hash).unwrap();
+        assert!(place.is_some(), "it can be opened without a connection");
+    });
+}
+
+/// Somebody else threw a folder away that this file was moved out of, so it becomes a
+/// new one. Before that goes out, somebody writes to the file, and what the new one was
+/// made from is nowhere any more. That does not hold up everything else.
+#[test]
+fn what_was_written_over_holds_nothing_up() {
+    super::faults::on_a_plain_disk(|| {
+        let mut case = Case::new();
+        fs::create_dir(case.at("docs")).unwrap();
+        case.write("docs/plan.md", "one");
+        case.settle();
+        case.device(SAM).it.clear_useless().unwrap();
+        case.play.actors[SAM].line.plug(false);
+        fs::rename(case.at("docs/plan.md"), case.at("plan.md")).unwrap();
+        case.play.actors[SAM].settle().unwrap();
+        let docs = case.node("docs").0;
+        case.dana(op::Trash {
+            r#ref: docs.into(),
+            base: None,
+        });
+        case.play.actors[1].settle().unwrap();
+        case.play.actors[SAM].line.plug(true);
+        let device = case.device(SAM);
+        let makes = |device: &Device| {
+            let waits = device.it.db.read(crate::waiting::everything).unwrap();
+            let make =
+                |one: &crate::waiting::Wait| matches!(one.what, crate::waiting::What::Make { .. });
+            waits.iter().any(make)
+        };
+        device.nudge();
+        for _ in 0..100 {
+            if makes(&device) {
+                break;
+            }
+            let actor = &mut case.play.actors[SAM];
+            if !actor.step().unwrap() {
+                let ticks = std::sync::atomic::Ordering::Relaxed;
+                actor.clock.running.fetch_add(400_000, ticks);
+            }
+        }
+        assert!(makes(&device), "it is about to become a new one");
+        drop(device);
+        case.write("plan.md", "two");
+        fs::rename(case.at("plan.md"), case.at("final.md")).unwrap();
+        case.write("later.txt", "later");
+        case.settle();
+        let device = case.device(SAM);
+        let waits = device.it.db.read(crate::waiting::everything).unwrap();
+        assert_eq!(waits, [], "nothing waits");
+        drop(device);
+        case.both_are(&[("final.md", Some("two")), ("later.txt", Some("later"))]);
+    });
+}
+
 /// Tests are worth something only if they fail when it is wrong.
 #[test]
 fn flaws_on_the_disk_are_noticed() {
-    let tests: [(&'static str, fn()); 10] = [
+    let tests: [(&'static str, fn()); 12] = [
+        (
+            "does not get again what went with a folder",
+            what_went_with_a_folder_comes_again,
+        ),
+        (
+            "waits for what is gone",
+            what_was_written_over_holds_nothing_up,
+        ),
         (
             "puts a folder of its own into the one around it",
             a_folder_of_its_own_is_left_out_of_the_one_around_it,
