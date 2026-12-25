@@ -2068,12 +2068,11 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "clap",
+ "nbk-calendar",
  "nbk-chat",
  "nbk-core",
  "nbk-demo",
  "nbk-driver",
- "nbk-example-calendar",
- "nbk-example-note",
  "nbk-files",
  "nbk-formats",
  "nbk-mail",
