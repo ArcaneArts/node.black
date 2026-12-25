@@ -15,11 +15,11 @@ Start with `nbk demo`. Sign in as Mika in one browser and as Jo in the other, an
 | CALL-5 | Press the camera | The light of the camera goes on. Press the bar, and a page opens with both of you. Your own picture is mirrored |
 | CALL-6 | Press the screen, and choose a window | The other one sees it large, with the people beside it. Press a face to make that one large, and again to go back |
 | CALL-7 | Go to another page, such as Notices or a file | The call goes on. The bar is on every page |
-| CALL-8 | On the page of the call, press the button at the top right | You can choose another microphone, camera, and in Chrome another speaker. It counts at once |
+| CALL-8 | On the page of the call, press the button at the top right | You can choose another microphone and camera, and in most browsers another speaker. It counts at once |
 | CALL-9 | Leave with the red button, both of you | One line stays in the channel: "Mika called, 3 min, with Jo" |
 | CALL-10 | Join as Jo, and close Jo's window without leaving | Mika sees Jo gone at once |
 | CALL-11 | Join with a second window as Mika | The call moves there. The first window says "The call goes on in another window of yours" |
-| CALL-12 | With both in a call, turn off Wi-Fi for ten seconds, if the two are on different computers | The bar says "Connecting". Back online, you hear each other again within a few seconds |
+| CALL-12 | With both in a call on two computers, turn off Wi-Fi on one for ten seconds | The bar says "Connecting". Back online, you hear each other again within a few seconds. So far this was only tried by cutting everything between two browsers on one computer |
 | CALL-13 | With both in a call, stop `nbk demo` with Control+C and start it again | You hear each other all the while. The bar says that there is no server until it is back |
 | CALL-14 | As Dana in a third browser, share `launch` with Jo as nobody, and make the folder limited, while Jo is in a call there | Within a second Jo is out, and hears nothing. Mika sees Jo gone |
 | CALL-15 | As Mika, open Chat, write a new message to Jo, and press the headphones there | A card at Jo's says "Mika is calling", with a soft sound, on whatever page Jo is |
@@ -40,6 +40,7 @@ Start with `nbk demo`. Sign in as Mika in one browser and as Jo in the other, an
 
 - Real microphones, cameras and speakers, and whether you hear an echo. All tests used made-up ones.
 - Safari itself. Only its engine was tried, with made-up sound.
+- Firefox.
 - Real phones.
 - Two different networks with a firewall between them. The relay was tested on one computer with every direct way cut.
 - Six people at once.

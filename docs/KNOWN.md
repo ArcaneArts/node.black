@@ -38,7 +38,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - They work in a browser. The phone and desktop apps do not ask for the microphone yet.
 - People in different networks need `nbk serve --relay`. It passes on over UDP only, so a network that allows nothing but web pages has no way in.
 - A phone that is locked does not ring, and neither does an app that is closed.
-- Safari has no choice of speaker. The sound comes out where the device plays everything else.
+- Not every browser lets a page choose the speaker. Then the sound comes out where the device plays everything else.
 - A shared screen comes without its sound.
 - node.black does not know who is from outside the organization, so it does not hide their address by itself. Everybody can do that for themselves, if the server passes calls on.
 - If the server is killed in the second after a call ends, the line about that call is missing.
