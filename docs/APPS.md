@@ -206,6 +206,27 @@ pnpm --dir apps/desktop check        # uses it like a person
 
 To see the real one in every state without a server, start a debug build with `NBK_SCENE=stuck`, or `in-step`, `moving`, `offline`, `signed-out` or `new`.
 
+### Trying it on a Mac
+
+For the QA guide. A fresh Mac on GitHub followed these lines, apart from what is marked with a star. There is no account and no server in it yet: `NBK_SCENE` fills the tray with made-up things, and nothing is synced.
+
+| | Do this | And this happens |
+| --- | --- | --- |
+| DESK-1 | `pnpm install && node apps/shell/app.ts main desktop --bundles app`, then `cp -R apps/target/debug/bundle/macos/node.black.app /Applications/` | It builds. Two minutes on GitHub's Mac, longer on a busy one. |
+| DESK-2 | `open --env NBK_SCENE=stuck /Applications/node.black.app` | A window opens, and three connected dots with an exclamation mark are in the menu bar. macOS asks whether the app may send notices. Allow it.* |
+| DESK-3 | Click the dots | A small window under them: "3 things need you". Each says why, and what to do. A click beside it closes it. |
+| DESK-4 | Press "Put them back" | That one goes, and it says "2 things need you" |
+| DESK-5 | Press the two bars, then "For an hour" | "Paused", and when it goes on. The icon has two bars. "Go on" ends it. |
+| DESK-6 | Close the large window | It leaves the Dock. The dots stay and still open. |
+| DESK-7 | In Finder, right-click any folder and choose "Sync with node.black" | It stands under "Folders" in the small window, and a notice says who can open it.* Pressing the notice opens the app.* |
+| DESK-8 | `open "nodeblack:/node/k29x"` | The app comes to the front |
+| DESK-9 | In the small window, press the three dots and switch on "Start with this computer". Restart the Mac.* | The dots are there, without a window and without an icon in the Dock |
+| DESK-10 | Quit in the same menu. Do DESK-2 again with `moving`, `offline` or `in-step` in place of `stuck`. | One dot goes round, three dots without lines, three connected dots |
+
+*Nobody has seen this part yet. GitHub's Macs do not show notices, and were not restarted.
+
+To remove it: switch "Start with this computer" off, quit, and delete `/Applications/node.black.app` and `~/Library/Application Support/black.node.main`.
+
 ### The first start
 
 1. **Where is your node.black?** Somebody types an address or pastes an invitation. Every answer has its own words: nobody is there, something else is there, it is not protected, the server is too old, or the app is. Without a connection it goes on by itself once that is back.
