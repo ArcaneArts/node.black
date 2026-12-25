@@ -1931,7 +1931,11 @@ export interface Operations {
   /** The contents of a node. Also of a record, as the file it would be on disk, and of something its driver lists. */
   read: {
     input: {
-      /** The format to have it in, if its driver offers others. */
+      /**
+       * Another form to have it in, by the ending of a file. `md` is text with
+       * headings and lists, whatever the file is, and the best one to read for
+       * an AI. An error says so if there is none.
+       */
       as?: string | null | undefined;
       /**
        * A blob that the record or node mentions, such as an attachment, in

@@ -212,6 +212,7 @@ async fn enter(tree: &Tree, code: &str) -> Caller {
 /// Folders, people and files.
 struct Basics;
 
+#[async_trait]
 impl Driver for Basics {
     fn manifest(&self) -> Manifest {
         Manifest {
@@ -233,6 +234,15 @@ impl Driver for Basics {
                 },
                 Kind::file("file", "File"),
             ],
+        }
+    }
+
+    /// A text is also there as Markdown, and only that.
+    async fn read(&self, cx: &Cx, at: &str) -> Did<Body> {
+        let contents = cx.contents().await?.filter(|_| cx.node.kind == "text");
+        match (at, contents) {
+            ("text.md", Some(text)) => Ok(Body::of([b"# As Markdown\n\n".to_vec(), text].concat())),
+            _ => Err(nbk_driver::Error::not_found(at)),
         }
     }
 }

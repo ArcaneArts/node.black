@@ -210,7 +210,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 - Writes accept a request ID, so a retry cannot create two of something.
 - Slow actions return a task you can watch and cancel. *Not built yet.*
 - There is one error list across all doors.
-- The same node can be read in several formats, requested with `Accept` over HTTP or `--as` in the CLI. A document gives Markdown, HTML or RTF.
+- The same node can be read in several forms, with `as` in `read`. `md` gives Markdown, if [its driver has that](DRIVERS.md#what-some-kinds-need). `Accept` over HTTP and `--as` in the CLI are the same thing. *Those two are not built yet.*
 
 MCP gets ten general tools, not one tool per kind of node. An AI calls `node_describe` to learn a new kind. The tool list stays the same size as drivers are added.
 
