@@ -24,17 +24,36 @@ export interface Said {
   replies: number;
   lastAt: number | undefined;
   people: readonly string[];
+  /** Files in the tree, by their refs. */
+  files: readonly string[];
+  /** Files that came from a device and are only in this message. */
+  attached: readonly Attached[];
+  pinnedBy: string | undefined;
+}
+export interface Attached {
+  /** Its contents. */
+  blob: string;
+  name: string;
+  bytes?: number | undefined;
+  width?: number | undefined;
+  height?: number | undefined;
 }
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
 const number = (value: unknown): number | undefined => (typeof value === 'number' ? value : undefined);
 const texts = (value: unknown): readonly string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []);
 
+export function readAttached(blobs: unknown, attached: unknown): readonly Attached[] {
+  const about = Array.isArray(attached) ? (attached as Record<string, unknown>[]) : [];
+  return texts(blobs).map((blob, i) => ({ blob, name: text(about[i]?.name) ?? 'A file', bytes: number(about[i]?.bytes), width: number(about[i]?.width), height: number(about[i]?.height) }));
+}
+
 export function readSaid({ id, fields }: NodeRecord): Said {
   return {
     id, n: number(fields.n) ?? 0, line: number(fields.line), from: text(fields.from) ?? '', at: number(fields.at) ?? 0, text: text(fields.text) ?? '',
     ai: fields.ai === true, through: text(fields.through), thread: text(fields.thread), answers: text(fields.answers), calls: texts(fields.calls),
     edited: fields.edited != null, gone: fields.gone != null, replies: number(fields.replies) ?? 0, lastAt: number(fields.last_at), people: texts(fields.people),
+    files: texts(fields.files), attached: readAttached(fields.blobs, fields.attached), pinnedBy: fields.pinned == null ? undefined : text(fields.pinned_by),
   };
 }
 
@@ -95,6 +114,36 @@ export const repliesQuery = (root: string, limit: number): Query => ({
   kind: 'message', limit, sort: [{ field: 'spot', down: true }],
   only: [{ field: 'spot', is: 'at_least', value: `${root}/` }, { field: 'spot', is: 'below', value: `${root}0` }],
 });
+export const PINNED: Query = { kind: 'message', limit: 50, sort: [{ field: 'pinned', down: true }], only: [{ field: 'pinned', is: 'there' }] };
+/** Its first words, or what it is if there are none. */
+export const inShort = ({ text: words, files, attached }: Pick<Said, 'text' | 'files' | 'attached'>): string => {
+  if (words.trim()) return plain(words);
+  const count = files.length + attached.length;
+  return count === 1 && attached[0] ? attached[0].name : count === 1 ? 'A file' : `${count} files`;
+};
+/** Without the marks that are only there to be read by us. */
+export const plain = (words: string): string => words.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~#>]+/g, '').replace(/\s+/g, ' ').trim();
+
+/** What a text leads to, for the cards under it: nodes, and paths in this very
+ * organization. People and pictures are shown in the text already. */
+export function linkedIn(words: string, origin: string): readonly string[] {
+  const read = words.replace(/```[\s\S]*?(```|$)|`[^`\n]*`/g, ' ');
+  const out: string[] = [];
+  for (const [, mark, name = '', to = ''] of read.matchAll(/(!?)\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?[^)]*\)/g)) if (!mark && !name.startsWith('@')) out.push(to);
+  for (const [to] of read.replace(/\]\([^)]*\)/g, ' ').matchAll(/https?:\/\/[^\s<>()]+[^\s<>().,;:!?]/g)) out.push(to);
+  const known = out.flatMap((to) => {
+    if (/^node:[a-z0-9_-]+$/.test(to)) return [to];
+    if (!to.startsWith(`${origin}/`)) return [];
+    const [, page, rest = ''] = /^\/([^/?#]+)\/?([^?#]*)/.exec(to.slice(origin.length)) ?? [];
+    try {
+      if (page === 'node' && /^[a-z0-9_-]+$/.test(rest)) return [`node:${rest}`];
+      return page === 'at' && rest ? [`/${decodeURIComponent(rest)}`] : [];
+    } catch {
+      return [];
+    }
+  });
+  return [...new Set(known)].slice(0, 3);
+}
 export const signsOf = (messages: readonly string[]): Query => ({ kind: 'reaction', limit: 1000, sort: [{ field: 'n' }], only: [{ field: 'message', is: 'one_of', value: [...messages] }] });
 
 /** The blocks on screen. `end` goes along when somebody writes. */

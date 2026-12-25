@@ -500,6 +500,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   };
 
   /** Every operation it knows, by name. */
+  /** What was uploaded and is mentioned by a record. */
+  const blobs = new Map<string, { text: string; size: number; picture: string | undefined }>();
   const does: { [O in OpId]?: (input: Input<O>, options: RunOptions, bytes: { text: string; size: number; picture: string | undefined } | undefined) => Answer<O> } = {
     // Whoever sees a name in a list cannot ask about it if they may not open it.
     get: ({ ref }) => { const { node, into } = aim(ref); need(ref, 'read'); return into ? listed(node, into) : entryOf(node); },
@@ -635,7 +637,11 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       });
       return entryOf(node);
     },
-    upload: (_, __, bytes) => ({ id: `blob${(made += 1)}`, bytes: bytes?.size ?? 0 }),
+    upload: (_, __, bytes) => {
+      const id = `blob${(made += 1)}`;
+      if (bytes) blobs.set(id, bytes);
+      return { id, bytes: bytes?.size ?? 0 };
+    },
     get_record: ({ ref }) => {
       const node = need(ref, 'read');
       const part = partOf(ref);
@@ -953,7 +959,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       await wait();
       return answer(user, op, input, {}, undefined);
     },
-    address({ ref, rev }) {
+    address({ ref, rev, blob }) {
+      if (blob) return blobs.get(blob)?.picture ?? `data:text/plain;charset=utf-8,${encodeURIComponent(blobs.get(blob)?.text ?? '')}`;
       let node = isRef(ref) ? nodes.get(nodeOf(ref)) : undefined;
       if (!isRef(ref)) try { node = find1(ref); } catch { /* a picture that is not there */ }
       const version = rev ? node?.versions.findLast((one) => one.rev <= rev) : node?.versions.at(-1);

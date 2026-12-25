@@ -152,12 +152,17 @@ export const CHAT: Check[] = [
   {
     name: 'chat: opens at its end, and stays there while the editor starts', at: HARBOR, on: { ...desktop, ...still },
     async run(page) {
-      // Where the last message is, in every frame from the first one.
+      // Where the last message is, right after every frame from the first one. In
+      // it, things are still being put in their place.
       await page.addInitScript(() => {
         const tops: number[] = [];
-        const look = () => {
+        const { port1, port2 } = new MessageChannel();
+        port2.onmessage = () => {
           const last = [...document.querySelectorAll('[data-message]')].at(-1);
           if (last) tops.push(Math.round(last.getBoundingClientRect().top));
+        };
+        const look = () => {
+          port1.postMessage(null);
           requestAnimationFrame(look);
         };
         Object.assign(window, { tops });
@@ -168,6 +173,93 @@ export const CHAT: Check[] = [
       await page.waitForTimeout(300);
       const tops = await page.evaluate(() => [...new Set((window as unknown as { tops: number[] }).tops)]);
       same(tops.length, 1, `places the last message was at (${tops.join(', ')})`);
+    },
+  },
+  {
+    name: 'chat: stays at its end while pictures and cards come in', at: `${CREW}/regatta`, on: { ...phone, ...still },
+    async run(page) {
+      await page.locator('.nb-shot img').last().waitFor();
+      const left = () => page.locator('.nb-screen-main .nb-scroll').evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+      await until(page, async () => (await left()) < 2, 'it is not at its end');
+    },
+  },
+  {
+    name: 'chat: files go to the folder, and the message has them', at: `${CREW}/weather`, on: { ...desktop, ...still },
+    async run(page) {
+      await bar(page).waitFor();
+      const data = await page.evaluateHandle(async () => {
+        const canvas = Object.assign(document.createElement('canvas'), { width: 60, height: 40 });
+        canvas.getContext('2d')?.fillRect(0, 0, 60, 40);
+        const picture = await new Promise<Blob>((done) => canvas.toBlob((blob) => done(blob as Blob)));
+        const all = new DataTransfer();
+        all.items.add(new File([picture], 'clouds.png', { type: 'image/png' }));
+        all.items.add(new File(['wind,3\n'], 'wind.csv', { type: 'text/csv' }));
+        return all;
+      });
+      // Anywhere on the page, not only on the bar.
+      await page.dispatchEvent('.nb-screen-main', 'dragenter', { dataTransfer: data });
+      await page.dispatchEvent('.nb-screen-main', 'drop', { dataTransfer: data });
+      await page.locator('.nb-compose-files').getByText('clouds.png').waitFor();
+      await write(page, 'From the roof');
+      const last = line(page, 'From the roof');
+      await last.locator('.nb-shot img').waitFor();
+      await last.getByRole('link', { name: /wind.csv/ }).waitFor();
+      const { items } = await wire<{ items: { name: string; ref: string }[] }>(page, 'list', { ref: 'node:crew' });
+      same(['clouds.png', 'wind.csv'].map((name) => items.some((one) => one.name === name)), [true, true], 'the folder has them');
+      const sent = (await messages(page, 'node:weather')).at(-1)?.fields;
+      same((sent?.files as string[]).map((ref) => items.find((one) => one.ref === ref)?.name), ['clouds.png', 'wind.csv'], 'the message has them');
+      await last.getByRole('link', { name: 'clouds.png' }).click();
+      await page.waitForURL(/clouds/);
+    },
+  },
+  {
+    name: 'chat: between two people files stay with them, also when they go out later', at: `${APP}/d-dana`, on: { ...desktop, ...still },
+    async run(page) {
+      await open1(page, 'Dana');
+      await plug(page, false);
+      await page.locator('.nb-compose input[type=file]').setInputFiles({ name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+      await write(page, 'For the drill');
+      const last = line(page, 'For the drill');
+      await last.getByText('bill.pdf').waitFor();
+      await last.getByText('Goes out when you are back online').waitFor();
+      await plug(page, true);
+      await until(page, async () => (await messages(page, 'node:d-dana')).at(-1)?.fields.text === 'For the drill', 'it did not go out');
+      const sent = (await messages(page, 'node:d-dana')).at(-1)?.fields as { attached: unknown; blobs: string[]; files?: unknown };
+      same([sent.attached, sent.blobs.length, sent.files], [[{ name: 'bill.pdf', bytes: 8 }], 1, undefined], 'what was sent');
+      const saved = page.waitForEvent('download');
+      await last.getByRole('button', { name: /bill.pdf/ }).click();
+      same((await saved).suggestedFilename(), 'bill.pdf', 'the name on disk');
+    },
+  },
+  {
+    name: 'chat: a link has a card that is alive, and only for those who can open it', at: `${CREW}/weather`, on: { ...desktop, ...still },
+    async run(page) {
+      await bar(page).waitFor();
+      await call(page, 'dana', 'send', { text: `[budget](node:budget), [legal](node:legal) and ${new URL(page.url()).origin}/at/projects/crew/harbor` }, null, 'node:weather');
+      const last = page.locator('[data-message]').last();
+      const cards = last.getByRole('list', { name: 'Things in this message' }).getByRole('listitem');
+      await cards.getByText('Two versions, pick one').waitFor();
+      same((await cards.locator('b').allInnerTexts()), ['budget.md', 'harbor'], 'cards');
+      await cards.getByText('Mentions you').waitFor();
+      await call(page, 'sam', 'read', {});
+      await until(page, async () => (await cards.getByText('Mentions you').count()) === 0, 'the card did not change');
+    },
+  },
+  {
+    name: 'chat: what is pinned is in About, and leads to its place', at: HARBOR, on: { ...desktop, ...still },
+    async run(page) {
+      await open(page);
+      await id(page, 'm2').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Pin', exact: true }).click();
+      await id(page, 'm2').getByText('Pinned by Sam').waitFor();
+      await page.getByRole('button', { name: 'About' }).click();
+      const about = page.getByRole('complementary', { name: 'About' });
+      await page.locator('.nb-screen-main .nb-scroll').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      await about.getByRole('button', { name: /I can ask my brother/ }).click();
+      await inSight(page, 'm2');
+      await id(page, 'm2').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Unpin' }).click();
+      await about.getByText('Pinned', { exact: true }).waitFor({ state: 'detached' });
     },
   },
   {
@@ -300,7 +392,7 @@ export const CHAT: Check[] = [
       must(box !== null, 'it is not there');
       await touch(page, box.x + 140, box.y + 20, { hold: 700 });
       const all = await menu(page);
-      same(all, ['React', 'Reply', 'Copy text', 'Copy link', 'Mark as unread', 'Delete'], 'the menu');
+      same(all, ['React', 'Reply', 'Pin', 'Copy text', 'Copy link', 'Mark as unread', 'Delete'], 'the menu');
     },
   },
   {

@@ -21,6 +21,10 @@ interface Line {
   gone?: true;
   /** Written by an AI on somebody's own account. */
   through?: string;
+  /** IDs of files in the tree. */
+  files?: readonly string[];
+  /** The ID of whoever pinned it. */
+  pinned?: string;
 }
 const say = (ago: number, who: string, text: string, more: Omit<Line, 'ago' | 'who' | 'text'> = {}): Line => ({ ago, who, text, ...more });
 
@@ -40,6 +44,7 @@ function talk(now: number, lines: readonly Line[]): NodeRecord[] {
       kind: 'message', id, fields: {
         from: line.who, at, n, text: line.gone ? '' : line.text, ...(root ? { thread: root, spot: `${root}/${String(n).padStart(12, '0')}` } : { line: n }),
         ...(mentions.length > 0 && { mentions }), ...(calls.length > 0 && { calls }), ...(line.edited && { edited: at + 2 * MINUTE }), ...(line.gone && { gone: at + 9 * MINUTE, gone_by: line.who }), ...(line.through && { ai: true, through: line.through }),
+        ...(line.files && { files: line.files.map((one) => `node:${one}`), filed: n, has: ['file'] }), ...(line.pinned && { pinned: at + MINUTE, pinned_by: line.pinned }),
       },
     };
     out.push(record);
@@ -109,7 +114,9 @@ const THREE: readonly Line[] = [
 ];
 const REGATTA: readonly Line[] = [
   say(8 * DAY, 'lee', 'The club wants to know by the end of January how many boats we bring.'),
-  say(7 * DAY + 900, 'sam', 'Two, and maybe the small one if somebody paints it.'),
+  say(7 * DAY + 900, 'sam', 'Two, and maybe the small one if somebody paints it.', { pinned: 'lee' }),
+  say(7 * DAY + 890, 'lee', 'This is how she looked last time, and what the roof needs before we can hang her up there.', { files: ['summer-2', 'summer-0', 'roof', 'budget'] }),
+  say(7 * DAY + 880, 'dana', '', { files: ['summer-4'] }),
 ];
 const WORDS = ['The crane is booked for Friday, but only until noon.', 'After that it goes to the fishing boats.', 'Yes.', 'Then we do the two heavy ones first, and the small one waits until somebody has time to look at the ropes. They are older than they look, and nobody wrote down when they were bought.', 'I moved both to 8:00.', 'Who has the key?', 'It hangs on hook 7.'];
 
@@ -140,7 +147,7 @@ export function seeds(now: number, large: boolean): readonly Seed[] {
     channel('harbor', 'harbor', [about('Everything on the water', 'Boats, ropes, weather, and who has the key.'), ...harbor], { personal: { sam: readTo(harbor, 'm14'), dana: readTo(harbor, 'm17') } }),
     channel('general', 'general', [about('For everyone', undefined, { main: true }), ...general], { personal: { sam: readTo(general, 'm2') }, shares: {} }),
     channel('weather', 'weather', [about('What the sky does')]),
-    channel('regatta', 'regatta', [about('Two boats, maybe three', undefined, { section: 'Summer' }), ...regatta], { at: now - 7 * DAY * MINUTE, personal: { sam: readTo(regatta, 'm1') } }),
+    channel('regatta', 'regatta', [about('Two boats, maybe three', undefined, { section: 'Summer' }), ...regatta], { at: now - 7 * DAY * MINUTE, personal: { sam: readTo(regatta, 'm3') } }),
     // Lee may only read this one, and cannot see the next: it is in a folder that is closed to them.
     channel('news', 'harbor news', [about('What the harbor office says'), ...talk(now, [say(DAY + 60, 'dana', 'The lift bridge stays closed on 2 and 3 January. Whoever has to get out goes before the new year.', { signs: { '👀': ['sam'] } }), say(70, 'dana', 'New: the fuel dock opens at seven, not at six.')])], { parent: 'projects' }),
     channel('keys', 'keys', talk(now, [say(90, 'dana', 'The code for the new lock is on the back of the old one.')]), { parent: 'legal' }),

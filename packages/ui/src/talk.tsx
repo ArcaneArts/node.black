@@ -1,11 +1,11 @@
 // What people say to each other: comments on a thing, a chat, a mail thread.
 
-import { ArrowDown, Check, ChevronDown, CornerDownRight, SmilePlus } from 'lucide-react';
+import { ArrowDown, Check, ChevronDown, CornerDownRight, Pin, SmilePlus } from 'lucide-react';
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import './talk.css';
 import { type Action, type Acts, Act, ActMenu, readyAll, under } from './acts.tsx';
 import { Compose, type ComposeHandle } from './compose.tsx';
-import { keyOf, useHost, useWho, useWords } from './host.tsx';
+import { keyOf, useHost, useLink, useWho, useWords } from './host.tsx';
 import { Ago, FaceAt, Faces, Status } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { pickSign } from './sign.tsx';
@@ -115,6 +115,10 @@ export interface Message {
   at: number;
   /** Text, or what the editor or a `Canvas` draws. */
   body: ReactNode;
+  /** What hangs on it: `Shots`, or a `List` of the things it is about. */
+  under?: ReactNode;
+  /** The ID of whoever pinned it. */
+  pinned?: string | undefined;
   /** For a letter: who it went to. */
   to?: string | undefined;
   /** For a letter that is closed: its first words. */
@@ -259,11 +263,13 @@ function Said<M extends Message>({ message, joined, marked, acts: given, quick, 
   } : undefined);
   return (
     <article className="nb-said" data-message={message.id} data-marked={marked || undefined} data-joined={joined || undefined} data-menu={menu || undefined} data-loud={message.loud || undefined} data-state={message.state} aria-label={`${name}${message.through ? ` through ${message.through}` : ''}, ${clock(message.at)}`} {...on}>
+      {message.pinned !== undefined && <p className="nb-said-answers"><Pin size={13} aria-hidden /><span>Pinned by {person(message.pinned).name}</span></p>}
       {message.answers && <p className="nb-said-answers"><CornerDownRight size={13} aria-hidden /><b>{person(message.answers.who).name}</b><span>{message.answers.text}</span></p>}
       {joined ? <time className="nb-said-time" title={weekday(message.at)}>{clock(message.at)}</time> : <FaceAt who={message.who} px={32} />}
       <div className="nb-said-in">
         {!joined && <p className="nb-said-head"><b>{name}</b>{is === 'avatar' ? <i>AI</i> : message.through && <i title={`${message.through} wrote this on the account of ${name}`}>{message.through}</i>}{address && address !== name && <small>{address}</small>}<time title={weekday(message.at)}>{clock(message.at)}</time></p>}
-        <div className="nb-said-body">{typeof message.body === 'string' ? <SaidText text={message.body} /> : message.body}{message.edited && <small> (edited)</small>}</div>
+        {message.body !== '' && <div className="nb-said-body">{typeof message.body === 'string' ? <SaidText text={message.body} /> : message.body}{message.edited && <small> (edited)</small>}</div>}
+        {message.under && <div className="nb-said-under">{message.under}</div>}
         {message.state && <Status live={STATE[message.state]} />}
         {message.reactions && message.reactions.length > 0 && (
           <div className="nb-reactions">
@@ -286,6 +292,37 @@ function Said<M extends Message>({ message, joined, marked, acts: given, quick, 
         </div>
       )}
     </article>
+  );
+}
+
+export interface Shot {
+  id: string;
+  /** What it shows, for someone who cannot see it. */
+  name: string;
+  /** Its address. */
+  source: string;
+  /** How large it is, if that is known, for its shape. */
+  width?: number | undefined;
+  height?: number | undefined;
+  /** Where a press leads. */
+  to?: string | undefined;
+  onOpen?: (() => void) | undefined;
+}
+
+/** Pictures that came with a message, side by side. Their place is kept free
+ * while they load, so nothing around them moves. */
+export function Shots({ label, all }: { label: string; all: readonly Shot[] }) {
+  const link = useLink();
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
+  return (
+    <div className="nb-shots" role="group" aria-label={label}>
+      {all.map((one) => {
+        const inner = broken.has(one.id) ? <span>{one.name}</span> : <img src={one.source} alt={one.name} loading="lazy" draggable={false} onError={() => setBroken((now) => new Set(now).add(one.id))} />;
+        const shape = { aspectRatio: String(Math.min(2.4, Math.max(0.6, (one.width ?? 4) / (one.height ?? 3)))) };
+        return one.to ? <a key={one.id} className="nb-shot" style={shape} title={one.name} {...link(one.to)}>{inner}</a>
+          : <button key={one.id} type="button" className="nb-shot" style={shape} title={one.name} disabled={!one.onOpen} onClick={one.onOpen}>{inner}</button>;
+      })}
+    </div>
   );
 }
 

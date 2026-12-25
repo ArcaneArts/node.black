@@ -10,7 +10,7 @@ import * as doing from './doing.ts';
 import { lineActs, type Line, useLines, usePeople } from './lines.tsx';
 import type { Said } from './model.ts';
 import { outboxOf } from './outbox.ts';
-import { useMark, useThread } from './talk.ts';
+import { useFolder, useMark, useThread } from './talk.ts';
 
 /** Why somebody cannot write, and the way to ask. */
 export function Closed({ node }: { node: Entry }) {
@@ -30,8 +30,9 @@ export function useThreadPage(node: Entry, root: string, at: string | undefined)
   const client = useClient();
   const { ref } = node;
   const thread = useThread(ref, root);
-  const lines = useLines(ref, thread, true);
+  const lines = useLines(node, thread, true);
   const { suggest } = usePeople(node);
+  const into = useFolder(node);
   const { typing, tell, wrote } = doing.useTyping(ref, root);
   const reading = doing.useReading(ref, root);
   const draft = doing.useDraft(ref, root);
@@ -78,14 +79,14 @@ export function useThreadPage(node: Entry, root: string, at: string | undefined)
           ref={bar} key={editing ? `edit-${editing.id}` : 'reply'} label={editing ? 'Edit' : 'Reply'} suggest={{ '@': suggest }}
           {...(editing ? { start: editing.text, about: 'Editing', onNotAbout: () => setEditing(null) } : { start: draft.start, onText: draft.keep, onTyping: tell })}
           onUp={() => { const own = thread.said.findLast((one) => one.from === client.me && !one.gone); if (own && !editing) setEditing(own); }}
-          onSend={(text) => {
+          files={!editing} onSend={(text, files) => {
             if (editing) {
               if (text === '') return false;
               if (text !== editing.text) doing.edit(client, ref, editing, text);
               setEditing(null);
               return undefined;
             }
-            outboxOf(client).send(ref, text, { thread: root });
+            outboxOf(client).send(ref, text, { thread: root }, files, into);
             handle.current?.goToEnd();
             return undefined;
           }}

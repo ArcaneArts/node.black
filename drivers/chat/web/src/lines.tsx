@@ -3,10 +3,11 @@
 import { toRef } from '@node-black/app';
 import { type Client, type Entry, refOf, refToRecord, useAsk, useAskAll, useClient } from '@node-black/client';
 import { type Acts, acts, type Message, type Offer, say, Text } from '@node-black/ui';
-import { Copy, Link2, MailOpen, MessageSquare, Pencil, RotateCw, Trash2, Undo2 } from 'lucide-react';
+import { Copy, Link2, MailOpen, MessageSquare, Pencil, Pin, PinOff, RotateCw, Trash2, Undo2 } from 'lucide-react';
 import { useMemo } from 'react';
+import { Carried, OnTheirWay } from './carried.tsx';
 import * as doing from './doing.ts';
-import { callsFor, readSaid, type Said, type Sign } from './model.ts';
+import { callsFor, inShort, readSaid, type Said, type Sign } from './model.ts';
 import { outboxOf, type Shown } from './outbox.ts';
 
 /** A message as `Thread` draws it, with what it was made from. */
@@ -23,25 +24,23 @@ function useAnswered(ref: string, said: readonly Said[]): (id: string) => Said |
   }, [here, found]);
 }
 
-/** Its first words, without the marks that are only there to be read by us. */
-export const plain = (text: string): string => text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~#>]+/g, '').replace(/\s+/g, ' ').trim();
-
-export function useLines(ref: string, { said, signs, outs }: { said: readonly Said[]; signs: ReadonlyMap<string, readonly Sign[]>; outs: readonly Shown[] }, inThread: boolean): readonly Line[] {
+export function useLines(node: Entry, { said, signs, outs }: { said: readonly Said[]; signs: ReadonlyMap<string, readonly Sign[]>; outs: readonly Shown[] }, inThread: boolean): readonly Line[] {
   const { me } = useClient();
-  const answered = useAnswered(ref, said);
+  const answered = useAnswered(node.ref, said);
   const quote = (id: string | undefined) => {
     const of = id === undefined ? undefined : answered(id);
-    return of && { who: of.from, text: of.gone ? 'A deleted message' : plain(of.text) };
+    return of && { who: of.from, text: of.gone ? 'A deleted message' : inShort(of) };
   };
   return useMemo(() => [
     ...said.map((one): Line => ({
       id: one.id, who: one.from, through: one.ai ? (one.through ?? 'AI') : undefined, at: one.at, said: one,
-      body: one.gone ? <Text quiet>This message was deleted.</Text> : one.text,
+      body: one.gone ? <Text quiet>This message was deleted.</Text> : one.text, pinned: one.pinnedBy,
+      under: !one.gone && (one.files.length + one.attached.length > 0 || one.text.includes('](node:') || one.text.includes(location.origin)) && <Carried node={node} said={one} />,
       edited: one.edited && !one.gone, loud: callsFor(one, me), answers: quote(one.answers), reactions: one.gone ? undefined : signs.get(one.id),
       replies: !inThread && one.replies > 0 ? { count: one.replies, who: one.people.filter((id) => id !== one.from).slice(0, 3), last: one.lastAt ?? one.at } : undefined,
     })),
-    ...outs.map((one): Line => ({ id: one.id, who: me, at: one.at, body: one.text, out: one, answers: quote(one.answers), state: one.state === 'sent' ? undefined : one.state })),
-  ], [said, signs, outs, answered, me, inThread]);
+    ...outs.map((one): Line => ({ id: one.id, who: me, at: one.at, body: one.text, out: one, under: one.coming && <OnTheirWay all={one.coming} />, answers: quote(one.answers), state: one.state === 'sent' ? undefined : one.state })),
+  ], [said, signs, outs, answered, me, inThread, node]);
 }
 
 export interface Doings {
@@ -65,10 +64,12 @@ export function lineActs(client: Client, node: Entry, { onReply, onEdit }: Doing
     again: { label: 'Try again', icon: RotateCw, fits: ({ out }) => out?.state === 'failed', does: ({ id }) => box.again(ref, id) },
     drop: {
       label: ({ out }) => (out?.state === 'failed' ? 'Remove' : 'Do not send'), icon: Undo2, fits: ({ out }) => out !== undefined && out.state !== 'sent',
-      does: ({ id, out }) => { box.drop(ref, id); say('Not sent', () => { if (out) box.send(ref, out.text, { thread: out.thread, answers: out.answers }); }); },
+      does: ({ id, out }) => { box.drop(ref, id); say('Not sent', out && !out.coming ? () => { box.send(ref, out.text, { thread: out.thread, answers: out.answers, files: out.files, attached: out.attached }); } : undefined); },
     },
     reply: { label: 'Reply', icon: MessageSquare, fits: (line) => line.said !== undefined && onReply !== undefined, not, does: on((said) => onReply?.(said)) },
     edit: { label: 'Edit', icon: Pencil, fits: (line) => mine(line) && there(line), not, does: on(onEdit) },
+    pin: { label: 'Pin', icon: Pin, fits: (line) => there(line) && line.said?.pinnedBy === undefined, not, does: on((said) => say('Pinned. It is in About, for everybody here', doing.pin(client, ref, said, true).undo)) },
+    unpin: { label: 'Unpin', icon: PinOff, fits: (line) => there(line) && line.said?.pinnedBy !== undefined, not, does: on((said) => say('Not pinned any more', doing.pin(client, ref, said, false).undo)) },
     copy: { label: 'Copy text', icon: Copy, fits: (line) => line.out !== undefined || there(line), does: ({ said, out }) => copy(said?.text ?? out?.text ?? '', 'Text copied') },
     link: { label: 'Copy link', icon: Link2, fits: (line) => line.said !== undefined, does: on((said) => copy(`${location.origin}${toRef(refToRecord(ref, 'message', said.id))}`, 'Link copied')) },
     unread: { label: 'Mark as unread', icon: MailOpen, fits: (line) => line.said !== undefined, does: on((said) => { doing.markUnread(client, ref, said); say('It is new again when you come back'); }) },
@@ -77,7 +78,7 @@ export function lineActs(client: Client, node: Entry, { onReply, onEdit }: Doing
       does: on((said) => say('Message deleted', doing.remove(client, ref, said).undo)),
     },
   });
-  return [of.again, of.drop, of.reply, of.edit, '-', of.copy, of.link, of.unread, '-', of.remove];
+  return [of.again, of.drop, of.reply, of.edit, of.pin, of.unpin, '-', of.copy, of.link, of.unread, '-', of.remove];
 }
 
 /** Whom somebody can call, offered after an `@`. */

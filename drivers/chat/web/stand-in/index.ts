@@ -37,6 +37,7 @@ function send(input: Record<string, unknown>, { records, me, now, newId }: Actin
   const root = inside?.fields.thread ? messages.find((one) => one.id === inside.fields.thread) : inside;
   const fields = {
     from: me, at: now, n, text, ...some('mentions', mentions), ...some('calls', calls), ...(answered && { answers: answered.id }),
+    ...some('files', list(input.files)), ...some('blobs', list(input.blobs)), ...(Array.isArray(input.attached) && { attached: input.attached }), ...(list(input.files).length + list(input.blobs).length > 0 && { filed: n }),
     ...(root ? { thread: root.id, spot: spot(root.id, n) } : { line: n }),
   };
   const people = root && [...new Set([...list(root.fields.people), String(root.fields.from), me, ...mentions])];
@@ -66,6 +67,7 @@ function act({ action, on, input }: Does, cx: Acting): Out {
       const root = records.find((one) => one.kind === 'message' && one.id === on?.fields.thread);
       return on ? { changes: [patch('message', on.id, { text: '', gone: now, gone_by: me, mentions: null, calls: null, edited: null, answers: null }), ...(root ? [patch('message', root.id, { replies: num(root.fields.replies) - 1 })] : [])], said: 'deleted a message' } : {};
     }
+    case 'pin': return on ? { changes: [patch('message', on.id, input.on === false ? { pinned: null, pinned_by: null } : { pinned: now, pinned_by: me })], said: input.on === false ? 'took down a pinned message' : 'pinned a message' } : {};
     case 'react': {
       if (!on) return {};
       const emoji = String(input.emoji);

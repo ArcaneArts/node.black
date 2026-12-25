@@ -46,6 +46,15 @@
 .nb-said:hover .nb-said-time { opacity: 1; }
 .nb-said-body { overflow-wrap: anywhere; } .nb-said-body > .nb-prose:has(+ small) { display: inline-block; } .nb-said-body small { color: var(--muted); }
 .nb-said > .nb-face { margin-top: 2px; }
+.nb-said-under { display: grid; gap: 6px; margin: 5px 0 3px; }
+.nb-said-under .nb-list { max-width: 440px; margin: 0; gap: 4px; }
+.nb-said-under .nb-row { background: var(--fill-1); }
+.nb-shots { display: flex; flex-wrap: wrap; gap: 6px; }
+.nb-shot { height: 190px; max-width: 100%; border-radius: 12px; overflow: hidden; background: var(--fill-1); }
+.nb-shot:not(:only-child) { height: 140px; }
+@media (max-width: 699px) { .nb-shot:not(:only-child) { width: calc(50% - 3px); height: auto; aspect-ratio: 4 / 3 !important; } }
+.nb-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.nb-shot span { display: block; padding: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .nb-said .nb-status { font-size: 12px; }
 .nb-said-answers { grid-column: 2; display: flex; align-items: center; gap: 6px; min-width: 0; margin-bottom: 2px; font-size: 12px; color: var(--muted); }
 .nb-said-answers b { font-weight: 500; } .nb-said-answers span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
