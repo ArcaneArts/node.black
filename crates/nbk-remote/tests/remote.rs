@@ -671,3 +671,17 @@ fn what_is_not_ours_is_not_a_no() {
         );
     }
 }
+
+/// Whoever types "tomorrow" on this computer means the day after today here.
+#[test]
+fn the_server_hears_where_this_computer_is() {
+    let (office, key) = Office::new();
+    let remote = office.remote(&key, "laptop");
+    let me = remote.run(Op::from(op::GetMe {}).into()).unwrap();
+    let Answer::GetMe(me) = me else {
+        panic!("{me:?}")
+    };
+    let here = jiff::tz::TimeZone::system();
+    let here = here.iana_name().unwrap_or("UTC");
+    assert_eq!((me.zone.as_str(), me.zone_chosen), (here, false));
+}

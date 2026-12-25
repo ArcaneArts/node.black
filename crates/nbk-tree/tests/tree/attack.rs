@@ -5,7 +5,7 @@ use crate::stage::Stage;
 use nbk_core::{Caller, Core, Op, Request};
 use nbk_driver::{Value, json};
 
-async fn send(stage: &Stage, who: &Caller, request: &str, id: &str, input: Value) -> Value {
+pub async fn send(stage: &Stage, who: &Caller, request: &str, id: &str, input: Value) -> Value {
     let op = Op::parse(id, input).unwrap();
     let id = Some(request.to_owned());
     let answer = stage.tree.run(who, Request { op, id }).await.unwrap();
@@ -266,6 +266,7 @@ async fn a_request_that_is_sent_again_gets_its_answer_again() {
             json!({ "ref": list, "action": "add", "input": { "title": "x" } }),
         ),
         ("set_settings", json!({ "ref": list, "own": { "n": 1 } })),
+        ("allow_servers", json!({ "servers": ["10.9.9.9"] })),
         ("trash", json!({ "ref": old })),
         ("restore", json!({ "ref": old })),
         ("delete", json!({ "ref": gone })),

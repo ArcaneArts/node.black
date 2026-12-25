@@ -7,7 +7,7 @@ use crate::people::Me;
 use crate::place::Place;
 use crate::{Inner, LONGEST_PAGE, USERS, ids, limit, not_yet, stored};
 use nbk_core::*;
-use nbk_driver::{Change, Fields, Kind, SyncWay, Thing, Value};
+use nbk_driver::{Change, FieldDef, Fields, Holds, Kind, SyncWay, Thing, Value};
 use nbk_store::{By, Create, Entry as Stored, Line, Saved, To};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -19,6 +19,13 @@ const SHORTEST_ID: usize = 16;
 /// How many folders can be in each other. A path on a Mac hardly holds more. Without an
 /// end, somebody could make every line in the logs name thousands of folders.
 const DEEPEST: usize = 250;
+
+fn is_secret(holds: &Holds) -> bool {
+    match holds {
+        Holds::Many(one) => is_secret(one),
+        one => *one == Holds::Secret,
+    }
+}
 
 impl Inner {
     /// A node, as somebody may see it.
@@ -686,11 +693,12 @@ impl Inner {
 
     pub fn settings(&self, at: &Found) -> Result<Settings> {
         at.whole()?;
-        Ok(Settings {
-            rev: at.entry.rev,
-            quota: at.place.bag.quota,
-            own: at.place.bag.own.clone(),
-        })
+        let mut out = at.place.bag.settings(at.entry.rev);
+        // Those say something about the network around the server.
+        if at.level < Some(Level::Admin) {
+            out.servers.clear();
+        }
+        Ok(out)
     }
 
     /// An error if a node does not fit where it goes. Folders that it is in
@@ -722,19 +730,23 @@ impl Inner {
             Value::Null => Fields::new(),
             _ => return Err(Error::bad_input("own", "send named values")),
         };
-        let own = self.input(me, &kind.settings, own, &*self.eyes(me, at)?)?;
-        let _alone = self.alone();
+        let eyes = self.eyes(me, at)?;
+        let mut own = self.input(me, &kind.settings, own, &eyes)?;
+        // Those are kept apart, where nobody can read them.
+        let hidden = |def: &&FieldDef| is_secret(&def.holds);
+        for def in kind.settings.iter().filter(hidden) {
+            own.remove(&def.id);
+        }
+        let alone = self.alone();
         let (me, at) = &self.again(me, &at.place.id, Level::Admin)?;
         at.in_use(me)?;
         let mut bag = at.place.bag.clone();
         bag.own = own.into();
         let base = ask.base.unwrap_or(at.entry.rev);
         let rev = self.set_bag(&at.place, by, base, &bag)?;
-        Ok(Settings {
-            rev,
-            quota: bag.quota,
-            own: bag.own,
-        })
+        drop(alone);
+        self.keep_secrets(by, &at.place.id, eyes.typed())?;
+        Ok(bag.settings(rev))
     }
 
     pub fn status(&self, me: &Me, at: &Found, work: &Work) -> Result<Status> {

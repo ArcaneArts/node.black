@@ -574,6 +574,75 @@ fn an_indexed_field_is_looked_up_and_not_searched_for() {
     assert_eq!(store.plan("list", &query).unwrap(), expected);
 }
 
+/// A list goes by the index that reads the fewest records. SQLite alone would
+/// walk the one it is sorted by, whatever the tests leave.
+#[test]
+fn the_index_that_leaves_the_fewest_is_used() {
+    let (_folder, store) = store();
+    // Half of them are done, and five are of each rank.
+    let changes = (0..2000).map(|n| {
+        let fields = json!({ "rank": n / 5, "score": n * 7919 % 2000, "done": n % 2 == 0 });
+        Change::Put(thing(&format!("t{n}"), fields))
+    });
+    let save = save(
+        "list",
+        things(),
+        by(5, ""),
+        Base::Whole(0),
+        changes.collect(),
+    );
+    store.save(save).unwrap();
+    let by_index = |query: &Query| {
+        let plan = store.plan("list", query).unwrap();
+        let used = plan.split("USING INDEX ").nth(1).unwrap_or("nothing");
+        used.split(" (").next().unwrap().to_owned()
+    };
+    let rank = |is, value: Value| all().only("rank", is, value);
+    let done = |is, value: Value| all().only("done", is, value);
+    let one_of = rank(Is::OneOf, json!([3, 4, 1000]));
+    for (query, expected, count) in [
+        (rank(Is::Equal, json!(7)).up("score"), "rank", 5),
+        (one_of.clone().down("score"), "rank", 10),
+        (one_of, "rank", 10),
+        // Nearly the first ones it meets are done.
+        (done(Is::Equal, json!(true)).up("score"), "score", 10),
+        (done(Is::OneOf, json!([true])).up("score"), "score", 10),
+        // Of several tests, the one that leaves the fewest. A range counts too.
+        (
+            done(Is::Equal, json!(true))
+                .only("rank", Is::Equal, 7)
+                .up("score"),
+            "rank",
+            2,
+        ),
+        (
+            rank(Is::AtLeast, json!(0))
+                .only("score", Is::Below, 20)
+                .up("title"),
+            "score",
+            10,
+        ),
+        // It has to be sorted anyway, so there is nothing to walk along.
+        (done(Is::Equal, json!(true)).up("title"), "done", 10),
+    ] {
+        let query = Query { limit: 10, ..query };
+        assert_eq!(
+            by_index(&query),
+            format!("records by {expected}"),
+            "{query:?}"
+        );
+        assert_eq!(
+            store.records("list", &query).unwrap().it.len(),
+            count,
+            "{query:?}"
+        );
+    }
+    // Letter case and type still matter.
+    let ranks = json!(["3", true, 3.0]);
+    let query = all().only("rank", Is::OneOf, ranks).up("score");
+    assert_eq!(store.records("list", &query).unwrap().it.len(), 5);
+}
+
 #[test]
 fn every_connection_of_a_store_asks_for_a_full_flush() {
     let (folder, store) = store();
