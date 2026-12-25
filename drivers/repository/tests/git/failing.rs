@@ -213,3 +213,32 @@ fn damage_is_found_and_never_a_crash() {
     assert!(repo.find("main").is_err());
     assert!(!repo.check().unwrap().is_empty());
 }
+
+#[test]
+fn leftovers_that_disappear_by_themselves() {
+    let lab = Lab::new();
+    let repo = lab.empty("code");
+    let over = std::sync::atomic::AtomicBool::new(false);
+    let going = || !over.load(std::sync::atomic::Ordering::SeqCst);
+    let locks: Vec<_> = (0..200)
+        .map(|n| repo.folder().join(format!("refs/heads/b{n}.lock")))
+        .collect();
+    std::thread::scope(|threads| {
+        // Others that make lock files and take them away again.
+        for part in locks.chunks(100) {
+            threads.spawn(move || {
+                while going() {
+                    part.iter()
+                        .for_each(|lock| std::fs::write(lock, "").unwrap());
+                    part.iter()
+                        .for_each(|lock| drop(std::fs::remove_file(lock)));
+                }
+            });
+        }
+        let cleared: Vec<_> = (0..200)
+            .map(|_| repo.clear_leftovers(std::time::Duration::ZERO))
+            .collect();
+        over.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(cleared.iter().all(Result::is_ok), "{cleared:?}");
+    });
+}

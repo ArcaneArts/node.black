@@ -1,0 +1,71 @@
+# Chat
+
+Channels and direct messages. Two kinds of node, `channel` and `direct`, which hold the same records.
+
+## Where things are
+
+```text
+/projects/launch/          a folder with channels works like a server
+  general                  a channel
+  design                   another
+  chat                     marked as `main`: the channel of the folder itself
+  plan.md
+/users/sam/
+  Messages/                Sam's direct messages
+    Dana                   shared with Dana
+```
+
+- **Who is in a channel** is who has access to it. Read follows, reacts and votes. Write speaks. Admin runs it. To make a private channel, limit it to its own list.
+- **Order and sections** are kept in each channel, in `about`: a `section` and a `position`. Only an Admin changes them, with `arrange`. Sections come in the order of their first channel. Nothing is kept in the folder, so a list of channels never tells anybody about one they cannot open.
+- **A direct message** is a node in the folder of whoever started it, shared with the others with Write. A personal folder is the only place that Admins from above cannot open. A limited folder still lets them in. The kind is `tucked`, so it stays out of "Shared with me". Before starting one, look for one with the same `people` first.
+- **What happens in the folder**, such as "Lee pushed 2 commits", is not copied into the channel. If an Admin turned on `lines`, a client shows the core's activity of that folder between the messages. So everybody sees only lines about things they can open.
+- **Slash commands** are the actions of the nodes next to the channel. A client reads them from the core and uses them there. This driver never hears of it.
+
+## Messages
+
+| Field | Is |
+| --- | --- |
+| `n` | Counts up with every message. This is the order for everyone. |
+| `line` | The same number, if the message is shown in the channel. A reply has none, unless it was sent there `also`. |
+| `spot` | For a reply, its thread and number as one text: `m1/000000000042` |
+| `filed` | The same number, if it has files |
+| `text` | Markdown. `[@Dana](node:dana)` or `@node:dana` mentions somebody. A plain `@dana` is turned into the first when exactly one person fits, so a script or an AI needs no ID. `@everyone` and `@here` are plain words. |
+| `calls` | Whom it calls: users, `here`, or only `everyone` |
+| `options` | Makes it a poll. The text is the question. |
+| `gone` | It was deleted. The text and files are gone, and the place in the order stays. |
+
+| To show | Ask for `message` with |
+| --- | --- |
+| The end of the channel | `line` there, down |
+| Up from where somebody stopped | `line` below that number, down |
+| A thread | `spot` at least `m1/` and below `m10`, which is the thread's ID with `0` in place of the `/` |
+| All files | `filed` there, down |
+| What is pinned | `pinned` there, down |
+| From a day on | `at` at least that moment, up |
+
+A store uses one index for each question. These are the fast ones. A thread asked for by `thread` and sorted by `n` reads the whole channel.
+
+Reactions and votes are records of their own, by `message`, and each belongs to whoever made it. So two people who react at once never overwrite each other.
+
+**Sending** takes an `id` that the client makes: 8 to 40 lowercase letters and digits. The message can be shown right away under that ID, and sending it again after a lost answer changes nothing.
+
+## What is new to somebody
+
+Everybody has a personal record that says how far they have read the channel, and one for each thread they opened. A mark only moves forward, so a phone that was offline cannot undo what was read on a laptop. "Mark as unread" is the one thing that moves it back.
+
+`stats` gives three numbers for whoever asks: unread messages in the channel, mentions anywhere in it, and threads with something new. They are counted from the messages each time, and nothing has to be kept in step.
+
+## Who hears of a message
+
+Each person hears once, of the first that fits: they were mentioned, they were answered, everyone or everyone here was called, somebody replied in a thread they are in, or somebody wrote.
+
+With no choice made, a channel only tells people when they are called, and a conversation tells them everything. `hear` changes that to `all`, `mentions` or `nothing`, or makes it quiet until a moment.
+
+## Rules that hold for every change
+
+They are in `check`, so they also hold for a change a device made by itself. What follows from such a change, such as the count of a thread and who hears of it, comes from `follow`.
+
+- Nobody writes in somebody else's name, and only the author changes a message. An Admin can delete one.
+- A changed text always says that it was edited. The core's history has what it was before.
+- An AI's message says that it is one, also on a person's account.
+- After 6 messages in a row from AIs, at least two of them, the next one has to wait 10 minutes, then 20, and so on. A person who says something ends that. One AI by itself never waits.

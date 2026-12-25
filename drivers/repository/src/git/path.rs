@@ -8,9 +8,9 @@ use std::str::FromStr;
 /// names. The top folder is empty.
 ///
 /// Git allows any bytes in a name, and old repositories have names that are not
-/// Unicode. As text those are written the way Git writes them, in quotes:
-/// `"caf\351.txt"`. Reading that text back gives the same bytes, so no file is
-/// out of reach.
+/// Unicode. As text such a name is written the way Git writes it, in quotes:
+/// `menu/"caf\351.txt"`. Reading that text back gives the same bytes, so no file
+/// is out of reach.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
 #[serde(into = "String", try_from = "String")]
 pub struct RepoPath(BString);
@@ -112,22 +112,28 @@ fn unquote(text: &[u8]) -> Option<BString> {
 
 impl fmt::Display for RepoPath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0.to_str() {
-            // A name that starts with a quote is quoted too, or reading it back
-            // could give something else.
-            Ok(text) if !text.starts_with('"') => f.write_str(text),
-            _ => {
-                f.write_str("\"")?;
-                for &byte in self.0.iter() {
-                    match byte {
-                        b'"' | b'\\' => write!(f, "\\{}", char::from(byte))?,
-                        b' '..=b'~' => write!(f, "{}", char::from(byte))?,
-                        _ => write!(f, "\\{byte:03o}")?,
+        for (nth, name) in self.names().enumerate() {
+            if nth > 0 {
+                f.write_str("/")?;
+            }
+            match name.to_str() {
+                // A name that starts with a quote is quoted too, or reading it
+                // back could give something else.
+                Ok(text) if !text.starts_with('"') => f.write_str(text)?,
+                _ => {
+                    f.write_str("\"")?;
+                    for &byte in name.iter() {
+                        match byte {
+                            b'"' | b'\\' => write!(f, "\\{}", char::from(byte))?,
+                            b' '..=b'~' => write!(f, "{}", char::from(byte))?,
+                            _ => write!(f, "\\{byte:03o}")?,
+                        }
                     }
+                    f.write_str("\"")?;
                 }
-                f.write_str("\"")
             }
         }
+        Ok(())
     }
 }
 
@@ -141,11 +147,15 @@ impl FromStr for RepoPath {
     type Err = Error;
     /// Slashes at the start and the end do not matter.
     fn from_str(text: &str) -> Result<Self> {
-        let path = Self::from_quoted(text.as_bytes());
-        let path = Self(path.0.trim_with(|c| c == '/').into());
-        let odd = |name: &[u8]| matches!(name, b"" | b"." | b"..") || name.contains(&0);
-        if !path.is_top() && path.0.split_str(b"/").any(odd) {
-            return Err(Error::bad(text, "is not a path in a repository"));
+        let mut path = Self::top();
+        let inside = text.trim_matches('/');
+        for name in inside.split('/').filter(|_| !inside.is_empty()) {
+            let name = Self::from_quoted(name.as_bytes());
+            let odd = |name: &[u8]| matches!(name, b"" | b"." | b"..") || name.contains(&0);
+            if odd(name.as_bytes()) || name.as_bytes().contains(&b'/') {
+                return Err(Error::bad(text, "is not a path in a repository"));
+            }
+            path = path.with(name.as_bytes());
         }
         Ok(path)
     }
@@ -170,7 +180,7 @@ mod tests {
 
     #[test]
     fn every_name_survives_being_text() {
-        let names: [&[u8]; 8] = [
+        let names: [&[u8]; 9] = [
             b"plain.txt",
             b"a folder/with spaces.txt",
             "ünïcode/日本語.md".as_bytes(),
@@ -179,6 +189,7 @@ mod tests {
             b"\"",
             b"tab\there\nand a line",
             b"back\\slash\xff\x01",
+            b"menu/caf\xe9/\"x\"/plain",
         ];
         for name in names {
             let path = RepoPath::from_git(name);
@@ -193,7 +204,15 @@ mod tests {
 
     #[test]
     fn paths_that_lead_outside_are_refused() {
-        for path in ["..", "a/../b", "a//b", "./a", "a\0b"] {
+        for path in [
+            "..",
+            "a/../b",
+            "a//b",
+            "./a",
+            "a\0b",
+            "\"..\"",
+            "a/\"\\057\"",
+        ] {
             assert!(path.parse::<RepoPath>().is_err(), "{path:?}");
         }
         assert_eq!("/a/b/".parse::<RepoPath>().unwrap().to_string(), "a/b");
