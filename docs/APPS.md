@@ -96,7 +96,7 @@ apps/
     src/            The Rust, without Tauri. Builds and tests in seconds.
     web/            The window of the tray
   main/             The app with everything
-  chat/             One job, as an app of its own. The others follow.
+  chat/ and others  One job each, as an app of its own
   web/              The same page for a browser
 ```
 
@@ -202,6 +202,10 @@ Certificates are checked against the list Mozilla keeps, which is built in, and 
 | Sharing out and in | Our plugin and a small extension | Our plugin | Plugin |
 | A link into the right app and place | `nbk-main:/…`. iOS asks "Open in node.black?" first. | The same, without a question | `src/links.rs` |
 | Taking and choosing pictures | An ordinary file field gives the system's menu | The same | The page |
+| Calendar | Every calendar in one | Calendar files | New event |
+| Notes | Every note you can open | Text and pictures | New note |
+| Mail | Your inboxes | Anything | New mail |
+| Code | Repositories, changes and issues | Not offered | Nothing |
 
 ### The phone plugin
 
@@ -321,7 +325,11 @@ How long the grace time lasts could not be measured. The Mac was so busy that an
 
 What follows for sync: it has to survive being stopped at any point, do the newest and smallest things first, and never rely on running. People should see how old a view is.
 
-**Push and widgets.** A phone only hears about a new message at once through Apple's or Google's push service. That needs the owner's accounts, and a server that is allowed to talk to them. Without it, apps catch up when they are opened or when the system lets them. Widgets need nothing from the owner on a simulator. They are written in Swift and Kotlin and read a small file the app leaves for them.
+**What is new on the server** becomes a notice of the phone whenever the app is let work. The app for one job tells about its own things, and the main app about the rest, and about those too if the other app is not on the phone. So nothing is told twice. More than three at once become a single one. During quiet hours it goes on the list without a sound.
+
+**Reminders for events** are kept by the phone, for 14 days and 60 of them at most, because an iPhone takes 64. They need no connection. When the server says the same thing a moment later, the phone does not repeat it.
+
+**Push and widgets.** A phone only hears about a new message at once through Apple's or Google's push service. [What that takes](NEEDS-YOU.md#push) starts with the owner's accounts. Widgets need nothing from the owner on a simulator. They are written in Swift and Kotlin and read a small file the app leaves for them.
 
 ## Real phones
 
@@ -335,11 +343,11 @@ What follows for sync: it has to survive being stopped at any point, do the newe
 | Macs of other people | Sign and notarize with an Apple developer account. Without it macOS warns. |
 | Windows | Buy a certificate, or live with a warning |
 
-`ota` takes an Xcode project and calls `xcodebuild`. Tauri's own project cannot be built that way, because it asks a running `tauri` command for its settings. Ours can, and GitHub built it for a real phone without signing. `ota` itself was not run:
+Six apps went to real phones this way on 25 December. `--no-share` leaves out the share sheet, which is the one thing that needs a profile per app:
 
 ```sh
-node apps/shell/app.ts main iphone --device --release   # makes the project
-<ota>/scripts/deploy-ota.sh apps/main/gen/apple/nbk-main.xcodeproj --name "node.black"
+node apps/shell/app.ts main iphone --device --release --no-share   # prints the .app it made
+<ota>/scripts/deploy-ota.sh <that .app> --name "node.black" --slug nodeblack-main
 ```
 
 It chooses its own identifier for the app, so links and shared folders that depend on ours have to follow it.

@@ -6,14 +6,17 @@ mod http;
 mod keys;
 pub(crate) mod live;
 
-use crate::handed;
+use crate::{handed, news};
 pub(crate) use http::client;
-use http::{Fail, Reply, Server};
+pub(crate) use http::{Fail, Reply, Server};
 #[cfg(debug_assertions)]
 pub(crate) use keys::try_secret;
 use reqwest::Client;
 use serde_json::{Map, Value, json};
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 use tauri::{
     AppHandle, Emitter, Manager, State, Url,
     http::{Request, Response, header},
@@ -70,6 +73,9 @@ impl Line {
     }
 }
 
+/// The file with the server in it.
+const PLACE: &str = "place.json";
+
 fn signed_out() -> Fail {
     Fail::Said(json!({"error": "signed_out"}))
 }
@@ -77,7 +83,18 @@ fn signed_out() -> Fail {
 fn file(app: &AppHandle) -> Reply<PathBuf> {
     let folder = app.path().app_data_dir().map_err(Fail::here)?;
     fs::create_dir_all(&folder).map_err(Fail::here)?;
-    Ok(folder.join("place.json"))
+    Ok(folder.join(PLACE))
+}
+
+/// The same server as in the app, for work in the background. There may be no app then.
+#[cfg_attr(desktop, allow(dead_code))]
+pub(crate) fn from_disk(folder: &Path, key: Option<String>) -> Option<Server> {
+    let place: Place = serde_json::from_slice(&fs::read(folder.join(PLACE)).ok()?).ok()?;
+    Some(Server {
+        http: client(),
+        address: place.address,
+        key: Some(key?),
+    })
 }
 
 /// Picks up where the app was.
@@ -157,6 +174,9 @@ pub(crate) async fn belong(app: AppHandle, line: State<'_, Line>, to: Option<Pla
     if now.key.take().is_some() {
         keys::keep(&app, None).map_err(Fail::here)?;
     }
+    if let Some(folder) = file.parent() {
+        news::forget(folder);
+    }
     match &to {
         Some(place) => {
             fs::write(file, serde_json::to_vec(place).map_err(Fail::here)?).map_err(Fail::here)?;
@@ -204,6 +224,9 @@ pub(crate) async fn auth(
 async fn forget(app: &AppHandle, line: &Line) -> Reply<()> {
     let had = line.now.write().await.key.take();
     keys::keep(app, None).map_err(Fail::here)?;
+    if let Some(folder) = file(app)?.parent() {
+        news::forget(folder);
+    }
     if had.is_some() {
         let _ = app.emit("signed-out", ());
     }

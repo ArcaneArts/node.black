@@ -1,6 +1,6 @@
 # The QA guide
 
-Status: all parts are written but two, each from steps that whoever wrote them did. The desktop app and the phone apps have none yet. Nobody has gone through all of it on a fresh copy. Search and backup were.
+Status: all parts are written but the desktop app, each from steps that whoever wrote them did. The phone apps only have their start. Nobody has gone through all of it on a fresh copy. Search and backup were.
 
 Everything there is to try, by app. Each step has an ID, so a list of problems can say `CAL-12` and nothing more. A step says what to do, and then what should happen.
 
@@ -13,7 +13,7 @@ pnpm install && pnpm --filter @node-black/web build
 cargo run --release -p nbk-cli -- demo --reset
 ```
 
-Building takes a few minutes the first time. After that the program is `target/release/nbk`, and the steps in here call it `nbk`.
+Add `--lan` to try it on a phone as well. It says at which addresses the phone finds it. Building takes a few minutes the first time. After that the program is `target/release/nbk`, and the steps in here call it `nbk`.
 
 It prints the address, who can sign in, and the password they all share. [The demo](DEMO.md) says who the people are. Nothing in it reaches a real account.
 

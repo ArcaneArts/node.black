@@ -1,6 +1,6 @@
 //! `nbk demo`: the same server, on a made-up organization.
 
-use crate::serve::{House, home};
+use crate::serve::{House, for_whom, home};
 use crate::{keep, limits};
 use clap::Args;
 use nbk_demo::{Filled, Large, PASSWORD, PEOPLE, Size};
@@ -22,6 +22,10 @@ pub struct Demo {
     /// Where to listen. The default is only for this computer
     #[arg(long, default_value = "127.0.0.1:4748", env = "NBK_DEMO_LISTEN")]
     listen: SocketAddr,
+    /// Let phones and other computers in the same network in, and say at which
+    /// addresses they find it
+    #[arg(long)]
+    lan: bool,
     /// Use the web app in this folder, and not the one in the program
     #[arg(long)]
     web: Option<PathBuf>,
@@ -60,7 +64,14 @@ impl Demo {
         let mut demo = demo.map_err(|e| e.to_string())?;
         let clock = demo.clock().tells();
         let web = self.web.as_deref();
-        let house = House::open(demo.folder(), self.listen, None, web, clock).await?;
+        let house = House::open(
+            demo.folder(),
+            for_whom(self.listen, self.lan),
+            None,
+            web,
+            clock,
+        )
+        .await?;
         if !self.tiny
             && let Err(why) = demo.open_mail().await
         {
@@ -88,6 +99,7 @@ impl Demo {
             told += "\nMail works between these people and whoever is in their inboxes. It never \
                      leaves this computer.\n";
         }
+        told += &house.others().await;
         house.serve(|| say(&told)).await
     }
 }

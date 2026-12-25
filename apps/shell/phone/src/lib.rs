@@ -178,6 +178,17 @@ impl<R: Runtime, T: Manager<R>> PhoneExt<R> for T {
     }
 }
 
+/// Call this before Tauri begins. What started the app, a tapped notice and work in the background
+/// are all over before a plugin hears of anything. `ios/Sources/Early.swift` has the other half.
+#[cfg(target_os = "ios")]
+pub fn early() {
+    unsafe extern "C" {
+        fn nbk_early();
+    }
+    // SAFETY: it takes nothing and returns nothing, and only leaves word with iOS.
+    unsafe { nbk_early() }
+}
+
 /// The plugin.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("nbk-phone")

@@ -174,7 +174,8 @@ export const CHAT: Check[] = [
       await open(page);
       await page.waitForTimeout(300);
       const tops = await page.evaluate(() => [...new Set((window as unknown as { tops: number[] }).tops)]);
-      same(tops.length, 1, `places the last message was at (${tops.join(', ')})`);
+      // Half a pixel can be rounded either way.
+      must(tops.length > 0 && Math.max(...tops) - Math.min(...tops) <= 1, `the last message moved: ${tops.join(', ')}`);
     },
   },
   {

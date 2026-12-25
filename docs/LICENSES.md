@@ -22,6 +22,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [gitoxide](https://github.com/GitoxideLabs/gitoxide): `gix-hash`, `gix-object`, `gix-odb`, `gix-ref`, `gix-validate` | MIT or Apache-2.0 | Reading Git repositories |
 | [hkdf](https://github.com/RustCrypto/KDFs), [hmac](https://github.com/RustCrypto/MACs) | MIT or Apache-2.0 | Making other keys from the one of the organization, and naming the pieces of a backup |
 | [html5ever](https://github.com/servo/html5ever) | MIT or Apache-2.0 | Reading HTML the way browsers do |
+| [if-addrs](https://github.com/messense/if-addrs) | MIT or BSD-3-Clause | The addresses of this computer, to say where a phone finds the server |
 | [image](https://github.com/image-rs/image) | MIT or Apache-2.0 | Small copies of pictures. We do not write our own picture decoders. |
 | [imagesize](https://github.com/Roughsketch/imagesize) | MIT | How large a picture is, without unpacking it |
 | [imara-diff](https://github.com/pascalkuthe/imara-diff) | Apache-2.0 | Comparing files line by line |
