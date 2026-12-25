@@ -156,6 +156,11 @@ fn follow(
             }
         }
         let status = device.status()?;
+        if status.signed_out {
+            // Nothing is shown from that moment on, and the news of it can still be on
+            // its way.
+            return Err(why_out(device)?);
+        }
         for (number, note) in status.notes {
             if number > notes {
                 notes = number;

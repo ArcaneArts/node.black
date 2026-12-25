@@ -165,6 +165,10 @@ impl Inner {
         };
         if own && working == Working::Changing {
             turn = Some(my_turn()?);
+        } else if working == Working::Changing && self.has_a_line(node) {
+            // Somebody did not get through and waits for a turn. If everybody new
+            // went first, many at once would never let that one through.
+            turn = self.turn(node);
         }
         for tries in 0.. {
             // Looked at each time, because it may have been taken away.
@@ -295,6 +299,14 @@ impl Inner {
     /// Waits for a turn at a node, but not for longer than a driver may take.
     fn turn(&self, node: &NodeId) -> Option<tokio::sync::OwnedMutexGuard<()>> {
         self.turn_for(node, self.patience)
+    }
+
+    /// Whether somebody has a turn at a node, or waits for one.
+    fn has_a_line(&self, node: &NodeId) -> bool {
+        let turns = hold(&self.turns);
+        turns
+            .get(node)
+            .is_some_and(|turn| Arc::strong_count(turn) > 1)
     }
 
     /// What has to be locked for a turn.
