@@ -14,7 +14,11 @@
 .log-all { position: relative; min-width: 100%; }
 .log-rows { position: absolute; left: 0; right: 0; }
 .log-row { display: flex; min-height: 20px; }
+/* Letters of two kinds next to each other can make a line higher than it says. */
+.log-scroll:not([data-wraps]) .log-row { height: 20px; }
 .log-side { position: sticky; left: 0; z-index: 1; flex: none; width: 60px; margin-right: 9px; padding-right: 8px; background: var(--ground); box-shadow: inset -3px 0 transparent; color: var(--faint); text-align: right; white-space: nowrap; -webkit-user-select: none; user-select: none; }
+.log-side small, .log-side button { vertical-align: top; }
+.log-side button { margin-top: 1px; }
 .log-side small { font: 11px/20px -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; }
 .log-side button { min-width: 26px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--fill-2); color: var(--text); font: 600 11px/18px -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .log-side button[aria-expanded='true'] { background: var(--strong); color: var(--on-strong); }
