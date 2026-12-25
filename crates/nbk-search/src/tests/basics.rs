@@ -909,3 +909,56 @@ fn it_says_when_something_was_not_read_yet() {
     world.index(&index);
     assert!(!reading("dana", None));
 }
+
+#[test]
+fn files_that_are_listed_and_not_stored_are_found_by_name() {
+    let world = office();
+    world.node("code", Some("projects"), "booking", "repository");
+    world.list(
+        "code",
+        &[
+            "main/README.md",
+            "main/src/tide table.rs",
+            "main/src/crane.rs",
+        ],
+    );
+    let (_folder, index) = empty();
+    world.index(&index);
+    let find = |user: &str, text: &str| world.find(&index, user, text);
+    let table = "node:code/main/src/tide%20table.rs";
+    assert_eq!(find("dana", "tide table"), [table]);
+    assert_eq!(find("dana", "src tide"), [table], "by the folder as well");
+    assert_eq!(
+        find("dana", "kind:repository readme"),
+        ["node:code/main/README.md"]
+    );
+    assert!(find("sam", "tide table").is_empty());
+    let found = world.page(
+        &index,
+        "dana",
+        &Ask {
+            text: "tide".into(),
+            limit: 5,
+            ..Ask::default()
+        },
+    );
+    assert_eq!(found.items[0].title, "tide table.rs");
+    // One goes, one comes, one stays. What went is not found from then on, and
+    // not only once the index has heard of it.
+    world.list("code", &["main/README.md", "main/src/jetty.rs"]);
+    assert!(find("dana", "tide table").is_empty(), "at once");
+    world.index(&index);
+    assert!(find("dana", "tide table").is_empty());
+    assert_eq!(find("dana", "jetty"), ["node:code/main/src/jetty.rs"]);
+    assert_eq!(find("dana", "readme"), ["node:code/main/README.md"]);
+    // With a driver that does not answer, nothing old is found either.
+    world.with(|state| state.broken.insert(id("code")));
+    world.list("code", &[]);
+    world.index(&index);
+    assert!(find("dana", "jetty").is_empty());
+    assert_eq!(
+        find("dana", "booking"),
+        ["node:code"],
+        "its own name is known"
+    );
+}

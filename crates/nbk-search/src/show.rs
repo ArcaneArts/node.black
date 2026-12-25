@@ -3,6 +3,7 @@
 use crate::ask::Term;
 use crate::rank;
 use crate::words::Words;
+use std::ops::Range;
 
 /// How long it is at most, in characters.
 const LONGEST: usize = 220;
@@ -90,6 +91,8 @@ pub(crate) fn piece(terms: &[Term], text: &str) -> Shown {
     let mut open: Option<(usize, usize)> = None;
     let mut space = true;
     let mut more = false;
+    let signs = signs(text, start);
+    let mut signs = signs.iter().peekable();
     for (at, c) in text[start..].char_indices() {
         let at = start + at;
         if let Some((from, end)) = open
@@ -100,6 +103,11 @@ pub(crate) fn piece(terms: &[Term], text: &str) -> Shown {
         }
         if let Some((_, to, _)) = marks.next_if(|(from, ..)| *from == at) {
             open = Some((length, *to));
+        }
+        // How it looks and where links lead is not what it says.
+        while signs.next_if(|sign| sign.end <= at).is_some() {}
+        if signs.peek().is_some_and(|sign| sign.start <= at) {
+            continue;
         }
         let blank = c.is_whitespace() || c.is_control();
         if count >= LONGEST && (blank || count >= LONGEST + 20) {
@@ -123,6 +131,55 @@ pub(crate) fn piece(terms: &[Term], text: &str) -> Shown {
     if more {
         out.text.push('…');
     }
+    out
+}
+
+/// What a piece of Markdown has in it that is not words: the signs at the start of
+/// a line, `**` and `` ` ``, and where links lead. Most texts are none, and there
+/// this finds little.
+fn signs(text: &str, start: usize) -> Vec<Range<usize>> {
+    let mut end = (start + 4 * LONGEST).min(text.len());
+    while !text.is_char_boundary(end) {
+        end += 1;
+    }
+    let mut out: Vec<Range<usize>> = Vec::new();
+    let mut at = start;
+    for line in text[start..end].split_inclusive('\n') {
+        let blank = line.len() - line.trim_start().len();
+        let body = line[blank..].trim_start_matches(['#', '>', '|']);
+        let body = body
+            .strip_prefix("- ")
+            .or(body.strip_prefix("* "))
+            .unwrap_or(body);
+        // Without a space after them they belong to a word, such as `#4`.
+        let first = line.len() - body.len();
+        let first = match line[..first].ends_with([' ', '|']) || body.starts_with(' ') {
+            true => first,
+            false => blank,
+        };
+        out.push(at + blank..at + first);
+        let mut rest = first;
+        while let Some(found) = line[rest..].find(['*', '`', '[', ']', '|']) {
+            let from = rest + found;
+            let after = &line[from..];
+            let to = match after.as_bytes()[0] {
+                b'*' if after.starts_with("**") => from + 2,
+                b'`' => from + after.len() - after.trim_start_matches('`').len(),
+                b'[' if after.contains("](") => from + 1,
+                b']' if after.starts_with("](") => from + after.find(')').map_or(1, |end| end + 1),
+                // The sides of a cell in a table.
+                b'|' if line[blank..].starts_with('|') => from + 1,
+                _ => {
+                    rest = from + 1;
+                    continue;
+                }
+            };
+            out.push(at + from..at + to);
+            rest = to;
+        }
+        at += line.len();
+    }
+    out.retain(|sign| !sign.is_empty());
     out
 }
 
@@ -234,6 +291,30 @@ mod tests {
         assert!(shown.text[3..].starts_with(&begins), "{begins:?} {shown:?}");
         let long = "a".repeat(5000);
         assert!(piece(&terms("a"), &long).text.chars().count() < LONGEST + 30);
+    }
+
+    #[test]
+    fn signs_that_say_how_a_text_looks_are_left_out() {
+        assert_eq!(
+            show(
+                "money",
+                "## Money\n- **Ines** pays the [bills](node:k29x/a%20b), `cash` or card"
+            ),
+            "[Money] Ines pays the bills, cash or card"
+        );
+        assert_eq!(
+            show("ines", "| Who | What |\n| **Ines** | Money |"),
+            "Who What [Ines] Money"
+        );
+        assert_eq!(
+            show(
+                "harbor",
+                "see [the **harbor** plan](node:k29x) and #4, 2*3 or a|b"
+            ),
+            "see the [harbor] plan and #4, 2*3 or a|b"
+        );
+        assert_eq!(show("x", "a [ and ]( b x"), "a and [x]");
+        assert_eq!(show("fn", "let a = b[1]; // fn"), "let a = b[1]; // [fn]");
     }
 
     #[test]

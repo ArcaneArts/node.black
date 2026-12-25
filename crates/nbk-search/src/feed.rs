@@ -1088,16 +1088,12 @@ fn write_names(
     worker: &mut Worker,
 ) -> Result<()> {
     let mut old: HashSet<String> = {
-        let mut ask =
-            conn.prepare_cached("SELECT part FROM texts WHERE num = ?1 AND part >= '/' AND part < '0'")?;
+        let mut ask = conn.prepare_cached(
+            "SELECT part FROM texts WHERE num = ?1 AND part >= '/' AND part < '0'",
+        )?;
         let rows = ask.query_map([num], |row| row.get(0))?;
         rows.collect::<rusqlite::Result<_>>()?
     };
-    // They have no time of their own. The node's is never too new.
-    let changed = conn
-        .prepare_cached("SELECT changed FROM nodes WHERE num = ?1")?
-        .query_row([num], |row| row.get(0))
-        .optional()?;
     for path in &names.all {
         let part = rest(id, &Part::Path(path.clone()));
         if old.remove(&part) {
@@ -1109,7 +1105,8 @@ fn write_names(
             text: String::new(),
             author: String::new(),
             at: None,
-            time: changed.unwrap_or(0),
+            // Nobody says when each of them changed.
+            time: 0,
             // The folders it is in count as words that are not shown.
             tags: Words::of(&tidy(folder)).iter().map(str::to_owned).collect(),
             people: vec![],

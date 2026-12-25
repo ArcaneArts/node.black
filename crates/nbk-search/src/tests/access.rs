@@ -112,7 +112,7 @@ impl Game {
         let new = format!("n{}", self.made);
         let parent = self.chance.pick(&self.folders).clone();
         let name = self.text(3);
-        match self.chance.below(14) {
+        match self.chance.below(15) {
             0..=2 => {
                 self.world.node(&new, Some(&parent), &name, "folder");
                 self.folders.push(new);
@@ -163,6 +163,19 @@ impl Game {
                 if self.chance.one_in(4) {
                     self.world.take(&node, "#heading/h", None);
                 }
+            }
+            // What a driver lists: some stay, some go and some are new.
+            13 => {
+                let node = self.any();
+                let mut paths = Vec::new();
+                for _ in 0..self.chance.below(5) {
+                    let name = self.text(1).replace(' ', "-");
+                    paths.push(format!("main/{}/{name}.md", self.chance.pick(&WORDS)));
+                }
+                paths.sort();
+                paths.dedup();
+                let all: Vec<&str> = paths.iter().map(String::as_str).collect();
+                self.world.list(&node, &all);
             }
             12 if !self.leaves.is_empty() => {
                 let node = self.chance.pick(&self.leaves).clone();
@@ -468,6 +481,9 @@ impl crate::Source for Yes<'_> {
         thing: Option<&crate::Moved>,
     ) -> nbk_core::Result<Option<crate::Scraped>> {
         self.0.scrape(node, thing)
+    }
+    fn names(&self, node: &NodeId, stamp: &str) -> nbk_core::Result<Option<crate::Names>> {
+        self.0.names(node, stamp)
     }
     fn still(
         &self,
