@@ -22,7 +22,7 @@
 //! side reports a failure.
 
 use super::run::{Run, stop, wait, word};
-use super::{Error, Id, Person, RefChange, Repo, Result, disk, run};
+use super::{Error, Id, RefChange, Repo, Result, disk, run};
 use gix_object::bstr::ByteSlice;
 use serde::{Deserialize, Serialize};
 use std::fs::File;
@@ -137,8 +137,6 @@ pub struct Door {
     /// This hides names. Someone who knows the ID of a commit can still ask for
     /// it, so whatever nobody may see has to be in a repository of its own.
     pub hidden: Vec<String>,
-    /// Who is pushing, for the record of where branches were.
-    pub by: Option<Person>,
     /// The most bytes a push may have.
     pub limit: Option<u64>,
 }
@@ -150,7 +148,6 @@ impl Door {
             style,
             protocol: None,
             hidden: Vec::new(),
-            by: None,
             limit: None,
         }
     }
@@ -211,11 +208,6 @@ impl Repo {
         if let Some(limit) = door.limit {
             run = run.set("receive.maxInputSize", &limit.to_string());
         }
-        if let Some(by) = &door.by {
-            run = run
-                .env("GIT_COMMITTER_NAME", &by.name)
-                .env("GIT_COMMITTER_EMAIL", &by.email);
-        }
         run
     }
 
@@ -248,9 +240,9 @@ impl Repo {
         let mut child = run.start()?;
         let input = child.stdin.take().expect("asked for above");
         let out = child.stdout.take().expect("asked for above");
-        let repo = self.again();
+        let repo = self.clone();
         let push = desk
-            .map(|(desk, may)| desk.answer(self.again(), may))
+            .map(|(desk, may)| desk.answer(self.clone(), may))
             .transpose()?;
         Ok(Session {
             input: Input(input),
@@ -267,15 +259,6 @@ impl Repo {
                 result: None,
             },
         })
-    }
-
-    /// The same repository, for another thread.
-    fn again(&self) -> Self {
-        Self {
-            git: self.git.clone(),
-            folder: self.folder.clone(),
-            objects: Arc::clone(&self.objects),
-        }
     }
 }
 
@@ -802,7 +785,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn if_nobody_can_be_asked_the_answer_is_no() {
-        use crate::git::{Content, Edit, Git, NewCommit};
+        use crate::git::{Content, Edit, Git, NewCommit, Person};
         use std::os::unix::fs::PermissionsExt;
         type Break = fn(&Path);
         let ways: [(&str, Break, bool); 5] = [

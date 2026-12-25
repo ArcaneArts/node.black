@@ -60,7 +60,7 @@ pub use graph::Strand;
 pub use id::Id;
 pub use merge::{Check, Conflict, Conflicts, How, Merge, Merged, Part, Side, Solved};
 pub use path::RepoPath;
-pub use refs::{Branch, Branches, RefChange, Tag};
+pub use refs::{Branch, Branches, Move, RefChange, Tag};
 pub use search::{Found, FoundLine, Matches, Search};
 pub use serve::{Door, Input, Output, Service, Session, Style, gunzip};
 pub use tree::{Entry, EntryKind, Folder, Submodule};
@@ -115,10 +115,13 @@ impl Git {
 }
 
 /// A bare repository. Can be used from many threads at once, and next to other
-/// programs that use the same folder.
+/// programs that use the same folder. Cheap to copy.
+#[derive(Clone)]
 pub struct Repo {
     git: Git,
     folder: PathBuf,
+    /// Whose name goes in the record of where branches were.
+    who: Option<String>,
     objects: Arc<gix_odb::Store>,
 }
 
@@ -132,6 +135,7 @@ impl Repo {
         let repo = Self {
             git: git.clone(),
             folder: folder.clone(),
+            who: None,
             objects,
         };
         // Every repository has this, also an empty one.
@@ -142,6 +146,13 @@ impl Repo {
     /// Where it is.
     pub fn folder(&self) -> &Path {
         &self.folder
+    }
+
+    /// The same repository, used by someone in particular. Git notes them down
+    /// next to every branch they move, and [`moves`](Repo::moves) reads it.
+    pub fn used_by(mut self, who: &str) -> Self {
+        self.who = Some(who.into());
+        self
     }
 
     /// The `git` it uses.

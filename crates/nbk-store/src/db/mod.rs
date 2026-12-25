@@ -53,6 +53,7 @@ impl Db {
         let conn = connect::open(path, missing)?;
         let version = upgrade::check(path, &conn, layout)?;
         connect::prepare(&conn).map_err(named)?;
+        connect::prepare_to_write(&conn).map_err(named)?;
         passed!("a file is open");
         let db = Self {
             path: path.to_owned(),

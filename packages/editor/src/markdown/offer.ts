@@ -1,7 +1,7 @@
 // What the page offers while somebody types: "/" for things to put in, and "[["
 // or "@" for things to link to.
 
-import { autocompletion, closeCompletion, type Completion, CompletionContext, type CompletionResult, completionStatus, selectedCompletion } from '@codemirror/autocomplete';
+import { autocompletion, closeCompletion, type Completion, CompletionContext, type CompletionResult, completionStatus, selectedCompletion, startCompletion } from '@codemirror/autocomplete';
 import { type EditorState, type Extension, Prec, type TransactionSpec } from '@codemirror/state';
 import { type EditorView, keymap } from '@codemirror/view';
 import { addFiles } from './clip.ts';
@@ -162,6 +162,8 @@ function early(view: EditorView): boolean {
     if (now.selection.main.head === to) return view.dispatch(spec);
     const changes = now.changes(spec.changes ?? []);
     view.dispatch({ ...spec, selection: now.selection.map(changes, 1) });
+    // Until now that was part of an unfinished link. It may ask for something too.
+    startCompletion(view);
   });
   return true;
 }
