@@ -96,6 +96,7 @@ apps/
     src/            The Rust, without Tauri. Builds and tests in seconds.
     web/            The window of the tray
   main/             The app with everything
+  calendar/ chat/ code/ mail/ notes/ tables/     One job each
   web/              The same page for a browser
 ```
 
@@ -142,7 +143,17 @@ You need Rust 1.93 with the targets of the platform, and for phones Xcode with X
 
 ## Adding an app
 
-A folder with three files, one of them a picture. For Notes:
+An app is a folder with three files, one of them a picture:
+
+| | Shows | The share sheet offers it | Quick add from its icon |
+| --- | --- | --- | --- |
+| node.black | Everything | Anything | Search |
+| Calendar | Every calendar, and dates from other places | Calendar files | New event |
+| Chat | Channels and conversations | Anything | New message |
+| Code | Repositories, issues, pull requests | Nothing | |
+| Mail | Every mailbox | Anything | New mail |
+| Notes | Pages and Markdown | Text and pictures | New note |
+| Tables | Every table | CSV | New row |
 
 1. `apps/notes/tauri.conf.json`:
 
@@ -152,16 +163,22 @@ A folder with three files, one of them a picture. For Notes:
      "identifier": "black.node.notes",
      "version": "0.0.1",
      "build": { "frontendDist": "../shell/dist" },
-     "plugins": { "node-black": { "only": "notes", "takes": ["text/plain", "text/markdown"] } }
+     "plugins": {
+       "node-black": {
+         "only": "notes",
+         "takes": ["text/plain", "text/markdown", "image/*"],
+         "adds": [{ "name": "New note", "link": "/apps/notes?new" }]
+       }
+     }
    }
    ```
 
-   `only` is the app that a driver brings in its `web/index.ts`. `takes` is what the share sheet of a phone offers to it. A calendar also says `"exact": true`, for reminders to the minute.
+   `only` is the app that a driver brings in its `web/index.ts`. `takes` is what the share sheet of a phone offers to it. `adds` is what touching and holding the icon offers. Each is a link, and the screen of the app opens a new thing when its address has `?new`. A calendar also says `"exact": true`, for reminders to the minute.
 
 2. `apps/notes/Cargo.toml`, copied from `apps/main` with the name changed in two places.
-3. `apps/notes/icon.svg`.
+3. `apps/notes/icon.svg`. All icons are the same: nearly black, white lines 64 wide with round ends on 1024, and one filled circle in the color of the app. The circle means something in each: today, the last word, a commit, the message being written, the seal, the cell you are in.
 
-Then add `"notes"` to `members` in `apps/Cargo.toml`. There is no page, Rust, Swift or Kotlin to write. An identifier can never change once people have the app.
+Then add `"notes"` to `members` in `apps/Cargo.toml`, and to `apps` in `.github/workflows/apps.yml`. There is no page, Rust, Swift or Kotlin to write. An identifier can never change once people have the app.
 
 ## The line to the server
 
