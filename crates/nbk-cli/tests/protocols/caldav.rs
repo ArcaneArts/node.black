@@ -70,9 +70,19 @@ fn a_phone_finds_the_calendars_and_keeps_up() {
     let who = props("<current-user-principal/>");
     let who = ask(&phone, "PROPFIND", &start.header, &zero, &who);
     assert_eq!(who.status, 207, "{}", who.text);
-    let who = between(&who.text, "<D:current-user-principal>", "</D:current-user-principal>");
+    let who = between(
+        &who.text,
+        "<D:current-user-principal>",
+        "</D:current-user-principal>",
+    );
     let me = between(who, "<D:href>", "</D:href>").to_owned();
-    let home = ask(&phone, "PROPFIND", &me, &zero, &props("<C:calendar-home-set/>"));
+    let home = ask(
+        &phone,
+        "PROPFIND",
+        &me,
+        &zero,
+        &props("<C:calendar-home-set/>"),
+    );
     let home = between(&home.text, "calendar-home-set>", "calendar-home-set>");
     let home = between(home, "<D:href>", "</D:href>").to_owned();
     let list = props("<displayname/><resourcetype/><sync-token/>");
@@ -112,7 +122,13 @@ fn a_phone_finds_the_calendars_and_keeps_up() {
 
     // Somebody else has a phone too, and neither finds nor changes any of it.
     let dana = person(&sam, "Dana").app("Calendar", "write");
-    let list = ask(&dana, "PROPFIND", &home, &[("depth", "1")], &props("<displayname/>"));
+    let list = ask(
+        &dana,
+        "PROPFIND",
+        &home,
+        &[("depth", "1")],
+        &props("<displayname/>"),
+    );
     assert!(
         list.status == 207 && !list.text.contains("sailing"),
         "{}",
@@ -120,7 +136,7 @@ fn a_phone_finds_the_calendars_and_keeps_up() {
     );
     for method in ["GET", "PUT", "DELETE"] {
         let got = ask(&dana, method, &file, &[], DINNER);
-        assert!([403, 404].contains(&got.status), "{method}: {}", got.status);
+        assert_eq!(got.status, 404, "{method}: {}", got.text);
     }
 
     // A key that only reads.

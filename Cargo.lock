@@ -2425,6 +2425,7 @@ dependencies = [
 name = "nbk-cli"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "bytes",
  "clap",
  "nbk-calendar",

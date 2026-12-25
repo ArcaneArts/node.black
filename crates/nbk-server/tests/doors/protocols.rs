@@ -34,13 +34,25 @@ async fn a_program_reaches_what_it_asks_for() {
         .with("cookie", "a=b")
         .with("nbk-dav-base", "/elsewhere");
     let heard = git.get(REFS).await.ok();
-    assert_eq!(heard.header("content-type"), "application/x-heard");
+    assert_eq!(heard.header("content-type"), "application/x-git-heard");
     assert_eq!(heard.header("cache-control"), "no-store");
     assert_eq!(heard.header("x-content-type-options"), "nosniff");
     let heard = heard.json();
     assert_eq!(
-        [&heard["node"], &heard["by"], &heard["method"], &heard["path"], &heard["query"]],
-        ["readme", "u-dana", "GET", "info/refs", "service=git-upload-pack"]
+        [
+            &heard["node"],
+            &heard["by"],
+            &heard["method"],
+            &heard["path"],
+            &heard["query"]
+        ],
+        [
+            "readme",
+            "u-dana",
+            "GET",
+            "info/refs",
+            "service=git-upload-pack"
+        ]
     );
     // The driver hears what is meant for it, and not how they signed in.
     assert_eq!(heard["headers"]["git-protocol"], "version=2");
@@ -58,20 +70,65 @@ async fn a_program_reaches_what_it_asks_for() {
         json!(["readme", "git-receive-pack", 3_000_000])
     );
 
-    // The core decides who may, as it does everywhere.
-    for (path, status) in [
-        ("/git/legal/contract.md.git/info/refs", 403),
-        ("/git/node:contract.git/info/refs", 403),
-        ("/git/projects/nothing.git/info/refs", 404),
-        // Something that Git cannot be used on.
-        ("/git/projects.git/info/refs", 404),
-        ("/git/projects/README.md.git/HEAD", 404),
-        ("/git/projects/README.md.git", 404),
+    // The core decides who may, as it does everywhere. Closed, not there, and
+    // nothing for Git are one answer.
+    let mut answers = Vec::new();
+    for path in [
+        "/git/legal/contract.md.git/info/refs",
+        "/git/node:contract.git/info/refs",
+        "/git/node:nothing.git/info/refs",
+        "/git/projects/nothing.git/info/refs",
+        "/git/projects.git/info/refs",
+        "/git/projects/README.md.git/HEAD",
+        "/git/projects/README.md.git",
     ] {
         let got = git.get(path).await;
-        assert_eq!(got.status, status, "{path}: {got:?}");
+        assert_eq!(got.status, 404, "{path}: {got:?}");
         assert!(got.header("content-type").starts_with("text/plain"));
         assert!(!got.headers.contains_key("www-authenticate"), "{path}");
+        answers.push(got.body);
+    }
+    assert!(answers.iter().all(|one| *one == answers[0]), "{answers:?}");
+}
+
+/// It comes from the same address as the app.
+#[tokio::test]
+async fn what_a_driver_says_is_never_a_page_of_ours() {
+    let server = Server::start().await;
+    let key = server.core.key("sam", Key);
+    let git = app(&server, "sam", &key);
+    for (says, name, value) in [
+        ("etag: \"1\"", "etag", "\"1\""),
+        ("location: /dav/", "location", "/dav/"),
+        (
+            "content-type: text/html",
+            "content-type",
+            "application/x-git-heard",
+        ),
+        (
+            "content-type: text/javascript",
+            "content-type",
+            "application/x-git-heard",
+        ),
+        (
+            "content-type: text/css",
+            "content-type",
+            "application/x-git-heard",
+        ),
+        ("set-cookie: nbk=1; Path=/", "set-cookie", ""),
+        ("location: https://evil.example/", "location", ""),
+        ("location: //evil.example/", "location", ""),
+        ("content-security-policy: default-src *", "say", ""),
+        ("x-content-type-options: sniff", "say", ""),
+    ] {
+        let got = git.with("say", says).get(REFS).await.ok();
+        assert_eq!(got.header(name), value, "{says}");
+        assert_eq!(got.header("x-content-type-options"), "nosniff", "{says}");
+        let policy = got.header("content-security-policy");
+        assert!(
+            policy.starts_with("sandbox; default-src 'none'"),
+            "{says}: {policy}"
+        );
     }
 }
 
@@ -82,9 +139,12 @@ async fn a_calendar_app_finds_where_to_begin() {
     let phone = app(&server, "dana", &key).with("depth", "0");
     for method in ["GET", "PROPFIND"] {
         // Before it signs in, since it says nothing.
-        let got = server.stranger().send(method, "/.well-known/caldav", "");
-        let got = got.await;
-        assert_eq!((got.status.as_u16(), got.header("location")), (301, "/dav/"));
+        let nobody = server.stranger();
+        let got = nobody.send(method, "/.well-known/caldav", "").await;
+        assert_eq!(
+            (got.status.as_u16(), got.header("location")),
+            (301, "/dav/")
+        );
     }
     for path in ["/dav", "/dav/"] {
         let got = phone.send("PROPFIND", path, ASKS).await;
@@ -102,10 +162,9 @@ async fn without_a_key_nobody_hears_what_is_here() {
     let server = Server::start().await;
     let key = server.core.key("sam", Key);
     let accept = json!({"code": "invite-sam", "password": "a long sentence", "app": "A test"});
-    let accept = server.stranger().post("/auth/accept", accept);
-    accept.await.ok();
-
     let nobody = server.stranger();
+    nobody.post("/auth/accept", accept).await.ok();
+
     let mut cookie = server.stranger();
     cookie.cookies.insert("nbk".into(), key.clone());
     cookie.cookies.insert("__Host-nbk".into(), key.clone());
@@ -116,7 +175,10 @@ async fn without_a_key_nobody_hears_what_is_here() {
         ("the password", app(&server, "sam", "a long sentence")),
         ("the name of somebody else", app(&server, "dana", &key)),
         ("the name of nobody", app(&server, "nobody", &key)),
-        ("another way", nobody.with("authorization", &format!("Bearer {key}"))),
+        (
+            "another way",
+            nobody.with("authorization", &format!("Bearer {key}")),
+        ),
         ("nonsense", nobody.with("authorization", "Basic ***")),
         ("no colon", nobody.with("authorization", "Basic c2Ft")),
     ];
@@ -166,8 +228,8 @@ async fn guessing_keys_gets_slow() {
     for name in ["sam", "nobody"] {
         let mut last = 0;
         for n in 0..8 {
-            let got = from(name, &format!("guess {n}"), "198.51.100.4").get(REFS);
-            let got = got.await;
+            let guess = from(name, &format!("guess {n}"), "198.51.100.4");
+            let got = guess.get(REFS).await;
             last = got.status.as_u16();
             if last == 429 {
                 assert!(got.header("retry-after").parse::<u32>().unwrap() >= 1);

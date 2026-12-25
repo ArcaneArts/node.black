@@ -27,10 +27,9 @@ use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use http_body_util::BodyExt;
 use hyper::body::Body as _;
 use nbk_calendar::dav::Dav;
-use nbk_core::{Caller, Error, Target};
+use nbk_core::{Caller, Error, Level, Target};
 use nbk_driver::{Answer, Ask};
 use percent_encoding::percent_decode_str;
 use std::io;
@@ -51,8 +50,13 @@ pub(crate) async fn git(State(door): State<Arc<Door>>, request: Request) -> Resp
         let (node, path) = repository(&ask.path)?;
         let ask = Ask { path, ..ask };
         match door.core.answer(&caller, &node, ask).await {
-            // A folder, or a file. Git has a word for that.
-            Err(e @ Error::Unsupported { .. }) => Err(Fail::with(e, StatusCode::NOT_FOUND)),
+            // One answer for what is closed, what is not there, and what is no
+            // repository, or somebody could find out which it is.
+            Err(
+                Error::NotFound { .. }
+                | Error::NoAccess { needs: Level::Read }
+                | Error::Unsupported { .. },
+            ) => Err(nothing().into()),
             answer => Ok(answer?),
         }
     };
@@ -119,6 +123,10 @@ fn is_ours(name: &HeaderName) -> bool {
     known.contains(name) || name.as_str().starts_with("nbk-")
 }
 
+fn nothing() -> Error {
+    Error::not_found("a repository that you can open")
+}
+
 /// Finds the repository in `/booking/boathouse.git/info/refs`, and what Git
 /// wants of it.
 ///
@@ -126,7 +134,6 @@ fn is_ours(name: &HeaderName) -> bool {
 /// taken off, and it may be left out.
 fn repository(path: &str) -> Result<(Target, String), Error> {
     const WANTED: [&str; 3] = ["/info/refs", "/git-upload-pack", "/git-receive-pack"];
-    let nothing = || Error::not_found(format!("a repository at {path}"));
     let found = WANTED.iter().find_map(|end| {
         let node = path.strip_suffix(end)?;
         Some((node, &end[1..]))
@@ -144,7 +151,7 @@ fn repository(path: &str) -> Result<(Target, String), Error> {
         true => names,
         false => format!("/{names}"),
     };
-    Ok((node.parse()?, wants.to_owned()))
+    Ok((node.parse().map_err(|_| nothing())?, wants.to_owned()))
 }
 
 /// What somebody sends, for a driver to read at its own pace.
@@ -160,6 +167,34 @@ fn incoming(body: Body) -> nbk_driver::Body {
     }
 }
 
+/// Headers a driver may set. Everything else is up to us, above all cookies.
+const THEIRS: [HeaderName; 7] = [
+    header::ALLOW,
+    header::CACHE_CONTROL,
+    header::CONTENT_TYPE,
+    HeaderName::from_static("dav"),
+    header::ETAG,
+    header::LAST_MODIFIED,
+    header::LOCATION,
+];
+
+/// Whether a driver may say this. It answers from the same address as the app,
+/// so nothing it sends may ever be a page, a script or a way to somewhere else.
+fn may_say(name: &HeaderName, value: &str) -> bool {
+    if *name == header::CONTENT_TYPE {
+        let mime = value.split(';').next().unwrap_or_default();
+        let mime = mime.trim().to_ascii_lowercase();
+        let known = ["text/calendar", "text/plain", "text/xml", "application/xml"];
+        return mime.starts_with("application/x-git-") || known.contains(&&*mime);
+    }
+    if *name == header::LOCATION {
+        // Two slashes would lead to another host, and browsers read a backslash
+        // as a slash.
+        return value.starts_with('/') && !value[1..].starts_with(['/', '\\']);
+    }
+    THEIRS.contains(name)
+}
+
 /// Sends an answer, or says in words why there is none.
 fn send(answer: Reply<Answer>) -> Response {
     answer.and_then(outgoing).unwrap_or_else(Fail::in_words)
@@ -167,17 +202,24 @@ fn send(answer: Reply<Answer>) -> Response {
 
 fn outgoing(answer: Answer) -> Reply {
     let mut out = Response::builder().status(answer.status);
-    // Nobody keeps it, because access can end. A driver may know better.
-    let mut headers = HeaderMap::new();
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    // Unless the driver knows better: nobody keeps it, because access can end,
+    // and it is bytes to save.
+    let mut headers = HeaderMap::from_iter([
+        (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        (
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/octet-stream"),
+        ),
+    ]);
     for (name, value) in &answer.headers {
-        let name = HeaderName::from_bytes(name.as_bytes());
-        if let (Ok(name), Ok(value)) = (name, HeaderValue::from_str(value)) {
-            headers.insert(name, value);
+        let Ok(name) = HeaderName::from_bytes(name.as_bytes()) else {
+            continue;
+        };
+        if let (true, Ok(says)) = (may_say(&name, value), HeaderValue::from_str(value)) {
+            headers.insert(name, says);
         }
     }
-    // It comes from the same address as the app. If a browser gets to see it
-    // after all, it can do nothing there.
+    // If a browser gets to see it after all, it can do nothing there.
     let fixed = [
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         (
@@ -215,6 +257,35 @@ mod tests {
     fn found(path: &str) -> Option<(String, String)> {
         let (node, wants) = repository(path).ok()?;
         Some((node.to_string(), wants))
+    }
+
+    #[test]
+    fn a_driver_cannot_make_a_page_of_ours() {
+        for (name, value, may) in [
+            ("content-type", "text/calendar; charset=utf-8", true),
+            ("content-type", "application/x-git-upload-pack-result", true),
+            ("content-type", "text/html", false),
+            ("content-type", "TEXT/HTML; charset=utf-8", false),
+            ("content-type", "application/xhtml+xml", false),
+            ("content-type", "image/svg+xml", false),
+            ("content-type", "text/javascript", false),
+            ("content-type", "text/css", false),
+            ("content-type", "", false),
+            ("location", "/dav/calendars/k29x/", true),
+            ("location", "/", true),
+            ("location", "//evil.example/", false),
+            ("location", "/\\evil.example/", false),
+            ("location", "https://evil.example/", false),
+            ("location", "", false),
+            ("etag", "\"1\"", true),
+            ("set-cookie", "nbk=1", false),
+            ("refresh", "0; url=https://evil.example/", false),
+            ("access-control-allow-origin", "*", false),
+            ("content-security-policy", "default-src *", false),
+        ] {
+            let name = HeaderName::from_static(name);
+            assert_eq!(may_say(&name, value), may, "{name}: {value}");
+        }
     }
 
     #[test]

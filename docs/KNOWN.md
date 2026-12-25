@@ -114,7 +114,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Things from other drivers show at most 500 for the days in sight.
 - Calendars in the list cannot be put in another order or in groups.
 - The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
-- CalDAV is written and has no address on the server yet, so nobody can use it. The tree cannot say yet which records changed, so an app would read the versions of all events each time.
+- The tree cannot say yet which records changed, so a calendar app reads the versions of all events each time it asks for news.
 - CalDAV was tested with requests in the shape that Apple, DAVx5 and Thunderbird send, and with none of those programs.
 - The order of calendars in Apple Calendar is not kept.
 - A reminder that somebody sets for themselves in the app reaches a calendar app only when it reads the whole calendar again, or when the event changes as well.
@@ -194,6 +194,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Repositories
 
 - More than 500,000 files that differ are not compared, merged or put in an archive.
+- Git comes in over HTTP. SSH has no door yet.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
 - A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
 - Someone who can read a repository and knows the ID of a commit can fetch it, even if no branch they can see leads to it. Git works this way. What nobody else may see belongs in a repository of its own.

@@ -236,6 +236,25 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 2. HTML and SVG are opened in the browser's sandbox, without scripts, without our address and without loading anything from outside.
 3. The app's own pages only run scripts from the server, and no file counts as one.
 
+### Git and calendar apps
+
+They speak protocols of their own, so they come in through [`protocols`](../crates/nbk-server/src/protocols.rs). It finds out who it is and which node they mean, and carries the bytes both ways as they come. The driver does the talking, behind the core's access check.
+
+```text
+git clone https://files.example.org/git/booking/boathouse.git    by its path
+git clone https://files.example.org/git/node:k29x.git            by its ID, which survives renaming and moving
+https://files.example.org/dav/                                   all calendars, for a calendar app
+```
+
+A calendar app usually needs only the name of the server. It finds the rest through `/.well-known/caldav`.
+
+- **They sign in with a name and a key.** The name is the one of somebody's folder. The key is made for that one app on the page of their account, and can be limited to reading or to a few folders. Cutting it off ends it with the next request. The real password never works here.
+- **Without a key there is one answer,** 401, whether something is there or not. With one, what is closed and what is not there get the same answer too.
+- **Guessing gets slow,** the same way as with passwords, and counted apart from them. Only a name and a key that were not heard before count as a guess. So an app that was cut off and keeps asking slows down nobody else in the building.
+- **Browsers are sent away,** and cookies do not count. A browser that was given a key here would send it along for any other site.
+- **What a driver answers is never a page of ours.** It comes from the same address as the app. So it cannot be HTML, a script or a style sheet, set a cookie, or lead to another host.
+- **Nothing is held in memory.** Pushing and cloning a repository with a 200 MB file in it adds less than 80 MB to the server, which a test checks. A push that breaks off leaves the branches as they were.
+
 The CLI is `nbk`. `node` belongs to Node.js, `black` is a Python formatter and `nb` is a note-taking tool.
 
 ## Access

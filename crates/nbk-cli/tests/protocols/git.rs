@@ -1,7 +1,7 @@
 //! Cloning and pushing with the Git that is installed.
 
 use crate::{Person, Server, person, start};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -51,7 +51,10 @@ fn no(folder: &Path, args: &[&str]) -> String {
 /// The address of a repository for one person, with their key in it.
 fn at(who: &Person, repository: &str) -> String {
     let host = who.address.strip_prefix("http://").unwrap();
-    format!("http://{}:{}@{host}/git{repository}.git", who.handle, who.key)
+    format!(
+        "http://{}:{}@{host}/git{repository}.git",
+        who.handle, who.key
+    )
 }
 
 #[track_caller]
@@ -74,7 +77,10 @@ fn boathouse(server: &Server, sam: &Person) -> (PathBuf, String) {
     let node = sam.make("/booking", "boathouse", "repository");
     let git = sam.app("Git on a laptop", "write");
     let folder = server.folder.path();
-    ok(folder, &["clone", "--quiet", &at(&git, "/booking/boathouse"), "sam"]);
+    ok(
+        folder,
+        &["clone", "--quiet", &at(&git, "/booking/boathouse"), "sam"],
+    );
     let work = folder.join("sam");
     ok(&work, &["checkout", "--quiet", "-B", "main"]);
     commit(&work, "tides.txt", "High water at six\n");
@@ -89,7 +95,7 @@ fn a_repository_is_cloned_and_pushed_to() {
     let (work, node) = boathouse(&server, &sam);
 
     // What was pushed is in the app at once.
-    let list = sam.ok("list", json!({ "ref": "/booking/boathouse" }));
+    let list = sam.ok("list", json!({ "ref": "/booking/boathouse/main" }));
     assert_eq!(list["items"][0]["name"], "tides.txt", "{list}");
 
     // Dana can read. What they push is refused, in words, and changes nothing.
@@ -121,7 +127,10 @@ fn a_repository_is_cloned_and_pushed_to() {
     let lee = person(&sam, "Lee").app("Git", "write");
     let one = no(folder, &["ls-remote", &at(&lee, "/booking/boathouse")]);
     let other = no(folder, &["ls-remote", &at(&lee, "/booking/nothing")]);
-    assert!(one.contains("remote: no access"), "{one}");
+    assert!(
+        one.contains("remote: a repository that you can open was not found"),
+        "{one}"
+    );
     assert_eq!(one, other.replace("nothing", "boathouse"));
 
     // With another name the old address leads nowhere. The one with the ID does
@@ -149,7 +158,10 @@ fn only_a_key_that_works_lets_git_in() {
         ..sam.clone()
     };
     let refused = no(folder, &["ls-remote", &at(&password, there)]);
-    assert!(refused.contains("Your own password does not work here"), "{refused}");
+    assert!(
+        refused.contains("Your own password does not work here"),
+        "{refused}"
+    );
     assert!(refused.contains("Authentication failed"), "{refused}");
     let nobody = format!("{}/git{there}.git", server.address);
     no(folder, &["ls-remote", &nobody]);
@@ -159,10 +171,45 @@ fn only_a_key_that_works_lets_git_in() {
     ok(folder, &["ls-remote", &at(&git, there)]);
     let all = sam.ok("connections", json!({}));
     let mut all = all.as_array().unwrap().iter();
-    let old = all.find(|one| one["name"] == "Git on an old laptop").unwrap();
+    let old = all
+        .find(|one| one["name"] == "Git on an old laptop")
+        .unwrap();
     sam.ok("set_connection", json!({ "id": old["id"], "on": false }));
     let refused = no(folder, &["ls-remote", &at(&git, there)]);
     assert!(refused.contains("somebody cut this key off"), "{refused}");
+}
+
+/// An AI on Sam's account has a key like any app, and never more than it was
+/// given. What it does says that it was the AI.
+#[test]
+fn an_ai_comes_in_with_its_limits_and_by_its_name() {
+    let (server, sam) = start();
+    let folder = server.folder.path();
+    let (work, node) = boathouse(&server, &sam);
+    let ai = |name: &str, more: Value| {
+        let mut new = json!({ "name": name, "kind": "ai" });
+        let more = more.as_object().unwrap().clone();
+        new.as_object_mut().unwrap().extend(more);
+        at(&sam.connect(new), "/booking/boathouse")
+    };
+    let looks = ai("Claude, reading", json!({ "level": "read" }));
+    let writes = ai("Claude, writing", json!({ "level": "write" }));
+    let elsewhere = sam.make("/", "legal", "folder");
+    let elsewhere = json!({ "level": "write", "only": [elsewhere] });
+    let elsewhere = ai("Claude, elsewhere", elsewhere);
+
+    let newest = commit(&work, "boats.txt", "Four\n");
+    no(folder, &["ls-remote", &elsewhere]);
+    ok(folder, &["ls-remote", &looks]);
+    let refused = no(&work, &["push", &looks, "main"]);
+    assert!(refused.contains("remote: no access"), "{refused}");
+    ok(&work, &["push", "--quiet", &writes, "main"]);
+    assert_eq!(main_of(folder, &looks), newest);
+
+    let history = sam.ok("history", json!({ "ref": node }));
+    let who = &history["items"][0]["who"];
+    assert_eq!(who["user"]["name"], "Sam Reed", "{history}");
+    assert_eq!(who["through"]["name"], "Claude, writing", "{history}");
 }
 
 /// Bytes that do not get smaller, always the same for the same seed.
@@ -181,7 +228,9 @@ fn noise(mut seed: u64, bytes: usize) -> Vec<u8> {
 /// How much memory a process has right now, in bytes.
 fn memory(process: u32) -> u64 {
     let process = process.to_string();
-    let out = Command::new("ps").args(["-o", "rss=", "-p", &process]).output();
+    let out = Command::new("ps")
+        .args(["-o", "rss=", "-p", &process])
+        .output();
     let out = said(&out.expect("ps is there"));
     out.trim().parse::<u64>().expect("a number") * 1024
 }

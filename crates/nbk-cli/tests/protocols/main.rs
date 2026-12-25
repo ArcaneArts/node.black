@@ -67,7 +67,11 @@ impl Person {
     /// Makes a key for one app, as people do on the page of their account.
     #[track_caller]
     fn app(&self, name: &str, level: &str) -> Self {
-        let new = json!({ "name": name, "kind": "key", "level": level });
+        self.connect(json!({ "name": name, "kind": "key", "level": level }))
+    }
+
+    #[track_caller]
+    fn connect(&self, new: Value) -> Self {
         let made = self.ok("connect", new);
         Self {
             key: made["key"].as_str().unwrap().to_owned(),

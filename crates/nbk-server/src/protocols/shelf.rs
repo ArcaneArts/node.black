@@ -4,7 +4,7 @@
 use crate::door::Door;
 use nbk_calendar::dav::{self, Calendar, Someone};
 use nbk_core::op::{Call, Create, Find, GetMe, Move, Trash};
-use nbk_core::{Caller, NodeId, Request, Target};
+use nbk_core::{Caller, Level, NodeId, Request, Target};
 use nbk_driver::{Answer, Ask, Error, Result, Value, async_trait};
 use serde_json::Map;
 
@@ -20,6 +20,8 @@ pub(super) struct Shelf<'a> {
 fn told(e: nbk_core::Error) -> Error {
     use nbk_core::Error as Core;
     match e {
+        // The same for both, or somebody could find out what there is.
+        Core::NoAccess { needs: Level::Read } => Error::not_found("this calendar"),
         Core::NotFound { what } => Error::NotFound { what },
         Core::NoAccess { needs } => Error::NoAccess { needs },
         Core::BadInput { field, why } => Error::BadInput { field, why },

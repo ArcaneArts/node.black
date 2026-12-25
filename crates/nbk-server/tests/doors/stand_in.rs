@@ -7,7 +7,6 @@ use nbk_driver::{Blob, Value, async_trait, json};
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read as _};
 use std::sync::{Arc, Mutex, MutexGuard};
-use tokio::io::AsyncReadExt as _;
 use tokio::sync::broadcast;
 
 struct Node {
@@ -532,6 +531,7 @@ impl Core for StandIn {
     }
 
     /// Every file here speaks a protocol of its own, and says back what it heard.
+    /// A header `say` is what it wants to have in the answer.
     async fn answer(
         &self,
         caller: &Caller,
@@ -544,20 +544,24 @@ impl Core for StandIn {
         }
         let (mut bytes, mut piece) = (0, vec![0; 64 << 10]);
         loop {
-            let read = ask.body.from.read(&mut piece).await;
+            let read = tokio::io::AsyncReadExt::read(&mut ask.body.from, &mut piece).await;
             match read.map_err(|e| Error::bad_input("body", e.to_string()))? {
                 0 => break,
                 some => bytes += some,
             }
         }
         let headers: BTreeMap<_, _> = ask.headers.into_iter().collect();
+        let mut says = vec![("content-type".into(), "application/x-git-heard".into())];
+        if let Some((name, value)) = headers.get("say").and_then(|say| say.split_once(": ")) {
+            says.push((name.into(), value.into()));
+        }
         let heard = json!({
             "node": at, "by": caller.user, "method": ask.method, "path": ask.path,
             "query": ask.query, "headers": headers, "bytes": bytes,
         });
         Ok(nbk_driver::Answer {
             status: 200,
-            headers: vec![("content-type".into(), "application/x-heard".into())],
+            headers: says,
             body: nbk_driver::Body::of(heard.to_string()),
         })
     }
