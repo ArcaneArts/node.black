@@ -1,7 +1,7 @@
 // Text somebody can read, and type in right where they read it. It saves by
 // itself, and what others changed meanwhile comes in.
 
-import { type Answer, beside, type Doing, type Entry, Problem, useAsk, useClient, useGoing } from '@node-black/client';
+import { type Answer, beside, type Doing, type Entry, Problem, Unreachable, useAsk, useClient, useGoing } from '@node-black/client';
 import { type Editor, type LiveNow, PageChanges, type Quote, sendLeft, TextEditor, weave } from '@node-black/editor';
 import { Canvas, Loading, NotHere, Nothing, say } from '@node-black/ui';
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -120,7 +120,9 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
   }
   if (start === undefined) {
     if (data) return <Nothing title="This is too large to show here">It can be downloaded, and opened with a program on your computer.</Nothing>;
-    return error ? <NotHere name={node.name} /> : <Loading />;
+    if (!error) return <Loading />;
+    if (error instanceof Unreachable) return <NotHere name={node.name} />;
+    return <Nothing title="Could not open this file">{error instanceof Problem ? error.message : 'Try opening it again.'}</Nothing>;
   }
   return (
     <Canvas reason="Text is changed right where it is read" label={node.name} tall={!flows}>
