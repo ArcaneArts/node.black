@@ -6,7 +6,7 @@ import { test } from 'node:test';
 // The client's index has hooks in it, which Node cannot read. This needs only
 // its refs.
 registerHooks({ resolve: (what, context, next) => (what === '@node-black/client' ? { url: new URL('../../client/src/refs.ts', import.meta.url).href, shortCircuit: true } : next(what, context)) });
-const { covers, flat, isLoose, keptOut, mapOf, openedBy, throughLimits, used, without, withIt } = await import('../src/reach.ts');
+const { covers, flat, isLoose, keptOut, mapOf, openedBy, throughLimits, toSay, used, wayTo, without, withIt } = await import('../src/reach.ts');
 
 const TOP = { id: 'root', name: 'Tidewater' };
 const folder = (id: string, above: string[], more: Partial<Entry> = {}): Entry => ({ ref: `node:${id}`, name: id, kind: 'folder', holds_nodes: true, level: 'write', above: ['root', ...above].map((one) => ({ ref: `node:${one}`, name: one })), facts: {}, ...more } as Entry);
@@ -34,6 +34,20 @@ test('an AI has at most what its person has, and never Admin', () => {
 test('what somebody is kept out of is said once, for the outermost folder', () => {
   const reaches = (id: string) => !['api', 'code', 'launch', 'legal'].includes(id);
   assert.deepEqual(names(keptOut(map, reaches)), ['api', 'legal']);
+});
+
+test('a folder is named only if it says more than the folder around it', () => {
+  const say = (levels: Record<string, 'read' | 'write' | 'admin' | null>, given: string[], until: Record<string, number> = {}) => {
+    const has = (id: string) => ({ level: wayTo(map, id).map((one) => levels[one.id]).findLast((one) => one !== undefined) ?? null, given: given.includes(id) ? { level: levels[id] ?? 'read', until: until[id] ?? null } : undefined }) as const;
+    const said = toSay(flat(map).filter((one) => given.includes(one.id)), map, has);
+    return Object.fromEntries(Object.entries(said).filter(([, all]) => all.length > 0).map(([what, all]) => [what, names(all)]));
+  };
+  // Write on the top, less in one folder and Admin of another.
+  assert.deepEqual(say({ root: 'write', photos: 'read', projects: 'admin', legal: null }, ['root', 'photos', 'projects']), { change: ['root'], only: ['photos'], decide: ['projects'] });
+  assert.deepEqual(say({ root: 'admin', api: 'admin' }, ['root', 'api']), { change: ['root'], decide: ['root'] }, 'given twice, said once');
+  assert.deepEqual(say({ root: 'read', projects: 'write', photos: 'read' }, ['root', 'projects', 'photos']), { change: ['projects'], open: ['root'] });
+  assert.deepEqual(say({ root: 'write', projects: 'write' }, ['root', 'projects'], { root: 99 }), { change: ['root', 'projects'] }, 'what stays when the rest ends is said');
+  assert.deepEqual(say({ projects: null, api: 'write' }, ['api']), { change: ['api'] });
 });
 
 test('closing a folder keeps everything beside it, and opening it again is enough', () => {

@@ -26,11 +26,11 @@ export function useNodeActs(): Acts<Entry> {
   const route = useRoute();
   return useMemo(() => {
     const all = acts<Entry>()('node', {
-      open: { label: 'Open', icon: ArrowRight, keys: 'Enter', fits: (on) => on.level !== null, command: (on) => `nbk open ${quoted(targetOf(on))}`, does: (on) => go(address(on), on.ref) },
+      open: { label: 'Open', icon: ArrowRight, keys: 'Enter', fits: (on) => on.level !== null, command: (on) => `nbk ${on.holds_nodes ? 'ls' : on.bytes === null ? 'do' : 'cat'} ${quoted(targetOf(on))}`, does: (on) => go(address(on), on.ref) },
       share: { label: 'Share', icon: UserRoundPlus, fits: (on) => on.level !== null, command: (on) => `nbk share ${quoted(targetOf(on))}`, does: (on) => go(withQuery(route.query, { share: on.ref })) },
-      search: { label: 'Search inside', icon: Search, keys: 'Mod+Shift+F', fits: (on) => on.level !== null && (on.holds_nodes || on.bytes === null), command: (on) => `nbk search … --under ${quoted(targetOf(on))}`, does: (on) => go(toSearch('', on.ref)) },
+      search: { label: 'Search inside', icon: Search, keys: 'Mod+Shift+F', fits: (on) => on.level !== null && (on.holds_nodes || on.bytes === null), command: (on) => `nbk find … --under ${quoted(targetOf(on))}`, does: (on) => go(toSearch('', on.ref)) },
       ask: {
-        label: 'Ask for access', icon: KeyRound, fits: (on) => on.level === null, command: (on) => `nbk ask ${quoted(targetOf(on))}`,
+        label: 'Ask for access', icon: KeyRound, fits: (on) => on.level === null, command: (on) => `nbk op ask_access ref=${quoted(targetOf(on))}`,
         does: (on) => {
           client.do('ask_access', { ref: on.ref });
           say(`Asked. Whoever decides gets one notice about ${on.name}.`);
@@ -38,7 +38,6 @@ export function useNodeActs(): Acts<Entry> {
       },
       always: {
         label: 'Always sync', icon: RefreshCw, fits: (on) => device.keep !== undefined && on.level !== null, on: (on) => device.of(on.ref) === 'always',
-        command: (on) => `nbk sync ${quoted(targetOf(on))} ${device.of(on.ref) === 'always' ? '--as-used' : '--always'}`,
         does: (on) => {
           const was = device.of(on.ref) ?? 'online';
           device.keep?.(on.ref, was === 'always' ? 'here' : 'always');
@@ -54,7 +53,7 @@ export function useNodeActs(): Acts<Entry> {
         does: (on) => device.files?.show(on.ref),
       },
       clear: {
-        label: `Remove from ${device.name}`, icon: CloudOff, fits: (on) => device.keep !== undefined && on.level !== null && device.of(on.ref) !== 'online', command: (on) => `nbk sync ${quoted(targetOf(on))} --online`,
+        label: `Remove from ${device.name}`, icon: CloudOff, fits: (on) => device.keep !== undefined && on.level !== null && device.of(on.ref) !== 'online',
         does: (on) => {
           const was = device.of(on.ref) ?? 'online';
           device.keep?.(on.ref, 'online');
@@ -62,25 +61,25 @@ export function useNodeActs(): Acts<Entry> {
         },
       },
       download: {
-        label: 'Download', icon: Download, fits: (on) => on.level !== null && on.bytes !== null, command: (on) => `nbk read ${quoted(targetOf(on))}`,
+        label: 'Download', icon: Download, fits: (on) => on.level !== null && on.bytes !== null, command: (on) => `nbk get ${quoted(targetOf(on))}`,
         does: (on) => download(client.wire.address({ ref: on.ref }, { download: true }), on.name),
       },
       copy: {
-        label: 'Copy link', icon: Link2, command: (on) => `nbk link ${quoted(targetOf(on))}`,
+        label: 'Copy link', icon: Link2,
         does: (on) => {
           links.copy(toRef(on.ref), 'Link copied. It keeps working if this is moved or renamed.');
         },
       },
       send: { label: 'Send link', icon: Share, fits: () => links.send !== undefined, does: (on) => links.send?.(toRef(on.ref), on.name) },
       rename: {
-        label: 'Rename', icon: Pencil, keys: 'F2', fits: moves, not: mayWrite, command: (on) => `nbk move ${quoted(targetOf(on))} …`,
+        label: 'Rename', icon: Pencil, keys: 'F2', fits: moves, not: mayWrite, command: (on) => `nbk mv ${quoted(targetOf(on))} …`,
         does: (on) => rename(on.ref, (name) => {
           const it = client.do('move', { ref: on.ref, name });
           it.done.then(() => say(`Renamed to ${name}`, it.undo), () => {});
         }),
       },
       move: {
-        label: 'Move', icon: FolderInput, fits: moves, not: mayWrite, command: (on) => `nbk move ${quoted(targetOf(on))} …`,
+        label: 'Move', icon: FolderInput, fits: moves, not: mayWrite, command: (on) => `nbk mv ${quoted(targetOf(on))} …`,
         does: (on) => pickFolder({
           client, node: on, lead: leadOf(on), leadOf, top: me?.top.ref,
           onPick: (to) => {
@@ -90,7 +89,7 @@ export function useNodeActs(): Acts<Entry> {
         }),
       },
       trash: {
-        label: 'Move to trash', icon: Trash2, keys: 'Backspace', fits: moves, not: mayWrite, command: (on) => `nbk delete ${quoted(targetOf(on))}`,
+        label: 'Move to trash', icon: Trash2, keys: 'Backspace', fits: moves, not: mayWrite, command: (on) => `nbk rm ${quoted(targetOf(on))}`,
         does: (on) => {
           const it = client.do('trash', { ref: on.ref });
           // Whoever is looking at it goes back to where it was.
