@@ -311,6 +311,14 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A171 | A copy of a picture for a browser that cannot draw it is at most 3,200 pixels on a side. Whoever wants every pixel downloads the original. |
 | A172 | Files of cameras show the finished picture the camera put inside. We do not develop what the sensor saw. |
 | A173 | A copy of a film is only made when somebody presses for it, because it takes the server minutes. Read is enough, since nothing changes. |
+| A174 | Mail for our own domains is built on libraries, in place of running Stalwart beside us. One program, one computer, one backup. [Why](MAIL.md#why-not-a-mail-server-beside-us). |
+| A175 | Whoever can write in a domain gives out its addresses. Which server its mail goes through is for Admins, because that one sees all of it. |
+| A176 | Of two nodes with the same domain, the one that was made first has it. Otherwise anybody could take the mail of others. |
+| A177 | Mail that somebody only claims to have sent goes to spam and says why. It is refused only if their domain asks for that. |
+| A178 | One inbox with an address of our own may write to 500 people a day. The domain can say another number. |
+| A179 | An address of our own tries for four days. After four hours whoever wrote it is told that it takes long. |
+| A180 | Junk is learned by each inbox alone, from what its people move. No list of others is asked, because those would see who writes to us. |
+| A181 | We stay on `mail-auth` 0.13.3 until our compiler is 1.98 or newer, and close in front of it what later versions fixed: signatures that leave out the sender, SHA-1, and thousands of signatures in one letter. |
 
 ## Open questions
 

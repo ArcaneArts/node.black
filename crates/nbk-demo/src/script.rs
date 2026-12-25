@@ -9,8 +9,8 @@ use crate::{Clock, Error, Result, Size};
 use nbk_core::{
     Accounts, Admit, Ask, Caller, ConnectionKind, Core, Level, Limits, Op, Request, Time, WayIn, op,
 };
-use nbk_driver::{Value, json};
-use nbk_tree::Tree;
+use nbk_driver::{Arrival, Value, json};
+use nbk_tree::{Tree, Whose};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::sync::Arc;
@@ -70,6 +70,11 @@ enum What {
         op: &'static str,
         input: Value,
         bytes: Arc<[u8]>,
+    },
+    /// Something comes in from outside, for an address that is kept here.
+    Arrive {
+        arrival: Arrival,
+        bytes: Arc<Vec<u8>>,
     },
 }
 
@@ -155,6 +160,17 @@ impl Script {
     /// what was made there, and dates are filled in as [`When::fill`] says.
     pub fn run(&mut self, at: Time, who: &str, op: &'static str, input: Value) -> &mut Self {
         self.step(at, who, What::Do { op, input })
+    }
+
+    /// Something comes in from outside, the way everything from strangers does.
+    pub(crate) fn arrive(&mut self, at: Time, arrival: Arrival, bytes: Vec<u8>) -> &mut Self {
+        let bytes = Arc::new(bytes);
+        self.step(at, "nobody", What::Arrive { arrival, bytes })
+    }
+
+    /// The dates of this story.
+    pub(crate) fn when(&self) -> &When {
+        &self.when
     }
 
     /// Makes a folder.
@@ -315,6 +331,7 @@ impl What {
             Self::Join { name, .. } => format!("join {name}"),
             Self::Connect { ai, .. } => format!("connect {}", ai.name),
             Self::Open { path, .. } => format!("make a link to {path}"),
+            Self::Arrive { arrival, .. } => format!("bring something to {}", arrival.to),
             Self::Do { op, input } | Self::Send { op, input, .. } => {
                 let field = |name: &str| input[name].as_str().unwrap_or_default().to_owned();
                 format!(
@@ -543,6 +560,13 @@ impl Stage {
                 let bytes = Box::new(Cursor::new(bytes));
                 let answer = self.tree.send(self.caller(who)?, request, bytes).await?;
                 self.made(&input, answer)?
+            }
+            What::Arrive { arrival, bytes } => {
+                let Whose::Node(node) = self.tree.whose(&arrival.to).await? else {
+                    return Err(broken(format!("nobody has {}", arrival.to)));
+                };
+                self.tree.leave(&node, arrival, bytes).await?;
+                Value::Null
             }
         };
         Ok(answer)

@@ -397,6 +397,12 @@ pub enum When {
     /// All the time. It is started again whenever it ends, after a pause that
     /// grows with every error in a row. For waiting on a connection.
     Always,
+    /// Whenever something comes in for this node at a door of the server where
+    /// nobody signs in, such as a mail. In place of its memo it gets an
+    /// [`Arrival`](crate::Arrival). Whoever brought it hears that it is here once
+    /// this is saved, and brings it again after an error. So the same thing may
+    /// come twice.
+    Arrives,
 }
 
 /// Something a node can tell people.

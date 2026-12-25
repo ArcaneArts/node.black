@@ -1851,7 +1851,7 @@ export type What = "made" | "contents" | "records" | "place" | "settings" | "acc
 /** When a runner runs. */
 export type When = {
   every: number;
-} | "changed" | "asked" | "elsewhere" | "always";
+} | "changed" | "asked" | "elsewhere" | "always" | "arrives";
 
 /** Who did something: "Sam", "Sam, through Claude" or "Dana, as Sam". */
 export type Who = {

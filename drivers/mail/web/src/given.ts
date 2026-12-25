@@ -15,8 +15,11 @@ export function wrongIn(e: unknown, fields: readonly Field[], values: Values): R
   return { [seen ? field : '']: why };
 }
 
-/** What the driver gets: only what was filled in. */
-export const givenOf = (values: Values): Values => Object.fromEntries(Object.entries(values).filter(([name, value]) => name !== 'servers' && value !== '' && value !== null && value !== undefined));
+/** What `connect` takes. The form asks for more, such as which way somebody wants. */
+const TAKES: ReadonlySet<string> = new Set(['address', 'password', 'name', 'user', ...PARTS.flatMap((one) => [`${one}_host`, `${one}_port`, `${one}_tls`])]);
+
+/** What the driver gets: only what it knows, and of that what was filled in. */
+export const givenOf = (values: Values): Values => Object.fromEntries(Object.entries(values).filter(([name, value]) => TAKES.has(name) && value !== '' && value !== null && value !== undefined));
 
 /** What is known about an address that was connected before. */
 export function startOf(account: NodeRecord | undefined): Values {

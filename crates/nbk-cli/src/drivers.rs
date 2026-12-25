@@ -1,6 +1,7 @@
 //! Every driver there is, apart from the examples. A new one is a line in `all`,
 //! and one in `Cargo.toml`.
 
+use crate::post;
 use nbk_domain::Domains;
 use nbk_driver::Driver;
 use nbk_formats::Apart;
@@ -11,8 +12,22 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 /// All of them. `formats` reads files from strangers, in a process of its own.
-/// `dns` is where this server answers questions about names, if it does.
-pub fn all(formats: &Apart, dns: Option<SocketAddr>) -> Vec<Arc<dyn Driver>> {
+/// `dns` is where this server answers questions about names, if it does, and
+/// `mail` where it takes mail.
+pub fn all(
+    formats: &Apart,
+    dns: Option<SocketAddr>,
+    mail: Option<&post::Socket>,
+    mail_out: Option<u16>,
+) -> Vec<Arc<dyn Driver>> {
+    let mut inbox = Mail::new(Reader::Apart(formats.clone()));
+    if let Some(port) = mail_out {
+        inbox = inbox.sending_to(port);
+    }
+    let door = mail.map(|mail| nbk_domain::Door {
+        at: mail.at,
+        name: mail.name.clone(),
+    });
     vec![
         Arc::new(
             nbk_files::Files::default()
@@ -21,14 +36,14 @@ pub fn all(formats: &Apart, dns: Option<SocketAddr>) -> Vec<Arc<dyn Driver>> {
         ),
         Arc::new(nbk_notes::Notes),
         Arc::new(nbk_users::Users),
-        Arc::new(Mail::new(Reader::Apart(formats.clone()))),
+        Arc::new(inbox),
         Arc::new(nbk_calendar::Calendars::default().apart(formats.clone())),
         Arc::new(nbk_chat::Chat),
         Arc::new(nbk_repository::Repositories::default()),
         Arc::new(nbk_table::Tables),
         Arc::new(nbk_form::Forms),
         Arc::new(nbk_computer::Computers),
-        Arc::new(Domains::default().answering(dns)),
+        Arc::new(Domains::default().answering(dns).taking_mail(door)),
     ]
 }
 

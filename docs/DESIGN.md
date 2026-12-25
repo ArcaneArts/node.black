@@ -717,6 +717,12 @@ It goes out only once the connection is encrypted, or if it stays in a private n
 
 **Who is there.** Certificates are checked against the authorities the computer trusts. For a mail server at home with a certificate of its own, add its authority to the computer. There is no switch to look away.
 
+One kind of connection believes everybody: `Tls::Open`, for mail to the server of a stranger. Few of those can prove who they are, and it would go out in the open otherwise. No secret goes out on it, encrypted or not.
+
+### Doors without an account
+
+A name server and a mail server answer people who have no account. They get into the tree through [`strangers.rs`](../crates/nbk-tree/src/strangers.rs) and [`post.rs`](../crates/nbk-tree/src/post.rs) and nowhere else. There they can read the types of record they ask for by name, ask whose an address is, and leave something for a node whose kind takes that. The driver of that node decides what becomes of it, as nobody. Nothing else can be read or changed from there, and a quota counts for them too.
+
 ### What is proven and what is trusted
 
 Killing a program does not imitate losing power, because the operating system still finishes its writes. So these are separate claims.

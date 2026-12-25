@@ -60,6 +60,29 @@ async fn goes_out_once_and_ends_up_among_the_sent() {
     }
 }
 
+/// An address that a domain here gave, and took away again, does not go out through
+/// the account beside it.
+#[tokio::test]
+async fn an_account_does_not_send_for_a_domain_of_ours() {
+    let case = Case::connected(Abilities::default()).await;
+    let domain = json!({ "name": "own.test", "post": { "host": "mail.own.test" } });
+    let rig = &case.rig;
+    rig.elsewhere("domains", "dom", "domain", domain).unwrap();
+    let address = json!({ "address": "hi@own.test", "to": "node:node1" });
+    rig.elsewhere("addresses", "dom", "hi", address).unwrap();
+    rig.run("own").await.unwrap();
+    assert_eq!(rig.records("identity").len(), 2);
+    let first = rig.records("identity").into_iter().find(|i| i.yes("first"));
+    assert_eq!(first.unwrap().text("address"), SAM, "it stays the first");
+    let letter = json!({ "from": "hi@own.test", "to": [DANA], "text": "x" });
+    let send = async || rig.act(Level::Write, "send", None, letter.clone()).await;
+    assert!(send().await.is_ok());
+    rig.undo();
+    rig.nothing_elsewhere();
+    let no = send().await;
+    assert!(matches!(no, Err(Error::BadInput { .. })), "{no:?}");
+}
+
 #[tokio::test]
 async fn a_server_that_files_what_it_sends() {
     let abilities = Abilities {

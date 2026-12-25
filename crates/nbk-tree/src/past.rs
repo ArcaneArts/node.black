@@ -733,6 +733,24 @@ impl Inner {
             .try_for_each(|folder| self.fits_in(me, folder, more))
     }
 
+    /// The same for something from outside. Nobody there has to know which folder is
+    /// full.
+    pub fn has_room_for_door(&self, place: &Place, more: u64) -> Result<()> {
+        for folder in place.up() {
+            let Some(quota) = folder.bag.quota else {
+                continue;
+            };
+            let total = self.storage.total(folder.id.as_str());
+            let total = total.map_err(|e| self.wrong(e))?;
+            if (total.now + total.old).saturating_add(more) > quota {
+                return Err(Error::Full {
+                    what: "where this goes".into(),
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// An error if so many more bytes do not fit in this one folder.
     pub fn fits_in(&self, me: &Me, folder: &Place, more: u64) -> Result<()> {
         let Some(quota) = folder.bag.quota.filter(|_| more > 0) else {

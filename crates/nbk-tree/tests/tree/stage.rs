@@ -43,6 +43,7 @@ fn open(
             Arc::new(crate::around::Around),
             Arc::new(crate::outside::Phones),
             Arc::new(crate::strangers::Posts),
+            Arc::new(crate::post::Letters),
             Arc::new(nbk_example_calendar::Calendars),
             Arc::new(nbk_example_note::Notes),
         ],

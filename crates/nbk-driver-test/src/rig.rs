@@ -68,6 +68,10 @@ struct Memory {
     /// What the node did somewhere else, and what comes of the next ones.
     errands: Mutex<Vec<Errand>>,
     ran: Mutex<Vec<Ran>>,
+    /// Other nodes that give something to this one, by ID.
+    lends: Mutex<BTreeMap<String, Arc<Memory>>>,
+    /// What was left at the addresses of such a node.
+    brought: Mutex<Vec<(Arrival, Vec<u8>)>>,
     acts_by: Mutex<Vec<String>>,
     personal: Mutex<BTreeSet<String>>,
     provides: std::sync::OnceLock<Vec<Provides>>,
@@ -352,6 +356,30 @@ impl Rig {
         Ok(())
     }
 
+    /// Lets another node lend this one its secrets, for [`Cx::lent`]. Addresses it
+    /// has come from [`elsewhere`](Rig::elsewhere).
+    pub fn lends(&self, node: &str, secrets: &[(&str, &str)]) {
+        let there = Memory::default();
+        let secrets = secrets.iter();
+        let secrets = secrets.map(|(name, real)| ((*name).into(), (*real).into()));
+        hold(&there.secrets).extend(secrets);
+        *hold(&there.elsewhere) = hold(&self.host.elsewhere).clone();
+        hold(&self.host.lends).insert(node.into(), Arc::new(there));
+    }
+
+    /// Everything that was left at the addresses of a node that lends.
+    pub fn brought(&self, node: &str) -> Vec<(Arrival, Vec<u8>)> {
+        let there = hold(&self.host.lends).get(node).cloned();
+        there
+            .map(|it| hold(&it.brought).clone())
+            .unwrap_or_default()
+    }
+
+    /// Takes away every record that [`elsewhere`](Rig::elsewhere) put there.
+    pub fn nothing_elsewhere(&self) {
+        hold(&self.host.elsewhere).clear();
+    }
+
     /// Gives somebody access to the node, or takes it away. Notices for everyone
     /// go to the people who have it, and so do runs they asked for.
     ///
@@ -406,10 +434,31 @@ impl Rig {
         }
     }
 
-    /// Runs, and saves what the runner wants saved on the way.
+    /// Brings something in from outside, for the runner that takes that.
+    pub async fn arrives(&self, arrival: Arrival, bytes: &[u8]) -> Result<()> {
+        let mut runners = self.kind.runners.iter();
+        let runner = runners.find(|def| def.when == When::Arrives);
+        let runner = runner.ok_or_else(|| Error::unsupported("bringing something"))?;
+        let cx = self.cx_for(Caller::nobody());
+        let blob = cx.put_blob("arrived", bytes.to_vec()).await?;
+        let arrival = Arrival {
+            blob: blob.id,
+            ..arrival
+        };
+        let told = json!(arrival);
+        self.run_told(Caller::nobody(), &runner.id, Some(told))
+            .await
+    }
+
     async fn run_with(&self, caller: Caller, runner: &str) -> Result<()> {
+        self.run_told(caller, runner, None).await
+    }
+
+    /// Runs, and saves what the runner wants saved on the way.
+    async fn run_told(&self, caller: Caller, runner: &str, told: Option<Value>) -> Result<()> {
         let of_node = caller.user.is_none().then_some(runner);
         let memo = of_node.and_then(|r| hold(&self.host.state).memos.get(r).cloned());
+        let memo = told.or(memo);
         let (saves, mut halfway) = unbounded_channel();
         let cx = self.cx_that_saves(caller, Some(saves));
         let mut seen = Seen {
@@ -1425,6 +1474,56 @@ impl Host for Eyes {
         let mut mac = mac.map_err(|e| Error::broken(e.to_string()))?;
         mac.update(bytes);
         Ok(mac.finalize().into_bytes().to_vec())
+    }
+
+    async fn key(&self, _node: &str, name: &str) -> Result<Vec<u8>> {
+        let half = || "the half that signs".to_owned();
+        hold(&self.of.secrets)
+            .entry(name.into())
+            .or_insert_with(half);
+        Ok(format!("the public half of {name}").into_bytes())
+    }
+
+    async fn sign(&self, node: &str, name: &str, bytes: &[u8]) -> Result<Vec<u8>> {
+        self.mac(node, name, bytes).await
+    }
+
+    async fn lent(&self, node: &str) -> Result<(Node, Arc<dyn Host>)> {
+        let missing = || Error::not_found("a node that gives something to this one");
+        let of = hold(&self.of.lends).get(node).cloned();
+        let eyes = Eyes {
+            of: of.ok_or_else(missing)?,
+            user: String::new(),
+            saves: None,
+        };
+        let node = Node {
+            id: node.into(),
+            kind: "another".into(),
+            name: "another".into(),
+        };
+        Ok((node, Arc::new(eyes)))
+    }
+
+    async fn leave(&self, _node: &str, arrival: Arrival, bytes: Vec<u8>) -> Result<()> {
+        let to = arrival.to.to_lowercase();
+        let has = |(shape, known): &(String, Known)| {
+            shape == "addresses" && known.fields.get("address") == Some(&to.as_str().into())
+        };
+        if !hold(&self.of.elsewhere).iter().any(has) {
+            return Err(Error::not_found(format!("anybody at {}", arrival.to)));
+        }
+        hold(&self.of.brought).push((arrival, bytes));
+        Ok(())
+    }
+
+    async fn memo(&self, _node: &str, runner: &str) -> Result<Value> {
+        if self.saves.is_none() {
+            return Err(Error::broken(
+                "only a runner may ask what another one knows",
+            ));
+        }
+        let state = hold(&self.of.state);
+        Ok(state.memos.get(runner).cloned().unwrap_or_default())
     }
 
     async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Result<Answer> {

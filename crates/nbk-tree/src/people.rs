@@ -865,7 +865,7 @@ impl Inner {
         everybody.left.is_empty() && everybody.all.values().all(new)
     }
 
-    fn whose(&self, has: impl Fn(&WayIn) -> bool) -> Result<User> {
+    fn who_has(&self, has: impl Fn(&WayIn) -> bool) -> Result<User> {
         let everybody = self.everybody();
         let mut all = everybody.all.values();
         let found = all.find(|p| has(&p.account.way_in));
@@ -995,12 +995,12 @@ impl Accounts for Tree {
 
     async fn with_way_in(&self, id: &str) -> Result<User> {
         let has = |way: &WayIn| !id.is_empty() && way.id == id;
-        self.0.whose(has)
+        self.0.who_has(has)
     }
 
     async fn with_code(&self, hash: &str) -> Result<User> {
         self.0
-            .whose(|way| way.codes.iter().any(|code| code == hash))
+            .who_has(|way| way.codes.iter().any(|code| code == hash))
     }
 
     async fn secret(&self, user: &UserId, name: &str) -> Result<Value> {
