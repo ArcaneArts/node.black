@@ -2,7 +2,7 @@
 // The server gives a hundred rows at a time, and only what is in view is drawn,
 // so a million rows open as fast as ten.
 
-import { type Entry, refInto, useAsk, useAskAll } from '@node-black/client';
+import { type Entry, useAsk, useAskAll } from '@node-black/client';
 import { Canvas, count, Loading, Tabs } from '@node-black/ui';
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './grid.css';
@@ -15,7 +15,7 @@ export function Grid({ node, not }: {
   not: (why: string) => ReactNode;
 }) {
   const [at, setAt] = useState(0);
-  const { data, error } = useAsk('read', { ref: refInto(node.ref, `table/${at}/0`) });
+  const { data, error } = useAsk('read', { ref: `${node.ref}/table/${at}/0` });
   const sheet = useMemo(() => sheetOf(data?.text), [data?.text]);
   // The names stay while the next sheet is on its way.
   const names = useRef<string[]>([]);
@@ -162,7 +162,7 @@ function useRowsOf(node: Entry, at: number, sheet: Sheet, first: number, end: nu
   }, [want]);
   const [low = 0, high = 0] = pages.split('-').map(Number);
   const asked = Array.from({ length: high - low + 1 }, (_, i) => low + i).filter((page) => page > 0);
-  const got = useAskAll('read', asked.map((page) => ({ ref: refInto(node.ref, `table/${at}/${page * PAGE}`) })));
+  const got = useAskAll('read', asked.map((page) => ({ ref: `${node.ref}/table/${at}/${page * PAGE}` })));
   /** Each page is taken apart once. */
   const known = useRef(new Map<number, { text: string; rows: string[][] }>());
   got.forEach(({ data }, i) => {

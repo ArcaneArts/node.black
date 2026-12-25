@@ -8,6 +8,7 @@ import { Act, Canvas, type ComposeHandle, History, Loading, Nothing, Picture, sa
 import { Code, Crosshair, Download, Globe, MessageSquare, Table } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Boxed } from './boxed.tsx';
+import { Font } from './font.tsx';
 import { Grid } from './grid.tsx';
 import { ICONS } from './icons.ts';
 import { type Place, placeOf } from './places.ts';
@@ -17,7 +18,7 @@ import { type FileVersion, versionAt, versionsOf } from './versions.ts';
 import { isText, isWritten, type What, whatIs } from './what.ts';
 import { type Saving, Words } from './words.tsx';
 
-const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table' };
+const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font' };
 const NONE: readonly FileVersion[] = [];
 /** How far to look for a picture in its folder, for going to the next. */
 const FAR = 5000;
@@ -146,6 +147,7 @@ export default function File({ node }: KindScreen) {
     : named === 'other' && probe.loading ? <Loading />
     : what === 'video' || what === 'sound' ? <Player src={src} name={node.name} sound={what === 'sound'} />
     : what === 'web' || (what === 'pdf' && roomy) ? <Boxed key={src} src={src} name={node.name} as={what} />
+    : what === 'font' ? <Font key={src} src={src} name={node.name} not={nothing} />
     : what === 'grid' && !past ? <Grid node={node} not={(why) => (twoWays ? words('plain') : nothing(why))} />
     // Phones show the first page of a PDF, or nothing. Its text is better. The
     // text is always that of the newest version.

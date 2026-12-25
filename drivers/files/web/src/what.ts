@@ -1,7 +1,7 @@
 // What a file is, by its name. Its contents decide only when the name says
 // nothing.
 
-export type What = 'picture' | 'page' | 'code' | 'plain' | 'video' | 'sound' | 'pdf' | 'web' | 'grid' | 'reading' | 'other';
+export type What = 'picture' | 'page' | 'code' | 'plain' | 'video' | 'sound' | 'pdf' | 'web' | 'grid' | 'font' | 'reading' | 'other';
 
 const ENDINGS: Readonly<Record<Exclude<What, 'other'>, string>> = {
   picture: 'png jpg jpeg gif webp avif svg heic bmp ico',
@@ -12,6 +12,7 @@ const ENDINGS: Readonly<Record<Exclude<What, 'other'>, string>> = {
   video: 'mp4 mov webm m4v mkv',
   sound: 'mp3 wav m4a aac flac ogg opus',
   pdf: 'pdf',
+  font: 'ttf otf woff woff2',
   // Tables, whoever made them.
   grid: 'csv tsv tab xlsx xlsm ods',
   // From other programs. The server gives their text.
