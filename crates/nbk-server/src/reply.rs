@@ -1,6 +1,6 @@
 //! Turning answers and errors into HTTP.
 
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use nbk_core::Error;
 use serde::Serialize;
@@ -102,13 +102,23 @@ impl IntoResponse for Fail {
     }
 }
 
-/// An answer as JSON. Never kept by a browser, because access can end.
+/// An answer as JSON. Never kept by a browser, because access can end. Never a
+/// part of another page either: that page could see whether there was something.
 pub(crate) fn json(status: StatusCode, body: &impl Serialize) -> Response {
     match serde_json::to_vec(body) {
         Ok(bytes) => {
             let headers = [
                 (header::CONTENT_TYPE, "application/json"),
                 (header::CACHE_CONTROL, "no-store"),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                (
+                    header::CONTENT_SECURITY_POLICY,
+                    "default-src 'none'; frame-ancestors 'none'",
+                ),
+                (
+                    HeaderName::from_static("cross-origin-resource-policy"),
+                    "same-origin",
+                ),
             ];
             (status, headers, bytes).into_response()
         }
