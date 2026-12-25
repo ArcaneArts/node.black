@@ -101,6 +101,11 @@ CREATE VIRTUAL TABLE names USING fts5(
 CREATE VIRTUAL TABLE bodies USING fts5(
   title, body, more, content='', contentless_delete=1, prefix='3 4',
   tokenize=\"ascii tokenchars '_=-'\");
+-- How many bytes of new words are kept in memory before they are written. With
+-- the usual 1 MB, many texts at once end up in many small pieces that have to be
+-- merged again and again.
+INSERT INTO names (names, rank) VALUES ('hashsize', 16777216);
+INSERT INTO bodies (bodies, rank) VALUES ('hashsize', 16777216);
 ";
 
 /// What can go wrong in here.
@@ -185,7 +190,6 @@ impl Db {
         // index, because the pages it changes are all over the file. Done after
         // 64 MB and not after 4, each page is copied far less often.
         let _: i64 = conn.query_row("PRAGMA wal_autocheckpoint = 16000", (), |row| row.get(0))?;
-        let _: i64 = conn.query_row("PRAGMA journal_size_limit = 8000000", (), |row| row.get(0))?;
         Ok(Self {
             path: path.to_owned(),
             writer: Mutex::new(conn),

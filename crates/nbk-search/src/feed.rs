@@ -766,15 +766,33 @@ impl Index {
         let Some(id) = id else {
             return self.db().write(|conn| done_with(conn, what, num));
         };
-        let moves = source.moved(&id, &mark, PAGE)?;
-        let mut read = Vec::with_capacity(moves.all.len());
-        for moved in &moves.all {
-            let text = match moved.gone {
-                true => Answer::Nothing,
-                false => scrape(source, &id, Some(moved))?,
-            };
-            read.push((moved, text));
+        // As much as fits in one step, because many small steps cost more.
+        let (started, mut bytes) = (Instant::now(), 0);
+        let mut read = Vec::new();
+        let mut moves = source.moved(&id, &mark, PAGE)?;
+        loop {
+            for moved in std::mem::take(&mut moves.all) {
+                let text = match moved.gone {
+                    true => Answer::Nothing,
+                    false => scrape(source, &id, Some(&moved))?,
+                };
+                bytes += text.bytes();
+                read.push((moved, text));
+            }
+            if !moves.more || bytes > MEAL || started.elapsed() > BITE {
+                break;
+            }
+            moves = source.moved(&id, &moves.mark, PAGE)?;
         }
+        // Something that changed while this went on can be in there twice, and
+        // then only the last time counts.
+        let mut last = HashMap::new();
+        for (at, (moved, _)) in read.iter().enumerate() {
+            last.insert((rest(&id, &moved.part), moved.owner.clone()), at);
+        }
+        let last: HashSet<usize> = last.into_values().collect();
+        let mut at = 0..;
+        read.retain(|_| at.next().is_some_and(|at| last.contains(&at)));
         // In the order of the index, see `settle`.
         read.sort_by_key(|(_, text)| text.time());
         self.db().write(|conn| {
