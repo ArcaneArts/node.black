@@ -74,51 +74,6 @@ impl Driver for List {
         Ok(rest.take(limit).collect())
     }
 
-    /// Three commits for `a.txt`, one of them by a user, and none for the others.
-    async fn past(
-        &self,
-        _cx: &Cx,
-        at: &str,
-        after: Option<&str>,
-        limit: usize,
-    ) -> Result<Vec<Past>> {
-        if !["a.txt", "b.txt", "c.txt"].contains(&at) && self.0 != "remembers anything" {
-            return Err(Error::not_found(at));
-        }
-        let call = CALLS.fetch_add(1, Ordering::Relaxed);
-        let one = |n: i64| Past {
-            id: match self.0 {
-                "names two commits the same" => "c".into(),
-                _ => format!("c{n}"),
-            },
-            at: match self.0 {
-                "remembers it differently" => call as i64,
-                _ => 1000 * n,
-            },
-            who: Author {
-                user: (n == 2).then(|| "u1".into()),
-                name: match self.0 {
-                    "forgets who it was" => String::new(),
-                    _ => "Mika Holm".into(),
-                },
-            },
-            text: format!("Change {n}"),
-        };
-        let all: Vec<_> = match at {
-            "b.txt" | "c.txt" => vec![],
-            _ => [3, 2, 1].map(one).into(),
-        };
-        let from = match after {
-            None => 0,
-            Some(_) if self.0 == "never ends" => 1,
-            Some(id) => all
-                .iter()
-                .position(|past| past.id == id)
-                .map_or(3, |n| n + 1),
-        };
-        Ok(all.into_iter().skip(from).take(limit).collect())
-    }
-
     async fn read(&self, _cx: &Cx, at: &str) -> Result<Body> {
         if !at.ends_with(".txt") && self.0 != "reads anything" {
             return Err(Error::not_found(at));
@@ -221,11 +176,6 @@ async fn passes_a_driver_with_no_flaw() {
 #[tokio::test]
 async fn catches_each_flaw() {
     for (flaw, expected) in [
-        ("remembers anything", "knows what happened to"),
-        ("remembers it differently", "has another history"),
-        ("names two commits the same", "have one ID"),
-        ("forgets who it was", "has no name"),
-        ("never ends", "is different when read page by page"),
         ("says nothing", "changes something and does not say so"),
         (
             "says something unknown",

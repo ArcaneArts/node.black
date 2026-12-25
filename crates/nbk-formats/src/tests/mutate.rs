@@ -228,6 +228,7 @@ fn every_reader_survives_damaged_files() {
                 // Damaged before it is packed, or the sums would stop it early.
                 mutate(name, &[good.as_bytes()], &words, |text| {
                     let file = pack(&String::from_utf8_lossy(text));
+                    let _ = crate::table::grid(file.clone().into(), 0, 0, 5);
                     if let Ok(found) = crate::office::read(std::io::Cursor::new(file)) {
                         let _ = (found.markdown(), found.text());
                     }
@@ -310,13 +311,36 @@ fn every_reader_survives_damaged_files() {
             });
         });
         all.spawn(|| {
+            let words: [&[u8]; 14] = [
+                b"{",
+                b"}",
+                b"\\",
+                b"\\'",
+                b"\\u-9",
+                b"\\uc3 ",
+                b"\\bin9 ",
+                b"\\cell",
+                b"\\row",
+                b"\\par ",
+                b"\\*",
+                b"\\fldrslt ",
+                b"\\ilvl9 ",
+                b"\\pard ",
+            ];
+            mutate("rtf", &[super::rtf::NOTE.as_bytes()], &words, |file| {
+                if let Ok(found) = crate::rtf::read(file) {
+                    let _ = (found.markdown(), found.text());
+                }
+            });
+        });
+        all.spawn(|| {
             let words: [&[u8]; 6] = [b"\"", b"\"\"", b";", b"\t", b"\r", b"sep="];
             mutate(
                 "table",
                 &[b"Name;Price\n\"a;\"\"b\"\"\";1,5\nc;2\n"],
                 &words,
                 |file| {
-                    let _ = crate::table::read(file, 1, 2);
+                    let _ = crate::table::grid(file.into(), 0, 1, 2);
                     let _ = crate::markdown::read(file.into(), "a.csv");
                 },
             );

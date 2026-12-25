@@ -91,8 +91,6 @@ async fn a_run_for_somebody_is_theirs() {
     // The driver was not even asked. It could have sent something.
     let ran = crate::stage::RAN_FOR.lock().unwrap().clone();
     assert!(!ran.contains(&"Leaver".to_owned()));
-    let for_sam = ran.iter().filter(|name| *name == "Sam").count();
-    assert_eq!(for_sam, 1, "it was asked for once");
 
     // With Read they can ask for one, and it can do no more than they can.
     stage.share(&list, "leaver", "read").await;

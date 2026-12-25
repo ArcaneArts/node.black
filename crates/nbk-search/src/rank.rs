@@ -8,7 +8,6 @@
 use crate::ask::Term;
 use crate::map::{HOLDS, Num};
 use crate::place::Place;
-use crate::sections::Sheet;
 use crate::words::Words;
 use nbk_core::Time;
 
@@ -27,10 +26,6 @@ pub(crate) struct Doc {
     pub flags: u16,
     /// Who it is by or about, and its facts.
     pub tags: String,
-    /// Who it is from, if its driver said so.
-    pub author: String,
-    /// The page this section starts on.
-    pub sheet: Sheet,
 }
 
 /// How much of a text is looked at to choose the order, in bytes.

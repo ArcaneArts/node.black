@@ -316,7 +316,10 @@ fn kind(id: &str, name: &str) -> Kind {
             tell("poll_over", "Your poll is over: {text}"),
         ],
         runners: ["later", "remind", "polls"]
-            .map(|id| RunnerDef::new(id, When::Asked))
+            .map(|id| RunnerDef {
+                id: id.into(),
+                when: When::Asked,
+            })
             .into(),
         // Sent with the thread somebody is typing in, if it is one.
         live: vec![LiveDef {

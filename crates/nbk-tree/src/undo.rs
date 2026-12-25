@@ -176,9 +176,6 @@ impl Inner {
         for (node, changes) in nodes {
             self.take_back_in(me, by, &node, changes, preview, &mut undoing, work)?;
         }
-        if !preview {
-            self.rest_in_trash();
-        }
         undoing.done.sort_unstable();
         Ok(Undone {
             changes: undoing.done,
