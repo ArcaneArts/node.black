@@ -1767,14 +1767,14 @@ export interface Operations {
       as?: string | null | undefined;
       /**
        * A blob that the record or node mentions, such as an attachment, in
-       * place of the thing itself.
+       * place of the thing itself. The hash alone gives nothing.
        */
       blob?: string | null | undefined;
       /** The first byte to send. */
       from?: number | null | undefined;
       /** What to read. */
       ref: Target;
-      /** An earlier revision. */
+      /** An earlier revision: of the node, or of the records in it. */
       rev?: number | null | undefined;
       /** The byte to stop before. */
       to?: number | null | undefined;

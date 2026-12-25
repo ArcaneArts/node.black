@@ -194,6 +194,22 @@ impl Inner {
         Ok(all)
     }
 
+    /// The first revision of the records in a node that somebody may read: how they
+    /// were when it came here from a folder that they cannot open.
+    pub fn records_since(&self, me: &Me, at: &Found) -> Result<Rev> {
+        let since = self.known_since(me, &at.place)?;
+        let mut before = Some(since.saturating_add(1)).filter(|_| since > 0);
+        while before.is_some() {
+            let page = self.storage.changes_of(&at.entry.id, before, 200);
+            let page = page.map_err(|e| self.wrong(e))?;
+            if let Some(last) = page.iter().find(|changed| changed.what == "inside") {
+                return Ok(last.after);
+            }
+            before = page.last().map(|last| last.number);
+        }
+        Ok(0)
+    }
+
     fn said(&self, me: &Me, place: &Place, entry: &Entry, logged: &Logged) -> Happened {
         Happened {
             change: None,

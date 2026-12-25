@@ -334,6 +334,10 @@ impl Storage for Store {
         self.blobs.read(central::named(id)?)
     }
 
+    fn blob_size(&self, id: &str) -> Result<u64> {
+        self.blobs.size(central::named(id)?)
+    }
+
     fn read_blob_from(&self, id: &str, from: u64) -> Result<Box<dyn Read + Send>> {
         self.blobs.read_from(central::named(id)?, from)
     }
