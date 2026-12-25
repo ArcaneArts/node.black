@@ -39,8 +39,10 @@ const STEP: u64 = 16 << 20;
 const COMES_OUT: u64 = 256 << 20;
 /// How far the places are apart at first, in what comes out.
 const APART: u64 = 4 << 20;
-/// How many places one file has at most. Then every second one goes.
+/// How many places one file has. Then every second one goes, until they are this
+/// far apart. Any further, and the way between two would be too much for the reader.
 const PLACES: usize = 512;
+const FARTHEST: u64 = 64 << 20;
 /// How much memory the places of all files take together, and how many files all
 /// lists that are kept may have in them.
 const MOST: usize = 96 << 20;
@@ -208,7 +210,7 @@ impl Seen {
     }
 
     fn thin(&mut self) {
-        while self.places.len() > PLACES {
+        while self.places.len() > PLACES && self.apart < FARTHEST {
             let last = self.places.len() - 1;
             let mut n = 0;
             self.places.retain(|_| {
