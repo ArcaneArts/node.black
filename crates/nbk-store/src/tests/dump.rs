@@ -213,6 +213,17 @@ pub fn recount(folder: &Path) -> Vec<String> {
     for (node, right) in all(&central, sql, |r| Ok((r.get::<_, String>(0)?, r.get(1)?))) {
         expect(right, format!("the total of {node} is wrong"));
     }
+    // And how much of that is in the trash. A folder in the trash is one thing.
+    let sql = "WITH RECURSIVE gone (id, bytes, node) AS (
+                 SELECT parent, total_now, id FROM nodes WHERE trashed IS NOT NULL
+                 UNION ALL SELECT parent, bytes, node FROM gone JOIN nodes USING (id)
+                 WHERE trashed IS NULL AND parent IS NOT NULL
+               )
+               SELECT nodes.id, total_trash = coalesce(sum(gone.bytes), 0)
+               FROM nodes LEFT JOIN gone ON gone.id = nodes.id GROUP BY nodes.id";
+    for (node, right) in all(&central, sql, |r| Ok((r.get::<_, String>(0)?, r.get(1)?))) {
+        expect(right, format!("what is in the trash of {node} is wrong"));
+    }
     let sql = "SELECT DISTINCT lower(hex(blob)), bytes FROM notices WHERE blob IS NOT NULL";
     let in_notices = all(&central, sql, |r| {
         Ok((r.get(0)?, r.get::<_, i64>(1)? as u64))

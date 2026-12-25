@@ -290,6 +290,9 @@ pub struct Entry {
     pub changed_by: By,
     /// Bytes it uses together with everything below it.
     pub total: Usage,
+    /// How many of the bytes that are there now belong to something below it that
+    /// is in the trash.
+    pub in_trash: u64,
 }
 
 /// Something that was read, and the revision it was read at. Base a change on
