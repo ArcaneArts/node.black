@@ -365,6 +365,55 @@ try {
     await anybody.goto(address);
     await anybody.getByText('This link does not work any more').waitFor();
   });
+  await step('somebody without an account fills in a form, and goes on with it', sam, async () => {
+    const key = await sam.evaluate(async () => {
+      const post = async (op: string, input: object) => (await fetch(`/v1/${op}`, { method: 'POST', body: JSON.stringify(input) })).json() as Promise<{ key: string; reply: { id: string } }>;
+      const at = '/projects/harbor day';
+      await post('create', { in: '/projects', name: 'harbor day', kind: 'form', input: { intro: 'We open in **January**.', thanks: 'See you there.' } });
+      const ask = (input: object) => post('call', { ref: at, action: 'add_question', input });
+      await ask({ label: 'Your name', type: 'text', must: true });
+      const { reply } = await ask({ label: 'Do you come?', type: 'yes_no', must: true });
+      await ask({ label: 'How many are you?', type: 'number', show: { question: reply.id, is: 'is', value: true } });
+      await ask({ label: 'Photos', type: 'files' });
+      await post('call', { ref: at, action: 'fill_in', input: { values: { 'Your name': 'Sam himself', 'Do you come?': false } } });
+      await ask({ label: 'Which calendar?', type: 'node', kind: 'calendar', must: true });
+      return (await post('make_link', { ref: at })).key;
+    });
+    const anybody = await open(`${origin}/open/${key}`);
+    await heading(anybody, 'harbor day');
+    await anybody.getByRole('textbox', { name: 'Your name' }).fill('Rosa Blum');
+    await anybody.getByText('Yes', { exact: true }).click();
+    await anybody.getByRole('textbox', { name: 'How many are you?' }).fill('4');
+    if (await anybody.getByText('Which calendar?').count()) throw new Error('a stranger is asked for something in here');
+    // More than one part, which somebody without an account does not get.
+    await anybody.locator('input[type=file]').setInputFiles([{ name: 'pier.png', mimeType: 'image/png', buffer: Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(5 << 20)]) }]);
+    await anybody.getByRole('button', { name: 'Send', exact: true }).click();
+    await anybody.getByText('See you there.').waitFor();
+    await anybody.reload();
+    await anybody.getByText('You sent this a moment ago.').waitFor();
+    await anybody.getByRole('button', { name: 'Change it' }).click();
+    await anybody.getByText('pier.png').waitFor();
+    await anybody.getByRole('textbox', { name: 'How many are you?' }).fill('5');
+    await anybody.getByRole('button', { name: 'Send the change' }).click();
+    await anybody.getByText('See you there.').waitFor();
+    const told = (await anybody.locator('body').innerText()).match(/Sam|Lee|calendar|projects/);
+    if (told) throw new Error(`a stranger reads ${told[0]}`);
+    // Somebody else with the same link hears nothing of it.
+    const other = await open(`${origin}/open/${key}`);
+    await other.getByRole('textbox', { name: 'Your name' }).waitFor();
+    await other.waitForTimeout(500);
+    if (await other.getByText('You sent this').count()) throw new Error('the next one is offered an answer that is not theirs');
+    await sam.goto(`${origin}/at/projects/harbor%20day`);
+    await sam.locator(row('Rosa Blum')).dblclick();
+    await heading(sam, 'Rosa Blum');
+    await sam.getByText('5', { exact: true }).waitFor();
+    await sam.getByRole('link', { name: 'pier.png' }).first().click();
+    await heading(sam, 'pier.png');
+    // In the tree the answers are inside of the form.
+    await sam.goto(`${origin}/at/projects`);
+    await sam.locator(row('harbor day')).getByRole('button', { name: 'Look inside' }).click();
+    await sam.locator('[role=row]', { hasText: 'Rosa Blum' }).waitFor();
+  });
   await step('the trash gives it back', sam, async () => {
     await sam.goto(`${origin}/at/projects`);
     await sam.locator(row('five megabytes.bin')).click({ button: 'right' });

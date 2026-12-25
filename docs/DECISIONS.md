@@ -297,12 +297,17 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A152 | Nobody outside is asked about a domain by itself: not its registry, and not the name servers of the world. Somebody presses a button, or switches the weekly question on. |
 | A153 | Notices that a domain runs out go to its Admins, not to everybody who can open it. |
 | A154 | Domains have no app of their own in the sidebar, because most people have one or two. They are found in the tree and by searching. |
+| A155 | Only a link that leads to a form itself takes answers. One to a folder it is in shows that it is there and nothing else, because whoever shared the folder did not decide that. |
+| A156 | Whoever sent an answer can change it for an hour, with an account as well. After that nobody changes it, also not an Admin. Write deletes it. |
+| A157 | Whoever made a form hears of new answers until they switch that off. Everybody else does once they switch it on. After 20 answers from strangers in an hour, nobody is told about each one. |
 | A158 | After ten wrong codes of an authenticator app from strangers, one is not enough any more on a new computer: it takes two in a row. A wait would let a stranger lock somebody out, and without any limit a six-digit code can be guessed. |
 | A159 | Whoever runs the server can let anybody back in from the terminal, with `nbk serve --let-in <name>`. They can read everything on it anyway (A8), and the only Admin would otherwise lose the organization with their devices. |
 | A160 | Ten codes to keep, of 80 bits each. They let somebody in and do not count as a way in that lasts, so nobody can remove their last passkey or app and live on codes. |
 | A161 | Saying yes to a device beside you needs a passkey or a code from the last ten minutes. A phone that lies around unlocked would otherwise sign in whoever finds it, for good. |
 | A162 | The codes of the demo work as often as somebody likes, and it never asks twice whether it is still you. A server that is no demo has neither. |
 | A163 | While somebody acts as someone else, they cannot open what asks for proof, such as a vault. Only the person can show that they are the person. |
+| A164 | From one address, strangers can send 120 answers, 200 files and 1 GB in an hour, and no file above 25 MB. |
+| A165 | What a stranger does is in the history as "Somebody with a link", and never in the name of whoever made it. |
 
 ## Open questions
 

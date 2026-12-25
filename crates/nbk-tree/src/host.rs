@@ -44,6 +44,9 @@ pub(crate) struct Eyes {
     new: bool,
     /// What earlier calls of the same step have changed.
     ahead: Mutex<Ahead>,
+    /// The type of record that the action may add and change for somebody without an
+    /// account.
+    adds: Mutex<Option<String>>,
     /// Blobs that were stored for this call.
     held: Mutex<Vec<Held>>,
     /// Secrets that came with this call. They are kept once it has worked.
@@ -91,6 +94,16 @@ impl Eyes {
     fn whole(&self) -> Answered<Arc<Eyes>> {
         let over = || Error::broken("the call is over");
         self.this.upgrade().ok_or_else(over)
+    }
+
+    /// Lets the action that comes next add and change one type of record, and no
+    /// other.
+    pub fn may_add(&self, kind: Option<&str>) {
+        *hold(&self.adds) = kind.map(str::to_owned);
+    }
+
+    pub fn adds(&self, kind: &str) -> bool {
+        hold(&self.adds).as_deref() == Some(kind)
     }
 
     /// The driver works on an action from here on, with this as its input.
@@ -465,6 +478,25 @@ impl Host for Eyes {
         self.next(node).map_err(for_driver)
     }
 
+    async fn peek(&self, node: &str) -> Answered<Node> {
+        let peek = || {
+            let needs = Level::Read;
+            let caller = self.caller.as_ref();
+            let me = self
+                .tree
+                .me(caller.ok_or(nbk_core::Error::NoAccess { needs })?)?;
+            let found = self.tree.find_open(&me, &node.parse()?, true)?;
+            found.whole()?;
+            found.in_use(&me)?;
+            Ok(Node {
+                id: found.entry.id,
+                kind: found.entry.kind,
+                name: found.entry.name,
+            })
+        };
+        peek().map_err(for_driver)
+    }
+
     async fn look(&self, operation: &str, input: Value) -> Answered<Value> {
         let may = self.looks_around.load(Ordering::Acquire);
         let caller = self.caller.clone().filter(|_| may);
@@ -759,6 +791,7 @@ impl Inner {
             personal: personal.map(|r| r.id.clone()).collect(),
             new,
             ahead: Mutex::default(),
+            adds: Mutex::default(),
             held: Mutex::default(),
             typed: Mutex::default(),
             at_folder: AtomicBool::new(false),
@@ -774,6 +807,9 @@ impl Inner {
 
     /// Somebody, as a driver knows them.
     pub fn driver_caller(&self, me: &Me, level: Level) -> Caller {
+        if me.is_link() {
+            return Caller::stranger();
+        }
         let named =
             |c: &&nbk_core::Connection| matches!(c.kind, ConnectionKind::Ai | ConnectionKind::Key);
         let connection = me.connection.as_ref();
@@ -800,6 +836,17 @@ impl Inner {
         }
         let known = self.drivers.get(&at.entry.kind)?;
         Ok(self.host(&at.entry.id, known, Some(me), false))
+    }
+
+    /// The same for using an action. Somebody who only has a link gets the eyes of
+    /// nobody, so nothing in there is personal to them. Which actions they can use
+    /// was looked at before.
+    pub fn eyes_to_act(&self, me: &Me, at: &Found) -> Result<Arc<Eyes>> {
+        if !me.is_link() {
+            return self.eyes(me, at);
+        }
+        let known = self.drivers.get(&at.entry.kind)?;
+        Ok(self.host(&at.entry.id, known, None, false))
     }
 
     pub fn cx_with(&self, me: &Me, at: &Found, eyes: Arc<Eyes>) -> Cx {

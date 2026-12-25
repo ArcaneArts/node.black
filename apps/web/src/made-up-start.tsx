@@ -19,6 +19,7 @@ import { type AboutServer, type Asking, type Beside, memoryKeep, nodeOf, Problem
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
 import { withCalendars } from '@node-black/calendar-web/stand-in';
 import { withDomains } from '@node-black/domain-web/stand-in';
+import { withForms } from '@node-black/form-web/stand-in';
 import { withMail } from '@node-black/mail-web/stand-in';
 import { withNotes } from '@node-black/notes-web/stand-in';
 import { withRepositories } from '@node-black/repository-web/stand-in';
@@ -31,7 +32,7 @@ const asked = new URLSearchParams(location.search);
 const filled = (world: World): World => {
   const events = asked.get('events');
   const noted = withNotes(withRepositories(THEN)(world), { now: THEN, many: Number(asked.get('notes') ?? 0) });
-  const tables = withTables(noted, { now: THEN, rows: Number(asked.get('rows') ?? 0) });
+  const tables = withTables(withForms(noted, { now: THEN }), { now: THEN, rows: Number(asked.get('rows') ?? 0) });
   const others = withChannels(THEN, { large: asked.has('large'), beside: asked.has('beside') })(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
   const all = withCalendars(withDomains(THEN)(others), { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
   const told: World['notices'] = [

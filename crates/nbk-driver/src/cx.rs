@@ -75,6 +75,21 @@ impl Caller {
     }
 }
 
+impl Caller {
+    /// Somebody without an account, who has a link that leads to this node. See
+    /// [`ActionDef::by_link`](crate::ActionDef::by_link).
+    pub fn stranger() -> Self {
+        Self {
+            level: Level::Read,
+            ..Self::nobody()
+        }
+    }
+    /// Whether this is somebody without an account, and not a runner.
+    pub fn is_stranger(&self) -> bool {
+        self.user.is_none() && self.level == Level::Read
+    }
+}
+
 /// A user of the organization, as everyone here may know them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Person {
@@ -160,6 +175,10 @@ pub trait Host: Send + Sync {
     ) -> Result<Vec<Tally>>;
     /// Another node of the same driver, for a caller who can open it.
     async fn other(&self, node: &str) -> Result<(Node, Level, Arc<dyn Host>)>;
+    /// What a node is, for a caller who can open it.
+    async fn peek(&self, node: &str) -> Result<Node> {
+        Err(Error::not_found(node))
+    }
     /// Any operation that only looks, as the caller. See [`Cx::look`].
     async fn look(&self, _operation: &str, _input: Value) -> Result<Value> {
         Err(Error::unsupported("looking around in other nodes"))
@@ -297,6 +316,17 @@ impl Cx {
             ..self.caller.clone()
         };
         Ok(Self::new(node, caller, self.now, host))
+    }
+    /// What another node is and what it is called, whoever's driver it belongs to.
+    /// For something that whoever is asking has chosen, such as one of their
+    /// calendars. Takes its ID or a ref. An error if they cannot open it, and
+    /// always for a caller who is nobody.
+    pub async fn peek(&self, node: &str) -> Result<Node> {
+        if self.caller.user.is_none() {
+            let needs = Level::Read;
+            return Err(Error::NoAccess { needs });
+        }
+        self.host.peek(node).await
     }
     /// Does an operation from the one list, such as `query` or `describe`, on any
     /// node, as whoever is asking and with what they may open. Only what looks

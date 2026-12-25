@@ -21,24 +21,27 @@ use tokio::runtime::Handle;
 /// uploaded one can use it, so knowing the hash of a file is not enough to get
 /// at it.
 #[derive(Default)]
-pub(crate) struct Uploads(Mutex<HashMap<(NodeId, String), (Held, Time)>>);
+pub(crate) struct Uploads(Mutex<HashMap<(String, String), (Held, Time)>>);
 
 /// How long an upload waits to be used.
 const WAITS: Time = 24 * 60 * 60 * 1000;
+
+/// The largest file that somebody without an account can send, in bytes.
+pub(crate) const FROM_STRANGERS: u64 = 25 * 1024 * 1024;
 
 /// The most that is sent as text inside an answer.
 const LONGEST_TEXT: u64 = 1024 * 1024;
 
 impl Uploads {
-    fn add(&self, user: &NodeId, held: Held, now: Time) {
+    fn add(&self, me: &Me, held: Held, now: Time) {
         let mut all = hold(&self.0);
         all.retain(|_, (_, since)| now - *since < WAITS);
-        all.insert((user.clone(), held.blob().id.clone()), (held, now));
+        all.insert((me.holder(), held.blob().id.clone()), (held, now));
     }
 
-    pub fn find(&self, user: &NodeId, blob: &str) -> Result<Held> {
+    pub fn find(&self, me: &Me, blob: &str) -> Result<Held> {
         let all = hold(&self.0);
-        let found = all.get(&(user.clone(), blob.to_owned()));
+        let found = all.get(&(me.holder(), blob.to_owned()));
         let missing = || Error::bad_input("blob", "upload it first");
         Ok(found.ok_or_else(missing)?.0.clone())
     }
@@ -59,7 +62,7 @@ impl Inner {
             return Err(Error::bad_input("text", why));
         }
         if let Some(blob) = blob {
-            return self.uploads.find(me.id(), blob).map(Some);
+            return self.uploads.find(me, blob).map(Some);
         }
         let mut from: Bytes = match (text, bytes) {
             (Some(text), _) => Box::new(Cursor::new(text.into_bytes())),
@@ -91,10 +94,18 @@ impl Inner {
 
     pub fn upload(&self, me: &Me, ask: op::Upload, bytes: Option<Bytes>) -> Result<Blob> {
         let missing = || Error::bad_input("bytes", "send the bytes to keep");
-        let label = ask.label.unwrap_or_else(|| "attachments".into());
-        let held = self.keep_bytes(&label, &mut bytes.ok_or_else(missing)?)?;
+        let mut bytes = bytes.ok_or_else(missing)?;
+        let mut label = ask.label.unwrap_or_else(|| "attachments".into());
+        if me.is_link() {
+            bytes = Box::new(bytes.take(FROM_STRANGERS + 1));
+            label = "attachments".into();
+        }
+        let held = self.keep_bytes(&label, &mut bytes)?;
         let blob = held.blob().clone();
-        self.uploads.add(me.id(), held, (self.clock)());
+        if me.is_link() && blob.bytes > FROM_STRANGERS {
+            return Err(Error::bad_input("bytes", "can be 25 MB at most"));
+        }
+        self.uploads.add(me, held, (self.clock)());
         Ok(blob)
     }
 
@@ -181,16 +192,16 @@ impl Inner {
     ) -> Result<(Contents, Bytes)> {
         let known = self.drivers.get(&at.entry.kind)?;
         let name = at.entry.name.clone();
-        if let Some(form) = ask.r#as.as_deref() {
-            let form = crate::forms::ending(form)?;
-            // It may be in this form already.
+        if let Some(format) = ask.r#as.as_deref() {
+            let format = crate::formats::ending(format)?;
+            // It may be in this format already.
             let is_it = match &at.part {
-                None => crate::forms::is_in(&name, &form),
-                Some(Part::Path(path)) => crate::forms::is_in(path, &form),
+                None => crate::formats::is_in(&name, &format),
+                Some(Part::Path(path)) => crate::formats::is_in(path, &format),
                 Some(Part::Record { .. }) => false,
             };
             if !is_it {
-                let (mut contents, bytes) = self.read_as(me, at, &form, ask, work)?;
+                let (mut contents, bytes) = self.read_as(me, at, &format, ask, work)?;
                 self.was_opened(me, &at.place.id, at.part.as_ref());
                 let bytes = part(&mut contents, bytes, ask, false)?;
                 return Ok((contents, bytes));

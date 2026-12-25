@@ -21,7 +21,7 @@ mod drivers;
 mod errands;
 mod faces;
 mod find;
-mod forms;
+mod formats;
 mod host;
 mod ids;
 mod links;

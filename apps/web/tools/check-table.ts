@@ -668,7 +668,7 @@ export const TABLE: Check[] = [
     name: 'table: a form is filled in, says thank you, and asks for something else', at: `${TASKS}?view=ask`, on: phone,
     async run(page) {
       await page.getByRole('button', { name: 'Send' }).tap();
-      await page.getByText('What is it? is needed').waitFor();
+      await page.getByText('This needs an answer').waitFor();
       await page.getByRole('textbox', { name: 'What is it?' }).fill('Two more life jackets');
       await page.getByRole('button', { name: 'Send' }).tap();
       await page.getByText('Thank you. We will have a look.').waitFor();

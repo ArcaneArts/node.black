@@ -33,6 +33,7 @@ They are in the order a new person would meet things. Each stands alone.
 | [Domains](qa/domains.md) | `DNS-` | Records, zone files, name servers, when it runs out, two servers |
 | [Code](qa/code.md) | `CODE-` | Browsing, pull requests, review, `git clone` and `git push` |
 | [Tables](qa/tables.md) | `TAB-` | Columns, views, a row as a page, forms, rules, pasting from Excel |
+| [Forms](qa/forms.md) | `FORM-` | Questions with conditions, answers, a link that anybody can fill in |
 | [Chat](qa/chat.md) | `CHAT-` | Channels, threads, direct messages, mentions, cards, files |
 | [Search](qa/search.md) | `FIND-` | Words, filters, what other people must not find |
 | [The desktop app and synced folders](qa/desktop.md) | `DESK-` | The tray, a real folder on disk, no connection, Finder |
