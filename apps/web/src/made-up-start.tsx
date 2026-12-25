@@ -2,6 +2,7 @@
 // and for pictures. The address can ask for an awkward case: ?me=dana,
 // ?plug=off, ?slow, ?out, ?big for an inbox with that many conversations, and
 // ?events for that many in a year, or ?events=none for nobody with a calendar.
+// ?invited brings an invitation and an answer to one.
 // Never part of what a server sends.
 
 import { type Auth, madeUpDevice, type SignInWays, Start } from '@node-black/app';
@@ -17,7 +18,7 @@ const asked = new URLSearchParams(location.search);
 /** What drivers bring to the made-up organization. */
 const filled = (world: World): World => {
   const events = asked.get('events');
-  const all = withCalendars(withMail(world, { now: THEN, big: Number(asked.get('big') ?? 0) }), { now: THEN, many: Number(events) || 0 });
+  const all = withCalendars(withMail(world, { now: THEN, big: Number(asked.get('big') ?? 0) }), { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });

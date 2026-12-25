@@ -116,3 +116,121 @@ async fn wrong_things_say_what_is_wrong() {
         Value::Bool(false)
     );
 }
+
+/// What somebody was told and has not seen, the newest first, in words.
+async fn told(stage: &Stage, who: &nbk_core::Caller) -> Vec<(String, Value)> {
+    let all = json!({ "unseen": true });
+    let all = stage.ok_as(who, "notices", all).await;
+    let said = |it: &Value| {
+        let mut text = it["said"]["text"].as_str().unwrap().to_owned();
+        for (name, value) in it["said"]["values"].as_object().unwrap() {
+            let value = value.as_str().map_or(value.to_string(), str::to_owned);
+            text = text.replace(&format!("{{{name}}}"), &value);
+        }
+        (text, it.clone())
+    };
+    all["items"].as_array().unwrap().iter().map(said).collect()
+}
+
+/// Takes the file of a notice into a calendar, the way the app does.
+async fn take(stage: &Stage, who: &nbk_core::Caller, notice: &Value, into: &str) -> Value {
+    let id = json!({ "id": notice["id"] });
+    let file = stage.ok_as(who, "read_notice", id).await;
+    let blob = stage.upload(who, file["text"].as_str().unwrap()).await;
+    let call = json!({ "ref": into, "action": "receive", "input": { "file": blob } });
+    stage.ok_as(who, "call", call).await["reply"].clone()
+}
+
+/// Sam invites Dana from a calendar that Dana cannot open.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_invitation_an_answer_and_a_reminder() {
+    let stage = Stage::new().await;
+    let (sam, sams) = stage.person("Sam").await;
+    let danas = stage.calendar("Dana").await;
+    let dana = &stage.dana;
+    let call = |on: &str, at: &str, action: &str, input: Value| {
+        let on = if on.is_empty() {
+            Value::Null
+        } else {
+            on.into()
+        };
+        json!({ "ref": at, "action": action, "on": on, "input": input })
+    };
+
+    // In an hour, every week.
+    let race = json!({
+        "title": "Regatta", "start": "2026-12-24T18:00", "end": "PT1H", "zone": "Europe/Amsterdam",
+        "repeats": "every week", "guests": ["dana"],
+    });
+    let made = stage
+        .ok_as(&sam, "call", call("", &sams, "add", race))
+        .await;
+    let id = made["reply"]["id"].as_str().unwrap().to_owned();
+    let got = told(&stage, dana).await;
+    let [(words, notice)] = &got[..] else {
+        panic!("{got:?}")
+    };
+    assert!(words.contains("invited you to Regatta"), "{words}");
+    let closed = stage.run_as(dana, "get", json!({ "ref": sams })).await;
+    assert!(closed.is_err(), "Dana cannot open it");
+
+    // Dana takes it into a calendar of their own, and says yes to all of it.
+    let taken = take(&stage, dana, notice, &danas).await;
+    let copy = taken["ids"][0].as_str().unwrap().to_owned();
+    let yes = json!({ "answer": "yes" });
+    stage
+        .ok_as(dana, "call", call(&copy, &danas, "answer", yes))
+        .await;
+    assert_eq!(
+        stage.seen(&danas, "2026-12-24", "2027-01-01").await,
+        ["2026-12-24T18:00 Regatta", "2026-12-31T18:00 Regatta"]
+    );
+
+    // Sam hears of it, and it stands with the event once the file is taken in.
+    let answers = async |key: &str| {
+        let open = call(&id, &sams, "open", json!({ "key": key }));
+        let open = stage.ok_as(&sam, "call", open).await;
+        open["reply"]["guests"][0]["answer"].clone()
+    };
+    assert_eq!(answers("20261224").await, Value::Null);
+    let got = told(&stage, &sam).await;
+    let (words, notice) = &got[0];
+    assert!(words.contains("said yes to Regatta"), "{words}");
+    let taken = take(&stage, &sam, notice, &sams).await;
+    assert_eq!(taken["left_out"], json!([]));
+    assert_eq!(answers("20261224").await, "yes");
+    // Taking it in again changes nothing.
+    take(&stage, &sam, notice, &sams).await;
+    assert_eq!(answers("20261231").await, "yes");
+
+    // Ten minutes before, both are reminded, once.
+    stage.ok_as(dana, "see_notices", json!({})).await;
+    stage.ok_as(&sam, "see_notices", json!({})).await;
+    stage.later(45).await;
+    assert_eq!(told(&stage, dana).await.len(), 0, "too early");
+    stage.later(6).await;
+    stage.later(1).await;
+    for who in [dana, &sam] {
+        let got = told(&stage, who).await;
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].0.starts_with("Regatta starts at"), "{got:?}");
+    }
+
+    // Sam moves next week's. Dana takes that over as well.
+    let moved = json!({ "key": "20261231", "which": "one", "start": "2026-12-31T20:00" });
+    stage
+        .ok_as(&sam, "call", call(&id, &sams, "move", moved))
+        .await;
+    let got = told(&stage, dana).await;
+    assert!(got[0].0.contains("moved Regatta to"), "{got:?}");
+    take(&stage, dana, &got[0].1, &danas).await;
+    assert_eq!(
+        stage.seen(&danas, "2026-12-24", "2027-01-08").await,
+        [
+            "2026-12-24T18:00 Regatta",
+            "2026-12-31T20:00 Regatta",
+            "2027-01-07T18:00 Regatta"
+        ]
+    );
+    assert!(stage.trouble().is_empty(), "{:?}", stage.trouble());
+}

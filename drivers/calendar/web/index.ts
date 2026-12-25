@@ -1,5 +1,6 @@
 import { driver } from '@node-black/app';
 import { CalendarDays } from 'lucide-react';
+import { postOf } from './src/post.ts';
 
 export default driver({
   id: 'calendar',
@@ -16,6 +17,7 @@ export default driver({
   },
   // A file stays a file. Its page shows what is in it.
   files: { 'ics ical ifb': () => import('./src/file.tsx') },
+  brought: { fits: (text) => postOf(text) !== null, body: () => import('./src/invited.tsx') },
   apps: [{
     id: 'calendar',
     name: 'Calendar',

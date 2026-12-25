@@ -205,6 +205,11 @@ export const calendarDriver: PlayedDriver = {
         return { changes: [...letter, ...asked.map((who) => put('guest', `${on.id}_${newId()}`, { event: on.id, ...(who.includes('@') ? { email: who } : { user: who }), ...(input.optional === true && { optional: true }) }))], said: 'invited somebody to {title}', values: on.fields };
       }
       case 'receive': {
+        // What was uploaded came with a notice: here an answer to our own call,
+        // elsewhere an invitation. The file in the tree is the harbor's.
+        const call = of(records, 'event').find((one) => one.id === 'call');
+        if (!String(input.file).startsWith('node:') && call) return { changes: [put('guest', 'call_lee', { event: 'call', user: 'lee' }), put('answer', 'call_lee', { event: 'call', user: 'lee', answer: 'yes' })], reply: { ids: ['call'], count: 1, left_out: [] } };
+        if (!String(input.file).startsWith('node:')) return { changes: [put('event', 'party', { title: 'Harbor party', start: Date.UTC(2026, 11, 31, 20), end: Date.UTC(2026, 11, 31, 23), place: 'Pier 4', busy: true, by: 'dana', uid: 'party.danas@nbk', organizer_user: 'dana', invited: true })], said: 'added {title}', values: { title: 'Harbor party' }, reply: { ids: ['party'], count: 1, left_out: [] } };
         const race = newId();
         return { changes: [put('event', race, { title: 'Evening race', start: Date.UTC(2027, 4, 5, 17), end: Date.UTC(2027, 4, 5, 19, 30), busy: true, by: me })], said: 'added {title}', values: { title: 'Evening race' }, reply: { ids: [race], count: 3, left_out: [] } };
       }
@@ -254,9 +259,20 @@ END:VEVENT
 END:VCALENDAR
 `;
 
+const POST = (method: string, uid: string, more: string) => `BEGIN:VCALENDAR
+VERSION:2.0
+METHOD:${method}
+BEGIN:VEVENT
+UID:${uid}
+DTSTAMP:20261224T090000Z
+${more}
+END:VEVENT
+END:VCALENDAR
+`;
+
 /** Adds believable calendars to a made-up organization. With `many`, one of them
- * has that many events in a year. */
-export function withCalendars(world: World, { now, many = 0 }: { now: number; many?: number }): World {
+ * has that many events in a year. With `invited`, notices came with files. */
+export function withCalendars(world: World, { now, many = 0, invited = false }: { now: number; many?: number; invited?: boolean }): World {
   const today = Math.floor(now / DAY);
   const monday = weekOf(today);
   const at = (day: number, hour: number, minutes = 0) => (monday + day) * DAY + hour * HOUR + minutes * MINUTE;
@@ -294,6 +310,11 @@ export function withCalendars(world: World, { now, many = 0 }: { now: number; ma
   return {
     ...world,
     drivers: [...world.drivers.filter((one) => one.manifest.id !== 'calendar'), calendarDriver],
+    ...(invited && { notices: [
+      { to: 'sam', what: 'driver', id: 'invited', who: 'dana', at: now - 5 * MINUTE, said: 'invited you to Harbor party', file: POST('REQUEST', 'party.danas@nbk', 'SUMMARY:Harbor party\nLOCATION:Pier 4\nDTSTART:20261231T200000Z\nDTEND:20261231T230000Z\nORGANIZER;X-NBK-USER=dana:urn:nbk:user:dana') },
+      { to: 'sam', what: 'driver', id: 'answered', who: 'lee', at: now - 9 * MINUTE, said: 'said yes to Launch call', file: POST('REPLY', 'call.launch@nbk', 'SUMMARY:Launch call\nDTSTART:20261224T150000Z\nATTENDEE;X-NBK-USER=lee;PARTSTAT=ACCEPTED:urn:nbk:user:lee') },
+      ...(world.notices ?? []),
+    ] as World['notices'] }),
     nodes: [
       ...world.nodes.filter((one) => one.id !== 'launch'),
       node('launch', 'launch', 'api', 'dana', launch), node('home', 'home', 'sam', 'sam', home), node('boats', 'boats', 'boathouse', 'lee', boats),

@@ -245,6 +245,26 @@ export const CALENDAR: Check[] = [
     },
   },
   {
+    name: 'calendar: an invitation from a calendar one cannot open is answered from its notice', at: '/notices?invited', on: desktop,
+    async run(page) {
+      await page.getByText('invited you to Harbor party').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByText('Thu 31 Dec 2026, 20:00 to 23:00').waitFor();
+      await dialog.getByRole('button', { name: 'Yes' }).click();
+      await page.getByText('You said yes. It is in home').waitFor();
+      await page.getByRole('heading', { name: 'Harbor party' }).waitFor();
+      await page.waitForURL(/week\/2026-12-28/);
+    },
+  },
+  {
+    name: 'calendar: an answer that came as a file stands with the event', at: `${WEEK}?invited`, on: desktop,
+    async run(page) {
+      await event(page, 'Launch call').click();
+      const guest = page.getByRole('list', { name: 'Guests' }).getByRole('listitem').filter({ hasText: 'Lee' });
+      await guest.getByText('Yes').waitFor();
+    },
+  },
+  {
     name: 'calendar: hiding a calendar hides what is in it', at: WEEK, on: desktop,
     async run(page) {
       await event(page, 'Check the engines').waitFor();

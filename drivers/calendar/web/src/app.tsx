@@ -6,6 +6,7 @@ import { type Entry, nodeOf, partOf, refOf, refToRecord, useAsk, useClient, useL
 import { Act, acts, Browse, Canvas, closeMenu, Dialog, Form, Loading, Month, Nothing, OneOf, openMenu, PickOne, say, Screen, Section, show, SomeOf, type Thing, type Values, useClock, useWidth, useWords } from '@node-black/ui';
 import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronLeft, ChevronRight, Copy, FolderSearch, Globe, Layers, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAnswers } from './answers.ts';
 import { add, answer, move, remove, whichOf } from './change.ts';
 import { useEvents } from './data.ts';
 import { addMonths, DAY, type DayNumber, fromDate, monthOf, partsOf, toDate, weekday, weekOf, zoneClock } from './days.ts';
@@ -170,7 +171,9 @@ export default function Calendar({ at, open }: AppScreen) {
     if (it.uid !== 'draft') openMenu({ at: spot, about: it.title, acts: menu, on: it });
   }, [menu]);
 
-  const waiting = useWaiting(useMemo(() => writable.map((it) => it.node), [writable]));
+  const changeable = useMemo(() => writable.map((it) => it.node), [writable]);
+  const waiting = useWaiting(changeable);
+  useAnswers(changeable);
 
   const step = useCallback((by: -1 | 1) => {
     const day = aim.current;
