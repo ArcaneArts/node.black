@@ -151,7 +151,7 @@ fn everything_there_is_works_together_and_survives_being_killed() {
     let new = json!({"in": "/my folder", "name": "plan.md", "text": "# Plan\n"});
     server.ok("/v1/create", &key, new);
     // A record, through an action of a driver.
-    let event = json!({"title": "Launch", "start": "2027-01-15T09:00", "end": "PT1H"});
+    let event = json!({"title": "Launch", "start": "2026-12-28T15:00"});
     let add = json!({"ref": "/my calendar", "action": "add", "input": event});
     server.ok("/v1/call", &key, add);
     // A mail, which `nbk` starts itself again to read.
