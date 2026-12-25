@@ -284,5 +284,6 @@ fn first_save(create: &Create) -> Save {
         tell: vec![],
         only_for: None,
         undo: Undo::Automatic,
+        needs: None,
     }
 }

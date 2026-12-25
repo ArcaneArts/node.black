@@ -47,6 +47,7 @@ impl Inner {
                 notices: vec![],
                 also: vec![],
                 undo: Undo::Automatic,
+                needs: None,
             };
             for (n, call) in ask.calls.iter().enumerate() {
                 let which = |e: Error| match e {
@@ -79,6 +80,7 @@ impl Inner {
                     personal,
                     notices,
                     undo,
+                    needs,
                     ..
                 } = vetted.map_err(which)?;
                 eyes.go_ahead(&outcome.changes);
@@ -98,6 +100,9 @@ impl Inner {
                 whole.outcome.wakes.extend(outcome.wakes);
                 whole.notices.extend(notices);
                 whole.undo = undo;
+                // All of it is taken back at once, so whoever does could have done
+                // each of them.
+                whole.needs = whole.needs.max(needs);
                 whole.kind = stored;
             }
             whole.personal &= !whole.outcome.changes.is_empty();
@@ -107,6 +112,11 @@ impl Inner {
             whole.outcome.reply = replies.into();
             Ok(whole)
         })?;
+        // Actions that show what is in there, and nothing else.
+        let shown = saved.reply.as_array().into_iter().flatten();
+        if saved.change.is_none() && shown.into_iter().any(|reply| !reply.is_null()) {
+            self.was_read(me, at);
+        }
         Ok(called_all(saved))
     }
 }

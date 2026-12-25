@@ -141,6 +141,9 @@ pub struct Save {
     /// How this can be taken back. Kept with the change, because the action that
     /// made it knows and nobody else does.
     pub undo: Undo,
+    /// The level somebody needed for it, if the action that made it says so. Then
+    /// taking it back needs the same.
+    pub needs: Option<Level>,
 }
 
 /// Changes a node's place in the tree, or something else about it that has
@@ -335,6 +338,8 @@ pub struct Changed {
     pub only_for: Option<String>,
     /// How it can be taken back.
     pub undo: Undo,
+    /// The level somebody needed for it, if that is known.
+    pub needs: Option<Level>,
 }
 
 /// Bytes a node uses under one label.

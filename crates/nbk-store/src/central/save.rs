@@ -11,7 +11,7 @@ use super::total::keep_up;
 use crate::note::Wakes;
 use crate::types::{Base, By, Line, Rev, Save, Saved, Usage};
 use crate::{Error, Hash, Held, Result};
-use nbk_driver::{Blob, Change, Kind, Outcome, Undo, Value, json};
+use nbk_driver::{Blob, Change, Kind, Level, Outcome, Undo, Value, json};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeMap;
 
@@ -54,6 +54,7 @@ pub(crate) fn save(conn: &Connection, save: Save) -> Result<Saved> {
             runner: save.runner.as_deref(),
             blobs: &save.blobs,
             undo: save.undo.clone(),
+            needs: save.needs,
         },
         save.outcome,
     )?;
@@ -77,6 +78,7 @@ pub(super) struct Doing<'a> {
     pub runner: Option<&'a str>,
     pub blobs: &'a [Held],
     pub undo: Undo,
+    pub needs: Option<Level>,
 }
 
 /// Saves an outcome in the given revision. Returns the number of the change if
@@ -200,6 +202,7 @@ fn set_contents(conn: &Connection, it: &Doing<'_>, blob: &Blob) -> Result<Option
         was: &was,
         only_for: None,
         undo: it.undo.clone(),
+        needs: it.needs,
     };
     list(conn, &happened).map(Some)
 }

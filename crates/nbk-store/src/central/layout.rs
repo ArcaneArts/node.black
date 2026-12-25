@@ -307,6 +307,13 @@ ALTER TABLE nodes ADD COLUMN total_trash INTEGER NOT NULL DEFAULT 0;
 ",
         ),
         Step::Code(super::total::count_trash),
+        Step::Sql(
+            "
+-- The level that somebody needed for a change, if the action that made it says
+-- so. Taking it back needs the same. NULL for what came before this was known.
+ALTER TABLE changes ADD COLUMN needs TEXT;
+",
+        ),
     ],
 };
 

@@ -79,6 +79,7 @@ pub(crate) fn create(
         was: &Value::Null,
         only_for: None,
         undo: Undo::Automatic,
+        needs: None,
     };
     let change = list(conn, &happened)?;
     for to in new.also {
@@ -100,6 +101,7 @@ pub(crate) fn create(
                 runner: None,
                 blobs: &new.blobs,
                 undo: Undo::Automatic,
+                needs: None,
             };
             save::outcome(conn, doing, new.outcome)?;
         }
@@ -210,6 +212,7 @@ pub(crate) fn delete(conn: &Connection, gone: Delete, on_disk: bool) -> Result<S
         was: &was,
         only_for: None,
         undo: Undo::Automatic,
+        needs: None,
     };
     let change = list(conn, &happened)?;
     answer(conn, &gone.by, node, (after, Some(change)), Value::Null)

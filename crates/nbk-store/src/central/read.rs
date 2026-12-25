@@ -244,13 +244,14 @@ pub(crate) fn accounts(conn: &Connection) -> Result<BTreeMap<String, Account>> {
 fn list(conn: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<Vec<Changed>> {
     let sql = format!(
         "SELECT number, node, user, through, at, what, rev_before, rev_after, was, really, only_for,
-                undo
+                undo, needs
          FROM changes {sql}"
     );
     let mut find = conn.prepare_cached(&sql)?;
     let mut found = find.query(values)?;
     let mut out = Vec::new();
     while let Some(r) = found.next()? {
+        let needs: Option<String> = r.get(12)?;
         out.push(Changed {
             number: r.get(0)?,
             node: r.get(1)?,
@@ -267,6 +268,7 @@ fn list(conn: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<V
             was: read_json(&r.get::<_, String>(8)?)?,
             only_for: r.get(10)?,
             undo: choice(&r.get::<_, String>(11)?)?,
+            needs: needs.map(|word| choice(&word)).transpose()?,
         });
     }
     Ok(out)

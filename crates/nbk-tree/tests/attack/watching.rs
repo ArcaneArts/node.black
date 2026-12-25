@@ -2,7 +2,7 @@
 //! have ended.
 
 use crate::ground::*;
-use nbk_core::{Accounts, Caller, Core, Event, Events, op};
+use nbk_core::{Accounts, Caller, Core, Error, Event, Events, op};
 use nbk_driver::{Value, json};
 use std::time::Duration;
 
@@ -96,6 +96,34 @@ async fn nobody_hears_who_is_there_after_access_ended() {
     assert!(wrong.is_empty(), "Sam still hears it after: {wrong:?}");
 }
 
+/// Something small that acts as Sam names a board it was not given. It hears
+/// nothing, and not even whether there is such a board.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_small_ai_does_not_hear_who_is_there() {
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    ground.make("/", "one", "folder").await;
+    ground.make("/", "two", "folder").await;
+    let board = ground.make("/two", "board", "board").await;
+    ground.share("/one", "sam", "read").await;
+    ground.share("/two", "sam", "read").await;
+    let only = json!({ "name": "x", "kind": "ai", "level": "read", "only": ["/one"] });
+    let (_, ai) = ground.connect(&sam, only).await.unwrap();
+    let missing = "node:nqqqqqqqqqqqqqqq";
+    let mut answers = Vec::new();
+    for at in [&*board, missing] {
+        match watch(&ground, &ai, json!({ "on": [at] })).await {
+            Err(e) => answers.push(e),
+            Ok(mut events) => {
+                dana_is_there(&ground, &board, "zebra").await;
+                assert_eq!(has(&heard(&mut events).await, "zebra"), 0, "{at}");
+                panic!("{at}: it may listen, which tells that this is there");
+            }
+        }
+    }
+    assert_eq!(answers, [NO_READ, NO_READ]);
+}
+
 /// "Acting as somebody ends when your own rights do." Kim listens as Sam, and
 /// then runs nothing any more.
 #[tokio::test(flavor = "multi_thread")]
@@ -151,4 +179,25 @@ async fn nobody_hears_of_a_folder_in_the_trash_that_is_closed_to_them() {
     let nothing = |name| (name, 0, 0);
     assert_eq!(told[..2], [nothing("Sam"), nothing("Sam's AI")]);
     assert_eq!((told[2].0, told[2].1), ("Lee", 1));
+}
+
+/// What passes by is short: 64 KB, which a message is held to. Where somebody is
+/// goes to everybody who watches as well.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_floods_everybody_who_watches() {
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    ground.make("/", "work", "folder").await;
+    let board = ground.make("/work", "board", "board").await;
+    ground.share("/work", "sam", "read").await;
+    let much = "x".repeat(4 << 20);
+    let signal = json!({ "ref": board, "message": "typing", "values": { "text": much } });
+    let refused = ground.run(&sam, "signal", signal).await;
+    assert!(matches!(refused, Err(Error::BadInput { .. })));
+    let arrive = json!({ "ref": board, "screen": "1", "place": much });
+    let place = ground.run(&sam, "arrive", arrive).await;
+    let arrive = json!({ "ref": board, "screen": much });
+    let screen = ground.run(&sam, "arrive", arrive).await;
+    let taken = [("place", place.is_ok()), ("screen", screen.is_ok())];
+    assert_eq!(taken, [("place", false), ("screen", false)], "4 MB taken");
 }

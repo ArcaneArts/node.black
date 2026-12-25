@@ -92,6 +92,7 @@ fn one(conn: &Connection, edit: Edit, rev: Rev, seal: &Seal) -> Result<(String, 
             was: &was,
             only_for: None,
             undo: Undo::Automatic,
+            needs: None,
         };
         change = Some(list(conn, &happened)?);
     }
