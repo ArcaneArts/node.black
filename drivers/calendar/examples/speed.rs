@@ -2,7 +2,7 @@
 //!
 //! `cargo run --release -p nbk-calendar --example speed`
 
-#[path = "../tests/stage/mod.rs"]
+#[path = "../tests/real/stage.rs"]
 #[allow(dead_code, reason = "the tests use the rest")]
 mod stage;
 
