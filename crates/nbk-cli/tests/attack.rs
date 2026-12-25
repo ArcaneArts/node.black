@@ -1,6 +1,9 @@
 //! Attempts to see or change what one should not, on the real program with every
 //! real driver, over HTTP, as several people. By somebody who wrote none of it.
 
+#[path = "attack/live.rs"]
+mod live;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};

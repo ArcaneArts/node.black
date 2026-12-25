@@ -2277,6 +2277,7 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "clap",
+ "futures-util",
  "nbk-calendar",
  "nbk-chat",
  "nbk-core",
@@ -2295,6 +2296,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "ureq",
  "url",
 ]
