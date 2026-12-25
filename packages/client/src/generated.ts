@@ -634,6 +634,11 @@ export type NodeRecords = {
 export type Notice = {
   /** When it last happened. */
   at: number;
+  /**
+   * A file that came with it, such as an invitation. Read it with
+   * `read_notice`.
+   */
+  file: StoredBlob | null;
   /** Its ID. */
   id: string;
   /** What that is called. */
@@ -889,6 +894,11 @@ export type Said = {
   text: string;
   /** The values. */
   values: { [name: string]: unknown };
+  /**
+   * Who did it, if that is somebody else than who the whole change is by.
+   * It happens when two people push to a repository at the same moment.
+   */
+  who?: Who | null | undefined;
 };
 
 /** The settings of a node. */
@@ -1938,6 +1948,14 @@ export interface Operations {
     };
     answer: Done;
   };
+  /** The file that came with a notice, as text. You may read it even if you cannot open what the notice is about. */
+  read_notice: {
+    input: {
+      /** The notice. */
+      id: string;
+    };
+    answer: Contents;
+  };
   /** What you are told about: your quiet hours, and the nodes you silenced. */
   get_notice_settings: {
     input: { [none: string]: never };
@@ -2087,6 +2105,7 @@ export const OPERATIONS = {
   resolve: { does: 'changes', body: 'none' },
   notices: { does: 'looks', body: 'none' },
   see_notices: { does: 'changes', body: 'none' },
+  read_notice: { does: 'looks', body: 'none' },
   get_notice_settings: { does: 'looks', body: 'none' },
   set_quiet: { does: 'changes', body: 'none' },
   silence: { does: 'changes', body: 'none' },
