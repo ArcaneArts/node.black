@@ -4,7 +4,7 @@
 import { ActMenu, type Acts, Canvas, Dialog, Find, Form, show, Tabs, useWords } from '@node-black/ui';
 import { CalendarDays, ClipboardList, Columns2, Columns3, FileInput, Filter, GalleryHorizontalEnd, GanttChart, List, Pencil, Plus, SlidersHorizontal, Table2, Trash2, UserRound, X, Zap } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { askFilter, filterFrom, formOf, type Filters, type OneFilter, readFilters, sayFilter, writeFilters } from './filters.ts';
+import { askFilter, asksAbout, filterFrom, formOf, type Filters, type OneFilter, readFilters, sayFilter, writeFilters } from './filters.ts';
 import type { Field, View, ViewType } from './model.ts';
 import './table.css';
 
@@ -35,9 +35,9 @@ export function askFilterOf(fields: readonly Field[], people: readonly string[],
   show((close) => (
     <Dialog title={old ? 'Change the filter' : 'Only rows where'} stays onClose={close}>
       <Form
-        fields={askFilter(fields, people)} start={old ? formOf(old, fields) : on ? { field: on.id } : {}} does={old ? 'Save' : 'Filter'} onCancel={close}
+        fields={askFilter(asksAbout(fields), people)} start={old ? formOf(old, asksAbout(fields)) : on ? { field: on.id } : {}} does={old ? 'Save' : 'Filter'} onCancel={close}
         onSave={(values) => {
-          const one = filterFrom(values, fields);
+          const one = filterFrom(values, asksAbout(fields));
           if (!one) return { '': 'Something is missing' };
           close();
           done(one);

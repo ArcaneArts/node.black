@@ -107,8 +107,9 @@ function TablePage({ node }: { node: Entry }) {
     // A grid needs the width. The comments wait behind their button.
     name: 'Comments', icon: MessageSquare, count: talks.length, closed: true, children: <><NodeComments node={node} /><Lately node={node} most={4} /><KeepHere node={node} /><WhoHas node={node} /></>,
   } : {
-    // What the flyout of a phone is called, so it says the name once.
-    name: String(store.row(opened)?.values.title ?? '') || 'Row', icon: PanelRight, open: true, onOpen: (to: boolean) => { if (!to) open(null); },
+    // On a phone this stands over the row. Its own name is right below, where it
+    // can be changed, so this says where the row belongs.
+    name: node.name, icon: PanelRight, open: true, onOpen: (to: boolean) => { if (!to) open(null); },
     children: <RowView key={opened} node={node} id={opened} table={table} fields={fields} names={names} people={people} steps={steps} may={may} onAdd={add} />,
   };
   const adds = (group: number) => <QuickAdd ref={group === (lines.groups.length > 0 ? lines.groups.length - 1 : 0) ? quick : undefined} fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group } : {})} />;
