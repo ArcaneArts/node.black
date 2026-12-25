@@ -236,8 +236,8 @@ impl Telling<'_> {
             if all["level"].is_null() {
                 out.insert("closed_to_you".into(), true.into());
             }
-            if let Some(place) = self.place(&all) {
-                out.insert("path".into(), place.into());
+            if let Some((name, place)) = self.place(&all) {
+                out.insert(name.into(), place.into());
             }
         }
         for (name, value) in all {
@@ -259,19 +259,20 @@ impl Telling<'_> {
         Value::Object(out)
     }
 
-    /// The path of a node, if the caller can see all of the way to it.
-    fn place(&self, node: &Map<String, Value>) -> Option<String> {
+    /// The path of a node if the caller can see all of the way to it, and
+    /// otherwise the folders they know it to be in.
+    fn place(&self, node: &Map<String, Value>) -> Option<(&'static str, String)> {
         let above = node.get("above")?.as_array()?;
-        if above.first()?.get("ref")?.as_str() != Some(self.top) {
-            return None;
+        let first = above.first()?.get("ref")?.as_str()?;
+        let name = |one: &Value| Some(one.get("name")?.as_str()?.to_owned());
+        let names: Vec<String> = above.iter().map(name).collect::<Option<_>>()?;
+        if first != self.top {
+            return Some(("in", names.join("/")));
         }
-        let mut path = String::new();
-        let names = above[1..].iter().map(|one| one.get("name"));
-        for name in names.chain([node.get("name")]) {
-            path.push('/');
-            path.push_str(name?.as_str()?);
-        }
-        Some(path)
+        let own = node.get("name")?.as_str()?;
+        let all = names[1..].iter().map(String::as_str).chain([own]);
+        let path: String = all.flat_map(|name| ["/", name]).collect();
+        Some(("path", path))
     }
 }
 
@@ -464,10 +465,17 @@ pub(super) fn what_now(wrong: &Wrong, me: &Me) -> String {
         Error::Prove => "Only a person can do that, on a page of node.black.".into(),
         Error::Refused { .. } | Error::SignedOut | Error::CutOff => String::new(),
     };
-    let mut error = error.to_string();
-    if let Some(first) = error.get(..1) {
-        error = first.to_uppercase() + &error[1..];
-    }
+    let error = match error {
+        // The name as it has to be written.
+        Error::BadInput { field, why } => format!("`{field}` {why}"),
+        error => {
+            let mut error = error.to_string();
+            if let Some(first) = error.get(..1) {
+                error = first.to_uppercase() + &error[1..];
+            }
+            error
+        }
+    };
     let end = if error.ends_with(['.', '!', '?']) {
         ""
     } else {
