@@ -745,6 +745,7 @@ impl Play {
                 let parent = real.parent.as_ref();
                 let parent = parent.filter(|p| level.is_some() && world.level(&user, p).is_some());
                 let same = node.name == real.name
+                    && node.kind == real.kind
                     && told.level == level
                     && (level.is_none() || node.hash.as_ref() == real.hash())
                     && (level.is_none() || node.parent.as_ref() == parent)

@@ -440,7 +440,9 @@ pub(crate) fn make_it_there(tx: &Tx<'_>, id: &NodeId) -> Result<bool> {
         let mut make = make.clone();
         make.into = node.parent;
         make.stuck = None;
-        if let What::Make { name, .. } = &mut make.what {
+        if let What::Make { name, say_kind, .. } = &mut make.what {
+            // The server would go by the new name, and make something else.
+            *say_kind |= *name != node.name;
             *name = node.name;
         }
         waiting::store(tx, &make)?;
