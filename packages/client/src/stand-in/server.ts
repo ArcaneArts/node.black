@@ -337,7 +337,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       had.at = now();
       return;
     }
-    const notice = { to, id: `n${(made += 1)}`, who: whoIs(caller), ref: node ? refOf(node.id) : null, name: node?.name ?? null, what, said: { id: what, text, values: {}, holds: {} }, at: now(), times, seen: false };
+    const notice = { to, id: `n${(made += 1)}`, who: whoIs(caller), ref: node ? refOf(node.id) : null, name: node?.name ?? null, what, said: { id: what, text, values: {}, holds: {} }, at: now(), times, seen: false, file: null };
     notices.unshift(notice);
     for (const watcher of watchers) if (watcher.who() === to && watcher.on.length === 0) queueMicrotask(() => plugged && watcher.hear({ type: 'notice', it: notice }));
   };
@@ -844,7 +844,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
 
   for (const one of world.nodes) add(one);
   for (const one of world.happened ?? []) log.push({ it: { change: null, ref: refOf(one.on), name: nodes.get(one.on)?.name ?? one.on, who: whoIs(one.who, one.through), at: one.at, what: 'nothing', rev: null, said: [{ id: 'seed', text: one.said, values: {}, holds: {} }], can_undo: false }, request: undefined, undo: undefined, touches: one.on, who: one.who });
-  for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? refOf(one.on) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, what: one.what, said: { id: one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false });
+  for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? refOf(one.on) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, what: one.what, said: { id: one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false, file: null });
   for (const one of world.threads ?? []) {
     threads.set(one.on, [...(threads.get(one.on) ?? []), { id: one.id, ref: refOf(one.on), place: one.place ?? null, rev: one.rev ?? null, remarks: one.remarks.map((each, i) => ({ id: `${one.id}-${i}`, who: whoIs(each.who), at: each.at, edited: null, text: each.text })), resolved: null }]);
   }
