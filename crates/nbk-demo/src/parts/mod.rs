@@ -9,6 +9,7 @@ mod calendar;
 mod chat;
 mod comments;
 mod files;
+mod formats;
 pub mod mail;
 mod notices;
 pub mod people;
@@ -38,6 +39,7 @@ pub fn write(script: &mut Script) {
     texts::write(script);
     let parts: [Part; 9] = [
         ("file", files::write),
+        ("file", formats::write),
         ("channel", chat::write),
         ("calendar", calendar::write),
         ("repository", repository::write),

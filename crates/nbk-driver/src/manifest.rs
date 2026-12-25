@@ -1,4 +1,4 @@
-use crate::{Error, Fields, Result};
+use crate::{Error, Fields, Result, Time};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -35,6 +35,12 @@ pub struct Kind {
     /// one of these from it.
     #[serde(default)]
     pub extensions: Vec<String>,
+    /// What making one takes, checked and drawn like the input of an action. An
+    /// uploaded file is a [`Holds::Blob`]. Without any of these, whatever
+    /// somebody sends goes to [`Driver::create`](crate::Driver::create) as it is,
+    /// and no upload is kept for it.
+    #[serde(default)]
+    pub input: Vec<FieldDef>,
     /// The records kept inside. Only for [`SyncWay::Records`].
     #[serde(default)]
     pub records: Vec<RecordDef>,
@@ -86,6 +92,11 @@ pub struct Kind {
     /// records are exactly what they were at that moment.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub acts_by: Vec<String>,
+    /// Whether people can call each other here, with sound and pictures. The core
+    /// keeps track of who is in a call, and the driver hears of it once it is
+    /// over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calls: Option<CallDef>,
 }
 
 /// Decides what deleting a node means.
@@ -379,6 +390,47 @@ pub struct LiveDef {
     /// The lowest level that may send it. Everyone who can open the node gets
     /// it.
     pub needs: Level,
+}
+
+/// How people call each other at a node. Whoever can open it sees who is in a
+/// call there, and can join.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CallDef {
+    /// The lowest level that may start one.
+    pub needs: Level,
+    /// Whether it rings for everybody who can open the node, as between a few
+    /// people. Without it they only see that there is one.
+    #[serde(default)]
+    pub rings: bool,
+    /// The runner that runs once when a call is over, as nobody. In place of its
+    /// memo it gets a [`CallOver`], and nobody else can give it one. It is one
+    /// that runs when [`Asked`](When::Asked).
+    pub over: String,
+}
+
+/// A call that is over, for the runner in [`CallDef::over`]. Only people the core
+/// has seen in it are named.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CallOver {
+    /// Its ID, which no other call has.
+    pub id: String,
+    /// Who started it.
+    pub by: String,
+    /// When it started.
+    pub started: Time,
+    /// When the last one left.
+    pub ended: Time,
+    /// Who was in it, in the order they came.
+    pub people: Vec<CallPerson>,
+}
+
+/// Somebody who was in a call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CallPerson {
+    /// The user.
+    pub user: String,
+    /// How long they were in it, in milliseconds.
+    pub time: Time,
 }
 
 /// Says that a type of record fits a shape other code knows, such as `events`.
@@ -740,6 +792,14 @@ impl Kind {
             self.live.iter().map(|l| &l.id),
             out,
         );
+        if let Some(CallDef { over, .. }) = &self.calls {
+            let asked = |r: &RunnerDef| r.id == *over && r.when == When::Asked;
+            if !self.runners.iter().any(asked) {
+                out.push(format!(
+                    "{me}: a call ends with {over}, which has to be a runner that is asked"
+                ));
+            }
+        }
         if let Some(by) = &self.defined_by {
             match self.record(by) {
                 None => out.push(format!(
@@ -773,6 +833,11 @@ impl Kind {
                 out,
             );
         }
+        unique(
+            &format!("{me} input"),
+            self.input.iter().map(|f| &f.id),
+            out,
+        );
         for a in &self.actions {
             unique(
                 &format!("{me} {} input", a.id),

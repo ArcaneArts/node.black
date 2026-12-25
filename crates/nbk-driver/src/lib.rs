@@ -66,7 +66,8 @@ pub trait Driver: Send + Sync + 'static {
         Ok(base.clone())
     }
 
-    /// Someone made a new node of one of this driver's kinds.
+    /// Someone made a new node of one of this driver's kinds. The input has been
+    /// checked, if [`Kind::input`] says what it takes.
     async fn create(&self, _cx: &Cx, _input: Fields) -> Result<Outcome> {
         Ok(Outcome::default())
     }

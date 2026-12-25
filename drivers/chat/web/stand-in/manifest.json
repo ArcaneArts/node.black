@@ -9,6 +9,7 @@
       "backing": "owned",
       "sync": "records",
       "extensions": [],
+      "input": [],
       "records": [
         {
           "id": "about",
@@ -1485,6 +1486,7 @@
       "backing": "owned",
       "sync": "records",
       "extensions": [],
+      "input": [],
       "records": [
         {
           "id": "about",
