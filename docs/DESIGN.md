@@ -201,7 +201,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `set_status`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
 | `allow_servers` | Say which servers in your own network may be reached |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `opened_in`, `get_usage`, `changes` | See what happened, and take it back |
-| `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
+| `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told. `kinds` asks for the notices about some kinds of node, and marks only those as seen |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
 | `calls`, `join_call`, `leave_call`, `signal_call` | Call each other. Sound and pictures go from browser to browser, and these are how they find each other. |
 

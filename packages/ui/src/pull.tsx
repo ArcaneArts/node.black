@@ -102,3 +102,54 @@ export function usePull(scroller: RefObject<HTMLElement | null>, does: (() => Pr
     </div>
   ) : null;
 }
+
+/** Pages that lie beside each other, such as the days of a calendar. */
+export interface Aside {
+  before: () => void;
+  after: () => void;
+}
+/** How far a finger goes aside, in part of the width. */
+const ASIDE = 0.22;
+
+/** A finger that goes sideways over the page goes to the one before or after it.
+ * What moves by itself in the page keeps its own ways, and the left edge belongs
+ * to the phone. */
+export function useAside(scroller: RefObject<HTMLElement | null>, ways: Aside | undefined): void {
+  const now = useRef(ways);
+  now.current = ways;
+  const can = ways !== undefined;
+  useEffect(() => {
+    const box = scroller.current;
+    if (!box || !can) return;
+    let from: { x: number; y: number; at: number } | null = null;
+    const start = (e: TouchEvent) => {
+      const [touch, more] = e.touches;
+      const other = e.target instanceof Element && e.target.closest('.nb-canvas, input, textarea');
+      from = touch && !more && !other && touch.clientX >= 24 ? { x: touch.clientX, y: touch.clientY, at: e.timeStamp } : null;
+    };
+    const move = (e: TouchEvent) => {
+      const [touch] = e.touches;
+      // Whoever scrolls does not go to another day by a shaky thumb.
+      if (from && touch && Math.abs(touch.clientY - from.y) > 40) from = null;
+    };
+    const end = (e: TouchEvent) => {
+      const [touch] = e.changedTouches;
+      if (!from || !touch) return;
+      const by = touch.clientX - from.x;
+      const quick = Math.abs(by) / Math.max(1, e.timeStamp - from.at) > 0.5 && Math.abs(by) > 40;
+      if (quick || Math.abs(by) > box.clientWidth * ASIDE) now.current?.[by < 0 ? 'after' : 'before']();
+      from = null;
+    };
+    const gone = () => { from = null; };
+    box.addEventListener('touchstart', start, { passive: true });
+    box.addEventListener('touchmove', move, { passive: true });
+    box.addEventListener('touchend', end);
+    box.addEventListener('touchcancel', gone);
+    return () => {
+      box.removeEventListener('touchstart', start);
+      box.removeEventListener('touchmove', move);
+      box.removeEventListener('touchend', end);
+      box.removeEventListener('touchcancel', gone);
+    };
+  }, [scroller, can]);
+}

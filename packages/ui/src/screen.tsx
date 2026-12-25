@@ -9,7 +9,7 @@ import { useUnder } from './lines.ts';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { Count, Faces, type Lead, LeadMark } from './marks.tsx';
 import { PathBar, type PathPart, type Suggest } from './path.tsx';
-import { usePull } from './pull.tsx';
+import { type Aside, useAside, usePull } from './pull.tsx';
 import type { Icon } from './types.ts';
 import { Taken, useWidth } from './width.ts';
 
@@ -111,9 +111,12 @@ export function Screen<T = void>(props: {
   /** What pulling the first page of an app for one job does. Left out, it looks
    * again for everything on it. */
   pull?: (() => Promise<unknown> | void) | undefined;
+  /** For a finger that goes sideways over the page of an app for one job, such as to
+   * the next day. Rows with a `swipe` keep theirs, so use one or the other. */
+  aside?: Aside | undefined;
   children: ReactNode;
 }) {
-  const { path, suggest, title, lead, back: given, who, acts = [], on, tools, main, strip, panel, foot, room = 'normal', pull, children } = props;
+  const { path, suggest, title, lead, back: given, who, acts = [], on, tools, main, strip, panel, foot, room = 'normal', pull, aside, children } = props;
   const width = useWidth();
   const link = useBack(given === undefined);
   const alone = useAlone(given !== undefined);
@@ -138,6 +141,7 @@ export function Screen<T = void>(props: {
   useRoomForName(bar, width === 'phone', `${name} ${who?.ids.length} ${panel?.count}`);
   useUnder(scroller, room);
   const pulled = usePull(scroller, first && room !== 'full' ? (pull ?? alone.again) : undefined);
+  useAside(scroller, first ? aside : undefined);
   const { on: menu } = useMenuOn(acts.length > 0 ? (at) => openMenu({ at, about: name, acts, on: on as T }) : undefined);
   const showsPanel = panel && isOpen && roomy;
   const PanelIcon = panel?.icon ?? PanelRight;

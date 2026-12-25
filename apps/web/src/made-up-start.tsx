@@ -7,10 +7,11 @@
 // for nobody with a calendar. ?invited brings an invitation and an answer to
 // one. ?beside puts a calendar and a file next to the channels of the crew.
 // ?only=chat is the app that is only that one, and ?app what every app for a
-// phone has.
+// phone has. ?told brings a notice for each of several apps, and ?beside-us=chat+main
+// says which others are on the phone.
 // Never part of what a server sends.
 
-import { type Auth, backStill, madeUpDevice, Start } from '@node-black/app';
+import { type Auth, backStill, go, isBehind, madeUpDevice, Start } from '@node-black/app';
 import { withChannels } from '@node-black/chat-web/stand-in';
 import { type Asking, memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
@@ -30,6 +31,11 @@ const filled = (world: World): World => {
   const tables = withTables(noted, { now: THEN, rows: Number(asked.get('rows') ?? 0) });
   const others = withChannels(THEN, { large: asked.has('large'), beside: asked.has('beside') })(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
   const all = withCalendars(others, { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
+  const told: World['notices'] = [
+    { to: 'sam', what: 'driver', id: 'mentioned', on: 'harbor', about: '#message/m5', who: 'lee', at: THEN - 60_000, said: 'mentioned you: "He still talks about it."' },
+    { to: 'sam', what: 'commented', on: 'launch', about: '#event/call', who: 'dana', at: THEN - 90_000, said: 'commented on Launch call' },
+  ];
+  if (asked.has('told')) return { ...all, notices: [...told, ...(all.notices ?? [])] };
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
@@ -104,11 +110,20 @@ if (innerWidth >= 700) {
 }
 
 if (asked.get('plug') === 'off') setTimeout(() => played.plug(false), 400);
-Object.assign(window, { share: (id: string, it: { text: string; files: readonly File[] }) => DRIVERS.flatMap((one) => one.apps ?? []).find((one) => one.id === id)?.takes?.(it), wire: played, backStill });
+Object.assign(window, { share: (id: string, it: { text: string; files: readonly File[] }) => DRIVERS.flatMap((one) => one.apps ?? []).find((one) => one.id === id)?.takes?.(it), wire: played, backStill, go, isBehind });
 
 const keep = memoryKeep();
 const signIn = auth();
 // With ?app it is inside an app for a phone, where the page has another address
 // than the server, and there is a sheet for sending things.
-const inApp = asked.has('app') ? { origin: 'https://files.example.org', share: (what: object) => { Object.assign(window, { sent: what }); } } : { share: null };
+const others = asked.get('beside-us')?.split(' ');
+const inApp = asked.has('app') ? {
+  origin: 'https://files.example.org', share: (what: object) => { Object.assign(window, { sent: what }); },
+  ...(others && { leads: async (app: string | undefined, address: string) => {
+    const to = [app ?? 'main', 'main'].find((one) => others.includes(one));
+    if (to) Object.assign(window, { left: `${to} ${address}` });
+    return to !== undefined;
+  } }),
+  onWaiting: (count: number) => { Object.assign(window, { badge: count }); },
+} : { share: null };
 export default () => <Start {...inApp} {...(asked.get('only') && { only: asked.get('only') ?? '' })} wire={wire} auth={signIn} drivers={DRIVERS} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;

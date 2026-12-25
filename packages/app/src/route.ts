@@ -114,7 +114,7 @@ export function replace(to: string): void {
  * `home` is where it ends if nothing is behind. */
 export function back(to: string | undefined, home: string): void {
   const at = place();
-  const plain = (one: string) => (one === '/' || one === '/at' ? home : one);
+  const plain = (one: string) => (/^\/(at)?(\?|$)/.test(one) ? home : one);
   const isOwn = (one: string) => plain(one).split('?')[0] === home || one.startsWith(`${home}/`);
   for (let i = at - 1; to !== undefined && i >= 0; i -= 1) {
     const one = trail[i];

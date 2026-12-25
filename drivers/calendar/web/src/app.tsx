@@ -38,8 +38,8 @@ function showInTree(calendar: Entry): void {
   chooseIn(folder.ref, calendar.ref);
   go(toRef(folder.ref));
 }
-/** An address that opens one event on its day. */
-const toEvent = (view: View, day: DayNumber, ref: string): string => `${toApp('calendar', `${view}/${toDate(day)}`)}?open=${encodeURIComponent(ref)}`;
+/** An address that opens one event on its day, and a comment on it. */
+const toEvent = (view: View, day: DayNumber, ref: string, comment?: string | null): string => `${toApp('calendar', `${view}/${toDate(day)}`)}?open=${encodeURIComponent(ref)}${comment ? `&comment=${encodeURIComponent(comment)}` : ''}`;
 /** Where a view starts, so that a day is in it. */
 const begin = (view: View, day: DayNumber): DayNumber => (view === 'week' ? weekOf(day) : view === 'month' ? monthOf(day) : day);
 
@@ -159,7 +159,7 @@ export default function Calendar({ at, open }: AppScreen) {
       onOpen(next);
     } else if (next || start !== undefined) {
       const on = next ? daysOf(next)[0] : typeof start === 'string' ? fromDate(start) : Math.floor(zone.toClock(start ?? 0) / DAY);
-      replace(toEvent(view, begin(view, on), open));
+      replace(toEvent(view, begin(view, on), open, new URLSearchParams(location.search).get('comment')));
     } else if (gone) {
       came.current = open;
       say('That event is not there any more');
@@ -296,7 +296,7 @@ export default function Calendar({ at, open }: AppScreen) {
   };
   return (
     <Screen
-      title={title} room={lists ? 'normal' : 'full'} acts={all}
+      title={title} room={lists ? 'normal' : 'full'} acts={all} {...(lists && view === 'day' && { aside: { before: () => step(-1), after: () => step(1) } })}
       strip={strip ?? waiting}
       tools={phone ? <Act quiet do={{ ...screen.today, icon: CalendarCheck }} /> : <><Act quiet do={screen.before} />{roomy ? <Act do={screen.today} /> : <Act quiet do={{ ...screen.today, icon: CalendarCheck }} />}<Act quiet do={screen.after} />{roomy
         ? <OneOf<View> label="View" value={view} onPick={(next) => show_(next, begin(next, aboutDay()))} options={(['day', 'week', 'month', 'agenda'] as const).map((id) => ({ id, name: VIEWS[id] }))} />
