@@ -204,6 +204,50 @@ export const CASES: readonly Case[] = [
   } },
   { id: 'table', to: TABLE, then: ready },
   { id: 'table-groups', to: `${TABLE}?view=by_status`, then: ready },
+  { id: 'table-filtered', to: `${TABLE}?view=open`, then: ready },
+  { id: 'table-filter', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    await page.locator('.tb-views .nb-act').click();
+    await page.getByRole('menuitem', { name: 'Filter' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Column/ }).click();
+    await page.getByRole('option', { name: 'Status' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Question/ }).click();
+    await page.getByRole('option', { name: 'is one of' }).click();
+  } },
+  { id: 'table-column', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    await page.locator('.tb-scroll').evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+    await page.getByRole('button', { name: 'Add a column' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Type/ }).click();
+    await page.getByRole('option', { name: /^Sum over rows/ }).click();
+  } },
+  { id: 'table-rules', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    await page.locator('.tb-views .nb-act').click();
+    await page.getByRole('menuitem', { name: 'Rules' }).click();
+    await page.getByRole('list', { name: 'Rules' }).waitFor();
+  } },
+  { id: 'table-rule', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    await page.locator('.tb-views .nb-act').click();
+    await page.getByRole('menuitem', { name: 'Rules' }).click();
+    await page.getByRole('button', { name: 'Add a rule' }).click();
+    await page.getByRole('button', { name: 'Add the rule' }).waitFor();
+  } },
+  { id: 'table-choices', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    const head = page.getByRole('columnheader', { name: 'Status', exact: true });
+    if (phone) await head.getByRole('button').tap(); else await head.click();
+    await page.getByRole('menuitem', { name: 'Choices' }).click();
+    await page.getByRole('list', { name: 'Choices' }).waitFor();
+  } },
+  { id: 'table-for-all', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    const head = page.getByRole('columnheader', { name: 'Status', exact: true });
+    if (phone) await head.getByRole('button').tap(); else await head.click();
+    await page.getByRole('menuitem', { name: 'Sort downward' }).click();
+    await page.getByText('for everybody.').waitFor();
+  } },
   { id: 'table-board', to: `${TABLE}?view=board`, then: async (page) => { await page.locator('.nb-card').first().waitFor(); } },
   { id: 'table-board-row', to: `${TABLE}?view=board&row=t1`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },
   { id: 'table-row', to: `${TABLE}?row=t3`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },

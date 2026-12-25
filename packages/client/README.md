@@ -42,6 +42,7 @@ function Contents({ folder }: { folder: string }) {
 - **If it is refused it is taken back**, and the app says why. A form that shows the reason next to a field passes `quiet: true` and waits for `done`.
 - **Without a connection it waits**, on this device, also when the app is closed. It arrives in order and only once. For an action, pass `waits` from `can_wait` in its definition. Who has access never waits.
 - **What waited and is refused goes somewhere else** if there is text or a file in it: beside what somebody else wrote, or into the person's own folder. `onElsewhere` says where. The rules are in `src/elsewhere.ts`.
+- **`client.place(name)`** is a place on this device for what a screen keeps by itself. `client.know(op, input, answer)` is for a screen that knows better than the last answer, such as a text that was just written there.
 - **`undo` always works**, also while a change is still waiting. What somebody else changed since stays, and the app says so.
 
 ```ts
