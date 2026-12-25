@@ -15,7 +15,7 @@ Each reader turns the bytes of a file into plain data. A screen, the search inde
 | `.vcf`, versions 2.1, 3.0 and 4.0 | The same, and a plain card with names, numbers and addresses | Yes |
 | HTML | A copy that is safe to show, the text a person would see, the text that is hidden from people, every link, and every picture from outside | |
 | `.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp` | Headings, paragraphs, lists, tables, links, notes and the words for pictures, in the order they are read | |
-| `.rtf` | The same, without pictures. Written by TextEdit, WordPad and Word. | |
+| `.rtf` | The same, without pictures. Written by TextEdit, WordPad and Word. | In [the editor](../packages/editor/README.md#rich-text), by itself |
 | `.ipynb` | A notebook as Markdown: the words, the code, and what it printed. Pictures are left out. | |
 | `.pdf` | Its text, put back into headings, paragraphs, lists and tables, page by page | |
 | Pictures | How large they are the way people see them, when, where and with which camera they were taken, and a small copy that is the right way up | |
@@ -152,6 +152,16 @@ A PDF only says which letter goes where. Words, lines and tables are worked out 
 **On the screen** a browser on a desktop shows a PDF with its own viewer. Phones and tablets show the first page or nothing, so there we draw the pages with Mozilla's `pdf.js`, which is also in Firefox. It is only loaded when somebody opens a PDF there. Its text can be selected, links lead to the web and to other pages, and nothing in a PDF is run.
 
 Compared with `pdftotext` on eleven files from Chromium, Ghostscript, macOS and `mandoc`, we find 90 to 100% of the same words, and at least 99% of ours are in its text too. Part of the rest is what we leave out at the edges. A manual of 1.9 MB took 0.1 seconds.
+
+## Exports of other services
+
+`export` reads what Slack and Trello give people who take their things out, for [importing](IMPORT.md). `service` says which of them a file is from.
+
+- **A large export is read in pieces**, each in a process of its own: first what channels there are, then 500 messages at a time. A day of messages is read bit by bit, so a file far larger than memory is fine.
+- **Slack's own marks become Markdown**, and whatever would mean something in Markdown and did not in Slack is escaped.
+- **Nothing in it can lead into our own tree.** `node:dana` in a text would mention Dana, so every pointer like that is broken, also in names and in code, and links only lead to the web.
+- **The key in the addresses of files is taken out.** Slack puts one there that opens every file of the workspace.
+- One odd message, card or day costs only itself, and is counted.
 
 ## What we do not read, and why
 

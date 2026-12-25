@@ -174,3 +174,28 @@ export const LATER = BRIEF
   .replace('|        210 |', '|        230 |')
   .replace('Payments can wait.', 'Payments come in March. Until then Dana sends the invoices.')
   .replace('> We used to write bookings on the wall. It worked until somebody painted the wall.\n\n', '');
+
+/** As TextEdit writes it. */
+export const RICH = String.raw`{\rtf1\ansi\ansicpg1252\cocoartf2822
+{\fonttbl\f0\fswiss\fcharset0 Helvetica-Bold;\f1\fswiss\fcharset0 Helvetica;\f2\fmodern\fcharset0 Courier;}
+{\colortbl;\red255\green255\blue255;\red0\green0\blue0;\red192\green57\blue43;\red255\green241\blue160;}
+\pard\pardirnatural\qc\partightenfactor0
+
+\f0\b\fs48 \cf2 The harbor in winter\
+\pard\sa160\pardirnatural\partightenfactor0
+
+\f1\b0\fs24 \cf2 We close the \cf3 north jetty\cf2  from \b 1 December\b0  to \b 1 March\b0 . Ask \i Lee\i0  for the key, or look at {\field{\*\fldinst{HYPERLINK "https://example.org/tides"}}{\fldrslt the tides}}. \highlight4 Nobody goes out alone.\highlight0 \
+\pard\tx220\tx720\li720\fi-360\pardirnatural\partightenfactor0
+\ls1\ilvl0{\listtext	1.	}Bring in the small boats\
+{\listtext	2.	}Drain the engines, caf\'e9 too\
+\pard\pardirnatural\partightenfactor0
+\
+\itap1\trowd \cellx4320\cellx8640
+\pard\intbl \b What\cell \pard\intbl Who\b0\cell \row
+\itap1\trowd \cellx4320\cellx8640
+\pard\intbl Sails\cell \pard\intbl Dana\cell \lastrow\row
+\pard\pardirnatural\qr\partightenfactor0
+\fs20 written by Sam\
+\pard\pardirnatural\partightenfactor0
+\fs24 {\pict\pngblip\picwgoal2880\pichgoal1200 89504e470d0a1a0a0000000d49484452000000600000002808020000008ef1686e000000564944415478daedd0310d00200c00b0f9431412a6071dbc889983fd0b4daaa071eea3110a0409122448902041821024489020418204094290204182040912f443d0da4943902041820409122448108204091224689a0281db256357d7faa90000000049454e44ae426082}\
+\f2 pump --all\f1  starts them again.}`;

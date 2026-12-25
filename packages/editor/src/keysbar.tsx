@@ -4,7 +4,7 @@
 import { IndentDecrease, IndentIncrease, KeyboardOff, Search } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { AddButton, LISTS, LOOKS, STEPS, StyleButton, type Tool, Tools } from './bar.tsx';
+import { AddButton, LISTS, LOOKS, RichTools, STEPS, StyleButton, type Tool, Tools } from './bar.tsx';
 import type { Editor } from './editor.ts';
 
 const DEPTH: Tool[] = [
@@ -63,7 +63,7 @@ export function KeysBar({ editor }: { editor: Editor }) {
   return createPortal(
     <div className="ed-keys" role="toolbar" aria-label="Above the keyboard" style={{ top: top - HEIGHT, height: HEIGHT }}>
       <div className="ed-bar">
-        {editor.isPage ? (
+        {now.rich ? <RichTools editor={editor} now={now.rich} /> : editor.isPage ? (
           <>
             <StyleButton editor={editor} now={now} />
             <span><Tools editor={editor} now={now} all={LISTS} /></span>

@@ -86,7 +86,7 @@ export function TextPage({ node, what, called, title, back, main, tools, acts, s
   const [editor, setEditor] = useState<Editor | null>(null);
   return (
     <NodeScreen
-      node={node} room={what === 'page' ? 'reading' : 'full'}
+      node={node} room={what === 'page' || what === 'rich' ? 'reading' : 'full'}
       {...(title !== undefined && { title })} {...(back && { back })} {...(main !== undefined && { main })} {...(tools !== undefined && { tools })} {...(acts && { acts })} {...(strip !== undefined && { strip })}
       foot={(versions.length > 0 || editor) && (
         <>
