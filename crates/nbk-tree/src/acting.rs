@@ -7,8 +7,8 @@ use crate::people::Me;
 use crate::{Inner, hold, not_yet};
 use nbk_core::*;
 use nbk_driver::{
-    Activity, Call, Change, Cx, Driver, Edit, FieldDef, Fields, Holds, Kind, Outcome, Query,
-    Record, RecordDef, SyncWay, Undo, Value, check_change, check_fields,
+    Activity, Call, Change, Cx, Driver, Edit, FieldDef, Fields, Holds, Kind, Notice, Outcome,
+    Query, Record, RecordDef, SyncWay, Undo, Value, check_change, check_fields,
 };
 use nbk_store::{Base, By, Save, Saved};
 use std::collections::{BTreeMap, HashMap};
@@ -23,9 +23,6 @@ pub(crate) type Defined = Mutex<HashMap<NodeId, (Rev, Arc<Kind>)>>;
 /// One turn for each node that several want to change at once.
 pub(crate) type Turns = Mutex<HashMap<NodeId, Arc<tokio::sync::Mutex<()>>>>;
 
-/// What changes that cannot be taken back are kept under.
-const LASTS: &str = "lasts";
-
 /// How often to try again when somebody else was first.
 const TRIES: usize = 20;
 
@@ -37,6 +34,12 @@ pub(crate) struct Vetted {
     /// Whether it only changes what is the caller's own, which is nobody else's
     /// business.
     pub personal: bool,
+    /// Whom the driver wants to tell.
+    pub notices: Vec<Notice>,
+    /// Whom the core itself has something to tell.
+    pub also: Vec<nbk_store::Tell>,
+    /// How it can be taken back.
+    pub undo: Undo,
 }
 
 impl Inner {
@@ -86,8 +89,16 @@ impl Inner {
         by: &By,
         node: &NodeId,
         base: Option<Base>,
+        work: &Work,
         mut work_out: impl FnMut(&Found, &Arc<Eyes>, &Cx) -> Result<Vetted>,
     ) -> Result<Saved> {
+        // Before the driver does its work again, which may reach outside.
+        if let Some(request) = &by.request {
+            let answered = self.storage.answered(node.as_str(), request);
+            if let Some(before) = answered.map_err(|e| self.wrong(e))? {
+                return Ok(before);
+            }
+        }
         let mut turn = None;
         for tries in 0.. {
             let (place, entry) = self.place(node)?;
@@ -106,13 +117,20 @@ impl Inner {
                 outcome,
                 kind,
                 personal,
+                notices,
+                also,
+                undo,
             } = work_out(&at, &eyes, &cx)?;
-            let writes = |c: &Change| matches!(c, Change::Contents(_));
-            let rev = if outcome.changes.iter().any(writes) {
-                contents
-            } else {
-                records
-            };
+            let known = self.drivers.get(&at.entry.kind)?;
+            let doer = (!me.ai).then(|| me.id());
+            let mut tell = self.tells(doer, &at.place, &cx.node, known, &kind, &notices, work)?;
+            tell.extend(also);
+            let told: Vec<_> = tell.iter().map(|tell| tell.user.clone()).collect();
+            // What changes no record of a file is saved with its contents, also if
+            // it changes nothing at all.
+            let inside = known.kind.sync != SyncWay::File
+                || outcome.changes.iter().any(|c| record_of(c).is_some());
+            let rev = if inside { records } else { contents };
             self.has_room(&at.place, weight(&outcome, &eyes.held()))?;
             let saved = self.storage.save(Save {
                 node: node.to_string(),
@@ -121,15 +139,16 @@ impl Inner {
                 base: base.unwrap_or(Base::Whole(rev)),
                 runner: None,
                 woken: None,
-                tell: vec![],
+                tell,
+                undo,
                 outcome,
                 blobs: eyes.held(),
                 only_for: personal.then(|| me.id().to_string()),
-                undo: Undo::Automatic,
             });
             match saved {
                 Ok(saved) => {
                     self.tell();
+                    self.live.told(told);
                     return Ok(saved);
                 }
                 Err(e) if Self::is_stale(&e) && base.is_none() && tries < TRIES => {
@@ -160,12 +179,10 @@ impl Inner {
         let known = self.drivers.get(&at.entry.kind)?;
         let base = ask.base.map(Base::Whole);
         let node = &at.place.id;
-        let mut lasts = false;
-        let saved = self.change(me, by, node, base, |now, eyes, cx| {
+        let saved = self.change(me, by, node, base, work, |now, eyes, cx| {
             let kind = self.kind_of(&now.place, &now.entry)?;
             let missing = || Error::not_found(format!("action {}", ask.action));
             let def = kind.action(&ask.action).ok_or_else(missing)?;
-            lasts = def.undo != Undo::Automatic;
             if now.level < Some(def.needs) {
                 let needs = def.needs;
                 return Err(Error::NoAccess { needs });
@@ -208,35 +225,17 @@ impl Inner {
             }
             let act = known.driver.act(cx, &call);
             let outcome = work.ask(self.patience, &kind.name, act)?;
-            self.vet(cx, eyes, known, &kind, outcome, false, work)
+            let vetted = self.vet(cx, eyes, known, &kind, outcome, false, work)?;
+            Ok(Vetted {
+                undo: def.undo.clone(),
+                ..vetted
+            })
         })?;
-        if lasts && saved.change.is_some() {
-            self.keep_for_good(&saved)?;
-        }
         Ok(Called {
             change: saved.change,
             reply: saved.reply,
             rev: saved.rev,
         })
-    }
-
-    /// Remembers that a change cannot be taken back, because it was also made
-    /// somewhere else. What was sent stays sent.
-    fn keep_for_good(&self, saved: &Saved) -> Result<()> {
-        let kept = self.storage.keep(vec![nbk_store::Keep {
-            kind: LASTS.into(),
-            key: format!("{}/{}", saved.node, saved.rev),
-            owner: Some(saved.node.clone()),
-            value: Some(true.into()),
-        }]);
-        kept.map_err(|e| self.wrong(e))
-    }
-
-    /// Whether a change to records cannot be taken back.
-    pub fn lasts(&self, changed: &nbk_store::Changed) -> Result<bool> {
-        let key = format!("{}/{}", changed.node, changed.after);
-        let kept = self.storage.kept(LASTS, &key);
-        Ok(changed.what == "inside" && kept.map_err(|e| self.wrong(e))?.is_some())
     }
 
     /// Checks what somebody sent for an action, and puts IDs where they used
@@ -358,7 +357,7 @@ impl Inner {
             && touched.into_iter().all(|(of, _)| eyes.is_personal(of));
         outcome.changes = std::mem::take(&mut step.changes);
         let kind = step.kind;
-        self.vet_words(cx, &kind, &mut outcome)?;
+        let notices = self.vet_words(cx, &kind, &mut outcome)?;
         // Only the kind of a node with fields of its own is different from the
         // one that is there already.
         let kind = if Arc::ptr_eq(&kind, &known.kind) {
@@ -370,6 +369,9 @@ impl Inner {
             outcome,
             kind,
             personal,
+            notices,
+            also: vec![],
+            undo: Undo::Automatic,
         })
     }
 
@@ -391,7 +393,10 @@ impl Inner {
         };
         let nobody = nbk_driver::Caller::nobody();
         let cx = Cx::new(node, nobody, (self.clock)(), eyes.clone());
-        let is_own = |change: &Change| kind_of(change).is_some_and(|of| eyes.is_personal(of));
+        let is_own = |change: &Change| {
+            // The core's own records are no business of the driver either.
+            kind_of(change).is_some_and(|of| eyes.is_personal(of) || crate::talks::is_ours(of))
+        };
         let changes = std::mem::take(&mut outcome.changes);
         let (own, shared): (Vec<_>, Vec<_>) = changes.into_iter().partition(is_own);
         outcome.changes = shared;
@@ -402,7 +407,7 @@ impl Inner {
     }
 
     /// Checks what a driver wants to say, and to whom.
-    fn vet_words(&self, cx: &Cx, kind: &Kind, outcome: &mut Outcome) -> Result<()> {
+    fn vet_words(&self, cx: &Cx, kind: &Kind, outcome: &mut Outcome) -> Result<Vec<Notice>> {
         let missing =
             |what: &str, id: &str| Error::broken(format!("{} has no {what} called {id}", kind.id));
         for line in &outcome.activity {
@@ -418,7 +423,8 @@ impl Inner {
                 None => return Err(missing("line", &line.id)),
             }
         }
-        for notice in std::mem::take(&mut outcome.notices) {
+        let notices = std::mem::take(&mut outcome.notices);
+        for notice in &notices {
             let def = kind.notices.iter().find(|def| def.id == notice.id);
             let def = def.ok_or_else(|| missing("notice", &notice.id))?;
             all_there(&def.text, &notice.values)?;
@@ -431,7 +437,7 @@ impl Inner {
                 return Err(Error::broken("a wake of nobody"));
             }
         }
-        Ok(())
+        Ok(notices)
     }
 
     /// The contents of a file somebody can open, to go with something else.
@@ -469,7 +475,7 @@ impl Inner {
             return Err(Error::unsupported("merging into a file. Write it instead"));
         }
         let mut replaced = Vec::new();
-        let saved = self.change(me, by, &at.place.id, None, |now, eyes, cx| {
+        let saved = self.change(me, by, &at.place.id, None, work, |now, eyes, cx| {
             replaced.clear();
             let kind = self.kind_of(&now.place, &now.entry)?;
             let mut outcome = Outcome::default();

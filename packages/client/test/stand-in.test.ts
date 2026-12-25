@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Input, OpId } from '../src/generated.ts';
+import type { ActionDef, FieldDef, Input, Kind, OpId } from '../src/generated.ts';
 import { hasPath, nodeOf, partOf, pathOf, refInto, refToRecord, refWith, targetOf, TOP } from '../src/refs.ts';
-import { LONG, standIn, THEN } from '../src/stand-in/index.ts';
+import { LONG, type PlayedDriver, standIn, THEN } from '../src/stand-in/index.ts';
 import { Problem } from '../src/wire.ts';
 
 const wrong = async (run: Promise<unknown>): Promise<string> => run.then(() => 'fine', (e: unknown) => (e instanceof Problem ? e.wrong.error : String(e)));
@@ -136,4 +136,40 @@ test('an AI has at most what it was given, and its morning can be undone and put
   assert.deepEqual([connection.limits, key.startsWith('nbk_')], [{ level: 'write', only: ['photos'] }, true]);
   await wire.run('set_connection', { id: connection.id, on: false });
   assert.equal((await wire.run('connections', {})).find((one) => one.id === connection.id)?.on, false);
+});
+
+test('what is personal is given to its owner, and told to nobody else', async () => {
+  const field = (id: string, holds: FieldDef['holds']): FieldDef => ({ id, name: id, holds, required: false, indexed: false, worked_out: false });
+  const act = (id: string): ActionDef => ({ id, name: id, needs: 'read', on: null, below: false, can_wait: true, undo: 'automatic', adds: null, anyone: false, input: [field('n', 'number')] });
+  const kind: Kind = {
+    id: 'log', name: 'Log', backing: 'owned', sync: 'records', extensions: [], activity: [], runners: [], provides: [], notices: [], live: [], defined_by: null, copy_last: [], holds_nodes: false, settings: [], tucked: false,
+    records: [{ id: 'line', personal: false, file: null, of: null, fields: [field('n', 'number')] }, { id: 'mark', personal: true, file: null, of: null, fields: [field('n', 'number')] }], actions: [act('mark'), act('write')],
+  };
+  const driver: PlayedDriver = {
+    manifest: { id: 'log', version: '0', contract: 0, kinds: [kind] },
+    act: ({ action, input }) => ({ changes: [{ put: action === 'mark' ? { kind: 'mark', id: 'here', fields: input } : { kind: 'line', id: `l${String(input.n)}`, fields: input } }], said: 'did it' }),
+    // How many lines come after somebody's own mark.
+    status: ({ records }) => {
+      const mark = Number(records.find((one) => one.kind === 'mark')?.fields.n ?? 0);
+      return { health: 'fine', stats: [{ id: 'unread', name: 'unread', count: records.filter((one) => one.kind === 'line' && Number(one.fields.n) > mark).length }] };
+    },
+  };
+  const lines = [1, 2, 3].map((n) => ({ kind: 'line', id: `l${n}`, fields: { n } }));
+  const wire = standIn({ world: (all) => ({ ...all, drivers: [...all.drivers, driver], nodes: [...all.nodes, { id: 'log', name: 'log', kind: 'log', parent: 'api', records: lines, personal: { lee: [{ kind: 'mark', id: 'here', fields: { n: 1 } }] } }] }) });
+  const heard: string[] = [];
+  wire.watch({ on: [], after: null }, (event) => event.type === 'changed' && heard.push(event.it.said[0]?.text ?? ''));
+  const ref = 'node:log';
+  const marks = async (user: string) => (await wire.other(user, 'query', { ref, query: { kind: 'mark', limit: 10 } })).items.map((one) => one.fields.n);
+  const unread = async (user: string) => (await wire.other(user, 'get_status', { ref })).stats[0]?.count;
+  assert.deepEqual([await marks('lee'), await marks('sam'), await marks('dana')], [[1], [], []]);
+  assert.deepEqual([await unread('lee'), await unread('sam')], [2, 3]);
+  await wire.other('dana', 'call', { ref, action: 'mark', input: { n: 3 } });
+  assert.deepEqual([await marks('lee'), await marks('sam'), await marks('dana')], [[1], [], [3]]);
+  assert.equal(await wrong(wire.other('sam', 'get_record', { ref: 'node:log#mark/here' })), 'not_found');
+  assert.equal((await wire.other('sam', 'activity', { under: ref })).items.length, 0);
+  await wire.other('dana', 'call', { ref, action: 'write', input: { n: 4 } });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  // Sam watches, and heard of the line and not of the mark.
+  assert.deepEqual(heard, ['did it']);
+  assert.deepEqual([await unread('lee'), await unread('dana')], [3, 1]);
 });

@@ -99,7 +99,6 @@ pub fn is_safe(html: &str) {
             let names = [
                 "align",
                 "alt",
-                "bgcolor",
                 "border",
                 "cellpadding",
                 "cellspacing",
@@ -162,7 +161,7 @@ fn keeps_an_ordinary_page() {
     is_safe(&made.html);
     assert_eq!(
         made.html,
-        "<div bgcolor=\"#ffffff\"><h1>Hello</h1><p style=\"color:red\">Tea &amp; <b>cake</b></p>\
+        "<div style=\"background-color:#ffffff\"><h1>Hello</h1><p style=\"color:red\">Tea &amp; <b>cake</b></p>\
          <ul><li>one</li><li><p>two</p></li></ul><table width=\"100%\"><tbody><tr>\
          <td colspan=\"2\">a</td><td>b</td></tr></tbody></table></div>"
     );
@@ -224,6 +223,23 @@ fn nothing_can_run_or_load() {
     }
 }
 
+/// Whoever shows the page may let links look like the text around them.
+#[test]
+fn a_link_says_its_color_where_that_matters() {
+    let link = "<a href='https://e.example'>x</a>";
+    for (html, says) in [
+        (format!("<p>{link}</p>"), false),
+        (format!("<p style='color:#fff'>{link}</p>"), true),
+        (format!("<p style='background:#00f'>{link}</p>"), true),
+        (
+            format!("<p style='color:#fff'>{link}</p>").replace("<a ", "<a style='color:red' "),
+            false,
+        ),
+    ] {
+        assert_eq!(page(&html).html.contains("color:#0000ee"), says, "{html}");
+    }
+}
+
 #[test]
 fn outside_pictures_are_listed_and_marked() {
     let made = page(
@@ -231,7 +247,7 @@ fn outside_pictures_are_listed_and_marked() {
          <img src=//e.example/dot.gif width=1 height=1>\
          <img src='http://e.example/b?x=1&amp;y=2' style='width:50px;display:none'>\
          <div style='background:#eee url(\"https://e.example/back.png\") no-repeat'>b</div>\
-         <img src=cid:pic@1><img src='data:image/png;base64,iVBORw0KGgo='>",
+         <img src=cid:pic@1><img src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABAQAAAAA3bvkkAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=='>",
     );
     is_safe(&made.html);
     let all: Vec<_> = made
@@ -274,7 +290,7 @@ fn outside_pictures_are_listed_and_marked() {
     assert!(made.html.contains("<img data-cid=\"pic@1\">"));
     assert!(
         made.html
-            .contains("<img src=\"data:image/png;base64,iVBORw0KGgo=\">")
+            .contains("<img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABAQAAAAA3bvkkAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==\">")
     );
 }
 
@@ -308,6 +324,40 @@ fn links_say_where_they_lead() {
     assert!(made.html.contains(start), "{}", made.html);
 }
 
+/// What we say about a link has to be where a browser goes.
+#[test]
+fn links_are_read_as_browsers_read_them() {
+    for (address, real) in [
+        // In a page of ours, these would lead to our own server.
+        ("https:/logout", "https://logout"),
+        ("https:logout", "https://logout"),
+        ("HTTP:\\\\e.example\\a?b\\c", "http://e.example/a?b\\c"),
+        ("https:////e.example/", "https://e.example/"),
+        ("https://bank.example@e.example/", "https://e.example/"),
+        ("https://bank.example:443@e.example", "https://e.example"),
+        (
+            "https://e.example\\@bank.example/",
+            "https://e.example/@bank.example/",
+        ),
+        ("https://e.example/?a@b", "https://e.example/?a@b"),
+        (
+            "https://e.example/\u{202e}knab",
+            "https://e.example/%E2%80%AEknab",
+        ),
+        (
+            "mailto:a@b.example?subject=x",
+            "mailto:a@b.example?subject=x",
+        ),
+    ] {
+        let made = page(&format!("<a href='{address}'>x</a>"));
+        assert_eq!(made.links[0].address, real);
+        assert!(made.html.contains(&format!("href=\"{real}\"")), "{real}");
+    }
+    for nowhere in ["https:", "https://", "http:\\\\", "https://a@/x", "mailto:"] {
+        assert!(page(&format!("<a href='{nowhere}'>x</a>")).links.is_empty());
+    }
+}
+
 #[test]
 fn text_that_people_cannot_see_comes_apart() {
     for hide in [
@@ -315,7 +365,7 @@ fn text_that_people_cannot_see_comes_apart() {
         "<p hidden>SECRET</p>",
         "<p style='visibility:hidden'>SECRET</p>",
         "<p style='opacity:0'>SECRET</p>",
-        "<div style='opacity:.2'><p style='opacity:.2'>SECRET</p></div>",
+        "<div style='opacity:.02'><p style='opacity:1'>SECRET</p></div>",
         "<p style='font-size:0'>SECRET</p>",
         "<p style='font-size:1px'>SECRET</p>",
         "<p style='font:0/0 a'>SECRET</p>",
@@ -335,6 +385,11 @@ fn text_that_people_cannot_see_comes_apart() {
         "<style>#a > p{font-size:0}</style><div id=a><p>SECRET</p></div>",
         "<style>@media screen and (min-width:300px){.x{display:none}}</style><p class=x>SECRET</p>",
         "<style>/* { */ .y{} .x{display:none}</style><p class=x>SECRET</p>",
+        // Browsers know no background for a `div`, so this is white on white.
+        "<div bgcolor=#000000 style='color:white'>SECRET</div>",
+        "<div style='color:#fff'><a href='javascript:x'>SECRET</a></div>",
+        "<ruby><rp>SECRET</rp></ruby>",
+        "<div style='width:0%;overflow:hidden'>SECRET</div>",
         "<p>\u{e0053}\u{e0045}\u{e0043}\u{e0052}\u{e0045}\u{e0054}</p>",
     ] {
         let made = page(&format!("<p>Seen.</p>{hide}<p>Also seen.</p>"));
@@ -353,7 +408,8 @@ fn text_that_people_can_see_stays() {
     for show in [
         "<p style='color:#888'>SHOWN</p>",
         "<div style='background:#000'><p style='color:#fff'>SHOWN</p></div>",
-        "<div bgcolor=#000000 style='color:white'>SHOWN</div>",
+        "<table bgcolor=#000000 style='color:white'><tr><td>SHOWN</table>",
+        "<body bgcolor=#000000 style='color:white'>SHOWN</body>",
         "<div style='visibility:hidden'><p style='visibility:visible'>SHOWN</p></div>",
         "<div style='height:0'>SHOWN</div>",
         "<p style='font-size:11px'>SHOWN</p>",
@@ -367,6 +423,16 @@ fn text_that_people_can_see_stays() {
         "<p style='margin-left:-9999px'>SHOWN</p>",
         "<p style='clip:rect(0,0,0,0);transform:scale(0)'>SHOWN</p>",
         "<p style='line-height:0'>SHOWN</p>",
+        "<p style='margin:0-9999px'>SHOWN</p>",
+        "<p style='margin-left:9999px'>SHOWN</p>",
+        "<p style='margin-left:1e9px'>SHOWN</p>",
+        "<p style='direction:rtl;text-indent:9999px'>SHOWN</p>",
+        "<div style='height:20px;overflow:hidden'><br><br>SHOWN</div>",
+        "<div style='width:1px'><div style='width:100%;overflow:hidden'>SHOWN</div></div>",
+        "<div style='display:table-column'>SHOWN</div>",
+        "<p style='text-decoration:line-through #000 40px'>SHOWN</p>",
+        "<div style='opacity:.3'><div style='opacity:.3'>SHOWN</div></div>",
+        "<small><small><small><small><small><small><small><small><small>SHOWN</small></small></small></small></small></small></small></small></small>",
         "<details><summary></summary>SHOWN</details>",
     ] {
         let made = page(show);
@@ -376,7 +442,63 @@ fn text_that_people_can_see_stays() {
             ("SHOWN", ""),
             "{show}"
         );
-        assert!(!made.html.contains(":-"), "{show} gave {}", made.html);
+        for bad in [":-", "9999", "1e9", "overflow", "opacity", "40px"] {
+            assert!(!made.html.contains(bad), "{show} gave {}", made.html);
+        }
+    }
+}
+
+/// The hostile pages in `tests/hostile.txt`. `tools/browsers.ts` opens the same
+/// ones in real browsers.
+#[test]
+fn hostile_pages_are_safe() {
+    let all = include_str!("../../tests/hostile.txt");
+    let all = all
+        .replace('␀', "\0")
+        .replace('␍', "\r")
+        .replace('␌', "\x0c");
+    let all = all
+        .replace("{RUN}", "alert(1)")
+        .replace("{OUT}", "http://e.example/")
+        .replace("{HOST}", "e.example");
+    let mut count = 0;
+    for one in all.split("%% ").skip(1) {
+        let (name, html) = one.split_once('\n').unwrap();
+        let made = page(html);
+        is_safe(&made.html);
+        let mut links = made.links.iter().map(|l| l.address.as_str());
+        assert!(links.all(|l| l.starts_with("http://e.example/")), "{name}");
+        count += 1;
+    }
+    assert!(count > 50);
+}
+
+/// Something we would understand and a browser would not, or the other way
+/// round, must not get through as it was.
+#[test]
+fn colors_and_sizes_are_written_our_way() {
+    for (style, written) in [
+        ("color:rgb(1 2 3)", "color:rgba(1,2,3,1)"),
+        ("color:rgb (0,0 0/1)", "color:rgba(0,0,0,1)"),
+        ("color:HSL(120deg,100%,50%,.5)", "color:rgba(0,255,0,0.5)"),
+        (
+            "background:rgb(0%,0,0%) none",
+            "background-color:rgba(0,0,0,1)",
+        ),
+        ("color:rgb(0.,0.,0.)", ""),
+        ("color:hsl(0degdeg,0%,0%)", ""),
+        ("font-size:20.px", ""),
+        ("font-size:12pt", "font-size:16px"),
+        ("opacity:0.", ""),
+        ("height:20px", "min-height:20px"),
+        ("width:20px", "width:20px;min-width:min-content"),
+    ] {
+        let made = page(&format!("<p style='{style}'>x</p>"));
+        let expected = match written {
+            "" => "<p>x</p>".to_owned(),
+            style => format!("<p style=\"{style}\">x</p>"),
+        };
+        assert_eq!(made.html, format!("<div>{expected}</div>"), "{style}");
     }
 }
 
@@ -408,6 +530,13 @@ fn a_page_made_to_be_heavy_is_no_trouble() {
     let rules = ".a .b .c .d{color:red}".repeat(4_000);
     let many = "<div class='a b c d'>".repeat(100) + &"<p class=d>x</p>".repeat(500);
     is_safe(&page(&format!("<style>{rules}</style>{many}")).html);
+    // One rule for far too much, on far too many.
+    let rule = "p,".repeat(200_000);
+    page(&format!(
+        "<style>{rule}p{{color:red}}</style>{}",
+        "<p>x".repeat(5_000)
+    ));
+    page(&format!("<p style='{}'>x", "color:red;".repeat(500_000)));
 }
 
 /// Far too much for the parser. It has to notice, and the mail around such a
@@ -420,6 +549,18 @@ fn endless_work_is_given_up() {
     assert_eq!((mail.subject.as_str(), mail.text.as_str()), ("Hi", ""));
     let too_much = Err(Error::too_much(Limit::Time));
     assert_eq!(clean(&html, 600), too_much);
+    // One tag with more attributes than anybody can compare, and one page with
+    // more bodies. The parser would sit on either for hours.
+    let many = |n: usize| (0..n).map(|i| format!(" a{i}")).collect::<String>();
+    assert_eq!(clean(&format!("<p{}>x", many(300_000)), 600), too_much);
+    let bodies: String = (0..20_000).map(|i| format!("<body a{i}>")).collect();
+    assert_eq!(clean(&bodies, 600), too_much);
+    // A large picture inside the page is one attribute, however long.
+    let picture = format!(
+        "<img src='data:image/png;base64,{}'>",
+        "QUJD/+/0\n".repeat(200_000)
+    );
+    assert!(clean(&picture, 600).is_ok());
     // Either answer is fine for these, as long as there is one.
     for odd in ["<table><tr><td>", "<a><b><i><font>", "<p><button>"] {
         let got = clean(&odd.repeat(20_000), 600);
@@ -498,6 +639,44 @@ fn a_large_ordinary_page_is_not_too_much() {
     let html = format!("<html><body>{}", part.repeat(10_000));
     let made = page(&html);
     assert_eq!((html.len() / 1_000_000, made.links.len()), (1, 10_000));
+}
+
+/// A browser takes four bytes for each pixel, however small the file is.
+#[test]
+fn pictures_inside_a_page_have_a_size() {
+    use base64::Engine;
+    let png = |wide: u32, high: u32| {
+        let sides = [wide.to_be_bytes(), high.to_be_bytes()].concat();
+        let bytes = [
+            b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".as_slice(),
+            &sides,
+            &[1, 0, 0, 0, 0],
+        ]
+        .concat();
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    };
+    let shown = |pictures: &str| page(pictures).html.matches("src=").count();
+    let one = |data: &str| format!("<img src='data:image/png;base64,{data}'>");
+    assert_eq!(shown(&one(&png(8000, 8000))), 1);
+    assert_eq!(shown(&one(&png(20_000, 20_000))), 0);
+    assert_eq!(shown(&one(&png(100_000, 100_000)).repeat(9)), 0);
+    // Each of them is fine, and all together are not.
+    assert_eq!(shown(&one(&png(4000, 4000)).repeat(9)), 4);
+    // Written our way, and called what it is.
+    let odd = png(2, 2)
+        .replace("AAAN", "AA\n AN")
+        .trim_end_matches('=')
+        .to_owned();
+    let made = page(&format!("<img src='DATA:image/gif;base64,{odd}'>"));
+    assert!(
+        made.html
+            .contains(&format!("src=\"data:image/png;base64,{}\"", png(2, 2))),
+        "{}",
+        made.html
+    );
+    for no in ["AAAA", "%41", "A=A", "", "PHN2Zz4="] {
+        assert_eq!(shown(&one(no)), 0, "{no}");
+    }
 }
 
 #[test]

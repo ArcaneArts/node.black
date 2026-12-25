@@ -4,6 +4,7 @@ use super::xml::{Piece, Xml};
 use super::{Package, title};
 use crate::Result;
 use crate::doc::{Block, Document, Span, Table, is_blank, push};
+use crate::html;
 use crate::source::ReadSeek;
 use std::collections::HashMap;
 
@@ -130,7 +131,7 @@ fn paragraph(
             }
             "hlinkClick" => {
                 let link = tag.get("r:id").and_then(|id| links.get(id));
-                look.link = link.filter(|l| l.contains(':')).cloned();
+                look.link = link.and_then(|l| html::address(l));
             }
             "t" => {
                 let text = xml.text()?;
