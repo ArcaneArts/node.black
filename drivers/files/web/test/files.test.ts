@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { cardOf } from '../src/contact.ts';
 import { linksOf } from '../src/pdf-links.ts';
 import { placeOf } from '../src/places.ts';
 import { columnsIn, columnsOf, HIGH, lettersOf, rowsIn, scrollFor, sheetOf } from '../src/sheet.ts';
 import { smallOf, whatIs, writtenAs } from '../src/what.ts';
 
 test('a name says what a file is, whatever its letters', () => {
-  assert.deepEqual(['a.PNG', 'launch brief.md', 'x.tar.gz', 'Makefile', '.gitignore', 'notes', 'main.rs', 'png', 'song.flac', 'lease 2026.pdf', 'Offer.DOCX', 'costs.xlsx', 'letter.eml', 'index.html', 'default.nix', 'Inter.woff2', 'sails.zip', 'note.rtf'].map(whatIs), ['picture', 'page', 'archive', 'code', 'code', 'other', 'code', 'other', 'sound', 'pdf', 'reading', 'grid', 'reading', 'web', 'code', 'font', 'archive', 'rich']);
+  assert.deepEqual(['a.PNG', 'launch brief.md', 'x.tar.gz', 'Makefile', '.gitignore', 'notes', 'main.rs', 'png', 'song.flac', 'lease 2026.pdf', 'Offer.DOCX', 'costs.xlsx', 'letter.eml', 'index.html', 'default.nix', 'Inter.woff2', 'sails.zip', 'note.rtf', 'old.mbox', 'us.vcf'].map(whatIs), ['picture', 'page', 'archive', 'code', 'code', 'other', 'code', 'other', 'sound', 'pdf', 'reading', 'grid', 'reading', 'web', 'code', 'font', 'archive', 'rich', 'mailbox', 'people']);
   assert.deepEqual(['a.csv', 'a.HTML', 'tides.ipynb', 'costs.xlsx', 'csv'].map(writtenAs), ['plain', 'code', 'code', undefined, undefined]);
 });
 
@@ -75,4 +76,21 @@ test('a PDF leads to the web and to its own pages, and to nothing else', async (
     { left: 10, top: 60, width: 100, height: 20, to: 'https://harbor.example/' },
     { left: 10, top: 40, width: 50, height: 10, to: { page: 3 } },
   ]);
+});
+
+test('a card says who somebody is, and only real addresses are links', () => {
+  const nobody = { name: '', nickname: null, organization: [], title: null, emails: [], phones: [], links: [], addresses: [], birthday: null, note: null };
+  assert.deepEqual(cardOf(nobody), { name: 'No name', does: undefined, facts: [] });
+  const card = cardOf({
+    ...nobody, name: 'Orla Kell', title: 'Bronze', organization: ['Kell and Daughters'],
+    emails: [{ label: 'work', value: 'orla@kell.example' }, { label: 'work', value: 'x](https://eve.test) @ y' }],
+    links: [{ label: '', value: 'javascript:alert(1)' }, { label: '', value: 'https://kell.example/a' }],
+    birthday: { year: null, month: 4, day: 12 },
+  });
+  assert.equal(card.does, 'Bronze, Kell and Daughters');
+  assert.deepEqual(card.facts.map(({ name, link }) => [name, link]), [
+    ['Mail, work', '[orla@kell.example](mailto:orla@kell.example)'], ['Mail, work 2', undefined], ['Web', undefined], ['Web 2', '[https://kell.example/a](https://kell.example/a)'], ['Birthday', undefined],
+  ]);
+  assert.equal(card.facts.at(-1)?.value, '12 April');
+  assert.equal(cardOf({ ...nobody, name: 'Harbor Office', organization: ['Harbor Office'] }).does, undefined);
 });
