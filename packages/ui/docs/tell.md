@@ -59,7 +59,9 @@ The shape of what is on its way, so nothing jumps when it arrives. Only when the
 
 ## Front
 
-A page before the app: signing in, or an invitation. Nothing else is on it, so it stands outside of `Shell`. Never for a page inside the app, which is a `Screen`.
+A page with nothing around it: signing in, an invitation, or a program that wants to be let in. It stands outside of `Shell`. Never for a page inside the app, which is a `Screen`.
+
+`wide` is for more than a few fields. The answers of its `Form` then stay in sight. If the way out is an answer as well, give the form its word: `no="No"`.
 
 ```tsx
 <Front title="Sign in" note="Welcome back.">

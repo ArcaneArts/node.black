@@ -353,6 +353,28 @@ impl Driver for Lists {
         Ok(kind)
     }
 
+    /// What happened to `log/old.txt`: three things, the second of them by whoever asks.
+    async fn past(&self, cx: &Cx, at: &str, after: Option<&str>, limit: usize) -> Did<Vec<Past>> {
+        if at != "log/old.txt" {
+            return Err(nbk_driver::Error::not_found(at));
+        }
+        let one = |n: i64| Past {
+            id: format!("c{n}"),
+            at: n,
+            who: Author {
+                user: match n {
+                    1 => None,
+                    2 => cx.caller.user.clone(),
+                    _ => Some("nobody1234".into()),
+                },
+                name: format!("Mika {n}"),
+            },
+            text: format!("Change {{n}} {n}"),
+        };
+        let before = after.map_or(4, |id| id[1..].parse().unwrap());
+        Ok((1..before).rev().map(one).take(limit).collect())
+    }
+
     async fn act(&self, cx: &Cx, call: &Call) -> Did<Outcome> {
         CALLS.fetch_add(1, Ordering::SeqCst);
         let input = call.input.clone();

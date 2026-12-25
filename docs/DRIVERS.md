@@ -81,6 +81,8 @@ Most drivers use none of these.
 
 **A runner that takes a while.** It can save on the way. So it can say "sending" before it sends, and after a crash it knows that it was interrupted. `changed` tells it which records moved since it last looked, also through an undo or a device that was offline, which is how it finds out what it still has to pass on.
 
+**A runner that depends on everything.** While a runner works, others go on changing the node. It is only refused if one of the records it changes was changed too, because fetching mail should not start over whenever somebody reads. A runner that works something out of the rest, such as the next free number, needs more: `RunnerDef::new("later", When::Asked).whole()` is worked out again at once if anything changed since it began, as an action is. It has to be quick, does nothing outside, and saves only at its end.
+
 **A runner beside everything else.** In a node with a folder of its own, a runner that takes ten minutes would keep everybody from changing anything for ten minutes. `RunnerDef::new("copy", When::Changed).beside()` runs next to the turns. It may read the folder and must not change it, and the test checks that. Three things hold for it:
 
 - It never runs twice at once on one node, whoever asked for it.
@@ -158,7 +160,18 @@ Facts are what people narrow a search with. Any name works, as in `status:done`.
 
 The test is tested too. It is run against twenty-five drivers that are each broken in one way, and it has to catch them all.
 
-It is a stand-in. The same checks have to pass on the real core once that exists, which is [step 2 of the foundation](FOUNDATION.md#the-steps).
+That one is a stand-in. [`nbk-tree-test`](../crates/nbk-tree-test/src/lib.rs) is the second half, on the real core with a real store on a disk. It takes the same sample actions, and four people: one with each level, and one with none. It checks that:
+
+- nobody without the level can do anything or learn anything
+- everybody reads who changed what, unless it was only theirs
+- a change can be taken back, and that as well, and both times everything is what it was
+- a device can send back every record it got, and nothing changes
+- runners run without an error, and nothing is stuck
+- it is all the same after a restart, and after a stay in the trash
+- after it was removed for good, it is gone
+- whoever runs the server hears of no trouble
+
+It lives that life twice: once with the least that each action needs, and once with one person who does everything. This test is tested too, with ten broken drivers.
 
 ## What is not in version 0
 
