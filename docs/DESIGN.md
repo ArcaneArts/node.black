@@ -971,6 +971,8 @@ The server holds a text while somebody has it open, in [`nbk-live`](../crates/nb
 - **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes. It goes out when the app is back, also if nobody opens that page again. If the page is gone by then, the words go into that person's own folder.
 - **Files that are not text**, and texts above 8 MB, follow the rule for files. When two people changed them apart, both versions are kept.
 
+- **One message cannot be hours of work.** An editor waits for the answer to what it sent, and at most a thousand of its messages wait. If moving a change over what others did would take too long, the editor starts again from the text and sends all it has as one change.
+
 The tests kill the server before and after every step it takes on its disk, and at random moments under four people who type. Every word is in the file once.
 
 **Notes** are Markdown files, and [`drivers/notes`](../drivers/notes/src/lib.rs) makes every new one a note. The Notes app shows all that somebody can open, wherever they are in the tree, with the latest first.
