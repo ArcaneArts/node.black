@@ -306,7 +306,10 @@ const CHECKS: Check[] = [
     name: 'sharing: adding, changing and removing somebody, and one undo for all', at: '/at/projects/boathouse?share=node:boathouse', on: desktop,
     async run(page) {
       await page.getByRole('searchbox', { name: 'Add or find someone' }).fill('cl');
-      await dialog(page).getByRole('button', { name: /Claude/ }).click();
+      await dialog(page).getByRole('button', { name: /Claude/ }).waitFor();
+      // On the word itself, which is where most people press.
+      const add = (await dialog(page).getByText('Add', { exact: true }).boundingBox())!;
+      await page.mouse.click(add.x + add.width / 2, add.y + add.height / 2);
       await dialog(page).getByText('Whoever is Admin of Claude can connect AIs to it').waitFor();
       await dialog(page).getByRole('radio', { name: /Write/ }).click();
       await dialog(page).getByText('nbk share /projects/boathouse claude --as write').waitFor();
@@ -322,6 +325,18 @@ const CHECKS: Check[] = [
         const { users } = await (window as unknown as { wire: { run: (op: string, input: unknown) => Promise<{ users: { user: { id: string } }[] }> } }).wire.run('get_access', { ref: 'node:boathouse' });
         return !users.some((one) => one.user.id === 'claude');
       });
+    },
+  },
+  {
+    name: 'sharing: a folder that is closed while it is open says so, and does not look empty', at: '/at/projects/boathouse?me=lee', on: desktop,
+    async run(page) {
+      await heading(page, 'boathouse');
+      await page.locator('[role=row]').nth(1).waitFor();
+      await other(page, 'dana', 'limit', { ref: 'node:boathouse', on: true });
+      await page.getByText('You cannot open boathouse').waitFor();
+      same(await page.getByText(/^Nothing in/).count(), 0, 'words that say it is empty');
+      await other(page, 'dana', 'limit', { ref: 'node:boathouse', on: false });
+      await page.locator('[role=row]').nth(1).waitFor();
     },
   },
   {

@@ -112,6 +112,15 @@ try {
     if (text !== '# Launch\n\nWe open in January. On the 14th.\n\nAsk Lee.\n') throw new Error(`it says ${JSON.stringify(text)}`);
   });
   await step('the versions are there', sam, async () => { await sam.getByText(/^\d+ versions$/).waitFor(); });
+  await step('an old version comes back, and undo takes it out', sam, async () => {
+    const says = (what: string) => sam.waitForFunction(async (want) => (await (await fetch('/v1/read?ref=/projects/launch.md')).text()).includes('On the 14th.') === (want === 'new'), what);
+    await sam.getByRole('slider', { name: 'Version' }).focus();
+    await sam.keyboard.press('ArrowLeft');
+    await sam.getByRole('button', { name: 'Bring this back' }).click();
+    await says('old');
+    await sam.getByRole('button', { name: 'Undo', exact: true }).last().click();
+    await says('new');
+  });
   // Unsupported until the tree has them.
   const talks = await sam.evaluate(async () => (await fetch('/v1/comments?ref=/projects/launch.md')).status !== 422);
   if (!talks) console.log(' --  comments are not there yet');

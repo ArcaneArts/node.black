@@ -21,6 +21,7 @@ They are in the order a new person would meet things. Each stands alone.
 | [The tree and the first day](qa/tree.md) | `TREE-` | Signing in, moving around, adding, naming, moving, the trash, undo, history |
 | [People, sharing and AIs](qa/people.md) | `WHO-` | Access, limited folders, invitations, avatars, notices, your account |
 | [Files](qa/files.md) | `FILE-` | Opening every format, thumbnails, archives, editing text and tables |
+| [Word files](qa/word.md) | `WORD-` | Changing a Word file on its pages, versions, two people, what is kept |
 | [Notes](qa/notes.md) | `NOTE-` | Writing, links, pictures, comments, two people in one note |
 | [Calendar](qa/calendar.md) | `CAL-` | Views, repeating events, invitations, free and busy, other calendar apps |
 | [Mail](qa/mail.md) | `MAIL-` | Reading, writing, rules, a shared inbox, all on a mail server of the demo's own |
