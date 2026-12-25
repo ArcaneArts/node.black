@@ -222,12 +222,11 @@ export const TABLE: Check[] = [
       const heads = () => page.getByRole('columnheader').allInnerTexts();
       const head = (name: string) => page.getByRole('columnheader', { name, exact: true });
       await head('Owner').click();
-      same(await menu(page), ['Sort upward', 'Sort downward', 'Group by this', 'Rename', 'Hide', 'Remove'], 'the menu');
+      same(await menu(page), ['Sort upward', 'Sort downward', 'Filter', 'Group by this', 'Edit', 'Another type', 'Add beside it', 'Hide', 'Remove'], 'the menu');
       await head('Owner').click();
       await page.getByRole('menuitem', { name: 'Hide' }).click();
       await head('Owner').waitFor({ state: 'detached' });
-      await page.getByRole('button', { name: 'Undo' }).click();
-      await head('Owner').waitFor();
+      await page.getByText('Owner is hidden, for everybody.').waitFor();
       const from = await head('Status').boundingBox();
       const edge = { x: (from?.x ?? 0) + (from?.width ?? 0), y: (from?.y ?? 0) + 17 };
       await page.mouse.move(edge.x, edge.y);
@@ -241,6 +240,170 @@ export const TABLE: Check[] = [
       await page.mouse.move((status?.x ?? 0) + 20, edge.y, { steps: 8 });
       await page.mouse.up();
       await until(page, 'the column did not move', async () => (await heads()).slice(0, 3).join() === 'Task,Due,Status');
+      // Kept to oneself, everybody else has all of it again.
+      await page.getByRole('button', { name: 'Only for me' }).click();
+      await page.getByRole('tab', { name: 'All tasks, mine', selected: true }).waitFor();
+      same(await head('Owner').count(), 0, 'the hidden column in my view');
+      await page.getByRole('tab', { name: 'All tasks', exact: true }).click();
+      await head('Owner').waitFor();
+    },
+  },
+  {
+    name: 'table: a column is made with its choices, and its choices are changed', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      const dialog = page.getByRole('dialog');
+      const head = (name: string) => page.getByRole('columnheader', { name, exact: true });
+      await page.locator('.tb-scroll').evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+      await page.getByRole('button', { name: 'Add a column' }).click();
+      await dialog.getByRole('textbox', { name: 'Name' }).fill('Size');
+      same(await dialog.getByText('Choices', { exact: true }).count(), 0, 'choices for a text');
+      await dialog.getByRole('button', { name: /^Type/ }).click();
+      await page.getByRole('option', { name: /^One choice/ }).click();
+      await dialog.getByRole('textbox', { name: 'Choices' }).fill('Small\nLarge');
+      await dialog.getByRole('button', { name: 'Add the column' }).click();
+      await dialog.waitFor({ state: 'detached' });
+      await page.locator('.tb-scroll').evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+      await head('Size').click();
+      await page.getByRole('menuitem', { name: 'Choices' }).click();
+      await dialog.getByRole('button', { name: 'Add a choice' }).click();
+      await dialog.last().getByRole('textbox', { name: 'Name' }).fill('Huge');
+      await dialog.last().getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByRole('list', { name: 'Choices' }).getByText('Huge').waitFor();
+      same(await page.getByRole('list', { name: 'Choices' }).locator('b').allInnerTexts(), ['Small', 'Large', 'Huge'], 'the choices');
+    },
+  },
+  {
+    name: 'table: a filter is put together, read, changed and taken away', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      const dialog = page.getByRole('dialog');
+      await page.getByRole('columnheader', { name: 'Status', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Filter' }).click();
+      await dialog.getByRole('button', { name: /^Question/ }).click();
+      await page.getByRole('option', { name: 'is one of' }).click();
+      await dialog.getByRole('group', { name: 'Choices' }).getByText('Doing').click();
+      await dialog.getByRole('button', { name: 'Filter', exact: true }).click();
+      await line(page, 'Print the map').waitFor({ state: 'detached' });
+      same(await page.locator('.tb-row').count(), 2, 'rows that are doing');
+      await page.getByRole('button', { name: 'Status is one of Doing', exact: true }).click();
+      await dialog.getByRole('group', { name: 'Choices' }).getByText('Waiting').click();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await line(page, 'Write the launch page').waitFor();
+      await page.getByRole('button', { name: 'Remove: Status is one of Doing, Waiting' }).click();
+      await line(page, 'Print the map').waitFor();
+    },
+  },
+  {
+    name: 'table: a rule is made, read, switched off and removed', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      const dialog = page.getByRole('dialog');
+      const kept = async () => ((await run(page, 'query', { ref: 'node:launch-tasks', query: { kind: 'rule' } })) as { items: Rec[] }).items;
+      const choose = async (label: RegExp, name: string) => { await dialog.last().getByRole('button', { name: label }).click(); await page.getByRole('option', { name, exact: true }).click(); };
+      await page.locator('.tb-views .nb-act').click();
+      await page.getByRole('menuitem', { name: 'Rules' }).click();
+      const list = page.getByRole('list', { name: 'Rules' });
+      await list.getByText('Tell whoever is in Owner').waitFor();
+      await dialog.getByRole('button', { name: 'Add a rule' }).click();
+      await choose(/^Column/, 'Status');
+      await choose(/^Only if it becomes/, 'Done');
+      await choose(/^Whom/, 'Everybody');
+      await dialog.last().getByRole('textbox', { name: 'What' }).fill('{Task} is done');
+      await dialog.last().getByRole('button', { name: 'Add the rule' }).click();
+      await list.getByText('When Status changes to Done').waitFor();
+      await list.getByText('Tell everybody \u201c{Task} is done\u201d').waitFor();
+      const made = (await kept()).find((one) => one.id !== 'due_today');
+      same([made?.fields.field, made?.fields.value, made?.fields.do], ['status', 'done', [{ tell: 'everyone', text: '{Task} is done' }]], 'the rule');
+      await list.getByRole('switch').last().click();
+      await until(page, 'it is still on', async () => (await kept()).find((one) => one.id === made?.id)?.fields.on === false);
+    },
+  },
+  {
+    name: 'table: a CSV file is looked at first, and then comes in', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      const dialog = page.getByRole('dialog');
+      await page.locator('.tb-views .nb-act').click();
+      await page.getByRole('menuitem', { name: 'Import a CSV file' }).click();
+      // As Excel on Windows writes it: with semicolons, and not in UTF-8.
+      const file = Buffer.from('Task;Cost;Color;Weight\nK\u00e4se f\u00fcr das Fest;12,5;red;3\nRopes;80;blue;12\n', 'latin1');
+      await dialog.locator('input[type=file]').setInputFiles({ name: 'winter.csv', mimeType: 'text/csv', buffer: file });
+      await dialog.getByRole('button', { name: 'Look at it' }).click();
+      const columns = page.getByRole('list', { name: 'Columns of the file' });
+      await columns.getByText('K\u00e4se f\u00fcr das Fest, Ropes').waitFor();
+      same((await rows(page)).length, 13, 'rows before anybody said yes');
+      await columns.getByRole('button', { name: /^What Color becomes/ }).click();
+      await page.getByRole('option', { name: 'Leave out' }).click();
+      await dialog.getByRole('button', { name: 'Import 2 rows' }).click();
+      await page.getByText('2 rows came in').waitFor();
+      await line(page, 'K\u00e4se f\u00fcr das Fest').waitFor();
+      await has(page, 'Ropes', 'cost', 80);
+      await page.locator('.tb-scroll').evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+      await page.getByRole('columnheader', { name: 'Weight' }).waitFor();
+      same(await page.getByRole('columnheader', { name: 'Color' }).count(), 0, 'the column that was left out');
+      await page.getByRole('button', { name: 'Undo' }).last().click();
+      await until(page, 'some of it is still there', async () => (await rows(page)).length === 13);
+    },
+  },
+  {
+    name: 'table: a view is made, renamed and removed', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      const dialog = page.getByRole('dialog');
+      const act = async (name: string) => { await page.locator('.tb-views .nb-act').click(); await page.getByRole('menuitem', { name }).click(); };
+      await act('New view');
+      await dialog.getByRole('button', { name: /^As/ }).click();
+      await page.getByRole('option', { name: /^Board/ }).click();
+      await dialog.getByRole('textbox', { name: 'Name' }).fill('Harbor work');
+      await dialog.getByRole('button', { name: 'Add the view' }).click();
+      await page.getByRole('tab', { name: 'Harbor work', selected: true }).waitFor();
+      await page.locator('.nb-lane[aria-label="Doing"] .nb-card').first().waitFor();
+      // On a board there is no field at the end, so Add asks for the task.
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await dialog.getByRole('textbox').waitFor();
+      await page.keyboard.type('Sweep the jetty');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Escape');
+      await page.locator('.nb-lane[aria-label="To do"] .nb-card', { hasText: 'Sweep the jetty' }).waitFor();
+      await act('Rename');
+      await dialog.getByRole('textbox', { name: 'Name' }).fill('Jetty');
+      await dialog.getByRole('button', { name: 'Rename' }).click();
+      await page.getByRole('tab', { name: 'Jetty' }).waitFor();
+      await act('Remove view');
+      await page.getByRole('tab', { name: 'Jetty' }).waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Undo' }).last().click();
+      await page.getByRole('tab', { name: 'Jetty', selected: true }).waitFor();
+    },
+  },
+  {
+    name: 'table: whoever can only read sorts a view of their own', at: `${TASKS}?me=claude`, on: desktop,
+    async run(page) {
+      await ready(page);
+      await page.getByRole('columnheader', { name: 'Due', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Sort upward' }).click();
+      await page.getByRole('tab', { name: 'All tasks, mine', selected: true }).waitFor();
+      await until(page, 'it is not sorted', async () => (await page.locator('.tb-row .tb-cell[data-title] .tb-text').first().innerText()) === 'Print the map');
+      const shared = (await run(page, 'query', { ref: 'node:launch-tasks', query: { kind: 'view' } })) as { items: Rec[] };
+      const all = shared.items.find((one) => one.id === 'all');
+      must(all !== undefined && all.fields.sort === undefined, 'the view of everybody was changed');
+    },
+  },
+  {
+    name: 'table: another type says first what will not fit', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      const dialog = page.getByRole('dialog');
+      await page.getByRole('columnheader', { name: 'Priority', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Another type' }).click();
+      await dialog.getByRole('button', { name: /^Type/ }).click();
+      await page.getByRole('option', { name: /^Number/ }).click();
+      await dialog.getByText(/^0 values will fit\. 5 values will not, and stay as a text in their cell: Urgent, High$/).waitFor();
+      await dialog.getByRole('button', { name: 'Change the type' }).click();
+      await dialog.waitFor({ state: 'detached' });
+      await cell(page, CRANE, 'priority').getByText('urgent').waitFor();
+      await page.getByRole('button', { name: 'Undo' }).last().click();
+      await cell(page, CRANE, 'priority').getByText('Urgent').waitFor();
     },
   },
   {
@@ -251,6 +414,7 @@ export const TABLE: Check[] = [
       await page.keyboard.press('Shift+ArrowDown');
       await line(page, HULL).click({ button: 'right' });
       same(await menu(page), ['Archive', 'Remove 2 rows'], 'the menu');
+      await until(page, 'the menu kept the keyboard', () => page.locator('.tb-type').evaluate((el) => el === document.activeElement));
       await page.keyboard.press('ControlOrMeta+Backspace');
       await line(page, HULL).waitFor({ state: 'detached' });
       await page.getByRole('button', { name: 'Undo' }).click();
