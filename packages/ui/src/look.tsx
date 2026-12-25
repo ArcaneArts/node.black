@@ -1,7 +1,7 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import './look.css';
 import { useWho } from './host.tsx';
-import { FaceAt, LeadMark, type Lead, Status, SyncMark, useSyncWords, People } from './marks.tsx';
+import { bare, FaceAt, LeadMark, type Lead, Shot, Status, SyncMark, useBroken, useSyncWords, People } from './marks.tsx';
 import { Switch } from './choose.tsx';
 import type { Live, Sync, Tone } from './types.ts';
 import { grows, growsPicture } from './travel.ts';
@@ -22,12 +22,18 @@ export type LookAt =
   | { as: 'chart'; chart: ReactNode }
   | { as: 'nothing' };
 
+function PictureLook({ picture, lead }: { picture: ReactNode; lead: Lead }) {
+  const [broken, onError] = useBroken(picture);
+  if (broken) return <Look of={{ as: 'nothing' }} lead={bare(lead)} />;
+  return <div className="nb-look" data-as="picture">{typeof picture === 'string' ? <img src={picture} alt="" onError={onError} /> : picture}</div>;
+}
+
 export function Look({ of, lead }: { of: LookAt; lead?: Lead }) {
   switch (of.as) {
     case 'picture':
-      return <div className="nb-look" data-as="picture">{typeof of.picture === 'string' ? <img src={of.picture} alt="" /> : of.picture}</div>;
+      return <PictureLook picture={of.picture} lead={lead ?? {}} />;
     case 'pictures':
-      return <div className="nb-look" data-as="pictures" data-few={of.pictures.length < 12 || undefined}>{of.pictures.slice(0, of.pictures.length < 12 ? 4 : 12).map((one, i) => <span key={i}>{typeof one === 'string' ? <img src={one} alt="" loading="lazy" /> : one}</span>)}</div>;
+      return <div className="nb-look" data-as="pictures" data-few={of.pictures.length < 12 || undefined}>{of.pictures.slice(0, of.pictures.length < 12 ? 4 : 12).map((one, i) => <span key={i}>{typeof one === 'string' ? <Shot src={one} instead={null} /> : one}</span>)}</div>;
     case 'page':
       return <div className="nb-look" data-as="page">{of.page}</div>;
     case 'code':

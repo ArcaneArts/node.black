@@ -1,7 +1,7 @@
 // One account, for a person or an AI. The largest part shows what an AI can
 // reach and what it has opened, because that is what goes wrong quietly.
 
-import { go, type KindScreen, NodeScreen, replace, toPath, toRef, useKinds, useRoute, withQuery } from '@node-black/app';
+import { go, type KindScreen, NodeScreen, replace, toPath, toRef, useKinds, useLinks, useRoute, withQuery } from '@node-black/app';
 import { type Connection, type Entry, refOf, useAsk, useClient, useDo } from '@node-black/client';
 import { Act, ActRow, type Acts, acts, Browse, Copy, count, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, Dialog, size, Strip, Strong, Text, Used, useWords } from '@node-black/ui';
 import { ArrowRight, Folder, KeyRound, Laptop, Lock, Plug, Plus, Power, SlidersHorizontal, Unplug, UserRoundPlus, UserRoundX } from 'lucide-react';
@@ -241,6 +241,7 @@ function Everything({ page }: { page: AccountPage }) {
 function Side({ page, home, quota }: { page: AccountPage; home: string; quota: boolean }) {
   const { user, who, me, avatar, keeps, manages, ais, devices, now } = page;
   const { day, ago } = useWords();
+  const links = useLinks();
   const connectionActs = useConnectionActs(page);
   const { data: usage } = useAsk('get_usage', quota ? { ref: home } : null);
   const { data: access } = useAsk('get_access', avatar && page.keeps ? { ref: home } : null);
@@ -265,7 +266,7 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
           <List label="Connections" rows={ais.map(row)} acts={connectionActs} />
         </Section>
       )}
-      {avatar && keeps && <Copy text={addressOf(user.handle, true)} />}
+      {avatar && keeps && <Copy text={links.to(addressOf(user.handle, true))} />}
       {avatar && keepers.length > 0 && <Strip who={keepers.map((one) => one.id)}>{listed(keepers.toSorted((a, b) => Number(b.id === me?.user.id) - Number(a.id === me?.user.id)).map(nameOf))} can connect AIs to it, and see what it sees.</Strip>}
       {usage && <Used limit={usage.quota} parts={parts}><Go quiet to={`${location.pathname}?files`}>Open folder</Go></Used>}
       {usage && usage.quota !== null && total > usage.quota * 0.9 && <Strip tone="attention" title={`${size(Math.max(0, usage.quota - total))} left.`}>New files stop coming in when it is full.</Strip>}

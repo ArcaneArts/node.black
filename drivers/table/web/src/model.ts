@@ -2,7 +2,7 @@
 // answers. The driver works everything out. Nothing here filters or sorts.
 
 import type { NodeRecord } from '@node-black/client';
-import { type Tint, TINTS } from '@node-black/ui';
+import type { Tint } from '@node-black/ui';
 
 export type FieldType =
   | 'text' | 'long_text' | 'number' | 'money' | 'percent' | 'date' | 'person' | 'status' | 'one_of' | 'several_of' | 'checkbox'
@@ -92,7 +92,10 @@ export interface View {
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
-const tintOf = (color: unknown): Tint | undefined => TINTS.find((one) => one === color);
+// Written out, so that this file needs no component. A color that is missing
+// here is an error.
+const TINTS: Readonly<Record<Tint, true>> = { blue: true, orange: true, teal: true, yellow: true, pink: true, green: true, purple: true, red: true };
+const tintOf = (color: unknown): Tint | undefined => (typeof color === 'string' && Object.hasOwn(TINTS, color) ? (color as Tint) : undefined);
 
 export function readChoice(one: Record<string, unknown>): Choice {
   return { id: text(one.id), name: text(one.name), tint: tintOf(one.color), group: text(one.group) };

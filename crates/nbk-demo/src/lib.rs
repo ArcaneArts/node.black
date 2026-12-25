@@ -12,6 +12,7 @@
 
 mod clock;
 mod folder;
+mod large;
 mod make;
 mod parts;
 mod script;
@@ -19,6 +20,7 @@ mod when;
 
 pub use clock::Clock;
 pub use folder::Demo;
+pub use large::{Large, Much};
 
 use jiff::tz::TimeZone;
 use nbk_tree::Tree;
@@ -106,30 +108,37 @@ pub struct Filled {
     pub claude: String,
 }
 
-/// Fills an empty organization. `clock` has to be the clock of that tree, and
-/// `password` what the doors keep for [`PASSWORD`].
-///
-/// If this ends in an error, there is half an organization. Throw it away.
-pub async fn fill(tree: &Tree, clock: &Clock, size: Size, password: &str) -> Result<Filled> {
-    let when = When::new(clock.now(), TimeZone::system());
-    fill_at(tree, clock, size, password, when).await
+/// Waits until the search index has read everything, so that the first search
+/// finds what is there. If the index has a problem it catches up later, and that
+/// is no reason to stop here.
+pub async fn read_for_search(tree: &Tree) {
+    while let Ok(Some(index)) = tree.indexed().await
+        && index.waiting > 0
+    {}
 }
 
-/// The same, as if it was started at another moment or somewhere else.
-pub(crate) async fn fill_at(
+/// Fills an empty organization, and adds much of something if that is asked for.
+/// `clock` has to be the clock of that tree, and `password` what the doors keep
+/// for [`PASSWORD`].
+///
+/// If this ends in an error, there is half an organization. Throw it away.
+pub async fn fill(
     tree: &Tree,
     clock: &Clock,
     size: Size,
+    large: &[Large],
     password: &str,
-    when: When,
 ) -> Result<Filled> {
+    let when = When::new(clock.now(), TimeZone::system());
     // The real time comes back when this ends, whether it worked or not.
     let _borrowed = clock.borrow();
     clock.set(when.at(parts::people::FOUNDED, 9, 5));
     let mut stage = Stage::found(tree, when.clone(), password, "Tidewater", "Dana").await?;
-    let mut script = Script::new(when, size, stage.kinds("dana").await?);
+    let mut script = Script::new(when.clone(), size, stage.kinds("dana").await?);
     parts::write(&mut script);
     script.play(&mut stage, clock).await?;
+    clock.set(when.start());
+    large::add(&stage, large, when.start()).await?;
     Ok(Filled {
         claude: stage.keys.get("claude").cloned().unwrap_or_default(),
     })

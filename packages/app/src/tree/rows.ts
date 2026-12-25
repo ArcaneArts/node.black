@@ -1,7 +1,7 @@
 // The order of things in a folder, and files that are still on their way.
 
-import type { Entry, Moving } from '@node-black/client';
-import { nodeOf } from '@node-black/client';
+import type { Entry, Moving, User } from '@node-black/client';
+import { nodeOf, refOf } from '@node-black/client';
 import { type Live, size, type Sort } from '@node-black/ui';
 
 /** What a node takes up, with everything in it if that is known. */
@@ -22,18 +22,29 @@ export function sorted(all: readonly Entry[], { by, down }: Sort): Entry[] {
   });
 }
 
+/** Who changed something last, and when. What nobody did, node.black did. */
+export const changeOf = ({ changed, changed_by: by }: Pick<Entry, 'changed' | 'changed_by'>, ago: (at: number) => string): string => (changed ? `${by?.user?.name ?? 'node.black'}, ${ago(changed)}` : '');
+
 /** Whether there is something inside to look at, right where it is. */
 export const opens = (node: Entry): boolean => node.holds_nodes || node.inside !== null || node.kind === 'repository' || node.kind === 'inbox';
 
-/** A file that is being sent, as the row it will be. */
-export function arriving(moving: readonly Moving[], folder: Entry, me: string): { node: Entry; live: Live }[] {
+/** Something that is not on the server yet, as the row it will be. */
+export function unmade(id: string, { name, kind, bytes = null, at = null }: { name: string; kind: string; bytes?: number | null; at?: number | null }, folder: Entry, me: User | undefined): Entry {
+  return {
+    ref: refOf(id), name, kind, holds_nodes: kind === 'folder', level: 'read', above: [...folder.above, { ref: folder.ref, name: folder.name }], rev: null, inside: null, bytes, hash: null, made: at, changed: at,
+    changed_by: me ? { user: { id: me.id, name: me.name, avatar: me.avatar }, through: null, really: null } : null, limited: false, link: null, trashed: null, total: bytes, facts: {},
+  };
+}
+
+/** What is being made in a folder or sent to it. */
+export function arriving(moving: readonly Moving[], folder: Entry, me: User | undefined): { node: Entry; live: Live | undefined }[] {
   return moving.flatMap((one) => {
-    if (one.op !== 'create' || one.bytes === undefined || nodeOf(String(one.input.in)) !== nodeOf(folder.ref)) return [];
-    const node: Entry = {
-      ref: `node:${one.request}`, name: String(one.input.name), kind: 'file', holds_nodes: false, level: 'read', above: [...folder.above, { ref: folder.ref, name: folder.name }], rev: null, inside: null, bytes: one.bytes, hash: null, made: one.at, changed: one.at,
-      changed_by: { user: { id: me, name: '', avatar: false }, through: null, really: null }, limited: false, link: null, trashed: null, total: one.bytes, facts: {},
-    };
-    const live: Live = one.waiting ? { tone: 'attention', text: 'Waiting to send' } : { tone: 'moving', text: `Sending, ${size(Math.round(one.bytes * (one.progress ?? 0)))} of ${size(one.bytes)}`, progress: one.progress ?? 0 };
+    if (one.op !== 'create' || nodeOf(String(one.input.in)) !== nodeOf(folder.ref)) return [];
+    const { name, kind } = one.input;
+    const node = unmade(one.request, { name: String(name), kind: typeof kind === 'string' ? kind : 'file', bytes: one.bytes ?? null, at: one.at }, folder, me);
+    const live: Live | undefined = one.waiting ? { tone: 'attention', text: 'Waiting to send' }
+      : one.bytes === undefined ? undefined
+      : { tone: 'moving', text: `Sending, ${size(Math.round(one.bytes * (one.progress ?? 0)))} of ${size(one.bytes)}`, progress: one.progress ?? 0 };
     return [{ node, live }];
   });
 }
