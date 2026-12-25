@@ -2667,6 +2667,7 @@ dependencies = [
  "nbk-driver-test",
  "nbk-formats",
  "nbk-tree-test",
+ "percent-encoding",
  "serde_json",
  "sha2",
  "tokio",

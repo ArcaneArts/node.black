@@ -4,25 +4,25 @@
 import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, remarkOf, replace, TextPage, useAddress, useDevice, useFoundAt, useKinds, useRoute, useThreads, useVersions, versionAt, WhoHas } from '@node-black/app';
 import { type Entry, type Part, partOf, refInto, type Thread, useAsk, useClient, useGoing, useInside, useNode } from '@node-black/client';
 import { Act, type ComposeHandle, History, Loading, NotHere, Nothing, Picture, size, Steps, Text, useWidth, useWords } from '@node-black/ui';
-import { BookOpen, BookOpenText, Code, Crosshair, Download, Globe, MessageSquare, Table } from 'lucide-react';
+import { BookOpen, BookOpenText, Code, Crosshair, Download, Globe, MessageSquare, ScrollText, Table } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Boxed } from './boxed.tsx';
 import { Font } from './font.tsx';
 import { Grid } from './grid.tsx';
 import { ICONS } from './icons.ts';
 import { Inside } from './inside.tsx';
-import { Mailbox } from './mailbox.tsx';
-import { PeopleIn } from './people.tsx';
+import { isLog } from './log/said.ts';
 import { type Place, placeOf } from './places.ts';
 import { Player } from './player.tsx';
 import { Reading, whyNot } from './reading.tsx';
+import { VIEWERS } from './viewers.tsx';
 import { isText, isWord, type What, whatIs, writtenAs } from './what.ts';
 import type { Around } from './word-page.tsx';
 
 /** Large, and only for Word files. */
 const WordPage = lazy(() => import('./word-page.tsx'));
 
-const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', rich: 'Rich text', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive', mailbox: 'Mailbox', people: 'Contacts' };
+const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', rich: 'Rich text', video: 'Video', sound: 'Sound', code: 'Code', log: 'Log', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive', mailbox: 'Mailbox', people: 'Contacts' };
 /** The server takes these apart below the file, and nobody waits for all of it as
  * text first. A letter with a film in it is far too long for that. */
 const APART = /\.eml$/i;
@@ -65,15 +65,23 @@ function File({ node, where }: { node: Entry; where?: Where }) {
   const named = kind === 'rich' && (node.bytes ?? 0) > MOST ? 'reading' : kind;
   /** Another driver knows it better, such as the calendar an `.ics`. */
   const drawn = viewerOf(node.name) !== undefined;
-  // A name that says nothing: the server knows if it is text.
-  const probe = useAsk('read', named === 'other' && !drawn && (node.bytes ?? Infinity) < 400_000 ? { ref: node.ref } : null);
+  // A name that says nothing: the server knows if it is text. Of a long one the
+  // beginning says whether it is a log.
+  const short = (node.bytes ?? Infinity) < 400_000;
+  const unsure = named === 'other' || /\.(?:txt|text)$/i.test(node.name);
+  const probe = useAsk('read', unsure && !drawn ? { ref: node.ref, ...(!short && { to: 16_000 }) } : null);
   const [written, setWritten] = useState(false);
+  // Decided once, or the page would change while somebody types.
+  const [log, setLog] = useState<boolean | null>(null);
+  const says = probe.data?.text;
+  if (log === null && typeof says === 'string') setLog(isLog(says));
   // A web page or a CSV can be looked at, and it can be changed like any other
   // text.
-  const text = writtenAs(node.name) ?? (drawn ? 'plain' : undefined);
-  const what = named === 'other' && typeof probe.data?.text === 'string' ? 'plain' : text && written ? text : named;
-  const back = named === 'grid' ? { label: 'Show the table', icon: Table } : { label: named === 'web' ? 'Show the page' : 'Show it to read', icon: named === 'web' ? Globe : BookOpenText };
+  const text = writtenAs(node.name) ?? (drawn || log ? 'plain' : undefined);
+  const what = text && written ? text : log ? 'log' : named === 'other' && short && typeof says === 'string' ? 'plain' : named;
+  const back = named === 'log' || log ? { label: 'Show the log', icon: ScrollText } : named === 'grid' ? { label: 'Show the table', icon: Table } : { label: named === 'web' ? 'Show the page' : 'Show it to read', icon: named === 'web' ? Globe : BookOpenText };
   const tools = text && <Act quiet do={written ? { ...back, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} />;
+  if (isText(what) && unsure && log === null && probe.loading) return <NodeScreen node={where?.holder ?? node} {...(where && { at: where.at })} panel={null}><Loading as="page" /></NodeScreen>;
   if (isText(what)) {
     const up = where?.at.path.split('/').slice(0, -1);
     return (
@@ -178,6 +186,7 @@ function Media({ node, where, what, probing, tools, onWritten }: {
   const word = isWord(node.name) && !where && node.rev !== null && width !== 'phone' && !asText;
   const src = client.wire.address({ ref: node.ref, rev: past?.rev ?? versions.at(-1)?.rev });
   const Own = viewerOf(node.name);
+  const viewer = VIEWERS[what];
   const [framed] = useState(framesPdf);
   /** We draw the pages ourselves, and their text can be read instead. */
   const pages = what === 'pdf' && !(roomy && framed);
@@ -198,9 +207,7 @@ function Media({ node, where, what, probing, tools, onWritten }: {
     : probing ? <Loading />
     : what === 'video' || what === 'sound' ? <Player src={src} name={node.name} sound={what === 'sound'} />
     : what === 'web' || (what === 'pdf' && !pages) ? <Boxed key={src} src={what === 'pdf' && found?.page && !past ? `${src}#page=${found.page}` : src} name={node.name} as={what} />
-    : what === 'archive' && !past ? <Inside holder={where?.holder ?? node} folder={`${node.ref}/inside`} not={nothing} />
-    : what === 'mailbox' && !past ? <Mailbox holder={where?.holder ?? node} node={node} not={nothing} />
-    : what === 'people' && !past ? <PeopleIn node={node} not={nothing} />
+    : viewer && (!past || viewer.past) ? <Suspense fallback={<Loading />}><viewer.Show node={node} holder={where?.holder ?? node} past={past} not={nothing} /></Suspense>
     : what === 'font' ? <Font key={src} src={src} name={node.name} not={nothing} />
     // The rows are always those of the newest version.
     : past && onWritten ? <Nothing icon={ICONS[what]} title="Earlier versions are shown as text" act={{ label: 'Show how it is written', icon: Code, does: onWritten }} />
@@ -217,7 +224,7 @@ function Media({ node, where, what, probing, tools, onWritten }: {
   const box = mailbox?.path ? (mailbox.path.split('/').at(-1) ?? '') : (where?.holder.name ?? '');
   return (
     <NodeScreen
-      node={where?.holder ?? node} {...(where && { at: where.at })} {...(subject && where && mailbox && { title: subject, back: { to: address(where.holder, mailbox.path ? { at: mailbox } : {}), name: box } })} {...(word && around)} room={word ? 'full' : reading ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
+      node={where?.holder ?? node} {...(where && { at: where.at })} {...(subject && where && mailbox && { title: subject, back: { to: address(where.holder, mailbox.path ? { at: mailbox } : {}), name: box } })} {...(word && around)} room={word ? 'full' : reading ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' || viewer?.full ? 'full' : 'normal'}
       {...(tools ? { tools } : pages && !past ? { tools: <Act quiet do={asText ? { label: 'Show the pages', icon: BookOpen, does: () => setAsText(false) } : { label: 'Read it as text', icon: BookOpenText, does: () => setAsText(true) }} /> } : {})}
       {...(what === 'picture' && spot >= 0 && pictures.length > 1 && { tools: <Steps at={spot} of={beside.more ? undefined : pictures.length} what="picture" onStep={step} /> })}
       foot={versions.length > 0 && <History versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online} {...(word && around.end !== undefined && { end: around.end })} />}
