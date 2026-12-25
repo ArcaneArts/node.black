@@ -465,6 +465,10 @@ impl StillFolders for InUse<'_> {
     fn while_still(&self, node: &str, read: &mut dyn FnMut()) -> std::result::Result<(), String> {
         self.0.while_still(node, read).map_err(|e| e.to_string())
     }
+
+    fn copy_last(&self, node: &str) -> Vec<String> {
+        self.0.copied_last(node)
+    }
 }
 
 /// Makes backups for as long as the server runs, on a thread of its own.

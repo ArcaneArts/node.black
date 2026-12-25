@@ -8,7 +8,7 @@ use crate::{Error, Result};
 use nbk_store::{Moment, Store};
 use std::cell::OnceCell;
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -25,6 +25,15 @@ pub trait StillFolders: Sync {
     /// Calls `read` once the folder is still, and lets others write again after
     /// that. An error means that `read` was not called.
     fn while_still(&self, node: &str, read: &mut dyn FnMut()) -> std::result::Result<(), String>;
+
+    /// Names at the top of that folder to read after everything else, because the
+    /// rest points at them. Some programs may write even while it is still, such as
+    /// somebody's push to a repository. It adds commits first and moves the branch
+    /// last, so whoever reads the branch first finds its commits.
+    fn copy_last(&self, node: &str) -> Vec<String> {
+        let _ = node;
+        Vec::new()
+    }
 }
 
 /// For a store that nobody else has open, so every folder is still.
@@ -409,8 +418,9 @@ impl Backup {
         let mut lines = Lines::new();
         for (node, folder) in folders {
             let mut read = Ok(Vec::new());
+            let last = still.copy_last(&node);
             let went = still.while_still(&node, &mut || {
-                read = self.folder(making, &node, &folder, old);
+                read = self.folder(making, &node, &folder, &last, old);
             });
             if let Err(why) = went {
                 // One folder that is always busy does not keep the rest from being
@@ -438,15 +448,35 @@ impl Backup {
         making: &mut Making<'_>,
         node: &str,
         root: &Path,
+        last: &[String],
         old: &Old,
     ) -> Result<Vec<InFolder>> {
         let mut out = Vec::new();
-        let mut folders = vec![root.to_owned()];
-        while let Some(folder) = folders.pop() {
+        // What comes later is further down. Names from the top that come last are at
+        // the bottom, in the order they are listed.
+        let mut later: Vec<_> = last.iter().rev().map(|name| root.join(name)).collect();
+        later.push(root.to_owned());
+        while let Some(folder) = later.pop() {
             let about = |e| Error::io(&folder, &e);
-            for one in std::fs::read_dir(&folder).map_err(about)? {
+            let mut inside = Vec::new();
+            match std::fs::read_dir(&folder) {
+                // It is a file, which is read on its own.
+                Err(e) if e.kind() == ErrorKind::NotADirectory => inside.push(folder.clone()),
+                // Something that was only there for a moment.
+                Err(e) if e.kind() == ErrorKind::NotFound && folder != *root => {}
+                Err(e) => return Err(about(e)),
+                Ok(all) => {
+                    for one in all {
+                        inside.push(one.map_err(about)?.path());
+                    }
+                }
+            }
+            for path in inside {
                 making.go_on()?;
-                let path = one.map_err(about)?.path();
+                let put_off = folder == *root
+                    && last
+                        .iter()
+                        .any(|name| path.file_name() == Some(name.as_ref()));
                 let about = |e| Error::io(&path, &e);
                 let inside = path.strip_prefix(root).unwrap_or(&path);
                 let line = |it| InFolder {
@@ -455,16 +485,25 @@ impl Backup {
                     raw: raw(inside),
                     it,
                 };
-                let file = path.symlink_metadata().map_err(about)?;
+                let file = match path.symlink_metadata() {
+                    Err(e) if e.kind() == ErrorKind::NotFound => continue,
+                    file => file.map_err(about)?,
+                };
                 let kind = file.file_type();
                 let it = if kind.is_dir() {
-                    folders.push(path.clone());
+                    if !put_off {
+                        later.push(path.clone());
+                    }
                     It::Folder
+                } else if put_off {
+                    continue;
                 } else if kind.is_symlink() {
                     let to = std::fs::read_link(&path).map_err(about)?;
                     It::Link(to.to_string_lossy().into_owned())
                 } else if kind.is_file() {
                     let stream = match self.file(making, node, root, &path, &file) {
+                        // Gone between looking and reading.
+                        Err(Error::Missing { .. }) => continue,
                         Err(Error::Disk { why, .. }) => {
                             let name = format!("{} in node {node}", inside.display());
                             let kept = old.folder(self, node)?.into_iter();

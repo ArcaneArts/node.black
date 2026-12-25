@@ -127,3 +127,58 @@ fn a_backup_in_the_middle_of_work_has_everything_from_before() {
 fn list_kind() -> std::sync::Arc<nbk_driver::Kind> {
     list()
 }
+
+/// Somebody pushes while the folder is read. What was read first may point at what
+/// comes last, so that has to be there.
+#[test]
+fn what_the_rest_points_at_is_read_last() {
+    struct Pushing<'a>(&'a Store);
+    impl nbk_safe::StillFolders for Pushing<'_> {
+        fn while_still(&self, _: &str, read: &mut dyn FnMut()) -> Result<(), String> {
+            let folder = self.0.folder("code").unwrap();
+            let done = AtomicBool::new(false);
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    // First the commit, then the branch, then something for a moment.
+                    let mut n = 0;
+                    while !done.load(Ordering::Relaxed) {
+                        n += 1;
+                        std::fs::write(folder.join(format!("objects/{n}")), "a commit").unwrap();
+                        std::fs::write(folder.join("new"), format!("{n}")).unwrap();
+                        std::fs::rename(folder.join("new"), folder.join("HEAD")).unwrap();
+                        let short = folder.join(format!("objects/incoming{n}"));
+                        std::fs::create_dir(&short).unwrap();
+                        std::fs::remove_dir(&short).unwrap();
+                    }
+                });
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                read();
+                done.store(true, Ordering::Relaxed);
+            });
+            Ok(())
+        }
+        fn copy_last(&self, _: &str) -> Vec<String> {
+            vec!["objects".into()]
+        }
+    }
+    let home = tempfile::tempdir().unwrap();
+    let store = make(home.path());
+    let key = Key::read(&home.path().join("key")).unwrap();
+    let place = Place::new();
+    let mut backup = place.open(&key);
+    for n in 0..8 {
+        let made = backup
+            .make(&store, &Pushing(&store), NOW + n * HOUR, &GO)
+            .unwrap();
+        assert_eq!(made.troubles, Vec::<String>::new());
+        let into = place.home.path().join(format!("{n}"));
+        restore(&backup, &key, None, &into, NOW).unwrap();
+        let folder = into.join("folders/code");
+        let branch = std::fs::read_to_string(folder.join("HEAD")).unwrap();
+        assert!(
+            folder.join("objects").join(&branch).exists(),
+            "commit {branch} is missing"
+        );
+        assert!(folder.join("objects/pack/one").exists());
+    }
+}

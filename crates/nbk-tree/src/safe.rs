@@ -25,6 +25,16 @@ impl Tree {
         Ok(())
     }
 
+    /// Names at the top of the folder of a node that a backup reads last, as its
+    /// driver says. Nothing if there is no such node or driver.
+    pub fn copied_last(&self, node: &str) -> Vec<String> {
+        let entry = self.0.storage.entry(node).ok();
+        let known = entry.and_then(|entry| self.0.drivers.get(&entry.kind).ok());
+        known
+            .map(|known| known.kind.copy_last.clone())
+            .unwrap_or_default()
+    }
+
     /// Tells everybody who runs the organization that something needs them. Said
     /// again before they have seen it, it is still one notice.
     pub fn tell_admins(&self, text: &str) -> Result<()> {
