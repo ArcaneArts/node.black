@@ -28,3 +28,4 @@
 .nb-canvas[data-tall] { flex: 1; min-height: 0; height: 100%; }
 .nb-screen[data-room='full'] .nb-canvas[data-tall] { height: auto; }
 @media (max-width: 699px) { .nb-headline { font-size: 19px; } }
+.nb-mark[data-short] { white-space: nowrap; }

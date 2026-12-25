@@ -216,6 +216,31 @@ async fn a_passkey_that_was_too_late_opens_nothing() {
     }
 }
 
+/// The server died after it had kept a password, and before the invitation was
+/// used. Then somebody else comes with the link.
+#[tokio::test]
+async fn what_a_crash_left_behind_opens_nothing() {
+    use crate::stand_in::id;
+    use nbk_core::Accounts;
+    let server = Server::start().await;
+    let accept = json!({"code": "invite-dana", "password": "the words of Eve"});
+    server.browser().post("/auth/accept", accept).await.ok();
+    let hash = server.core.secret(&id("u-dana"), "password").await.unwrap();
+    assert!(hash.is_string(), "this is where it is kept");
+    let (user, name) = (id("u-sam"), "password");
+    server.core.set_secret(&user, name, hash).await.unwrap();
+
+    let mut phone = Phone::new(&server);
+    let sam = sam(&server, &mut phone).await;
+    let ways = sam.post("/auth/ways", json!({})).await.ok().json();
+    assert_eq!(ways["password"], false);
+    let eve = json!({"user": "sam", "password": "the words of Eve"});
+    assert_eq!(
+        server.browser().post("/auth/password", eve).await.status,
+        401
+    );
+}
+
 /// Everybody can read whose passkey it is. Only the phone has the key.
 #[tokio::test]
 async fn another_key_does_not_open_it() {

@@ -226,6 +226,13 @@ async fn use_up(
         let _alone = door.changing.lock().await;
         let accounts = &door.accounts;
         let user = accounts.invited(code.reveal()).await?;
+        if user.state == UserState::New {
+            // Nobody has been in this account, so nobody can have a way in. What
+            // is there was left by a server that died in the middle of this.
+            for left in [PASSWORD, PASSKEYS] {
+                accounts.set_secret(&user.id, left, Value::Null).await?;
+            }
+        }
         let before = accounts.secret(&user.id, what).await?;
         let after = change(before.clone()).map_err(damaged)?;
         accounts.set_secret(&user.id, what, after).await?;
@@ -235,7 +242,16 @@ async fn use_up(
         }
         accepted
     });
-    Ok(done.await??)
+    Ok(done.await?.map_err(old_invitation)?)
+}
+
+/// A code nobody knows is a sign-in that failed, for the core. For whoever opens
+/// an old link, "you have to sign in" would make no sense.
+fn old_invitation(e: Error) -> Error {
+    match e {
+        Error::SignedOut => Error::not_found("this invitation"),
+        other => other,
+    }
 }
 
 impl Visit {
@@ -322,7 +338,8 @@ impl Visit {
         let counted = [Who::From(self.from)];
         let try_it = self.door.guard.may_try(&counted, Instant::now());
         try_it.map_err(Fail::wait)?;
-        let user = self.door.accounts.invited(code.reveal()).await?;
+        let user = self.door.accounts.invited(code.reveal()).await;
+        let user = user.map_err(old_invitation)?;
         self.door.guard.was_right(&counted);
         Ok(user)
     }
