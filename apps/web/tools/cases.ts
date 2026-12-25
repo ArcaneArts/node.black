@@ -248,7 +248,7 @@ export const CASES: readonly Case[] = [
   { id: 'domain-mail-reads', to: '/at/tidewater.example?show=mail&me=lee' },
   { id: 'domain-mail-offline', to: '/at/tidewater.example?show=mail&plug=off' },
   { id: 'domain-mail-loading', to: '/at/tidewater.example?show=mail&slow' },
-  { id: 'domain-mail-out', to: '/at/tidewater.example?show=mail', then: async (page) => { await page.getByRole('button', { name: 'Change', exact: true }).last().click(); await page.getByRole('dialog').getByText('Through another mail server').click(); } },
+  { id: 'domain-mail-out', to: '/at/tidewater.example?show=mail&me=dana', then: async (page) => { await page.getByRole('button', { name: 'Change', exact: true }).last().click(); await page.getByRole('dialog').getByText('Through another mail server').click(); } },
   { id: 'domain-mail-new', to: '/at/projects/plover.example?show=mail', then: async (page) => {
     await page.getByRole('button', { name: 'Add an address' }).click();
     await page.getByRole('dialog').getByLabel('Address', { exact: true }).fill('hello');
