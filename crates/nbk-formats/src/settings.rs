@@ -29,8 +29,9 @@ pub struct Wish {
     pub does: Does,
     /// The new value.
     pub value: Option<Value>,
-    /// The new value as it should be spelled, such as `1.20`.
-    pub written: Option<String>,
+    /// The new value as somebody would type it, such as `1.20`, which is spelled
+    /// like that then. What is no number, day or yes is a text.
+    pub typed: Option<String>,
 }
 
 /// Letters to put in the place of others, counted in bytes.
@@ -114,8 +115,8 @@ fn put(Letters { place, text }: Letters) -> Put {
 }
 
 fn new(wish: &Wish) -> Tried<New> {
-    match (&wish.value, &wish.written) {
-        (None, Some(code)) => Ok(New::Written(code.clone())),
+    match (&wish.value, &wish.typed) {
+        (None, Some(typed)) => Ok(New::Typed(typed.clone())),
         (Some(Value::String(text)), None) => Ok(New::Text(text.clone())),
         (Some(Value::Number(number)), None) => Ok(New::Written(number.to_string())),
         (Some(Value::Bool(on)), None) => Ok(New::Bool(*on)),
@@ -124,7 +125,7 @@ fn new(wish: &Wish) -> Tried<New> {
             "value",
             "one text, number, yes or no. For more, write the file".into(),
         )),
-        (Some(_), Some(_)) => Err(("written", "say it once, here or in value".into())),
+        (Some(_), Some(_)) => Err(("typed", "say it once, here or in value".into())),
         (None, None) => Err(("value", "say what it should be".into())),
     }
 }

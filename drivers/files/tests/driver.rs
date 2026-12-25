@@ -18,7 +18,7 @@ async fn keeps_the_contract() {
     file.steps = vec![
         (
             "set_value",
-            json!({ "at": "", "written": "80", "as": "yaml" }),
+            json!({ "at": "", "typed": "80", "as": "yaml" }),
         ),
         (
             "set_value",

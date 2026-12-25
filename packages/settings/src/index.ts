@@ -1,4 +1,4 @@
-/// <reference path="./address.d.ts" />
+/// <reference path="./made.d.ts" />
 // Reads files with settings, and changes one value without touching the rest.
 // All of it happens in `crates/nbk-settings`, which the server uses as well, so
 // there is one opinion about what is safe. This is only the way there.
@@ -126,10 +126,7 @@ let loading: Promise<Settings> | undefined;
 
 /** Loads it, once for the whole page. */
 export function loadSettings(): Promise<Settings> {
-  loading ??= import('virtual:nbk-settings').then(({ default: address }) => fetch(address)).then((got) => {
-    if (!got.ok) throw new Error(`the settings reader could not be loaded: ${got.status}`);
-    return got.arrayBuffer();
-  }).then((bytes) => Settings.of(bytes));
+  loading ??= import('virtual:nbk-settings').then(({ default: made }) => Settings.of(Uint8Array.from(atob(made), (letter) => letter.charCodeAt(0))));
   // Without a connection it may be there the next time.
   loading.catch(() => { loading = undefined; });
   return loading;

@@ -110,6 +110,12 @@ fn a_number_has_to_stay_one() {
         set(Toml, "a = 1_000 # x\n", "/a", &written("0b11")),
         "a = 0b11 # x\n",
     );
+    assert!(set(Yaml, "a: 1\n", "/a", &typed("nginx:1.21")).is_err());
+    becomes(
+        set(Yaml, "a: x\n", "/a", &typed("nginx:1.21")),
+        "a: nginx:1.21\n",
+    );
+    becomes(set(Yaml, "a: x\n", "/a", &typed("1.20")), "a: 1.20\n");
     assert!(set(Toml, "a = 1\n", "/a", &written("007")).is_err());
     assert!(set(Toml, "a = 1\n", "/a", &written("1\nb = 2")).is_err());
     assert!(set(Yaml, "a: 1\n", "/a", &written("1\nb: 2")).is_err());

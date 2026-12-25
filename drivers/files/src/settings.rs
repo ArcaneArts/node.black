@@ -20,12 +20,12 @@ pub fn action() -> ActionDef {
         FieldDef::new("at", "Where, such as /server/ports/0", Holds::Text).required(),
         FieldDef::new(
             "value",
-            "New value: a text, a number, true, false or null",
+            "New value: \"a text\", a number, true, false or null",
             Holds::Any,
         ),
         FieldDef::new(
-            "written",
-            "Or as it should be spelled, such as 1.20",
+            "typed",
+            "Or as you would type it, such as 1.20 or nginx:1.21",
             Holds::Text,
         ),
         FieldDef::new(
@@ -87,7 +87,7 @@ impl Files {
             at: text("at").unwrap_or_default(),
             does,
             value: call.input.get("value").cloned(),
-            written: text("written"),
+            typed: text("typed"),
         };
         let (puts, at, on) = match self.reader.settings(&now, wish).await? {
             Done::Refused { field, why } => return Err(Error::bad_input(field, why)),

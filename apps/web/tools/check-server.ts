@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32 } from 'node:zlib';
 import { chromium, type Page } from 'playwright';
 import { comeIn, shows } from './come-in.ts';
+import { settingsTogether } from './server-settings.ts';
 
 const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
 const WEB = fileURLToPath(new URL('../dist', import.meta.url));
@@ -288,7 +289,9 @@ try {
     await line(lee, 'Sam writes this here.').waitFor({ state: 'detached' });
     await line(lee, 'And Lee writes that there.').waitFor();
   });
+  await settingsTogether({ sam, lee, origin, step });
   await step('they hear that it was shared, and that they are mentioned', lee, async () => {
+    await sam.goto(`${origin}/at/projects/launch.md`);
     await sam.locator('.nb-compose [contenteditable=true]').click();
     await sam.keyboard.type('Can you open that day, @le');
     await sam.getByRole('option', { name: /Lee/ }).waitFor();

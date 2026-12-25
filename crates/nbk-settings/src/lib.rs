@@ -589,7 +589,9 @@ fn alike(before: &Value, now: &Value, parent: usize) -> bool {
 /// into a date was a slip.
 fn kept(new: &New, near: Option<&Value>) -> Option<What> {
     let what = near.map(|one| one.what);
-    what.filter(|what| matches!(new, New::Written(_)) && matches!(what, What::Number | What::Date))
+    what.filter(|what| {
+        matches!(new, New::Written(_) | New::Typed(_)) && matches!(what, What::Number | What::Date)
+    })
 }
 
 /// Puts values one after the other, for formats that are read from the start to

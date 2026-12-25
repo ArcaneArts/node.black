@@ -46,7 +46,7 @@ async fn one_value_changes_and_nothing_else() {
             3,
         ),
         (
-            json!({ "at": "/server/port", "written": "0x1F90" }),
+            json!({ "at": "/server/port", "typed": "0x1F90" }),
             change("8080", "0x1F90"),
             "/server/port",
             3,
@@ -174,7 +174,7 @@ async fn what_cannot_be_done_says_why() {
         (
             json,
             "json",
-            json!({ "at": "/a/0", "written": "01" }),
+            json!({ "at": "/a/0", "typed": "01" }),
             "value",
             "has to be a number",
         ),

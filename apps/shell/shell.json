@@ -2,7 +2,7 @@
   "app": {
     "withGlobalTauri": true,
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob: nbk: http://nbk.localhost; media-src 'self' blob: nbk: http://nbk.localhost; frame-src 'self' blob: nbk: http://nbk.localhost; style-src 'self' 'unsafe-inline'",
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob: nbk: http://nbk.localhost; media-src 'self' blob: nbk: http://nbk.localhost; frame-src 'self' blob: nbk: http://nbk.localhost; style-src 'self' 'unsafe-inline'",
       "capabilities": [
         {
           "identifier": "shell",
