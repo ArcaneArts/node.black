@@ -1,7 +1,7 @@
 //! `nbk demo`: the same server, on a made-up organization.
 
-use crate::limits;
 use crate::serve::{House, home};
+use crate::{keep, limits};
 use clap::Args;
 use nbk_demo::{Filled, PASSWORD, PEOPLE, Size};
 use std::io::Write as _;
@@ -46,6 +46,7 @@ impl Demo {
         if self.reset {
             nbk_demo::Demo::reset(&folder).map_err(|e| e.to_string())?;
         }
+        keep::make(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let size = if self.tiny { Size::Tiny } else { Size::Normal };
         let demo = nbk_demo::Demo::open(&folder, size);
         let mut demo = demo.map_err(|e| e.to_string())?;

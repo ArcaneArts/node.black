@@ -7,6 +7,7 @@ import type { Access, Answer, Change, Connection, Entry, Event, Happened, Has, I
 import { isRef, nodeOf, partOf, refInto, refOf, refToRecord } from '../refs.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
 import { find, tally } from './query.ts';
+import { type Findable, search } from './search.ts';
 
 const RANK: Record<Level, number> = { read: 1, write: 2, admin: 3 };
 
@@ -21,6 +22,9 @@ export interface Seed {
   made?: number | undefined;
   bytes?: number | undefined;
   text?: string | undefined;
+  /** What a search finds in a file that is no text, such as a PDF. A form feed
+   * starts a new page, and the line after it is what that is called. */
+  scraped?: string | undefined;
   /** Where a browser finds its contents. */
   picture?: string | undefined;
   shares?: Record<string, Share> | undefined;
@@ -107,6 +111,7 @@ interface Node {
   /** The same for what only one person sees, by user. */
   own: Map<string, Map<string, NodeRecord>>;
   versions: Version[];
+  scraped: string | undefined;
   settings: unknown;
   lists: Readonly<Record<string, string>> | undefined;
   quota: number | null;
@@ -116,6 +121,8 @@ interface Node {
 export interface StandIn extends Wire {
   /** Pulls the plug, or puts it back. */
   plug(on: boolean): void;
+  /** Says that searching has not read everything yet, or that it has. */
+  behind(on: boolean): void;
   /** Looks through somebody else's eyes from now on. */
   as(user: string): void;
   /** Does something as somebody else, as if from another computer. */
@@ -130,6 +137,8 @@ const fail = (wrong: Wrong): never => {
 const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const nameKey = (name: string) => name.normalize('NFD').toLowerCase().toUpperCase().toLowerCase().normalize('NFC');
 const PAGE = 1000;
+/** The types of record with words that a search finds. */
+const FOUND: ReadonlySet<string> = new Set(['message', 'event', 'row']);
 
 export function play(world: World, options: { me: string; now?: () => number; wait?: number } ): StandIn {
   const now = options.now ?? Date.now;
@@ -155,6 +164,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   /** Through which connection a change was made, by its number. */
   const through = new Map<number, string>();
   const asked = new Map<OpId, number>();
+  let reading = false;
+  /** What each person opened, the last one first. */
+  const opened = new Map<string, string[]>();
   let change = 0;
   let made = 0;
   let caller = me;
@@ -180,7 +192,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const node: Node = {
       id: seed.id, name: seed.name, kind: seed.kind, parent: seed.parent, made: seed.made ?? versions[0]?.at ?? at, changed: at, by: seed.by ?? me, rev: versions.length, inside: seed.records ? 1 : 0,
       shares: new Map(Object.entries(seed.shares ?? {})), limited: seed.limited ?? false, avatar: seed.avatar ?? false, called: seed.called, link: undefined, trashed: undefined,
-      records: new Map((seed.records ?? []).map((one) => [`${one.kind}/${one.id}`, one])), own: new Map(Object.entries(seed.personal ?? {}).map(([user, all]) => [user, new Map(all.map((one) => [`${one.kind}/${one.id}`, one]))])), versions, settings: seed.settings ?? {}, lists: seed.lists, quota: seed.quota ?? null, status: seed.status ?? { health: 'fine', stats: [] },
+      records: new Map((seed.records ?? []).map((one) => [`${one.kind}/${one.id}`, one])), own: new Map(Object.entries(seed.personal ?? {}).map(([user, all]) => [user, new Map(all.map((one) => [`${one.kind}/${one.id}`, one]))])), versions, scraped: seed.scraped, settings: seed.settings ?? {}, lists: seed.lists, quota: seed.quota ?? null, status: seed.status ?? { health: 'fine', stats: [] },
     };
     nodes.set(node.id, node);
     if (node.parent !== null) children.set(node.parent, [...(children.get(node.parent) ?? []), node.id]);
@@ -396,6 +408,38 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     return [...nodes.values()].filter((one) => !one.trashed && levelOf(one.id) !== null && (!top || chain(one.id).some((up) => up.id === top)));
   };
   const sorted = (all: Node[]) => all.sort((a, b) => names.compare(a.name, b.name));
+  /** What each person used, the last one first: what they had open, and before
+   * that what they changed. */
+  const lately = (user: string): string[] => {
+    const mine = [...nodes.values()].filter((one) => one.by === user && one.changed > now() - 60 * 86_400_000 && one.kind !== 'user').sort((a, b) => b.changed - a.changed);
+    return [...new Set([...(opened.get(user) ?? []), ...mine.map((one) => one.id)])].slice(0, 30);
+  };
+  /** Everything with words in it that the caller can open. */
+  function* findable(under?: string | null): Generator<Findable> {
+    const top = under ? nodeOf(entryOf(find1(under)).ref) : undefined;
+    const str = (value: unknown) => (typeof value === 'string' ? value : '');
+    for (const node of readable(under)) {
+      const entry = entryOf(node);
+      const above = entry.above.map((one) => one.name);
+      const last = node.versions.at(-1);
+      if (node.id !== top) yield { ref: entry.ref, entry, title: node.called ?? node.name, text: node.scraped ?? last?.text ?? '', when: null, changed: node.changed, by: userName(node.by), from: null, facts: {}, above };
+      const inside = [...above, node.name];
+      for (const one of [...node.records.values(), ...(node.own.get(caller)?.values() ?? [])]) {
+        if (!FOUND.has(one.kind) || one.fields.gone) continue;
+        const { fields } = one;
+        const from = str(fields.from);
+        const words = str(fields.text) || str(fields.start);
+        const title = str(fields.title) || str(fields.subject) || words.slice(0, 80);
+        if (!title && !words) continue;
+        const when = [fields.at, fields.start].find((each) => typeof each === 'number') as number | undefined;
+        const has = [...(Array.isArray(fields.has) ? fields.has.map(String) : []), ...(Array.isArray(fields.files) && fields.files.length > 0 ? ['file'] : [])];
+        yield { ref: refToRecord(node.id, one.kind, one.id), entry, title, text: words, when: when ?? null, changed: when ?? node.changed, by: nodes.has(from) ? userName(from) : null, from: from && !nodes.has(from) ? `${str(fields.name)} <${from}>`.trim() : null, facts: { ...fields, has }, above: inside };
+      }
+      for (const thread of threads.get(node.id) ?? []) for (const one of thread.remarks) {
+        yield { ref: refToRecord(node.id, '_talk', thread.id), entry, title: `Comment on ${node.name}`, untitled: true, text: one.text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1'), when: one.at, changed: one.at, by: one.who.user, from: null, facts: { comment: true }, above: inside };
+      }
+    }
+  }
   const accessOf = (node: Node): Access => {
     const way = chain(node.id);
     const users = [...nodes.values()].filter((one) => one.kind === 'user');
@@ -518,19 +562,25 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return { items: items.map((one) => entryOf(one)), next };
     },
     find: ({ kind, shape, under, after, limit }) => page(sorted(readable(under).filter((one) => (!kind || one.kind === kind) && (!shape || kinds.get(one.kind)?.kind.provides.some((each) => each.shape === shape)))).map((one) => entryOf(one)), after, limit),
-    search: ({ text, under, kind, after, limit }) => {
+    search: (input) => ({ ...page(search(findable(input.under), input, now()), input.after, input.limit ?? 50), reading }),
+    suggest: ({ text, what, under, kind, limit }) => {
       const like = text.trim().toLowerCase();
-      if (!like) return { items: [], next: null };
-      const hits = readable(under).filter((one) => !kind || one.kind === kind).flatMap((one): Answer<'search'>['items'] => {
-        const title = one.name.toLowerCase().indexOf(like);
-        const words = one.versions.at(-1)?.text ?? '';
-        const at = words.toLowerCase().indexOf(like);
-        if (title < 0 && at < 0) return [];
-        const from = Math.max(0, at - 40);
-        const around = at < 0 ? '' : words.slice(from, at + like.length + 60).replace(/\s+/g, ' ');
-        return [{ ref: refOf(one.id), entry: entryOf(one), title: one.name, text: around, marks: at < 0 ? [] : [[at - from, at - from + like.length]], title_marks: title < 0 ? [] : [[title, title + like.length]], at: null, when: one.changed }];
-      });
-      return page(hits.sort((a, b) => a.title.toLowerCase().indexOf(like) - b.title.toLowerCase().indexOf(like) || names.compare(a.title, b.title)), after, limit);
+      const all = what ?? 'all';
+      const offer = (one: Node, name: string, person: boolean): Answer<'suggest'> => {
+        const at = like ? name.toLowerCase().search(new RegExp(`(?<![\\p{L}\\p{N}])${like.replace(/[^\p{L}\p{N} ]/gu, '\\$&')}`, 'u')) : 0;
+        if (at < 0) return [];
+        const { ref, above } = entryOf(one);
+        return [{ ref, name, kind: person ? '' : one.kind, user: person ? userName(one.id) : null, above: person ? [] : above, marks: like ? [[at, at + like.length]] : [] }];
+      };
+      const people = all === 'all' || all === 'people' ? [...nodes.values()].filter((one) => one.kind === 'user').flatMap((one) => offer(one, one.called ?? one.name, true)) : [];
+      const inTree = all === 'people' ? [] : readable(under).filter((one) => one.kind !== 'user' && (!kind || one.kind === kind) && (all !== 'folders' || holds(one))).flatMap((one) => offer(one, one.name, false));
+      const last = lately(caller);
+      const used = (one: Answer<'suggest'>[number]) => { const at = last.indexOf(nodeOf(one.ref)); return at < 0 ? last.length : at; };
+      if (!like) return [...people, ...inTree].filter((one) => used(one) < last.length).sort((a, b) => used(a) - used(b)).slice(0, limit ?? 8);
+      // Whatever starts with it comes first, then what was used last, then the
+      // shorter name.
+      const first = (one: Answer<'suggest'>[number]) => Math.min(1, one.marks[0]?.[0] ?? 0);
+      return [...people, ...inTree].sort((a, b) => first(a) - first(b) || used(a) - used(b) || a.name.length - b.name.length).slice(0, limit ?? 8);
     },
     kinds: () => world.drivers.map((one) => one.manifest),
     create: ({ in: into, id, name, kind, text, rename, input }, _, bytes) => {
@@ -882,6 +932,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const all = (present.get(node.id) ?? []).filter((one) => one.screen !== screen);
       const next = [...all, { user: userName(caller), through: null, screen, place: where ?? null, since: now() }];
       present.set(node.id, next);
+      opened.set(caller, [node.id, ...(opened.get(caller) ?? []).filter((one) => one !== node.id)]);
       tellAll({ type: 'here', ref: refOf(node.id), who: next }, node.id);
       return next;
     },
@@ -982,6 +1033,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       plugged = on;
       for (const tell of onlineTells) tell();
       if (on) for (const watcher of watchers) queueMicrotask(() => watcher.hear({ type: 'behind' }));
+    },
+    behind(on) {
+      reading = on;
     },
     as(user) {
       me = user;
