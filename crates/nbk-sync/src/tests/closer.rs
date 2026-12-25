@@ -962,7 +962,11 @@ fn flaws_are_noticed_one_by_one() {
     use super::attack;
     let closed = "puts a copy of something closed where others can open it";
     let only_copy = "clears what the server does not have";
-    let tests: [(&'static str, fn()); 16] = [
+    let tests: [(&'static str, fn()); 17] = [
+        (
+            "lets two things have one name after sparing one",
+            what_is_spared_shares_its_name_with_nothing,
+        ),
         (
             "looks for a name where it is not",
             a_name_is_looked_for_where_the_thing_still_is,
@@ -1105,6 +1109,61 @@ fn a_name_that_comes_back_is_there_once() {
     assert_eq!(names, right);
     assert_eq!(desk.text(DANA, "/plan.md").unwrap(), "one");
     assert_eq!(desk.text(DANA, "/docs/a.md").unwrap(), "a");
+}
+
+/// Dana throws a folder away on a train and makes a new one with its name. Sam changed
+/// something in the old one meanwhile, so that is back. The server cannot tell her that
+/// the name is taken, because by now she may only read there. A random play found two
+/// with one name.
+#[test]
+fn what_is_spared_shares_its_name_with_nothing() {
+    let mut desk = Desk::new();
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    let older = desk.file(MAC, &docs, "older.md", "one");
+    let boats = desk.folder(MAC, &id(TOP), "boats");
+    let ropes = desk.file(MAC, &boats, "ropes.md", "one");
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    for folder in [&docs, &boats] {
+        let trash = op::Trash {
+            r#ref: folder.clone().into(),
+            base: None,
+        };
+        desk.do_it(DANA, trash).unwrap();
+    }
+    let new = desk.folder(DANA, &id(TOP), "docs");
+    desk.file(DANA, &new, "new.md", "new");
+    // This one is no folder, so the two cannot become one.
+    desk.file(DANA, &id(TOP), "boats", "a list of boats");
+    // Dana's device hears that she may only read, and then the connection ends once more.
+    desk.world().share(TOP, "dana", Some(Level::Read));
+    desk.on(DANA).line.plug(true);
+    let knows = |desk: &mut Desk| {
+        let device = desk.device(DANA);
+        let node = device.it.db.read(|c| crate::nodes::find(c, &boats));
+        node.unwrap().unwrap().level() == Some(Level::Read)
+    };
+    while !knows(&mut desk) {
+        desk.on(DANA).step().unwrap();
+    }
+    desk.on(DANA).line.plug(false);
+    desk.write(MAC, &older, "two");
+    desk.write(MAC, &ropes, "two");
+    desk.on(MAC).settle().unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    let names = desk.names(DANA, &id(TOP));
+    assert_eq!(names, ["boats", "boats (from Dana's PC)", "docs"]);
+    let all = [
+        ("/docs/older.md", "two"),
+        ("/docs/new.md", "new"),
+        ("/boats/ropes.md", "two"),
+        ("/boats (from Dana's PC)", "a list of boats"),
+    ];
+    for (path, text) in all {
+        assert_eq!(desk.text(DANA, path).unwrap(), text, "{path}");
+    }
+    assert_eq!(desk.names(MAC, &id(TOP)), ["boats", "docs"]);
 }
 
 /// Dana makes a file on a train and moves it to another folder. By the time it goes

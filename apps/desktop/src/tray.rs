@@ -222,7 +222,9 @@ pub fn tray(status: &Status, resumes: Option<Time>, home: Option<&Path>) -> Tray
     let asks = needs.iter().filter(|need| need.asks).count();
     let wait = status.waiting + status.coming;
     let moving: Vec<MovingRow> = status.moving.iter().take(MOVING).map(moving_row).collect();
-    let on_its_way = wait.max(status.moving.len());
+    // Seen here and not read yet. Nobody else has them, so not everything is in step.
+    let unread: usize = status.folders.iter().map(|one| one.unread).sum();
+    let on_its_way = (wait + unread).max(status.moving.len());
 
     let (glance, title, note) = if status.signed_out && !status.cut_off {
         let note = "Nothing is synced until you sign in".to_owned();
@@ -841,6 +843,18 @@ mod tests {
     }
 
     /// Signed out comes back by signing in. Cut off was done by somebody, and they should know.
+    /// Somebody closes the lid because of these words.
+    #[test]
+    fn nothing_is_in_step_before_it_was_read() {
+        let mut now = scene(Scene::InStep);
+        assert_eq!(show(&now).glance, Glance::InStep);
+        now.folders[0].unread = 3;
+        now.folders[0].left = 3;
+        let shown = show(&now);
+        assert_eq!(shown.glance, Glance::Moving);
+        assert_eq!(shown.title, "3 things on their way");
+    }
+
     #[test]
     fn cut_off_is_not_the_same_as_signed_out() {
         let mut now = scene(Scene::InStep);

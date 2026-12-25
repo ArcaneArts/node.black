@@ -210,6 +210,8 @@ mod tests {
             state: FolderState::Fine,
             left: 0,
             problems: vec![],
+            unread: 0,
+            looked: true,
             own: None,
             inside: None,
         }

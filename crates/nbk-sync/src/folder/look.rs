@@ -362,7 +362,31 @@ impl Look<'_> {
         Ok(())
     }
 
+    /// Says how much was seen and not read yet, and tells people if that is new.
+    fn unread(&self, now: usize) {
+        let mut tended = self.it.tended();
+        let Some(one) = tended.get_mut(&self.root.id) else {
+            return;
+        };
+        let before = std::mem::replace(&mut one.unread, now);
+        drop(tended);
+        if (before > 0) != (now > 0) {
+            self.it.tell(crate::Heard::Folder(self.root.id));
+        }
+    }
+
     fn take_in(mut self) -> Result<Looked> {
+        // Reading takes a while, and until then nobody else knows of any of this.
+        let is_file = |row: &Row| !row.is_folder;
+        let written = |one: &&(Row, NodeId, String, PathBuf, Seen)| {
+            is_file(&one.0) && !one.0.seen.is_some_and(|was| was.same_contents(&one.4))
+        };
+        let all = self.changed.len() + self.fresh.len() + self.moved.iter().filter(written).count();
+        if !broken!("says that all is well while it has not read everything") {
+            self.unread(all);
+        }
+        // What waits for another look.
+        let waits = std::cell::Cell::new(0);
         let mut found = Found::default();
         let mut wait: Option<Duration> = None;
         let (mut files, mut bytes) = (0, 0);
@@ -370,10 +394,12 @@ impl Look<'_> {
         let mut read = |look: &mut Self, path: &Path, seen: &Seen| -> Result<Option<_>> {
             if let Err(left) = look.is_quiet(path, seen) {
                 wait = Some(wait.map_or(left, |wait| wait.min(left)));
+                waits.set(waits.get() + 1);
                 return Ok(None);
             }
             if files >= FILES || bytes >= BYTES {
                 more = true;
+                waits.set(waits.get() + 1);
                 return Ok(None);
             }
             match look.it.capture(path, seen) {
@@ -387,6 +413,7 @@ impl Look<'_> {
                 }
                 Err(Error::Busy { .. }) => {
                     wait = Some(wait.map_or(QUIET, |wait| wait.min(QUIET)));
+                    waits.set(waits.get() + 1);
                     Ok(None)
                 }
                 Err(Error::Full) => Err(Error::Full),
@@ -469,6 +496,13 @@ impl Look<'_> {
         let went = !found.gone.is_empty();
         self.it.take_in(self.root, found)?;
         drop(storing);
+        // Not before the rest is written down, so that it is counted there or here.
+        if !broken!("says that all is well while it has not read everything") {
+            self.unread(waits.get());
+        }
+        if let Some(one) = self.it.tended().get_mut(&self.root.id) {
+            one.looked = true;
+        }
         if went && let Some(one) = self.it.tended().get_mut(&self.root.id) {
             // The answer was about this, and not about the next time.
             one.may_go = false;

@@ -59,6 +59,13 @@ pub struct Folder {
     pub state: FolderState,
     /// How many files are still to come, or to go out.
     pub left: usize,
+    /// How many of those are only seen: somebody changed them here, and they are not read
+    /// yet, because they have to be quiet for a moment or there are many. The server
+    /// knows nothing of them.
+    pub unread: usize,
+    /// Whether everything in it was looked at since this program started. Before that,
+    /// nobody knows what somebody did in it meanwhile.
+    pub looked: bool,
     /// What cannot be kept in step in it, and why.
     pub problems: Vec<Problem>,
     /// How it stands, if something else looks after it, such as Git.
@@ -230,6 +237,10 @@ pub(crate) struct Tended {
     pub gone: HashMap<NodeId, Duration>,
     /// Somebody said that all of it may go.
     pub may_go: bool,
+    /// See [`Folder::unread`].
+    pub unread: usize,
+    /// See [`Folder::looked`].
+    pub looked: bool,
     /// The same for what something else looks after in there.
     pub own_gone: HashMap<i64, Duration>,
     /// The node, if something else looks after this folder.
@@ -484,6 +495,8 @@ const ALL_FILES: &str = "DELETE FROM files WHERE folder = ?1 RETURNING node";
 /// device of something that has to be here. Then it has to come again.
 fn forget_files(tx: &Tx<'_>, sql: &str, values: &[&dyn rusqlite::ToSql]) -> Result<usize> {
     let gone = all(tx, sql, values, |r| crate::db::id(r, 0))?;
+    // Copies that were only here because of them can go too.
+    tx.dropped.set(tx.dropped.get() || !gone.is_empty());
     if broken!("does not get again what went with a folder") {
         return Ok(gone.len());
     }
@@ -942,6 +955,10 @@ impl Inner {
         self.save(|tx| {
             forget_files(tx, ALL_FILES, &[&root.id])?;
             run(tx, "DELETE FROM problems WHERE folder = ?1", &[&root.id])?;
+            if matches!(state, FolderState::PutAway { .. }) && find(tx, &root.node)?.is_some() {
+                // Also what somebody still put in it while it was leaving.
+                nodes::let_rest(tx, &root.node)?;
+            }
             set_state(tx, root.id, &state)
         })?;
         // It may belong into another folder now.
@@ -1155,7 +1172,7 @@ impl Device {
             if let Some(mut node) = find(tx, &root.node)? {
                 node.chosen = false;
                 node.store(tx)?;
-                nodes::settle(tx, &root.node)?;
+                nodes::let_rest(tx, &root.node)?;
             }
             Ok(())
         })?;
@@ -1244,26 +1261,30 @@ impl Device {
     /// Every folder on this computer that is kept in step.
     pub fn folders(&self) -> nbk_core::Result<Vec<Folder>> {
         self.it.may_show()?;
-        // What is said while somebody is at it is not written down yet.
-        let said: HashMap<i64, own::OwnState> = {
+        // What is only known while the program runs.
+        let now: HashMap<i64, (Option<own::OwnState>, usize, bool)> = {
             let tended = self.it.tended();
-            let said = tended.iter();
-            said.filter_map(|(id, one)| Some((*id, one.said.clone()?)))
+            let now = tended.iter();
+            now.map(|(id, one)| (*id, (one.said.clone(), one.unread, one.looked)))
                 .collect()
         };
         let all = self.it.db.read(|c| {
             let mut out = Vec::new();
             for root in roots(c)? {
                 let node = find(c, &root.node)?;
+                let (said, unread, looked) = now.get(&root.id).cloned().unwrap_or_default();
                 out.push(Folder {
                     id: root.id,
                     name: node.map(|node| node.name).unwrap_or_default(),
-                    left: left(c, &root)?,
+                    left: left(c, &root)? + unread,
+                    unread,
+                    // Whoever looks after it by itself says how it stands.
+                    looked: looked || root.own.is_some(),
                     problems: problems(c, root.id, 1000)?,
-                    own: root.own.as_ref().map(|_| {
-                        let now = said.get(&root.id).or(root.said.as_ref());
-                        now.cloned().unwrap_or_default()
-                    }),
+                    own: root
+                        .own
+                        .as_ref()
+                        .map(|_| said.or_else(|| root.said.clone()).unwrap_or_default()),
                     inside: root.inside,
                     node: root.node,
                     path: root.path,

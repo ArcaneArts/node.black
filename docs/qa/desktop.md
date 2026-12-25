@@ -46,9 +46,9 @@ Keep Finder with `~/node.black/booking` and the app with `booking` beside each o
 | | Do this | And this happens |
 | --- | --- | --- |
 | DESK-32 | `cd ~/node.black/booking/boathouse && git status && git log -3` | You are on `main`, nothing is changed, and the last commits are those in the app |
-| DESK-33 | Make a file, `git add .`, `git commit -m "From the Mac"` and `git push` | It asks for no name and no password. The commit is in the app. |
+| DESK-33 | `git switch -c from-the-mac`, make a file, `git add .`, `git commit -m "From the Mac"` and `git push -u origin from-the-mac` | It asks for no name and no password. The branch is in the app. On `main` the server says "main changes through a pull request", because it is protected there. |
 | DESK-34 | Change a file there and do not commit it. Wait a minute, and look at the small window. | Behind `boathouse` stands "1 changed file not pushed". It is no warning, and the icon stays as it is. |
-| DESK-35 | In the app, change another file of `boathouse` on `main`. Wait a minute. | Your change is still there, and the new commit is not in your files yet. After `git stash`, a minute later, it is. |
+| DESK-35 | In the app, change another file on the branch `from-the-mac`. Wait a minute. | Your change is still there, and the new commit is not in your files yet. After `git stash`, a minute later, it is. |
 | DESK-36 * | Move `boathouse` to the trash in Finder | The repository is still in the app, for everybody. The small window says "Not on this Mac", and "Bring it back" in its menu does that. |
 | DESK-37 | Leave a file uncommitted, and switch "Always sync" off for `booking` | The other files leave Finder. `boathouse` stays, and the small window says why. |
 

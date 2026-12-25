@@ -55,7 +55,7 @@ export function useNodeActs(): Acts<Entry> {
         does: (on) => {
           const was = device.of(on.ref) ?? 'online';
           device.keep?.(on.ref, was === 'always' ? 'here' : 'always');
-          say(was === 'always' ? `${on.name} may be cleared to make room` : `${on.name} is kept on ${device.name}`, () => device.keep?.(on.ref, was));
+          say(was === 'always' ? (device.files ? `${on.name} leaves ${device.name}, and stays on the server` : `${on.name} may be cleared to make room`) : `${on.name} is kept on ${device.name}`, () => device.keep?.(on.ref, was));
         },
       },
       bring: {

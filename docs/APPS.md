@@ -310,6 +310,10 @@ The pages are in [`apps/desktop/web/first`](../apps/desktop/web/first/where.tsx)
 
 - **What is always synced** stands in `~/node.black`, each folder under its own name. Two with the same name are told apart: `photos` and `photos (dana)`. A name that is on the disk already is never taken over.
 - **Switching "Always sync" off** takes the files off the disk that the server has confirmed. Each is looked at once more right before it goes. A file the server does not have stays where it is, and the tray says so.
+- **A repository** is a checkout, also inside of a synced folder. [DESIGN.md](DESIGN.md#repositories-sync-as-checkouts) says what happens in one by itself. It needs the Git of the computer. Without one the tray says how to get it.
+- **Signing out** stops everything and leaves every file. The app stops its engine first, and only then does the server hear of it, because a key that was signed out gets the same answer as one that somebody cut off.
+- **"Everything is in step"** is only said once everything was read. A file that somebody just saved waits for a moment of quiet, and counts as on its way from the first look.
+- **After the lid was closed,** or in another network, the app notices within three seconds and asks the server at once.
 - **A folder somebody has** stays where it is. "Sync a folder" in the tray, or a right-click in Finder, puts it in their own folder in the tree, where only they can open it. Moving it elsewhere or sharing it comes after that. So there is no question between wanting it and having it.
 
 "Sync with node.black" is a service, which any Mac app may offer in its `Info.plist` ([`mac.plist`](../apps/main/mac.plist)). On macOS 26 it stands right in the menu of a folder. With more than a few services, macOS moves all of them one level down, to "Services". It works with the signature that every build has, comes and goes with the app, and starts the app if it is not running. A Finder extension was tried as well and loaded. It could put marks on icons, but somebody has to allow it in System Settings first, so it is not used.

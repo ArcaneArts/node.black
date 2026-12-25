@@ -39,8 +39,9 @@ no() { echo "  WRONG $1"; wrong=1; }
 soon() { local from=$SECONDS; until eval "$1" 2>/dev/null; do if ((SECONDS - from > 60)); then no "$2"; return 1; fi; sleep 0.1; done; fine "$2 ($((SECONDS - from)) s)"; }
 is() { if eval "$1"; then fine "$2"; else no "$2"; fi; }
 
-# The key of the app, from the keychain of the trial.
-security_key() { own find-generic-password -s black.node.main -a server -w "$ring"; }
+# The key of the app, the way Git asks for it. Never with `security`: that is another program, and
+# macOS would ask whoever sits here whether it may.
+key_of_app() { printf 'protocol=http\nhost=127.0.0.1:%s\n\n' "$port" | HOME=$home CFFIXED_USER_HOME=$home "$app" git-credential "$home/Library/Application Support/black.node.main" get | sed -n 's/^password=//p'; }
 
 turn=0
 # Does something in a window of the app, `main` or `tray`, and prints what came of it.
@@ -90,10 +91,10 @@ boats=$disk/booking/boathouse
 theirs() { HOME=$home git -C "$boats" -c user.name=Sam -c user.email=sam@tidewater.example -c credential.interactive=false "$@"; }
 soon '[ -d "$boats/.git" ] && [ -z "$(theirs status --porcelain)" ]' "the one in booking has its files here"
 theirs log --oneline -1 > /dev/null; is '[ "$(theirs rev-parse HEAD)" = "$(theirs rev-parse @{upstream})" ]' "it is where the server is"
-echo "wind at eight" > "$boats/from the Mac.md"; theirs add . && theirs commit -qm "From the Mac" && theirs push -q 2>> "$said"
-is 'theirs ls-remote origin HEAD 2>> "$said" | grep -q "$(theirs rev-parse HEAD)"' "Git in a terminal pushes, and nobody typed a key"
-is '! grep -rqF "$(security_key)" "$boats/.git"' "and the key is in none of its files"
-soon 'tray | grep -q "boathouse | On "' "the tray says which branch"
+echo "wind at eight" > "$boats/from the Mac.md"; theirs switch -qc from-the-mac && theirs add . && theirs commit -qm "From the Mac" && theirs push -qu origin from-the-mac 2>> "$said"
+is 'theirs ls-remote origin from-the-mac 2>> "$said" | grep -q "$(theirs rev-parse HEAD)"' "Git in a terminal pushes, and nobody typed a key"
+key=$(key_of_app); is '[ -n "$key" ] && ! grep -rqF "$key" "$boats/.git"' "and the key is in none of its files"
+soon 'tray | grep -q "boathouse | On from-the-mac"' "the tray says which branch"
 
 echo "Without a server, halfway through"
 head -c 40000000 /dev/urandom > "$disk/booking/large.bin"; sleep 1; stop $demo

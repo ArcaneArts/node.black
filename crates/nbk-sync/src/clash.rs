@@ -671,6 +671,7 @@ pub(crate) fn spare(tx: &Tx<'_>, here: &Here, node: &NodeId, itself: bool) -> Re
     if !itself && nodes::get(tx, node)?.gone {
         return Ok(());
     }
+    let mut back = Vec::new();
     for (steps, id) in way.iter().enumerate() {
         let waits = waiting::of_node(tx, id)?;
         let trash = waits
@@ -696,9 +697,19 @@ pub(crate) fn spare(tx: &Tx<'_>, here: &Here, node: &NodeId, itself: bool) -> Re
         let name = nodes::get(tx, id)?.name;
         let node = id.clone();
         note(tx, here, &Note::Spared { node, name })?;
+        back.push(id.clone());
     }
     for id in way {
         nodes::refresh(tx, &id)?;
+    }
+    for id in back {
+        // Something new may have its name by now.
+        if let Some(node) = find(tx, &id)?
+            && let Some(folder) = &node.parent
+            && !broken!("lets two things have one name after sparing one")
+        {
+            make_way(tx, here, folder, &node.name)?;
+        }
     }
     Ok(())
 }

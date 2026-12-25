@@ -206,7 +206,7 @@ fn follow(
         }
         // It has to stay that way for a moment, because a file that was just
         // written is only looked at once it is quiet.
-        let at_rest = left == 0 && status.online && now.state == FolderState::Fine;
+        let at_rest = left == 0 && now.looked && status.online && now.state == FolderState::Fine;
         rests = match (at_rest, rests) {
             (false, _) => None,
             (true, None) => Some(Instant::now()),
