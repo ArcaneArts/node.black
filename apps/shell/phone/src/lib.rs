@@ -189,6 +189,36 @@ pub fn early() {
     unsafe { nbk_early() }
 }
 
+/// How it is with a computer in the same network.
+#[cfg(target_os = "ios")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Near {
+    /// It answers.
+    There,
+    /// The system does not let this app into the network.
+    Closed,
+    /// Nobody answers.
+    Nobody,
+}
+
+/// Connects once, and lets iOS ask whether this app may. `ios/Sources/Near.swift` has the other
+/// half. It takes as long as somebody thinks about it, so it needs a thread of its own.
+#[cfg(target_os = "ios")]
+pub fn near(host: &str, port: u16) -> Near {
+    unsafe extern "C" {
+        fn nbk_near(host: *const std::ffi::c_char, port: u16) -> i32;
+    }
+    let Ok(host) = std::ffi::CString::new(host) else {
+        return Near::Nobody;
+    };
+    // SAFETY: the name is there until it returns, and it only reads it.
+    match unsafe { nbk_near(host.as_ptr(), port) } {
+        0 => Near::There,
+        1 => Near::Closed,
+        _ => Near::Nobody,
+    }
+}
+
 /// The plugin.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("nbk-phone")

@@ -149,6 +149,10 @@ pub(crate) async fn find_server(line: State<'_, Line>, text: String) -> Reply<Fo
     let typed = address::read(&text).ok_or_else(|| {
         Fail::Said(json!({"error": "bad_input", "field": "address", "why": "is not an address"}))
     })?;
+    #[cfg(target_os = "ios")]
+    if let Some(address) = typed.try_these.first() {
+        may_go_near(address).await?;
+    }
     let mut wrong = Fail::Unreachable("Nobody answers there".into());
     for address in typed.try_these {
         match line.stranger(address.clone()).about().await {
@@ -163,6 +167,28 @@ pub(crate) async fn find_server(line: State<'_, Line>, text: String) -> Reply<Fo
         }
     }
     Err(wrong)
+}
+
+/// iOS only lets an app reach computers in the same network once somebody allowed it. This lets it ask,
+/// and says so if the answer was no. Whatever else is wrong, whoever connects next finds out.
+#[cfg(target_os = "ios")]
+async fn may_go_near(address: &tauri::Url) -> Reply<()> {
+    use tauri_plugin_nbk_phone::{Near, near};
+    if !address::near(address) {
+        return Ok(());
+    }
+    let host = address.host_str().unwrap_or_default();
+    let host = host.trim_matches(['[', ']']).to_owned();
+    let port = address.port_or_known_default().unwrap_or(443);
+    let found = tauri::async_runtime::spawn_blocking(move || near(&host, port)).await;
+    match found.map_err(Fail::here)? {
+        Near::Closed => Err(Fail::Said(json!({
+            "error": "refused",
+            "message": "iOS does not let this app into your network. Turn it on in Settings, \
+                        Privacy & Security, Local Network, and try again.",
+        }))),
+        Near::There | Near::Nobody => Ok(()),
+    }
 }
 
 /// This app belongs to that server from now on. With nothing, it belongs to none, and forgets the
