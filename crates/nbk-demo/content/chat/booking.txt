@@ -1,0 +1,20 @@
+-28 10:00 sam Settings and opening hours are files now, so Jo can change the hours without me. Break something, it keeps the old one.
+-28 10:20 jo I changed something. Did it work?
+-28 10:21 sam It did
+-19 09:15 sam Claude, please read [how it works]({{ref /booking/how it works.md}}) and the three decisions, then tell me what you would test first.
+-19 09:17 claude What happens in the last second of the ten minutes. A slot is held, the time runs out, and somebody is still typing their name. The text does not say who wins.
+-19 09:25 sam [wins] Whoever was first. And it is probably not what the code does
+-18 14:30 jo The wind on the breakwater said 0 all morning. It was not 0.
+-18 14:42 sam The sensor had a gull on it. Really. Lee took a picture.
+-18 14:43 +🐦 jo
+-5 15:20 jo [same] Lee and I tried it on two phones and we both have hull 7 at two o'clock
+-5 15:22 lee >same I was first
+-5 15:31 sam >same I see it. A held slot counts as free again while the second page is open. Claude found that one three weeks ago and I said later.
+-5 15:33 claude >same I can write a test for it first, so that we see it fail.
+-5 15:34 sam >same Yes please
+-4 11:12 claude The test fails the way Jo described. The fix is four lines: the hold is checked again in the same step that writes the name.
+-4 11:40 sam Read it, like it, merged. Thank you both, also for being impatient on two phones.
+-4 11:41 +🙌 jo
+-1 09:02 claude Errors since yesterday: 3. Two are a phone that lost its connection on the jetty, one is the weather station answering after 31 seconds. The log is [here]({{ref /booking/errors.log}}).
+~64 sam [tide] [@Jo]({{ref /users/jo}}) should the letter say when the tide is low? People keep asking about the mud
+~58 jo >tide Yes. And that boots are a good idea

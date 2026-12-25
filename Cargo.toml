@@ -15,6 +15,7 @@ publish = false
 
 [workspace.dependencies]
 nbk-core = { path = "crates/nbk-core" }
+nbk-demo = { path = "crates/nbk-demo" }
 nbk-driver = { path = "crates/nbk-driver" }
 nbk-driver-test = { path = "crates/nbk-driver-test" }
 nbk-formats = { path = "crates/nbk-formats" }
@@ -54,6 +55,9 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.nbk-driver-test]
 opt-level = 1
+# It paints pictures, point by point.
+[profile.dev.package.nbk-demo]
+opt-level = 2
 
 # It has checks for its own authors that stop on damaged mail. A release build
 # leaves them out and reads on, so tests should see the same.
