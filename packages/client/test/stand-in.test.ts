@@ -167,7 +167,7 @@ test('what is personal is given to its owner, and told to nobody else', async ()
   const field = (id: string, holds: FieldDef['holds']): FieldDef => ({ id, name: id, holds, required: false, indexed: false, worked_out: false });
   const act = (id: string): ActionDef => ({ id, name: id, needs: 'read', on: null, below: false, can_wait: true, undo: 'automatic', adds: null, anyone: false, input: [field('n', 'number')] });
   const kind: Kind = {
-    id: 'log', name: 'Log', backing: 'owned', sync: 'records', extensions: [], activity: [], runners: [], provides: [], notices: [], live: [], defined_by: null, copy_last: [], holds_nodes: false, settings: [], tucked: false,
+    id: 'log', name: 'Log', backing: 'owned', sync: 'records', extensions: [], input: [], activity: [], runners: [], provides: [], notices: [], live: [], defined_by: null, copy_last: [], holds_nodes: false, settings: [], tucked: false,
     records: [{ id: 'line', personal: false, file: null, of: null, fields: [field('n', 'number')] }, { id: 'mark', personal: true, file: null, of: null, fields: [field('n', 'number')] }], actions: [act('mark'), act('write')],
   };
   const driver: PlayedDriver = {

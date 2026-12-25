@@ -71,6 +71,8 @@ Most drivers use none of these.
 
 **People without access.** An action can be marked for anyone. Once an Admin of the node switches it on, people here who cannot open the node may use it. It may only reply, such as with when somebody is free, or add one type of record, such as an answer to a form.
 
+**Something to make one with.** A kind can say what making one takes, in `input`, the same way an action does. It is checked and drawn like that, and AIs and programs read it in the list of kinds. A field can hold an uploaded file, so a repository is made from a Git bundle, or a password. A kind that says nothing gets whatever somebody sent, as they sent it.
+
 **Fields that people define.** A table's columns are records in the table itself. `kind` turns them into the kind of that one table, and everything else is checked by it. So adding a column has undo, history and sync like any other change.
 
 **Fields that are worked out.** The result of a formula is not stored, so it is never out of date. `show` adds it when somebody looks.

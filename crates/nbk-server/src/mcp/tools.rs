@@ -419,7 +419,7 @@ async fn prepare_create(
     let Some(kind) = kinds.find(|kind| kind.id == wanted) else {
         return Ok(Times::default());
     };
-    read_moments(&kind.settings, values)?;
+    read_moments(&kind.input, values)?;
     Ok(Times::of(&kind))
 }
 

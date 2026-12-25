@@ -564,6 +564,13 @@ export type Kind = {
   holds_nodes: boolean;
   /** Unique across all drivers, such as `calendar`. */
   id: string;
+  /**
+   * What making one takes, checked and drawn like the input of an action. An
+   * uploaded file is a `Holds::Blob`. Without any of these, whatever
+   * somebody sends goes to `Driver::create` as it is,
+   * and no upload is kept for it.
+   */
+  input: FieldDef[];
   /** Messages between people who have the node open that nobody saves. */
   live: LiveDef[];
   /** What people call one of these. */
