@@ -38,6 +38,7 @@ impl Tree {
             sharing: Default::default(),
             defined: Default::default(),
             runs: Default::default(),
+            listening: Default::default(),
             reach: Default::default(),
             salt: Default::default(),
             turns: Default::default(),
@@ -266,6 +267,21 @@ impl Inner {
         self.run_as(&me, request, bytes, work)
     }
 
+    /// The same for a driver that looks around for somebody. It gets what they
+    /// can open, and nothing changes.
+    pub(crate) fn look_for(&self, caller: &Caller, op: Op, work: &Work) -> Result<Answer> {
+        let looks = op.about().does == Does::Looks && op.about().body != Body::Events;
+        if !looks && !matches!(op, Op::Call(_)) {
+            let why = format!("{} while looking around", op.about().id);
+            return Err(Error::unsupported(why));
+        }
+        let me = Me {
+            looking: true,
+            ..self.me(caller)?
+        };
+        self.run_as(&me, Request::from(op), None, work)
+    }
+
     fn run_as(
         &self,
         me: &Me,
@@ -296,7 +312,8 @@ impl Inner {
     /// Only an AI is let off asking for access by itself. Whoever can give it
     /// hears that it ran into something.
     fn refused(&self, me: &Me, op: &Op, e: &Error) {
-        if let (true, Error::NoAccess { needs }) = (me.ai, e) {
+        // Something that looks around for them is not them asking.
+        if let (true, Error::NoAccess { needs }) = (me.ai && !me.looking, e) {
             // If it is closed, they only hear that. Whoever decides hears what it
             // was for.
             let needs = match op.about().needs {
@@ -309,7 +326,7 @@ impl Inner {
 
     /// What every operation has to pass. It goes by the list of operations, so
     /// one that is added there is checked here from the start.
-    fn gate(&self, me: &Me, op: &Op) -> Result<Option<Found>> {
+    pub(crate) fn gate(&self, me: &Me, op: &Op) -> Result<Option<Found>> {
         let at = match op.target() {
             None => None,
             Some(target) => Some(self.find(me, target, follows(op))?),
@@ -357,7 +374,7 @@ impl Inner {
         Ok(at)
     }
 
-    fn act(
+    pub(crate) fn act(
         &self,
         me: &Me,
         by: &By,
