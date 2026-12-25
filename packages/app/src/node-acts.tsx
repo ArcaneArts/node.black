@@ -2,7 +2,7 @@
 
 import { type Entry, pathOf, useClient } from '@node-black/client';
 import { type Acts, acts, quoted, rename, say } from '@node-black/ui';
-import { ArrowRight, Download, CloudOff, FolderInput, KeyRound, Link2, Pencil, RefreshCw, Trash2, UserRoundPlus } from 'lucide-react';
+import { ArrowRight, Download, CloudOff, FolderInput, FolderOpen, FolderPlus, KeyRound, Link2, Pencil, RefreshCw, Trash2, UserRoundPlus } from 'lucide-react';
 import { useMemo } from 'react';
 import { go, toRef, useRoute, withQuery } from './route.ts';
 import { useCallActs } from './call-acts.tsx';
@@ -42,6 +42,14 @@ export function useNodeActs(): Acts<Entry> {
           device.keep?.(on.ref, was === 'always' ? 'here' : 'always');
           say(was === 'always' ? `${on.name} may be cleared to make room` : `${on.name} is kept on ${device.name}`, () => device.keep?.(on.ref, was));
         },
+      },
+      bring: {
+        label: 'Sync a folder here', icon: FolderPlus, fits: (on) => device.bring !== undefined && on.holds_nodes && on.level !== null, not: mayWrite,
+        does: (on) => device.bring?.(on.ref),
+      },
+      files: {
+        label: 'Show the files', icon: FolderOpen, fits: (on) => on.level !== null && device.files?.has(on.ref) === true,
+        does: (on) => device.files?.show(on.ref),
       },
       clear: {
         label: `Remove from ${device.name}`, icon: CloudOff, fits: (on) => device.keep !== undefined && on.level !== null && device.of(on.ref) !== 'online', command: (on) => `nbk sync ${quoted(pathOf(on))} --online`,
@@ -93,7 +101,7 @@ export function useNodeActs(): Acts<Entry> {
     // What a driver adds stands between using a node and moving it.
     const own = drivers.flatMap((one) => Object.entries(one.kinds)).flatMap(([kind, { acts: more = [] }]) =>
       more.map((one) => (one === '-' ? one : { ...one, fits: (on: Entry) => on.kind === kind && on.level !== null && (one.fits?.(on) ?? true) })));
-    return [all.open, all.share, all.ask, '-', all.always, all.clear, '-', ...own, ...calls, '-', all.download, all.copy, all.rename, all.move, '-', all.trash];
+    return [all.open, all.share, all.ask, '-', all.always, all.bring, all.files, all.clear, '-', ...own, ...calls, '-', all.download, all.copy, all.rename, all.move, '-', all.trash];
   }, [client, device, device.round(), address, drivers, calls, leadOf, me?.top.ref, route]);
 }
 
