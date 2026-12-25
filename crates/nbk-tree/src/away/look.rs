@@ -64,6 +64,14 @@ pub(crate) struct Round {
     busy: bool,
 }
 
+/// A look that is over. When it began and ended is counted in looks.
+#[derive(Clone)]
+pub(crate) struct Ended {
+    began: u64,
+    ended: u64,
+    why: Option<Error>,
+}
+
 /// One look into a folder.
 struct Looking<'a> {
     root: &'a Place,
@@ -234,11 +242,11 @@ impl Inner {
         let turn = self.look_turn(folder);
         let _one = hold(&turn);
         // Somebody else looked, all of it while this one waited.
-        if let Some((number, began, why)) = hold(&self.away.ended).get(folder).cloned()
-            && began >= before
-            && number > before
+        if let Some(last) = hold(&self.away.ended).get(folder).cloned()
+            && last.began >= before
+            && last.ended > before
         {
-            return why.map_or(Ok(()), Err);
+            return last.why.map_or(Ok(()), Err);
         }
         let began = self.away.looks.fetch_add(1, Ordering::AcqRel) + 1;
         let mut looked = self.look_now(folder, lane, work);
@@ -251,8 +259,12 @@ impl Inner {
             looked = self.look_now(folder, lane, work);
         }
         let ended = self.away.looks.fetch_add(1, Ordering::AcqRel) + 1;
-        let how = (ended, began, looked.as_ref().err().cloned());
-        hold(&self.away.ended).insert(folder.clone(), how);
+        let last = Ended {
+            began,
+            ended,
+            why: looked.as_ref().err().cloned(),
+        };
+        hold(&self.away.ended).insert(folder.clone(), last);
         looked
     }
 

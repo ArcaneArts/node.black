@@ -3,14 +3,14 @@
 
 import { type Notice, type Day, type NoticeSettings, type Said, type Tell, useAsk, useDo, useGoing, useList } from '@node-black/client';
 import { Act, ActRow, type Acts, Browse, Dialog, Form, List, Loading, Nothing, type Row, say, Screen, Section, show, Strip, type Thing, useWords } from '@node-black/ui';
-import { AtSign, Bell, BellOff, Check, CheckCheck, HardDrive, KeyRound, MessageSquare, Moon, Share2, TriangleAlert, UserRound, VenetianMask } from 'lucide-react';
+import { AtSign, Bell, BellOff, Check, CheckCheck, CloudAlert, HardDrive, KeyRound, MessageSquare, Moon, Share2, TriangleAlert, UserRound, VenetianMask } from 'lucide-react';
 import { Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useOfflineStrip, useSaid } from './node-screen.tsx';
 import { go, toRef } from './route.ts';
 import { load, useMe, useSetup } from './setup.tsx';
 import { plainly } from './text.tsx';
 
-const ICONS = { asked: KeyRound, shared: Share2, mentioned: AtSign, commented: MessageSquare, impersonated: VenetianMask, transferred: UserRound, filling: HardDrive, stuck: TriangleAlert, driver: Bell } as const satisfies Record<Notice['what'], unknown>;
+const ICONS = { asked: KeyRound, shared: Share2, mentioned: AtSign, commented: MessageSquare, impersonated: VenetianMask, transferred: UserRound, filling: HardDrive, stuck: TriangleAlert, away: CloudAlert, driver: Bell } as const satisfies Record<Notice['what'], unknown>;
 
 /** A notice in two lines: who did what, and then where, when and in which words.
  * Drivers write their sentences differently. Some begin with who it was, some
@@ -48,7 +48,7 @@ export function Notices() {
   const draw = useCallback((one: Notice): Thing => ({
     id: one.id, ...linesOf(one, said, clock(one.at)), fresh: !one.seen,
     ...(one.who?.user ? { face: one.who.user.id } : { icon: ICONS[one.what] }),
-    ...(one.what === 'stuck' && { live: { tone: 'trouble', text: `${said(one.said)} · ${clock(one.at)}` } as const }),
+    ...((one.what === 'stuck' || one.what === 'away') && { live: { tone: 'trouble', text: `${said(one.said)} · ${clock(one.at)}` } as const }),
   }), [said, clock]);
   const open = (one: Notice) => {
     if (!one.seen) see([one.id]);

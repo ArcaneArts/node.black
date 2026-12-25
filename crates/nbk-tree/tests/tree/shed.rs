@@ -341,11 +341,17 @@ impl Elsewhere for Sheds {
         shed.answered()
     }
 
-    async fn rename(&self, cx: &Cx, from: &str, to: &str, _folder: bool) -> Did<()> {
+    async fn rename(&self, cx: &Cx, from: &str, to: &str, what: Seen<'_>) -> Did<()> {
         let shed = enter(cx).await?;
         let mut shed = shed.now();
         shed.may_write(from)?;
-        match (shed.things.contains_key(from), shed.things.contains_key(to)) {
+        let there = shed.there(from);
+        let is_it = there.is_some_and(|there| match (what, there.file) {
+            (Seen::Folder, None) => true,
+            (Seen::File(version), Some(file)) => file.version == version,
+            _ => false,
+        });
+        match (is_it, shed.things.contains_key(to)) {
             (false, _) => return Err(Error::not_found("it")),
             (true, true) => return Err(Error::conflict("it")),
             (true, false) => {
@@ -358,21 +364,21 @@ impl Elsewhere for Sheds {
         shed.answered()
     }
 
-    async fn remove(&self, cx: &Cx, at: &str, what: Remove<'_>) -> Did<()> {
+    async fn remove(&self, cx: &Cx, at: &str, what: Seen<'_>) -> Did<()> {
         let shed = enter(cx).await?;
         let mut shed = shed.now();
         shed.may_write(at)?;
         let below = format!("{at}/");
         match (what, shed.there(at)) {
             (_, None) => {}
-            (Remove::Folder, Some(There { file: None, .. })) => {
+            (Seen::Folder, Some(There { file: None, .. })) => {
                 if shed.things.keys().any(|path| path.starts_with(&below)) {
                     return Err(Error::conflict("the folder"));
                 }
                 shed.remove(at);
             }
             (
-                Remove::File(version),
+                Seen::File(version),
                 Some(There {
                     file: Some(file), ..
                 }),

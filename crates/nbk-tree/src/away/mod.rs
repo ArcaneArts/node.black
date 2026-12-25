@@ -191,10 +191,9 @@ pub(crate) struct Aways {
     lanes: Mutex<HashMap<NodeId, Lanes>>,
     /// Folders somebody is looking into right now.
     looking: Mutex<HashMap<NodeId, Arc<Mutex<()>>>>,
-    /// How the last look into each folder went, and when it ended and began, counted
-    /// in looks. So everybody who waited for it has the same answer, and nobody waits
-    /// again for a server that did not answer the one before.
-    ended: Mutex<HashMap<NodeId, (u64, u64, Option<Error>)>>,
+    /// The last look into each folder. So everybody who waited for it has the same
+    /// answer, and nobody waits again for a server that did not answer the one before.
+    ended: Mutex<HashMap<NodeId, look::Ended>>,
     looks: AtomicU64,
     /// When each folder was looked into.
     looked: Mutex<HashMap<NodeId, Time>>,

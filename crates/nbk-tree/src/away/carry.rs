@@ -17,7 +17,7 @@ use crate::place::Place;
 use crate::{Inner, Tree, hold, ids, stored};
 use nbk_core::{Error, NodeId, NoticeKind, Result, Time};
 use nbk_driver::{
-    Blob, Body, Change, Error as Wrong, FileThere, Note, Outcome, Over, Put, Remove, Source, Value,
+    Blob, Body, Change, Error as Wrong, FileThere, Note, Outcome, Over, Put, Seen, Source, Value,
     async_trait, json,
 };
 use nbk_store::{Create, Entry as Stored, Held, Keep, Lies, Line, Settled, To};
@@ -597,7 +597,7 @@ impl Inner {
             return gone(self);
         };
         if from != at {
-            let renamed = way.there()?.rename(&way.cx, &from, at, known.is_folder());
+            let renamed = way.there()?.rename(&way.cx, &from, at, seen(known));
             match self.ask_long(way, work, LONG, renamed) {
                 Err(Error::Conflict { .. }) => return self.step_aside(id, entry),
                 Err(Error::NotFound { .. }) => return gone(self),
@@ -1046,11 +1046,7 @@ impl Inner {
     fn remove_there(&self, id: &NodeId, entry: &Stored, known: &Known, work: &Work) -> Going {
         if let Some((root, at)) = self.way_there(id)? {
             let way = self.way(&root, Lane::Held)?;
-            let what = match &known.file {
-                Some(file) => Remove::File(&file.version),
-                None => Remove::Folder,
-            };
-            let removed = way.there()?.remove(&way.cx, &at, what);
+            let removed = way.there()?.remove(&way.cx, &at, seen(known));
             match self.ask_there(&way, work, removed) {
                 Err(Error::Conflict { .. }) if known.is_folder() => {
                     // Something new is in it.
@@ -1208,7 +1204,7 @@ impl Inner {
     fn remove_all(&self, way: &Way, at: &str, version: Option<&str>, work: &Work) -> Result<()> {
         let there = way.there()?;
         if let Some(version) = version {
-            let removed = there.remove(&way.cx, at, Remove::File(version));
+            let removed = there.remove(&way.cx, at, Seen::File(version));
             return self.ask_there(way, work, removed);
         }
         // Folders from the outside in, and then the other way.
@@ -1223,7 +1219,7 @@ impl Inner {
                     match thing.file {
                         None => open.push(at),
                         Some(file) => {
-                            let what = Remove::File(&file.version);
+                            let what = Seen::File(&file.version);
                             let removed = there.remove(&way.cx, &at, what);
                             self.ask_there(way, work, removed)?;
                         }
@@ -1237,10 +1233,18 @@ impl Inner {
             folders.push(folder);
         }
         for folder in folders.iter().rev() {
-            let removed = there.remove(&way.cx, folder, Remove::Folder);
+            let removed = there.remove(&way.cx, folder, Seen::Folder);
             self.ask_there(way, work, removed)?;
         }
         Ok(())
+    }
+}
+
+/// What was seen of something over there.
+fn seen(known: &Known) -> Seen<'_> {
+    match &known.file {
+        Some(file) => Seen::File(&file.version),
+        None => Seen::Folder,
     }
 }
 

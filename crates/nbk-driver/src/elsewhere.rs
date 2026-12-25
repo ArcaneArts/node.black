@@ -62,16 +62,17 @@ pub trait Elsewhere: Send + Sync {
     async fn make_folder(&self, cx: &Cx, at: &str) -> Result<()>;
 
     /// Moves or renames a file, or a folder with all that is in it.
-    /// [`Error::Conflict`] if something is there already, and
-    /// [`Error::NotFound`] if nothing is where it should come from, also if that is
-    /// because an earlier try worked: what is at the other end by now could be
-    /// something else, and the core finds that out. If a folder takes more than one
-    /// step and was interrupted, this goes on with the rest.
-    async fn rename(&self, cx: &Cx, from: &str, to: &str, folder: bool) -> Result<()>;
+    ///
+    /// [`Error::Conflict`] if something is there already. [`Error::NotFound`] if what
+    /// somebody has seen is not where it should come from any more: nothing is, or
+    /// something else. Also if that is because an earlier try worked, since what is at
+    /// the other end by now could be something else, and the core finds that out. If a
+    /// folder takes more than one step and was interrupted, this goes on with the rest.
+    async fn rename(&self, cx: &Cx, from: &str, to: &str, what: Seen<'_>) -> Result<()>;
 
     /// Removes a file if it still is this version, or a folder if it is empty. If
     /// nothing is there, that is fine.
-    async fn remove(&self, cx: &Cx, at: &str, what: Remove<'_>) -> Result<()>;
+    async fn remove(&self, cx: &Cx, at: &str, what: Seen<'_>) -> Result<()>;
 }
 
 /// What can be relied on in a folder on another server.
@@ -115,10 +116,11 @@ pub struct FileThere {
     pub version: String,
 }
 
-/// What [`Elsewhere::remove`] is to remove.
+/// What somebody has seen over there, and wants to do something with. If it is
+/// something else by now, that is not done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Remove<'a> {
-    /// A folder with nothing in it.
+pub enum Seen<'a> {
+    /// A folder.
     Folder,
     /// This version of a file.
     File(&'a str),
