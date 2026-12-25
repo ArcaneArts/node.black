@@ -180,8 +180,18 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
     }
     for runner in &kind.runners {
         for _ in 0..2 {
+            let before = match runner.beside {
+                true => rig.in_folder().await.ok(),
+                false => None,
+            };
             if let Err(e) = rig.run(&runner.id).await {
                 out.push(format!("{me}: runner {} failed: {e}", runner.id));
+            }
+            if before.is_some() && rig.in_folder().await.ok() != before {
+                let id = &runner.id;
+                out.push(format!(
+                    "{me}: runner {id} changes the folder, and others work on it at the same time"
+                ));
             }
             rig.wait(60_000);
         }
@@ -320,6 +330,9 @@ async fn below(rig: &Rig, me: &str, cx: &Cx, out: &mut Vec<String>) {
                 continue;
             }
             seen += 1;
+            if seen < 100 {
+                past(&**driver, me, cx, &thing.path, out).await;
+            }
             match thing.what {
                 What::Folder if seen < 100 => folders.push(thing.path),
                 What::File if seen < 100 => {
@@ -342,6 +355,54 @@ async fn below(rig: &Rig, me: &str, cx: &Cx, out: &mut Vec<String>) {
         {
             out.push(format!("{me}: listed something at {path:?}"));
         }
+        if driver
+            .past(cx, path, None, 10)
+            .await
+            .is_ok_and(|p| !p.is_empty())
+        {
+            out.push(format!("{me}: knows what happened to {path:?}"));
+        }
+    }
+}
+
+/// Reads what happened to something, if the driver knows that: twice it is the
+/// same, page by page it is the same, and it ends.
+async fn past(driver: &dyn Driver, me: &str, cx: &Cx, at: &str, out: &mut Vec<String>) {
+    let all = match driver.past(cx, at, None, 200).await {
+        Ok(all) => all,
+        Err(Error::Unsupported { .. }) => return,
+        Err(e) => return out.push(format!("{me}: what happened to {at:?} is not known: {e}")),
+    };
+    if driver.past(cx, at, None, 200).await.as_ref() != Ok(&all) {
+        out.push(format!("{me}: asked twice, {at:?} has another history"));
+    }
+    let mut paged: Vec<Past> = Vec::new();
+    // One page more than there is, which has to be empty.
+    while paged.len() <= all.len() {
+        let after = paged.last().map(|past| past.id.clone());
+        match driver.past(cx, at, after.as_deref(), 2).await {
+            Ok(page) if page.is_empty() => break,
+            Ok(page) => paged.extend(page),
+            Err(e) => return out.push(format!("{me}: the history of {at:?} stops: {e}")),
+        }
+    }
+    if all.len() < 200 && paged != all {
+        out.push(format!(
+            "{me}: the history of {at:?} is different when read page by page"
+        ));
+    }
+    let mut ids: Vec<_> = all.iter().map(|past| &past.id).collect();
+    ids.sort();
+    ids.dedup();
+    if ids.len() < all.len() {
+        out.push(format!(
+            "{me}: two things in the history of {at:?} have one ID"
+        ));
+    }
+    if all.iter().any(|past| past.who.name.trim().is_empty()) {
+        out.push(format!(
+            "{me}: somebody in the history of {at:?} has no name"
+        ));
     }
 }
 

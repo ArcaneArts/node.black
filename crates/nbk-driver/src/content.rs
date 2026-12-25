@@ -101,6 +101,31 @@ pub enum What {
     Other(String),
 }
 
+/// Something that happened to a [`Thing`], such as a commit that changed a file.
+/// The core keeps no history of what it does not store, so the driver tells it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Past {
+    /// Its name in this history, such as the ID of a commit. Whoever wants what
+    /// came before it asks with this.
+    pub id: String,
+    /// When it happened.
+    pub at: Time,
+    /// Who did it.
+    pub who: Author,
+    /// What they did, in a few words, such as the first line of a commit.
+    pub text: String,
+}
+
+/// Who did something that the core has not seen happen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Author {
+    /// The ID of the user, if the driver knows that it was one of them.
+    pub user: Option<String>,
+    /// What they are called where it happened. Often somebody without an account
+    /// here, such as the author of a commit that was imported.
+    pub name: String,
+}
+
 /// One record that is about to change, for [`Driver::check`] and
 /// [`Driver::follow`].
 ///

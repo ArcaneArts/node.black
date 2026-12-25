@@ -10,6 +10,7 @@ use crate::find::{ALL, Far, Look, Scored};
 use crate::map::{DEEP, HOLDS, Sight};
 use crate::place;
 use crate::rank::{Doc, Whom, score};
+use crate::sections::Sheet;
 use crate::show;
 use crate::source::{Person, Source, Viewer};
 use crate::words::{Words, tidy};
@@ -326,6 +327,8 @@ fn persons(
             text: String::new(),
             flags: 0,
             tags: String::new(),
+            author: String::new(),
+            sheet: Sheet::default(),
         };
         let mut score = score(terms, &doc, whom, used, 0.0) + 4.0 * (1.0 - 0.7_f64.powf(used));
         // Somebody's name is short, and rarely typed for anything else.

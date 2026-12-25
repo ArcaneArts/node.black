@@ -618,3 +618,42 @@ async fn a_file_in_the_tree_can_be_attached() {
         .await;
     assert_eq!(read["text"], "open.txt");
 }
+
+/// A link leads to a file in a repository or an archive as well, and what is at
+/// its end has to be found without having looked into the folder before.
+#[tokio::test(flavor = "multi_thread")]
+async fn something_a_driver_lists_can_be_asked_for() {
+    let (stage, list) = list().await;
+    let get = async |at: &str| stage.run(&stage.dana, "get", json!({ "ref": at })).await;
+    // On the third page of its folder, by path and by ref.
+    let found = get("/things/old/years/2345.txt").await.unwrap();
+    assert_eq!(found["ref"], format!("{list}/old/years/2345.txt"));
+    assert_eq!(
+        (&found["name"], &found["kind"], &found["level"]),
+        (&json!("2345.txt"), &json!("file"), &json!("admin"))
+    );
+    let above = found["above"].as_array().unwrap().iter();
+    let above: Vec<_> = above.map(|one| one["name"].as_str().unwrap()).collect();
+    assert_eq!(above[above.len() - 3..], ["things", "old", "years"]);
+    let folder = get(&format!("{list}/old/years")).await.unwrap();
+    assert_eq!(folder["holds_nodes"], true);
+    // What a list says about it is the same.
+    let years = stage
+        .ok(&stage.dana, "list", json!({ "ref": format!("{list}/old") }))
+        .await;
+    assert_eq!(years["items"][0], folder);
+
+    for missing in [
+        "/things/old/years/9999.txt",
+        "/things/new",
+        "/things/old/years/2345.txt/a",
+    ] {
+        let no = get(missing).await.unwrap_err();
+        assert!(matches!(no, Error::NotFound { .. }), "{missing}: {no}");
+    }
+    let sam = stage.person("Sam").await;
+    let closed = stage
+        .run(&sam, "get", json!({ "ref": format!("{list}/old") }))
+        .await;
+    assert_eq!(closed, Err(Error::NoAccess { needs: Level::Read }));
+}
