@@ -7,7 +7,7 @@ import { AtSign, Bell, BellOff, Check, CheckCheck, HardDrive, KeyRound, MessageS
 import { Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useOfflineStrip, useSaid } from './node-screen.tsx';
 import { go, toRef } from './route.ts';
-import { load, useMe, useSetup } from './setup.tsx';
+import { load, useSetup } from './setup.tsx';
 import { plainly } from './text.tsx';
 
 const ICONS = { asked: KeyRound, shared: Share2, mentioned: AtSign, commented: MessageSquare, impersonated: VenetianMask, transferred: UserRound, filling: HardDrive, stuck: TriangleAlert, driver: Bell } as const satisfies Record<Notice['what'], unknown>;
@@ -40,7 +40,6 @@ export function Notices() {
   const said = useSaid();
   const { clock, heading } = useWords();
   const { online } = useGoing();
-  const me = useMe();
   const { items, more, bringMore, loading } = useList('notices', { limit: 100 });
   const { data: settings } = useAsk('get_notice_settings', {});
   const fresh = items.some((one) => !one.seen);

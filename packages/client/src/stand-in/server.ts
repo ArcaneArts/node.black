@@ -868,7 +868,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
         // Numbers are in the history of a node. This is only what was said.
         .map(({ it }) => ({ ...it, change: null, what: 'nothing' as const, rev: null, can_undo: false })).sort((a, b) => b.at - a.at), after, limit);
     },
-    connections: ({ user }) => connections.filter((one) => one.user === looksAfter(user ?? caller).id).map(connectionOf),
+    connections: ({ user }) => connections.filter((one) => !one.over && one.user === looksAfter(user ?? caller).id).map(connectionOf),
     connect: ({ name, kind, level, only, until, user }) => {
       const on = looksAfter(user ?? caller);
       if (kind === 'mcp' && (level || only)) fail({ error: 'bad_input', field: 'level', why: 'is only for a key. For less, make another avatar' });
@@ -887,8 +887,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (way === 'mcp' ? !mcp : from.free) fail({ error: 'refused', why: `${from.called ?? from.name} has no such way in` });
       if (to && (way === 'mcp' ? mcpOf(to.id) : !to.free)) fail({ error: 'refused', why: `${to.called ?? to.name} has one already. Take that off first` });
       if (way === 'mcp' && mcp) {
-        mcp.on = false;
-        if (to) connections.push({ ...mcp, id: `with${(made += 1)}`, user: to.id, by: caller, on: true, opened: {}, changed: [] });
+        const { over: _, ...same } = mcp;
+        Object.assign(mcp, { on: false, over: true });
+        if (to) connections.push({ ...same, id: `with${(made += 1)}`, user: to.id, by: caller, on: true, opened: {}, changed: [] });
       } else {
         for (const one of connections) if (one.user === from.id && (one.kind === 'device' || one.kind === 'browser')) one.on = false;
         from.free = true;

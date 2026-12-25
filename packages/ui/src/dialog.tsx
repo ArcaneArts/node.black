@@ -1,6 +1,6 @@
 import { ArrowLeft, X } from 'lucide-react';
 import { Dialog as Base } from 'radix-ui';
-import { Fragment, type ReactNode, useCallback, useLayoutEffect, useRef } from 'react';
+import { Fragment, type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import './dialog.css';
 import { useUnder } from './lines.ts';
 import { type Lead, LeadMark } from './marks.tsx';
@@ -79,21 +79,40 @@ function Body({ children, nested }: { children: ReactNode; nested: boolean }) {
   return <div className="nb-dialog-body" ref={scroll} data-scroll onScroll={(e) => { if (!nested) left.current = e.currentTarget.scrollTop; }}>{children}</div>;
 }
 
-const open = held<{ id: number; draw: (close: () => void) => ReactNode }[]>([]);
+const open = held<{ id: number; of: number; draw: (close: () => void) => ReactNode; gone: (() => void) | undefined }[]>([]);
 let next = 0;
+/** The `Ui` that is on the page, by a number of its own. 0 while there is none. */
+let here = 0;
+let hosts = 0;
 
 /** Opens a dialog from anywhere, such as from an action:
- * `show((close) => <Dialog title="Move" onClose={close}>…</Dialog>)` */
-export function show(draw: (close: () => void) => ReactNode): () => void {
+ * `show((close) => <Dialog title="Move" onClose={close}>…</Dialog>)`
+ *
+ * It goes when the app goes, such as when somebody is signed out. `gone` hears of
+ * that, for whoever waits for an answer. */
+export function show(draw: (close: () => void) => ReactNode, gone?: () => void): () => void {
   const id = next++;
   const close = () => open.set((now) => now.filter((one) => one.id !== id));
-  open.set((now) => [...now, { id, draw }]);
+  open.set((now) => [...now, { id, of: here, draw, gone }]);
   return close;
 }
 
 /** Draws whatever was opened with `show`. `Ui` has it already. */
 export function DialogHost() {
-  return open.use().map(({ id, draw }) => <Fragment key={id}>{draw(() => open.set((now) => now.filter((one) => one.id !== id)))}</Fragment>);
+  const [of] = useState(() => ++hosts);
+  // What was opened in the app knows who is signed in. The page for signing in, which
+  // comes after it, does not, and must never draw it.
+  useLayoutEffect(() => {
+    here = of;
+    open.set((now) => now.map((one) => (one.of === 0 ? { ...one, of } : one)));
+    return () => {
+      if (here === of) here = 0;
+      const left = open.get().filter((one) => one.of === of);
+      open.set((now) => now.filter((one) => one.of !== of));
+      for (const one of left) one.gone?.();
+    };
+  }, [of]);
+  return open.use().filter((one) => one.of === of).map(({ id, draw }) => <Fragment key={id}>{draw(() => open.set((now) => now.filter((one) => one.id !== id)))}</Fragment>);
 }
 
 /** Lets a finger pull the panel down from anywhere on it. What is inside

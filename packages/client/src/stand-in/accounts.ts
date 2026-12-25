@@ -19,6 +19,8 @@ export interface PlayedConnection {
   made: number;
   used: number | null;
   on: boolean;
+  /** Taken off for good, and only kept for its name. */
+  over?: boolean;
   until?: number | null;
   /** How often it opened something straight in each folder, in 30 days. */
   opened?: Record<string, number>;

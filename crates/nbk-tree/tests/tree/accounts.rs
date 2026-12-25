@@ -307,12 +307,9 @@ async fn a_moved_mcp_connection_is_the_other_avatar() {
     assert_eq!(stage.level(&after, "/avatars/sam").await, None);
     // What stayed behind is only a name, and nobody switches it on again.
     let all = stage.ok(&sam, "connections", json!({})).await;
-    let mut old = all
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|c| c["kind"] == "mcp");
-    let on = json!({ "id": old.next().unwrap()["id"], "on": true });
+    let mut all = all.as_array().unwrap().iter();
+    assert!(!all.any(|one| one["kind"] == "mcp"));
+    let on = json!({ "id": before.connection, "on": true });
     let back = stage.run(&sam, "set_connection", on).await;
     assert!(matches!(back, Err(Error::Refused { .. })), "{back:?}");
     // The other has one now, so a second does not fit.
@@ -323,14 +320,11 @@ async fn a_moved_mcp_connection_is_the_other_avatar() {
     stage.ok(&sam, "take_way_in", ends.clone()).await;
     assert_eq!(stage.tree.enter(key, None).await, Err(Error::SignedOut));
     // Taken off for good. Nobody lets it back in, as with one that was cut off.
-    let all = stage
-        .ok(&sam, "connections", json!({ "user": "helper" }))
-        .await;
-    for one in all.as_array().unwrap() {
-        let on = json!({ "id": one["id"], "on": true });
-        let back = stage.run(&sam, "set_connection", on).await;
-        assert!(matches!(back, Err(Error::Refused { .. })), "{back:?}");
-    }
+    let all = json!({ "user": "helper" });
+    assert_eq!(stage.ok(&sam, "connections", all).await, json!([]));
+    let on = json!({ "id": after.connection, "on": true });
+    let back = stage.run(&sam, "set_connection", on).await;
+    assert!(matches!(back, Err(Error::Refused { .. })), "{back:?}");
     let none = stage.run(&sam, "take_way_in", ends).await;
     assert!(matches!(none, Err(Error::Refused { .. })), "{none:?}");
 }

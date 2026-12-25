@@ -100,6 +100,21 @@ export const SIGN_IN: Check[] = [
     },
   },
   {
+    name: 'sign in: whoever is signed out while something is open gets the page for signing in', at: '/at/avatars/sam', on: desktop,
+    async run(page) {
+      await page.getByRole('button', { name: 'Sign out', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Connect an AI' }).click();
+      await page.getByRole('dialog').waitFor();
+      // As if somebody had cut it off elsewhere, with the dialog still there.
+      await page.evaluate(() => [...document.querySelectorAll('button')].find((one) => one.textContent?.trim() === 'Sign out')?.click());
+      await page.getByRole('heading', { name: 'Sign in' }).waitFor();
+      same(await page.getByRole('dialog').count(), 0, 'dialogs over the page for signing in');
+      await page.getByRole('button', { name: 'Use a passkey' }).click();
+      await page.locator('.nb-shell').waitFor();
+      same(await page.getByRole('dialog').count(), 0, 'dialogs of whoever was here before');
+    },
+  },
+  {
     name: 'sign in: changing the way in asks who it is first, once', at: '/at/avatars/sam', on: desktop,
     async run(page) {
       await page.getByRole('button', { name: 'More for Phone' }).last().click();

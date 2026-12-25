@@ -183,17 +183,18 @@ fn a_key_that_moved_or_was_replaced_opens_nothing_of_before() {
     let got = gemma.uses("node_read", &read);
     assert!(!got.text.contains("okapi"), "{got:?}");
 
+    let moved = sam.ok("connections", json!({ "user": "gemma" }))[0]["id"].clone();
+    assert_eq!(
+        sam.ok("connections", json!({ "user": "claude" })),
+        json!([])
+    );
+
     // Another one takes its place.
     let next = Ai::new(&sam, json!({ "user": "gemma" }));
     assert_eq!(gemma.does("me", &json!({})).status, 401);
     assert_eq!(next.does("me", &json!({})).status, 200);
     // The one before does not come back beside it, and what moved never does.
-    let all = sam.ok("connections", json!({ "user": "claude" }));
-    for id in [
-        json!(gemma.id),
-        all[0]["id"].clone(),
-        sam.ok("connections", json!({ "user": "gemma" }))[0]["id"].clone(),
-    ] {
+    for id in [json!(gemma.id), moved] {
         let back = sam.run("set_connection", json!({ "id": id, "on": true }));
         assert_eq!(back.status, 409, "{back:?}");
     }

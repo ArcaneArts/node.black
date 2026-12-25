@@ -232,6 +232,10 @@ impl Demo {
                 continue;
             };
             let hash = hash(code);
+            // Whoever moved to another avatar took it along.
+            if tree.with_code(&hash).await.is_ok() {
+                continue;
+            }
             if !tree.way_in(&user.id).await?.codes.contains(&hash) {
                 let add = Box::new(move |way: &mut WayIn| {
                     way.codes.push(hash);

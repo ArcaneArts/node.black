@@ -37,7 +37,7 @@ let asking: Promise<boolean> | undefined;
 /** Asks once, however many things want to know. */
 function isThem(auth: Auth): Promise<boolean> {
   asking ??= new Promise<boolean>((answer) => {
-    show((close) => <Prove auth={auth} onClose={(yes) => { close(); answer(yes); }} />);
+    show((close) => <Prove auth={auth} onClose={(yes) => { close(); answer(yes); }} />, () => answer(false));
   }).finally(() => { asking = undefined; });
   return asking;
 }

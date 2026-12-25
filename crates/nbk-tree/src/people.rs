@@ -1420,7 +1420,9 @@ impl Inner {
 
     pub fn connections(&self, me: &Me, ask: op::Connections) -> Result<Vec<Connection>> {
         let person = self.account_of(me, ask.user.as_deref(), Rights::Look)?;
+        // What was taken off for good is only kept for its name in history.
         let all = person.account.connections.iter();
+        let all = all.filter(|one| !one.key.is_empty());
         Ok(all.map(|one| self.connection(&person, one)).collect())
     }
 

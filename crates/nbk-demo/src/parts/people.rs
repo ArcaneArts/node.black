@@ -17,7 +17,7 @@ pub const PEOPLE: &[Person] = &[
     Person {
         handle: "sam",
         name: "Sam",
-        about: "Makes the booking service. Has an avatar called Claude.",
+        about: "Makes the booking service. Looks after an avatar called Claude.",
     },
     Person {
         handle: "lee",
@@ -32,7 +32,7 @@ pub const PEOPLE: &[Person] = &[
     Person {
         handle: "ines",
         name: "Ines",
-        about: "Money, contracts and new accounts. Admin of users, and not of everything.",
+        about: "Money, contracts and new avatars. Admin of all avatars, and not of everything.",
     },
     Person {
         handle: "jo",
