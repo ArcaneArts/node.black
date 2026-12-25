@@ -14,8 +14,6 @@ jiff = "0.2"
 
 [dev-dependencies]
 nbk-driver-test.workspace = true
-nbk-store.workspace = true
-tempfile.workspace = true
 tokio.workspace = true
 
 [lints]

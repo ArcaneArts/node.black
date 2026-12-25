@@ -2134,8 +2134,6 @@ dependencies = [
  "jiff 0.2.46",
  "nbk-driver",
  "nbk-driver-test",
- "nbk-store",
- "tempfile",
  "tokio",
 ]
 
