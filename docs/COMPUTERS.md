@@ -107,7 +107,7 @@ From then on each message is one frame, encrypted: a byte for what it is, four f
 | `3` note | JSON, up to 60 KB. It arrives whole and in its place among the data |
 | `4` more | How many bytes more the other side may send |
 | `5` end | Nothing more comes from this side |
-| `6` stop | It is over in both directions, and why |
+| `6` stop | It is over in both directions, and why. Null if the other side only let go, such as because it is ending. A job goes on after that, and ends after a reason |
 | `7` say | JSON that is about no stream |
 | `8` `9` | Are you there, and yes |
 | `10` bye | The whole connection is over, and why |
@@ -161,7 +161,7 @@ With `docker` or `podman`, whichever the computer has. The job starts in `/work`
 
 ### Without one
 
-Only for the names in `commands`. Such a job can read and change everything that whoever runs the worker can, with one exception: it does not see the folder with the key of the computer. On a Mac the system keeps it out (`sandbox-exec`). On Linux an empty folder is put over it, in a view of the disk that only this job has (`unshare`). If that does not work on a computer, such a job fails and says so. `hide_key = false` turns it off, and then whoever runs a command can become that computer.
+Only for the names in `commands`. Such a job can read and change everything that whoever runs the worker can, with one exception: it does not see the folder with the key of the computer. On a Mac the system keeps it out (`sandbox-exec`). On Linux the job may open everything but that folder (Landlock, in every kernel since 5.13). It cannot make something new right in a folder that the key is somewhere below, such as the home of whoever runs the worker, and `sudo` does not work in it. Where a system has no Landlock, an empty folder is put over the key, in a view of the disk that only this job has (`unshare`). If neither works, such a job fails and says so. `hide_key = false` turns it off, and then whoever runs a command can become that computer.
 
 ### What it prints
 
@@ -182,7 +182,7 @@ let job = JobAsk::new(cx.new_id(), "Test")
 Ok(Outcome::default().put(run_record).job(job))
 ```
 
-- It runs for the caller. A runner that works by itself has none, and asks for a run as somebody first (`Wake::mine`).
+- It runs for the caller. A runner has none. If somebody stands behind the node, as with an automation, it runs for them: only on computers in the places they gave the node, and only for as long as they stand behind it. Otherwise the runner asks for a run as somebody first (`Wake::mine`).
 - `secrets` take stand-ins from `Cx::secret`. The driver never sees the real one.
 - `files` are blobs of the node. What the job leaves goes in a folder, `into`.
 - The runner gets a `JobOver` with the ID, and perhaps twice.

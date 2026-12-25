@@ -10,6 +10,8 @@
 //! Each job is held by a [keeper](keeper), a process of its own, so it also ends
 //! when this program does.
 
+#[cfg(target_os = "linux")]
+mod fence;
 mod files;
 mod keeper;
 mod mask;
@@ -440,12 +442,15 @@ impl Gives for Jobs {
         }
     }
 
-    fn closed(&self, open: &Open, why: &str) {
+    async fn closed(&self, open: &Open, why: &str) {
         let ask = serde_json::from_value::<Ask>(open.ask.clone());
         if let Ok(ask) = ask {
             let (job, turn) = ask.which();
-            if let Some(one) = self.0.find(&(job.to_owned(), turn)) {
+            let which = (job.to_owned(), turn);
+            if let Some(one) = self.0.find(&which) {
                 one.end(why, true);
+                one.over().await;
+                self.0.forget(&which);
             }
         }
     }
@@ -729,6 +734,14 @@ impl One {
                 self.over().await;
                 here.forget(&self.which);
                 Err(why)
+            }
+            // The line is there, and we cannot go on. Whatever we say now, the server
+            // takes as the end of this job, so that has to be true.
+            Err(e @ Line::Nonsense(_)) => {
+                self.end(&words(&e), true);
+                self.over().await;
+                here.forget(&self.which);
+                Err(words(e))
             }
             Err(e) => Err(words(e)),
         }

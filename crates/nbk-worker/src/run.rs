@@ -67,9 +67,10 @@ pub trait Gives: Send + Sync {
     /// Called once a second, with a connection or without.
     fn look(&self) {}
 
-    /// The settings, or the server, closed something that is open. Only needed by
-    /// what goes on without its stream.
-    fn closed(&self, _open: &Open, _why: &str) {}
+    /// The settings closed something that is open. Only needed by what goes on without
+    /// its stream. Comes back once it is over: the server hears of it after that, and
+    /// may give it to somebody else.
+    async fn closed(&self, _open: &Open, _why: &str) {}
 }
 
 /// The program, before it runs.
@@ -368,11 +369,11 @@ impl One {
                         Ok(now) if self.still(&open, &allowed, &now) => {}
                         Ok(_) => {
                             let why = "the settings of this computer changed";
-                            gives.closed(&open, why);
+                            gives.closed(&open, why).await;
                             break Err(why.to_owned());
                         }
                         Err(why) => {
-                            gives.closed(&open, &why);
+                            gives.closed(&open, &why).await;
                             break Err(why);
                         }
                     },

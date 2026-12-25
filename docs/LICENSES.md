@@ -30,6 +30,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [jpeg-encoder](https://github.com/vstroebel/jpeg-encoder) | MIT or Apache-2.0, and IJG | The photographs in the demo |
 | [kamadak-exif](https://github.com/kamadak/exif-rs) | BSD-2-Clause | When, where and with what a photo was taken |
 | [keyring](https://github.com/open-source-cooperative/keyring-rs) | MIT or Apache-2.0 | Keeps the key of a desktop app in the system's keychain |
+| [landlock](https://github.com/landlock-lsm/rust-landlock) | MIT or Apache-2.0 | Keeping commands that run on a computer away from its key, on Linux |
 | [lofty](https://github.com/Serial-ATA/lofty-rs) | MIT or Apache-2.0 | The title, the length and the cover of a song |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
 | [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |

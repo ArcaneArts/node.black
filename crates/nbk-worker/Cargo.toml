@@ -28,6 +28,9 @@ zeroize = { workspace = true, features = ["serde"] }
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["fs", "process"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "0.4.8"
+
 [dev-dependencies]
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }

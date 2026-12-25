@@ -35,10 +35,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - In an image that does not run as root, `/work` belongs to root. Such a job cannot write there.
 - A secret with several lines needs a script, and does not work with a program and its arguments in a container.
 - The last sign of a secret in Base64 can stay in sight, because it also depends on what comes after it.
+- What jobs print, and their files on the server, count in nobody's storage.
+- Whoever copies the folder of a worker to a second computer has two with one key. They throw each other off the line, and a job of the one can start again while the other still ends it.
 - Nobody gets a notice when a job fails. A driver that started it hears of it and can tell people.
 - Files for a job are chosen with the command or the API. The dialog in the app has no field for them.
 - A driver gets what its job left as files in a folder, and not as blobs of its own.
-- On Linux without user namespaces, commands without a container do not run, because the key of the computer cannot be hidden from them. `hide_key = false` allows it anyway.
+- On a Linux with neither Landlock nor user namespaces, commands without a container do not run, because the key of the computer cannot be hidden from them. `hide_key = false` allows it anyway.
+- On Linux, a command without a container cannot make something new right in the home folder of whoever runs the worker, only in what is in there. `sudo` does not work in one.
 - Jobs of many nodes that somebody cannot open make their list of jobs slower to read.
 - Certificates of your own authority are not accepted, only those that browsers trust. Without TLS it works, because the line is encrypted anyway.
 - Never run on Windows. Commands without a container say there that the key cannot be hidden from them.

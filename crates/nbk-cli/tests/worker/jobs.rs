@@ -100,12 +100,7 @@ fn no_command_sees_the_key() {
     let id = it.house.start(job);
     let job = it.house.job(&id, is_over);
     let printed = it.house.printed(&id);
-    if printed.contains("Operation not permitted") && !printed.contains("tried") {
-        // On a Linux that lets nobody make a view of the disk of their own, no command
-        // runs at all. That is fine here as well.
-        assert_eq!(job["state"], "failed", "{printed}");
-        return;
-    }
+    eprintln!("{printed}");
     assert!(printed.contains("tried"), "{printed}");
     assert!(!printed.contains(secret), "{printed}");
     assert_eq!(job["left"], json!([]), "{job}");
@@ -267,12 +262,16 @@ fn a_restart_of_the_server_costs_a_job_nothing() {
 fn closing_jobs_on_the_computer_ends_them() {
     let it = ready();
     let sleep = format!("sleep {}", number());
-    let id = it.house.start(json!({ "ref": it.at, "run": sleep }));
+    // It takes its time to end.
+    let script = format!("trap 'sleep 2; exit 1' TERM; {sleep} & wait");
+    let id = it.house.start(json!({ "ref": it.at, "run": script }));
     soon(|| running(&format!("^{sleep}")) == 1);
     let settings = it.folder.join("settings.toml");
     std::fs::write(&settings, "[jobs]\nto = [\"*\"]\ncommands = []\n").unwrap();
-    soon(|| running(&format!("^{sleep}")) == 0);
     it.house.job(&id, |job| job["state"] != "running");
+    // The server hears of it once nothing of it is left, because it could give it to
+    // another computer right away.
+    assert_eq!(running(&sleep), 0);
     // Nothing without a container from now on, and it says so.
     let next = it.house.start(json!({ "ref": it.at, "run": "echo no" }));
     let job = it.house.job(&next, |job| !job["why"].is_null());

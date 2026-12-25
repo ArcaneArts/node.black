@@ -158,6 +158,8 @@ const NO_START: i32 = 127;
 struct Launch {
     args: Vec<String>,
     env: BTreeMap<String, String>,
+    /// A folder to stay out of, if that is up to the launcher.
+    hide: Option<PathBuf>,
 }
 
 /// Becomes a command, with the environment that somebody chose for it.
@@ -170,7 +172,15 @@ fn launch() -> Result<()> {
     std::io::stdin()
         .read_to_string(&mut text)
         .map_err(|e| e.to_string())?;
-    let Launch { args, env } = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let Launch { args, env, hide } = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "linux")]
+    if let Some(hide) = &hide {
+        super::fence::keep_out(hide)?;
+    }
+    #[cfg(not(target_os = "linux"))]
+    if hide.is_some() {
+        return Err("this system hides folders in another way".into());
+    }
     let mut command = plain(&args);
     command.env_clear().envs(env).stdin(Stdio::null());
     #[cfg(unix)]
@@ -347,8 +357,8 @@ fn command(
         Err(e) => return never(format!("this program: {e}")),
     };
     let launcher = [program, LAUNCH.to_owned()];
-    let mut command = match hide {
-        None => plain(&launcher),
+    let (mut command, hide) = match hide {
+        None => (plain(&launcher), None),
         Some(hide) => match hiding(hide, &launcher) {
             Ok(command) => command,
             Err(why) => return never(why),
@@ -363,6 +373,7 @@ fn command(
     let launch = Launch {
         args: args.to_vec(),
         env,
+        hide,
     };
     let text = match serde_json::to_vec(&launch) {
         Ok(text) => text,
@@ -389,9 +400,10 @@ fn plain(args: &[String]) -> Command {
     command
 }
 
-/// A command that cannot see a folder, whoever runs it.
+/// A command that cannot see a folder, whoever runs it, and what the launcher still
+/// has to hide by itself.
 #[cfg(target_os = "macos")]
-fn hiding(hide: &Path, args: &[String]) -> Result<Command> {
+fn hiding(hide: &Path, args: &[String]) -> Result<(Command, Option<PathBuf>)> {
     let hide = hide
         .to_str()
         .ok_or("the folder of this program has an odd name")?;
@@ -404,41 +416,36 @@ fn hiding(hide: &Path, args: &[String]) -> Result<Command> {
     );
     let mut command = Command::new("/usr/bin/sandbox-exec");
     command.args(["-p", &rules]).args(args);
-    Ok(command)
+    Ok((command, None))
 }
 
-/// The same on Linux: an empty folder is put over it, in a view of the disk that
-/// only this command has. The second `unshare` gives up the right to take that away
-/// again.
+/// The same on Linux. Most of the time the launcher does it. Where the system has no
+/// Landlock, an empty folder is put over it, in a view of the disk that only this
+/// command has. The second `unshare` gives up the right to take that away again.
 #[cfg(target_os = "linux")]
-fn hiding(hide: &Path, args: &[String]) -> Result<Command> {
+fn hiding(hide: &Path, args: &[String]) -> Result<(Command, Option<PathBuf>)> {
     if rustix::process::geteuid().is_root() {
         // Root runs it as somebody else, who cannot read the folder.
-        return Ok(plain(args));
+        return Ok((plain(args), None));
+    }
+    if super::fence::is_there() {
+        return Ok((plain(args), Some(hide.to_owned())));
     }
     const COVER: &str = "mount -t tmpfs -o size=4k,mode=000 none \"$1\" && u=$2 g=$3 && shift 3 && \
          exec unshare --user --mount --map-user=\"$u\" --map-group=\"$g\" -- \"$@\"";
     let (user, group) = (rustix::process::geteuid(), rustix::process::getegid());
     let mut command = Command::new("unshare");
     command
-        .args([
-            "--user",
-            "--map-root-user",
-            "--mount",
-            "--",
-            "sh",
-            "-c",
-            COVER,
-            "sh",
-        ])
+        .args(["--user", "--map-root-user", "--mount", "--"])
+        .args(["sh", "-c", COVER, "sh"])
         .arg(hide)
         .args([user.as_raw().to_string(), group.as_raw().to_string()])
         .args(args);
-    Ok(command)
+    Ok((command, None))
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn hiding(_: &Path, _: &[String]) -> Result<Command> {
+fn hiding(_: &Path, _: &[String]) -> Result<(Command, Option<PathBuf>)> {
     Err("commands cannot be kept away from the key of this computer here yet".into())
 }
 

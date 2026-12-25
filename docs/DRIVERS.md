@@ -107,7 +107,7 @@ Most drivers use none of these.
 - What one browser tells another to be found has addresses in it. It goes to that one screen, and not to everybody who has the node open.
 - Nothing is recorded, and who is in a call is only in memory. After a restart of the server, the browsers say it again.
 
-**Running something on a computer.** An outcome can carry jobs, such as the tests of what somebody just pushed. A job names an image or a command, tags, how much it needs and how often it is tried. It is saved with the change or not at all, runs for the caller on whichever computer fits and lets them, and belongs to the node, so whoever can open that reads along. `JobAsk::then` names a runner that hears how it went. [COMPUTERS.md](COMPUTERS.md#starting-one-from-a-driver) has an example.
+**Running something on a computer.** An outcome can carry jobs, such as the tests of what somebody just pushed. A job names an image or a command, tags, how much it needs and how often it is tried. It is saved with the change or not at all, runs for the caller, or for whoever stands behind the node, on whichever computer fits and lets them, and belongs to the node, so whoever can open that reads along. `JobAsk::then` names a runner that hears how it went. [COMPUTERS.md](COMPUTERS.md#starting-one-from-a-driver) has an example.
 
 **A program somewhere else.** With `dials`, a node of the kind is a program on another computer that dials in and stays connected. The core lets it in with a code, knows it by its key from then on, and passes streams between it and whoever has Write. The driver only hears what the program says about itself, in a runner of its own, and must not believe any of it. [COMPUTERS.md](COMPUTERS.md) is about the one there is.
 
