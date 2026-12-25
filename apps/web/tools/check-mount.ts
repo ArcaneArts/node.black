@@ -24,12 +24,14 @@ const FIRST = 20_000 + Math.floor(Math.random() * 20_000);
 const [S3, DAV, SFTP] = [FIRST, FIRST + 1, FIRST + 2];
 
 /** A program, and what it says. */
-function run(path: string, args: string[]): { child: ChildProcess; says: (what: RegExp) => Promise<string> } {
-  const child = spawn(path, args, { stdio: ['ignore', 'pipe', 'inherit'] });
+function run(path: string, args: string[]): { child: ChildProcess; said: readonly string[]; says: (what: RegExp) => Promise<string> } {
+  const child = spawn(path, args, { stdio: ['ignore', 'pipe', 'pipe'] });
   const said: string[] = [];
+  createInterface({ input: child.stderr as NodeJS.ReadableStream }).on('line', (line) => { said.push(line); console.error(line); });
   createInterface({ input: child.stdout as NodeJS.ReadableStream }).on('line', (line) => said.push(line));
   return {
     child,
+    said,
     async says(what) {
       for (const until = Date.now() + 60_000; Date.now() < until;) {
         const found = said.find((line) => what.test(line));
@@ -203,7 +205,7 @@ try {
     await page.goto(new URL('/at/Cloud/from%20here.txt', link).href);
     await page.getByText('cannot be taken back').waitFor();
     await show('6 no way back');
-    await button('More').first().click();
+    await page.getByRole('button', { name: /^More for / }).first().click();
     await page.getByRole('menuitem', { name: 'Delete for good' }).click();
     await page.getByRole('dialog', { name: 'Delete from here.txt for good?' }).waitFor();
     await show('7 for good');
@@ -227,7 +229,7 @@ try {
   await step('the connection can be changed, and shows no password', async () => {
     await page.goto(new URL('/at/Cloud', link).href);
     await row('plans').waitFor();
-    await button('More').first().click();
+    await page.getByRole('button', { name: /^More for / }).first().click();
     await page.getByRole('menuitem', { name: 'Connection' }).click();
     const again = page.getByRole('dialog', { name: 'How Cloud is connected' });
     await again.getByLabel('Password', { exact: true }).waitFor();
@@ -239,6 +241,11 @@ try {
     await again.waitFor({ state: 'detached' });
     const { own } = await op('get_settings', { ref: '/Cloud' }) as { own: Record<string, unknown> };
     if (own.keep !== 100 || JSON.stringify(own).includes(PASSWORD)) throw new Error(JSON.stringify(own));
+  });
+  await step('it says nothing went wrong meanwhile', async () => {
+    // What nobody should ever read in the log of the server.
+    const bad = nbk.said.filter((line) => /missing|broken|panicked/.test(line));
+    if (bad.length > 0) throw new Error(bad.join('\n'));
   });
   await step('SFTP works as well', async () => {
     await page.goto(new URL('/', link).href);

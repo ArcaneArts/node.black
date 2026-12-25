@@ -254,6 +254,15 @@ async fn another_ssh_server_at_the_same_address_is_not_the_same() {
     let status = world.ok("get_status", json!({ "ref": "/far" })).await;
     let why = status["health"].to_string();
     assert!(why.contains("another key than before"), "{why}");
+    // The same if nobody allows that server any more.
+    world.ok("allow_servers", json!({ "servers": [] })).await;
+    world.look().await;
+    let status = world.ok("get_status", json!({ "ref": "/far" })).await;
+    let why = status["health"].to_string();
+    assert!(why.contains("private network"), "{why}");
+    world
+        .ok("allow_servers", json!({ "servers": ["127.0.0.1"] }))
+        .await;
     // Somebody set it up again, and an Admin says that this is fine.
     let mut own = sea_settings.clone();
     own["server_key"] = Value::Null;

@@ -990,3 +990,50 @@ async fn a_link_for_anybody_asks_the_other_server_nothing_new() {
     assert!(yard.shed.now().looks > looks);
     assert_eq!(get(&anybody, "/late.txt").await, Ok(()));
 }
+
+/// A folder that gets another name over there is the same folder, with what people
+/// said in it and who may open it. One that only has a little in common is not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_that_gets_another_name_there_stays_the_same() {
+    let files = &[
+        ("work/plan.txt", "the plan"),
+        ("work/list.txt", "one, two"),
+        ("work/deep/far.txt", "far away"),
+        ("trip/map.txt", "a map"),
+        ("trip/list.txt", "three, four"),
+    ];
+    let yard = Yard::with("other name", files, json!({})).await;
+    yard.look().await;
+    let work = yard.entry("/shed/work").await["ref"].clone();
+    let trip = yard.entry("/shed/trip").await["ref"].clone();
+    let lee = yard.stage.person("Lee").await;
+    yard.stage.share("/shed/work", "lee", "read").await;
+    yard.ok(
+        "comment",
+        json!({ "ref": "/shed/work/plan.txt", "text": "Is this it?" }),
+    )
+    .await;
+    yard.shed.now().rename("work", "job");
+    {
+        // This one is thrown away, and another one has one file like it.
+        let mut shed = yard.shed.now();
+        shed.remove("trip");
+        shed.put("travel/list.txt", "three, four");
+        shed.put("travel/a.txt", "a");
+        shed.put("travel/b.txt", "b");
+    }
+    yard.look().await;
+    yard.look().await;
+    assert_eq!(yard.names("/shed").await, ["job", "travel"]);
+    assert_eq!(yard.entry("/shed/job").await["ref"], work);
+    assert_ne!(yard.entry("/shed/travel").await["ref"], trip);
+    let talks = yard
+        .ok("comments", json!({ "ref": "/shed/job/plan.txt" }))
+        .await;
+    assert!(talks.to_string().contains("Is this it?"), "{talks}");
+    let level = yard.stage.level(&lee, work.as_str().unwrap()).await;
+    assert_eq!(level.as_deref(), Some("read"));
+    let gone = yard.ok("list_trash", json!({})).await;
+    assert_eq!(gone["items"].as_array().unwrap().len(), 1, "{gone}");
+    assert_eq!(gone["items"][0]["ref"], trip);
+}

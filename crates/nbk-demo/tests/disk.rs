@@ -86,6 +86,17 @@ async fn both_sides_see_what_the_other_one_does() {
         .await
         .unwrap();
 
+    // An archive opens without being unpacked over there.
+    let zip = format!("{DISK}/drawings/older hulls.zip");
+    let inside = names(&tree, &sam, &format!("{zip}/inside")).await;
+    assert_eq!(inside, ["hull 4"]);
+    let read = json!({ "ref": format!("{zip}/inside/hull 4/what we changed.txt") });
+    let read = run(&tree, &sam, "read", read).await.unwrap();
+    assert!(
+        read["text"].as_str().unwrap().contains("Lee said so"),
+        "{read}"
+    );
+
     // From here to the disk.
     let disk = demo.disk().unwrap();
     let list = format!("{DISK}/old price list.csv");
@@ -97,6 +108,18 @@ async fn both_sides_see_what_the_other_one_does() {
     let read = |name: &str| std::fs::read_to_string(disk.join(name)).unwrap();
     assert_eq!(read("old price list.csv"), "boat,price\nhull 1,sold\n");
     assert_eq!(read("keys.txt"), "On the nail.");
+    // Somebody gives a folder another name on the disk. It is the same one here, with
+    // what was said in it.
+    let photo = "photos/hull 1 in the water.jpg";
+    let said = json!({ "ref": format!("{DISK}/{photo}"), "text": "Who took this?" });
+    run(&tree, &sam, "comment", said).await.unwrap();
+    std::fs::rename(disk.join("photos"), disk.join("pictures")).unwrap();
+    tree.look_everywhere().await.unwrap();
+    let photo = photo.replace("photos", "pictures");
+    let talks = json!({ "ref": format!("{DISK}/{photo}") });
+    let talks = run(&tree, &sam, "comments", talks).await.unwrap();
+    assert!(talks.to_string().contains("Who took this?"), "{talks}");
+    std::fs::rename(disk.join("pictures"), disk.join("photos")).unwrap();
     // And from the disk to here, also after both were ended and started again.
     std::fs::write(disk.join("from the disk.txt"), "Hello").unwrap();
     std::fs::remove_file(disk.join("keys.txt")).unwrap();

@@ -42,6 +42,7 @@ test('puts what is wrong where somebody can change it', () => {
   const fields = fieldsOf();
   assert.deepEqual(wrongIn(wrong('folder', 'there is no bucket with this name'), fields, { way: 's3' }), { 'folder:s3': 'There is no bucket with this name' });
   assert.deepEqual(wrongIn(wrong('folder', 'is not there'), fields, { way: 'ftp' }), { folder: 'Is not there' });
+  assert.deepEqual(wrongIn(wrong('host', 'nas is in a private network'), fields, { way: 's3' }), { 'server:s3': 'Nas is in a private network' });
   assert.deepEqual(wrongIn(wrong('server_key', 'it shows another key'), fields, { way: 'sftp' }), { '': 'It shows another key' });
   assert.deepEqual(wrongIn(new Error('no connection'), fields, {}), { '': 'no connection' });
 });

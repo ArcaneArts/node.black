@@ -186,10 +186,8 @@ impl Inner {
             Ok(bytes) => return Ok(bytes),
             Err(e) => e,
         };
-        if let Some(held) = self.away.cached.find(&blob.id, (self.clock)()) {
-            let id = &held.blob().id;
-            let bytes = self.storage.read_blob_from(id, from);
-            return bytes.map_err(|e| self.wrong(e));
+        if let Some(bytes) = self.brought_lately(&blob.id, from)? {
+            return Ok(bytes);
         }
         let open = async { Ok(self.open_there(node, blob, from, Lane::Front).await) };
         // Standing in line comes on top of waiting for the server.
@@ -204,6 +202,15 @@ impl Inner {
             }
             None => Err(self.wrong(missing)),
         }
+    }
+
+    /// Contents that are on another server and were brought here a moment ago.
+    pub fn brought_lately(&self, blob: &str, from: u64) -> Result<Option<Bytes>> {
+        let Some(held) = self.away.cached.find(blob, (self.clock)()) else {
+            return Ok(None);
+        };
+        let bytes = self.storage.read_blob_from(&held.blob().id, from);
+        bytes.map(Some).map_err(|e| self.wrong(e))
     }
 
     /// Looks into the folder of a file that was not what it should be. `None` if

@@ -3,6 +3,7 @@
 //! somebody else who works on that disk.
 
 use crate::make::art::Scene;
+use crate::make::zip;
 use crate::when::When;
 use crate::{Error, Result};
 use nbk_driver::{Time, Value, json};
@@ -73,6 +74,17 @@ impl Nas {
                      March,3,470,9400\nApril,3,455,9100\n";
         let old = "boat,price\nhull 1,not for sale\nhull 2,1900\nhull 3,2100\nhull 4,2400\n";
         let text = |text: &str| text.as_bytes().to_vec();
+        let older = [
+            (
+                "hull 4/lines.svg",
+                include_str!("../content/workshop/lines.svg"),
+            ),
+            (
+                "hull 4/what we changed.txt",
+                "The bow is 3 cm lower, because Lee said so.\n",
+            ),
+        ];
+        let older = older.map(|(name, text)| (name, text.as_bytes()));
         let files = [
             (-55, "read me first.txt", text(read_me)),
             (
@@ -86,6 +98,11 @@ impl Nas {
                 text(include_str!("../content/workshop/cutting list.csv")),
             ),
             (-61, "old price list.csv", text(old)),
+            (
+                -61,
+                "drawings/older hulls.zip",
+                zip::zip(&older, when.work(-61)),
+            ),
             (
                 -61,
                 "photos/hull 1 in the water.jpg",

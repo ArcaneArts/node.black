@@ -14,7 +14,7 @@ const KEEP = 1024;
  * part before the `:` is what it is for the driver. */
 const all: readonly Field[] = [
   {
-    id: 'way', name: 'What it speaks', holds: { one_of: ['s3', 'sftp', 'webdav', 'ftps', 'ftp'] }, required: true,
+    id: 'way', name: 'Kind of server', holds: { one_of: ['s3', 'sftp', 'webdav', 'ftps', 'ftp'] }, required: true,
     options: {
       s3: { name: 'S3', note: 'Amazon, R2, Backblaze, MinIO, Garage' },
       sftp: { name: 'SFTP', note: 'Any server with SSH, and most boxes at home' },
@@ -89,7 +89,9 @@ export function nameOf(given: Readonly<Record<string, Value>>): string {
 export function wrongIn(e: unknown, fields: readonly Field[], values: Values): Record<string, string> {
   const wrong = e instanceof Error && 'wrong' in e ? (e as Problem).wrong : undefined;
   if (wrong?.error !== 'bad_input') return { '': e instanceof Error ? e.message : String(e) };
-  const seen = fields.find((one) => plain(one.id) === wrong.field && (one.when?.(values) ?? true));
+  // What the connection itself says is about the address, such as that nobody allowed it.
+  const about = wrong.field === 'host' ? 'server' : wrong.field;
+  const seen = fields.find((one) => plain(one.id) === about && (one.when?.(values) ?? true));
   const why = wrong.why.slice(0, 1).toUpperCase() + wrong.why.slice(1);
   return { [seen?.id ?? '']: why };
 }

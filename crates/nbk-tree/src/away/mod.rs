@@ -253,8 +253,10 @@ impl Way {
         let Error::BadInput { field, .. } = why else {
             return false;
         };
+        // What is wrong with the connection itself is about its `host`: nobody allowed
+        // the server any more, or its certificate has ended.
         let mut settings = self.kind.kind.settings.iter();
-        settings.any(|def| def.id == *field)
+        field == "host" || settings.any(|def| def.id == *field)
     }
 
     fn promises(&self) -> Promises {

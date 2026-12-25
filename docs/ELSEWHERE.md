@@ -42,7 +42,7 @@ The tree says how things should be. For each node we remember how it was over th
 - **Somebody who knows a path** gets there without a list: `nbk cat /bucket/2024/07/report.pdf`. With a link for anybody only what is known already is found, or a stranger could keep the other server busy with names they make up.
 - **One folder shows 100,000 things.** Whatever is beyond that is found by its whole name.
 
-**The same thing or another one?** What has the name is the same thing, whatever is in it now, because many programs save by writing a new file. What lost its place is looked for by its size and version, in the same folder and among what has gone from others. If two are alike, neither is taken for it.
+**The same thing or another one?** What has the name is the same thing, whatever is in it now, because many programs save by writing a new file. What lost its place is looked for by its size and version, in the same folder and among what has gone from others. A folder is known by what is in it, if most of that is the same and it is still in the same place. If two are alike, neither is taken for it.
 
 **What is gone goes to our trash,** with its comments and with who could open it. If it comes back, all of that does. So a disk that was not there for an hour costs nothing. If the connected folder itself is missing, nothing is believed at all.
 

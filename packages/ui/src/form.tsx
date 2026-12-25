@@ -111,6 +111,8 @@ export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel
   const tell = (all: Readonly<Record<string, string>>) => {
     setWrong(all);
     const first = shown.find((one) => all[one.id]);
+    // What is about none of them stands below all of them, which can be out of sight.
+    if (!first) requestAnimationFrame(() => box.current?.querySelector('.nb-form > [role=alert]')?.scrollIntoView({ block: 'nearest' }));
     if (first) box.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(first.id)}"] :is(input, textarea, button)`)?.focus();
   };
   const go = async () => {
@@ -129,7 +131,7 @@ export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel
       const bad = await onSave(values);
       if (bad && Object.keys(bad).length > 0) tell(bad);
     } catch (e) {
-      setWrong({ '': e instanceof Error ? e.message : String(e) });
+      tell({ '': e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(false);
     }
