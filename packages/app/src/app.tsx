@@ -93,6 +93,7 @@ function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now:
 }
 
 function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
+  const client = useClient();
   const route = useRoute();
   const { only } = useSetup();
   const me = useMe();
