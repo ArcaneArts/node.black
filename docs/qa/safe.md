@@ -17,7 +17,7 @@ Done step by step on the demo of a fresh copy, on 25 December. The steps are for
 | --- | --- | --- |
 | SAFE-5 | In the browser as Sam, move `/booking/002 no accounts.md` to the trash. Then `nbk restore /tmp/copies --folder /tmp/again --key-file /tmp/key.txt` | "Everything is as it was at …". It says that what happened since is not in it, and that access taken away since is there again |
 | SAFE-6 | `nbk serve --folder /tmp/again --listen 127.0.0.1:4795`, and sign in there as Sam | The same organization, and the note is in `booking`. In the demo it is still in the trash |
-| SAFE-7 | `git clone http://localhost:4795/git/booking/boathouse`, with `sam` and a key as in CODE | The code with its history |
+| SAFE-7 | `git clone http://claude:KEY@localhost:4795/git/booking/boathouse` | The code with its history. The key of the demo works there as well, because it is the same organization |
 | SAFE-8 | Change one letter of the key in `/tmp/key.txt`, and restore into another folder | "something was typed wrong, the end does not fit the rest". Nothing is made |
 | SAFE-9 | Change a byte in the largest file below `/tmp/copies/packs`, then SAFE-4 again | It names the damaged file and what is missing |
 | SAFE-10 | `nbk backup now --folder DEMO`, then SAFE-4 again | What was damaged was copied again. All states are whole |
