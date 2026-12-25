@@ -1946,6 +1946,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-chat"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "nbk-core",
+ "nbk-driver",
+ "nbk-driver-test",
+ "nbk-store",
+ "nbk-tree",
+ "pulldown-cmark",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "nbk-core"
 version = "0.0.0"
 dependencies = [
