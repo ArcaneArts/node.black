@@ -438,7 +438,7 @@ fn a_new_node_never_takes_over_what_an_old_one_left() {
         .execute("DELETE FROM nodes WHERE id = 'list'", [])
         .unwrap();
     central
-        .execute("INSERT INTO marks VALUES ('list')", [])
+        .execute("INSERT INTO marks VALUES ('list', 1)", [])
         .unwrap();
     let files = [folder.path().join("nodes/list.db"), old.join("secret")];
     let saved = files.each_ref().map(|f| std::fs::read(f).unwrap());
@@ -461,7 +461,7 @@ fn a_new_node_never_takes_over_what_an_old_one_left() {
     for kind in kinds {
         let central = rusqlite::Connection::open(folder.path().join("org.db")).unwrap();
         central
-            .execute("INSERT OR IGNORE INTO marks VALUES ('list')", [])
+            .execute("INSERT OR IGNORE INTO marks VALUES ('list', 1)", [])
             .unwrap();
         drop(central);
         std::fs::create_dir_all(&old).unwrap();

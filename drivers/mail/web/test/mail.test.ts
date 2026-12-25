@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Only } from '@node-black/client';
-import { frameOf, inWords, quoteAt, textPage } from '../src/page.ts';
+import { frameOf, inWords, isRich, quoteAt, textPage } from '../src/page.ts';
 import { borderOf, slicesOf } from '../src/slices.ts';
 import { passes } from '../src/views.ts';
 import { answerHere } from '../src/answer.ts';
@@ -30,12 +30,22 @@ test('a text can never be more than text', () => {
 });
 
 test('outside pictures come from our server, and only when asked for', () => {
-  const page = { text: '', html: '<p><img alt="x" data-outside="3" width="9"></p>' };
-  const closed = frameOf(page, '');
-  assert.doesNotMatch(closed, /<img/);
+  const page = { text: '', html: '<p><img data-picture="picture/2.png"><img alt="x" data-outside="outside-700/3.png" width="9"></p><table data-outside-background="outside-700/4.png"></table>' };
+  const address = (path: string) => `/read/${path}?a=1&b=2`;
+  const closed = frameOf(page, '', address);
+  assert.deepEqual(closed.match(/<img[^>]*>/g), ['<img src="/read/picture/2.png?a=1&amp;b=2">'], 'what came with it is shown');
+  assert.doesNotMatch(closed, /read\/outside| background="/);
   assert.match(closed, /default-src 'none'/);
-  const open = frameOf(page, '', (path) => `/read/${path}?a=1&b=2`);
-  assert.match(open, /<img src="\/read\/outside\/3\?a=1&amp;b=2" alt="x"/);
+  const open = frameOf(page, '', address, true);
+  assert.match(open, /<img alt="x" src="\/read\/outside-700\/3\.png\?a=1&amp;b=2" width="9">/);
+  assert.match(open, /<table background="\/read\/outside-700\/4\.png/);
+});
+
+test('a page without looks of its own gets ours', () => {
+  assert.equal(isRich({ text: '', html: '<div>Hello, what color is it? <b>Red</b></div>' }), false);
+  assert.equal(isRich({ text: '', html: '<div style="color:#333">Hello</div>' }), true);
+  assert.equal(isRich({ text: '', html: '<p style="font-size:14px;background-color:#fff">x</p>' }), true);
+  assert.equal(isRich({ text: 'only text' }), false);
 });
 
 test('every warning has words', () => {

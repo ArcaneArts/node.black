@@ -11,6 +11,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Making thousands of nodes at once gets slower as the store grows, because SQLite moves its log into the file after every 4 MB. A longer log would be faster and would make somebody wait longer now and then.
 - Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
+- After an older `org.db` is put back, records that changed since the backup are missing from the list of what points at a node, until they change again.
+- After an older copy of one node's file is put back, a device that has the newer one is not told until something in that node changes.
+- Saying that blobs an older `org.db` does not know may go is one function in the store. No program has a button for it yet.
 
 ## Chat
 
@@ -31,7 +34,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A domain that keeps its mail at Google or Microsoft is not recognized, because we cannot ask for `MX` records. The servers have to be typed in.
 - Each message is held in memory once while it is fetched or sent. More than 100 MB is not fetched, and more than 25 MB of files is not sent.
 - When a label that only is a mark on a message gets another name, the server keeps the old one.
-- HTML mail is shown as its text. The screens can show cleaned HTML and ask for outside pictures, but the driver does not deliver either yet.
+- Pictures from outside are fetched again each time somebody looks. They are not kept.
+- Quotes in a page are only folded away if the mail program marked them as quotes. Outlook does not.
 - The screens were only tried with made-up mail, and only in Chromium.
 - Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
 - A draft that was written without a connection is not in the list of drafts until there is one again.

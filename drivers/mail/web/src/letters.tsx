@@ -2,9 +2,9 @@
 
 import { callAction, useKinds } from '@node-black/app';
 import { type Entry, refInto, useAsk, useClient, useList, useRecords, useSignals } from '@node-black/client';
-import { Act, type Action, ActRow, type Acts, Facts, Heading, List, Loading, type Message, size, Strip, Tag, Text, Thread, useWords } from '@node-black/ui';
+import { Act, type Action, ActRow, type Acts, Facts, Heading, List, Loading, type Message, size, Strip, Tag, Text, Thread, useWidth, useWords } from '@node-black/ui';
 import { Ban, CalendarCheck, Download, Forward, Mail, MailX, Pencil, Reply, ReplyAll, RotateCw, Star, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { sort } from './do.ts';
 import { type FileIn, type Folder, type Letter, letterOf, type Out, outOf, personOf, type Talk } from './model.ts';
 import { Framed } from './frame.tsx';
@@ -135,7 +135,9 @@ function Replying({ inbox, thread }: { inbox: Entry; thread: string }) {
 function Body({ inbox, letter }: { inbox: Entry; letter: Letter }) {
   const client = useClient();
   const { kind } = useKinds();
-  const { data, error, loading } = useAsk('read', letter.tooBig ? null : { ref: refInto(inbox.ref, `${letter.id}/page.json`) });
+  // A page can look different on a narrow screen.
+  const width = useWidth() === 'phone' ? 400 : 700;
+  const { data, error, loading } = useAsk('read', letter.tooBig ? null : { ref: refInto(inbox.ref, `${letter.id}/page-${width}.json`) });
   const sender = useAsk('query', { ref: inbox.ref, query: { kind: 'person', only: [{ field: 'email', is: 'equal', value: letter.from.toLowerCase() }], limit: 1 } }).data?.items[0];
   const [asked, setAsked] = useState(false);
   const page = useMemo((): Page | undefined => {
@@ -147,7 +149,7 @@ function Body({ inbox, letter }: { inbox: Entry; letter: Letter }) {
     }
   }, [data]);
   const pictures = asked || sender?.fields.pictures === true;
-  const address = useMemo(() => (pictures ? (path: string) => client.wire.address({ ref: refInto(inbox.ref, `${letter.id}/${path}`) }) : undefined), [pictures, client, inbox.ref, letter.id]);
+  const address = useCallback((path: string) => client.wire.address({ ref: refInto(inbox.ref, `${letter.id}/${path}`) }), [client, inbox.ref, letter.id]);
   const call = (action: string, input: Record<string, unknown>, on: string | null = letter.id) => client.do('call', { ref: inbox.ref, action, on, input });
   if (letter.tooBig) return <Text quiet>This message is too large to keep here. Its first words are all there is.</Text>;
   if (loading) return <Loading />;
@@ -156,7 +158,7 @@ function Body({ inbox, letter }: { inbox: Entry; letter: Letter }) {
     <>
       {page.warnings?.map((one, i) => <Strip key={i} tone="attention" title={inWords(one)} />)}
       {page.invite && <Invited invite={page.invite} onAnswer={(answer) => call('reply_invite', { answer })} can={inbox.level !== 'read'} />}
-      <Framed page={page} label={letter.subject} address={address} />
+      <Framed page={page} label={letter.subject} address={address} outside={pictures} />
       {(page.outside ?? 0) > 0 && !pictures && (
         <ActRow>
           <Act plain do={{ label: 'Show pictures', does: () => setAsked(true) }} />

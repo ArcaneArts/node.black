@@ -261,6 +261,24 @@ ALTER TABLE changes ADD COLUMN undo TEXT NOT NULL DEFAULT 'automatic';
         ),
         Step::Sql(
             "
+-- Why a node that is not in the tree is marked: 1 if it was deleted, and 0 if it
+-- was only being made.
+ALTER TABLE marks ADD COLUMN gone INTEGER NOT NULL DEFAULT 0;
+UPDATE marks SET gone = 1
+  WHERE node NOT IN (SELECT id FROM nodes)
+    AND node IN (SELECT node FROM changes WHERE what = 'deleted');
+
+-- 1 once a runner may have been started for it.
+ALTER TABLE wakes ADD COLUMN handed INTEGER NOT NULL DEFAULT 0;
+
+-- One row. `older` is 1 if this file was put back from a backup, and what is
+-- around it is newer.
+CREATE TABLE about (older INTEGER NOT NULL) STRICT;
+INSERT INTO about VALUES (0);
+",
+        ),
+        Step::Sql(
+            "
 -- A wake that is somebody's own remembers the app or AI they used, because that
 -- may have been allowed less than they are.
 ALTER TABLE wakes ADD COLUMN through TEXT;

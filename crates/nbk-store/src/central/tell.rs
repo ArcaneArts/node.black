@@ -144,9 +144,8 @@ pub(super) fn forget(conn: &Connection, node: &str) -> Result<()> {
 /// Uses up the wake that a run was for, and adds what is asked for now.
 ///
 /// Wakes are told apart by number and not by time. So one that is asked for
-/// while the runner is working is kept, even if the clock was set back.
+/// while the runner is working is kept, whatever the clock says.
 pub(super) fn wake(conn: &Connection, node: &str, by: &By, wakes: &Wakes) -> Result<()> {
-    let at = by.at;
     if let Some((runner, number)) = &wakes.ran {
         // Of the same person, or of the node. If that wake is gone already,
         // nothing else may go in its place.
@@ -165,27 +164,22 @@ pub(super) fn wake(conn: &Connection, node: &str, by: &By, wakes: &Wakes) -> Res
         }
     }
     for wake in &wakes.asked {
-        // Whoever will run sooner asks again if there is more to do. That is
-        // not so for one that is due by now, because it may be running already.
+        // Whoever will run sooner sees what is saved here, and asks again if
+        // there is more to do. That is not so once a runner may have been
+        // started for it, because that one may have looked already.
         let user = by.user.as_ref().filter(|_| wake.mine);
         let through = by.through.as_ref().filter(|_| wake.mine);
-        let whose = "node = ?1 AND runner = ?2 AND user IS ?3 AND through IS ?4";
-        let sql = format!("SELECT 1 FROM wakes WHERE {whose} AND at > ?5 AND at <= ?6");
-        let its = params![node, wake.runner, user, through, at, wake.at];
+        let whose = "node = ?1 AND runner = ?2 AND user IS ?3 AND through IS ?4 AND handed = 0";
+        let its = params![node, wake.runner, user, through, wake.at];
+        let sql = format!("SELECT 1 FROM wakes WHERE {whose} AND at <= ?5");
         let sooner = conn.prepare_cached(&sql)?.exists(its)?;
         if !sooner {
             // This one takes the place of any that would run later.
-            let sql = format!("DELETE FROM wakes WHERE {whose} AND at > max(?5, ?6)");
+            let sql = format!("DELETE FROM wakes WHERE {whose} AND at > ?5");
             conn.prepare_cached(&sql)?.execute(its)?;
             let sql = "INSERT INTO wakes (node, runner, user, through, at)
                        VALUES (?1, ?2, ?3, ?4, ?5)";
-            conn.prepare_cached(sql)?.execute(params![
-                node,
-                wake.runner,
-                user,
-                through,
-                wake.at
-            ])?;
+            conn.prepare_cached(sql)?.execute(its)?;
         }
     }
     Ok(())
@@ -193,6 +187,10 @@ pub(super) fn wake(conn: &Connection, node: &str, by: &By, wakes: &Wakes) -> Res
 
 /// Runners that were asked to run by this time, longest waiting first. One run
 /// is enough for everything a runner was asked for by then.
+///
+/// Remembers that they were handed out, in the same write that finds them. So
+/// whatever is saved is either there when the runner looks, or knows that the
+/// runner may not have seen it.
 pub(crate) fn due(conn: &Connection, by: Time, limit: usize) -> Result<Vec<Due>> {
     let sql = "SELECT node, runner, min(at), max(number), user, through FROM wakes WHERE at <= ?1
                GROUP BY node, runner, user, through ORDER BY min(at), max(number) LIMIT ?2";
@@ -208,7 +206,15 @@ pub(crate) fn due(conn: &Connection, by: Time, limit: usize) -> Result<Vec<Due>>
             through: r.get(5)?,
         })
     })?;
-    Ok(found.collect::<rusqlite::Result<_>>()?)
+    let due = found.collect::<rusqlite::Result<Vec<Due>>>()?;
+    let sql = "UPDATE wakes SET handed = 1 WHERE node = ?1 AND runner = ?2 AND user IS ?3
+                 AND through IS ?4 AND number <= ?5 AND handed = 0";
+    let mut hand = conn.prepare_cached(sql)?;
+    for due in &due {
+        let Due { node, runner, .. } = due;
+        hand.execute(params![node, runner, due.user, due.through, due.number])?;
+    }
+    Ok(due)
 }
 
 /// The next time any runner was asked to run.

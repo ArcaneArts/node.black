@@ -237,6 +237,11 @@ pub(crate) fn changes(conn: &Connection, after: i64, limit: usize) -> Result<Vec
     list(conn, sql, [after, most(limit)])
 }
 
+pub(crate) fn last_change(conn: &Connection) -> Result<i64> {
+    let sql = "SELECT ifnull(max(number), 0) FROM changes";
+    Ok(conn.query_row(sql, [], |r| r.get(0))?)
+}
+
 pub(crate) fn change(conn: &Connection, number: i64) -> Result<Option<Changed>> {
     Ok(list(conn, "WHERE number = ?1", [number])?.pop())
 }

@@ -32,6 +32,10 @@ pub(crate) struct Logs {
 /// A line on its way from the central database, with its number.
 pub(crate) type Numbered = (i64, Entry);
 
+/// Months that something went wrong with, and what. One of them does not keep
+/// the others from being written or read.
+pub(crate) type Failed = BTreeMap<String, Error>;
+
 /// Who opened what.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct Visitor {
@@ -91,8 +95,9 @@ impl Logs {
     }
 
     /// Adds lines, each to the month it happened in. Lines that are there
-    /// already are skipped.
-    pub fn add(&self, lines: Vec<Numbered>) -> Result<()> {
+    /// already are skipped. Returns the numbers of those that are safe now.
+    pub fn add(&self, lines: Vec<Numbered>, failed: &mut Failed) -> Vec<i64> {
+        let mut safe = Vec::new();
         let mut months: BTreeMap<String, Vec<Numbered>> = BTreeMap::new();
         for line in lines {
             months
@@ -101,10 +106,16 @@ impl Logs {
                 .push(line);
         }
         for (month, lines) in months {
-            self.month(&month)?.write(move |conn| add(conn, &lines))?;
+            let numbers = lines.iter().map(|(number, _)| *number);
+            let numbers: Vec<i64> = numbers.collect();
+            let added = self.month(&month);
+            match added.and_then(|db| db.write(move |conn| add(conn, &lines))) {
+                Ok(()) => safe.extend(numbers),
+                Err(e) => drop(failed.insert(month, e)),
+            }
             passed!("lines are in a log");
         }
-        Ok(())
+        safe
     }
 
     /// Notes that something was opened. Not in a file yet.
@@ -139,9 +150,10 @@ impl Logs {
     /// tried again.
     ///
     /// `above` says what a node is in, for asking about a folder later.
-    pub fn write_visits(&self, above: impl Fn(&str) -> Result<Vec<String>>) -> Result<()> {
+    pub fn write_visits(&self, above: impl Fn(&str) -> Result<Vec<String>>) -> Result<Failed> {
         // Held until it is done, so nothing is written twice.
         let mut visits = hold(&self.visits);
+        let mut failed = Failed::new();
         type Group = Vec<(Visitor, Visit, Vec<String>)>;
         let mut months: BTreeMap<String, Group> = BTreeMap::new();
         for (visitor, visits) in &*visits {
@@ -153,30 +165,42 @@ impl Logs {
             }
         }
         for (name, group) in months {
-            self.month(&name)?.write(move |conn| {
+            let write = move |conn: &Connection| {
                 let mut group = group.iter();
                 group.try_for_each(|(who, its, above)| visit(conn, who, its, above))
-            })?;
+            };
+            if let Err(e) = self.month(&name).and_then(|db| db.write(write)) {
+                failed.insert(name, e);
+                continue;
+            }
             visits.retain(|_, visits| {
                 visits.retain(|visit| month::month(visit.first) != name);
                 !visits.is_empty()
             });
         }
-        Ok(())
+        Ok(failed)
     }
 
     /// Goes through the months, newest first, until there is enough.
+    ///
+    /// Stops at a month that cannot be read, or that lines could not be added
+    /// to. What is newer is still shown, and asking for what comes before that
+    /// gives the error.
     fn look<T>(
         &self,
         ask: &Ask,
+        since: Option<Time>,
+        mut failed: Failed,
         read: impl Fn(&Connection, usize) -> Result<Vec<T>>,
     ) -> Result<Vec<T>> {
         let newest = ask.before.map(|(at, _)| month::month(at));
-        // A visit is in the month it started in, so one month earlier as well.
-        let a_month = 31 * 24 * 60 * 60 * 1000;
-        let oldest = ask.since.map(|at| month::month(at.saturating_sub(a_month)));
+        let oldest = since.map(month::month);
         let mut out = Vec::new();
-        for month in self.months()? {
+        let mut months = self.months()?;
+        months.extend(failed.keys().cloned());
+        months.sort_unstable_by(|a, b| b.cmp(a));
+        months.dedup();
+        for month in months {
             if out.len() >= ask.limit || oldest.as_ref().is_some_and(|oldest| month < *oldest) {
                 break;
             }
@@ -184,13 +208,23 @@ impl Logs {
                 continue;
             }
             let missing = ask.limit - out.len();
-            out.extend(self.month(&month)?.read(|conn| read(conn, missing))?);
+            let found = match failed.remove(&month) {
+                Some(e) => Err(e),
+                None => self
+                    .month(&month)
+                    .and_then(|db| db.read(|conn| read(conn, missing))),
+            };
+            match found {
+                Err(_) if !out.is_empty() => break,
+                found => out.extend(found?),
+            }
         }
         Ok(out)
     }
 
-    pub fn activity(&self, ask: &Ask) -> Result<Vec<Logged>> {
-        self.look(ask, |conn, limit| {
+    /// `failed` are the months that lines are still waiting for.
+    pub fn activity(&self, ask: &Ask, failed: Failed) -> Result<Vec<Logged>> {
+        self.look(ask, ask.since, failed, |conn, limit| {
             let lines = Lines {
                 table: "activity",
                 time: "at",
@@ -215,8 +249,12 @@ impl Logs {
         })
     }
 
-    pub fn openings(&self, ask: &Ask) -> Result<Vec<Opening>> {
-        self.look(ask, |conn, limit| {
+    /// `failed` are the months that visits are still waiting for.
+    pub fn openings(&self, ask: &Ask, failed: Failed) -> Result<Vec<Opening>> {
+        // A visit is in the month it started in, so one month earlier as well.
+        let a_month = 31 * 24 * 60 * 60 * 1000;
+        let since = ask.since.map(|at| at.saturating_sub(a_month));
+        self.look(ask, since, failed, |conn, limit| {
             let lines = Lines {
                 table: "opens",
                 time: "first",
