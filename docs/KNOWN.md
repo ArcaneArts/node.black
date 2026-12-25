@@ -51,7 +51,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## The demo
 
 - Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
-- Repositories and mail are not in it yet. Each comes once `nbk` can hold it.
+- Mail is not in it yet. It comes once `nbk` can keep a password for a mail account.
 - Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
 - There is no video in it, because we do not make one ourselves.
 

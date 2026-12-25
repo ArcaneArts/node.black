@@ -1,7 +1,7 @@
 //! A day of work, over the real server: something somebody says becomes a task,
-//! the task an event, and the decision a note that is shared with somebody from
-//! outside. `docs/DEMO.md` has the whole day. The steps with a pull request
-//! come once repositories are in `nbk`.
+//! the task a pull request from an AI, that a change after a review and a merge,
+//! then an event, and the decision a note that is shared with somebody from
+//! outside. `docs/DEMO.md` has the whole day.
 //!
 //! Every step is looked at from the outside, by whoever should see it and by
 //! whoever must not.
@@ -103,6 +103,97 @@ impl Day {
     }
 }
 
+/// Claude changes the code, and it reaches the main branch once somebody looked
+/// at it. Returns the ref of the pull request.
+fn a_pull_request(day: &Day, talk: &str, task: &str) -> String {
+    let repo = json!({ "ref": "/booking/boathouse" });
+    let repo = at(&day.demo.ok("/v1/get", &day.sam, repo));
+    let on = |who: &str, pull: &str, action: &str, input: Value| {
+        let id = pull.rsplit('/').next();
+        let call = json!({ "ref": repo, "action": action, "on": id, "input": input });
+        day.demo.post("/v1/call", who, &call)
+    };
+    // Nothing reaches the main branch that nobody has looked at.
+    let rule = json!({ "branches": "main", "through_pull": true, "approvals": 1 });
+    day.call(&day.sam, &repo, "add_rule", rule);
+
+    // Claude works on a branch, and says which task it is for.
+    let flags =
+        |red: u8| format!("//! Which boat flies which {WORD}.\n\npub const RED: u8 = {red};\n");
+    let write = |branch: &str, red: u8| {
+        let files = json!([{ "path": "src/flags.rs", "text": flags(red) }]);
+        let input = json!({ "branch": branch, "files": files, "message": "Say who flies what" });
+        let call = json!({ "ref": repo, "action": "write_files", "input": input });
+        day.demo.post("/v1/call", &day.claude, &call)
+    };
+    let branch = json!({ "name": "flags", "from": "main" });
+    day.call(&day.claude, &repo, "make_branch", branch);
+    let (status, wrote) = write("flags", 7);
+    assert_eq!(status, 200, "{wrote}");
+    let commit = wrote["reply"]["commit"].clone();
+    let open = json!({
+        "title": format!("A {WORD} for each boat"), "from": "flags", "into": "main",
+        "text": format!("For [this task]({task})."), "reviewers": [day.demo.ok("/v1/me", &day.sam, json!({}))["user"]["id"]],
+    });
+    let pull = day.call(&day.claude, &repo, "open_pull", open)["id"].clone();
+    let pull = format!("{repo}#pull/{}", pull.as_str().unwrap());
+    let has = |who: &str, field: &str| {
+        let one = json!({ "ref": pull });
+        day.demo.ok("/v1/get_record", who, one)["record"]["fields"][field].clone()
+    };
+    assert_eq!(has(&day.sam, "author"), has(&day.claude, "author"));
+    let news = day.news(&day.sam);
+    assert!(news.iter().any(|n| n["ref"] == json!(pull)), "{news:?}");
+
+    // It cannot get around the review: not by merging, and not by writing to
+    // the main branch itself.
+    let (status, why) = on(&day.claude, &pull, "merge_pull", json!({ "how": "merge" }));
+    assert_ne!(status, 200, "Claude merged by itself: {why}");
+    let (status, why) = write("main", 7);
+    assert_ne!(status, 200, "Claude wrote to main: {why}");
+    // It cannot take the rule away either, or approve its own work.
+    let rules = json!({ "ref": repo, "query": { "kind": "rule", "limit": 9 } });
+    let rules = day.demo.ok("/v1/query", &day.claude, rules);
+    let rule = &rules["items"][0]["id"];
+    let gone = json!({ "ref": repo, "action": "remove_rule", "on": rule, "input": {} });
+    assert_eq!(day.demo.post("/v1/call", &day.claude, &gone).0, 403);
+    on(&day.claude, &pull, "review", json!({ "says": "approved" }));
+    let (status, why) = on(&day.claude, &pull, "merge_pull", json!({ "how": "merge" }));
+    assert_ne!(status, 200, "Claude approved itself: {why}");
+    assert_eq!(has(&day.sam, "state"), "open");
+
+    // Sam asks for a look in the chat. Mika finds a mistake in one line.
+    let ask = format!("Who has a minute? [A {WORD} for each boat]({pull})");
+    day.call(&day.sam, talk, "send", json!({ "text": ask }));
+    day.noor_knows_nothing_of(&[talk, &repo, &pull]);
+    day.news(&day.claude);
+    let line = json!({ "path": "src/flags.rs", "commit": commit, "line": 3, "count": 1 });
+    let comment = json!({ "ref": pull, "text": "Red is hull 6.", "place": line });
+    day.demo.ok("/v1/comment", &day.mika, comment);
+    let changes = json!({ "says": "changes", "text": "The other way around, please." });
+    assert_eq!(on(&day.mika, &pull, "review", changes).0, 200);
+    let news = day.news(&day.claude);
+    assert!(
+        news.iter().any(|n| n["who"]["user"]["name"] == "Mika"),
+        "{news:?}"
+    );
+
+    // Claude puts it right, Sam approves and merges.
+    assert_eq!(write("flags", 6).0, 200);
+    for who in [&day.mika, &day.sam] {
+        let yes = json!({ "says": "approved", "text": "Good." });
+        assert_eq!(on(who, &pull, "review", yes).0, 200);
+    }
+    let (status, merged) = on(&day.sam, &pull, "merge_pull", json!({ "how": "squash" }));
+    assert_eq!(status, 200, "{merged}");
+    assert_eq!(has(&day.claude, "state"), "merged");
+    let file = format!("{repo}/main/src/flags.rs");
+    let now = day.demo.read(&day.jo, &file).expect("Jo reads the code");
+    assert_eq!(String::from_utf8(now).unwrap(), flags(6));
+    day.noor_knows_nothing_of(&[talk, &repo, &pull]);
+    pull
+}
+
 #[test]
 fn a_day_of_work() {
     let folder = tempfile::tempdir().unwrap();
@@ -167,7 +258,9 @@ fn a_day_of_work() {
     assert_eq!(yours.len(), 1, "{news:?}");
     day.noor_knows_nothing_of(&[&talk, &message, &table, &task]);
 
-    // Claude does it, and says so where it was asked.
+    let pull = a_pull_request(&day, &talk, &task);
+
+    // The task is done, and Claude says so where it was asked.
     let done =
         json!({ "ref": tasks, "action": "done", "on": task.rsplit('/').next(), "input": {} });
     day.demo.ok("/v1/call", &day.claude, done);
@@ -205,7 +298,8 @@ fn a_day_of_work() {
     // Dana writes down what was decided, with links to all of it.
     let text = format!(
         "# Flags\n\nEach boat flies a {WORD}. It began with [what Jo said]({message}), \
-         became [a task]({task}), and they go up on [this day]({event}).\n"
+         became [a task]({task}) and [some code]({pull}), and they go up on \
+         [this day]({event}).\n"
     );
     let note = json!({ "in": "/launch", "name": "flags.md", "text": text });
     let note = at(&day.demo.ok("/v1/create", &day.dana, note));
@@ -223,13 +317,13 @@ fn a_day_of_work() {
     // told either.
     let more = json!({ "ref": note, "text": "Mine" });
     assert_eq!(day.demo.post("/v1/write", &day.noor, &more).0, 403);
-    for closed in [&talk, &message, &table, &task, &dates, &event] {
+    for closed in [&talk, &message, &table, &task, &pull, &dates, &event] {
         let (status, why) = day
             .demo
             .post("/v1/get", &day.noor, &json!({ "ref": closed }));
         assert_eq!(status, 403, "{closed}: {why}");
         let why = why.to_string();
-        for name in ["talk", "tasks", "dates", "Flags"] {
+        for name in ["talk", "tasks", "dates", "Flags", "boathouse"] {
             assert!(!why.contains(name), "{closed} tells its name: {why}");
         }
     }
@@ -239,7 +333,7 @@ fn a_day_of_work() {
     // Everybody finds what they can open. Noor comes last, when all of it is in
     // the index, and finds the one note.
     for who in [&day.dana, &day.sam, &day.jo, &day.claude] {
-        day.finds_all(who, &["calendar", "channel", "file", "table"]);
+        day.finds_all(who, &["calendar", "channel", "file", "repository", "table"]);
     }
     assert_eq!(day.finds(&day.noor), BTreeSet::from(["file".to_owned()]));
 
