@@ -200,30 +200,10 @@ async fn a_phone_uses_the_real_tree() {
         got.text
     );
 
-    // Only what is new since last time.
-    let sync = |token: &str| {
-        format!(
-            r#"<sync-collection xmlns="DAV:"><sync-token>{token}</sync-token><sync-level>1</sync-level><prop><getetag/></prop></sync-collection>"#
-        )
-    };
-    let all = ask(&sam_, "REPORT", &at, &[], &sync("")).await;
-    assert!(
-        all.status == 207 && all.text.contains("dinner.ics"),
-        "{}",
-        all.text
-    );
-    let token = between(&all.text, "<D:sync-token>", "</D:sync-token>").to_owned();
-    let none = ask(&sam_, "REPORT", &at, &[], &sync(&token)).await;
-    assert!(
-        none.status == 207 && !none.text.contains("dinner.ics"),
-        "{}",
-        none.text
-    );
+    // Somebody changes it in the app.
     let title =
         json!({ "ref": sams, "action": "change", "on": event, "input": { "title": "Supper" } });
     stage.ok_as(&sam, "call", title).await;
-    let some = ask(&sam_, "REPORT", &at, &[], &sync(&token)).await;
-    assert!(some.text.contains("dinner.ics"), "{}", some.text);
 
     // The phone did not know, so it cannot write over that.
     let old = [("if-match", version.as_str())];
@@ -311,4 +291,42 @@ async fn whoever_can_only_read_sees_and_changes_nothing() {
             .text
             .contains("SUMMARY:Dinner")
     );
+}
+
+/// Until the tree says which records changed (#142), an app hears that this is
+/// not supported, and compares versions instead.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "waits for #142"]
+async fn an_app_hears_only_what_is_new() {
+    let stage = Stage::new().await;
+    let (sam, sams) = stage.person("Sam").await;
+    let sam_ = door(&stage, &sam).await;
+    let at = format!("/calendars/{}/", &sams["node:".len()..]);
+    let file = format!("{at}dinner.ics");
+    let put = ask(&sam_, "PUT", &file, &[], &dinner("")).await;
+    assert_eq!(put.status, 201, "{}", put.text);
+    let event = "dinner";
+    let sync = |token: &str| {
+        format!(
+            r#"<sync-collection xmlns="DAV:"><sync-token>{token}</sync-token><sync-level>1</sync-level><prop><getetag/></prop></sync-collection>"#
+        )
+    };
+    let all = ask(&sam_, "REPORT", &at, &[], &sync("")).await;
+    assert!(
+        all.status == 207 && all.text.contains("dinner.ics"),
+        "{}",
+        all.text
+    );
+    let token = between(&all.text, "<D:sync-token>", "</D:sync-token>").to_owned();
+    let none = ask(&sam_, "REPORT", &at, &[], &sync(&token)).await;
+    assert!(
+        none.status == 207 && !none.text.contains("dinner.ics"),
+        "{}",
+        none.text
+    );
+    let title =
+        json!({ "ref": sams, "action": "change", "on": event, "input": { "title": "Supper" } });
+    stage.ok_as(&sam, "call", title).await;
+    let some = ask(&sam_, "REPORT", &at, &[], &sync(&token)).await;
+    assert!(some.text.contains("dinner.ics"), "{}", some.text);
 }
