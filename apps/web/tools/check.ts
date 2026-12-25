@@ -6,6 +6,7 @@ import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollF
 import type { Page } from 'playwright';
 import { CALENDAR } from './check-calendar.ts';
 import { CHAT } from './check-chat.ts';
+import { CODE_CHECKS } from './check-code.ts';
 import { FILE } from './check-file.ts';
 import { MAIL } from './check-mail.ts';
 import { NOTES } from './check-notes.ts';
@@ -288,15 +289,16 @@ const CHECKS: Check[] = [
       same(await page.locator('.nb-screen[data-same]').count(), 1, 'the same screen');
       await page.goBack();
       await page.locator(row('harbor')).waitFor();
+      // A link to a line shows how a page is written, with that line marked.
       await page.goto(new URL('/node/code/main/docs/tide%20table%2C%202027%20%26%20later.md?line=3', page.url()).href);
       await heading(page, 'tide table, 2027 & later.md');
-      await page.getByText('Line 3').waitFor();
+      await page.locator('.cm-activeLine', { hasText: 'Low at six.' }).waitFor();
       await page.waitForFunction(() => location.pathname.startsWith('/at/projects/api/code/main/docs/') && location.search === '?line=3');
       await page.goto(new URL('/node/code%23pull/12', page.url()).href);
-      await page.getByText('The pull').waitFor();
+      await page.getByText('Pull request 12 has no page yet').waitFor();
       await page.waitForFunction(() => location.pathname === '/at/projects/api/code' && location.search === '?on=pull/12');
       await page.reload();
-      await page.getByText('The pull').waitFor();
+      await page.getByText('Pull request 12 has no page yet').waitFor();
     },
   },
   {
@@ -510,4 +512,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...SEARCH, ...CALENDAR, ...FILE, ...MAIL, ...NOTES, ...CHAT, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));
+await runChecks([...CHECKS, ...SEARCH, ...CALENDAR, ...FILE, ...MAIL, ...NOTES, ...CHAT, ...CODE_CHECKS, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));

@@ -55,7 +55,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## The demo
 
 - Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
-- Mail is not in it yet. It comes once `nbk` can keep a password for a mail account.
+- A letter can only go to people who are in somebody's inbox already. Any other address is refused, on purpose.
 - Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
 - There is no video in it, because we do not make one ourselves.
 
@@ -144,7 +144,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
-- Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
+- A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
 - There is no preview for PDFs and office documents. They can be downloaded.
 - An older version of a page does not show what it changed. Code does.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
@@ -249,6 +249,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A branch can be brought up to date with a merge, not with a rebase.
 - A line that a comment is about is lost if the file was renamed and more than half of it changed.
 - Whoever may write can report a check. There is no way to say that only a certain program may.
+- Pull requests, searching in code, who wrote a line, and editing a file have no page yet. The command line, AIs and scripts have all of them.
+- A comment can be about a file and not yet about a line of it.
+- With more than 500 branches, the list has the first 500 by name. A link to a file on another one says that there is no such branch.
+- Whoever is in a commit is shown by the name in it, with an empty ring and not the face of an account. Anybody can write any name into a commit.
+- Where a folder has a very long history, the last change of some files is left out, because looking for it stops after five seconds.
 
 ## Server
 
@@ -283,11 +288,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A status stays a status. Turning another column into one means adding a status and moving the values.
 - Commas in the name of somebody break the name in two when it is pasted.
 - After every change, the grid asks for the order of all rows again. With 100,000 rows that is 0.9 MB each time.
-- The server does not know anybody's time zone yet and works in UTC. A single day typed into a cell is worked out on the screen and right. Pasted times, and views such as "Late", are off by the difference.
 - Copying rows that were never in sight brings them first, and has to be done a second time.
 - A board draws the first 100 cards of a lane and does not say that there are more.
-- A row on the screen has no history of its own yet, and its links, files and relations are changed in the grid or by the command line.
-- A list, a calendar, a timeline, a gallery and a form have a tab on the screen, and are drawn as a grid until their own screens are there.
+- A row on the screen has no history of its own yet, and its links and relations are changed in the grid or by the command line.
+- On a phone, a calendar and a timeline show rows and open them. Moving them to another day is done in the row itself.
+- A form asks for no files and for no rows of other tables.
 - A rule with several steps, or one that is only for some rows, is shown and can be switched off. The form cannot change it.
 - A filter with groups in groups is shown as "written by hand" and changed by the command line or an AI.
 - A column cannot be made a relation, a sum, a formula or a status afterwards. A new column can.

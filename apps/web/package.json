@@ -11,7 +11,8 @@
     "pictures": "vite build --logLevel warn --mode made-up && node tools/pictures.ts",
     "check": "vite build --logLevel warn --mode made-up && node tools/check.ts",
     "dev:server": "vite --port 5182",
-    "check:server": "vite build --logLevel warn && node tools/check-server.ts"
+    "check:server": "vite build --logLevel warn && node tools/check-server.ts",
+    "check:server-mail": "vite build --logLevel warn && node tools/check-server-mail.ts"
   },
   "dependencies": {
     "@node-black/app": "workspace:*",
@@ -21,6 +22,7 @@
     "@node-black/files-web": "workspace:*",
     "@node-black/import": "workspace:*",
     "@node-black/mail-web": "workspace:*",
+    "@node-black/repository-web": "workspace:*",
     "@node-black/notes-web": "workspace:*",
     "@node-black/table-web": "workspace:*",
     "@node-black/ui": "workspace:*",
