@@ -962,7 +962,11 @@ fn flaws_are_noticed_one_by_one() {
     use super::attack;
     let closed = "puts a copy of something closed where others can open it";
     let only_copy = "clears what the server does not have";
-    let tests: [(&'static str, fn()); 12] = [
+    let tests: [(&'static str, fn()); 13] = [
+        (
+            "makes something in a folder that is gone",
+            what_was_moved_to_a_folder_that_is_gone_gets_a_place,
+        ),
         (
             "throws away what it does not know any more",
             a_folder_is_not_thrown_away_by_somebody_who_forgot_what_is_in_it,
@@ -1047,6 +1051,45 @@ fn what_could_not_be_moved_out_is_not_thrown_away() {
         assert_eq!(desk.names(who, &from), ["plan.md"]);
         assert_eq!(desk.names(who, &to), Vec::<String>::new());
     }
+}
+
+/// Dana makes a file on a train and moves it to another folder. By the time it goes
+/// out, Dana may only read the first folder, and Sam has thrown the second one away.
+#[test]
+fn what_was_moved_to_a_folder_that_is_gone_gets_a_place() {
+    let mut desk = Desk::new();
+    let (first, second) = (
+        desk.folder(MAC, &id(TOP), "first"),
+        desk.folder(MAC, &id(TOP), "second"),
+    );
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    let new = desk.file(DANA, &first, "new.md", "Dana's");
+    let to = op::Move {
+        r#ref: new.into(),
+        to: Some(second.clone().into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    desk.do_it(DANA, to).unwrap();
+    {
+        let mut world = desk.world();
+        world.share(first.as_str(), "dana", Some(Level::Read));
+        world.share(first.as_str(), "sam", Some(Level::Write));
+        world.limit(&first, true);
+    }
+    let trash = op::Trash {
+        r#ref: second.into(),
+        base: None,
+    };
+    desk.do_it(MAC, trash).unwrap();
+    desk.on(MAC).settle().unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    let status = desk.device(DANA).status().unwrap();
+    assert!(status.waiting == 0 && status.stuck.is_empty(), "{status:?}");
+    assert_eq!(desk.text(MAC, "/second/new.md").unwrap(), "Dana's");
 }
 
 /// Somebody shares a deep folder, and the one above it is closed.

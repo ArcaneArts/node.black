@@ -876,6 +876,35 @@ fn the_folder_itself_keeps_its_name() {
     assert_eq!(case.here(), tree(&[("list.txt", Some("two towels"))]));
 }
 
+/// Whoever shows a folder hears when there is something new to show.
+#[test]
+fn it_says_so_when_less_is_left() {
+    let mut case = Case::new();
+    case.write("plan.md", "one");
+    case.settle();
+    case.dana_writes("plan.md", "two");
+    case.dana_makes("new.txt", Some("new"));
+    case.play.actors[DANA].settle().unwrap();
+    let device = case.device(SAM);
+    let heard = device.hear();
+    let mut shows = case.folder().left;
+    device.nudge();
+    let mut most = 0;
+    for _ in 0..200 {
+        if device.step().unwrap() != Step::Did {
+            let clock = case.play.actors[SAM].clock.clone();
+            clock.running.fetch_add(400, Ordering::Relaxed);
+        }
+        // A screen that only looks when it is told to.
+        if heard.try_iter().any(|it| matches!(it, Heard::Folder(_))) {
+            shows = case.folder().left;
+            most = most.max(shows);
+        }
+    }
+    assert!(most > 0, "it never said that something is coming");
+    assert_eq!((case.folder().left, shows), (0, 0));
+}
+
 /// A build writes hundreds of files. They arrive, and are not sent one by one
 /// while it is still going on.
 #[test]

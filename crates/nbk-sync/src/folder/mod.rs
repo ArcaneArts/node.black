@@ -222,6 +222,8 @@ pub(crate) struct Tended {
     pub gone: HashMap<NodeId, Duration>,
     /// Somebody said that all of it may go.
     pub may_go: bool,
+    /// What was left and what was wrong when people were last told to look.
+    pub told: Option<(usize, Vec<Problem>)>,
 }
 
 /// A connected folder, as it is written down.
@@ -272,6 +274,28 @@ fn read_root(r: &rusqlite::Row<'_>) -> Result<Root> {
         state: serde_json::from_str(&r.get::<_, String>(5)?)?,
         leaving: r.get(6)?,
     })
+}
+
+/// How much waits to go out, or is not on the disk yet. What the server does not take,
+/// and what is in it, is told as stuck.
+fn left(conn: &Connection, root: &Root) -> Result<usize> {
+    let sql = "WITH RECURSIVE below (id, stuck) AS (
+                 SELECT ?1, 0 UNION ALL
+                 SELECT nodes.id, below.stuck OR EXISTS (SELECT 1 FROM waiting
+                   WHERE waiting.node = nodes.id AND waiting.stuck IS NOT NULL)
+                 FROM nodes JOIN below ON nodes.parent = below.id
+                 WHERE nodes.gone = 0)
+               SELECT count(*) FROM below JOIN nodes USING (id)
+               LEFT JOIN files ON files.folder = ?2 AND files.node = nodes.id
+               WHERE nodes.id <> ?1 AND (holds = 1 OR nodes.hash IS NOT NULL)
+                 AND (told IS NULL OR json_extract(told, '$.level') IS NOT NULL
+                   AND json_extract(told, '$.link') IS NULL)
+                 AND (files.parent IS NOT nodes.parent
+                   OR files.hash IS NOT nodes.hash
+                   OR NOT below.stuck AND EXISTS (SELECT 1 FROM waiting
+                     WHERE waiting.node = nodes.id))";
+    let read = |r: &rusqlite::Row<'_>| Ok(r.get::<_, i64>(0)? as usize);
+    Ok(one(conn, sql, &[&root.node.as_str(), &root.id], read)?.unwrap_or_default())
 }
 
 /// Whether something in a node still has to go out, and can.
@@ -604,8 +628,23 @@ impl Inner {
         let began = self.clock.running();
         let done = self.tend_once(folder);
         let took = self.clock.running().saturating_sub(began);
+        let now = self.db.read(|c| {
+            let Some(root) = root(c, folder)? else {
+                return Ok(None);
+            };
+            Ok(Some((left(c, &root)?, problems(c, folder, 1000)?)))
+        })?;
+        let mut news = false;
         if let Some(one) = self.tended().get_mut(&folder) {
             one.rest = began + took * 4 + Duration::from_millis(300);
+            // One with very many files is looked at less often, so that this is never
+            // more than a small part of what the computer does.
+            one.look_at = one.look_at.max(began + took * 10);
+            news = one.told != now;
+            one.told = now;
+        }
+        if news {
+            self.tell(crate::Heard::Folder(folder));
         }
         done
     }
@@ -1016,30 +1055,10 @@ impl Device {
             let mut out = Vec::new();
             for root in roots(c)? {
                 let node = find(c, &root.node)?;
-                // What waits to go out, and what is not on the disk yet.
-                // What the server does not take, and what is in it, is told as stuck.
-                let sql = "WITH RECURSIVE below (id, stuck) AS (
-                             SELECT ?1, 0 UNION ALL
-                             SELECT nodes.id, below.stuck OR EXISTS (SELECT 1 FROM waiting
-                               WHERE waiting.node = nodes.id AND waiting.stuck IS NOT NULL)
-                             FROM nodes JOIN below ON nodes.parent = below.id
-                             WHERE nodes.gone = 0)
-                           SELECT count(*) FROM below JOIN nodes USING (id)
-                           LEFT JOIN files ON files.folder = ?2 AND files.node = nodes.id
-                           WHERE nodes.id <> ?1 AND (holds = 1 OR nodes.hash IS NOT NULL)
-                             AND (told IS NULL OR json_extract(told, '$.level') IS NOT NULL
-                               AND json_extract(told, '$.link') IS NULL)
-                             AND (files.parent IS NOT nodes.parent
-                               OR files.hash IS NOT nodes.hash
-                               OR NOT below.stuck AND EXISTS (SELECT 1 FROM waiting
-                                 WHERE waiting.node = nodes.id))";
-                let left = one(c, sql, &[&root.node.as_str(), &root.id], |r| {
-                    Ok(r.get::<_, i64>(0)?)
-                })?;
                 out.push(Folder {
                     id: root.id,
                     name: node.map(|node| node.name).unwrap_or_default(),
-                    left: left.unwrap_or_default() as usize,
+                    left: left(c, &root)?,
                     problems: problems(c, root.id, 1000)?,
                     node: root.node,
                     path: root.path,

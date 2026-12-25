@@ -172,7 +172,7 @@ pub(crate) fn come_back(tx: &Tx<'_>, here: &Here) -> Result<()> {
         }
         match stuck {
             Some(_) if left => {
-                make_it_there(tx, id)?;
+                make_it_where_it_can_be(tx, here, id)?;
             }
             Some(why) if !matches!(why, nbk_core::Error::Full { .. }) => {
                 refuse(tx, here, &wait, why)?;
@@ -482,6 +482,20 @@ pub(crate) fn make_it_there(tx: &Tx<'_>, id: &NodeId) -> Result<bool> {
         }
         waiting::store(tx, &make)?;
         nodes::refresh(tx, id)?;
+    }
+    Ok(moved)
+}
+
+/// The same. If somebody threw away the place it is in now, it gets another one, like
+/// everything that was changed in there.
+pub(crate) fn make_it_where_it_can_be(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<bool> {
+    let moved = make_it_there(tx, id)?;
+    if moved && !is_live(tx, id)? && !broken!("makes something in a folder that is gone") {
+        for wait in waiting::of_node(tx, id)? {
+            if matches!(wait.what, What::Make { .. }) {
+                rescue(tx, here, &wait)?;
+            }
+        }
     }
     Ok(moved)
 }
