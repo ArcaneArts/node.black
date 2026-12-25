@@ -1,6 +1,9 @@
 //! Attempts to see or change what one should not, on the real program with every
 //! real driver, over HTTP, as several people. By somebody who wrote none of it.
 
+#[path = "attack/live.rs"]
+mod live;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
@@ -77,6 +80,10 @@ impl Person {
         got.json()
     }
 
+    fn get(&self, path: &str, headers: &[(&str, &str)]) -> Got {
+        send(&self.address, &self.key, path, headers, &Value::Null)
+    }
+
     /// Makes something, and gives its ref.
     #[track_caller]
     fn make(&self, folder: &str, name: &str, kind: &str, input: Value) -> String {
@@ -100,16 +107,23 @@ impl Person {
             ..self.clone()
         }
     }
+
+    fn home(&self) -> String {
+        format!("node:{}", self.id)
+    }
 }
 
 /// Starts the program. Sam runs everything.
 fn start() -> (Server, Person) {
     let folder = tempfile::tempdir().unwrap();
+    let at = folder.path().to_owned();
+    start_in(folder, &at)
+}
+
+fn start_in(folder: tempfile::TempDir, at: &std::path::Path) -> (Server, Person) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_nbk"));
     command.args(["serve", "--listen", "127.0.0.1:0", "--name", "Tidewater"]);
-    command
-        .args(["--person", "Sam Reed", "--folder"])
-        .arg(folder.path());
+    command.args(["--person", "Sam Reed", "--folder"]).arg(at);
     command.stdin(Stdio::null()).stdout(Stdio::piped());
     // A test is a place where running as root is nobody's mistake.
     command.env("NBK_ALLOW_ROOT", "1");
@@ -150,6 +164,95 @@ fn person(sam: &Person, name: &str) -> Person {
     let made = sam.ok("add_user", json!({ "name": name }));
     let code = sam.ok("invite", json!({ "user": made["id"] }))["code"].clone();
     accept(&sam.address, code.as_str().unwrap())
+}
+
+/// Eight people do the same things at the same moment, each with their own words.
+/// Nobody ever gets an answer that was for somebody else.
+#[test]
+fn answers_go_to_whoever_asked() {
+    let (_server, sam) = start();
+    let people: Vec<_> = (0..8)
+        .map(|n| person(&sam, &format!("Person{n}")))
+        .collect();
+    let all: Vec<_> = people
+        .iter()
+        .enumerate()
+        .map(|(n, me)| {
+            let (me, next) = (me.clone(), people[(n + 1) % people.len()].clone());
+            std::thread::spawn(move || {
+                // Long enough to be sent in pieces.
+                let word = format!("the words of person {n}. ");
+                let text = word.repeat(20_000);
+                let new = json!({ "in": me.home(), "name": "mine.txt", "text": text });
+                let at = me.ok("create", new)["entry"]["ref"].clone();
+                let at = at.as_str().unwrap().to_owned();
+                for round in 0..25 {
+                    let mine = me.ok("me", json!({}));
+                    assert_eq!(mine["user"]["id"], me.id.as_str());
+                    let read = me.get(&format!("/v1/read?ref={at}"), &[]);
+                    assert_eq!((read.status, read.text.len()), (200, text.len()));
+                    assert!(read.text == text, "person {n}, round {round}");
+                    let list = me.ok("list", json!({ "ref": me.home() }));
+                    assert_eq!(list["items"].as_array().unwrap().len(), 1, "{list}");
+                    let other = me.run("list", json!({ "ref": next.home() }));
+                    assert_eq!(other.status, 403, "{other:?}");
+                }
+            })
+        })
+        .collect();
+    for one in all {
+        one.join().unwrap();
+    }
+}
+
+/// A browser asks whether its copy is still right by sending the hash. Whoever
+/// has the hash and not the access learns nothing from that.
+#[test]
+fn asking_whether_a_file_changed_tells_nothing() {
+    let (_server, sam) = start();
+    let eve = person(&sam, "Eve");
+    sam.make("/", "closed", "folder", json!({}));
+    let new = json!({ "in": "/closed", "name": "plan.txt", "text": "the plan" });
+    let made = sam.ok("create", new);
+    let at = made["entry"]["ref"].as_str().unwrap();
+    let hash = made["entry"]["hash"].as_str().unwrap();
+    let path = format!("/v1/read?ref={at}");
+    let tag = format!("\"{hash}\"");
+    assert_eq!(sam.get(&path, &[("if-none-match", &tag)]).status, 304);
+    let plain = eve.get(&path, &[]);
+    assert_eq!(plain.status, 403, "{plain:?}");
+    for (name, value) in [
+        ("if-none-match", tag.as_str()),
+        ("if-none-match", "*"),
+        ("if-range", tag.as_str()),
+        ("range", "bytes=0-0"),
+        ("range", "bytes=99999-"),
+        ("accept", "text/markdown"),
+    ] {
+        assert_eq!(eve.get(&path, &[(name, value)]), plain, "{name}: {value}");
+    }
+}
+
+/// Acting as somebody, in every place where it can be asked for.
+#[test]
+fn only_somebody_who_runs_everything_acts_as_others() {
+    let (_server, sam) = start();
+    let (eve, max) = (person(&sam, "Eve"), person(&sam, "Max"));
+    sam.share("/users", &max, "admin");
+    let new = json!({ "in": eve.home(), "name": "diary.txt", "text": "Dear diary" });
+    eve.ok("create", new);
+    let ai = sam.connect("ai", "admin");
+    let diary = "ref=/users/eve/diary.txt&act_as=eve";
+    let read = sam.get(&format!("/v1/read?{diary}"), &[]);
+    assert_eq!((read.status, read.text.as_str()), (200, "Dear diary"));
+    for (who, name) in [(&max, "Max"), (&ai, "Sam's AI")] {
+        let read = who.get(&format!("/v1/read?{diary}"), &[]);
+        assert_eq!(read.status, 403, "{name}: {read:?}");
+        let me = who.run("me", json!({ "act_as": "eve" }));
+        // The same for somebody who is not there.
+        let nobody = who.run("me", json!({ "act_as": "nobody" }));
+        assert_eq!((me.status, &me), (403, &nobody), "{name}");
+    }
 }
 
 /// A channel with Dana and Lee in it, both with Write, and one message of Dana's.
@@ -243,6 +346,204 @@ fn an_ai_does_not_put_words_in_the_mouth_of_its_owner() {
     let now = messages(&sam, &at)[0]["fields"].clone();
     let honest = now["text"] == first["fields"]["text"] || now["ai"] == true;
     assert!(honest, "{edited:?}: {now}");
+}
+
+/// Dana and Lee talk to each other. Sam runs everything, and Eve is somebody
+/// else. Neither finds a word of it, or that it is there, in any operation.
+#[test]
+fn a_conversation_is_only_for_the_people_in_it() {
+    let (_server, sam) = start();
+    let (dana, lee, eve) = (
+        person(&sam, "Dana"),
+        person(&sam, "Lee"),
+        person(&sam, "Eve"),
+    );
+    let at = dana.make(&dana.home(), "Lee", "direct", json!({ "people": [lee.id] }));
+    dana.share(&at, &lee, "write");
+    let send = json!({ "ref": at, "action": "send", "input": { "text": "about the zebra" } });
+    lee.ok("call", send);
+    assert_eq!(messages(&dana, &at).len(), 1);
+    let kinds = sam.ok("kinds", json!({}));
+    assert!(kinds.to_string().contains("direct"));
+
+    let mut told = Vec::new();
+    let about = json!({ "ref": at });
+    let numbers: Vec<i64> = (0..200).collect();
+    for (who, name) in [(&sam, "Sam"), (&eve, "Eve")] {
+        for (op, input) in [
+            ("get", about.clone()),
+            ("describe", about.clone()),
+            ("list", about.clone()),
+            ("get_access", about.clone()),
+            ("get_status", about.clone()),
+            ("history", about.clone()),
+            ("here", about.clone()),
+            (
+                "query",
+                json!({ "ref": at, "query": { "kind": "message" } }),
+            ),
+            ("record_changes", json!({ "ref": at, "after": 0 })),
+            ("find", json!({ "kind": "direct" })),
+            ("find", json!({ "shape": "messages" })),
+            ("shared", json!({})),
+            ("activity", json!({})),
+            ("changes", json!({ "after": 0 })),
+            ("opened_by", json!({ "user": "dana" })),
+            ("list_trash", json!({})),
+            ("undo", json!({ "changes": numbers, "preview": true })),
+            (
+                "undo_since",
+                json!({ "since": 0, "user": "lee", "preview": true }),
+            ),
+            ("get_usage", json!({ "ref": "/users" })),
+        ] {
+            let got = who.run(op, input);
+            // Their own mistakes come back in an error, so only answers count.
+            let telling = got.text.contains("zebra") || got.text.contains(&at);
+            if got.status == 200 && telling {
+                told.push(format!(
+                    "{name} by {op}: {}",
+                    &got.text[..got.text.len().min(300)]
+                ));
+            }
+        }
+    }
+    assert!(told.is_empty(), "{}", told.join("\n"));
+}
+
+/// A shared inbox. Everybody who shares it reads the mail, and nobody somebody
+/// else's draft.
+#[test]
+fn a_draft_in_a_shared_inbox_is_its_writers() {
+    let (_server, sam) = start();
+    let (dana, lee) = (person(&sam, "Dana"), person(&sam, "Lee"));
+    let at = sam.make("/", "support", "inbox", json!({}));
+    sam.share(&at, &dana, "write");
+    sam.share(&at, &lee, "read");
+    let mail = "From: Kim <kim@example.org>\r\nTo: support@example.org\r\n\
+                Subject: My boat\r\nMessage-ID: <1@example.org>\r\n\
+                Date: Thu, 24 Dec 2026 10:00:00 +0000\r\n\r\nIt leaks.\r\n";
+    let bring = json!({ "ref": at, "action": "bring_in", "input": { "text": mail } });
+    dana.ok("call", bring);
+    let input = json!({ "to": ["kim@example.org"], "subject": "Your zebra", "text": "x" });
+    let draft = json!({ "ref": at, "action": "save_draft", "input": input });
+    lee.ok("call", draft);
+    let mut told = Vec::new();
+    for (who, name) in [(&sam, "Sam"), (&dana, "Dana")] {
+        for (op, input) in [
+            ("query", json!({ "ref": at, "query": { "kind": "draft" } })),
+            ("tally", json!({ "ref": at, "query": { "kind": "draft" } })),
+            ("record_changes", json!({ "ref": at, "after": 0 })),
+            ("list", json!({ "ref": at })),
+            ("activity", json!({})),
+            ("history", json!({ "ref": at })),
+            (
+                "call",
+                json!({ "ref": at, "action": "find", "input": { "text": "zebra" } }),
+            ),
+        ] {
+            let got = who.run(op, input);
+            let counts = op == "tally" && got.json()[0]["count"] != 0;
+            if got.text.contains("zebra") || counts {
+                told.push(format!("{name} by {op}: {}", got.text));
+            }
+        }
+    }
+    assert!(told.is_empty(), "{}", told.join("\n"));
+    // With Read, Lee sends nothing in the name of support.
+    let input = json!({ "to": ["kim@example.org"], "subject": "x", "text": "x" });
+    let send = json!({ "ref": at, "action": "send", "input": input });
+    assert_eq!(lee.run("call", send).status, 403);
+}
+
+/// Dana has a private event in a calendar of the team. The others see that Dana
+/// is busy, and not a word more, wherever they look.
+#[test]
+fn a_private_event_says_busy_and_nothing_else() {
+    let (_server, sam) = start();
+    let (dana, lee) = (person(&sam, "Dana"), person(&sam, "Lee"));
+    let at = sam.make("/", "team", "calendar", json!({}));
+    sam.share(&at, &dana, "write");
+    sam.share(&at, &lee, "read");
+    let act = |action: &str, on: Value, input: Value| {
+        let mut call = json!({ "ref": at, "action": action, "input": input });
+        if !on.is_null() {
+            call["on"] = on;
+        }
+        dana.ok("call", call)
+    };
+    let event = json!({
+        "title": "zebra lawyer", "start": "2026-12-28T12:00", "end": "PT45M", "private": true,
+        "place": "okapi street", "notes": "about the gnu",
+    });
+    act("add", Value::Null, event);
+    let events = json!({ "ref": at, "query": { "kind": "event" } });
+    let id = dana.ok("query", events)["items"][0]["id"].clone();
+    act(
+        "change",
+        id.clone(),
+        json!({ "title": "zebra judge", "notes": "the gnu won" }),
+    );
+    act("move", id.clone(), json!({ "start": "2026-12-29T15:00" }));
+    let window = json!({ "from": "2026-12-20", "to": "2027-01-10" });
+    let look = json!({ "ref": at, "action": "look", "input": window });
+    let seen = dana.ok("call", look.clone());
+    assert!(seen.to_string().contains("zebra judge"), "{seen}");
+
+    let words = ["zebra", "okapi", "gnu", "lawyer", "judge"];
+    let part = |kind: &str, id: &Value| format!("{at}#{kind}/{}", id.as_str().unwrap());
+    let numbers: Vec<i64> = (0..100).collect();
+    let mut told = Vec::new();
+    for (who, name) in [(&sam, "Sam"), (&lee, "Lee")] {
+        let mut asks = vec![
+            ("call", look.clone()),
+            (
+                "call",
+                json!({ "ref": at, "action": "busy", "input": window }),
+            ),
+            (
+                "call",
+                json!({ "ref": at, "action": "open", "on": id, "input": {} }),
+            ),
+            ("activity", json!({})),
+            ("activity", json!({ "under": at })),
+            ("history", json!({ "ref": at })),
+            ("history", json!({ "ref": part("event", &id) })),
+            ("record_changes", json!({ "ref": at, "after": 0 })),
+            ("changes", json!({ "after": 0 })),
+            ("list", json!({ "ref": at })),
+            ("get_status", json!({ "ref": at })),
+            ("notices", json!({})),
+            ("undo", json!({ "changes": numbers, "preview": true })),
+            (
+                "undo_since",
+                json!({ "since": 0, "user": "dana", "preview": true }),
+            ),
+            ("get_record", json!({ "ref": part("event", &id) })),
+            ("read", json!({ "ref": part("event", &id) })),
+            ("read", json!({ "ref": at })),
+            ("search", json!({ "text": "zebra" })),
+            ("suggest", json!({ "text": "zeb" })),
+        ];
+        let kinds = [
+            "event", "change", "guest", "answer", "mine", "detail", "details", "reminder", "letter",
+        ];
+        for kind in kinds {
+            asks.push(("query", json!({ "ref": at, "query": { "kind": kind } })));
+        }
+        for (op, input) in asks {
+            let got = who.run(op, input.clone());
+            // What they ask for themselves can come back in the answer.
+            let asked = input.to_string();
+            let found = words
+                .iter()
+                .find(|w| got.text.contains(**w) && !asked.contains(**w));
+            if let Some(word) = found {
+                told.push(format!("{name} finds {word} by {op} {asked}: {}", got.text));
+            }
+        }
+    }
+    assert!(told.is_empty(), "{}", told.join("\n"));
 }
 
 /// Following another calendar takes an Admin, because nobody can put anything of

@@ -55,6 +55,15 @@ impl Storage for Hooked {
     fn all_children(&self, node: &str, after: Option<&str>, limit: usize) -> Result<Vec<Entry>> {
         self.store.all_children(node, after, limit)
     }
+    fn ids_in(
+        &self,
+        node: &str,
+        kinds: &[&str],
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<String>> {
+        self.store.ids_in(node, kinds, after, limit)
+    }
     fn child(&self, node: &str, name: &str) -> Result<Option<Entry>> {
         self.store.child(node, name)
     }

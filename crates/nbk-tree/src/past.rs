@@ -575,14 +575,13 @@ impl Inner {
         let mut bag = place.bag.clone();
         bag.quota = bytes;
         let rev = self.set_bag(&place, by, entry.rev, &bag)?;
-        Ok(Settings {
-            rev,
-            quota: bag.quota,
-            own: match me.level(&place) {
-                Some(_) => bag.own,
-                None => Value::Null,
-            },
-        })
+        let mut out = bag.settings(rev);
+        if me.level(&place).is_none() {
+            out.own = Value::Null;
+        }
+        // Those are for whoever runs the organization.
+        out.servers.clear();
+        Ok(out)
     }
 
     /// Admin on the folder above. A quota is not lifted from the inside.
