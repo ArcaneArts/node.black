@@ -2,12 +2,12 @@
 
 import { type Entry, targetOf, TOP, useClient } from '@node-black/client';
 import { type Acts, acts, quoted, rename, say } from '@node-black/ui';
-import { ArrowRight, Download, CloudOff, FolderInput, FolderOpen, FolderPlus, KeyRound, Link2, Pencil, RefreshCw, Trash2, UserRoundPlus } from 'lucide-react';
+import { ArrowRight, CloudOff, Download, FolderInput, FolderOpen, FolderPlus, KeyRound, Link2, Pencil, RefreshCw, Search, Share, Trash2, UserRoundPlus } from 'lucide-react';
 import { useMemo } from 'react';
-import { go, toRef, useRoute, withQuery } from './route.ts';
+import { go, toRef, toSearch, useRoute, withQuery } from './route.ts';
 import { useCallActs } from './call-acts.tsx';
 import { pickFolder } from './places.tsx';
-import { useAddress, useDevice, useKinds, useMe, useSetup } from './setup.tsx';
+import { useAddress, useDevice, useKinds, useLinks, useMe, useSetup } from './setup.tsx';
 
 const mayWrite = (node: Entry): string | undefined => (node.level === 'read' ? 'Needs Write' : undefined);
 /** The organization and people's accounts stay where they are. */
@@ -20,6 +20,7 @@ export function useNodeActs(): Acts<Entry> {
   const address = useAddress();
   const { leadOf } = useKinds();
   const { drivers } = useSetup();
+  const links = useLinks();
   const calls = useCallActs();
   const me = useMe();
   const route = useRoute();
@@ -27,6 +28,7 @@ export function useNodeActs(): Acts<Entry> {
     const all = acts<Entry>()('node', {
       open: { label: 'Open', icon: ArrowRight, keys: 'Enter', fits: (on) => on.level !== null, command: (on) => `nbk open ${quoted(targetOf(on))}`, does: (on) => go(address(on), on.ref) },
       share: { label: 'Share', icon: UserRoundPlus, fits: (on) => on.level !== null, command: (on) => `nbk share ${quoted(targetOf(on))}`, does: (on) => go(withQuery(route.query, { share: on.ref })) },
+      search: { label: 'Search inside', icon: Search, keys: 'Mod+Shift+F', fits: (on) => on.level !== null && (on.holds_nodes || on.bytes === null), command: (on) => `nbk search … --under ${quoted(targetOf(on))}`, does: (on) => go(toSearch('', on.ref)) },
       ask: {
         label: 'Ask for access', icon: KeyRound, fits: (on) => on.level === null, command: (on) => `nbk ask ${quoted(targetOf(on))}`,
         does: (on) => {
@@ -66,10 +68,10 @@ export function useNodeActs(): Acts<Entry> {
       copy: {
         label: 'Copy link', icon: Link2, command: (on) => `nbk link ${quoted(targetOf(on))}`,
         does: (on) => {
-          navigator.clipboard?.writeText(`${location.origin}${toRef(on.ref)}`).catch(() => {});
-          say('Link copied. It keeps working if this is moved or renamed.');
+          links.copy(toRef(on.ref), 'Link copied. It keeps working if this is moved or renamed.');
         },
       },
+      send: { label: 'Send link', icon: Share, fits: () => links.send !== undefined, does: (on) => links.send?.(toRef(on.ref), on.name) },
       rename: {
         label: 'Rename', icon: Pencil, keys: 'F2', fits: moves, not: mayWrite, command: (on) => `nbk move ${quoted(targetOf(on))} …`,
         does: (on) => rename(on.ref, (name) => {
@@ -101,7 +103,7 @@ export function useNodeActs(): Acts<Entry> {
     // What a driver adds stands between using a node and moving it.
     const own = drivers.flatMap((one) => Object.entries(one.kinds)).flatMap(([kind, { acts: more = [] }]) =>
       more.map((one) => (one === '-' ? one : { ...one, fits: (on: Entry) => on.kind === kind && on.level !== null && (one.fits?.(on) ?? true) })));
-    return [all.open, all.share, all.ask, '-', all.always, all.bring, all.files, all.clear, '-', ...own, ...calls, '-', all.download, all.copy, all.rename, all.move, '-', all.trash];
+    return [all.open, all.search, all.share, all.ask, '-', all.always, all.bring, all.files, all.clear, '-', ...own, ...calls, '-', all.download, all.copy, all.send, all.rename, all.move, '-', all.trash];
   }, [client, device, device.round(), address, drivers, calls, leadOf, me?.top.ref, route]);
 }
 

@@ -32,6 +32,7 @@ Channels and direct messages. Two kinds of node, `channel` and `direct`, which h
 | `text` | Markdown. `[@Dana](node:dana)` or `@node:dana` mentions somebody. A plain `@dana` is turned into the first when exactly one person fits, so a script or an AI needs no ID. `@everyone` and `@here` are plain words. |
 | `calls` | Whom it calls: users, `here`, or only `everyone` |
 | `options` | Makes it a poll. The text is the question. |
+| `brought` | Somebody else wrote it in another service, and `from` only brought it here: `name`, `service`, and `reactions` as `{ emoji, count, names }` |
 | `gone` | It was deleted. The text and files are gone, and the place in the order stays. |
 
 | To show | Ask for `message` with |
@@ -49,11 +50,13 @@ Reactions and votes are records of their own, and each belongs to whoever made i
 
 **Sending** takes an `id` that the client makes: 8 to 40 lowercase letters and digits. The message can be shown right away under that ID, and sending it again after a lost answer changes nothing.
 
+**From another service**, such as Slack, messages come with `bring_in`: up to 500 at once, with the time they were written and a name. That name is only a name. Nobody is told, nothing counts as new, `@everyone` calls nobody, and no text may mention anybody here. A device cannot bring in anything by itself, and nobody can change the words, not even whoever brought them. They can be deleted.
+
 ## What is new to somebody
 
 Everybody has a personal record that says how far they have read the channel, and one for each thread they opened. A mark only moves forward, so a phone that was offline cannot undo what was read on a laptop. "Mark as unread" is the one thing that moves it back.
 
-`stats` gives three numbers for whoever asks: unread messages in the channel, mentions anywhere in it, and threads with something new. They are counted from the messages each time, and nothing has to be kept in step.
+`stats` gives three numbers for whoever asks: unread messages in the channel, mentions anywhere in it, and threads with something new. A fourth, `quiet`, is there only for somebody who wants to hear nothing of it. They are counted from the messages each time, and nothing has to be kept in step.
 
 ## Who hears of a message
 
@@ -78,8 +81,11 @@ They are in `web/`, and [`index.ts`](web/index.ts) says what they bring to the a
 | --- | --- |
 | `src/model.ts` | What the records mean, and which stretch of a long channel is loaded. Draws nothing, asks nothing. |
 | `src/talk.ts` | The messages around wherever somebody reads, a thread, and where to begin |
-| `src/outbox.ts` | Messages on their way out |
+| `src/outbox.ts` | Messages on their way out, and their files before them |
+| `src/carried.tsx` | What hangs on a message: pictures, files, and a live card for each thing it leads to |
 | `src/doing.ts` | Everything somebody does, and what it looks like before the server has answered |
+| `src/list.ts` | The list of the Chat app: what stands where, and which one is next. Draws nothing, asks nothing. |
+| `src/app.tsx`, `src/begin.tsx` | The Chat app, and how a talk or a channel begins |
 | `src/channel.tsx`, `src/thread.tsx` | The page, and a thread beside it. On a phone a thread is a page of its own. |
 | `stand-in/` | A small version of the driver and made-up channels, to try the screens on. `manifest.json` is written by the real driver, and a test says when it is out of date. |
 
@@ -87,4 +93,10 @@ They are in `web/`, and [`index.ts`](web/index.ts) says what they bring to the a
 - **A message is on screen from the moment it is sent**, and stays there until the channel itself has it. If it was refused it stays, also after closing the app.
 - **It opens at the first message that is new**, or at the end for somebody who was never there. The line above what is new does not move while they read.
 
-`pnpm --dir apps/web dev`, then `/at/projects/crew/harbor`. With `?large` there is a channel `log` with 100,000 messages.
+- **The app is a list and the same page of a channel.** New things come first: what was said to somebody alone, then mentions, then the rest. After that people, then each folder with its channels. The one that is open keeps its place while somebody reads.
+- **A file that somebody brings to a channel becomes a file in its folder**, and the message has its ref. Without Write in that folder, and between a few people, it stays with the message. Either way the message is on screen at once, and goes when its files have arrived.
+- **A link to something here gets a card** that says what is going on with it right now. Whoever cannot open it sees only the words.
+- **`Messages` in somebody's own folder** has the conversations they started. It is limited to its own list, so sharing the own folder does not share them.
+- **Alt with the arrows** goes to the next conversation, also while writing. With Shift it goes to the next one with something new.
+
+`pnpm --dir apps/web dev`, then `/apps/chat` or `/at/projects/crew/harbor`. With `?large` there is a channel `log` with 100,000 messages.

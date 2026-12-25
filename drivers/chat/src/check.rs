@@ -10,13 +10,14 @@
 //! instead. The number that a device brings is looked at in `Sender::follow`.
 
 use crate::act::{CONTENT, good_emoji, good_vote, picks, reaction_id, vote_id};
+use crate::bring;
 use crate::send::{attached_names, good_name, spot};
 use crate::text;
 use nbk_driver::*;
 use std::collections::BTreeSet;
 
 /// Fields nobody can change once a message is there.
-const FIXED: &[&str] = &["from", "at", "n", "line", "thread", "spot"];
+const FIXED: &[&str] = &["from", "at", "n", "line", "thread", "spot", "brought"];
 /// Who really wrote it. They change only when an AI puts it in other words.
 const SIGNED: &[&str] = &["ai", "through"];
 /// Fields that change when others do something with a message.
@@ -30,6 +31,8 @@ const SHARED: &[&str] = &[
 ];
 /// Fields a new message cannot have yet.
 const LATER: &[&str] = &["closed", "edited", "gone", "gone_by"];
+/// Those of them that one from another service does have.
+const BROUGHT: &[&str] = &["replies", "last_n", "last_at", "edited"];
 /// Fields that change without anything being said.
 const SILENT: &[&str] = &["closed", "until", "at", "why"];
 /// Fields of a channel that only an Admin changes.
@@ -94,7 +97,7 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
                 valid(after)?;
                 match before {
                     Some(before) => change(&asking, before, after)?,
-                    None if asking.user.is_some() => new(cx, &asking, after).await?,
+                    None if asking.user.is_some() => new(cx, edits, &asking, after).await?,
                     None => {}
                 }
             }
@@ -111,7 +114,7 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
                     return wrong("reaction", "has the wrong ID");
                 }
                 if before.is_none() {
-                    let message = cx.record("message", after.text("message")).await?;
+                    let message = message(cx, edits, after.text("message")).await?;
                     same_number(after, &message)?;
                 }
                 own(&asking, after)?;
@@ -124,7 +127,7 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
                     return wrong("vote", "has the wrong ID");
                 }
                 if asking.user.is_some() {
-                    let poll = cx.record("message", after.text("message")).await?;
+                    let poll = message(cx, edits, after.text("message")).await?;
                     same_number(after, &poll)?;
                     good_vote(&poll, &picks(&after.fields), cx.now)?;
                 }
@@ -154,6 +157,16 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// A message, also one that is only added in the same step.
+async fn message(cx: &Cx, edits: &[Edit], id: &str) -> Result<Record> {
+    let added = edits.iter().filter_map(|edit| edit.after.as_ref());
+    let added = added.filter(|record| record.kind == "message");
+    match added.into_iter().find(|record| record.id == id) {
+        Some(added) => Ok(added.clone()),
+        None => cx.record("message", id).await,
+    }
 }
 
 /// A reaction or a vote is found by the number of its message.
@@ -245,14 +258,22 @@ fn change(asking: &Asking<'_>, before: &Record, after: &Record) -> Result<()> {
         asking.is(before.text("from")),
         after.fields.contains_key("gone"),
     );
+    let says = |f: &&str| !SHARED.contains(f) && !SILENT.contains(f);
+    let reworded = changed.iter().any(|f| says(f) && !SIGNED.contains(f));
     // Who wrote it changes only when an AI puts it in other words. What an AI
     // wrote stays marked, whoever changes it.
-    let may_sign = asking.user.is_none() || (asking.ai.is_some() && own && !gone);
+    let ai = asking.ai.is_some() && own && reworded && !gone;
+    let may_sign = asking.user.is_none() || ai;
     if let Some(field) = SIGNED.iter().find(|f| !may_sign && changed.contains(*f)) {
         return wrong(field, "cannot change");
     }
     if asking.user.is_none() || changed.iter().all(|f| SHARED.contains(f)) {
         return Ok(());
+    }
+    let shared = |f: &&str| SHARED.contains(f);
+    if bring::is_brought(before) && !gone && !changed.iter().all(shared) {
+        // Not even by whoever brought it, because it has somebody else's name.
+        return wrong("message", "is from another service and stays as it was");
     }
     if own {
         // Editing is allowed, and never without a trace.
@@ -260,8 +281,7 @@ fn change(asking: &Asking<'_>, before: &Record, after: &Record) -> Result<()> {
             return wrong("edited", "must say when");
         }
         // Closing a poll and deleting say nothing for anybody.
-        let says = |f: &&str| !SHARED.contains(f) && !SILENT.contains(f);
-        if !gone && changed.iter().any(says) {
+        if !gone && reworded {
             asking.signed(after)?;
         }
         return Ok(());
@@ -274,20 +294,29 @@ fn change(asking: &Asking<'_>, before: &Record, after: &Record) -> Result<()> {
     wrong("message", "was written by somebody else")
 }
 
-async fn new(cx: &Cx, asking: &Asking<'_>, after: &Record) -> Result<()> {
+async fn new(cx: &Cx, edits: &[Edit], asking: &Asking<'_>, after: &Record) -> Result<()> {
     if !asking.is(after.text("from")) {
         return wrong("from", "must be you");
     }
     asking.signed(after)?;
+    let brought = after.fields.get("brought");
+    if let Some(brought) = brought {
+        bring::good(brought)?;
+        let calls = ["calls", "mentions"].iter();
+        if let Some(field) = calls.into_iter().find(|f| after.fields.contains_key(**f)) {
+            return wrong(field, "cannot be in a message from another service");
+        }
+    }
     let mut early = SHARED.iter().chain(LATER);
-    if let Some(field) = early.find(|f| after.fields.contains_key(**f)) {
+    let fine = |f: &str| brought.is_some() && BROUGHT.contains(&f);
+    if let Some(field) = early.find(|f| after.fields.contains_key(**f) && !fine(f)) {
         return wrong(field, "cannot be there from the start");
     }
     if after.number("at").is_none_or(|at| at > cx.now) {
         return wrong("at", "has not come yet");
     }
     if !after.text("thread").is_empty() {
-        let root = cx.record("message", after.text("thread")).await?;
+        let root = message(cx, edits, after.text("thread")).await?;
         if root.fields.contains_key("thread") {
             return wrong("thread", "is in a thread itself");
         }

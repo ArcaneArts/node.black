@@ -1,6 +1,6 @@
 import { Clock, Crosshair, Reply, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Act, Comments, Compose, Letter, type LetterFile, type LetterSize, type LetterText, say, Thread } from '../../src/index.ts';
+import { Act, Comments, Compose, Letter, type LetterFile, type LetterSize, type LetterText, say, Shots, Thread } from '../../src/index.ts';
 import type { Specimen } from '../bench.ts';
 import { ago, EVERYONE, HOURS, host } from '../sample.tsx';
 import { reach } from './ask.tsx';
@@ -11,6 +11,7 @@ const TALKS = [
   { id: 'mast', note: 'On the version from 12 Dec', remarks: [{ id: 'r4', who: 'claude', at: ago(260, HOURS), text: 'On a phone the headline runs into this mast.' }] as const },
 ];
 
+const evening = (color: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="${color}"/><circle cx="260" cy="110" r="34" fill="#fdf3d8"/></svg>`)}`;
 const HALF: LetterText = {
   to: [{ name: 'Noor Aziz', address: 'noor@example.org' }], cc: [], bcc: [], subject: 'Re: Is the harbor closed on Friday?',
   text: 'Hello Noor,\n\nonly from noon. The crane is working then, and nobody should be on the jetty.\n\nLee',
@@ -53,6 +54,11 @@ export const TALK: Specimen[] = [
           { id: 'm6', who: 'sam', at: ago(1), body: 'Yes. They are still in the old boathouse.', answers: { who: 'dana', text: '@Sam can you bring the long ropes?' }, state: 'failed' },
         ]}
       />
+    ),
+  },
+  {
+    of: 'Shots', state: 'three, and one that is not there', wide: true, draw: () => (
+      <Shots label="Pictures" all={[...['#26354f', '#c97b4a', '#4c7a5a'].map((color, i) => ({ id: color, name: `Evening ${i + 1}.jpg`, source: evening(color), width: i === 1 ? 3 : 4, height: i === 1 ? 4 : 3, onSave: () => say('Saved') })), { id: 'gone', name: 'boat that sank.jpg', source: 'data:image/png;base64,' }]} />
     ),
   },
   {

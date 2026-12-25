@@ -1,19 +1,22 @@
 // The app: who is signed in, the window, and which screen an address opens. The
 // main app and every app for one job are this, with other drivers in it.
 
-import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, Unreachable, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
+import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, refToRecord, Unreachable, useAsk, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
 import { writing } from '@node-black/editor/small';
-import { CommandBar, type Hit, type Host, List, Loading, NotHere, Nothing, type Person, type Place, type PlaceGroup, say, Screen, Shell, type Theme, Ui } from '@node-black/ui';
-import { Bell, LayoutGrid, Share2, Waves } from 'lucide-react';
+import { type Host, List, Loading, NotHere, Nothing, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, type Theme, Ui } from '@node-black/ui';
+import { Bell, LayoutGrid, Search, Share2, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useClosed } from './closed.ts';
 import { browserTab, type Device } from './device.ts';
 import type { DriverWeb } from './driver.ts';
+import { FindBar } from './find/bar.tsx';
+import { TALK } from './find/lines.ts';
+import { SearchPage } from './find/page.tsx';
 import type { Auth } from './sign-in/auth.ts';
 import { Notices } from './notices.tsx';
 import { Closed, NodeScreen, useOfflineStrip } from './node-screen.tsx';
 import { below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
-import { load, SetupProvider, useAddress, useDevice, useKinds, useMe, useSetup } from './setup.tsx';
+import { browserSheet, load, SetupProvider, type ShareTo, useAddress, useDevice, useKinds, useMe, useSetup, useVisit } from './setup.tsx';
 import { Sharing } from './sharing/sharing.tsx';
 import { NodeCard, textHosts } from './text.tsx';
 import { Tree } from './tree/tree.tsx';
@@ -33,14 +36,21 @@ export interface AppProps {
   device?: Device;
   theme?: Theme;
   titlebar?: 'browser' | 'mac';
+  /** The address of the server, for links that somebody copies or sends. Left
+   * out, that of this page. An app has to say it. */
+  origin?: string;
+  /** Opens the phone's own sheet for sending something. Left out, the one of the
+   * browser on a phone. Null for none. */
+  share?: ShareTo | null;
   /** For tests and pictures, which are always about the same moment. */
   now?: () => number;
   timeZone?: string;
   hour12?: boolean;
 }
 
-export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, theme = 'system', titlebar = 'browser', now = Date.now, timeZone, hour12 }: AppProps) {
+export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, theme = 'system', titlebar = 'browser', origin = location.origin, share, now = Date.now, timeZone, hour12 }: AppProps) {
   const [here] = useState(() => device ?? browserTab());
+  const [sheet] = useState(browserSheet);
   // The looks are small and wanted at the first press, so they come early.
   useEffect(() => {
     const timer = setTimeout(() => { for (const one of drivers.flatMap((each) => Object.values(each.kinds))) void one.look?.().catch(() => {}); }, 300);
@@ -53,11 +63,15 @@ export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, 
       const [first] = skipped;
       if (first) say(first.why.why === 'changed_since' ? `${first.name} was changed by ${first.why.who.user?.name ?? 'someone else'} since, so it stays` : `${first.name} could not be put back`);
     },
+    onElsewhere: ({ name, above }) => {
+      const folder = above.at(-1);
+      say(`What you did offline is in ${!folder || folder.ref === `node:${me}` ? 'your own folder' : folder.name} now, called ${name}`);
+    },
     onSignedOut: () => onSignedOut?.('You were signed out.'),
   }), [wire, me]);
   return (
     <ClientProvider client={client}>
-      <SetupProvider drivers={drivers} device={here} only={only} auth={auth} signedOut={(why) => onSignedOut?.(why)}>
+      <SetupProvider drivers={drivers} device={here} only={only} auth={auth} origin={origin} share={share === undefined ? sheet : (share ?? undefined)} signedOut={(why) => onSignedOut?.(why)}>
         <Hosted theme={theme} now={now} timeZone={timeZone} hour12={hour12} titlebar={titlebar} />
       </SetupProvider>
     </ClientProvider>
@@ -68,7 +82,8 @@ function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now:
   const client = useClient();
   const device = useDevice();
   const { items: users } = useList('users', {});
-  const words = useMemo(() => writing({ ...textHosts(client), Card: NodeCard }), [client]);
+  const visit = useVisit();
+  const words = useMemo(() => writing({ ...textHosts(client, undefined, visit), Card: NodeCard }), [client, visit]);
   const host = useMemo((): Host => {
     const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}` }) : undefined }]));
     return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
@@ -77,7 +92,6 @@ function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now:
 }
 
 function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
-  const client = useClient();
   const route = useRoute();
   const { only } = useSetup();
   const me = useMe();
@@ -99,23 +113,19 @@ function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
     { name: 'Apps', places: appPlaces },
     { name: 'Always synced', places: kept.map((one): Place => ({ ...leadOf(one), id: `kept-${one.ref}`, name: one.name, to: address(one), sync: device.of(one.ref) })) },
   ];
-  const tabs = only ? appPlaces.filter((one) => one.id === `app-${only}`) : [top, { ...shared, name: 'Shared' }, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
-  const at = route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : 'tree';
-
-  const search = useMemo(() => async (text: string): Promise<readonly Hit[]> => {
-    if (!text) return (await client.ask('activity', { limit: 30 })).items.flatMap((one, i, all): Hit[] => (all.findIndex((each) => each.ref === one.ref) === i ? [{ id: one.ref, name: one.name, to: toRef(one.ref), icon: undefined }] : []));
-    const { items } = await client.ask('search', { text, limit: 8 });
-    return items.map((one) => ({ id: one.ref, name: one.title, note: one.text || pathOf(one.entry), to: one.ref === one.entry.ref ? address(one.entry) : toRef(one.ref), ...leadOf(one.entry) }));
-  }, [client, address, leadOf]);
+  const tabs = (only ? [...appPlaces.filter((one) => one.id === `app-${only}`), SEARCH, notices, mine] : [top ?? { ...shared, name: 'Shared' }, SEARCH, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine]).filter((one) => one !== undefined);
+  const at = route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree';
 
   return (
-    <Shell groups={groups} tabs={tabs} at={at} titlebar={titlebar}>
+    <Shell groups={groups} tabs={tabs} at={at} titlebar={titlebar} onFind={openCommandBar}>
       <Suspense fallback={<Loading />}><Page /></Suspense>
-      <CommandBar search={search} />
+      <FindBar />
       {route.query.has('share') && <Sharing key={route.query.get('share')} target={route.query.get('share') ?? ''} onClose={() => replace(withQuery(route.query, { share: null }))} />}
     </Shell>
   );
 }
+
+const SEARCH: Place = { id: 'search', name: 'Search', to: '/search', icon: Search };
 
 /** What stands beside the names of the apps, such as how much is unread. */
 function useCounts(): ReadonlyMap<string, { count: number; loud: boolean }> {
@@ -144,7 +154,6 @@ function useKept(): readonly Entry[] {
 /** Which screen an address opens. */
 function Page() {
   const route = useRoute();
-  const { apps } = useKinds();
   const { only } = useSetup();
   const me = useMe();
   const lost = route.is === 'tree' && route.path === '/' && !only && me?.level === null;
@@ -159,13 +168,27 @@ function Page() {
   }
   if (route.is === 'node') {
     const part = partOf(route.ref);
+    if (part.kind === 'record' && part.type === TALK) return <AtTalk node={refOf(nodeOf(route.ref))} id={part.id} />;
     return part.kind === 'record' ? <At target={refOf(nodeOf(route.ref))} on={part} /> : <At target={route.ref} on={WHOLE} />;
   }
   if (route.is === 'app') return <AppPage key={route.app} id={route.app} at={route.at} open={route.query.get('open') ?? undefined} />;
+  if (route.page === 'search') return <SearchPage />;
   if (route.page === 'shared') return <Shared />;
   if (route.page === 'notices') return <Notices />;
-  if (route.page === 'apps') return <Screen title="Apps"><List label="Apps" rows={apps.map((one) => ({ id: one.id, name: one.name, icon: one.icon, to: toApp(one.id) }))} /></Screen>;
+  if (route.page === 'apps') return <Apps />;
   return <Lost what={`/${route.page}`} />;
+}
+
+/** For a phone, which has no sidebar: whatever has no place in the bar at the
+ * bottom. */
+function Apps() {
+  const { apps } = useKinds();
+  return (
+    <Screen title="Apps">
+      <List label="Apps" rows={apps.map((one) => ({ id: one.id, name: one.name, icon: one.icon, to: toApp(one.id) }))} />
+      <Section><List label="More" rows={[{ id: 'shared', name: 'Shared with me', icon: Share2, to: '/shared' }]} /></Section>
+    </Screen>
+  );
 }
 
 function AppPage({ id, at, open }: { id: string; at: string; open: string | undefined }) {
@@ -177,6 +200,17 @@ function AppPage({ id, at, open }: { id: string; at: string; open: string | unde
 }
 
 const WHOLE: Part = { kind: 'node' };
+
+/** A conversation, from a notice or a search. It opens beside what it is about. */
+function AtTalk({ node, id }: { node: string; id: string }) {
+  const address = useAddress();
+  const { data: entry, error } = useNode(node);
+  const { data, error: gone } = useAsk('comments', { ref: refToRecord(node, TALK, id) });
+  const about = data?.items[0]?.ref;
+  const to = entry && (data || gone) ? address(entry, { at: about ? partOf(about) : WHOLE, query: about && `comment=${encodeURIComponent(id)}` }) : undefined;
+  useEffect(() => { if (to) replace(to); }, [to]);
+  return error ? <At target={node} on={WHOLE} /> : <Frame title="Comment"><Loading /></Frame>;
+}
 
 /** Something in the tree, by path or ref. It stays on screen while it is
  * renamed or moved, and the address follows. What a driver lists in a node,
@@ -233,8 +267,11 @@ function NodePage({ node, at }: { node: Entry; at: Part }) {
   const { web, appOf, nameOf: called, shut } = useKinds();
   const address = useAddress();
   const route = useRoute();
+  const { only } = useSetup();
   const app = appOf(node.kind);
-  const own = web(node.kind)?.screen;
+  const screen = web(node.kind)?.screen;
+  // In an app for one job, what it is about opens in it.
+  const own = only !== undefined && app?.id === only ? undefined : screen;
   const away = !own && app && node.level !== null && !route.query.has('files');
   useEffect(() => {
     if (away) replace(address(node, { at }));

@@ -564,6 +564,15 @@ impl Inner {
             let why = format!("nothing can be put in {}", folder.name);
             return Err(nbk_core::Error::refused(why).into());
         }
+        if self.db.read(about::kinds)?.is_empty() {
+            // The very first thing somebody does. Without a connection it is made all
+            // the same, and shown the right way once we know more.
+            match ask_kinds(&*self.server) {
+                Ok(kinds) => self.note(|tx| about::set_kinds(tx, &kinds))?,
+                Err(e) if e.is_offline() => {}
+                Err(e) => return Err(e),
+            }
+        }
         let storing = self.storing.read();
         let contents = self.given(ask.text, ask.blob, bytes)?;
         let now = self.clock.now();
@@ -576,7 +585,11 @@ impl Inner {
                 Some(kind) => kind.clone(),
                 None => self.kind_by_name(tx, &ask.name)?,
             };
-            let holds = about::kind(tx, &kind)?.is_some_and(|kind| kind.holds_nodes);
+            // What a folder is, we know without having heard of any kinds.
+            let holds = match about::kind(tx, &kind)? {
+                Some(kind) => kind.holds_nodes,
+                None => kind == self.settings.folder,
+            };
             let name = a_name(tx, &folder.id, &ask.name, ask.rename, None)?;
             let node = match ask.id {
                 Some(id) => id,
@@ -747,8 +760,11 @@ impl Inner {
             Ok(nodes::get(tx, &node)?.have.unwrap_or(ask.base))
         })?;
         self.ring();
-        let replaced = Vec::new();
-        Ok(Ran::Done(Answer::Merge(Merged { rev, replaced })))
+        Ok(Ran::Done(Answer::Merge(Merged {
+            rev,
+            replaced: Vec::new(),
+            kept: Vec::new(),
+        })))
     }
 
     /// Something that only the server can do. If it may wait and there is no
@@ -849,6 +865,10 @@ impl Inner {
             Ok(())
         })
     }
+}
+
+fn ask_kinds(server: &dyn crate::Server) -> Result<Vec<nbk_driver::Manifest>> {
+    ask(server, op::Kinds {}, None)
 }
 
 /// Throws something away here. The server hears of it later.

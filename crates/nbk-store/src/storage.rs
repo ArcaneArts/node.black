@@ -45,6 +45,16 @@ pub trait Storage: Send + Sync {
     /// Everything in a node, also what is in the trash, sorted by ID, starting
     /// after one.
     fn all_children(&self, node: &str, after: Option<&str>, limit: usize) -> Result<Vec<Entry>>;
+    /// The IDs of everything in a node that is of some kinds, sorted, starting
+    /// after one. Also what is in the trash. However much else is in there, this
+    /// does not read it.
+    fn ids_in(
+        &self,
+        node: &str,
+        kinds: &[&str],
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<String>>;
     /// What has this name in a node, or one with the same key.
     fn child(&self, node: &str, name: &str) -> Result<Option<Entry>>;
     /// What is in the trash, the last first, starting after the time and ID of
@@ -101,7 +111,9 @@ pub trait Storage: Send + Sync {
         since: Time,
         limit: usize,
     ) -> Result<Vec<Changed>>;
-    /// The numbers of the changes that a request made.
+    /// The numbers of the changes that a request made. Something that is saved in
+    /// several parts gives each its own request, which is that of the whole, a
+    /// `U+001F` and the name of the part. Those are found by the whole as well.
     fn changed_by_request(&self, request: &str) -> Result<Vec<i64>>;
 
     /// Keeps or forgets things that are in no node, all in one step.

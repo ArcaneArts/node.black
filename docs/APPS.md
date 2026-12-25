@@ -8,19 +8,20 @@ How the desktop app and the phone apps are built. Decided on 2026-12-24 by build
 
 Nothing essential failed, so Capacitor was not built. What it would cost us is [below](#why-not-capacitor).
 
-It is not free. We write one phone plugin of our own, and we replace two pieces of what Tauri generates. Android has not been shown to scroll smoothly yet.
+It is not free. We have one phone plugin of our own, and we replace two pieces of what Tauri generates.
 
 ## What was seen
 
-"Yes" means it ran and we looked at it. The iPhone was a simulator with iOS 27.0, Android an emulator with Android 16 and an old web view, version 133. No real phone was used, and no iPad, not even a simulated one.
+"Yes" means it ran and we looked at it. iPhones were simulators with iOS 26 and 27, Android was an emulator with Android 16 and a web view from early 2025. No real phone was used.
 
 | | Mac | Windows | Linux | iPhone | Android |
 | --- | --- | --- | --- | --- | --- |
 | The main app starts, and its page gets an answer from Rust and SQLite | Yes | Yes | Yes | Yes | Yes |
+| The web app in it, signed in to a real server | Not tried | Not tried | Not tried | Yes | First page only |
 | Two apps side by side from one workspace | Not tried | Not tried | Not tried | Yes | Not tried |
 | Rust goes on with no window | Yes | Not tried | Not tried | See [background](#syncing-in-the-background) | Yes, as a job |
 
-GitHub's machines build all five for every change to the shell. They also start the three desktop apps and the iPhone app, take a picture, and fail if the page gets no answer from Rust. Android is only built there.
+GitHub's machines build all five for every change to the shell. They also start each one, take a picture, and fail if the page gets no answer from Rust. On the phones a page then tries what the phone plugin does. On Android a script adds what only another app or an empty phone can do: it shares a text, ends the app and waits for its reminder ([`check-android.sh`](../apps/shell/check-android.sh)). It does so on Android 16 with a web view from 2025.
 
 ### Speed between Rust and the page
 
@@ -37,7 +38,7 @@ Debug builds, on an M4 Max that other work kept very busy (a load of 150 to 570 
 | 10 MB as text instead of bytes | 508 ms | 408 ms |
 
 - **Send bytes, not text.** Text goes through JSON and took 80 times as long.
-- **On Android, bytes from the page to Rust turn into JSON.** 1 MB arrived as 2 MB of text and took 3.6 seconds on the busy emulator. Bytes to the page are fine. So a file someone picks on Android is opened by Rust and never passes through the page.
+- **On Android, bytes from the page to Rust turn into JSON.** 1 MB arrived as 2 MB of text and took 3.6 seconds on the busy emulator. Bytes to the page are fine. So our plugin has a way of its own around it. 12 MB take 0.2 to 0.5 seconds that way, on an emulator of GitHub.
 
 ### Smoothness
 
@@ -51,7 +52,17 @@ iPhone simulator, which draws 60 frames a second:
 
 One key in that file cost 8 ms. The list was TanStack Virtual, the editor CodeMirror.
 
-**Android is an open question, with a warning.** On the emulator the same list took 50 ms for a typical frame, against 17 ms while the page did nothing. But the emulator also stuttered with nothing to do, 12 late frames of 55, because the Mac was so busy. So this does not say what a phone does. It is the first thing to try on a real one.
+**Android.** An emulator says little about drawing, because it has no graphics card of a phone. So `nbk-main:/lists` also measures our own share of each frame: the code, the styles and the layout. A frame has 17 ms. On GitHub's emulator with Android 16 and a debug build:
+
+| | Ours, typically | Slowest 1% |
+| --- | --- | --- |
+| 50,000 files, 1,500 pixels a second | 7 ms | 49 ms |
+| 50,000 files, 6,000 pixels a second | 6 ms | 22 ms |
+| 300 messages, 1,500 pixels a second | 2 ms | 61 ms |
+| 300 messages, 6,000 pixels a second | 3 ms | 15 ms |
+| Reading a page of 5,000 lines | 1 to 2 ms | 7 ms |
+
+That leaves enough for a phone to draw. Whether it does was not seen on a real one.
 
 ### Sizes and times
 
@@ -75,23 +86,45 @@ apps/
   shell/            What every app shares
     app.ts          Builds any app for any platform
     shell.json      Tauri settings of every app
-    src/            The Rust: window, tray, later the sync engine
+    web/            The page of every app: the web app, and the question where your server is
+    src/            The Rust: window, links, and the line to the server
+    phone/          Our plugin for phones, in Swift and Kotlin
     app/            The three Rust files every app is made of
     build/          Lets an app depend on the shell alone
-    ios/            The Xcode project of every app, and the step that builds Rust
-    page/           Stands in for the web app
+    ios/            The Xcode project of every app, and the extension that takes what others share
   desktop/          What only a computer does: tray, notices, links, folders
     src/            The Rust, without Tauri. Builds and tests in seconds.
     web/            The window of the tray
   main/             The app with everything
-  web/              The main app's page, in React and Vite
+  web/              The same page for a browser
 ```
 
 **Why a workspace of its own.** Work on the server then never compiles Tauri, and needs none of the system libraries it wants on Linux. The apps can still use any crate in `crates/`.
 
 **What is not in Git.** Xcode and Android projects and all sizes of the icon are about 120 files per app that differ only in a name. `app.ts` makes them again in seconds. Do not edit them: a change belongs in `shell/ios/project.yml`, in `shell.json` or in a plugin.
 
-**What comes next.** `apps/web` arrived while this was written, and nobody has tried it inside the shell. `frontendDist` in `main/tauri.conf.json` says which page an app shows. The page also has to learn where its server is.
+## Trying an app
+
+**Take one from GitHub.** Its machines build the phone apps for every change here, and keep them for three days. They fit a simulator and an emulator on a Mac with Apple silicon:
+
+```sh
+gh run list --workflow Apps
+gh run download <run> --name iphone    # ditto -x -k main.zip . && xcrun simctl install booted node.black.app
+gh run download <run> --name android   # adb install -r main.apk
+```
+
+**Change a screen without a new app.** These builds can load their pages from your computer:
+
+```sh
+pnpm --filter @node-black/shell dev
+adb reverse tcp:5183 tcp:5183          # only for Android
+```
+
+Then open the link `nbk-main:/dev` on the phone. Only Swift, Kotlin and Rust need a new build.
+
+Two more links lead to pages that only these builds have. `nbk-main:/try` tries everything the phone plugin does and says what failed. `nbk-main:/lists` measures scrolling and typing.
+
+**When something is wrong on a phone**, look in its log. What Rust prints and what breaks on the page is there: `adb logcat -s RustStdoutStderr`, or `xcrun simctl spawn booted log stream --predicate 'process == "node.black"'`. While pages come from `vite`, it prints their errors on your computer.
 
 ## Building
 
@@ -103,7 +136,7 @@ node apps/shell/app.ts main iphone --device   # for a phone, unsigned
 node apps/shell/app.ts main android
 ```
 
-`--release` makes it small and fast. The last line printed is the file it made. None of this needs an account.
+`--release` makes it small and fast, without the pages for trying. The last line printed is the file it made. None of this needs an account.
 
 You need Rust 1.93 with the targets of the platform, and for phones Xcode with XcodeGen, or the Android SDK with an NDK and Java 21. The first Android build downloads version 37 of the Android platform into your SDK folder.
 
@@ -118,47 +151,57 @@ A folder with three files, one of them a picture. For Notes:
      "productName": "Notes",
      "identifier": "black.node.notes",
      "version": "0.0.1",
-     "build": { "frontendDist": "dist" }
+     "build": { "frontendDist": "../shell/dist" },
+     "plugins": { "node-black": { "only": "notes", "takes": ["text/plain", "text/markdown"] } }
    }
    ```
+
+   `only` is the app that a driver brings in its `web/index.ts`. `takes` is what the share sheet of a phone offers to it. A calendar also says `"exact": true`, for reminders to the minute.
 
 2. `apps/notes/Cargo.toml`, copied from `apps/main` with the name changed in two places.
 3. `apps/notes/icon.svg`.
 
-Then add `"notes"` to `members` in `apps/Cargo.toml`, and put the page in `dist` with Vite. There is no Rust, Swift or Kotlin to write. An identifier can never change once people have the app.
+Then add `"notes"` to `members` in `apps/Cargo.toml`. There is no page, Rust, Swift or Kotlin to write. An identifier can never change once people have the app.
+
+## The line to the server
+
+An app belongs to one server. The first screen asks for its address, or takes an invitation. Typing `files.example.org` is enough: the app tries `https` first, and `http` only for addresses at home, with a warning.
+
+- **The page never talks to the server and never sees the key.** It asks Rust, in `src/line`. For the page it is the same line as in a browser, with another `fetch` and another socket under it. The key is in the keychain of the iPhone or computer, or encrypted with a key that Android's hardware holds.
+- **Live changes** come over one lasting connection, which Rust opens and passes on.
+- **An app where nobody is signed in begins at the address**, with the last one filled in. So a wrong one is never for good.
+- **Passwords go through Rust to the server** and are not kept. Passkeys belong to a web address, so an app cannot use them itself. That needs the sign-in in the system's browser, which the server does not have yet.
+- **Large files go in parts of 8 MB.** A break costs one part.
+- **Pictures and films** come from `nbk://localhost/read?ref=…`, which Rust answers in pieces.
+- **Later the sync engine answers in the same place.** For the page nothing changes.
+
+Certificates are checked against the list Mozilla keeps, which is built in, and not against the system's. A server with a certificate from your company's own authority does not work yet.
 
 ## What makes a phone app feel at home
 
 | | iPhone | Android | Who does it |
 | --- | --- | --- | --- |
-| Drawing up to the edges of the screen | Works by itself | The page got no safe areas | **Our plugin** on Android |
-| The keyboard | The page is told how much is covered | Not seen. The emulator showed no keyboard. | The page. Our plugin adds the exact timing. |
-| Swipe back | The web view's own swipe did not work. Ours in the page did, about 20 lines. | The system's back works | The page |
-| Touch and hold | Works | Works | The page |
-| Haptics | Accepted. A simulator cannot show it. | Accepted | Tauri's `haptics` |
-| Dark mode and the status bar | Both follow by themselves | The page follows. The clock stays black on black. | The page, and **our plugin** on Android |
-| A notice now | Works | Works | Tauri's `notification` |
-| A notice later | **Broken**, hours off | Works | **Our plugin.** See below. |
-| Sharing out | Works without a plugin for text and links | Works | **Our plugin** |
-| Sharing in | Works, through a small extension | Works | **Our plugin** |
-| A link into the right app and place | Works. iOS asks "Open in Calendar?" first. | Works | Tauri's `deep-link` |
-| Taking and choosing pictures | An ordinary file field gives the system's menu | Same field, not tried | The page |
+| Drawing up to the edges of the screen | The page | The page, and our plugin for web views before 144 | Page and plugin |
+| The keyboard | Our plugin makes the page smaller with it | The same | Plugin |
+| Going back | About 40 lines in the page. The web view's own swipe did not work. | The system's Back closes what is open, then goes back, and on the first page steps aside. Tauri would end the app there. | Page and plugin |
+| Haptics | Tauri's `haptics` | The same | |
+| Dark mode, and the clock's color | By themselves | Our plugin colors the clock | Plugin |
+| Notices, now and later | Our plugin | Our plugin | Plugin |
+| Sharing out and in | Our plugin and a small extension | Our plugin | Plugin |
+| A link into the right app and place | `nbk-main:/…`. iOS asks "Open in node.black?" first. | The same, without a question | `src/links.rs` |
+| Taking and choosing pictures | An ordinary file field gives the system's menu | The same | The page |
 
-- **Reminders.** Tauri's plugin (2.8.1) reads a UTC time as local time on the iPhone. A reminder due in 15 seconds was still waiting ten minutes later. A calendar cannot use that.
-- **Links.** `https://` links open the app without a question, but need a real domain and a signed app.
-- **Files on phones** were not tried beyond the menu above.
+### The phone plugin
 
-### The plugins we write
+`apps/shell/phone`, about 1,000 lines of Swift and Kotlin.
 
-One plugin for phones, `apps/shell/phone`, in Swift and Kotlin. The trial had most of it in about 160 lines:
-
-1. Safe areas, keyboard height and the color of the clock on Android, and keyboard timing on both.
-2. Reminders at a given time.
-3. The share sheet, and what other apps share with us. On the iPhone this is an extension of about 30 lines that leaves the item in a folder both can reach.
-4. Work in the background: grace time when an app is left, and the regular job.
-5. Later: widgets and push.
-
-Extensions are added in `shell/ios/project.yml`, once for all apps. A share target and a widget were built that way, for both trial apps.
+- **Reminders** wait in the system, so they come when the app is dead and after the phone restarts. Tauri's own plugin reads UTC as local time on the iPhone, which is hours off. iOS keeps 64 at most, so the 60 soonest are handed to it, and the next ones when the app is opened or works in the background. Android delivers to the minute only for apps that say `exact`.
+- **Sharing in.** On the iPhone an extension copies the item into a folder that both can reach. On Android it arrives with the start of the app. Either way it is a file in the app before the page hears of it.
+- **Files on Android.** Bytes from the page to Rust would turn into JSON there. So they go around Tauri, as bytes, into a file.
+- **Another app cannot get at our files.** It can only share what belongs to itself, and the page gets a name for it and never a path.
+- **All commands of the iPhone are in one Swift file.** In a debug build a linker leaves out a file that only adds to a class, and then the command does not exist.
+- **Work in the background.** A short time after leaving, given back the moment nothing is moving, and the regular job of each system.
+- **Later:** widgets and push.
 
 ## On the desktop
 
@@ -176,11 +219,11 @@ Extensions are added in `shell/ios/project.yml`, once for all apps. A share targ
 | No title bar | Works, with the three buttons on the page |
 | Starting without coming to the front | Works, which matters when it starts with the computer |
 
-This was seen on GitHub's Macs, with a script that pressed everything and took pictures. Choosing a folder in the system's own dialog was not tried. Windows and Linux were only started. On Windows the app still has the system's title bar, and on Linux nobody has seen the tray.
+This was seen on GitHub's Macs, with a script that pressed everything and took pictures. Choosing a folder in the system's own dialog was not tried. On Linux the same was done with a small desktop and a panel for tray icons: the icon, its menu, the small window, the first pages in the window of the app, and a notice. A full desktop such as GNOME was not tried. On Windows a script pressed the icon among the hidden ones: the small window opens above the taskbar, closes with a click beside it, and the menu and the first pages work. The app still has the system's title bar there.
 
 ### The tray
 
-Its icon has a shape for each state, because a Mac takes all color out of it. The words come from one place, [`apps/desktop/src`](../apps/desktop/src/say.rs), so the icon, a notice and the window never say different things.
+Its icon has a shape for each state, because a Mac takes all color out of it. Elsewhere it is white with a dark edge, so it can be read on any bar. The words come from one place, [`apps/desktop/src`](../apps/desktop/src/say.rs), so the icon, a notice and the window never say different things.
 
 | Shape | Means |
 | --- | --- |
@@ -205,6 +248,27 @@ pnpm --dir apps/desktop check        # uses it like a person
 ```
 
 To see the real one in every state without a server, start a debug build with `NBK_SCENE=stuck`, or `in-step`, `moving`, `offline`, `signed-out` or `new`.
+
+### Trying it on a Mac
+
+For the QA guide. A fresh Mac on GitHub followed these lines, apart from what is marked with a star. There is no account and no server in it yet: `NBK_SCENE` fills the tray with made-up things, and nothing is synced.
+
+| | Do this | And this happens |
+| --- | --- | --- |
+| DESK-1 | `pnpm install && node apps/shell/app.ts main desktop --bundles app`, then `cp -R apps/target/debug/bundle/macos/node.black.app /Applications/` | It builds. Two minutes on GitHub's Mac, longer on a busy one. |
+| DESK-2 | `open --env NBK_SCENE=stuck /Applications/node.black.app` | A window opens, and three connected dots with an exclamation mark are in the menu bar. macOS asks whether the app may send notices. Allow it.* |
+| DESK-3 | Click the dots | A small window under them: "3 things need you". Each says why, and what to do. A click beside it closes it. |
+| DESK-4 | Press "Put them back" | That one goes, and it says "2 things need you" |
+| DESK-5 | Press the two bars, then "For an hour" | "Paused", and when it goes on. The icon has two bars. "Go on" ends it. |
+| DESK-6 | Close the large window | It leaves the Dock. The dots stay and still open. |
+| DESK-7 | In Finder, right-click any folder and choose "Sync with node.black" | It stands under "Folders" in the small window, and a notice says who can open it.* Pressing the notice opens the app.* |
+| DESK-8 | `open "nodeblack:/node/k29x"` | The app comes to the front |
+| DESK-9 | In the small window, press the three dots and switch on "Start with this computer". Restart the Mac.* | The dots are there, without a window and without an icon in the Dock |
+| DESK-10 | Quit in the same menu. Do DESK-2 again with `moving`, `offline` or `in-step` in place of `stuck`. | One dot goes round, three dots without lines, three connected dots |
+
+*Nobody has seen this part yet. GitHub's Macs do not show notices, and were not restarted.
+
+To remove it: switch "Start with this computer" off, quit, and delete `/Applications/node.black.app` and `~/Library/Application Support/black.node.main`.
 
 ### The first start
 
@@ -282,7 +346,7 @@ The last row is what we give up. If Tauri fails on phones later, the pages, the 
 
 ## Risks
 
-1. **Scrolling on Android looked slow, on an emulator that was slow itself.** Try a long list on a real phone before building six apps on it.
+1. **No real Android phone was tried.** Our own share of a frame is small, and drawing could not be measured.
 2. **Phones are the younger half of Tauri.** One afternoon found four faults: the wrong reminder time, an Xcode project that only its own tool can build, a check that refuses to build when the simulator is older than Xcode, and a setup step that changes Homebrew. Expect more.
 3. **Versions move together.** We are on Tauri 2.12. 2.13 needs Rust 1.94 for its file dialog, and this repository uses 1.93. Version 3 is in alpha.
 4. **We replace two generated pieces**, the Xcode project and one line for Gradle. A Tauri update can break them. The build on GitHub notices.
@@ -291,6 +355,7 @@ The last row is what we give up. If Tauri fails on phones later, the pages, the 
 
 ## Surprises worth knowing
 
+- On Windows an app can stop for good by itself. A plugin's command that is not `(async)` may not change a window, and a window may not be made while an event is handled. Both work on a Mac and on Linux. The tray had both mistakes, and only a trial on Windows showed it.
 - `tauri ios init` installs `libimobiledevice` with Homebrew if it is missing, and upgrades other packages on the way. `app.ts` prevents this. Do not run Tauri's command by hand on a Mac without it.
 - A new phone project has Tauri's logo until the icons are made again, which `app.ts` does.
 - Tauri applies `--config` only in what its own command builds. `shell/build` applies `shell.json` for Xcode and plain Cargo. Without it an iPhone app builds, starts and waits for Rust forever.

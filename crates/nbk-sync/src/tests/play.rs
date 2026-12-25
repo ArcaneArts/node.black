@@ -477,6 +477,7 @@ impl Play {
         let merge = op::Merge {
             r#ref: Target::from(calendar.id.clone()),
             base: calendar.have.unwrap_or(0),
+            mine: None,
             changes,
             at: None,
         };
@@ -563,7 +564,8 @@ impl Play {
             return Ok(());
         }
         // Whoever starts over finds what it missed, just as when access changes.
-        if what == 96 && trouble.kills && trouble.access && self.dice.often(60) {
+        let cuts_off = std::env::var("NBK_NO_CUT").is_err();
+        if what == 96 && cuts_off && trouble.kills && trouble.access && self.dice.often(60) {
             return self.cut_off_for_a_while(who);
         }
         let mut world = crate::hold(&self.world);

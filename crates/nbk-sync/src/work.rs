@@ -174,6 +174,9 @@ impl Inner {
                     if only_a_name && !gone {
                         return Ok(None);
                     }
+                    if !gone {
+                        clash::spare_closed(tx, &here, node)?;
+                    }
                     clash::let_go(tx, &here, node)?;
                     // Its name may still be there to see.
                     if let Some(parent) = old.as_ref().and_then(|node| node.told_parent())
@@ -586,6 +589,18 @@ impl Inner {
         // Whoever is in the middle of storing something ends first.
         let _alone = self.storing.write();
         let gone = self.save(|tx| {
+            // A folder that was thrown away stays. By the time we are back, nobody could
+            // tell what others put in it meanwhile, and that would go with it.
+            for wait in crate::waiting::everything(tx)? {
+                let folder = match &wait.node {
+                    Some(id) => find(tx, id)?.is_some_and(|node| node.holds),
+                    None => false,
+                };
+                let blind = !broken!("throws away what it does not know any more");
+                if folder && blind && matches!(wait.what, What::Trash { .. }) {
+                    crate::waiting::remove(tx, wait.seq)?;
+                }
+            }
             let mut needed = HashSet::new();
             let waits = crate::waiting::everything(tx)?;
             for wait in &waits {

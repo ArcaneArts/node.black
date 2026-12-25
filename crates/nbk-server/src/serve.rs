@@ -3,7 +3,7 @@
 use crate::contents::WORTH_IT;
 use crate::door::Door;
 use crate::reply::Reply;
-use crate::{kinds, live, operations, sign_in, uploads};
+use crate::{connect, kinds, live, mcp, operations, sign_in, texts, uploads};
 use axum::extract::{Request, State};
 use axum::http::{Extensions, HeaderMap, header};
 use axum::response::Response;
@@ -32,6 +32,12 @@ const TIDY: Duration = Duration::from_secs(3600);
 /// The computer at the other end of the connection.
 #[derive(Debug, Clone, Copy)]
 struct Peer(SocketAddr);
+
+/// Whether a program on this computer passed this on. Only a proxy does that.
+pub(crate) fn through_proxy(extensions: &Extensions) -> bool {
+    let peer = extensions.get::<Peer>();
+    peer.is_some_and(|peer| peer.0.ip().to_canonical().is_loopback())
+}
 
 /// Where a request comes from. A proxy on this computer says for whom it asks,
 /// and is believed. Anybody else could write anything there.
@@ -65,8 +71,28 @@ impl Predicate for WorthIt {
 fn routes(door: Arc<Door>) -> Router {
     Router::new()
         .route("/v1/live", any(live::live))
+        .route("/v1/text", any(texts::text))
         .route("/v1/{operation}", any(operations::operation))
         .route("/uploads/{id}", any(uploads::upload))
+        .route("/auth/authorize", get(connect::authorize))
+        .route("/auth/register", post(connect::register))
+        .route("/auth/token", post(connect::token))
+        .route("/auth/app", get(connect::app))
+        .route("/auth/app_key", post(connect::app_key))
+        .route(
+            "/.well-known/oauth-authorization-server",
+            get(connect::about),
+        )
+        .route(
+            "/.well-known/oauth-protected-resource",
+            get(connect::protected),
+        )
+        .route(
+            "/.well-known/oauth-protected-resource/{*path}",
+            get(connect::protected),
+        )
+        .route("/mcp", any(mcp::on_an_account))
+        .route("/mcp/{avatar}", any(mcp::as_an_avatar))
         .route("/auth/about", get(sign_in::about))
         .route("/auth/{step}", post(sign_in::step))
         .fallback(other)
@@ -77,7 +103,7 @@ fn routes(door: Arc<Door>) -> Router {
 /// Everything else is the web app, except where programs look for something.
 async fn other(State(door): State<Arc<Door>>, request: Request) -> Reply {
     let path = request.uri().path();
-    if ["/v1/", "/auth/", "/uploads/"]
+    if ["/v1/", "/auth/", "/uploads/", "/mcp/", "/.well-known/"]
         .iter()
         .any(|ours| path.starts_with(ours))
     {
@@ -141,5 +167,8 @@ pub async fn serve(
     }
     drop(listener);
     let _ = tokio::time::timeout(ENDING, ending.shutdown()).await;
+    // What somebody is typing goes into its file now. If this is killed instead,
+    // it goes there at the next start.
+    let _ = crate::wait(move || door.texts.stop()).await;
     Ok(())
 }

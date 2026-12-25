@@ -3,6 +3,7 @@
 //   /apps/calendar/week            an app, and where in it
 //   /node/k29x                     a link that survives renaming
 //   /node/k29x/src/main.rs         the same, to something in a repository
+//   /search?q=harbor+from%3Adana   everything that a search finds
 
 import { nodeOf, partOf, refOf } from '@node-black/client';
 import { travel } from '@node-black/ui';
@@ -19,6 +20,11 @@ const encode = (path: string) => path.split('/').map(encodeURIComponent).join('/
 /** The address of a path in the tree. */
 export const toPath = (path: string, query = ''): string => `/at${path === '/' ? '' : encode(path)}${query && `?${query}`}`;
 export const toApp = (app: string, at = ''): string => `/apps/${encodeURIComponent(app)}${at && `/${encode(at)}`}`;
+/** The page with everything that a search finds, or only what is in `under`. */
+export function toSearch(text = '', under?: string | null): string {
+  const query = new URLSearchParams({ ...(text && { q: text }), ...(under && { in: under }) }).toString();
+  return `/search${query && `?${query}`}`;
+}
 /** For a link that somebody keeps. */
 export const toRef = (ref: string): string => `/node/${ref.replace(/^node:/, '').replace('#', '%23')}`;
 
@@ -49,8 +55,23 @@ function arrive() {
 }
 if (typeof window !== 'undefined') {
   now = { address: here(), route: readRoute(here()) };
-  addEventListener('popstate', () => travel(arrive));
+  addEventListener('popstate', (e) => {
+    // After a swipe, the browser or the app around us has moved the page already.
+    travel(arrive, { still: still !== undefined || e.hasUAVisualTransition });
+    still?.();
+  });
 }
+
+let still: (() => void) | undefined;
+/** Goes back a page without moving anything, for an app where a finger has moved
+ * it away already. Done once the page before it is drawn. */
+export const backStill = (): Promise<void> => new Promise((done) => {
+  still = () => {
+    still = undefined;
+    done();
+  };
+  history.back();
+});
 
 /** Goes somewhere. `from` is the node to grow out of, or to shrink back into. */
 export function go(to: string, from?: string): void {

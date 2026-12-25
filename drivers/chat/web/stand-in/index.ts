@@ -37,6 +37,7 @@ function send(input: Record<string, unknown>, { records, me, now, newId }: Actin
   const root = inside?.fields.thread ? messages.find((one) => one.id === inside.fields.thread) : inside;
   const fields = {
     from: me, at: now, n, text, ...some('mentions', mentions), ...some('calls', calls), ...(answered && { answers: answered.id }),
+    ...some('files', list(input.files)), ...some('blobs', list(input.blobs)), ...(Array.isArray(input.attached) && { attached: input.attached }), ...(list(input.files).length + list(input.blobs).length > 0 && { filed: n }),
     ...(root ? { thread: root.id, spot: spot(root.id, n) } : { line: n }),
   };
   const people = root && [...new Set([...list(root.fields.people), String(root.fields.from), me, ...mentions])];
@@ -66,6 +67,7 @@ function act({ action, on, input }: Does, cx: Acting): Out {
       const root = records.find((one) => one.kind === 'message' && one.id === on?.fields.thread);
       return on ? { changes: [patch('message', on.id, { text: '', gone: now, gone_by: me, mentions: null, calls: null, edited: null, answers: null }), ...(root ? [patch('message', root.id, { replies: num(root.fields.replies) - 1 })] : [])], said: 'deleted a message' } : {};
     }
+    case 'pin': return on ? { changes: [patch('message', on.id, input.on === false ? { pinned: null, pinned_by: null } : { pinned: now, pinned_by: me })], said: input.on === false ? 'took down a pinned message' : 'pinned a message' } : {};
     case 'react': {
       if (!on) return {};
       const emoji = String(input.emoji);
@@ -89,7 +91,8 @@ function act({ action, on, input }: Does, cx: Acting): Out {
       if (String(input.text ?? '').trim()) return { changes: [put('draft', id, { text: input.text, at: now })] };
       return records.some((one) => one.kind === 'draft' && one.id === id) ? { changes: [{ remove: { kind: 'draft', id } }] } : {};
     }
-    case 'topic': return { changes: [put('about', 'about', { ...records.find((one) => one.kind === 'about')?.fields, ...input })], said: 'changed the topic' };
+    case 'topic':
+    case 'arrange': return { changes: [put('about', 'about', { ...records.find((one) => one.kind === 'about')?.fields, ...input })], said: action === 'topic' ? 'changed the topic' : 'changed how this channel is set up' };
     default: return {};
   }
 }
@@ -111,10 +114,29 @@ function status({ records, me }: Acting): ReturnType<NonNullable<PlayedDriver['s
     if (isReply) threads.add(thread);
     if ((isNew || isReply) && calls(one)) mentions += 1;
   }
-  return { health: 'fine', stats: [{ id: 'unread', name: 'Unread messages', count: unread }, { id: 'mentions', name: 'Mentions', count: mentions }, { id: 'threads', name: 'Threads with something new', count: threads.size }] };
+  const quiet = records.find((one) => one.kind === 'hear')?.fields.notices === 'nothing';
+  return {
+    health: 'fine',
+    stats: [
+      { id: 'unread', name: 'Unread messages', count: unread }, { id: 'mentions', name: 'Mentions', count: mentions }, { id: 'threads', name: 'Threads with something new', count: threads.size },
+      ...(quiet ? [{ id: 'quiet', name: 'Quiet for you', count: 1 }] : []),
+    ],
+  };
 }
 
-export const chat: PlayedDriver = { manifest: manifest as unknown as Manifest, act, status };
+/** A conversation belongs to whoever starts it, too. */
+const create: PlayedDriver['create'] = ({ kind, input }, { me }) =>
+  ({ changes: [put('about', 'about', { ...input, ...(kind === 'direct' && { people: [...new Set([...list(input.people), me])] }) })] });
+
+/** `files/m1/plan.png`, as the real one lists what came with a message. */
+const blobAt: PlayedDriver['blobAt'] = (path, { records }) => {
+  const [, message, ...name] = path.split('/');
+  const fields = records.find((one) => one.kind === 'message' && one.id === message)?.fields;
+  const at = ((fields?.attached ?? []) as { name: string }[]).findIndex((one) => one.name === name.join('/'));
+  return list(fields?.blobs)[at];
+};
+
+export const chat: PlayedDriver = { manifest: manifest as unknown as Manifest, act, blobAt, create, status };
 
 /** The made-up organization, with channels in it. `large` adds one with 100,000
  * messages. */

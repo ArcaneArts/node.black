@@ -481,6 +481,10 @@ operations! {
         r#ref: Target,
         /// The revision the device had when it made them.
         base: Rev,
+        /// Later revisions that this same device made, from the answers it got
+        /// since. Whatever else changed after `base` is news to it. Left out,
+        /// everything you did yourself counts as known.
+        mine: Option<Vec<Rev>>,
         /// The changes, in order.
         changes: Vec<Change>,
         /// When they were made by the clock of the device, in milliseconds since
@@ -572,6 +576,9 @@ operations! {
     Users "users" (Looks, Needs::SignIn) -> Page<User> {
         /// Only names with this in them.
         text: Option<String>,
+        /// Also those who were removed, for the names in history.
+        #[serde(default)]
+        gone: bool,
         /// Where the last page ended.
         after: Option<String>,
         /// How many at most.
@@ -623,12 +630,17 @@ operations! {
     }
 
     /// Removes a user and gives what they have to someone else. Their folder
-    /// arrives as "From Sam", and where they were Admin the other person is.
-    RemoveUser "remove_user" (Changes, Needs::Top) -> Entry {
+    /// arrives as "From Sam", and where they were Admin the other person is. Their
+    /// connections, their keys and everything shared with them end at once.
+    /// History keeps their name. `undo` brings them back.
+    RemoveUser "remove_user" (Changes, Needs::Top) -> Removal {
         /// Who to remove.
         user: String,
         /// Who gets what they have.
         to: String,
+        /// Only say what would happen.
+        #[serde(default)]
+        preview: bool,
     }
 
     /// The AIs, scripts, devices and browsers that act as a user.

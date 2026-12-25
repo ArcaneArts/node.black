@@ -21,6 +21,12 @@ interface Line {
   gone?: true;
   /** Written by an AI on somebody's own account. */
   through?: string;
+  /** IDs of files in the tree. */
+  files?: readonly string[];
+  /** The ID of whoever pinned it. */
+  pinned?: string;
+  /** Written in another service, by somebody without an account. */
+  brought?: { name: string; service: string; reactions?: readonly { emoji: string; count: number; names: readonly string[] }[] };
 }
 const say = (ago: number, who: string, text: string, more: Omit<Line, 'ago' | 'who' | 'text'> = {}): Line => ({ ago, who, text, ...more });
 
@@ -40,6 +46,7 @@ function talk(now: number, lines: readonly Line[]): NodeRecord[] {
       kind: 'message', id, fields: {
         from: line.who, at, n, text: line.gone ? '' : line.text, ...(root ? { thread: root, spot: `${root}/${String(n).padStart(12, '0')}` } : { line: n }),
         ...(mentions.length > 0 && { mentions }), ...(calls.length > 0 && { calls }), ...(line.edited && { edited: at + 2 * MINUTE }), ...(line.gone && { gone: at + 9 * MINUTE, gone_by: line.who }), ...(line.through && { ai: true, through: line.through }),
+        ...(line.files && { files: line.files.map((one) => `node:${one}`), filed: n, has: ['file'] }), ...(line.pinned && { pinned: at + MINUTE, pinned_by: line.pinned }), ...(line.brought && { brought: line.brought }),
       },
     };
     out.push(record);
@@ -90,6 +97,29 @@ const GENERAL: readonly Line[] = [
   say(2 * DAY, 'sam', 'Closed between the years, open again on 2 January.'),
   say(26, 'dana', 'I moved the launch call to 15:00 today.', { through: 'Claude' }),
 ];
+const DANA: readonly Line[] = [
+  say(2 * DAY + 30, 'dana', 'Do you still have the drill?'),
+  say(2 * DAY + 26, 'sam', 'In the van. I bring it on Thursday.'),
+  say(9 * HOUR, 'sam', 'Is the harbor office open before Christmas? I would rather go there than call.', { id: 'office' }),
+  say(18, 'dana', 'Until noon today. Ask for Milo, he knows about the crane.'),
+  say(17, 'dana', 'And take the drill with you, please.'),
+];
+const CLAUDE: readonly Line[] = [
+  say(1 * DAY + 300, 'sam', 'How many people wrote to support about the price last month?'),
+  say(1 * DAY + 299, 'claude', '14, and nine of them after the letter of 2 December. I put them in [interviews](node:interviews), each with a link to the letter.'),
+  say(1 * DAY + 297, 'sam', 'Good. Thank you.'),
+];
+const THREE: readonly Line[] = [
+  say(4 * DAY + 60, 'lee', 'What do we give Milo when he retires?'),
+  say(4 * DAY + 51, 'dana', 'The brass bell from the old boat. It only needs polish.'),
+  say(4 * DAY + 50, 'sam', 'And it stops ringing in my cellar. I am for it.'),
+];
+const REGATTA: readonly Line[] = [
+  say(8 * DAY, 'lee', 'The club wants to know by the end of January how many boats we bring.'),
+  say(7 * DAY + 900, 'sam', 'Two, and maybe the small one if somebody paints it.', { pinned: 'lee' }),
+  say(7 * DAY + 890, 'lee', 'This is how she looked last time, and what the roof needs before we can hang her up there.', { files: ['summer-2', 'summer-0', 'roof', 'budget'] }),
+  say(7 * DAY + 880, 'dana', '', { files: ['summer-4'] }),
+];
 const WORDS = ['The crane is booked for Friday, but only until noon.', 'After that it goes to the fishing boats.', 'Yes.', 'Then we do the two heavy ones first, and the small one waits until somebody has time to look at the ropes. They are older than they look, and nobody wrote down when they were bought.', 'I moved both to 8:00.', 'Who has the key?', 'It hangs on hook 7.'];
 
 /** Somebody read up to a message, by its ID. */
@@ -100,20 +130,44 @@ const readTo = (records: readonly NodeRecord[], id: string): NodeRecord[] => {
 
 export function seeds(now: number, large: boolean): readonly Seed[] {
   const share = (level: 'read' | 'write') => ({ level, only_here: false, until: null });
-  const about = (topic: string, description?: string): NodeRecord => ({ kind: 'about', id: 'about', fields: { topic, ...(description && { description }) } });
+  const about = (topic: string, description?: string, more: Record<string, unknown> = {}): NodeRecord => ({ kind: 'about', id: 'about', fields: { topic, ...(description && { description }), ...more } });
+  /** A conversation is in the folder of whoever started it. */
+  const direct = (id: string, name: string, by: string, people: readonly string[], lines: readonly Line[], read: string | null, more: Partial<Seed> = {}): Seed => {
+    const records = talk(now, lines);
+    return {
+      id, name, kind: 'direct', parent: `messages-${by}`, by, at: now - (lines.at(-1)?.ago ?? 0) * MINUTE, shares: Object.fromEntries(people.filter((one) => one !== by).map((one) => [one, share('write')])),
+      records: [{ kind: 'about', id: 'about', fields: { people } }, ...records], personal: { sam: readTo(records, read ?? '') }, ...more,
+    };
+  };
   const channel = (id: string, name: string, records: readonly NodeRecord[], more: Partial<Seed> = {}): Seed => ({ id, name, kind: 'channel', parent: 'crew', by: 'dana', at: now - 4 * MINUTE, records, ...more });
+  const messages = (who: string): Seed => ({ id: `messages-${who}`, name: 'Messages', kind: 'folder', parent: who, by: who, at: now - 4 * MINUTE, limited: true });
+  const minutes = talk(now, [
+    say(400 * DAY, 'dana', 'Who writes the minutes this time?', { brought: { name: 'Kim Park', service: 'Slack', reactions: [{ emoji: '🙈', count: 12, names: ['Lena Ortiz', 'Tom Beck'] }, { emoji: ':tidewater:', count: 2, names: [] }] } }),
+    say(400 * DAY - 2, 'dana', 'I did it last time, and the time before.', { brought: { name: 'Lena Ortiz', service: 'Slack' } }),
+    say(400 * DAY - 3, 'dana', 'And they were good.', { brought: { name: 'Lena Ortiz', service: 'Slack' }, edited: true }),
+    say(50, 'lee', 'This channel has the longest name we could think of.'), say(49, 'sam', 'It does.'),
+  ]);
+  const regatta = talk(now, REGATTA);
   const harbor = talk(now, HARBOR);
   const general = talk(now, GENERAL);
   return [
     { id: 'crew', name: 'crew', kind: 'folder', parent: 'projects', by: 'dana', at: now - 4 * MINUTE, shares: { lee: share('write'), claude: share('write') } },
     channel('harbor', 'harbor', [about('Everything on the water', 'Boats, ropes, weather, and who has the key.'), ...harbor], { personal: { sam: readTo(harbor, 'm14'), dana: readTo(harbor, 'm17') } }),
-    channel('general', 'general', [about('For everyone'), ...general], { personal: { sam: readTo(general, 'm2') }, shares: {} }),
+    channel('general', 'general', [about('For everyone', undefined, { main: true }), ...general], { personal: { sam: readTo(general, 'm2') }, shares: {} }),
     channel('weather', 'weather', [about('What the sky does')]),
+    channel('regatta', 'regatta', [about('Two boats, maybe three', undefined, { section: 'Summer' }), ...regatta], { at: now - 7 * DAY * MINUTE, personal: { sam: readTo(regatta, 'm3') } }),
     // Lee may only read this one, and cannot see the next: it is in a folder that is closed to them.
     channel('news', 'harbor news', [about('What the harbor office says'), ...talk(now, [say(DAY + 60, 'dana', 'The lift bridge stays closed on 2 and 3 January. Whoever has to get out goes before the new year.', { signs: { '👀': ['sam'] } }), say(70, 'dana', 'New: the fuel dock opens at seven, not at six.')])], { parent: 'projects' }),
     channel('keys', 'keys', talk(now, [say(90, 'dana', 'The code for the new lock is on the back of the old one.')]), { parent: 'legal' }),
-    channel('minutes-talk', LONG.replace(/\.pdf$/, ''), talk(now, [say(50, 'lee', 'This channel has the longest name we could think of.'), say(49, 'sam', 'It does.')])),
-    ...(large ? [channel('log', 'log', logOf(now), { personal: { sam: [{ kind: 'read', id: 'channel', fields: { n: LARGE - 137 } }] } })] : []),
+    channel('minutes-talk', LONG.replace(/\.pdf$/, ''), minutes, { personal: { sam: readTo(minutes, 'm4') } }),
+    messages('sam'), messages('dana'),
+    direct('d-dana', 'Dana', 'sam', ['sam', 'dana'], DANA, 'office'),
+    direct('d-claude', 'Claude', 'sam', ['sam', 'claude'], CLAUDE, 'm2'),
+    direct('d-three', 'Sam, Lee', 'dana', ['dana', 'sam', 'lee'], THREE, 'm2'),
+    ...(large ? [
+      { id: 'rooms', name: 'rooms', kind: 'folder', parent: 'projects', by: 'dana', at: now - 4 * MINUTE },
+      ...Array.from({ length: 300 }, (_, i) => channel(`room-${i + 1}`, `room ${i + 1}`, [about(`The ${i + 1}th room`, undefined, { section: `Floor ${Math.floor(i / 60) + 1}` })], { parent: 'rooms' })),
+      channel('log', 'log', logOf(now), { personal: { sam: [{ kind: 'read', id: 'channel', fields: { n: LARGE - 137 } }] } })] : []),
   ];
 }
 

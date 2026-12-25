@@ -416,7 +416,21 @@ impl Taking<'_> {
             return store(self.tx, self.root.id, &row);
         }
         let Some(into) = self.into(&parent)? else {
-            return self.only_here(&parent, &name);
+            let node = nodes::get(self.tx, &row.node)?;
+            if node.is_closed() || node.parent.as_ref() == Some(&parent) {
+                return self.only_here(&parent, &name);
+            }
+            // The folder is closed to us, and this belongs somewhere else by now. It
+            // only has to be found to go there.
+            row.parent = Some(parent);
+            row.name = name;
+            row.next = None;
+            row.seen = seen.or(row.seen);
+            store(self.tx, self.root.id, &row)?;
+            if let (Some((hash, bytes, aside)), Some(seen)) = (contents, seen) {
+                return self.changed(row, seen, hash, bytes, aside);
+            }
+            return Ok(());
         };
         let was = (row.parent.clone(), row.name.clone());
         let Some(called) = self.name(&into, &name)? else {

@@ -275,9 +275,21 @@ impl Inner {
         if node.holds && !careless {
             // Somebody may have put something in it a moment ago.
             self.catch_up()?;
-            let now = self.db.read(|c| waiting::find(c, wait.seq))?;
+            let (now, looks) = self.db.read(|c| {
+                let looks = crate::about::again(c)? || nodes::is_looked_at(c, id)?;
+                Ok((waiting::find(c, wait.seq)?, looks))
+            })?;
             if now.as_ref() != Some(wait) {
                 return Ok(Sent::Again);
+            }
+            if self.waits_for_moves(wait, id)? {
+                return Ok(Sent::Again);
+            }
+            if looks && !broken!("throws away what it has not looked at again") {
+                // Something in it may be different or closed to us, and we find out in a
+                // moment.
+                let file = node.name.clone();
+                return Err(Error::Busy { file });
             }
         }
         let trash = op::Trash {
@@ -314,6 +326,28 @@ impl Inner {
         self.look_and_refuse(wait, id, e)
     }
 
+    /// Something is in this folder on the server, and we are moving it somewhere else.
+    /// Perhaps somebody put it there a moment ago. It has to be out before the folder
+    /// goes, or it goes along. So the folder waits its turn once more.
+    fn waits_for_moves(&self, trash: &Wait, folder: &NodeId) -> Result<bool> {
+        if broken!("throws away what is still being moved out") {
+            return Ok(false);
+        }
+        self.note(|tx| {
+            for id in nodes::told_below(tx, folder)? {
+                let leaves = |wait: &Wait| {
+                    let moves = matches!(wait.what, What::Move { .. }) && wait.stuck.is_none();
+                    moves && wait.seq > trash.seq
+                };
+                if id != *folder && waiting::of_node(tx, &id)?.iter().any(leaves) {
+                    waiting::put_last(tx, trash)?;
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        })
+    }
+
     fn send_merge(&self, wait: &Wait) -> Result<Sent> {
         let (Some(id), What::Merge { base, changes }) = (&wait.node, &wait.what) else {
             return Ok(Sent::Done);
@@ -321,13 +355,16 @@ impl Inner {
         let merge = op::Merge {
             r#ref: Target::from(id.clone()),
             base: *base,
+            // Which of the later revisions are from here is not kept yet. Then
+            // the server takes those of the same person for ours.
+            mine: None,
             changes: changes.clone(),
             at: Some(wait.at),
         };
         let attached = self.upload_attached(wait)?;
         match self.request(wait, merge.into()) {
-            Ok(op::Answer::Merge(done)) => {
-                self.sent(wait, |tx, _| records::sent(tx, id, changes, done.rev))
+            Ok(op::Answer::Merge(met)) => {
+                self.sent(wait, |tx, _| records::sent(tx, id, changes, &met))
             }
             Ok(_) => Err(wrong_answer()),
             // The server started again in between, and has to get the files once

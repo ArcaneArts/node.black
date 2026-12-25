@@ -1,7 +1,7 @@
 // One thread: beside the channel where there is room, and a page of its own
 // where there is not.
 
-import { useAdmins } from '@node-black/app';
+import { useAdmins, useLinks } from '@node-black/app';
 import { type Entry, useClient } from '@node-black/client';
 import { Act, type Acts, Compose, type ComposeHandle, Loading, Nothing, Text, Thread, type ThreadHandle } from '@node-black/ui';
 import { Bell, BellOff } from 'lucide-react';
@@ -10,7 +10,7 @@ import * as doing from './doing.ts';
 import { lineActs, type Line, useLines, usePeople } from './lines.tsx';
 import type { Said } from './model.ts';
 import { outboxOf } from './outbox.ts';
-import { useMark, useThread } from './talk.ts';
+import { useFolder, useMark, useThread } from './talk.ts';
 
 /** Why somebody cannot write, and the way to ask. */
 export function Closed({ node }: { node: Entry }) {
@@ -28,10 +28,12 @@ export function Closed({ node }: { node: Entry }) {
  * they belong. */
 export function useThreadPage(node: Entry, root: string, at: string | undefined): { talk: ReactNode; bar: ReactNode } {
   const client = useClient();
+  const links = useLinks();
   const { ref } = node;
   const thread = useThread(ref, root);
-  const lines = useLines(ref, thread, true);
+  const lines = useLines(node, thread, true);
   const { suggest } = usePeople(node);
+  const into = useFolder(node);
   const { typing, tell, wrote } = doing.useTyping(ref, root);
   const reading = doing.useReading(ref, root);
   const draft = doing.useDraft(ref, root);
@@ -54,12 +56,12 @@ export function useThreadPage(node: Entry, root: string, at: string | undefined)
   const inIt = thread.root?.people.includes(client.me) ?? false;
   const on = follows ?? inIt;
   const acts = useMemo((): Acts<Line> => [
-    ...lineActs(client, node, { onEdit: setEditing }), '-',
+    ...lineActs(client, node, { onEdit: setEditing, links }), '-',
     {
       id: 'thread.follow', label: on ? 'Stop following' : 'Follow this thread', icon: on ? BellOff : Bell, fits: ({ id }) => id === root,
       does: ({ said }) => { setFollows(!on); if (said) doing.follow(client, ref, said, !on); },
     },
-  ], [client, node, on, ref, root]);
+  ], [client, node, on, ref, root, links]);
 
   return {
     talk: thread.error ? <Nothing title="This thread is not here">It may have been deleted, or it is in a channel you cannot open.</Nothing>
@@ -77,15 +79,15 @@ export function useThreadPage(node: Entry, root: string, at: string | undefined)
         <Compose
           ref={bar} key={editing ? `edit-${editing.id}` : 'reply'} label={editing ? 'Edit' : 'Reply'} suggest={{ '@': suggest }}
           {...(editing ? { start: editing.text, about: 'Editing', onNotAbout: () => setEditing(null) } : { start: draft.start, onText: draft.keep, onTyping: tell })}
-          onUp={() => { const own = thread.said.findLast((one) => one.from === client.me && !one.gone); if (own && !editing) setEditing(own); }}
-          onSend={(text) => {
+          onUp={() => { const own = thread.said.findLast((one) => one.from === client.me && !one.gone && !one.brought); if (own && !editing) setEditing(own); }}
+          files={!editing} onSend={(text, files) => {
             if (editing) {
               if (text === '') return false;
               if (text !== editing.text) doing.edit(client, ref, editing, text);
               setEditing(null);
               return undefined;
             }
-            outboxOf(client).send(ref, text, { thread: root });
+            outboxOf(client).send(ref, text, { thread: root }, files, into);
             handle.current?.goToEnd();
             return undefined;
           }}

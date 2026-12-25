@@ -63,6 +63,14 @@ async fn keeps_the_contract() {
     let text = "Hi [@Dana](node:dana), @everyone 🎂\n\n---\nfrom: nobody\n\n```rust\nfn main() {}\n```\n> old\n\nsee node:k29x#event/ev1";
     let steps = |last: (&'static str, Value)| {
         vec![
+            (
+                "bring_in",
+                json!({ "service": "Slack", "messages": [
+                    { "id": "00000001", "name": "Kim Park", "at": 1, "text": "hello", "edited": 5,
+                      "reactions": [{ "emoji": "👍", "count": 2, "names": ["Lena Ortiz"] }] },
+                    { "id": "00000002", "name": "Lena Ortiz", "at": 2, "text": "hi", "thread": "00000001" },
+                ] }),
+            ),
             ("send", json!({ "text": text, "id": "aaaaaaaa1" })),
             (
                 "send",
@@ -368,6 +376,26 @@ async fn only_you_change_what_you_said() {
     from("lee", Change::Put(forged.with("from", "lee")))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn says_when_somebody_wants_to_hear_nothing() {
+    let rig = channel().await;
+    let quiet = async |user| {
+        let all = Chat.stats(&rig.cx(user, Level::Read)).await.unwrap();
+        all.iter().any(|one| one.id == "quiet")
+    };
+    let hear = |input| rig.act_as("lee", Level::Read, "hear", None, input);
+    assert!(!quiet("lee").await);
+    hear(json!({ "notices": "nothing" })).await.unwrap();
+    assert!(quiet("lee").await);
+    assert!(!quiet("dana").await);
+    hear(json!({ "notices": "all", "quiet_until": rig.now() + MINUTE }))
+        .await
+        .unwrap();
+    assert!(quiet("lee").await);
+    rig.wake_until(rig.now() + 2 * MINUTE).await.unwrap();
+    assert!(!quiet("lee").await);
 }
 
 #[tokio::test]
@@ -899,6 +927,11 @@ async fn an_ai_that_changes_a_message_marks_it() {
     let change = Outcome::default().change(Change::Put(quiet));
     let why = Error::bad_input("ai", "must say that an AI wrote this");
     assert_eq!(rig.save_for_test(&ai, change).await, Err(why));
+    // It cannot claim what it did not change.
+    let claimed = before.with("ai", true).with("through", "Claude");
+    let claimed = Outcome::default().change(Change::Put(claimed));
+    let refused = Error::bad_input("ai", "cannot change");
+    assert_eq!(rig.save_for_test(&ai, claimed).await, Err(refused));
     let edit = Chat
         .act(&ai, &call("edit", json!({ "text": "I resign. Dana" })))
         .await;
@@ -970,4 +1003,28 @@ fn the_manifest_for_the_web_is_this_one() {
     let there = std::fs::read_to_string(path).unwrap_or_default();
     let how = "run WRITE_MANIFEST=1 cargo test -p nbk-chat manifest";
     assert!(there == mine, "it is out of date: {how}");
+}
+
+/// A phone that was offline sends a message, an answer to it and a reaction in
+/// one go.
+#[tokio::test]
+async fn a_message_and_its_answer_can_arrive_together() {
+    let rig = channel().await;
+    let first = say(&rig, "dana", "before").await;
+    let new = |id: &str, n: i64| {
+        let mut one = message(&rig, &first).with("n", n).with("text", id);
+        one.id = id.to_owned();
+        one
+    };
+    let mut answer = new("answer001", 3).with("thread", "question1");
+    answer.fields.remove("line");
+    let answer = answer.with("spot", "question1/000000000003");
+    let cx = rig.cx("dana", Level::Write);
+    let edit = |after: Record| Edit {
+        before: None,
+        after: Some(after),
+    };
+    let edits = [edit(new("question1", 2).with("line", 2)), edit(answer)];
+    assert_eq!(Chat.check(&cx, &edits).await, Ok(()));
+    assert!(Chat.check(&cx, &edits[1..]).await.is_err());
 }

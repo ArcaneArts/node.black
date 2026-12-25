@@ -2,10 +2,11 @@
 
 export * from './generated.ts';
 export { Client, type ClientOptions, type Doing, type DoOptions, keyOf, type Moving, newId, type State } from './client.ts';
+export { beside } from './elsewhere.ts';
 export { type Guess } from './guess.ts';
 export { ClientProvider, type Going, type Listing, useAsk, useAskAll, useClient, useDo, useGoing, useHere, useInside, useList, useNode, useRecords, useSignals } from './hooks.tsx';
 export { type HttpOptions, httpWire } from './http.ts';
 export { browserKeep, type Keep, memoryKeep } from './keep.ts';
 export { hasPath, isRef, nodeOf, type Part, partOf, pathOf, refInto, refOf, refToRecord, refWith, targetOf, TOP } from './refs.ts';
 export { signIn, type SignedIn, type Ways } from './sign-in.ts';
-export { inWords, isOut, Problem, type RunOptions, Unreachable, type Wire } from './wire.ts';
+export { inWords, isOut, Problem, type RunOptions, type TextLine, Unreachable, type Wire } from './wire.ts';

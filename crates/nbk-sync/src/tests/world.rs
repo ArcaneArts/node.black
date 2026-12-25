@@ -581,6 +581,7 @@ impl World {
                 Answer::Merge(Merged {
                     rev: self.nodes[&node].inside,
                     replaced: vec![],
+                    kept: vec![],
                 })
             }
             Op::Call(it) => {

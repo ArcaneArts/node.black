@@ -1,8 +1,8 @@
 // Small marks that mean the same thing everywhere: who, where, and what is
 // happening.
 
-import { CircleAlert, Diamond } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import { CircleAlert, Diamond, File } from 'lucide-react';
+import { type CSSProperties, type ReactNode, useState } from 'react';
 import './marks.css';
 import { keyOf, useHost, useWho, useWords } from './host.tsx';
 import type { Icon, Live, Sync, Tint, Who } from './types.ts';
@@ -11,13 +11,28 @@ import { listed } from './words.ts';
 const FACE = { small: 20, normal: 26, large: 56, huge: 96 } as const;
 export type FaceSize = keyof typeof FACE;
 
+/** Whether a picture could not be loaded, such as a damaged photo, and what its
+ * `img` has to call then. */
+export function useBroken(src: unknown): [broken: boolean, onError: () => void] {
+  const [broken, setBroken] = useState<unknown>(null);
+  return [typeof src === 'string' && broken === src, () => setBroken(src)];
+}
+
+/** A picture by its address, for other components, or what stands in for it if
+ * it cannot be loaded. */
+export function Shot({ src, instead }: { src: string; instead: ReactNode }) {
+  const [broken, onError] = useBroken(src);
+  return broken ? instead : <img src={src} alt="" draggable={false} loading="lazy" onError={onError} />;
+}
+
 /** Draws a face at an exact size, for other components. */
 export function FaceAt({ who, px, here = false }: { who: Who; px: number; here?: boolean }) {
   const { name, is, picture, address } = useWho()(who);
   const style: CSSProperties = { width: px, height: px, fontSize: px * 0.42 };
+  const letter = [...name][0]?.toUpperCase();
   return (
     <span className="nb-face" data-is={is} data-here={here || undefined} style={style} title={here ? `${name}, here now` : address && address !== name ? `${name}, ${address}` : name}>
-      {picture ? <img src={picture} alt="" /> : [...name][0]?.toUpperCase()}
+      {picture ? <Shot src={picture} instead={letter} /> : letter}
     </span>
   );
 }
@@ -117,6 +132,21 @@ export function Tag({ children, tint, icon: Shape, onRemove }: { children: strin
   );
 }
 
+/** Where something is in a text: the first letter, and the one after the last. */
+export type Marks = readonly (readonly [from: number, to: number])[];
+
+/** A text with some of its words marked, such as the ones somebody looked for. */
+export function Marked({ text, marks = [] }: { text: string; marks?: Marks | undefined }) {
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const [from, to] of marks) {
+    if (from < at || to <= from) continue;
+    out.push(text.slice(at, from), <mark key={from} className="nb-found-word">{text.slice(from, to)}</mark>);
+    at = to;
+  }
+  return <>{out}{text.slice(at)}</>;
+}
+
 /** How many are waiting. Nothing at all when there are none. */
 export function Count({ of, loud = false }: {
   of: number;
@@ -144,12 +174,15 @@ export interface Lead {
   tint?: Tint | undefined;
 }
 
+/** The mark of something whose picture cannot be shown. */
+export const bare = ({ picture: _, ...lead }: Lead): Lead => ({ ...lead, icon: lead.icon ?? File });
+
 export function LeadMark({ lead, size = 18, picture }: { lead: Lead; size?: number; picture?: CSSProperties | undefined }) {
   if (lead.face) return <FaceAt who={lead.face} px={size + 4} />;
   if (lead.picture) {
     return (
       <span className="nb-thumb" style={{ width: size + 4, height: size + 4, ...picture }}>
-        {typeof lead.picture === 'string' ? <img src={lead.picture} alt="" /> : lead.picture}
+        {typeof lead.picture === 'string' ? <Shot src={lead.picture} instead={<LeadMark lead={bare(lead)} size={size} />} /> : lead.picture}
       </span>
     );
   }

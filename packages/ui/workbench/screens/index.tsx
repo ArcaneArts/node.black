@@ -2,7 +2,7 @@
 // They show how the parts go together. Copy from here.
 
 import { Backups, Lending } from './briefs.tsx';
-import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Code as CodeIcon, Hash, LayoutGrid, Mail, MessagesSquare, MessageSquare, NotebookText, Pencil, Plus, Reply, Search, Settings, Share2, Table2, Waves } from 'lucide-react';
+import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Code as CodeIcon, FolderSearch, Hash, LayoutGrid, Mail, MessagesSquare, MessageSquare, NotebookText, Pencil, Plus, Reply, Search, Settings, Share2, Table2, Waves } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Act, ActMenu, Browse, Board, Canvas, Checklist, CommandBar, Comments, Compose, closeMenu, Dialog, DropArea, Facts, Feed, Find, Form, Heading, Headline, History, Keep, Largest, Loading, Mark, type Message, Month, NoAccess, Nothing, Offline, OneOf, openCommandBar, openMenu, People, pickSign, PickTime, say, show,
@@ -26,10 +26,15 @@ const PLACES: Record<string, Place> = {
 };
 const get = (...ids: string[]): Place[] => ids.flatMap((id) => PLACES[id] ?? []);
 
+const INSIDE = [
+  { id: 'm1', name: 'Who has the key?', face: 'lee', note: 'Lee · harbor', text: 'The harbor master has the key to the crane, and she is back on Monday.' },
+  { id: 'm2', name: 'launch brief.md', icon: NotebookText, note: 'Page 2', text: '…we open on the 14th, in the old harbor office, with about 140 people.' },
+];
+
 function Window({ at, children }: { at: string; children: ReactNode }) {
   return (
     <Shell
-      at={at}
+      at={at} onFind={openCommandBar}
       groups={[
         { places: get('tree', 'shared', 'me') },
         { name: 'Apps', places: get('calendar', 'mail', 'chat', 'tables', 'notes', 'code') },
@@ -38,7 +43,11 @@ function Window({ at, children }: { at: string; children: ReactNode }) {
       tabs={[...get('tree', 'mail', 'chat'), { id: 'apps', name: 'Apps', to: '/screen/tree', icon: LayoutGrid }, ...get('me')]}
     >
       {children}
-      <CommandBar search={(text) => TREE.filter((one) => one.name.toLowerCase().includes(text.toLowerCase())).slice(0, 6).map((one) => ({ ...drawNode(one), note: '/projects/api', to: '/screen/tree' }))} />
+      <CommandBar
+        names={(text) => TREE.flatMap((one) => { const from = one.name.toLowerCase().indexOf(text.toLowerCase()); return from < 0 ? [] : [{ ...drawNode(one), marks: [[from, from + text.length]] as const, note: 'projects / api', to: '/screen/tree' }]; }).slice(0, 6)}
+        inside={async (text) => ({ hits: INSIDE.flatMap((one) => { const from = one.text.toLowerCase().indexOf(text.toLowerCase()); return from < 0 ? [] : [{ ...one, textMarks: [[from, from + text.length]] as const, to: '/screen/chat' }]; }), says: text === 'fog' ? 'Not everything has been read yet, so more may turn up.' : undefined })}
+        all={(text) => [{ id: 'all', name: `All results for "${text}"`, icon: Search, to: '/screen/search' }, { id: 'all-here', name: 'Only in api', icon: FolderSearch, to: '/screen/search' }]}
+      />
     </Shell>
   );
 }
@@ -151,15 +160,15 @@ function MailApp({ chosen: start }: { chosen: string | null }) {
 }
 
 const CHANNELS = [
-  { id: 'harbor', name: 'harbor', in: 'crew', fresh: true, note: 'Dana, 12 min ago' }, { id: 'general', name: 'general', in: 'crew', note: 'Dana, 26 min ago' }, { id: 'weather', name: 'weather', in: 'crew', note: 'Nothing yet' },
-  { id: 'dana', name: 'Dana', in: 'People', face: 'dana', note: 'See you there' }, { id: 'lee', name: 'Lee', in: 'People', face: 'lee', fresh: true, note: 'Hook 7' },
+  { id: 'harbor', name: 'harbor', in: 'crew', fresh: true, count: 1, note: 'Dana, 12 min ago' }, { id: 'general', name: 'general', in: 'crew', note: 'Dana, 26 min ago' }, { id: 'weather', name: 'weather', in: 'crew', note: 'Nothing yet' },
+  { id: 'dana', name: 'Dana', in: 'People', face: 'dana', note: 'See you there' }, { id: 'lee', name: 'Lee', in: 'People', face: 'lee', fresh: true, count: 2, note: 'Hook 7' },
 ];
 
 function Chat({ open = true }: { open?: boolean }) {
   return (
     <Split
       label="Channels" title="Chat" tools={<Act quiet do={{ label: 'New message', icon: Pencil, does: () => {} }} />}
-      list={<Browse label="Channels" things={CHANNELS} draw={(one) => ({ id: one.id, name: one.name, note: one.note, fresh: one.fresh, ...(one.face ? { face: one.face } : { icon: Hash }) })} group={(one) => one.in} chosen={open ? 'harbor' : null} onOpen={() => {}} />}
+      list={<Browse label="Channels" things={CHANNELS} draw={(one) => ({ id: one.id, name: one.name, note: one.note, fresh: one.fresh, count: one.count, loud: true, ...(one.face ? { face: one.face } : { icon: Hash }) })} group={(one) => one.in} chosen={open ? 'harbor' : null} onOpen={() => {}} />}
     >
       {open && <Channel />}
     </Split>

@@ -1,6 +1,6 @@
 import { FolderInput } from 'lucide-react';
 import { useState } from 'react';
-import { Act, type Address, Addresses, type Field, Find, Form, Month, OneOf, PickOne, PickPerson, PickTime, show, SomeOf, Switch, type Tint } from '../../src/index.ts';
+import { Act, type Address, Addresses, type Field, Find, Form, Found, Month, OneOf, PickOne, PickPerson, PickTime, show, SomeOf, Switch, type Tint } from '../../src/index.ts';
 import type { Specimen } from '../bench.ts';
 import { DAY, EVERYONE, MovePlace, NOW } from '../sample.tsx';
 
@@ -54,5 +54,15 @@ export const ASK: Specimen[] = [
   { of: 'PickTime', state: 'a day, and a moment', draw: () => <Held start={(NOW + 4 * DAY) as number | null}>{(now, set) => <div className="nb-panel-in"><PickTime label="Due" value={now} onPick={set} clears quick={[{ name: 'Tomorrow', at: NOW + DAY }, { name: 'In a week', at: NOW + 7 * DAY }]} /><PickTime label="Starts" clock value={now} onPick={set} /></div>}</Held> },
   { of: 'Month', state: 'beside a week that is on show', draw: () => <Month value={null} onPick={() => {}} at={NOW} band={[NOW - 3 * DAY, NOW + 3 * DAY]} marks={(day) => (Math.floor(day / DAY) % 5 === 0 ? ['blue', 'teal'] : [])} /> },
   { of: 'Month', state: 'with marks on some days', draw: () => <Held start={NOW as number | null}>{(now, set) => <Month value={now} onPick={set} marks={(day) => (Math.floor(day / DAY) % 5 === 0 ? ['blue', 'teal'] : Math.floor(day / DAY) % 7 === 0 ? ['none'] : [])} />}</Held> },
+  { of: 'Found', state: 'a file, a message, a comment and a long name', wide: true, draw: () => (
+    <Found
+      label="Results" acts={[{ id: 'found.open', label: 'Open', does: () => {} }]}
+      lines={[
+        { id: 'f1', name: 'harbor plan.pdf', marks: [[0, 6]], icon: FolderInput, text: '…the office agreed to open the harbor on the 14th. The crane stays where it is until spring, and whoever needs it before then asks the harbor master.', textMarks: [[31, 37], [135, 141]], where: 'Dana · projects / api · Page 4', at: NOW - 3 * DAY, to: '/screen/tree' },
+        { id: 'f2', name: 'Mika Holm', face: { name: 'Mika Holm', address: 'mika@holm.example' }, text: 'Is the harbor closed on Friday?', textMarks: [[7, 13]], where: 'support', at: NOW - DAY, to: '/screen/mail' },
+        { id: 'f3', name: 'Minutes of the spring meeting about moving the winter storage from the old harbor to the new one, including the part where everybody agreed', marks: [[75, 81]], icon: FolderInput, where: 'Lee · projects / boathouse', to: '/screen/tree' },
+      ]}
+    />
+  ) },
   { of: 'Find', state: 'narrowed', wide: true, draw: () => <Held start={{ text: 'harbor', on: { from: 'dana' } as Record<string, string> }}>{(now, set) => <Find label="Search mail" value={now.text} onFind={(text) => set({ ...now, text })} filters={[{ id: 'from', name: 'From', options: [{ id: 'dana', name: 'Dana' }, { id: 'lee', name: 'Lee' }] }, { id: 'has', name: 'Has', options: [{ id: 'files', name: 'Files' }] }]} on={now.on} onFilter={(on) => set({ ...now, on })}>12 found</Find>}</Held> },
 ];

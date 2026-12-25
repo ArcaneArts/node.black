@@ -26,7 +26,10 @@ impl Person {
             handle: self.handle.clone(),
             name: self.account.name.clone(),
             avatar: self.account.avatar,
-            state: self.account.state,
+            state: match self.account.left {
+                Some(_) => UserState::Gone,
+                None => self.account.state,
+            },
             picture: self.account.picture.clone(),
             made: self.made,
         }
@@ -67,19 +70,23 @@ pub(crate) struct People {
 #[derive(Default)]
 pub(crate) struct Everybody {
     pub all: BTreeMap<NodeId, Arc<Person>>,
+    /// Those who were removed. Nothing but their names is of any use.
+    pub left: BTreeMap<NodeId, Arc<Person>>,
     /// Who has a key, by its hash, and for which connection.
     keys: HashMap<String, (NodeId, String)>,
 }
 
 impl Everybody {
-    fn of(all: BTreeMap<NodeId, Arc<Person>>) -> Self {
+    fn of(mut all: BTreeMap<NodeId, Arc<Person>>) -> Self {
+        let left = |_: &NodeId, person: &mut Arc<Person>| person.account.left.is_some();
+        let left = all.extract_if(.., left).collect();
         let mut keys = HashMap::new();
         for person in all.values() {
             for one in &person.account.connections {
                 keys.insert(one.key.clone(), (person.id.clone(), one.id.clone()));
             }
         }
-        Self { all, keys }
+        Self { all, left, keys }
     }
 
     /// Whether somebody turned this connection off, or its whole account. One that
@@ -90,6 +97,12 @@ impl Everybody {
             let own = own.find(|one| Some(&one.id) == caller.connection.as_ref());
             person.account.state == UserState::Off || own.is_none_or(|one| !one.on)
         })
+    }
+
+    /// What somebody is called, also if they were removed.
+    pub fn name(&self, id: &NodeId) -> UserName {
+        let person = self.all.get(id).or_else(|| self.left.get(id));
+        person.map_or_else(|| gone(id), |person| person.name())
     }
 
     /// By ID, or by the name of their folder.
@@ -108,6 +121,8 @@ pub(crate) struct Me {
     pub caller: Caller,
     pub person: Arc<Person>,
     pub connection: Option<Conn>,
+    /// Whether that may have ended since they did this.
+    pub late: bool,
     pub really: Option<NodeId>,
     /// Whether an AI is doing this.
     pub ai: bool,
@@ -129,6 +144,7 @@ impl Me {
             ai: person.account.avatar,
             person,
             connection: None,
+            late: false,
             really: None,
             now,
             hidden: OnceLock::new(),
@@ -266,6 +282,7 @@ impl Inner {
         let person = Arc::new(self.meet(id)?.ok_or_else(missing)?);
         let mut now = hold(&self.people.now);
         let mut all = now.all.clone();
+        all.extend(now.left.clone());
         all.insert(id.clone(), person.clone());
         *now = Arc::new(Everybody::of(all));
         drop(now);
@@ -277,6 +294,13 @@ impl Inner {
     pub fn person(&self, who: &str) -> Result<Arc<Person>> {
         let found = self.everybody().find(who).cloned();
         found.ok_or_else(|| Error::not_found(format!("user {who}")))
+    }
+
+    /// The same, also if they were removed, for what they did before that.
+    pub fn anybody(&self, who: &str) -> Result<Arc<Person>> {
+        let left = |id: NodeId| self.everybody().left.get(&id).cloned();
+        let found = self.person(who);
+        found.or_else(|e| who.parse().ok().and_then(left).ok_or(e))
     }
 
     /// Changes an account.
@@ -354,21 +378,40 @@ impl Inner {
     /// Looks a caller up. This happens at every call, so it ends the moment
     /// somebody is turned off or cut off.
     pub fn me(&self, caller: &Caller) -> Result<Me> {
+        self.whoever(caller, false)
+    }
+
+    /// The same for something they did a moment ago, when their connection still
+    /// worked.
+    pub fn me_late(&self, caller: &Caller) -> Result<Me> {
+        self.whoever(caller, true)
+    }
+
+    /// Looks them up again after something slow.
+    pub fn me_again(&self, me: &Me) -> Result<Me> {
+        self.whoever(&me.caller, me.late)
+    }
+
+    fn whoever(&self, caller: &Caller, late: bool) -> Result<Me> {
         let connection = caller.connection.as_deref();
         let Some(really) = &caller.really else {
-            return self.myself(&caller.user, connection);
+            return self.as_known(&caller.user, connection, late);
         };
         // Admin at the top means that their connection has no limits either.
-        self.needs_top(&self.myself(really, connection)?)?;
+        self.needs_top(&self.as_known(really, connection, late)?)?;
         Ok(Me {
             caller: caller.clone(),
             really: Some(really.clone()),
-            ..self.myself(&caller.user, None)?
+            ..self.as_known(&caller.user, None, late)?
         })
     }
 
     /// Somebody who is not acting as anybody else.
     pub fn myself(&self, user: &NodeId, connection: Option<&str>) -> Result<Me> {
+        self.as_known(user, connection, false)
+    }
+
+    fn as_known(&self, user: &NodeId, connection: Option<&str>, late: bool) -> Result<Me> {
         let now = (self.clock)();
         let everybody = self.everybody();
         let person = everybody.all.get(user);
@@ -377,9 +420,10 @@ impl Inner {
         let connection = match connection {
             None => None,
             Some(id) => {
-                let found = person.connection(id).filter(|c| works(c, now));
+                let found = person.connection(id);
+                let found = found.filter(|c| late || works(c, now));
                 let found = found.ok_or(Error::SignedOut)?;
-                if !self.may_still_connect(&person, &found.made_by, now)? {
+                if !late && !self.may_still_connect(&person, &found.made_by, now)? {
                     return Err(Error::SignedOut);
                 }
                 Some(found.clone())
@@ -395,6 +439,7 @@ impl Inner {
             ai: person.account.avatar || connection.as_ref().is_some_and(is_ai),
             person,
             connection,
+            late,
             really: None,
             now,
             hidden: OnceLock::new(),
@@ -468,14 +513,13 @@ impl Inner {
 
     pub fn connection(&self, person: &Person, one: &Conn) -> Connection {
         let everybody = self.everybody();
-        let made_by = everybody.all.get(&one.made_by);
         Connection {
             id: one.id.clone(),
             user: person.name(),
             name: one.name.clone(),
             kind: one.kind,
             limits: one.limits.clone(),
-            made_by: made_by.map_or_else(|| gone(&one.made_by), |p| p.name()),
+            made_by: everybody.name(&one.made_by),
             made: one.made,
             used: hold(&self.people.used).get(&one.id).copied(),
             until: one.until,
@@ -515,15 +559,7 @@ impl Inner {
     /// Who did something, with the names people have now.
     pub fn who(&self, by: &By) -> Who {
         let everybody = self.everybody();
-        let name = |id: &str| {
-            let id: NodeId = id.parse().ok()?;
-            Some(
-                everybody
-                    .all
-                    .get(&id)
-                    .map_or_else(|| gone(&id), |p| p.name()),
-            )
-        };
+        let name = |id: &str| Some(everybody.name(&id.parse().ok()?));
         let user = by.user.as_deref().and_then(name);
         let really = by.really.as_deref().and_then(name);
         // A runner is no app that somebody uses.
@@ -706,9 +742,12 @@ impl Inner {
         let everybody = self.everybody();
         let text = ask.text.map(|text| text.to_lowercase()).unwrap_or_default();
         let has = |text: &str, name: &str| name.to_lowercase().contains(text);
-        let found = everybody.all.values();
+        let left = everybody.left.values().filter(|_| ask.gone);
+        let found = everybody.all.values().chain(left);
         let found = found.filter(|p| has(&text, &p.account.name) || has(&text, &p.handle));
-        let mut found: Vec<_> = found.map(|p| (name_key(&p.handle), p.user())).collect();
+        let mut found: Vec<_> = found
+            .map(|p| (format!("{} {}", name_key(&p.handle), p.id), p.user()))
+            .collect();
         found.sort_by(|a, b| a.0.cmp(&b.0));
         crate::page(found, ask.after.as_deref(), ask.limit)
     }
@@ -732,6 +771,7 @@ impl Inner {
                 UserState::New
             },
             never_came: false,
+            left: None,
             picture: None,
             email: None,
             zone: None,

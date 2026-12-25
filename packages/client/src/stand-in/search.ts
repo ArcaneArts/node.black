@@ -152,6 +152,8 @@ export function search(all: Iterable<Findable>, input: Input<'search'>, now: num
     if (at < asked.from || at >= asked.to) continue;
     if (input.kind != null && one.entry.kind !== input.kind) continue;
     if (input.by != null && one.by?.id !== input.by) continue;
+    // A comment on a file is not a file.
+    if (one.facts.comment === true && (input.kind != null || asked.kinds.length > 0)) continue;
     if (asked.kinds.length > 0 && !asked.kinds.some((kind) => one.entry.kind.startsWith(kind))) continue;
     if (!asked.places.every((place) => isIn(one, place)) || !asked.facts.every((fact) => holds(one, fact) !== fact.not)) continue;
     const who = `${one.by?.name ?? ''} ${one.from ?? ''}`;

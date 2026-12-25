@@ -406,7 +406,8 @@ impl Inner {
         };
         let new = match holds {
             Holds::User => {
-                let found = self.person(text);
+                // Somebody who left can stay where they were named before.
+                let found = self.anybody(text);
                 let wrong = |_| Error::bad_input(field, format!("there is no user {text}"));
                 found.map_err(wrong)?.id.to_string()
             }
@@ -618,17 +619,25 @@ impl Inner {
         if known.kind.sync == SyncWay::File {
             return Err(Error::unsupported("merging into a file. Write it instead"));
         }
-        let mut replaced = Vec::new();
         let saved = self.change(me, by, &at.place.id, None, work, |me, now, eyes, cx| {
-            replaced.clear();
+            let mut met = Merged {
+                rev: 0,
+                replaced: vec![],
+                kept: vec![],
+            };
             let kind = self.kind_of(&now.place, &now.entry)?;
             let mut outcome = Outcome::default();
             let mut shared = false;
+            let mut left_out = Vec::new();
             for change in ask.changes.clone() {
                 shared |= !kind_of(&change).is_some_and(|of| eyes.is_personal(of));
                 self.hold_blobs(me, now, &kind, &change, eyes)?;
-                let change = self.merged(now, eyes, change, ask.base, &mut replaced)?;
-                outcome.changes.extend(change);
+                let kept = met.kept.len();
+                let merged = self.merged(me, now, eyes, change.clone(), &ask, &mut met)?;
+                outcome.changes.extend(merged);
+                if met.kept.len() > kept {
+                    left_out.push(change);
+                }
             }
             // The driver was not asked, so it cannot say what happened.
             if shared && !outcome.changes.is_empty() {
@@ -638,10 +647,24 @@ impl Inner {
                     values: Fields::new(),
                 });
             }
+            if !left_out.is_empty() {
+                // Whoever may not remove something hears that, and not that it was
+                // kept.
+                let mut all = outcome.clone();
+                all.changes.extend(left_out);
+                self.vet(cx, eyes, known, &kind, all, From::Device, work)?;
+            }
+            // Kept with the request. A device that asks again because the answer
+            // got lost has to hear all of this as well.
+            let wrong = |e| Error::broken(format!("an answer cannot be written: {e}"));
+            outcome.reply = serde_json::to_value(&met).map_err(wrong)?;
             self.vet(cx, eyes, known, &kind, outcome, From::Device, work)
         })?;
-        let rev = saved.rev;
-        Ok(Merged { rev, replaced })
+        let wrong = |e| Error::broken(format!("an answer cannot be read: {e}"));
+        Ok(Merged {
+            rev: saved.rev,
+            ..serde_json::from_value(saved.reply).map_err(wrong)?
+        })
     }
 
     /// Finds the blobs a device uploaded for a change. One that the same record
@@ -702,17 +725,34 @@ impl Inner {
     /// stays, field by field, because it came last.
     fn merged(
         &self,
+        me: &Me,
         now: &Found,
         eyes: &Eyes,
         change: Change,
-        base: Rev,
-        replaced: &mut Vec<Replaced>,
+        ask: &op::Merge,
+        met: &mut Merged,
     ) -> Result<Option<Change>> {
+        let Merged { replaced, kept, .. } = met;
         let (Change::Put(sent) | Change::Patch(sent)) = &change else {
             if let Change::Remove { kind, id } = &change {
                 // Somebody else removed it as well.
-                let gone = eyes.one(kind, id)?.1.is_none();
-                return Ok((!gone).then_some(change));
+                if eyes.one(kind, id)?.1.is_none() {
+                    return Ok(None);
+                }
+                // An edit that this device did not know of is worth more. If the
+                // device does not say which ones were its own, those of the same
+                // person count as known.
+                let history = self.history_of(now, eyes, kind, id)?;
+                let unknown = |was: &nbk_store::Was| match &ask.mine {
+                    Some(mine) => !mine.contains(&was.rev),
+                    None => was.by.user.as_deref() != Some(me.id().as_str()),
+                };
+                if history.iter().any(|was| was.rev > ask.base && unknown(was)) {
+                    let (kind, id) = (kind.clone(), id.clone());
+                    kept.push(Ref::record(now.place.id.clone(), kind, id));
+                    return Ok(None);
+                }
+                return Ok(Some(change));
             }
             return Err(Error::bad_input("changes", "only records can be merged"));
         };
@@ -735,7 +775,7 @@ impl Inner {
         };
         // What others changed since the device last looked.
         let history = self.history_of(now, eyes, &sent.kind, &sent.id)?;
-        for was in history.iter().filter(|was| was.rev > base) {
+        for was in history.iter().filter(|was| was.rev > ask.base) {
             for field in was.before.keys() {
                 let (new, old) = (sent.fields.get(field), there.fields.get(field));
                 let known = |r: &Replaced| r.field == *field && r.r#ref.part == part_of(sent);

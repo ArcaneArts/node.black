@@ -2,7 +2,7 @@ import '../../ui/src/base.css';
 import './bench.css';
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Compare, type Editor, EditorBar, PageChanges, type Quote, TextEditor } from '../src/index.ts';
+import { Compare, type Editor, EditorBar, PageChanges, type Quote, TextEditor, toPaper } from '../src/index.ts';
 import { Compose, type Host, Ui } from '@node-black/ui';
 import { writing } from '../src/small.tsx';
 import { type Case, CASES } from './cases.ts';
@@ -20,16 +20,17 @@ function Card({ address, words }: { address: string; words: string }) {
 }
 
 const said: unknown[] = [];
-Object.assign(window, { opened, said });
+Object.assign(window, { opened, said, toPaper });
 
 function Page({ one }: { one: Extract<Case, { is: 'page' }> }) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const show = useMemo(() => ({ kind: 'page' as const, hint: 'Write, or press / to put something in', covered: { top: 56 }, find, add, picture, open: (to: unknown) => void opened.push(to) }), []);
-  if (editor) Object.assign(window, { editor });
+  // At once, and not with the next drawing: a check may already ask for it.
+  const ready = (now: Editor | null) => { if (now) Object.assign(window, { editor: now }); setEditor(now); };
   return (
     <div className="bench-page">
       <div className="bench-top">{editor && <EditorBar editor={editor} />}</div>
-      <TextEditor id={one.id} file={one.text} locked={one.locked ?? false} show={show} Card={Card} onReady={setEditor} />
+      <TextEditor id={one.id} file={one.text} locked={one.locked ?? false} show={show} Card={Card} onReady={ready} />
     </div>
   );
 }
@@ -139,11 +140,12 @@ function Together() {
       remove: async (key: string) => localStorage.removeItem(key),
     },
   }), []);
-  if (editor) Object.assign(window, { editor });
+  // At once, and not with the next drawing: a check may already ask for it.
+  const ready = (now: Editor | null) => { if (now) Object.assign(window, { editor: now }); setEditor(now); };
   return (
     <div className="bench-page">
       <div className="bench-top">{editor && <EditorBar editor={editor} />}</div>
-      <TextEditor id="live" file="" show={{ kind: 'page', covered: { top: 56 }, find }} live={live} onLive={(now) => Object.assign(window, { live: now })} onReady={setEditor} />
+      <TextEditor id="live" file="" show={{ kind: 'page', covered: { top: 56 }, find }} live={live} onLive={(now) => Object.assign(window, { live: now })} onReady={ready} />
     </div>
   );
 }

@@ -48,6 +48,7 @@ fn event_with(calendar: &NodeId, file: &str) -> Op {
         fields: fields.as_object().cloned().unwrap(),
     };
     op::Merge {
+        mine: None,
         r#ref: calendar.clone().into(),
         base: 0,
         changes: vec![Change::Put(record)],
@@ -286,6 +287,7 @@ fn title(calendar: &NodeId, text: &str) -> Op {
         fields: fields.as_object().cloned().unwrap(),
     };
     op::Merge {
+        mine: None,
         r#ref: calendar.clone().into(),
         base: 0,
         changes: vec![Change::Patch(record)],

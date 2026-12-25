@@ -46,6 +46,9 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, entry: Entry, from: From) -> Result
     let known = old.is_some();
     let closed = entry.level.is_none();
     if closed && old.as_ref().is_some_and(|node| !node.is_closed()) {
+        // Nobody can say what is in it by now, so it does not go with a folder that we
+        // threw away.
+        clash::spare_closed(tx, here, &id)?;
         clash::let_go(tx, here, &id)?;
     }
     let trashed = entry.trashed.is_some();

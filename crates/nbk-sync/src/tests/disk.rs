@@ -210,6 +210,14 @@ impl DiskPlay {
                         ));
                     }
                 }
+                for row in crate::folder::rows(c, folder.id)? {
+                    let node = nodes::find(c, &row.node)?;
+                    let node = node.map(|it| (it.gone, it.level(), it.hash.is_some(), it.name));
+                    out.push(format!(
+                        "row {} {:?} {:?}: {node:?}",
+                        row.node, row.parent, row.name
+                    ));
+                }
                 for wait in crate::waiting::everything(c)? {
                     out.push(format!("{wait:?}"));
                 }
