@@ -1,8 +1,8 @@
-//! Tables as text, `.csv` and `.tsv`. How the cells are kept apart is found
+//! Tables: `.csv` and `.tsv`, and a page of any sheet for a screen. How the cells are kept apart is found
 //! out, since the ending does not say: half of Europe writes `;` in a `.csv`.
 
 use crate::doc::{Block, Document, Span, Table};
-use crate::{Error, Result, text};
+use crate::{Error, Result, Source, office, text};
 use serde::{Deserialize, Serialize};
 
 /// Some rows of a table.
@@ -55,6 +55,87 @@ pub fn read(file: &[u8], from: usize, most: usize) -> Result<Rows> {
     }
     out.head = has_head(&first);
     Ok(out)
+}
+
+/// A page of a table for a screen. Whether it was written as text or by Excel
+/// makes no difference.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Grid {
+    /// The names of all sheets. A text has none.
+    pub sheets: Vec<String>,
+    /// Whether the first row of the sheet says what the columns are.
+    pub head: bool,
+    /// How many columns the widest row has.
+    pub columns: usize,
+    /// How many rows there are, the first one included.
+    pub total: usize,
+    /// Rows or columns are missing, because there are too many.
+    pub cut: bool,
+    /// The rows that were asked for. A very long cell ends with `…`.
+    pub rows: Vec<Vec<String>>,
+}
+
+/// More columns than this are left out of a [`Grid`].
+const COLUMNS: usize = 1000;
+/// The rows of a [`Grid`] take at most this many bytes as JSON.
+const PAGE: usize = 900_000;
+
+/// Reads some rows of one sheet, counted from 0.
+pub fn grid(file: Source, sheet: usize, from: usize, most: usize) -> Result<Grid> {
+    let file = file.bytes(u64::MAX)?;
+    let mut out = if file.starts_with(b"PK") {
+        let (sheets, cut) = office::sheets(std::io::Cursor::new(file))?;
+        let table = sheets.get(sheet).map(|(_, table)| table);
+        let table = table.ok_or_else(|| Error::missing("such sheet"))?;
+        let words = |cell: &Vec<Span>| cell.iter().map(|s| s.text.as_str()).collect();
+        let rows = table.rows.iter().skip(from).take(most);
+        Grid {
+            head: table.head,
+            columns: table.rows.iter().map(Vec::len).max().unwrap_or(0),
+            total: table.rows.len(),
+            cut,
+            rows: rows.map(|r| r.iter().map(words).collect()).collect(),
+            sheets: sheets.into_iter().map(|(name, _)| name).collect(),
+        }
+    } else if sheet == 0 {
+        let read = read(&file, from, most)?;
+        Grid {
+            sheets: Vec::new(),
+            head: read.head,
+            columns: read.columns,
+            total: read.total,
+            cut: false,
+            rows: read.rows,
+        }
+    } else {
+        return Err(Error::missing("such sheet"));
+    };
+    if out.columns > COLUMNS {
+        out.cut = true;
+        out.columns = COLUMNS;
+        out.rows.iter_mut().for_each(|row| row.truncate(COLUMNS));
+    }
+    fit(&mut out.rows);
+    Ok(out)
+}
+
+/// Shortens the longest cells until a page is small enough.
+fn fit(rows: &mut [Vec<String>]) {
+    let mut most = 4000;
+    loop {
+        for cell in rows.iter_mut().flatten() {
+            if let Some((end, _)) = cell.char_indices().nth(most) {
+                cell.truncate(end);
+                cell.push('…');
+            }
+        }
+        let size = serde_json::to_vec(rows).map_or(0, |json| json.len());
+        if size <= PAGE || most == 1 {
+            return;
+        }
+        most /= 2;
+    }
 }
 
 /// The start of a table as a document.

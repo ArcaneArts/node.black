@@ -168,15 +168,24 @@ impl Inner {
         bytes: Option<Bytes>,
         work: &Work,
     ) -> Result<Answer> {
-        let me = self.me(caller)?;
+        self.run_as(&self.me(caller)?, request, bytes, work)
+    }
+
+    fn run_as(
+        &self,
+        me: &Me,
+        request: Request,
+        bytes: Option<Bytes>,
+        work: &Work,
+    ) -> Result<Answer> {
         let by = me.by(request.id.as_deref());
-        if let Some(before) = self.done_before(&me, &by, &request.op)? {
+        if let Some(before) = self.done_before(me, &by, &request.op)? {
             return Ok(before);
         }
         // Only an AI is let off asking for access by itself.
         let op = me.ai.then(|| request.op.clone());
-        let done = self.gate(&me, &request.op);
-        let done = done.and_then(|at| self.act(&me, &by, request.op, at, bytes, work));
+        let done = self.gate(me, &request.op);
+        let done = done.and_then(|at| self.act(me, &by, request.op, at, bytes, work));
         if let (Some(op), Err(Error::NoAccess { needs })) = (op, &done) {
             // If it is closed, they only hear that. Whoever decides hears what it
             // was for.
@@ -184,7 +193,7 @@ impl Inner {
                 Needs::Level(level) => level.max(*needs),
                 _ => *needs,
             };
-            self.ran_into(&me, &op, needs);
+            self.ran_into(me, &op, needs);
         }
         done
     }
@@ -243,7 +252,7 @@ impl Inner {
         // The gate has found it, if the operation is about something.
         let at = || at.ok_or_else(|| Error::broken("an operation about nothing"));
         Ok(match op {
-            Op::Get(_) => Answer::Get(self.get(me, &at()?)?),
+            Op::Get(_) => Answer::Get(self.get(me, &at()?, work)?),
             Op::Describe(_) => Answer::Describe(self.describe(me, &at()?)?),
             Op::List(it) => Answer::List(self.list(me, &at()?, it, work)?),
             Op::Search(it) => Answer::Search(self.search(me, it)?),
@@ -361,6 +370,27 @@ impl Core for Tree {
             .await
     }
 
+    async fn write_late(
+        &self,
+        caller: &Caller,
+        write: op::Write,
+        id: String,
+        bytes: Bytes,
+    ) -> Result<Entry> {
+        let caller = caller.clone();
+        let request = Request {
+            op: write.into(),
+            id: Some(id),
+        };
+        let done = self.wait(move |tree, work| {
+            tree.run_as(&tree.me_late(&caller)?, request, Some(bytes), work)
+        });
+        match done.await? {
+            Answer::Write(entry) => Ok(entry),
+            _ => Err(Error::broken("writing got the answer of something else")),
+        }
+    }
+
     async fn open(&self, caller: &Caller, read: op::Read) -> Result<(Contents, Bytes)> {
         let caller = caller.clone();
         self.wait(move |tree, work| {
@@ -423,7 +453,7 @@ impl Inner {
     /// asked may have less than when they did, or nothing. Hold one of the two
     /// locks, so that it stays like this until it is saved.
     pub(crate) fn again(&self, me: &Me, id: &NodeId, needs: Level) -> Result<(Me, Found)> {
-        let me = self.me(&me.caller)?;
+        let me = self.me_again(me)?;
         let (place, entry) = self.place(id)?;
         let level = me.level(&place);
         if level < Some(needs) {

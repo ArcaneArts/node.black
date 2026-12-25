@@ -62,10 +62,7 @@ impl Driver for Calendars {
                     ActivityDef::new("removed", "removed {title}"),
                 ],
                 notices: vec![NoticeDef::new("soon", "{title} starts soon")],
-                runners: vec![RunnerDef {
-                    id: "remind".into(),
-                    when: When::Every(60),
-                }],
+                runners: vec![RunnerDef::new("remind", When::Every(60))],
                 provides: vec![Provides {
                     shape: "events".into(),
                     record: "event".into(),

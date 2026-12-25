@@ -79,6 +79,31 @@ test('searching and finding show only what somebody can open', async () => {
   assert.deepEqual(await found('dana', 'taxes'), []);
   assert.deepEqual(await found('claude', 'handbook'), []);
   assert.deepEqual((await wire.other('claude', 'find', { shape: 'events' })).items.map((one) => one.name), ['launch']);
+  const suggested = async (user: string, text: string) => (await wire.other(user, 'suggest', { text })).map((one) => one.name);
+  assert.equal((await suggested('sam', 'tax'))[0], 'taxes');
+  assert.deepEqual(await suggested('dana', 'taxes'), []);
+  assert.ok((await wire.other('claude', 'suggest', { text: 'da', what: 'people' })).every((one) => one.user));
+});
+
+test('a search understands what the real one does', async () => {
+  const wire = standIn();
+  const search = async (text: string, more: Partial<Input<'search'>> = {}) => (await wire.run('search', { text, ...more })).items;
+  const [lease] = await search('slipway');
+  assert.deepEqual([lease?.entry.name, lease?.page], ['lease 2026.pdf', { number: 3, name: 'Page 3' }]);
+  assert.equal(lease?.text.slice(...(lease.marks[0] ?? [0, 0])), 'slipway');
+  const [said] = await search('boats from:claude is:comment');
+  assert.deepEqual([said?.title, said?.by?.name, partOf(said?.ref ?? '').kind], ['Comment on launch brief.md', 'Claude', 'record']);
+  assert.deepEqual((await search('launch', { under: 'node:launch' })).map((one) => one.title), ['Launch call']);
+  assert.deepEqual((await search('launch kind:cal in:projects')).map((one) => one.title), ['launch', 'Launch call']);
+  assert.deepEqual(await search('lease before:2026-01-01'), []);
+  assert.deepEqual((await search('"harbor master" -pier')).map((one) => one.title), []);
+  assert.ok((await search('"harbor master"')).some((one) => one.title === 'lease 2026.pdf'));
+  // What somebody had open last is offered first, and only to them.
+  await wire.run('arrive', { ref: 'node:lease', screen: 's1' });
+  assert.equal((await wire.run('suggest', { text: '' }))[0]?.name, 'lease 2026.pdf');
+  assert.notEqual((await wire.other('dana', 'suggest', { text: '' }))[0]?.name, 'lease 2026.pdf');
+  wire.behind(true);
+  assert.equal((await wire.run('search', { text: 'nowhere' })).reading, true);
 });
 
 test('names follow the rules of the tree', async () => {

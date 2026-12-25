@@ -34,7 +34,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::task::{AbortHandle, JoinSet};
-use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout};
+use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at, timeout};
 
 /// The most one message may be. The same as the input of an operation.
 const LARGEST: usize = 16 << 20;
@@ -58,9 +58,13 @@ const WAITING: usize = 32;
 const SIGNED_OUT: u16 = 4401;
 /// Somebody cut them off, or turned the account off.
 const CUT_OFF: u16 = 4403;
+/// They are fine, and may not open this any more.
+const NO_ACCESS: u16 = 4404;
+/// The server could not do its part.
+const TROUBLE: u16 = 1011;
 /// What they sent is no use, or they are gone.
 const GOING: u16 = 1001;
-const NONSENSE: u16 = 1008;
+pub(crate) const NONSENSE: u16 = 1008;
 
 /// What the parts of a connection want to say.
 enum Say {
@@ -77,16 +81,48 @@ pub(crate) async fn live(
 ) -> Reply {
     let key = door.key_for_live(&parts)?;
     door.accounts.enter(&key, None).await?;
+    let upgrade = upgraded(upgrade)?;
+    Ok(upgrade.on_upgrade(move |socket| Connection::new(door, key).run(socket)))
+}
+
+/// A connection that stays open, with our limits.
+pub(crate) fn upgraded(
+    upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
+) -> Reply<WebSocketUpgrade> {
     let upgrade = upgrade.map_err(|_| {
         let error = Error::unsupported("a plain request. This one needs a WebSocket");
         Fail::with(error, StatusCode::UPGRADE_REQUIRED)
     })?;
-    let upgrade = upgrade
+    Ok(upgrade
         .read_buffer_size(BUFFER)
         .write_buffer_size(0)
         .max_message_size(LARGEST)
-        .max_frame_size(LARGEST);
-    Ok(upgrade.on_upgrade(move |socket| Connection::new(door, key).run(socket)))
+        .max_frame_size(LARGEST))
+}
+
+/// Rings when it is time to make sure that somebody is there.
+pub(crate) fn beat() -> Interval {
+    let mut beat = interval_at(Instant::now() + BEAT, BEAT);
+    beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    beat
+}
+
+/// Says why it is over, and is gone.
+pub(crate) async fn end(socket: &mut WebSocket, (code, reason): End) {
+    let reason = reason.into();
+    let bye = Message::Close(Some(CloseFrame { code, reason }));
+    let _ = timeout(TAKING, socket.send(bye)).await;
+}
+
+/// How a connection ends when this was the answer to who they are, or to what
+/// they may.
+pub(crate) fn out_because(error: &Error) -> End {
+    match error {
+        Error::CutOff => (CUT_OFF, "cut off"),
+        Error::SignedOut => (SIGNED_OUT, "signed out"),
+        Error::NoAccess { .. } | Error::NotFound { .. } => (NO_ACCESS, "no access any more"),
+        _ => (TROUBLE, "something is wrong with the server"),
+    }
 }
 
 struct Connection {
@@ -100,7 +136,7 @@ struct Connection {
 }
 
 /// How a connection ends.
-type End = (u16, &'static str);
+pub(crate) type End = (u16, &'static str);
 
 fn text(what: &impl Serialize) -> String {
     serde_json::to_string(what).unwrap_or_default()
@@ -121,10 +157,8 @@ impl Connection {
     }
 
     async fn run(mut self, mut socket: WebSocket) {
-        if let Some((code, reason)) = self.talk(&mut socket).await {
-            let reason = reason.into();
-            let bye = Message::Close(Some(CloseFrame { code, reason }));
-            let _ = timeout(TAKING, socket.send(bye)).await;
+        if let Some(why) = self.talk(&mut socket).await {
+            end(&mut socket, why).await;
         }
         // Watching stops with this. A change that somebody asked for is still
         // made, see `Door::run`.
@@ -132,8 +166,7 @@ impl Connection {
 
     /// Goes on until it is over. `None` if there is nobody left to tell.
     async fn talk(&mut self, socket: &mut WebSocket) -> Option<End> {
-        let mut beat = interval_at(Instant::now() + BEAT, BEAT);
-        beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut beat = beat();
         let mut heard = true;
         loop {
             tokio::select! {
@@ -173,8 +206,7 @@ impl Connection {
     /// Whether their key has stopped working, and why.
     async fn is_out(&self) -> Option<End> {
         match self.door.accounts.enter(&self.key, None).await {
-            Err(Error::CutOff) => Some((CUT_OFF, "cut off")),
-            Err(Error::SignedOut) => Some((SIGNED_OUT, "signed out")),
+            Err(e) if is_out(&e) => Some(out_because(&e)),
             _ => None,
         }
     }
@@ -236,7 +268,7 @@ impl Connection {
 }
 
 /// Sends one message, unless they take too long to take it in.
-async fn send(socket: &mut WebSocket, message: Message) -> Option<()> {
+pub(crate) async fn send(socket: &mut WebSocket, message: Message) -> Option<()> {
     timeout(TAKING, socket.send(message)).await.ok()?.ok()
 }
 
