@@ -328,3 +328,26 @@ impl Line {
         }
     }
 }
+
+/// The device says once where it is, and it counts for every call from then on.
+#[tokio::test]
+async fn a_time_zone_is_said_once() {
+    let server = Server::start().await;
+    let sam = server.program("sam");
+    for (said, heard) in [
+        ("?zone=Pacific/Kiritimati", "Pacific/Kiritimati"),
+        ("?zone=Pacific%2FPago_Pago", "Pacific/Pago_Pago"),
+        // Without one, or with nonsense, everything works.
+        ("", "UTC"),
+        ("?zone=", "UTC"),
+        (&format!("?zone={}", "x".repeat(500)), "UTC"),
+    ] {
+        let mut line = open_at(&server, &sam, &format!("/v1/live{said}"))
+            .await
+            .unwrap_or_else(|no| panic!("{no}"));
+        for id in 1..3 {
+            line.say(json!({ "id": id, "op": "me" })).await;
+            assert_eq!(line.next().await["ok"]["zone"], heard, "{said}");
+        }
+    }
+}

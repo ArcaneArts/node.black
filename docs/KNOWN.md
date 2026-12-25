@@ -175,8 +175,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
-- Not built yet, and says so: connecting to other servers.
 - What points at something from inside a text is found when the search index reads that text, so it can be a moment late, and is missing for texts above 8 MB.
+- Allowing a server in your own network has no button yet. It takes `allow_servers` over HTTP.
+- A server that reaches itself through its router, by the router's public address, is not recognized as this computer.
+- Connections to other servers do not go through a proxy.
+- If a password is refused by one server and taken by another while it is typed, it belongs to both.
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
 - What only somebody who was removed could see, such as drafts of mail in a shared inbox, is kept and nobody can open it. It is there again if they are brought back.
@@ -248,7 +251,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
 - There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
-- Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
 - Whoever starts a download and never reads it keeps that connection until they leave.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
