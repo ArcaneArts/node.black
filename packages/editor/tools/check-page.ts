@@ -188,6 +188,29 @@ export const PAGE_CHECKS: Check[] = [
     },
   },
   {
+    name: 'page: a cell is still the place to write after a look at another window',
+    at: 'brief',
+    async run(page) {
+      await page.locator('td').first().click();
+      await press(page, 'End');
+      await page.keyboard.type('est');
+      // What a browser says when the window goes to the back: the focus leaves for
+      // nowhere, and the element that had it still has it.
+      const stayed = await page.evaluate(() => {
+        const had = document.activeElement;
+        had?.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+        return had === document.activeElement;
+      });
+      must(stayed, 'the cell was closed');
+      await press(page, 'Tab', `${MOD}+a`);
+      await page.keyboard.type('5');
+      must((await text(page)).includes('| Smallest |      5 |'), await text(page));
+      // Pressing beside the table still leaves it.
+      await page.locator('.cm-line').first().click();
+      same(await page.locator('.ed-cell-on').count(), 0);
+    },
+  },
+  {
     name: 'page: replacing a word everywhere, also in tables, code and bold',
     at: 'empty',
     async run(page) {
@@ -226,7 +249,6 @@ export const PAGE_CHECKS: Check[] = [
       await page.keyboard.type('\n/tab');
       await page.locator('.ed-offers li', { hasText: 'Table' }).waitFor();
       await press(page, 'Enter');
-      await page.locator('.ed-cell-on').waitFor();
       await page.keyboard.type('Who');
       same((await text(page)).split('\n').slice(0, 5), ['# Plan', '', 'Ask [@Dana](node:dana) about [Handbook](node:h4ndb) today.', '', '| Who |     |     |']);
       must(!/node:|\]\(/.test(await seen(page)), 'an address is showing');
@@ -284,22 +306,124 @@ export const PAGE_CHECKS: Check[] = [
     at: 'empty',
     async run(page) {
       const paper = await page.evaluate(() => (window as unknown as { toPaper: (text: string, options: object) => Promise<string> }).toPaper(
-        '# T & <b>\n\n[a](node:x) [bad](javascript:alert(1)) <img src=x onerror=alert(1)>\n\n![in](node:pic) ![gone](node:none)\n\n- [x] done\n\n<script>alert(1)</script>\n',
+        '# T & <b>\n\n![Tasks](node:t4ble)\n\n![Lease](node:l) and [a](node:x) [bad](javascript:alert(1)) <img src=x onerror=alert(1)>\n\n![in](node:pic) ![gone](node:none)\n\n- [x] done\n\n<script>alert(1)</script>\n',
         {
           title: '</title><script>alert(1)</script>',
           link: (address: string) => address.replace('node:', 'https://example.org/'),
+          embed: async (address: string) => (address === 'node:t4ble' ? '<table onclick="x()"><tr><td style="color: red; background: url(https://spy.example)">sails<script>alert(1)</script></td><td><a href="javascript:x()">a</a><a href="node:t">row</a><img src="https://spy.example/p.png"></td></tr></table><iframe src="https://spy.example"></iframe>' : null),
           picture: async (address: string) => { if (address !== 'node:pic') throw new Error('not here'); return new Blob(['<svg/>'], { type: 'image/svg+xml' }); },
         },
       ));
       const found = await page.evaluate((html) => {
         const made = new DOMParser().parseFromString(html, 'text/html');
         return {
-          title: made.title, head: made.querySelector('h1')?.textContent, links: [...made.querySelectorAll('a')].map((one) => one.getAttribute('href')),
+          title: made.title, head: made.querySelector('h1')?.textContent, links: [...made.querySelectorAll('p a')].map((one) => one.getAttribute('href')), table: made.querySelector('body > table')?.textContent, looks: made.querySelector('td')?.getAttribute('style'), loads: html.includes('spy.example'),
           pictures: [...made.querySelectorAll('img')].map((one) => one.src.slice(0, 19)), scripts: made.querySelectorAll('script, iframe, object').length,
           handlers: [...made.querySelectorAll('*')].flatMap((one) => one.getAttributeNames()).filter((name) => name.startsWith('on')).length, gone: made.body.textContent?.includes('gone'), done: made.querySelectorAll('input[checked]').length,
         };
       }, paper);
-      same(found, { title: '</title><script>alert(1)</script>', head: 'T & ', links: ['https://example.org/x', ''], pictures: ['data:image/svg+xml;'], scripts: 0, handlers: 0, gone: true, done: 1 });
+      same(found, { title: '</title><script>alert(1)</script>', head: 'T & ', links: ['https://example.org/l', 'https://example.org/x', '', 'https://example.org/none'], table: 'sailsarow', looks: 'color:red', loads: false, pictures: ['data:image/svg+xml;'], scripts: 0, handlers: 0, gone: true, done: 1 });
+    },
+  },
+  {
+    name: 'page: something is shown in a paragraph of its own, by name and from the menu',
+    at: 'empty',
+    async run(page) {
+      await page.locator('.cm-content').click();
+      await page.keyboard.type('See this ![[harbor');
+      await page.locator('.ed-offers li', { hasText: 'Harbor calendar' }).waitFor();
+      await press(page, 'Enter');
+      await page.waitForFunction(() => (window as unknown as Bench).editor.text.includes('node:c4l'));
+      same((await text(page)).trimEnd(), 'See this\n\n![Harbor calendar](node:c4l)');
+      await page.locator('.bench-card b', { hasText: 'Harbor calendar' }).waitFor();
+      await press(page, 'Enter');
+      await page.keyboard.type('/show');
+      await page.locator('.ed-offers li', { hasText: 'Show something here' }).waitFor();
+      await press(page, 'Enter');
+      await page.keyboard.type('task');
+      await page.locator('.ed-offers li', { hasText: 'Tasks' }).waitFor();
+      await press(page, 'Enter');
+      await page.locator('.bench-table b').waitFor();
+      must(/\(node:c4l\)\n\n!\[Tasks\]\(node:t4ble\)\s*$/.test(await text(page)), await text(page));
+    },
+  },
+  {
+    name: 'page: a link that stands alone can become the thing itself',
+    at: 'empty',
+    async run(page) {
+      await page.locator('.cm-content').click();
+      await page.evaluate(() => (window as unknown as Bench).editor.replace('[Tasks](node:t4ble)\n\nand [Tasks](node:t4ble) in a line'));
+      await page.locator('.ed-link').nth(1).click();
+      await page.getByRole('button', { name: 'Remove' }).waitFor();
+      same(await page.getByRole('button', { name: 'Show it here' }).count(), 0, 'in a line');
+      await page.locator('.ed-link').first().click();
+      await page.getByRole('button', { name: 'Show it here' }).click();
+      same(await text(page), '![Tasks](node:t4ble)\n\nand [Tasks](node:t4ble) in a line');
+      await press(page, `${MOD}+z`);
+      same(await text(page), '[Tasks](node:t4ble)\n\nand [Tasks](node:t4ble) in a line', 'after undo');
+    },
+  },
+  {
+    name: 'page: what is pressed in a card belongs to the card, and it keeps its room',
+    at: 'embeds',
+    async run(page) {
+      const chosen = () => page.evaluate(() => { const { main } = (window as unknown as Bench).editor.view.state.selection; return [main.from, main.to]; });
+      await page.locator('.cm-line', { hasText: 'What is open' }).click();
+      const before = await chosen();
+      await page.locator('.bench-table input').click();
+      must(await page.locator('.bench-table input').isChecked(), 'the box was not ticked');
+      same(await chosen(), before, 'the cursor');
+      await page.locator('.bench-table b').click();
+      const at = (await text(page)).indexOf('![Tasks]');
+      same(await chosen(), [at, at + '![Tasks](node:t4ble)'.length], 'by its name');
+      // Back from out of sight it has its room at once, and what somebody reads
+      // moves only as far as they scroll.
+      await page.evaluate(() => document.querySelector('.bench-page')?.scrollTo(0, 100_000));
+      await page.waitForFunction(() => !document.querySelector('.bench-table'));
+      const seen = await page.evaluate(async () => {
+        const { view } = (window as unknown as Bench).editor;
+        const box = document.querySelector('.bench-page') as HTMLElement;
+        const frames = async (count: number) => { for (let i = 0; i < count; i++) await new Promise((done) => requestAnimationFrame(done)); };
+        const middle = box.getBoundingClientRect().top + box.clientHeight / 2;
+        let [least, jump, cards] = [Infinity, 0, 0];
+        await frames(5);
+        while (box.scrollTop > 0) {
+          const pos = view.posAtCoords({ x: box.clientWidth / 2, y: middle }, false);
+          const before = view.coordsAtPos(pos)?.top ?? 0;
+          const step = Math.min(150, box.scrollTop);
+          box.scrollBy(0, -step);
+          await frames(3);
+          const card = document.querySelector('.ed-card');
+          if (card) { cards++; least = Math.min(least, card.getBoundingClientRect().height); }
+          const after = view.coordsAtPos(pos)?.top;
+          if (after !== undefined) jump = Math.max(jump, Math.abs(after - before - step));
+        }
+        return { least, jump, cards };
+      });
+      must(seen.cards > 0 && seen.least >= 255 && seen.least < 400, `it was ${seen.least} high for a moment`);
+      must(seen.jump < 12, `the page jumped by ${seen.jump}`);
+    },
+  },
+  {
+    name: 'page: an address of ours that is dropped is a link with a name, and code stays code',
+    at: 'empty',
+    async run(page) {
+      await page.locator('.cm-content').click();
+      await page.evaluate(() => (window as unknown as Bench).editor.replace('see here\n\n```\ncode\n```'));
+      const drop = (words: string, type: string, address: string) => page.evaluate(([words, type, address]) => {
+        const line = [...document.querySelectorAll('.cm-line')].find((one) => one.textContent?.includes(words));
+        const range = document.createRange();
+        range.selectNodeContents(line as Element);
+        const { right, top, height } = range.getBoundingClientRect();
+        const data = new DataTransfer();
+        data.setData(type, address);
+        line?.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data, clientX: right - 1, clientY: top + height / 2 }));
+      }, [words, type, address] as const);
+      await drop('see here', 'text/uri-list', 'https://bench.example/t4ble\r\n');
+      await page.waitForFunction(() => (window as unknown as Bench).editor.text.includes('node:'));
+      must((await text(page)).startsWith('see here[Tasks](node:t4ble)'), await text(page));
+      await drop('code', 'text/plain', 'https://bench.example/t4ble');
+      must((await text(page)).includes('```\ncodehttps://bench.example/t4ble\n```'), await text(page));
     },
   },
   {

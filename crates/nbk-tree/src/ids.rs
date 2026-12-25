@@ -25,7 +25,8 @@ pub(crate) fn node() -> Result<String> {
 }
 
 /// An ID for a record. Later ones sort after earlier ones, which keeps what was
-/// made together close together on disk.
+/// made together close together on disk. Two of the same millisecond come in any
+/// order. Where that matters, there is [`record_after`].
 pub(crate) fn record(now: Time) -> Result<String> {
     let mut time = now.unsigned_abs();
     let mut digits = [0; 9];
@@ -34,6 +35,18 @@ pub(crate) fn record(now: Time) -> Result<String> {
         time /= 32;
     }
     Ok(letters(&digits) + &letters(&random::<11>()?))
+}
+
+/// An ID for a record that sorts after another one, also if no time went by since
+/// or a clock was put back.
+pub(crate) fn record_after(now: Time, before: Option<&str>) -> Result<String> {
+    let digit = |b: u8| LETTERS.iter().position(|letter| *letter == b);
+    let time = before.and_then(|id| {
+        let digits = id.as_bytes().get(..9)?;
+        let add = |time: i64, b: &u8| Some(time * 32 + i64::try_from(digit(*b)?).ok()?);
+        digits.iter().try_fold(0, add)
+    });
+    record(time.map_or(now, |time| now.max(time + 1)))
 }
 
 /// A key or code that lets somebody in.
