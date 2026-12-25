@@ -15,6 +15,7 @@ mod bag;
 mod calls;
 mod contents;
 mod drivers;
+mod faces;
 mod find;
 mod host;
 mod ids;
@@ -108,6 +109,7 @@ pub(crate) struct Inner {
     salt: Mutex<Option<String>>,
     turns: acting::Turns,
     passages: talks::Passages,
+    statuses: faces::Statuses,
     /// What searching uses, once somebody turned that on.
     index: OnceLock<Arc<nbk_search::Index>>,
     /// This very tree, for calls to drivers, which outlive a borrow.

@@ -1,7 +1,7 @@
 // What somebody should know, newest first, and how much of it they want to
 // hear.
 
-import { type Notice, type NoticeSettings, type Tell, useAsk, useDo, useGoing, useList } from '@node-black/client';
+import { type Notice, type Day, type NoticeSettings, type Tell, useAsk, useDo, useGoing, useList } from '@node-black/client';
 import { Act, ActRow, type Acts, Browse, Dialog, Form, List, Loading, Nothing, type Row, say, Screen, Section, show, Strip, type Thing, useWords } from '@node-black/ui';
 import { AtSign, Bell, BellOff, Check, CheckCheck, HardDrive, KeyRound, MessageSquare, Moon, Share2, TriangleAlert, UserRound, VenetianMask } from 'lucide-react';
 import { Suspense, useCallback, useEffect, useMemo } from 'react';
@@ -59,7 +59,7 @@ export function Notices() {
       does: (on) => { act('silence', { ref: on.ref ?? '', tell: 'nothing' }); say(`${on.name} is quiet now`, () => { act('silence', { ref: on.ref ?? '', tell: null }); }); },
     },
   ], [act, see, online]);
-  const isQuiet = settings?.until != null || settings?.hours != null || (settings?.nodes.length ?? 0) > 0;
+  const isQuiet = settings?.until != null || (settings?.hours.length ?? 0) > 0 || (settings?.nodes.length ?? 0) > 0;
   return (
     <Screen
       title="Notices" strip={useOfflineStrip()}
@@ -130,20 +130,25 @@ function Quiet({ onClose }: { onClose: () => void }) {
   );
 }
 
+const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'] as const;
+const DAYS = { 'Every day': [...WEEK, 'saturday', 'sunday'], 'Monday to Friday': WEEK, 'Weekends': ['saturday', 'sunday'] } as const satisfies Record<string, readonly Day[]>;
 const AT = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:00`);
 
 function Hours({ settings }: { settings: NoticeSettings }) {
   const act = useDo();
-  const { hours } = settings;
+  // The screen knows one span. Several can be set by an app or an AI.
+  const [hours] = settings.hours;
+  const when = hours && (Object.keys(DAYS) as (keyof typeof DAYS)[]).find((one) => DAYS[one].length === hours.days.length && DAYS[one].every((day) => hours.days.includes(day)));
   const from = hours ? AT[Math.floor(hours.from / 60)] : undefined;
   const to = hours ? AT[Math.floor(hours.to / 60)] : undefined;
   return (
     <Form
-      key={`${from}-${to}`} fields={[{ id: 'from', name: 'From', holds: { one_of: AT } }, { id: 'to', name: 'Until', holds: { one_of: AT } }]} start={{ ...(from && { from }), ...(to && { to }) }} does="Save"
-      onSave={async ({ from: start, to: end }) => {
+      key={`${when}-${from}-${to}`} fields={[{ id: 'when', name: 'On', holds: { one_of: Object.keys(DAYS) } }, { id: 'from', name: 'From', holds: { one_of: AT } }, { id: 'to', name: 'Until', holds: { one_of: AT } }]} start={{ when: when ?? 'Every day', ...(from && { from }), ...(to && { to }) }} does="Save"
+      onSave={async ({ when: on, from: start, to: end }) => {
         const both = typeof start === 'string' && typeof end === 'string';
         if (!both && (start || end)) return { [start ? 'to' : 'from']: 'Pick both, or neither' };
-        await act('set_quiet', { until: settings.until, hours: both ? { from: AT.indexOf(start) * 60, to: AT.indexOf(end) * 60 } : null }).done;
+        const days = DAYS[on as keyof typeof DAYS] ?? DAYS['Every day'];
+        await act('set_quiet', { until: settings.until, hours: both ? [{ days: [...days], from: AT.indexOf(start) * 60, to: AT.indexOf(end) * 60 }] : null }).done;
         say(both ? `Quiet from ${start} until ${end}` : 'No quiet hours');
       }}
     />

@@ -660,12 +660,26 @@ operations! {
         name: Option<String>,
         /// The name of their folder.
         handle: Option<String>,
-        /// A picture, as an uploaded blob.
+        /// A picture, as an uploaded blob: PNG, JPEG, WebP or GIF. An empty text
+        /// takes it away. Everybody here can read it, as the `blob` of the user.
         picture: Option<String>,
         /// The time zone for what happens while they are away, such as
         /// `Europe/Berlin`. An empty text lets it follow the device they used
         /// last, as it does until one is chosen. An AI or a script cannot set it.
         zone: Option<String>,
+    }
+
+    /// Says what you are up to, for everybody here to see: a few words, an emoji,
+    /// or both. With nothing, it is gone.
+    SetStatus "set_status" (Changes, Needs::SignIn) -> User {
+        /// A few words, such as `On a boat`.
+        #[serde(default)]
+        text: String,
+        /// One emoji.
+        #[serde(default)]
+        emoji: String,
+        /// When it ends by itself, in milliseconds since 1970.
+        until: Option<Time>,
     }
 
     /// Makes a link that lets a person in for the first time, or back in if they
@@ -824,6 +838,17 @@ operations! {
         limit: Option<usize>,
     }
 
+    /// In which folders a user or one of their connections opened things, and how
+    /// often. Each folder counts with everything in it, most used first.
+    OpenedIn "opened_in" (Looks, Needs::Account) -> Vec<crate::answers::OpenedIn> {
+        /// The user. Left out, you.
+        user: Option<String>,
+        /// Only through this connection.
+        through: Option<String>,
+        /// Only since this moment, in milliseconds since 1970.
+        since: Option<Time>,
+    }
+
     /// What a node takes up, by label and by what is in it.
     GetUsage "get_usage" (Looks, Needs::Level(Level::Admin), of r#ref) -> Usage {
         /// The node.
@@ -940,10 +965,12 @@ operations! {
     /// What you are told about: your quiet hours, and the nodes you silenced.
     GetNoticeSettings "get_notice_settings" (Looks, Needs::SignIn) -> NoticeSettings {}
 
-    /// Sets when your devices stay quiet. Notices still arrive, without a sound.
+    /// Sets when your devices stay quiet. Notices still arrive, and say that they
+    /// should make no sound. Others see that you are quiet now, and not when you
+    /// will be. This sets both, so send the one that is to stay as well.
     SetQuiet "set_quiet" (Changes, Needs::SignIn) -> NoticeSettings {
-        /// The same hours every day, or null for none.
-        hours: Option<QuietHours>,
+        /// Every week at these times, in your time zone, or null for none.
+        hours: Option<Vec<QuietHours>>,
         /// Quiet from now until this time, in milliseconds since 1970.
         until: Option<Time>,
     }

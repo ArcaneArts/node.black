@@ -164,9 +164,9 @@ async fn people_choose_what_gets_through() {
         .ok(&sam, "call", tell(&list, json!({ "to": "everyone" })))
         .await;
     assert_eq!(told(&stage, &lee).await, QUIET);
-    let quiet = json!({ "hours": { "from": 1320, "to": 420 } });
+    let quiet = json!({ "hours": [{ "days": ["friday"], "from": 1320, "to": 420 }] });
     let settings = stage.ok(&lee, "set_quiet", quiet).await;
-    assert_eq!(settings["hours"]["from"], 1320);
+    assert_eq!(settings["hours"][0]["from"], 1320);
 }
 
 /// An invitation is for somebody who cannot open the node. They get what is in

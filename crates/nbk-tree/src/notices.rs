@@ -31,9 +31,9 @@ struct Told {
 /// Someone's choices.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-struct Choices {
-    hours: Option<QuietHours>,
-    until: Option<Time>,
+pub(crate) struct Choices {
+    pub hours: Vec<QuietHours>,
+    pub until: Option<Time>,
     nodes: BTreeMap<NodeId, Tell>,
 }
 
@@ -61,7 +61,7 @@ impl Told {
 }
 
 impl Inner {
-    fn choices(&self, user: &NodeId) -> Result<Choices> {
+    pub fn choices(&self, user: &NodeId) -> Result<Choices> {
         let kept = self.storage.kept(CHOICES, user.as_str());
         let kept = kept.map_err(|e| self.wrong(e))?;
         Ok(kept.map_or_else(Choices::default, |kept| {
@@ -217,6 +217,7 @@ impl Inner {
             at: it.by.at,
             times: u32::try_from(it.times).unwrap_or(u32::MAX),
             seen: it.seen.is_some(),
+            quiet: self.is_quiet(&me.person, it.by.at),
         })
     }
 
@@ -357,12 +358,13 @@ impl Inner {
         }
         Ok(NoticeSettings {
             hours: choices.hours,
+            zone: me.person.zone(),
             until: choices.until,
             nodes,
         })
     }
 
-    fn choose(&self, me: &Me, choose: impl FnOnce(&mut Choices)) -> Result<NoticeSettings> {
+    pub fn choose(&self, me: &Me, choose: impl FnOnce(&mut Choices)) -> Result<NoticeSettings> {
         me.may_change_own()?;
         let mut choices = self.choices(me.id())?;
         choose(&mut choices);
@@ -391,23 +393,6 @@ impl Inner {
             value,
         }]);
         kept.map_err(|e| self.wrong(e))
-    }
-
-    pub fn set_quiet(&self, me: &Me, ask: op::SetQuiet) -> Result<NoticeSettings> {
-        let day = 24 * 60;
-        if ask
-            .hours
-            .is_some_and(|hours| hours.from >= day || hours.to >= day)
-        {
-            return Err(Error::bad_input(
-                "hours",
-                "are minutes after midnight, up to 1439",
-            ));
-        }
-        self.choose(me, |choices| {
-            choices.hours = ask.hours;
-            choices.until = ask.until;
-        })
     }
 
     pub fn silence(&self, me: &Me, at: &Found, tell: Option<Tell>) -> Result<NoticeSettings> {
