@@ -20,6 +20,9 @@ pub(crate) struct Shown {
     pub marks: Marks,
     /// How many characters of the whole text come before this.
     pub before: usize,
+    /// The first byte of what was found in the whole text. `None` if this is only
+    /// how the text begins.
+    pub first: Option<usize>,
 }
 
 /// Every place in a text that was asked for, as bytes. They do not overlap.
@@ -75,6 +78,7 @@ pub(crate) fn piece(terms: &[Term], text: &str) -> Shown {
     let start = back(text, at);
     let mut out = Shown {
         before: units(&text[..start]),
+        first: (!found.is_empty()).then_some(at),
         ..Shown::default()
     };
     if start > 0 {
