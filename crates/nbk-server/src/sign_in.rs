@@ -322,8 +322,12 @@ enum Shown {
     Passkey(String),
     /// An app, by when it was added.
     Authenticator(Time),
-    /// A code, which is used up by now. In a demo it is not, and this is its hash.
-    Code(Option<String>),
+    /// A code, which is used up by now, with the hashes of the ones that were left.
+    /// Somebody who makes new codes means that whoever has an old one stays out,
+    /// also if they used it a moment ago.
+    Code(Vec<String>),
+    /// The button of a demo, where nobody has anything to lose.
+    Nothing,
     /// Somebody said yes on another device.
     Phone(Box<Yes>),
 }
@@ -466,24 +470,35 @@ impl Visit {
         })
     }
 
-    /// Uses up a code that somebody kept, and says whose it was.
-    async fn kept_code(&self, code: &Hidden) -> Reply<(User, Shown)> {
+    /// Uses up a code that somebody kept, and says whose it was. With `only`, it has
+    /// to be one of theirs, and nothing happens to one of somebody else's.
+    async fn kept_code(&self, code: &Hidden, only: Option<&UserId>) -> Reply<(User, Shown)> {
         let counted = [Who::From(self.network())];
         let try_it = self.door.guard.may_try(&counted, Instant::now());
         try_it.map_err(Fail::wait)?;
         let hash = codes::hash(code.reveal());
         let user = match self.door.accounts.with_code(&hash).await {
-            Ok(user) if user.state == UserState::On => user,
+            Ok(user) if user.state == UserState::On && only.is_none_or(|id| user.id == *id) => user,
             Ok(_) | Err(Error::SignedOut) => return Err(wrong_code()),
             Err(e) => return Err(e.into()),
         };
         self.door.guard.was_right(&counted);
-        if self.door.settings.demo {
-            return Ok((user, Shown::Code(Some(hash))));
-        }
-        let change = Box::new(move |way: &mut WayIn| way.use_code(&hash));
+        let stays = self.door.settings.demo;
+        let left = Arc::new(Mutex::new(Vec::new()));
+        let tell = left.clone();
+        let change = Box::new(move |way: &mut WayIn| {
+            if !stays {
+                way.use_code(&hash)?;
+            }
+            *tell.lock().unwrap_or_else(PoisonError::into_inner) = way.codes.clone();
+            Ok(())
+        });
         match self.door.accounts.change_way_in(&user.id, change).await {
-            Ok(()) => Ok((user, Shown::Code(None))),
+            Ok(()) => {
+                let left =
+                    std::mem::take(&mut *left.lock().unwrap_or_else(PoisonError::into_inner));
+                Ok((user, Shown::Code(left)))
+            }
             Err(Error::Refused { .. }) => Err(wrong_code()),
             Err(e) => Err(e.into()),
         }
@@ -507,8 +522,8 @@ impl Visit {
         let counts = match shown {
             Shown::Passkey(id) => way.passkeys.iter().any(|one| one.id == *id),
             Shown::Authenticator(made) => way.authenticator.is_some_and(|one| one.made == *made),
-            Shown::Code(None) => true,
-            Shown::Code(Some(hash)) => way.codes.contains(hash),
+            Shown::Code(left) => way.codes.iter().all(|code| left.contains(code)),
+            Shown::Nothing => self.door.settings.demo,
             // The phone may have been cut off since.
             Shown::Phone(yes) => {
                 let still = nbk_core::ask(&*self.door.core, &yes.by, GetMe {}).await;
@@ -699,7 +714,7 @@ impl Visit {
     }
 
     async fn code(&self, it: WithCode) -> Reply {
-        let (user, shown) = self.kept_code(&it.code).await?;
+        let (user, shown) = self.kept_code(&it.code, None).await?;
         self.let_in(user, &shown, it.app, None).await
     }
 
@@ -889,15 +904,9 @@ impl Visit {
                 let typed = Typed { code, next };
                 self.check(user, typed, Some(&person.through)).await?.1
             }
-            (None, Some(code)) => {
-                let (whose, shown) = self.kept_code(code).await?;
-                if whose.id != person.user.id {
-                    return Err(wrong_code());
-                }
-                shown
-            }
+            (None, Some(code)) => self.kept_code(code, Some(&person.user.id)).await?.1,
             // Nobody in a demo has anything to lose.
-            (None, None) if self.door.settings.demo => Shown::Code(None),
+            (None, None) if self.door.settings.demo => Shown::Nothing,
             _ => {
                 let why = "is needed: what your app shows, or a code you kept";
                 return Err(Error::bad_input("digits", why).into());

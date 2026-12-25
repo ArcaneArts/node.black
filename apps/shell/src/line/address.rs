@@ -139,7 +139,10 @@ mod tests {
         assert_eq!(typed.try_these[0].as_str(), "https://files.example.org/");
         assert_eq!(read("files.example.org/invite/").unwrap().invite, None);
         let demo = read("http://192.168.1.20:4748/in/dana-k7qf93").unwrap();
-        assert_eq!((demo.invite, demo.code.as_deref()), (None, Some("dana-k7qf93")));
+        assert_eq!(
+            (demo.invite, demo.code.as_deref()),
+            (None, Some("dana-k7qf93"))
+        );
     }
 
     #[test]

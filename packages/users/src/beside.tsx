@@ -5,7 +5,6 @@
 import { go, proven, toPath, useMe, useRoute, useSetup, whyNot } from '@node-black/app';
 import type { Asked } from '@node-black/client';
 import { Act, ActRow, Dialog, Facts, Form, Front, Go, Loading, Strip, Text } from '@node-black/ui';
-import { ExternalLink } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const toLetIn = (code: string) => `/let-in?${new URLSearchParams({ code })}`;
@@ -40,7 +39,7 @@ export default function LetDeviceIn() {
       title={asked.proof ? 'Is this you?' : `Sign in ${asked.name}?`}
       note={asked.proof ? `${asked.name} is signed in as you, and wants to know that it is still you.` : `It is signed in as you then, ${me.user.name}, and can do everything you can.`}
     >
-      <Facts facts={[{ name: 'What', value: asked.name }, { name: 'Where', value: asked.near ? `The same network as this device (${asked.from})` : `Another network (${asked.from})` }]} />
+      <Facts facts={[{ name: 'What', value: asked.name }, { name: 'Code', value: code.toUpperCase() }, { name: 'Where', value: asked.near ? `The same network as this device (${asked.from})` : `Another network (${asked.from})` }]} />
       <Strip tone="attention">{asked.near ? 'Only say yes if you see this code on a screen in front of you.' : 'It is not in the network of this device. Only say yes if it is in front of you, and never because somebody asked you to.'}</Strip>
       {wrong && <Strip tone="trouble">{wrong}.</Strip>}
       <ActRow><Act do={{ label: 'No', does: () => answer(false) }} /><Act main busy={busy} do={{ label: asked.proof ? 'It is me' : 'Sign it in', does: () => answer(true) }} /></ActRow>
@@ -59,10 +58,4 @@ export function TypeCode({ onClose }: { onClose: () => void }) {
       />
     </Dialog>
   );
-}
-
-/** Somebody scanned the picture with the camera of a phone, which opens a browser.
- * If they are signed in in our app instead, it goes on there. */
-export function OpenInApp({ code }: { code: string }) {
-  return <Act do={{ label: 'I am signed in in the app', icon: ExternalLink, does: () => { location.href = `nbk-main:${toLetIn(code)}`; } }} />;
 }

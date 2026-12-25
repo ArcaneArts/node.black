@@ -445,7 +445,8 @@ async fn nobody_shows_who_they_are_with_what_belongs_to_somebody_else() {
     let digits = json!({"digits": dana.digits().await});
     assert_eq!(sam.post("/auth/prove", digits).await.status, 401);
     let code = json!({"code": dana.code()});
-    assert_eq!(sam.post("/auth/prove", code).await.status, 401);
+    assert_eq!(sam.post("/auth/prove", code.clone()).await.status, 401);
+    server.browser().post("/auth/code", code).await.ok();
 }
 
 /// Somebody who lost everything. What they had before goes on working, but the

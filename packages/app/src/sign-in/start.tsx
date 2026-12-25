@@ -70,7 +70,7 @@ export function Start({ auth, theme = 'system', ...props }: Omit<AppProps, 'me' 
         : !about || here.is === 'asking' ? <Loading />
         : own !== null ? <ComeIn key={own} auth={auth} about={about} code={own} onIn={onIn} />
         : about.new ? <First onCode={(typed) => go(`/invite/${encodeURIComponent(typed)}`)} />
-        : <SignIn auth={auth} about={about} onIn={onIn} why={here.is === 'out' ? here.why ?? WHY[page] : undefined} />}
+        : <SignIn auth={auth} about={about} onIn={onIn} why={here.is === 'out' ? here.why ?? WHY[page] : undefined} inApp={page === 'let-in' && !auth.outside && matchMedia('(pointer: coarse)').matches ? `nbk-main:${location.pathname}${location.search}` : undefined} />}
     </Ui>
   );
 }

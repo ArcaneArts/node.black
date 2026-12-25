@@ -3,7 +3,7 @@
 
 import { type AboutServer, Problem, type User } from '@node-black/client';
 import { Act, Codes, type Field, Form, Front, Loading, Strip, Text, type Values } from '@node-black/ui';
-import { ArrowLeft, Fingerprint, KeyRound, Smartphone, StickyNote } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Fingerprint, KeyRound, Smartphone, StickyNote } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AddApp, DIGITS, nextDigits } from './app-code.tsx';
 import { type Auth, whyNot } from './auth.ts';
@@ -36,7 +36,9 @@ const under = (field: string, does: (values: Values) => Promise<void>) => async 
 
 type How = 'pick' | 'app' | 'beside' | 'code';
 
-export function SignIn({ auth, about, onIn, why }: { auth: Auth; about: AboutServer; onIn: () => void; why?: string | undefined }) {
+/** `inApp` is where the same page is in our main app. The camera of a phone opens a
+ * browser, and somebody may be signed in in the app only. */
+export function SignIn({ auth, about, onIn, why, inApp }: { auth: Auth; about: AboutServer; onIn: () => void; why?: string | undefined; inApp?: string | undefined }) {
   const passkeys = auth.passkeysWork();
   // Without passkeys the app is the first thing somebody has at hand.
   const first: How = about.demo ? 'code' : passkeys || auth.outside ? 'pick' : 'app';
@@ -49,6 +51,7 @@ export function SignIn({ auth, about, onIn, why }: { auth: Auth; about: AboutSer
       {other('app', 'Use an authenticator app', KeyRound)}
       {other('beside', auth.outside ? 'Use the browser or a phone' : 'Use a phone that is signed in', Smartphone)}
       {other('code', about.demo ? 'Use a code from the terminal' : 'Use a code I kept', StickyNote)}
+      {inApp && <Act plain do={{ label: 'I am signed in in the app', icon: ExternalLink, does: () => { location.href = inApp; } }} />}
     </>
   );
   const titled = (title: string, note: ReactNode, children: ReactNode) => <Front title={title} note={why ?? note}>{children}{others}</Front>;
