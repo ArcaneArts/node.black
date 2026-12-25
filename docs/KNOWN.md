@@ -378,6 +378,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - What somebody agreed to is kept on that device. On another one they are asked again.
 - An app opens only with a connection, because the frame it runs in cannot be kept by the browser.
 - An app cannot show pictures, write files or web addresses, or have guests in an event. An address that the person typed themselves is refused too.
+- In the desktop and phone apps the frame is compiled, and nobody has opened a small app in one. Tauri says that on Linux and Android it cannot tell a frame from the page around it. So there the worker is what keeps an app from the system, and `drivers/applet/web/tools/check.ts` has to run on a device before anybody relies on it.
+- Two small apps in the demo were made before the guide had a button in the row, so moving a hull takes two presses.
 
 ## Sync
 

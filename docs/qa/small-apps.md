@@ -46,9 +46,14 @@ Lee has opened and allowed `out today` for these. Sam changes its code with the 
 
 See [KNOWN.md](../KNOWN.md#small-apps).
 
+## Checked without a person
+
+- `pnpm --dir apps/web check:applet`: Sam writes an app, Dana opens it, and then Sam turns it against Dana. 15 steps on a real server, in Chrome and Safari's engine.
+- `pnpm --dir drivers/applet/web check`, and `check:webkit` for Safari's engine: apps that try to get out, workers that were taken over, forged screens and ways from the page. Our builder runs the one in Chrome.
+
 ## Never tested
 
-- These steps with the program as it is now. They were walked with an older one, and a small relay that sent the new header of the frame. In APP-7 the calendar was opened, and the booking in it was not looked for.
-- An app on a real phone.
+- These steps by hand with the program as it is now.
+- An app in the desktop app, on a real phone, or in one of the phone apps.
 - Over HTTPS. Browsers have a few more ways to reach a network there. The policy forbids those too, and the test that tries to get out ran without HTTPS.
 - An app with thousands of rows.
