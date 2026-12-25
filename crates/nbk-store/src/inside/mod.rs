@@ -12,6 +12,7 @@ pub(crate) use files::{Alone, Files, Lease};
 
 use crate::central::{Heard, read_json, write_json};
 use crate::db::{Db, IfMissing};
+use crate::disk::Flush;
 use crate::note::Note;
 use crate::types::{Rev, Save, Saved, Seen, Was};
 use crate::{Hash, Result, hold};
@@ -34,10 +35,10 @@ pub(crate) struct NodeFile {
 }
 
 impl NodeFile {
-    pub fn open(path: &Path, node: &str, missing: IfMissing) -> Result<Self> {
+    pub fn open(path: &Path, node: &str, missing: IfMissing, flush: Flush) -> Result<Self> {
         Ok(Self {
             node: node.to_owned(),
-            db: Db::open(path, layout::LAYOUT, missing, READERS)?,
+            db: Db::open(path, layout::LAYOUT, missing, READERS, flush)?,
             heard: Mutex::default(),
         })
     }

@@ -5,7 +5,8 @@
 //! others. While they wait for the disk a new queue forms, so the busier it
 //! gets, the more changes share one flush.
 
-use crate::{Error, Result, disk, hold};
+use crate::disk::Flush;
+use crate::{Error, Result, hold};
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
@@ -26,6 +27,7 @@ struct Queue {
 struct File {
     conn: Connection,
     folder: PathBuf,
+    flush: Flush,
     /// The file's name and its log's name are safe from losing power.
     named: bool,
 }
@@ -85,7 +87,7 @@ impl Drop for Turn<'_> {
 }
 
 impl Writer {
-    pub fn new(conn: Connection, path: &Path) -> Self {
+    pub fn new(conn: Connection, path: &Path, flush: Flush) -> Self {
         let folder = path.parent().unwrap_or(Path::new(".")).to_owned();
         Self {
             queue: Mutex::default(),
@@ -93,6 +95,7 @@ impl Writer {
             file: Mutex::new(File {
                 conn,
                 folder,
+                flush,
                 named: false,
             }),
         }
@@ -215,7 +218,7 @@ impl File {
                 .conn
                 .pragma_query_value(None, "schema_version", |row| row.get(0))?;
             step!("flush the folder of a file");
-            disk::flush_folder(&self.folder)?;
+            self.flush.folder(&self.folder)?;
             self.named = true;
         }
         Ok(())

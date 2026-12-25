@@ -5,6 +5,7 @@ mod month;
 
 use crate::central::{read_json, write_json};
 use crate::db::{Db, IfMissing};
+use crate::disk::Flush;
 use crate::note::Entry;
 use crate::types::{Ask, By, Logged, Opened, Opening};
 use crate::{Error, Result, hold};
@@ -23,6 +24,7 @@ const READERS: usize = 1;
 
 pub(crate) struct Logs {
     folder: PathBuf,
+    flush: Flush,
     /// Open months, the last used at the end.
     open: Mutex<Vec<(String, Arc<Db>)>>,
     /// Openings that are not in a file yet.
@@ -54,9 +56,10 @@ struct Visit {
 }
 
 impl Logs {
-    pub fn new(folder: PathBuf) -> Self {
+    pub fn new(folder: PathBuf, flush: Flush) -> Self {
         Self {
             folder,
+            flush,
             open: Mutex::default(),
             visits: Mutex::default(),
         }
@@ -71,7 +74,7 @@ impl Logs {
             return Ok(db);
         }
         let path = self.folder.join(format!("{name}.db"));
-        let db = Db::open(&path, layout::LAYOUT, IfMissing::Make, READERS)?;
+        let db = Db::open(&path, layout::LAYOUT, IfMissing::Make, READERS, self.flush)?;
         let db = Arc::new(db);
         if open.len() >= OPEN {
             open.remove(0);
