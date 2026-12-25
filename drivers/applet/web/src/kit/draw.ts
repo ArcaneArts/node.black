@@ -1,3 +1,4 @@
+/// <reference path="./reconciler.d.ts" />
 // React for a place without a page. What an app draws becomes a tree of plain
 // data, which is all that ever leaves it. Its functions stay here and go out as
 // a name to call them by.

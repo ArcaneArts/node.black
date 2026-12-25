@@ -146,7 +146,9 @@ S3 for backup tools, WebDAV for Finder and phone file apps, IMAP and SMTP for ma
 
 ## Small apps made by AIs
 
-A screen made only of our components is a tree with no styling and no code, so it can be written as data. An AI could make a small app by producing that tree. It would look right because our components draw it, and it could only do what the AI's own access allows.
+Built. [Their own page](../drivers/applet/README.md) says how they work, and what keeps them locked in. The first idea was a tree of components written as data, without any code. That is still what an app sends to the screen, but it is written as a component in JSX, because that is what an AI gets right the first time.
+
+Still later: an app that runs by itself, one that opens another, and pictures from the tree in one.
 
 ## Other projects worth looking at
 

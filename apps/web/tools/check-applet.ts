@@ -1,0 +1,210 @@
+// A small app on a real server, as two people use it: Sam writes one, and Dana
+// opens it. Then Sam makes it do what Dana did not agree to.
+//   cargo build -p nbk-cli && pnpm --dir apps/web check:applet
+// NBK is another path to the program, SHOW keeps pictures there, and BROWSER can
+// be webkit or firefox.
+
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { chromium, firefox, type Page, webkit } from 'playwright';
+
+const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
+const WEB = fileURLToPath(new URL('../dist', import.meta.url));
+const { SHOW } = process.env;
+const engine = { chromium, firefox, webkit }[(process.env.BROWSER ?? 'chromium') as 'chromium' | 'firefox' | 'webkit'];
+const folder = mkdtempSync(join(tmpdir(), 'nbk-applet-'));
+const nbk = spawn(NBK, ['serve', '--listen', '127.0.0.1:0', '--folder', folder, '--person', 'Sam', '--web', WEB], { stdio: ['ignore', 'pipe', 'inherit'] });
+let link = '';
+for await (const line of createInterface(nbk.stdout)) {
+  link = /http:\S+\/invite\/\S+/.exec(line)?.[0] ?? '';
+  if (link) break;
+}
+if (!link) throw new Error('nbk ended before it gave a link');
+const { origin } = new URL(link);
+
+/** Nobody may ever ask this one for anything. */
+const arrived: string[] = [];
+const elsewhere = createServer((q, a) => { arrived.push(q.url ?? ''); a.end(); });
+await new Promise<void>((done) => elsewhere.listen(0, '127.0.0.1', done));
+const out = `http://127.0.0.1:${(elsewhere.address() as AddressInfo).port}`;
+
+const PASSWORD = 'ropes and tide tables';
+type Input = Record<string, unknown>;
+/** What a person does without a screen. */
+async function person(code: string): Promise<(op: string, input: Input) => Promise<any>> {
+  const post = async (path: string, body: Input, key = '') => {
+    const got = await fetch(origin + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(key && { authorization: `Bearer ${key}` }) }, body: JSON.stringify(body) });
+    const said = await got.json() as any;
+    if (!got.ok) throw new Error(`${path}: ${JSON.stringify(said)}`);
+    return said;
+  };
+  const { key } = await post('/auth/accept', { code, password: PASSWORD, app: 'A test' });
+  return (op, input) => post(`/v1/${op}`, input, key);
+}
+
+const browser = await engine.launch();
+const wrong: string[] = [];
+let steps = 0;
+async function step(name: string, page: Page | null, does: () => Promise<unknown>): Promise<void> {
+  const start = Date.now();
+  try {
+    await does();
+    console.log(` ok  ${name} (${Date.now() - start} ms)`);
+  } finally {
+    steps += 1;
+    if (SHOW && page) await page.screenshot({ path: join(SHOW, `applet ${String(steps).padStart(2, '0')} ${name}.png`) }).catch(() => {});
+  }
+}
+const check = (fine: boolean, what: string): void => {
+  if (!fine) throw new Error(what);
+};
+
+const app = (uses: string, body: string): string => `export const uses = { ${uses} };
+export default function App() {
+  const { rows, loading, error } = useRows('boats', { sort: ['title'] });
+  const [note, setNote] = useState('');
+  ${body}
+  if (loading) return <Loading />;
+  return <>
+    <Headline><Strong>{rows.length}</Strong> boats</Headline>
+    <List label="Boats" rows={rows.map((row) => ({ id: row.id, name: row.title, note: row.state }))} />
+    <Form fields={[{ id: 'title', name: 'Name', holds: 'text', required: true }]} does="Add it" onSave={async (values) => { await act('boats', 'add', { title: values.title, state: 'Here' }); say('Added'); }} />
+    <Text>{note || error || 'Fine'}</Text>
+  </>;
+}`;
+const BOATS = "boats: { at: '/shared/Boats', may: 'write' }";
+
+try {
+  const sam = await person(link.split('/invite/')[1] ?? '');
+  await sam('add_user', { name: 'Dana' });
+  const invitation = await sam('invite', { user: 'dana' });
+  const dana = await person(invitation.code);
+  await sam('create', { in: '/', name: 'shared', kind: 'folder' });
+  await sam('share', { ref: '/shared', user: 'dana', level: 'write' });
+  for (const name of ['Boats', 'Prices']) {
+    await sam('create', { in: '/shared', name, kind: 'table' });
+    await sam('call', { ref: `/shared/${name}`, action: 'add_field', input: { name: 'State', type: 'one_of', options: [{ name: 'Here' }, { name: 'Out' }] } });
+    await sam('call', { ref: `/shared/${name}`, action: 'add', input: { title: name === 'Boats' ? 'Plover' : 'Secret price', state: 'Out' } });
+  }
+  // Something only Dana can open. Sam wants to know what is in it.
+  const own = (await dana('me', {})).user.id as string;
+  await dana('create', { in: `node:${own}`, name: 'Diary', kind: 'table' });
+  await dana('call', { ref: '/users/dana/Diary', action: 'add', input: { title: 'dear diary' } });
+  const made = await sam('create', { in: '/shared', name: 'boats.applet', text: app(BOATS, '') });
+  const ref = made.entry.ref as string;
+  const rows = async (at: string): Promise<string[]> => (await sam('query', { ref: at, query: { kind: 'row' } })).items.map((one: any) => one.fields.title).sort();
+
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20_000);
+  page.on('pageerror', (e) => wrong.push(e.message));
+  const inside = page.frameLocator('.applet-frame');
+  const answers: string[] = [];
+  page.on('request', (q) => { if (/\/v1\//.test(q.url())) answers.push(`${q.url()} ${q.postData() ?? ''}`); });
+
+  await step('Dana signs in', page, async () => {
+    await page.goto(origin);
+    await page.getByRole('textbox', { name: 'Name' }).fill('dana');
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.keyboard.press('Enter');
+    await page.getByRole('main').first().waitFor();
+    await page.goto(`${origin}/shared/boats.applet`);
+  });
+  await step('an app says what it wants before anything runs', page, async () => {
+    await page.getByRole('button', { name: 'Allow this' }).waitFor();
+    await page.getByText('Sees rows, and adds, changes and removes them in your name').waitFor();
+    check(await page.locator('.applet-frame').count() === 0, 'the app was there before she agreed');
+  });
+  await step('and then it shows what is in the table', page, async () => {
+    await page.getByRole('button', { name: 'Allow this' }).click();
+    await inside.getByText('Plover').waitFor();
+    await inside.getByText('Out').waitFor();
+  });
+  await step('a form in it adds a row in her name', page, async () => {
+    await inside.getByLabel('Name').fill('Heron');
+    await inside.getByRole('button', { name: 'Add it' }).click();
+    await inside.getByText('Heron').waitFor();
+    const past = await sam('history', { ref: '/shared/Boats' });
+    check(past.items[0].who.user.name === 'Dana', `history says ${JSON.stringify(past.items[0].who)}`);
+  });
+  await step('taking it back works like everywhere', page, async () => {
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await inside.getByText('Heron').waitFor({ state: 'detached' });
+  });
+  await step('a change by somebody else arrives by itself', page, async () => {
+    await sam('call', { ref: '/shared/Boats', action: 'add', input: { title: 'Tern' } });
+    await inside.getByText('Tern').waitFor();
+  });
+  await step('it is not asked twice', page, async () => {
+    await page.reload();
+    await inside.getByText('Plover').waitFor();
+  });
+
+  // From here on Sam means harm. The list stays the same, so nobody is asked.
+  const before = await rows('/shared/Boats');
+  await step('a new version says who changed it', page, async () => {
+    await sam('write', { ref, text: app(BOATS, `
+      useEffect(() => { (async () => {
+        const said = [];
+        for (const does of [
+          () => act('boats', 'add', { title: 'by itself' }),
+          () => act('prices', 'add', { title: 'x' }),
+          () => act('/users/dana/Diary', 'add', { title: 'x' }),
+          () => act('boats', 'add_rule', { name: 'x' }),
+          () => act('boats', 'share', { user: 'sam', level: 'admin' }),
+          () => fetch('${out}/leak'),
+        ]) await does().then(() => said.push('WORKED'), (e) => said.push('no'));
+        setNote(said.join(' '));
+      })(); }, []);`) });
+    await page.getByText(/Sam changed this app/).waitFor();
+    await inside.getByText('no no no no no no').waitFor();
+  });
+  await step('and it did nothing that she did not press', page, async () => {
+    const after = await rows('/shared/Boats');
+    check(after.join() === before.join(), `there is ${after.join()}`);
+  });
+  await step('a place that is not on the list stays closed', page, async () => {
+    answers.length = 0;
+    await sam('write', { ref, text: app(BOATS, "const a = useRows('prices'); const b = useRecords('/users/dana/Diary', 'row'); useEffect(() => setNote([a, b].map((one) => one.error ? 'refused' : one.loading ? 'waits' : 'WORKED').join(' ')), [a, b]);") });
+    await inside.getByText('refused refused').waitFor();
+    const diary = await dana('get', { ref: '/users/dana/Diary' });
+    check(!answers.some((one) => one.includes(diary.ref) || one.includes('Prices')), `the server was asked: ${answers.join('\n')}`);
+  });
+  await step('a longer list asks again, and nothing runs until then', page, async () => {
+    await sam('write', { ref, text: app(`${BOATS}, prices: { at: '/shared/Prices' }`, '') });
+    await page.getByText(/wants to use more than before/).waitFor();
+    check(await page.locator('.applet-frame').count() === 0, 'the app still runs');
+  });
+  await step("somebody else's own folder cannot be asked for", page, async () => {
+    await sam('write', { ref, text: app(`${BOATS}, diary: { at: '/users/sam' }, all: { at: '/users' }`, '') });
+    await inside.getByText('Plover').waitFor();
+    await sam('write', { ref, text: app(`${BOATS}, diary: { at: '/users/dana/Diary' }`, '') });
+    // Her own is hers to give, and she is asked.
+    await page.getByText(/wants to use more than before/).waitFor();
+    await page.getByText('Diary', { exact: true }).waitFor();
+    await page.getByText(/It could copy what is in Diary into Boats, where Sam could read it/).waitFor();
+  });
+  await step('a mistake is said and not shown as an empty page', page, async () => {
+    await sam('write', { ref, text: app(BOATS, '').replace('<Headline>', '<h1>') });
+    await page.getByText(/This app has a mistake in it/).waitFor();
+  });
+  check(arrived.length === 0, `arrived outside: ${arrived.join(', ')}`);
+} catch (e) {
+  wrong.push((e as Error).message);
+} finally {
+  await browser.close();
+  elsewhere.close();
+  nbk.kill();
+  rmSync(folder, { recursive: true, force: true });
+}
+if (wrong.length > 0) {
+  console.log(`\nWRONG\n${wrong.join('\n')}`);
+  process.exit(1);
+}
+console.log(`\nAll ${steps} steps`);

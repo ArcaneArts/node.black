@@ -451,6 +451,7 @@ impl Inner {
             person,
             connection,
             late,
+            looking: false,
             really: None,
             now,
             hidden: OnceLock::new(),

@@ -273,6 +273,14 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A row on the screen has no history of its own yet, and its links, files and relations are changed in the grid or by the command line.
 - On the screen there are the grid, the board and the row so far, and a list or a calendar is drawn as a grid. Adding a column or a view, filters, rules and importing need the command line or an AI.
 
+## Small apps
+
+- History says who pressed the button, and not that it was in an app.
+- What somebody agreed to is kept on that device. On another one they are asked again.
+- An app opens only with a connection, because the frame it runs in cannot be kept by the browser.
+- An app cannot show pictures, write files, or have guests in an event.
+- Not in the desktop and phone apps yet. There the frame needs an address of its own.
+
 ## Sync
 
 - A folder you may not open shows the name it had when the folder around it was last looked at.
