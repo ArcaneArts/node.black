@@ -60,7 +60,8 @@ export interface AppWeb {
   id: string;
   name: string;
   icon: Icon;
-  /** What it finds. Opening a node of this kind from the tree opens the app. */
+  /** What it finds. A node of this kind without a page of its own opens in the
+   * app, and so does every link to one inside the app. */
   finds: { kind: string } | { shape: string };
   /** The whole app. */
   screen: Lazy<AppScreen>;

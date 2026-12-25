@@ -132,6 +132,21 @@ export function Tag({ children, tint, icon: Shape, onRemove }: { children: strin
   );
 }
 
+/** Where something is in a text: the first letter, and the one after the last. */
+export type Marks = readonly (readonly [from: number, to: number])[];
+
+/** A text with some of its words marked, such as the ones somebody looked for. */
+export function Marked({ text, marks = [] }: { text: string; marks?: Marks | undefined }) {
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const [from, to] of marks) {
+    if (from < at || to <= from) continue;
+    out.push(text.slice(at, from), <mark key={from} className="nb-found-word">{text.slice(from, to)}</mark>);
+    at = to;
+  }
+  return <>{out}{text.slice(at)}</>;
+}
+
 /** How many are waiting. Nothing at all when there are none. */
 export function Count({ of, loud = false }: {
   of: number;

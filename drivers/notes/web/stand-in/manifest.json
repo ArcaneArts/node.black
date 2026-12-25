@@ -1,0 +1,146 @@
+{
+  "id": "notes",
+  "version": "0.1.0",
+  "contract": 0,
+  "kinds": [
+    {
+      "id": "note",
+      "name": "Note",
+      "backing": "owned",
+      "sync": "file",
+      "extensions": [
+        "md",
+        "markdown"
+      ],
+      "records": [],
+      "actions": [
+        {
+          "id": "add",
+          "name": "Add to it",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "What to add, as Markdown",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "under",
+              "name": "Under which heading",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "tick",
+          "name": "Tick something off",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "item",
+              "name": "Which task, by its words",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "done",
+              "name": "Done",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "replace",
+          "name": "Replace words",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "old",
+              "name": "What it says now",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "new",
+              "name": "What it should say",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "all",
+              "name": "Everywhere",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        }
+      ],
+      "activity": [
+        {
+          "id": "added",
+          "text": "added “{text}”"
+        },
+        {
+          "id": "ticked",
+          "text": "ticked off “{item}”"
+        },
+        {
+          "id": "unticked",
+          "text": "opened “{item}” again"
+        },
+        {
+          "id": "replaced",
+          "text": "replaced “{old}” with “{new}”"
+        },
+        {
+          "id": "removed",
+          "text": "removed “{old}”"
+        }
+      ],
+      "runners": [],
+      "provides": [],
+      "notices": [],
+      "live": [],
+      "defined_by": null,
+      "holds_nodes": false,
+      "settings": [],
+      "tucked": false,
+      "copy_last": []
+    }
+  ]
+}

@@ -382,15 +382,26 @@ fn page(folder: &str, validity: u32, uid: u32) -> String {
     format!("{folder}.{validity}.{}", uid / PAGE)
 }
 
+/// How often to look whether an account is there now.
+const LOOK: Duration = Duration::from_secs(1);
+
 /// Waits for news from the server, and wakes the sync when there is some.
 pub(crate) async fn listen(mail: &Mail, cx: &Cx, memo: Value) -> Result<Outcome> {
-    let found = account(cx).await?;
-    let Some(account) = found.filter(|a| a.text("state") != "stuck") else {
-        tokio::time::sleep(mail.patience.min(Duration::from_secs(60))).await;
-        return Ok(Outcome {
-            memo,
-            ..Outcome::default()
-        });
+    // An inbox is made before it is connected. Whoever connects it should not
+    // wait for the next look.
+    let end = Instant::now() + mail.patience.min(Duration::from_secs(60));
+    let account = loop {
+        let found = account(cx).await?;
+        if let Some(account) = found.filter(|a| a.text("state") != "stuck") {
+            break account;
+        }
+        if Instant::now() >= end {
+            return Ok(Outcome {
+                memo,
+                ..Outcome::default()
+            });
+        }
+        tokio::time::sleep(LOOK.min(mail.patience)).await;
     };
     let mut imap = connect(mail, cx, &account).await.map_err(as_error)?;
     let path = "INBOX";
@@ -407,7 +418,13 @@ pub(crate) async fn listen(mail: &Mail, cx: &Cx, memo: Value) -> Result<Outcome>
     }
     let news = if imap.can("IDLE") {
         imap.select(path, false).await.map_err(as_error)?;
-        imap.wait(mail.patience).await.map_err(as_error)?
+        // And whatever came between counting and listening.
+        let next = status.get(path).map_or(0, |s| s.next);
+        let new = match next {
+            0 => vec![],
+            next => imap.numbers(next, u32::MAX).await.map_err(as_error)?,
+        };
+        !new.is_empty() || imap.wait(mail.patience).await.map_err(as_error)?
     } else {
         tokio::time::sleep(mail.patience.min(Duration::from_secs(30))).await;
         true

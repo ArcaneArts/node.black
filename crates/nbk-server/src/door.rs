@@ -1,5 +1,6 @@
 //! What every request passes first: who is calling?
 
+use crate::connect::Connecting;
 use crate::cookies;
 use crate::guard::Guard;
 use crate::origin;
@@ -46,8 +47,18 @@ pub struct Door {
     pub(crate) passwords: Passwords,
     pub(crate) passkeys: Passkeys,
     pub(crate) proofs: Proofs,
+    pub(crate) connecting: Connecting,
     /// Held while the ways somebody signs in are read, changed and written.
     pub(crate) changing: tokio::sync::Mutex<()>,
+}
+
+/// The header with the time zone of the device that somebody is at.
+const ZONE: &str = "nbk-zone";
+
+/// A time zone as somebody sent it. Whether there is one like it is for the core
+/// to say. The longest there are have about thirty letters.
+pub(crate) fn short(zone: &str) -> Option<String> {
+    Some(zone.trim().to_owned()).filter(|zone| !zone.is_empty() && zone.len() <= 64)
 }
 
 /// How someone showed who they are.
@@ -75,6 +86,7 @@ impl Door {
             passwords: Passwords::default(),
             passkeys: Passkeys::default(),
             proofs: Proofs::default(),
+            connecting: Connecting::default(),
             changing: tokio::sync::Mutex::default(),
         }))
     }
@@ -97,7 +109,10 @@ impl Door {
                 key
             }
         };
-        Ok(self.accounts.enter(&key, act_as).await?)
+        let mut caller = self.accounts.enter(&key, act_as).await?;
+        let zone = parts.headers.get(ZONE).and_then(|zone| zone.to_str().ok());
+        caller.zone = zone.and_then(short);
+        Ok(caller)
     }
 
     /// The key for a connection that stays open. Opening one is a `GET`, and a
