@@ -5,6 +5,7 @@
 import type { NodeRecord } from '@node-black/client';
 import type { Field as Asked, Value as Said, Values } from '@node-black/ui';
 import { choiceOf } from './change.ts';
+import { readFilters, sayFilter } from './filters.ts';
 import { type Field, typed, type Value, type View } from './model.ts';
 
 /** Everybody, the Admins or a column of people by name, and one person as such. */
@@ -56,7 +57,15 @@ function sayWhom(whom: Whom, around: Around): string {
   if (tell === 'admins') return 'the Admins';
   return around.fields.some((one) => one.id === tell) ? `whoever is in ${nameOf(tell, around)}` : (around.people.find((one) => one.id === tell)?.name ?? 'somebody who is gone');
 }
-export function sayWhen({ when, field, value, days, at, view }: Rule, around: Around): string {
+/** Which rows it is for, if not all of them. */
+function sayOnly({ only }: Rule, { fields, people }: Around): string {
+  if (only === null) return '';
+  const some = readFilters(only)?.some;
+  if (!some) return ', only for some rows';
+  return `, only where: ${some.map((one) => sayFilter(one, fields, (id) => people.find((each) => each.id === id)?.name ?? 'somebody')).join(', ')}`;
+}
+export const sayWhen = (rule: Rule, around: Around): string => sayTime(rule, around) + sayOnly(rule, around);
+function sayTime({ when, field, value, days, at, view }: Rule, around: Around): string {
   switch (when) {
     case 'added': return 'When a row is added';
     case 'changed': return `When ${nameOf(field, around)} changes${value === null ? '' : ` to ${sayValue(field, value, around)}`}`;

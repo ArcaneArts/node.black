@@ -548,6 +548,12 @@ async fn merge(cx: &Cx, pull: &Record, input: &Fields) -> Result<Outcome> {
     };
     let message = Some(text(input, "message")).filter(|m| !m.trim().is_empty());
     let (message, solved) = (message.unwrap_or(usual), solved(cx, input).await?);
+    // What somebody writes here is in no commit that anybody looked at.
+    if !solved.is_empty() && (gate.fresh || !gate.checks.is_empty()) {
+        let why = "would put something in that nobody approved or checked. Bring the branch of \
+                   the pull request up to date, and choose there";
+        return Err(Error::bad_input("solved", why));
+    }
     let (repo, used, pull_now) = (open(cx).await?, open(cx).await?, pull.clone());
     let merged = wait(move || {
         let (into, head) = sides(&used, &pull_now)?;

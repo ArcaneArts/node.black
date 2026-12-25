@@ -21,7 +21,7 @@
 //! the answer are held back until we have done that. Without them, the other
 //! side reports a failure.
 
-use super::run::{Run, stop, wait, word};
+use super::run::{Run, stop, stop_push, wait, word};
 use super::{Error, Id, RefChange, Repo, Result, disk, run};
 use gix_object::bstr::ByteSlice;
 use serde::{Deserialize, Serialize};
@@ -30,8 +30,9 @@ use std::io::{self, Read, Seek, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 /// Connects Git to this process. The order matters: once we have been asked
@@ -46,6 +47,13 @@ exec cat <&3 4<&-
 const DONE: &str = r#"#!/bin/sh
 exec cat >"$NBK_PUSH/done"
 "#;
+
+/// Whoever sends more slowly than this many bytes a second uses up the time that
+/// is meant for work. Slower than a bad connection on a train.
+const SLOWEST: u64 = 10 * 1024;
+/// How a pack begins. Before that, the other side can be silent for minutes while
+/// it puts a large one together.
+const PACK: &[u8] = b"PACK\0\0\0";
 
 /// Nothing Git writes in one piece is longer.
 const PIECE: usize = 65520;
@@ -139,6 +147,9 @@ pub struct Door {
     pub hidden: Vec<String>,
     /// The most bytes a push may have.
     pub limit: Option<u64>,
+    /// How long Git may work on what is in a push, on top of the time it takes
+    /// to arrive. A few bytes can be made to mean hours of work.
+    pub patience: Duration,
 }
 
 impl Door {
@@ -149,13 +160,21 @@ impl Door {
             protocol: None,
             hidden: Vec::new(),
             limit: None,
+            patience: Duration::from_secs(10 * 60),
         }
     }
 }
 
 /// Decides about one branch or tag in a push. Everything that was pushed can be
 /// read by then. The text of a refusal is shown to whoever is pushing.
-type Decide = Box<dyn FnMut(&Repo, &RefChange) -> std::result::Result<(), String> + Send>;
+type May = Box<dyn FnMut(&Repo, &RefChange) -> std::result::Result<(), String> + Send>;
+/// Asked once more when all of them are decided, right before anything moves.
+type Last = Box<dyn FnMut() -> std::result::Result<(), String> + Send>;
+
+struct Decide {
+    may: May,
+    last: Last,
+}
 
 impl Repo {
     /// The body of the answer to `GET …/info/refs?service=…`, which is where
@@ -190,8 +209,24 @@ impl Repo {
         door: &Door,
         may: impl FnMut(&Self, &RefChange) -> std::result::Result<(), String> + Send + 'static,
     ) -> Result<Session> {
+        self.push_and_look_again(door, may, || Ok(()))
+    }
+
+    /// The same, for whoever may push now and perhaps not in a moment. Looking at
+    /// thousands of branches takes a while. So `last` is asked when that is done,
+    /// right before the first of them moves, and can still refuse all of it.
+    pub fn push_and_look_again(
+        &self,
+        door: &Door,
+        may: impl FnMut(&Self, &RefChange) -> std::result::Result<(), String> + Send + 'static,
+        last: impl FnMut() -> std::result::Result<(), String> + Send + 'static,
+    ) -> Result<Session> {
         let desk = Desk::open()?;
-        self.connect(Service::Push, door, Some((desk, Box::new(may))))
+        let decide = Decide {
+            may: Box::new(may),
+            last: Box::new(last),
+        };
+        self.connect(Service::Push, door, Some((desk, decide)))
     }
 
     fn server(&self, service: Service, door: &Door) -> Run {
@@ -228,6 +263,9 @@ impl Repo {
                 .set("core.hooksPath", &hooks)
                 .set("receive.procReceiveRefs", "refs");
             run = run.env("NBK_PUSH", desk.folder.path());
+            // Others want to use this computer too.
+            let half = std::thread::available_parallelism().map_or(1, |all| all.get().div_ceil(2));
+            run = run.set("pack.threads", &half.to_string());
         }
         let said = tempfile::tempfile().map_err(|e| Error::disk(&std::env::temp_dir(), &e))?;
         let copy = said
@@ -241,16 +279,23 @@ impl Repo {
         let input = child.stdin.take().expect("asked for above");
         let out = child.stdout.take().expect("asked for above");
         let repo = self.clone();
+        let child = Arc::new(Mutex::new(child));
+        let clock = desk.is_some().then(|| Clock::start(&child, door.patience));
         let push = desk
-            .map(|(desk, may)| desk.answer(self.clone(), may))
+            .zip(clock.clone())
+            .map(|((desk, decide), clock)| desk.answer(self.clone(), decide, clock))
             .transpose()?;
         Ok(Session {
-            input: Input(input),
+            input: Input {
+                to: input,
+                clock: clock.clone(),
+            },
             output: Output {
                 repo,
                 service,
                 out: Some(out),
-                child: Arc::new(Mutex::new(child)),
+                child,
+                clock,
                 said,
                 greeting: service == Service::Push && door.style == Style::Talk,
                 held: Vec::new(),
@@ -309,14 +354,119 @@ impl Session {
 }
 
 /// What the other side says goes in here.
-pub struct Input(ChildStdin);
+pub struct Input {
+    to: ChildStdin,
+    clock: Option<Arc<Clock>>,
+}
 
 impl Write for Input {
     fn write(&mut self, from: &[u8]) -> io::Result<usize> {
-        self.0.write(from)
+        let written = self.to.write(from)?;
+        if let Some(clock) = &self.clock {
+            clock.arrived(&from[..written]);
+        }
+        Ok(written)
     }
     fn flush(&mut self) -> io::Result<()> {
-        self.0.flush()
+        self.to.flush()
+    }
+}
+
+/// How long Git works on what is in a push.
+struct Clock {
+    state: Mutex<Working>,
+}
+
+enum Working {
+    /// No pack yet. These are the last bytes, because its first word can arrive
+    /// in two parts.
+    Before(Vec<u8>),
+    /// Since when, and how many bytes have arrived since.
+    On { since: Instant, bytes: u64 },
+    /// It is done with it and asks about the branches. From here on it must not
+    /// be stopped, or only some of them would move.
+    Done,
+    /// It was stopped.
+    Late,
+}
+
+impl Clock {
+    /// Stops Git if it takes too long, or does nothing if the push is over
+    /// before.
+    fn start(child: &Arc<Mutex<Child>>, patience: Duration) -> Arc<Self> {
+        let state = Mutex::new(Working::Before(Vec::new()));
+        let clock = Arc::new(Self { state });
+        let (child, ours) = (Arc::downgrade(child), Arc::downgrade(&clock));
+        let pause = (patience / 10).clamp(Duration::from_millis(50), Duration::from_secs(5));
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(pause);
+                // Whoever serves the push has let go of it.
+                let (Some(child), Some(clock)) = (child.upgrade(), ours.upgrade()) else {
+                    return;
+                };
+                match clock.is_late(patience) {
+                    Some(false) => {}
+                    Some(true) => return stop_push(&child),
+                    None => return,
+                }
+            }
+        });
+        clock
+    }
+
+    fn state(&self) -> MutexGuard<'_, Working> {
+        self.state
+            .lock()
+            .unwrap_or_else(|broken| broken.into_inner())
+    }
+
+    fn arrived(&self, part: &[u8]) {
+        let mut state = self.state();
+        match &mut *state {
+            Working::Before(last) => {
+                last.extend_from_slice(part);
+                if let Some(at) = last.find(PACK) {
+                    let bytes = (last.len() - at) as u64;
+                    let since = Instant::now();
+                    *state = Working::On { since, bytes };
+                } else {
+                    last.drain(..last.len().saturating_sub(PACK.len() - 1));
+                }
+            }
+            Working::On { bytes, .. } => *bytes += part.len() as u64,
+            Working::Done | Working::Late => {}
+        }
+    }
+
+    /// Whether its time is up, or `None` if nobody has to look any more.
+    fn is_late(&self, patience: Duration) -> Option<bool> {
+        let mut state = self.state();
+        match *state {
+            Working::Before(_) => Some(false),
+            Working::On { since, bytes } => {
+                let late = since.elapsed() > patience + Duration::from_secs(bytes / SLOWEST);
+                if late {
+                    *state = Working::Late;
+                }
+                Some(late)
+            }
+            Working::Done | Working::Late => None,
+        }
+    }
+
+    /// The work is done. `false` if it was stopped just before.
+    fn done(&self) -> bool {
+        let mut state = self.state();
+        let in_time = !matches!(*state, Working::Late);
+        if in_time {
+            *state = Working::Done;
+        }
+        in_time
+    }
+
+    fn was_late(&self) -> bool {
+        matches!(*self.state(), Working::Late)
     }
 }
 
@@ -329,6 +479,7 @@ pub struct Output {
     service: Service,
     out: Option<ChildStdout>,
     child: Arc<Mutex<Child>>,
+    clock: Option<Arc<Clock>>,
     said: File,
     /// Whether this is still the list of branches that comes before a push.
     greeting: bool,
@@ -410,8 +561,15 @@ impl Output {
         if read == 0 {
             self.result = Some(self.end());
             // Without its last bytes, the other side knows that it failed.
-            if matches!(self.result, Some(Ok(_))) {
-                self.ready.append(&mut self.held);
+            match &self.result {
+                Some(Ok(_)) => self.ready.append(&mut self.held),
+                Some(Err(Error::TookTooLong { .. })) => {
+                    // On the third channel, which Git shows and gives up.
+                    let why = b"\x03this push is more work than the server is willing to do\n";
+                    self.ready.append(&mut self.held);
+                    self.ready.extend(packet(why));
+                }
+                _ => {}
             }
         } else {
             let safe = self.held.len().saturating_sub(4);
@@ -423,6 +581,11 @@ impl Output {
     fn end(&mut self) -> Result<Vec<RefChange>> {
         self.out = None;
         let status = wait(&self.child).map_err(|e| Error::disk(Path::new("git"), &e))?;
+        if self.clock.as_ref().is_some_and(|clock| clock.was_late()) {
+            return Err(Error::TookTooLong {
+                what: "this push".into(),
+            });
+        }
         let pushed = self
             .push
             .take()
@@ -456,7 +619,10 @@ impl Drop for Output {
     fn drop(&mut self) {
         if self.result.is_none() {
             self.out = None;
-            stop(&self.child);
+            match self.push {
+                Some(_) => stop_push(&self.child),
+                None => stop(&self.child),
+            }
         }
         if let Some(push) = self.push.take() {
             push.over();
@@ -566,7 +732,7 @@ impl Desk {
 
     /// Starts answering, in a thread of its own.
     #[cfg(unix)]
-    fn answer(self, repo: Repo, mut may: Decide) -> Result<Answering> {
+    fn answer(self, repo: Repo, mut how: Decide, clock: Arc<Clock>) -> Result<Answering> {
         let over = Arc::new(AtomicBool::new(false));
         let mut questions = Questions {
             from: self.questions,
@@ -578,11 +744,14 @@ impl Desk {
             // Whatever goes wrong in here, the way back is closed at the end.
             // Then the hook ends without an answer, and Git refuses the push.
             let hello = packets(&mut questions)?;
+            if !clock.done() {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
             // The hook is listening by now. From here on we only write, so that
             // writing fails if it goes away, and does not wait for ever.
             let mut answers = File::options().write(true).open(path)?;
             drop(both);
-            decide(&repo, &hello, &mut questions, &mut answers, &mut *may)
+            decide(&repo, &hello, &mut questions, &mut answers, &mut how)
         });
         Ok(Answering {
             folder: self.folder,
@@ -592,7 +761,7 @@ impl Desk {
     }
 
     #[cfg(not(unix))]
-    fn answer(self, _: Repo, _: Decide) -> Result<Answering> {
+    fn answer(self, _: Repo, _: Decide, _: Arc<Clock>) -> Result<Answering> {
         Err(Error::bad("pushing", "does not work on Windows yet"))
     }
 }
@@ -641,7 +810,7 @@ fn decide(
     hello: &[Vec<u8>],
     questions: &mut impl Read,
     answers: &mut impl Write,
-    may: &mut dyn FnMut(&Repo, &RefChange) -> std::result::Result<(), String>,
+    how: &mut Decide,
 ) -> io::Result<()> {
     let hello = hello.first().map(Vec::as_slice).unwrap_or_default();
     let abilities = hello.trim_end().split_str(b"\0").nth(1).unwrap_or_default();
@@ -668,12 +837,17 @@ fn decide(
                 Some(by) => Err(format!("{by} has almost the same name")),
                 None => {
                     known.add(&change.name);
-                    may(repo, &change)
+                    (how.may)(repo, &change)
                 }
             },
             None => Err("names have to be Unicode".into()),
         };
         decided.push((name, answer));
+    }
+    if let Err(why) = (how.last)() {
+        let all = decided.iter_mut().map(|(_, answer)| answer);
+        all.filter(|answer| answer.is_ok())
+            .for_each(|answer| *answer = Err(why.clone()));
     }
     // With `--atomic` it is all or nothing.
     let refused = decided.iter().any(|(_, answer)| answer.is_err());
@@ -832,8 +1006,11 @@ mod tests {
         for (what, damage, goes) in ways {
             let desk = Desk::open().unwrap();
             damage(&desk.folder.path().join("proc-receive"));
-            let may: Decide = Box::new(|_, _| Ok(()));
-            let session = repo.connect(Service::Push, &Door::new(Style::Ask), Some((desk, may)));
+            let how = Decide {
+                may: Box::new(|_, _| Ok(())),
+                last: Box::new(|| Ok(())),
+            };
+            let session = repo.connect(Service::Push, &Door::new(Style::Ask), Some((desk, how)));
             let mut answer = Vec::new();
             let pushed = session.unwrap().answer(&question(commit)[..], &mut answer);
             assert_eq!(pushed.is_ok_and(|p| p.len() == 1), goes, "{what}");

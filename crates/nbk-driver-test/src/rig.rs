@@ -811,6 +811,16 @@ impl Rig {
         hold(&self.host.answers).push(answer);
     }
 
+    /// Keeps a secret of the node, or forgets it, as if a person had done that in
+    /// its settings.
+    pub fn keep_secret(&self, name: &str, real: Option<&str>) {
+        let mut secrets = hold(&self.host.secrets);
+        match real {
+            Some(real) => secrets.insert(name.to_owned(), real.to_owned()),
+            None => secrets.remove(name),
+        };
+    }
+
     /// Every request the driver made to another server, with secrets filled in
     /// as they would be on the way out.
     pub fn asked(&self) -> Vec<String> {

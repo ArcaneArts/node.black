@@ -75,17 +75,20 @@ impl Sync<'_> {
         let same = before == Some(now.into());
         // Without a number that goes up with every change, we have to ask.
         let must_ask = now.modseq.is_none();
-        if same && !must_ask {
+        let owed = !base.owed.is_empty();
+        if same && !must_ask && !owed {
             return Ok(());
         }
         self.imap.select(path, false).await?;
+        if owed {
+            self.ask_again(folder).await?;
+        }
         let mut found = 0;
         if before.is_none_or(|b| b.next != now.next) || now.next > next {
             let uids = self.imap.numbers(next, u32::MAX).await?;
             found = uids.len() as u64;
             for uids in uids.chunks(100) {
-                let heads = self.imap.heads(uids).await?;
-                self.add(folder, heads, true).await?;
+                self.take_in(folder, uids, true).await?;
                 if let Some(last) = uids.last() {
                     self.base(folder).next = last.saturating_add(1);
                 }
@@ -105,6 +108,47 @@ impl Sync<'_> {
         self.base(folder).said = Some(now.into());
         if expected != Some(now.count) {
             self.compare(folder).await?;
+        }
+        Ok(())
+    }
+
+    /// Asks for the headers of messages and adds them. A server can list one that
+    /// it does not hand over yet, so what did not come is written down.
+    pub(super) async fn take_in(&mut self, folder: &str, uids: &[u32], fresh: bool) -> Heard<()> {
+        let heads = self.imap.heads(uids).await?;
+        let came: BTreeSet<u32> = heads.iter().map(|g| g.uid).collect();
+        let owed = &mut self.base(folder).owed;
+        for uid in uids {
+            if came.contains(uid) {
+                owed.remove(uid);
+            } else {
+                owed.entry(*uid).or_insert(fresh);
+            }
+        }
+        self.add(folder, heads, fresh).await
+    }
+
+    /// Asks once more for what the server did not hand over, and forgets what it
+    /// does not list any more.
+    async fn ask_again(&mut self, folder: &str) -> Heard<()> {
+        let owed = self.base(folder).owed.clone();
+        for fresh in [true, false] {
+            let uids = owed.iter().filter(|(_, new)| **new == fresh);
+            let uids: Vec<u32> = uids.map(|(uid, _)| *uid).collect();
+            for uids in uids.chunks(100) {
+                self.take_in(folder, uids, fresh).await?;
+                self.arrive().await?;
+                self.save().await?;
+            }
+        }
+        let left = &self.base(folder).owed;
+        let first = left.keys().next().copied();
+        let last = left.keys().next_back().copied();
+        if let Some((first, last)) = first.zip(last) {
+            let there = self.imap.numbers(first, last).await?;
+            let there: BTreeSet<u32> = there.into_iter().collect();
+            let left = &mut self.base(folder).owed;
+            left.retain(|uid, _| there.contains(uid));
         }
         Ok(())
     }
@@ -161,13 +205,14 @@ impl Sync<'_> {
             .filter(|uid| *uid >= low && !there.contains(uid))
             .collect();
         self.vanished(folder, &gone).await?;
+        // What it owes us was asked for a moment ago.
+        let owed = &self.base(folder).owed;
         let missed: Vec<u32> = there
             .into_iter()
-            .filter(|uid| !known.contains_key(uid))
+            .filter(|uid| !known.contains_key(uid) && !owed.contains_key(uid))
             .collect();
         for uids in missed.chunks(500) {
-            let heads = self.imap.heads(uids).await?;
-            self.add(folder, heads, false).await?;
+            self.take_in(folder, uids, false).await?;
             self.save().await?;
         }
         Ok(())

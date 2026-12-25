@@ -146,3 +146,33 @@ async fn what_is_wrong_is_said_before_an_hour_of_sending() {
     let plain = sam.with("upload-offset", "4").with("upload-complete", "?1");
     assert_eq!(plain.send("PATCH", &at, "").await.status, 415);
 }
+
+#[tokio::test]
+async fn nobody_fills_the_disk_with_beginnings() {
+    let server = Server::start().await;
+    let (sam, dana) = (server.program("sam"), server.program("dana"));
+    let path = |n: usize| format!("/v1/create?in=/projects&name={n}.bin");
+    // What is finished does not count, however much it is.
+    for n in 0..3 {
+        let at = begin(&sam, &path(n), 1).await;
+        part(&sam, &at, 0, b"x", true).await.ok();
+    }
+    let mut open = Vec::new();
+    for n in 3..53 {
+        open.push(begin(&sam, &path(n), 1).await);
+    }
+    let one_more = sam.with("upload-complete", "?0");
+    let got = one_more.send("POST", &path(53), "").await;
+    assert_eq!(got.error(), "refused");
+    // Somebody else is not held up by that, and neither is Sam after giving one
+    // up or finishing one.
+    begin(&dana, &path(54), 1).await;
+    sam.send("DELETE", &open[0], "").await.ok();
+    begin(&sam, &path(55), 1).await;
+    assert_eq!(
+        one_more.send("POST", &path(56), "").await.error(),
+        "refused"
+    );
+    part(&sam, &open[1], 0, b"x", true).await.ok();
+    begin(&sam, &path(57), 1).await;
+}

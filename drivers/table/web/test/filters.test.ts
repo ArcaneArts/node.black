@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Values } from '@node-black/ui';
-import { askFilter, filterFrom, formOf, type OneFilter, readFilters, sayFilter, writeFilters } from '../src/filters.ts';
+import { askFilter, asksAbout, filterFrom, formOf, type OneFilter, readFilters, sayFilter, writeFilters } from '../src/filters.ts';
 import type { Field, FieldType } from '../src/model.ts';
 
 const field = (id: string, type: FieldType, more: Partial<Field> = {}): Field => ({
@@ -21,6 +21,15 @@ test('filters in words', () => {
   assert.equal(say({ field: 'ready', is: 'is', value: false }), 'Ready is off');
   assert.equal(say({ field: 'cost', is: 'empty' }), 'Cost is empty');
   assert.equal(say({ field: 'gone', is: 'is' }), 'A column that is gone');
+});
+
+test('whether something is done has no column, and is not gone', () => {
+  assert.equal(say({ field: 'done', is: 'is', value: false }), 'Not done yet');
+  assert.equal(say({ field: 'done', is: 'is', value: true }), 'Done');
+  const all = asksAbout(FIELDS);
+  assert.equal(all.at(-1)?.id, 'done');
+  assert.deepEqual(filterFrom(formOf({ field: 'done', is: 'is', value: false }, all), all), { field: 'done', is: 'is', value: false });
+  assert.equal(asksAbout([FIELDS[0]!]).length, 1, 'nothing is ever done without a status');
 });
 
 test('a filter goes through the form and comes back the same', () => {

@@ -387,8 +387,13 @@ impl Inner {
                     let who = it.who.user.as_ref().map(|user| user.id.as_str());
                     same(it) && who == logged.by.user.as_deref()
                 };
-                let own = page.items.iter().position(theirs);
-                let found = own.or_else(|| page.items.iter().position(same));
+                // A driver talks about what is in the node. A password that was
+                // kept in the same step is another change, with no words.
+                let ours = logged.line.id.starts_with('_');
+                let about = |it: &Happened| theirs(it) && (ours || it.what != What::Settings);
+                let find = |fits: &dyn Fn(&Happened) -> bool| page.items.iter().position(fits);
+                let own = find(&about).or_else(|| find(&theirs));
+                let found = own.or_else(|| find(&same));
                 if let Some(found) = found {
                     page.items[found].said.push(Said {
                         who: own.is_none().then(|| self.who(&logged.by)),
