@@ -1,11 +1,10 @@
 // What text may ask of the app, in a page as well as in a comment: things to
 // link to, pictures, and where a link goes.
 
-import { type Client, type Entry, hasPath, isRef, newId, pathOf, useNode } from '@node-black/client';
+import { type Client, type Entry, hasPath, isRef, newId, pathOf } from '@node-black/client';
 import type { Kind } from '@node-black/editor';
-import { List, say } from '@node-black/ui';
+import { say } from '@node-black/ui';
 import { go, toPath, toRef } from './route.ts';
-import { useKinds, useWay } from './setup.tsx';
 import { nameFor, titleOf } from './text/names.ts';
 
 export type TextHosts = Pick<Extract<Kind, { kind: 'page' }>, 'find' | 'open' | 'picture' | 'add'>;
@@ -90,12 +89,4 @@ export function textHosts(client: Client, node?: Pick<Entry, 'above'>, visit: (r
       },
     }),
   };
-}
-
-/** A node inside a text. */
-export function NodeCard({ address, words }: { address: string; words: string }) {
-  const { data } = useNode(isRef(address) ? address : null);
-  const { leadOf, nameOf } = useKinds();
-  const way = useWay();
-  return <List label={words} rows={[{ id: address, name: data?.name ?? words, note: data ? nameOf(data) : undefined, to: way(address, data?.kind), ...(data && leadOf(data)) }]} />;
 }

@@ -2,7 +2,7 @@
 // screens are built from besides the components. See README.md.
 
 export { App, type AppProps } from './app.tsx';
-export { type AddressOf, type AppScreen, type AppWeb, driver, type DriverWeb, type FileBody, type KindScreen, type KindWeb, type Lazy, type NoticeBody } from './driver.ts';
+export { type AddressOf, type AppScreen, type AppWeb, driver, type DriverWeb, type FileBody, type KindEmbed, type KindScreen, type KindWeb, type Lazy, type NoticeBody } from './driver.ts';
 export { browserTab, type Device, madeUpDevice } from './device.ts';
 export { backStill, go, replace, type Route, toApp, toPath, toRef, toSearch, useRoute, withQuery } from './route.ts';
 export { endingOf, type Kinds, type Links, type ShareTo, useAddress, useDevice, useKinds, useLinks, useMe, useSetup, useSync, useVisit, useWay } from './setup.tsx';
@@ -17,7 +17,11 @@ export { type Auth, whyNot } from './sign-in/auth.ts';
 export { proven } from './sign-in/prove.tsx';
 export { Start } from './sign-in/start.tsx';
 export { Sharing } from './sharing/sharing.tsx';
-export { NodeCard, type TextHosts, textHosts } from './text.tsx';
+export { readLines } from './embed/address.ts';
+export { EmbedCode, sayLines } from './embed/embed-code.tsx';
+export { EmbedText } from './embed/embed-text.tsx';
+export { NodeCard, NodeEmbed, type OfNode, useOfNode, Within } from './embed/embed.tsx';
+export { type TextHosts, textHosts } from './text.tsx';
 export { headOf, nameFor, titleOf } from './text/names.ts';
 export { TextPage } from './text/lazy.tsx';
 export type { TextPageProps } from './text/text-page.tsx';

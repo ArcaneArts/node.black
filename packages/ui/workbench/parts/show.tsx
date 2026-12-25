@@ -1,6 +1,6 @@
-import { GitBranch, Laptop, NotebookText, Smartphone } from 'lucide-react';
+import { ChevronRight, FileText, GitBranch, Laptop, MessageCircle, NotebookText, Smartphone } from 'lucide-react';
 import { useState } from 'react';
-import { Ago, Beside, Board, Browse, Checklist, Count, Face, Faces, Facts, Feed, Figure, Heading, History, Keep, Largest, List, Look, People, Section, type Sort, Status, Summary, SyncMark, Tabs, Tag, TINTS, Trend, Used, Act, ActRow, Go, Picture, Steps, Headline, Mark, Prose, Text, Strong, Code, Copy, Canvas, useWords, size } from '../../src/index.ts';
+import { Ago, Beside, Board, Browse, Checklist, Count, Embed, EmbedEmpty, EmbedPicture, Face, Faces, Facts, Feed, Figure, Heading, History, Keep, Largest, List, Look, People, Section, type Sort, Status, Summary, SyncMark, Tabs, Tag, TINTS, Trend, Used, Act, ActRow, Go, Picture, Steps, Headline, Mark, Prose, Text, Strong, Code, Copy, Canvas, useWords, size } from '../../src/index.ts';
 import { Art } from '../art.tsx';
 import type { Specimen } from '../bench.ts';
 import { ago, DAY, drawNode, HOURS, host, node, nodeActs, type Node, NOW, PICTURES, TREE } from '../sample.tsx';
@@ -111,6 +111,10 @@ export const MARKS: Specimen[] = [
   { of: 'Go', state: 'in a line, and at the end of a section', draw: () => <ActRow><Go to="/">Dana</Go><Go quiet to="/">See all</Go></ActRow> },
   { of: 'Beside', state: 'two parts', wide: true, draw: () => <Beside><Section title="Devices"><Text quiet>Three keep a copy.</Text></Section><Section title="Signing in"><Text quiet>With a passkey.</Text></Section></Beside> },
   { of: 'Copy', state: 'an address', draw: () => <Copy text="https://tidewater.example/mcp/claude" /> },
+  { of: 'Embed', state: 'part of a file, with something to do', wide: true, draw: () => <Embed name="lease.pdf" note="page 3 of 12" to="/lease.pdf" lead={{ icon: FileText }} end={<Act quiet do={{ label: 'Next page', icon: ChevronRight, does: () => {} }} />}><Prose text={'The boathouse is let until the end of March.\n\n- Rent on the first\n- Heating is on us'} /></Embed> },
+  { of: 'Embed', state: 'only a name, and what is going on', wide: true, draw: () => <Embed name="talk" to="/talk" lead={{ icon: MessageCircle }} live={{ tone: 'quiet', text: '4 new' }} /> },
+  { of: 'EmbedPicture', state: 'nothing around it', wide: true, draw: () => <EmbedPicture src={HARBOR} name="harbor at dusk.png" to="/harbor" instead={<Text>harbor at dusk.png</Text>} /> },
+  { of: 'EmbedEmpty', state: 'waiting, closed, offline, broken', wide: true, draw: () => <>{(['waiting', 'closed', 'away', 'broken'] as const).map((why) => <EmbedEmpty key={why} why={why} />)}</> },
   { of: 'Canvas', state: 'an empty frame', draw: () => <Canvas reason="Shows the frame in the workbench" label="A drawing"><Art seed={3} /></Canvas> },
 ];
 

@@ -8,6 +8,7 @@ import { wordsIn } from '@node-black/editor/small';
 import { type Acts, Canvas, type ComposeHandle, History, size, Status, type Talk, Text } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { Within } from '../embed/embed.tsx';
 import { useFoundAt } from '../find/place.ts';
 import { KeepHere, Lately, NodeComments, NodeScreen, remarkOf, useThreads, WhoHas } from '../node-screen.tsx';
 import { useRoute } from '../route.ts';
@@ -117,11 +118,13 @@ export function TextPage({ node, what, called, title, back, main, tools, acts, s
         ),
       }}
     >
-      <Words
-        key={node.ref} node={node} what={what} can={can} past={past} before={before} onSaving={setSaving} onEditor={setEditor}
-        marks={marks} chosen={chosen ?? (found && FOUND)} onTalk={(id) => (id === FOUND ? found?.done() : choose(chosen === id ? null : id))} {...(can && { onQuote: ask })}
-        {...(focus !== undefined && { focus })} {...(onText && { onText })}
-      />
+      <Within of={node.ref}>
+        <Words
+          key={node.ref} node={node} what={what} can={can} past={past} before={before} onSaving={setSaving} onEditor={setEditor}
+          marks={marks} chosen={chosen ?? (found && FOUND)} onTalk={(id) => (id === FOUND ? found?.done() : choose(chosen === id ? null : id))} {...(can && { onQuote: ask })}
+          {...(focus !== undefined && { focus })} {...(onText && { onText })}
+        />
+      </Within>
     </NodeScreen>
   );
 }
