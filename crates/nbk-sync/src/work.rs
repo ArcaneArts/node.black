@@ -646,6 +646,7 @@ impl Inner {
         for hash in self.cache.on_the_way()? {
             cache::remove(&self.cache.coming(&hash))?;
         }
+        self.throw_out_strays()?;
         self.db.scrub()
     }
 
@@ -667,7 +668,7 @@ impl Inner {
             let needed = self.only_here(tx)?;
             // Where a copy takes no room, it stays, because it is safer than a file
             // that anybody can change.
-            let near = match cfg!(target_vendor = "apple") {
+            let near = match cache::copies_are_free() {
                 true => "AND hash NOT IN (SELECT hash FROM files WHERE hash IS NOT NULL)",
                 false => "OR hash IN (SELECT hash FROM files WHERE parent IS NOT NULL)",
             };
@@ -690,6 +691,11 @@ impl Inner {
             Ok(gone)
         })?;
         passed!("contents were forgotten");
-        gone.iter().try_for_each(|hash| self.cache.remove(hash))
+        gone.iter().try_for_each(|hash| self.cache.remove(hash))?;
+        if late {
+            // Copies that were made to look into a file and then not needed.
+            self.throw_out_strays()?;
+        }
+        Ok(())
     }
 }
