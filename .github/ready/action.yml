@@ -19,6 +19,11 @@ runs:
       shell: bash
       run: |
         git clean -ffdq
+        # What Git ignores stays, such as packages that were installed. In the folder of
+        # a driver that this branch does not have, that makes Cargo look for one.
+        for one in crates/* drivers/* apps/* packages/*; do
+          [ -d "$one" ] && [ -z "$(git ls-files "$one" | head -1)" ] && rm -rf "$one"
+        done
         if [ "$(du -sm target 2>/dev/null | cut -f1 || echo 0)" -gt 20000 ]; then rm -rf target; fi
         echo CARGO_BUILD_JOBS=10 >> "$GITHUB_ENV"
         # In memory. Every save of ours waits for the disk, and this disk is shared:
