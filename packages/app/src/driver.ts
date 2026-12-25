@@ -65,6 +65,10 @@ export interface AppWeb {
   finds: { kind: string } | { shape: string };
   /** The whole app. */
   screen: Lazy<AppScreen>;
+  /** Somebody shared something from another app of their phone. It is kept, and
+   * then the app opens at `?new`, where it asks where that goes. Left out where
+   * an app has no use for it. */
+  takes?: (it: { text: string; files: readonly File[] }) => void;
   /** How many are waiting, for the number beside its name. It is made from the
    * status of everything the app finds. */
   count?: (all: readonly { node: Entry; status: Status }[]) => { count: number; loud?: boolean };

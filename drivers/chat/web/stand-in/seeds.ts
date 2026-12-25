@@ -156,7 +156,7 @@ export function seeds(now: number, large: boolean): readonly Seed[] {
   return [
     { id: 'crew', name: 'crew', kind: 'folder', parent: 'projects', by: 'dana', at: now - 4 * MINUTE, shares: { lee: share('write'), claude: share('write') } },
     channel('harbor', 'harbor', [about('Everything on the water', 'Boats, ropes, weather, and who has the key.'), ...harbor], { personal: { sam: readTo(harbor, 'm14'), dana: readTo(harbor, 'm17') } }),
-    channel('general', 'general', [about('For everyone', undefined, { main: true }), ...general], { personal: { sam: readTo(general, 'm2') }, shares: {} }),
+    channel('general', 'general', [about('For everyone', undefined, { main: true, lines: true }), ...general], { personal: { sam: readTo(general, 'm2') }, shares: {} }),
     channel('weather', 'weather', [about('What the sky does')]),
     channel('regatta', 'regatta', [about('Two boats, maybe three', undefined, { section: 'Summer' }), ...regatta], { at: now - 7 * DAY * MINUTE, personal: { sam: readTo(regatta, 'm3') } }),
     // Lee may only read this one, and cannot see the next: it is in a folder that is closed to them.

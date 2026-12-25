@@ -6,9 +6,10 @@ import { type Action, Act, type Acts, acts, Browse, Dialog, Form, type Lead, Loa
 import { type Entry, nodeOf, type Part, partOf, refOf, refToRecord, useAskAll, useClient, useGoing, useList, useNode } from '@node-black/client';
 import { ArrowDown, ArrowUp, BellOff, CheckCheck, ChevronsDown, ChevronsUp, Folder, Lock, MessagesSquare, Pencil, Plus, Rows3, UsersRound } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { askChannel, askWhom } from './begin.tsx';
+import { askChannel, askWhere, askWhom } from './begin.tsx';
 import Channel from './channel.tsx';
 import * as doing from './doing.ts';
+import { giveTo, taken } from './given.ts';
 import { inFull, isNew, type Listed, listOf, moved, NEW, nextTo, rankOf, sectionsOf, type Talk, talkOf } from './list.ts';
 import { inShort, LAST, readSaid } from './model.ts';
 
@@ -105,16 +106,18 @@ export default function ChatApp({ at, open }: AppScreen) {
   }, [client, talks, users, nameOf, talk, top, show1]);
   useOffer(offers, undefined, 'Chat');
   const [write, channel] = offers as [Action, Action];
+  const lead = useCallback((one: Talk): Lead => (one.direct ? (one.people.length > 1 ? { icon: UsersRound } : { face: one.people[0] ?? me }) : one.node.limited ? { icon: Lock } : leadOf(one.node)), [leadOf, me]);
   // `?new` is what a phone offers when somebody holds the icon of the app.
   const { query } = useRoute();
   const begins = query.has('new') && !loading;
   useEffect(() => {
     if (!begins) return;
     replace(withQuery(new URLSearchParams(location.search), { new: null }));
-    write.does();
+    const given = taken();
+    if (given) askWhere({ talks, lead, onOther: () => askWhom({ client, talks, people: users.map((one) => one.id), nameOf, onOpen: (ref) => { giveTo(ref, given); show1(ref); } }), onPick: (ref) => { giveTo(ref, given); show1(ref); } });
+    else write.does();
   }, [begins]);
 
-  const lead = useCallback((one: Talk): Lead => (one.direct ? (one.people.length > 1 ? { icon: UsersRound } : { face: one.people[0] ?? me }) : one.node.limited ? { icon: Lock } : leadOf(one.node)), [leadOf, me]);
   // The last words, where there is a line for them.
   const narrow = width === 'phone';
   const heard = useMemo(() => (narrow ? list.filter(({ talk: one, under }) => one.direct || under === NEW).slice(0, 30).map(({ talk: one }) => one.node.ref) : []), [narrow, list]);

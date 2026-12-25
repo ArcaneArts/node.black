@@ -17,6 +17,14 @@ export interface Offer extends Lead {
   address?: string | undefined;
 }
 
+export interface WritingHandle {
+  focus: () => void;
+  clear: () => void;
+  put: (text: string) => void;
+  /** Puts something else in the place of words that are there. */
+  swap: (words: string, by: string) => void;
+}
+
 /** The place to write in, inside the bar that `Compose` draws. */
 export interface WritingProps {
   label: string;
@@ -31,7 +39,7 @@ export interface WritingProps {
   onUp?: (() => void) | undefined;
   /** Pasted or dropped into the text. Missing when files are not wanted. */
   onFiles?: ((files: readonly File[]) => void) | undefined;
-  ref?: Ref<{ focus: () => void; clear: () => void; put: (text: string) => void }>;
+  ref?: Ref<WritingHandle>;
 }
 
 export interface Host extends Clock {

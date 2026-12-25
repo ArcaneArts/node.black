@@ -9,6 +9,8 @@ export interface WritingHandle {
   clear: () => void;
   /** Puts this in at the cursor. */
   put: (text: string) => void;
+  /** Puts something else in the place of words that are there. */
+  swap: (words: string, by: string) => void;
 }
 
 export interface WritingProps {
