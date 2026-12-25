@@ -5,8 +5,11 @@
 pub(crate) enum Expr {
     /// Exactly this word.
     Word(String),
-    /// A word that starts with this.
+    /// A word that starts with this. SQLite would have to put together a list of
+    /// everything with such a word first. So `Look::lower` puts it another way.
     Start(String),
+    /// A title whose first word is this. With `true` the word may go on.
+    First(String, bool),
     /// These words after one another. With `true` the last may go on.
     Phrase(Vec<String>, bool),
     Any(Vec<Expr>),
@@ -34,6 +37,13 @@ impl Expr {
             Self::Start(word) => {
                 quote(word, out);
                 out.push('*');
+            }
+            Self::First(word, open) => {
+                out.push_str("title : ^ ");
+                quote(word, out);
+                if *open {
+                    out.push('*');
+                }
             }
             Self::Phrase(words, open) => {
                 if words.is_empty() {
@@ -64,6 +74,9 @@ impl Expr {
         match self {
             Self::Word(word) => any(&|it| it == word),
             Self::Start(word) => any(&|it| it.starts_with(word.as_str())),
+            Self::First(word, open) => columns[0]
+                .first()
+                .is_some_and(|first| first == word || (*open && first.starts_with(word.as_str()))),
             Self::Phrase(words, open) => columns.iter().any(|column| {
                 column.windows(words.len().max(1)).any(|part| {
                     let last = words.len() - 1;

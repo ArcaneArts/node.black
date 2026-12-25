@@ -41,12 +41,7 @@ pub fn run(context: tauri::Context) {
     let builder = tauri::Builder::default().invoke_handler(tauri::generate_handler![about]);
 
     #[cfg(desktop)]
-    let builder = builder
-        // Has to be the first plugin. Opening the app twice shows the window that is there.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            desktop::show(app)
-        }))
-        .setup(|app| desktop::start(app).map_err(Into::into));
+    let builder = desktop::plugins(builder).setup(|app| desktop::start(app).map_err(Into::into));
 
     #[cfg(mobile)]
     let builder = builder.setup(|app| {
@@ -54,7 +49,10 @@ pub fn run(context: tauri::Context) {
         Ok(())
     });
 
-    let app = builder.build(context).expect("the app starts");
+    #[allow(unused_mut)]
+    let mut app = builder.build(context).expect("the app starts");
+    #[cfg(desktop)]
+    desktop::before(&mut app);
     app.run(|app, event| {
         #[cfg(desktop)]
         desktop::on(app, &event);

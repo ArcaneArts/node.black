@@ -119,6 +119,18 @@ impl Client<'_> {
         other
     }
 
+    /// Everything it sends along, the cookies too.
+    pub fn all_headers(&self) -> Vec<(String, String)> {
+        let mut all: Vec<_> = self.headers.clone().into_iter().collect();
+        if !self.cookies.is_empty() {
+            let cookies = self.cookies.iter();
+            let cookies = cookies.map(|(name, value)| format!("{name}={value}"));
+            let cookies: Vec<_> = cookies.collect();
+            all.push(("cookie".into(), cookies.join("; ")));
+        }
+        all
+    }
+
     pub async fn send(&self, method: &str, path: &str, body: impl Into<Bytes>) -> Got {
         let stream = TcpStream::connect(self.server.at).await.expect("connects");
         let stream = TokioIo::new(stream);
@@ -127,16 +139,8 @@ impl Client<'_> {
             .expect("speaks HTTP");
         tokio::spawn(connection);
         let mut request = Request::builder().method(method).uri(path);
-        for (name, value) in &self.headers {
+        for (name, value) in self.all_headers() {
             request = request.header(name, value);
-        }
-        if !self.cookies.is_empty() {
-            let all = self
-                .cookies
-                .iter()
-                .map(|(name, value)| format!("{name}={value}"));
-            let all: Vec<_> = all.collect();
-            request = request.header(header::COOKIE, all.join("; "));
         }
         let request = request.body(Full::new(body.into())).expect("a request");
         let got = to.send_request(request).await.expect("an answer");

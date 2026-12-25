@@ -593,6 +593,53 @@ fn what_was_cleaned_up_is_not_found_by_what_it_said() {
 }
 
 #[test]
+fn words_from_another_record_change_with_it() {
+    let world = office();
+    let status = |title: &str| Piece {
+        title: title.into(),
+        ..Piece::default()
+    };
+    world.put("talk", "#status/s1", None, status("to be fired"));
+    for nr in 0..700 {
+        let part = format!("#row/r{nr}");
+        world.put("talk", &part, None, status(&format!("person {nr}")));
+        if nr % 2 == 0 {
+            world.made_with("talk", &part, "#status/s1");
+        }
+    }
+    let (_folder, index) = empty();
+    world.index(&index);
+    let count = |text: &str| {
+        let ask = Ask {
+            text: text.into(),
+            limit: 200,
+            ..Ask::default()
+        };
+        world.page(&index, "dana", &ask).items.len()
+    };
+    assert_eq!(count("fired"), 200);
+    world.with(|state| state.asked = 0);
+    world.put("talk", "#status/s1", None, status("done"));
+    assert_eq!(count("fired"), 0, "before anything was read again");
+    assert_eq!(count("\"person 7\""), 1, "this one has no status");
+    world.index(&index);
+    assert_eq!((count("fired"), count("done person")), (0, 200));
+    let asked = world.with(|state| std::mem::take(&mut state.asked));
+    assert_eq!(asked, 351, "only what has a status, and the status");
+    // Another change halfway through counts for all of them.
+    world.put("talk", "#status/s1", None, status("waiting"));
+    index.work(&world).unwrap();
+    world.put("talk", "#status/s1", None, status("retired"));
+    assert_eq!(count("waiting"), 0);
+    world.index(&index);
+    assert_eq!((count("waiting"), count("retired person")), (0, 200));
+    world.take("talk", "#status/s1", None);
+    assert_eq!(count("retired"), 0);
+    world.index(&index);
+    assert_eq!((count("retired"), count("\"person 8\"")), (0, 1));
+}
+
+#[test]
 fn a_text_that_cannot_be_read_any_more_is_not_found_by_what_it_said() {
     let world = office();
     let (_folder, index) = empty();

@@ -18,6 +18,7 @@ mod door;
 mod guard;
 mod input;
 mod kinds;
+mod live;
 mod operations;
 mod origin;
 mod passkeys;

@@ -67,6 +67,7 @@ async fn main() -> std::io::Result<()> {
             at(99),
         );
     }
+    quiet(at, &key).await;
     let load = std::process::Command::new("uptime").output()?;
     print!("{}", String::from_utf8_lossy(&load.stdout));
     Ok(())
@@ -101,4 +102,48 @@ async fn ask(
         took.push(started.elapsed());
     }
     (took, bytes)
+}
+
+/// What this process takes up, in KB. Both ends of every connection are in it.
+fn memory() -> u64 {
+    let me = std::process::id().to_string();
+    let ps = std::process::Command::new("ps")
+        .args(["-o", "rss=", "-p", &me])
+        .output();
+    let ps = ps.expect("ps runs").stdout;
+    String::from_utf8_lossy(&ps)
+        .trim()
+        .parse()
+        .expect("a number")
+}
+
+/// Connections that watch and hear nothing.
+async fn quiet(at: std::net::SocketAddr, key: &str) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    const QUIET: u64 = 2000;
+    let before = memory();
+    let mut all = Vec::new();
+    for _ in 0..QUIET {
+        let mut one = TcpStream::connect(at).await.expect("connects");
+        let ask = format!(
+            "GET /v1/live HTTP/1.1\r\nHost: a\r\nAuthorization: Bearer {key}\r\n\
+             Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
+             Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+        );
+        one.write_all(ask.as_bytes()).await.expect("sent");
+        // One text frame, masked with nothing: `{"id":1,"op":"watch"}`.
+        let watch = br#"{"id":1,"op":"watch"}"#;
+        let mut frame = vec![0x81, 0x80 | watch.len() as u8, 0, 0, 0, 0];
+        frame.extend(watch);
+        one.write_all(&frame).await.expect("sent");
+        let (mut got, mut piece) = (Vec::new(), [0; 512]);
+        while !got.ends_with(br#"{"id":1,"ok":{}}"#) {
+            let n = one.read(&mut piece).await.expect("an answer");
+            assert!(n > 0, "{}", String::from_utf8_lossy(&got));
+            got.extend(&piece[..n]);
+        }
+        all.push(one);
+    }
+    let each = memory().saturating_sub(before) / QUIET;
+    println!("{QUIET} quiet connections take {each} KB each, both ends together");
 }

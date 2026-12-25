@@ -1,0 +1,3 @@
+/* A narrow window is laid out like a phone. That leaves room for tabs at the bottom, and here are
+ * none. */
+.nb-screen .nb-scroll { padding-bottom: 20px; }

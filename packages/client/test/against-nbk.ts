@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, test } from 'node:test';
+import type { Event } from '../src/generated.ts';
 import { httpWire } from '../src/http.ts';
 import { signIn } from '../src/sign-in.ts';
 import { Problem, Unreachable } from '../src/wire.ts';
@@ -28,12 +29,13 @@ async function start(listen: string, wanted: RegExp): Promise<string> {
 }
 
 /** A browser on one of the server's own pages, as far as the server can tell. */
-function browser(origin: string): typeof fetch {
+function browser(origin: string): { fetch: typeof fetch; socket: (address: string) => WebSocket } {
   const cookies = new Map<string, string>();
-  return async (to, init) => {
+  const cookie = () => [...cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+  const ask: typeof fetch = async (to, init) => {
     const headers = new Headers(init?.headers);
     headers.set('origin', origin);
-    headers.set('cookie', [...cookies].map(([name, value]) => `${name}=${value}`).join('; '));
+    headers.set('cookie', cookie());
     const got = await fetch(to, { ...init, headers });
     for (const cookie of got.headers.getSetCookie()) {
       const [, name = '', value = ''] = /^([^=]+)=([^;]*)/.exec(cookie) ?? [];
@@ -42,14 +44,17 @@ function browser(origin: string): typeof fetch {
     }
     return got;
   };
+  // Node takes headers here, which a browser adds by itself.
+  const socket = (address: string) => new WebSocket(address, { headers: { origin, cookie: cookie() } } as never);
+  return { fetch: ask, socket };
 }
 
 test('a browser signs in, works, loses the server and finds it again', async () => {
   const link = new URL(await start('127.0.0.1:0', /http:\S+\/invite\/\S+/));
   const { origin: base } = link;
-  const fetch = browser(base);
+  const { fetch, socket } = browser(base);
   const door = signIn({ base, fetch });
-  const wire = httpWire({ base, fetch, every: 50 });
+  const wire = httpWire({ base, fetch, socket });
   await assert.rejects(wire.run('me', {}), (e) => e instanceof Problem && e.wrong.error === 'signed_out');
 
   const code = link.pathname.replace('/invite/', '');
@@ -72,18 +77,29 @@ test('a browser signs in, works, loses the server and finds it again', async () 
   assert.ok(Buffer.from(await back.arrayBuffer()).equals(film));
 
   // Another browser changes something, and this one hears of it.
-  let heard = 0;
-  const stop = wire.watch({ on: [], after: null }, () => (heard += 1));
+  const heard: Event[] = [];
+  const stop = wire.watch({ on: [], after: null }, (event) => heard.push(event));
   const until = async (what: string, done: () => boolean) => {
     for (let n = 0; n < 400 && !done(); n++) await new Promise((later) => setTimeout(later, 25));
     assert.ok(done(), what);
   };
   await new Promise((later) => setTimeout(later, 400));
-  assert.equal(heard, 0, 'nothing has happened');
+  assert.equal(heard.length, 0, 'nothing has happened');
   const other = browser(base);
-  await signIn({ base, fetch: other }).password('sam', 'a long sentence');
-  await httpWire({ base, fetch: other }).run('write', { ref, text: '# Better' });
-  await until('it hears of the change', () => heard > 0);
+  await signIn({ base, ...other }).password('sam', 'a long sentence');
+  const second = httpWire({ base, ...other });
+  const written = performance.now();
+  await second.run('write', { ref, text: '# Better' });
+  await until('it hears of the change', () => heard.some((one) => one.type === 'changed' && one.it.ref === ref));
+  console.log(`heard after ${Math.round(performance.now() - written)} ms, counted from before it was written`);
+
+  // And who is there, while somebody looks at the same thing.
+  const here: string[][] = [];
+  const leave = wire.watch({ on: [ref] }, (event) => event.type === 'here' && here.push(event.who.map((one) => one.screen)));
+  await new Promise((later) => setTimeout(later, 300));
+  await second.run('arrive', { ref, screen: 'the other one' });
+  await until('it hears who came', () => here.at(-1)?.includes('the other one') === true);
+  leave();
 
   const ended = new Promise((done) => running?.once('exit', done));
   running?.kill('SIGKILL');
@@ -93,6 +109,7 @@ test('a browser signs in, works, loses the server and finds it again', async () 
   await start(`127.0.0.1:${link.port}`, /node.black is at/);
   await until('it is back by itself', () => wire.online.get());
   assert.equal((await wire.run('read', { ref })).text, '# Better');
+  await until('it hears that it may have missed something', () => heard.at(-1)?.type === 'behind');
   stop();
 
   await door.signOut();
