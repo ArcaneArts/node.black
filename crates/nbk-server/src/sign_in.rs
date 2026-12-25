@@ -527,7 +527,7 @@ impl Visit {
     async fn fresh(&self) -> Reply<Person> {
         let person = self.person().await?;
         if !self.door.proofs.fresh(&person.through.id) {
-            return Err(Fail::prove());
+            return Err(Error::Prove.into());
         }
         Ok(person)
     }
