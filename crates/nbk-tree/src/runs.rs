@@ -2,6 +2,7 @@
 //! with what it returns.
 
 use crate::acting::{From, record_of};
+use crate::calls::Over;
 use crate::drivers::{Known, Work};
 use crate::host::Eyes;
 use crate::own::QUEUE;
@@ -86,6 +87,8 @@ struct Job {
     /// Its number in the list of what is due, if somebody asked for it.
     number: Option<i64>,
     often: Option<Often>,
+    /// What to tell it in place of its memo.
+    told: Option<Value>,
     /// What must not run twice at once.
     slot: Whose,
 }
@@ -452,6 +455,7 @@ impl Inner {
                 through: due.through,
                 number: Some(due.number),
                 often: None,
+                told: None,
                 slot: Whose::default(),
             });
         }
@@ -464,6 +468,7 @@ impl Inner {
                     through: None,
                     number: None,
                     often: Some(chore.when),
+                    told: None,
                     slot: Whose::default(),
                 });
             }
@@ -567,6 +572,37 @@ impl Inner {
         hold(&self.runs.running).remove(&job.slot);
     }
 
+    /// Tells the driver of a node that a call there is over.
+    pub fn end_call(&self, over: Over) {
+        let told = match serde_json::to_value(&over.it) {
+            Ok(told) => told,
+            Err(e) => return (self.trouble)(&format!("a call that cannot be written: {e}")),
+        };
+        let mut job = Job {
+            node: over.node.to_string(),
+            runner: over.runner.clone(),
+            user: None,
+            through: None,
+            number: None,
+            often: None,
+            told: Some(told),
+            slot: Whose::default(),
+        };
+        job.slot = job.whose();
+        if !hold(&self.runs.running).insert(job.slot.clone()) {
+            // Another one there is over at the same moment.
+            let busy = Error::Unavailable {
+                what: "the runner".into(),
+            };
+            return self.call_over_later(over, &busy);
+        }
+        let done = self.try_job(&job);
+        hold(&self.runs.running).remove(&job.slot);
+        if let Err(e) = done {
+            self.call_over_later(over, &e);
+        }
+    }
+
     fn try_job(&self, job: &Job) -> Result<Done> {
         let id = stored::id(&job.node)?;
         let (place, entry) = match self.place(&id) {
@@ -644,10 +680,13 @@ impl Inner {
         } else {
             let memo = match job.user {
                 Some(_) => Value::Null,
-                None => {
-                    let memo = self.storage.memo(&job.node, &job.runner);
-                    memo.map_err(|e| self.wrong(e))?
-                }
+                None => match &job.told {
+                    Some(told) => told.clone(),
+                    None => {
+                        let memo = self.storage.memo(&job.node, &job.runner);
+                        memo.map_err(|e| self.wrong(e))?
+                    }
+                },
             };
             let patience = match job.often {
                 Some(Often::Always) => Duration::from_secs(u64::from(u32::MAX)),
@@ -846,6 +885,7 @@ impl Tree {
                 let tree = self.0.clone();
                 tokio::task::spawn_blocking(move || tree.run_job(&job));
             }
+            self.tend_calls().await;
             self.keep_tidy(second).await;
             tokio::time::sleep(Duration::from_millis(1000)).await;
         }
@@ -861,6 +901,14 @@ impl Tree {
             let tree = self.0.clone();
             jobs.spawn_blocking(move || tree.run_job(&job));
         }
+        self.wait(|tree, _| {
+            tree.sweep_calls();
+            tree.calls_over()
+                .into_iter()
+                .for_each(|over| tree.end_call(over));
+            Ok(())
+        })
+        .await?;
         while jobs.join_next().await.is_some() {}
         Ok(())
     }
