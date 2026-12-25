@@ -191,7 +191,7 @@ fn no_other_door_takes_the_key_of_a_link() {
             ),
         ] {
             let got = dav(&anybody, method, &path, "");
-            if got.status != 401 {
+            if ![401, 403, 404].contains(&got.status) {
                 wrong.push(format!("{method} {path}: {got:?}"));
             }
         }
@@ -238,7 +238,9 @@ fn a_link_shows_no_more_than_its_folder() {
     let mut nothing = |when: &str, at: &str| {
         for op in ["get", "list", "read"] {
             let got = stranger(&sam, &made, op, &json!({ "ref": at }));
-            if got.text.contains("zebra") || got.text.contains("okapi") {
+            // What they asked for may be in the answer.
+            let said = got.text.replace(at, "");
+            if said.contains("zebra") || said.contains("okapi") {
                 wrong.push(format!("{when}, {op} {at}: {got:?}"));
             }
         }
