@@ -39,6 +39,13 @@ const TESTS: &[(&str, Test)] = tests![
 fn main() {
     nbk_formats::apart::serve_if_asked();
     let words: Vec<String> = std::env::args().skip(1).collect();
+    if let [life, folder, user, connection, id] = &words[..]
+        && life == stage::LIFE
+    {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        runtime.block_on(stage::live(folder.as_ref(), user, connection, id));
+        return;
+    }
     let wanted = |name: &str| {
         let mut words = words
             .iter()

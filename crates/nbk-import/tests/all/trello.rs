@@ -10,7 +10,8 @@ const TABLE: &str = "/shared/Spring boat show";
 
 /// The rows as people see them, by title.
 async fn rows(stage: &Stage) -> Vec<Value> {
-    let look = json!({ "ref": TABLE, "action": "look", "input": { "limit": 1000, "as_text": true, "archived": true, "fields": ["Title", "Status", "Labels", "Members", "Due", "Cost", "Size", "Archived"] } });
+    let look =
+        json!({ "ref": TABLE, "action": "look", "input": { "limit": 1000, "archived": true } });
     let reply = stage.ok(&stage.dana, "call", look).await["reply"].clone();
     reply["rows"].as_array().unwrap().clone()
 }
@@ -89,7 +90,7 @@ pub async fn a_board_becomes_a_table() {
     };
     assert_eq!(mine(&labels), ["Green", "Print"]);
     // Names, and nobody's account.
-    assert_eq!(mine(&named("Members")), ["Ama Mensah", "Dana Holt"]);
+    assert_eq!(mine(&named("Members")), ["Dana Holt", "Ama Mensah"]);
     assert!(fields.iter().all(|field| field["type"] != "person"));
     let due = named("Due");
     assert_eq!(leaflet[due["id"].as_str().unwrap()], 1_742_374_800_000_i64);
@@ -158,27 +159,20 @@ pub async fn it_goes_on_and_makes_nothing_twice() {
         .await;
     let seen = stage.look(&stage.dana, &file).await;
     assert_eq!(seen.total, 550);
-    let id = json!({ "id": seen.id });
+    let run = json!({ "id": seen.id, "to": "/shared" });
+    stage.ok(&stage.dana, "run_import", run).await;
     stage
-        .ok(
-            &stage.dana,
-            "run_import",
-            json!({ "id": seen.id, "to": "/shared" }),
-        )
+        .ok(&stage.dana, "stop_import", json!({ "id": seen.id }))
         .await;
-    // Once among the rows and once among the comments.
-    for more_than in [0, 460] {
-        loop {
-            let now = stage.import(&stage.dana, &seen.id).await;
-            if now.done > more_than {
-                break;
-            }
-            assert_eq!(now.state, ImportState::Running, "{:?}", now.why);
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
-        stage = stage.again().await;
-        stage.ok(&stage.dana, "run_import", id.clone()).await;
+    // Once among the rows, and once among the comments.
+    for more in [100, 460] {
+        stage = stage.killed(&seen.id, more).await;
+        let cut = stage.import(&stage.dana, &seen.id).await;
+        assert_eq!(cut.state, ImportState::Stopped, "{:?}", cut.why);
     }
+    stage
+        .ok(&stage.dana, "run_import", json!({ "id": seen.id }))
+        .await;
     let done = stage.wait(&stage.dana, &seen.id).await;
     assert_eq!((done.state, done.why.as_deref()), (ImportState::Done, None));
     assert_eq!((done.done, done.total), (550, 550));

@@ -7,7 +7,7 @@ import { File, Folder, FolderLock } from 'lucide-react';
 import { type ComponentType, createContext, type LazyExoticComponent, lazy, type ReactNode, useContext, useMemo, useSyncExternalStore } from 'react';
 import type { Device } from './device.ts';
 import type { Auth } from './sign-in/auth.ts';
-import type { AddressOf, AppWeb, DriverWeb, FileBody, KindWeb, Lazy } from './driver.ts';
+import type { AddressOf, AppWeb, DriverWeb, FileBody, FileOffer, KindWeb, Lazy } from './driver.ts';
 import { toApp, toPath, toRef } from './route.ts';
 
 /** The phone's own sheet, for sending something to anybody. */
@@ -73,6 +73,8 @@ export interface Kinds {
   apps: readonly AppWeb[];
   /** What a driver draws for a file with this name, in place of a preview. */
   viewerOf: (name: string) => ComponentType<FileBody> | undefined;
+  /** What else can be made of a file. */
+  offersOf: (node: Pick<Entry, 'kind' | 'name' | 'level' | 'ref'>) => readonly FileOffer[];
 }
 
 const ENDINGS: Readonly<Record<string, string>> = {
@@ -101,6 +103,8 @@ export function useKinds(): Kinds {
         const body = files.get(endingOf(name));
         return body && load(body);
       },
+      // Not of a file in an archive, which nobody stored by itself.
+      offersOf: (node) => (node.kind === 'file' && node.level !== null && !node.ref.includes('/') ? drivers.flatMap((one) => one.offers ?? []).filter((one) => one.fits(node.name)) : []),
       shut: (node) => node.level === null && !webs.get(node.kind)?.open,
       nameOf: (node) => {
         const said = kind(node.kind)?.name ?? node.kind;

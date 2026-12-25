@@ -1,12 +1,15 @@
 //! An organization on real storage with the real drivers, and imports around it.
 
 use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Import, ImportState, Limits, Op};
-use nbk_core::{Error, Request, Result};
+use nbk_core::{Error, Request, Result, op};
 use nbk_driver::{Value, json};
 use nbk_formats::Apart;
 use nbk_import::Importing;
 use nbk_store::Store;
 use nbk_tree::{Kinds, Setup, Tree};
+use std::io::{BufRead as _, BufReader};
+use std::path::Path;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,7 +24,7 @@ pub struct Stage {
     folder: tempfile::TempDir,
 }
 
-fn open(folder: &std::path::Path) -> (Tree, Importing) {
+fn open(folder: &Path) -> (Tree, Importing) {
     let tree = Tree::open(Setup {
         storage: Arc::new(Store::open(&folder.join("store")).unwrap()),
         drivers: vec![
@@ -46,6 +49,47 @@ fn open(folder: &std::path::Path) -> (Tree, Importing) {
     let imports = folder.join("imports");
     let core = Importing::new(core, &formats, imports, Arc::new(|| NOW)).unwrap();
     (tree, core)
+}
+
+/// Waits until nobody has the store open.
+async fn closed(folder: &Path) {
+    for _ in 0..400 {
+        if Store::open(&folder.join("store")).is_ok() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("somebody still has the store");
+}
+
+/// What this program is asked with to be the one that gets killed.
+pub const LIFE: &str = "life";
+
+/// The program that gets killed. It says how far it is until then.
+pub async fn live(folder: &Path, user: &str, connection: &str, id: &str) {
+    let (_tree, core) = open(folder);
+    let caller = Caller {
+        user: user.parse().unwrap(),
+        connection: Some(connection.to_owned()),
+        really: None,
+    };
+    let run = op::RunImport {
+        id: id.to_owned(),
+        to: None,
+        name: None,
+        without: vec![],
+        closed: false,
+    };
+    let mut import = nbk_core::ask(&core, &caller, run).await.unwrap();
+    while import.state == ImportState::Running {
+        println!("{}", import.done);
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        let ask = op::Imports {
+            id: Some(id.to_owned()),
+        };
+        import = nbk_core::ask(&core, &caller, ask).await.unwrap().remove(0);
+    }
+    println!("{:?} {:?}", import.state, import.why);
 }
 
 async fn enter(tree: &Tree, code: &str) -> Caller {
@@ -76,7 +120,46 @@ impl Stage {
         it
     }
 
-    /// The program ends, whatever it was doing, and starts again.
+    /// Goes on with an import in a program of its own, and kills that once more
+    /// than so many steps are done. Nothing gets to say goodbye, as when somebody
+    /// pulls the plug. Then it starts again here.
+    pub async fn killed(self, id: &str, more_than: u64) -> Self {
+        let Self {
+            core,
+            tree,
+            dana,
+            folder,
+        } = self;
+        drop((core, tree));
+        closed(folder.path()).await;
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([LIFE.as_ref(), folder.path().as_os_str()])
+            .args([dana.user.as_str(), dana.connection.as_deref().unwrap(), id])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let said = BufReader::new(child.stdout.take().unwrap()).lines();
+        let mut last = String::new();
+        for line in said.map_while(std::result::Result::ok) {
+            last = line;
+            if last.parse::<u64>().is_ok_and(|done| done > more_than) {
+                break;
+            }
+        }
+        assert!(last.parse::<u64>().is_ok(), "it ended by itself: {last}");
+        child.kill().unwrap();
+        child.wait().unwrap();
+        closed(folder.path()).await;
+        let (tree, core) = open(folder.path());
+        Self {
+            core,
+            tree,
+            dana,
+            folder,
+        }
+    }
+
+    /// The program ends when there is nothing to do, and starts again.
     pub async fn again(self) -> Self {
         let Self {
             core,
@@ -85,13 +168,7 @@ impl Stage {
             folder,
         } = self;
         drop((core, tree));
-        // Whatever still runs has the store open.
-        for _ in 0..200 {
-            if Store::open(&folder.path().join("store")).is_ok() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
+        closed(folder.path()).await;
         let (tree, core) = open(folder.path());
         Self {
             core,

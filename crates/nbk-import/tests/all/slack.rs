@@ -46,6 +46,7 @@ fn large(messages: usize) -> Vec<u8> {
     pack(&files)
 }
 
+/// How many of something were left out, by the word for that many.
 fn left(import: &nbk_core::Import, what: &str) -> Option<u64> {
     let found = import.left.iter().find(|left| left.what == what)?;
     found.count
@@ -69,9 +70,9 @@ pub async fn a_workspace_becomes_a_folder_of_channels() {
     );
     assert_eq!(holds(&seen, "channels"), 3);
     assert_eq!(holds(&seen, "closed conversations"), 2);
-    assert_eq!(holds(&seen, "messages"), 20);
+    assert_eq!(holds(&seen, "messages"), 19);
     assert_eq!(
-        (left(&seen, "files"), left(&seen, "accounts")),
+        (left(&seen, "file"), left(&seen, "accounts")),
         (Some(1), Some(5))
     );
     // Nothing was made yet, and looking again finds the same one.
@@ -82,7 +83,7 @@ pub async fn a_workspace_becomes_a_folder_of_channels() {
         .bring(&stage.dana, &seen.id, "/shared", json!({}))
         .await;
     assert_eq!((done.state, done.why.as_deref()), (ImportState::Done, None));
-    assert_eq!((done.done, done.total), (17, 17));
+    assert_eq!((done.done, done.total), (16, 16));
     assert_eq!(left(&done, "closed conversations"), Some(2));
     let made: Vec<_> = done.made.iter().map(|made| made.name.as_str()).collect();
     assert_eq!(made, ["Tidewater Slack"]);
@@ -195,7 +196,7 @@ pub async fn what_was_closed_only_comes_to_whoever_asks() {
     let money = stage.talk(&sam, &format!("{home}/money")).await;
     assert_eq!(money[1], "Dana Holt: Then no new banner");
     assert_eq!(
-        (left(&done, "closed conversations"), left(&done, "channels")),
+        (left(&done, "closed conversations"), left(&done, "channel")),
         (None, Some(1))
     );
 
@@ -344,15 +345,16 @@ pub async fn it_goes_on_after_a_stop_and_after_a_crash() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(state(&stage, "/shared/Slack/log").await.len(), half);
 
-    // Go on, and end the program in the middle of it. What it wrote down last is
-    // older than what it did last.
-    stage.ok(&stage.dana, "run_import", id.clone()).await;
-    let before = some(&stage, half as u64).await;
-    assert_eq!(before.state, ImportState::Running);
-    stage = stage.again().await;
-    let cut = stage.import(&stage.dana, &seen.id).await;
-    assert_eq!(cut.state, ImportState::Stopped);
-    assert!(cut.why.unwrap().contains("started again"));
+    // Go on, and pull the plug in the middle of it, twice. What it wrote down last
+    // is older than what it did last.
+    for more in [half as u64 + 500, half as u64 + 1_500] {
+        stage = stage.killed(&seen.id, more).await;
+        let cut = stage.import(&stage.dana, &seen.id).await;
+        assert_eq!(cut.state, ImportState::Stopped);
+        assert!(cut.why.unwrap().contains("started again"));
+        let there = state(&stage, "/shared/Slack/log").await.len();
+        assert!(there >= more as usize && there < ALL, "{there} of {ALL}");
+    }
 
     // The file may be gone by now. The import knows which version it was.
     let empty = json!({ "ref": file, "text": "something else" });
@@ -590,11 +592,11 @@ pub async fn odd_messages_cost_only_themselves() {
     let names = stage.names(&stage.dana, "/shared/Slack").await;
     assert_eq!(names.len(), 3, "{names:?}");
     let lost = [
-        "messages that were there twice",
-        "empty messages",
-        "answers without their thread",
-        "messages from the future",
-        "things that cannot be read",
+        "message that was there twice",
+        "empty message",
+        "answer without its thread",
+        "message from the future",
+        "thing that cannot be read",
     ];
     for what in lost {
         assert_eq!(left(&done, what), Some(1), "{what}: {:?}", done.left);

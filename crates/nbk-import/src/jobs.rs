@@ -132,6 +132,53 @@ impl Job {
     }
 }
 
+/// What to call one of them. Everything is counted under its plural.
+const ONE: [(&str, &str); 19] = [
+    ("accounts", "account"),
+    ("answers without their thread", "answer without its thread"),
+    ("cards", "card"),
+    ("cards that are in no list", "card that is in no list"),
+    ("channels", "channel"),
+    ("checklists", "checklist"),
+    ("closed conversations", "closed conversation"),
+    ("comments", "comment"),
+    ("empty messages", "empty message"),
+    ("files", "file"),
+    ("lines such as “Kim joined”", "line such as “Kim joined”"),
+    ("lists", "list"),
+    ("messages", "message"),
+    ("messages from the future", "message from the future"),
+    (
+        "messages that were there twice",
+        "message that was there twice",
+    ),
+    (
+        "notes about changes and deletions",
+        "note about a change or deletion",
+    ),
+    ("people", "person"),
+    ("things that cannot be read", "thing that cannot be read"),
+    ("labels and people beyond 500", "label or person beyond 500"),
+];
+
+/// An import the way people read it.
+fn told(mut import: Import) -> Import {
+    let one = |what: &mut String, count: Option<u64>| {
+        let single = ONE.iter().find(|(many, _)| *many == what);
+        if let (Some(1), Some((_, single))) = (count, single) {
+            *what = (*single).to_owned();
+        }
+    };
+    let parts = import.parts.iter_mut().flat_map(|part| &mut part.holds);
+    for holds in import.holds.iter_mut().chain(parts) {
+        one(&mut holds.what, Some(holds.count));
+    }
+    for left in &mut import.left {
+        one(&mut left.what, left.count);
+    }
+    import
+}
+
 /// So many of something.
 pub(crate) fn count(what: &str, count: u64) -> ImportCount {
     ImportCount {
@@ -242,7 +289,7 @@ impl Jobs {
     pub fn import(&self, id: &str) -> Result<Import> {
         let job = self.get(id);
         let job = job.ok_or_else(|| Error::not_found(format!("import {id}")))?;
-        Ok(job.import)
+        Ok(told(job.import))
     }
 
     /// One of the same file that is not over yet.
@@ -266,7 +313,7 @@ impl Jobs {
         let all = self.hold();
         let theirs = all.values().map(|kept| &kept.job);
         let theirs = theirs.filter(|job| job.seen_by(caller, scope));
-        let mut out: Vec<_> = theirs.map(|job| job.import.clone()).collect();
+        let mut out: Vec<_> = theirs.map(|job| told(job.import.clone())).collect();
         out.sort_by_key(|import| std::cmp::Reverse(import.began));
         out
     }

@@ -4,11 +4,11 @@
 import { type Entry, nodeOf, type Part, partOf, refInto, refOf, type Said, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
 import { type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, type Lead, NoAccess, NotHere, Offline, type Panel, type PathPart, People, say, Screen, Strip, type Talk, Text, Act, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
-import { type ReactNode, type Ref, useCallback, useMemo, useState } from 'react';
+import { type ReactNode, type Ref, Suspense, useCallback, useMemo, useState } from 'react';
 import { useNodeActs } from './node-acts.tsx';
 import { suggestIn } from './places.tsx';
 import { go, useRoute, withQuery } from './route.ts';
-import { useAddress, useDevice, useKinds, useMe } from './setup.tsx';
+import { load, useAddress, useDevice, useKinds, useMe } from './setup.tsx';
 
 /** The path of a node, each part ready to be pressed. A path in the node goes
  * on after it. */
@@ -166,7 +166,7 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
   const path = usePath(node, at);
   const all = useNodeActs();
   const { query } = useRoute();
-  const { nameOf, web } = useKinds();
+  const { nameOf, web, offersOf } = useKinds();
   const me = useMe();
   const { online } = useGoing();
   const offline = useOfflineStrip();
@@ -182,13 +182,18 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
     name: 'Comments', icon: MessageSquare, count: talks.length,
     children: <><NodeComments node={node} /><Lately node={node} most={4} /><KeepHere node={node} /><WhoHas node={node} /></>,
   });
+  // Only on the page of the file itself, and not on the one it leads to.
+  const offers = !node.trashed && (at === undefined || at.kind === 'node') && offersOf(node).filter((one) => !query.has(one.id)).map((one) => {
+    const Offer = load(one.strip);
+    return <Suspense key={one.id} fallback={null}><Offer node={node} /></Suspense>;
+  });
   return (
     <Screen
       path={path} suggest={suggest} {...(title !== undefined && { title })} {...(lead && { lead })} back={back ?? (up ? { to: up.to, name: up.name } : undefined)}
       who={closed || !people || node.level === null ? undefined : { ids: (access?.users ?? []).map((one) => one.user.id), here: online ? [...new Set(others.map((one) => one.user.id).filter((id) => id !== me?.user.id))] : [], onPress: () => go(withQuery(query, { share: node.ref })) }}
       acts={[...(acts ?? []), ...(acts?.length ? ['-' as const] : []), ...all.filter((one) => one === '-' || (one.id !== 'node.open' && !(at?.kind === 'path' && one.id === 'node.rename')))]} on={node}
       {...(tools !== undefined && { tools })} {...(main !== undefined && !closed && { main })}
-      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put it back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(address(back)) }); } }} />}{strip}</>}
+      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put it back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(address(back)) }); } }} />}{strip}{offers}</>}
       panel={mine} foot={closed ? undefined : foot} room={room}
     >
       {closed ? <Closed node={node} /> : children}

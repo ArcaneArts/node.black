@@ -34,8 +34,7 @@ const PEOPLE: [(&str, &str, &str); 5] = [
 
 fn moment(at: &str) -> Timestamp {
     let at: DateTime = at.parse().expect("a time in the demo");
-    let at = at.to_zoned(TimeZone::UTC).expect("a time that exists");
-    at.timestamp()
+    TimeZone::UTC.to_timestamp(at).expect("a time that exists")
 }
 
 /// Slack's time stamp for a minute, such as `2025-03-04T09:12`. Two in the same

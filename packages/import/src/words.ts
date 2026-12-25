@@ -1,0 +1,24 @@
+// How an import is told.
+
+import type { Import, ImportPart } from '@node-black/client';
+
+export const number = (count: number): string => count.toLocaleString('en');
+
+/** `3 channels, 4,310 messages and 38 people` */
+export function listed(all: readonly { what: string; count: number }[]): string {
+  const said = all.map(({ what, count }) => `${number(count)} ${what}`);
+  const last = said.pop();
+  return said.length > 0 ? `${said.join(', ')} and ${last}` : (last ?? '');
+}
+
+/** What comes along, by what is ticked. */
+export function chosen(parts: readonly ImportPart[], without: ReadonlySet<string>, closed: boolean): ImportPart[] {
+  return parts.filter((part) => !without.has(part.id) && (closed || !part.closed));
+}
+
+/** How far it is, for the line under the title. */
+export function howFar({ done, total, holds }: Pick<Import, 'done' | 'total' | 'holds'>): string {
+  // The largest of them is what people wait for.
+  const [most] = [...holds].sort((a, b) => b.count - a.count);
+  return `${number(done)} of ${number(total)}${most ? ` ${most.what}` : ''}`;
+}

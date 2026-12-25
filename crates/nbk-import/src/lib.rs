@@ -110,7 +110,7 @@ impl Inner {
         };
         // Somebody who comes back to the page of a file finds what they left.
         if let Some(job) = self.jobs.about(caller, &scope, &entry.r#ref, rev) {
-            return Ok(job.import);
+            return self.jobs.import(&job.import.id);
         }
         let job = Job::new(caller, scope, &entry, rev, self.now())?;
         let id = job.import.id.clone();
@@ -123,7 +123,8 @@ impl Inner {
 
     async fn imports(&self, caller: &Caller, id: Option<String>) -> Result<Vec<Import>> {
         if let Some(id) = id {
-            return Ok(vec![self.find(caller, &id).await?.0.import]);
+            self.find(caller, &id).await?;
+            return Ok(vec![self.jobs.import(&id)?]);
         }
         let scope = scope(&*self.core, caller).await?;
         Ok(self.jobs.of(caller, &scope))
@@ -133,7 +134,7 @@ impl Inner {
         let (job, scope) = self.find(caller, &ask.id).await?;
         let refuse = |why: &str| Err(Error::refused(why));
         match job.import.state {
-            ImportState::Running => return Ok(job.import),
+            ImportState::Running => return self.jobs.import(&ask.id),
             ImportState::Reading => return refuse("the file is still being read"),
             ImportState::Failed => return refuse("this file cannot be read"),
             ImportState::Done => return refuse("all of it is here already"),
