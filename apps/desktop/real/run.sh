@@ -86,7 +86,7 @@ soon '[ ! -e "$disk/booking" ]' "always sync is off, so it leaves the disk"; is 
 echo "A folder somebody has"
 mkdir -p "$home/Documents/Sail plans"; echo "main sail" > "$home/Documents/Sail plans/plan.txt"; echo "$home/Documents/Sail plans" > "$drive/pick"
 page tray 'if (!find("Sync a folder")) await press("More for Everything is in step"); await press("Sync a folder"); return 1' > /dev/null
-soon 'reads "/users/sam/Sail plans/plan.txt" | grep -q "main sail"' "is in Sam'\''s own folder"; soon 'grep -q "notice: Sail plans is syncing" "$said"' "and a notice says who can open it"
+soon 'reads "/users/sam/Sail plans/plan.txt" | grep -q "main sail"' "is in Sam's own folder"; soon 'grep -q "notice: Sail plans is syncing" "$said"' "and a notice says who can open it"
 
 echo "Somebody else, and back"
 stop $running; echo "while it was off" > "$disk/sam/off.md"; start --quiet; soon 'reads /users/sam/off.md | grep -q "was off"' "started without a window, it goes on"
