@@ -95,7 +95,8 @@ impl Serve {
             None => home()?,
         };
         let (address, web) = (self.address.clone(), self.web.as_deref());
-        let house = House::open(&folder, self.listen, address, web, Arc::new(now)).await?;
+        let place = Place::take(&folder, self.listen, address, web, Arc::new(now)).await?;
+        let house = place.open()?;
         let first = self.first(&house.tree).await?;
         let (address, folder) = (house.address(), house.folder().to_owned());
         house
@@ -149,6 +150,81 @@ fn greet(address: &str, folder: &Path, first: Option<&str>) -> Result<()> {
     }
 }
 
+type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
+
+/// A port, and a folder for an organization. It is not open yet.
+pub(crate) struct Place {
+    folder: PathBuf,
+    listener: TcpListener,
+    at: SocketAddr,
+    settings: Settings,
+    formats: Apart,
+    clock: Clock,
+}
+
+impl Place {
+    /// `address` is what people use, if there is a proxy in front, and `web` a web
+    /// app to use in place of our own.
+    pub async fn take(
+        folder: &Path,
+        listen: SocketAddr,
+        address: Option<Url>,
+        web: Option<&Path>,
+        clock: Clock,
+    ) -> Result<Self> {
+        let web = self::web(web)?;
+        // First of all, so that nothing is made if somebody else has the port.
+        let listener = TcpListener::bind(listen).await;
+        let listener = listener.map_err(|e| format!("it cannot listen on {listen}: {e}"))?;
+        let at = listener.local_addr().map_err(|e| e.to_string())?;
+        keep::make(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        let formats = Apart::this_program().map_err(|e| format!("reading files: {e}"))?;
+        Ok(Self {
+            folder: folder.to_owned(),
+            listener,
+            at,
+            settings: Settings {
+                address,
+                uploads: folder.join("uploads"),
+                texts: folder.join("texts"),
+                web,
+            },
+            formats,
+            clock,
+        })
+    }
+
+    /// The tree over a store, with every driver there is.
+    pub fn grow(&self, store: Arc<Store>) -> nbk_core::Result<Tree> {
+        Tree::open(Setup {
+            storage: store,
+            drivers: drivers::all(&self.formats),
+            kinds: drivers::kinds(),
+            clock: self.clock.clone(),
+            patience: PATIENCE,
+            trouble: Arc::new(|text| eprintln!("nbk: {text}")),
+        })
+    }
+
+    /// Opens the store and the tree in the folder.
+    pub fn open(self) -> Result<House> {
+        let folder = &self.folder;
+        let store = Store::open(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        let tree = self.grow(Arc::new(store)).map_err(|e| e.to_string())?;
+        // Can be removed at any time. It is made again from everything else.
+        let index = Index::open(&folder.join("search.db"));
+        let index = index.map_err(|e| format!("the search index: {e}"))?;
+        tree.search_with(index).map_err(|e| e.to_string())?;
+        Ok(House {
+            tree,
+            folder: self.folder,
+            listener: self.listener,
+            at: self.at,
+            settings: self.settings,
+        })
+    }
+}
+
 /// An organization that is open and has a port, and does not answer yet.
 pub(crate) struct House {
     /// Everything in it.
@@ -160,52 +236,6 @@ pub(crate) struct House {
 }
 
 impl House {
-    /// Opens the store and the tree in a folder. `address` is what people use,
-    /// if there is a proxy in front, and `web` a web app to use in place of our
-    /// own.
-    pub async fn open(
-        folder: &Path,
-        listen: SocketAddr,
-        address: Option<Url>,
-        web: Option<&Path>,
-        clock: Arc<dyn Fn() -> i64 + Send + Sync>,
-    ) -> Result<Self> {
-        let web = self::web(web)?;
-        // First of all, so that nothing is made if somebody else has the port.
-        let listener = TcpListener::bind(listen).await;
-        let listener = listener.map_err(|e| format!("it cannot listen on {listen}: {e}"))?;
-        let at = listener.local_addr().map_err(|e| e.to_string())?;
-
-        keep::make(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        let store = Store::open(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        let formats = Apart::this_program().map_err(|e| format!("reading files: {e}"))?;
-        let tree = Tree::open(Setup {
-            storage: Arc::new(store),
-            drivers: drivers::all(&formats),
-            kinds: drivers::kinds(),
-            clock,
-            patience: PATIENCE,
-            trouble: Arc::new(|text| eprintln!("nbk: {text}")),
-        });
-        let tree = tree.map_err(|e| e.to_string())?;
-        // Can be removed at any time. It is made again from everything else.
-        let index = Index::open(&folder.join("search.db"));
-        let index = index.map_err(|e| format!("the search index: {e}"))?;
-        tree.search_with(index).map_err(|e| e.to_string())?;
-        Ok(Self {
-            tree,
-            folder: folder.to_owned(),
-            listener,
-            at,
-            settings: Settings {
-                address,
-                uploads: folder.join("uploads"),
-                texts: folder.join("texts"),
-                web,
-            },
-        })
-    }
-
     pub fn folder(&self) -> &Path {
         &self.folder
     }

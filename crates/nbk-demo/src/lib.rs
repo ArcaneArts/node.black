@@ -66,6 +66,9 @@ pub enum Error {
         /// What the core said.
         why: nbk_core::Error,
     },
+    /// The new organization could not be put on disk.
+    #[error("filling the demo stopped: {0}")]
+    Store(#[from] nbk_store::Error),
     /// The core said no to something else.
     #[error("filling the demo stopped: {0}")]
     Core(#[from] nbk_core::Error),

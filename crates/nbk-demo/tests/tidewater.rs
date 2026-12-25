@@ -11,8 +11,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 fn open(folder: &Path, clock: &Clock) -> Tree {
-    let tree = Tree::open(Setup {
-        storage: Arc::new(Store::open(folder).unwrap()),
+    grow(Arc::new(Store::open(folder).unwrap()), clock).unwrap()
+}
+
+fn grow(storage: Arc<Store>, clock: &Clock) -> nbk_core::Result<Tree> {
+    Tree::open(Setup {
+        storage,
         drivers: vec![
             Arc::new(nbk_files::Files::default()),
             Arc::new(nbk_users::Users),
@@ -31,8 +35,16 @@ fn open(folder: &Path, clock: &Clock) -> Tree {
         // The computer that runs this may be busy.
         patience: Duration::from_secs(300),
         trouble: Arc::new(|text| println!("trouble: {text}")),
-    });
-    tree.unwrap()
+    })
+}
+
+/// Fills it, unless that was done before, and opens it. Also gives the key of
+/// Claude.
+async fn start(demo: &mut Demo, password: &str) -> (Tree, String) {
+    let clock = demo.clock().clone();
+    let filled = demo.fill(|store| grow(store, &clock), password).await;
+    let key = filled.unwrap().claude.clone();
+    (open(demo.folder(), &clock), key)
 }
 
 struct Stage {
@@ -370,9 +382,15 @@ async fn what_claude_did_today_can_be_taken_back(stage: &Stage) {
 async fn a_demo_keeps_what_was_changed_and_can_start_over() {
     let above = tempfile::tempdir().unwrap();
     let folder = above.path().join("demo");
+    // The first time, it is interrupted before there is anything in it.
     let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
-    let tree = open(demo.folder(), demo.clock());
-    let key = demo.fill(&tree, "a hash").await.unwrap().claude.clone();
+    let ends = |_| Err(Error::refused("the program ends here"));
+    assert!(demo.fill(ends, "a hash").await.is_err());
+    assert!(demo.filled().is_none());
+    assert!(Store::open(&folder).is_err());
+
+    let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
+    let (tree, key) = start(&mut demo, "a hash").await;
     let claude = tree.enter(&key, None).await.unwrap();
     let note = json!({ "in": "/launch", "name": "kept.md", "text": "Still here" });
     let made = tree.run(&claude, Op::parse("create", note).unwrap().into());
@@ -381,8 +399,8 @@ async fn a_demo_keeps_what_was_changed_and_can_start_over() {
 
     // The next start finds everything, and does not fill it again.
     let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
-    let tree = open(demo.folder(), demo.clock());
-    assert_eq!(demo.fill(&tree, "another").await.unwrap().claude, key);
+    let (tree, same) = start(&mut demo, "another").await;
+    assert_eq!(same, key);
     let claude = tree.enter(&key, None).await.unwrap();
     let read = |path: &str| Op::parse("read", json!({ "ref": path })).unwrap().into();
     assert!(tree.run(&claude, read("/launch/kept.md")).await.is_ok());
@@ -393,8 +411,7 @@ async fn a_demo_keeps_what_was_changed_and_can_start_over() {
 
     Demo::reset(&folder).unwrap();
     let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
-    let tree = open(demo.folder(), demo.clock());
-    let key = demo.fill(&tree, "a hash").await.unwrap().claude.clone();
+    let (tree, key) = start(&mut demo, "a hash").await;
     let claude = tree.enter(&key, None).await.unwrap();
     assert!(tree.run(&claude, read("/launch/kept.md")).await.is_err());
 }

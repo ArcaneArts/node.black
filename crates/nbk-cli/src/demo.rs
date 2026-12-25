@@ -1,6 +1,6 @@
 //! `nbk demo`: the same server, on a made-up organization.
 
-use crate::serve::{House, home};
+use crate::serve::{House, Place, home};
 use crate::{keep, limits};
 use clap::Args;
 use nbk_demo::{Filled, Large, PASSWORD, PEOPLE, Size};
@@ -59,7 +59,7 @@ impl Demo {
         let mut demo = demo.map_err(|e| e.to_string())?;
         let clock = demo.clock().tells();
         let web = self.web.as_deref();
-        let house = House::open(demo.folder(), self.listen, None, web, clock).await?;
+        let place = Place::take(demo.folder(), self.listen, None, web, clock).await?;
         if !self.tiny
             && let Err(why) = demo.open_mail().await
         {
@@ -72,9 +72,10 @@ impl Demo {
         let hash = nbk_server::password_hash(PASSWORD).await;
         let hash = hash.map_err(|e| e.to_string())?;
         let (new, began) = (demo.filled().is_none(), Instant::now());
-        let filled = demo.fill(&house.tree, &hash).await;
+        let filled = demo.fill(|store| place.grow(store), &hash).await;
         let filled = filled.map_err(|e| e.to_string())?.clone();
         let made = began.elapsed().as_secs_f32();
+        let house = place.open()?;
         nbk_demo::read_for_search(&house.tree).await;
         if new && !self.large.is_empty() {
             let read = began.elapsed().as_secs_f32() - made;
