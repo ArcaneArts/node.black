@@ -203,7 +203,7 @@ impl Inner {
                     self.save(|tx| forget(tx, one.id))?;
                 }
                 Some(one) => {
-                    if one.path.parent() != Some(&folder) {
+                    if one.inside.is_some() && one.path.parent() != Some(&folder) {
                         self.wake(one.id);
                     }
                     continue;

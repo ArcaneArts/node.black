@@ -840,6 +840,10 @@ Copying a `.git` folder between computers can corrupt it, and Git's own document
 - **Unfinished work** follows you. Edits you have not committed, and commits you have not pushed, are saved privately to the server as you go. Your other computer shows "3 changed files on the laptop, 10 minutes ago" with a button to continue there.
 - **Ignored files stay put.** Build output and files such as `.env` never leave the computer.
 
+**Where a checkout is.** In a folder that is kept in step, a repository is a checkout in its place and under its name. If either changes, on the server or by hand on the disk, the other side follows. The device decides that, and when there is something to do: when the repository is different, when the connection is back, and about once a minute. It never looks into a checkout and removes nothing in it. That is Git's part.
+
+Deleting a checkout is only about this computer. The repository stays for everybody, and the checkout stays away until somebody wants it here again. When a checkout has to go, because its folder is put away, access is taken or the device is cut off, only what the server has for certain goes.
+
 Unfinished work goes only between your own computers. That follows Git's rule that a working copy is not safe to share between people who do not fully trust each other.
 
 If a folder you right-click is a repository, or has one inside it, each is recognized and synced as a repository. An existing GitHub remote is left alone.

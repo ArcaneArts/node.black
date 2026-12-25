@@ -187,16 +187,38 @@ fn a_checkout_goes_where_its_node_goes() {
     case.settle();
     check(&case, "papers/ships.cal", &[("papers", None)]);
     assert_eq!(checkouts(&mut case).len(), 1);
-    // A name that is taken by something only Sam has.
     case.dana_moves("papers/ships.cal", None, Some("fleet.cal"));
-    fs::write(case.at("papers/fleet.cal"), "a file").unwrap();
-    case.play.actors[DANA].settle().unwrap();
     case.settle();
+    check(&case, "papers/fleet.cal", &[("papers", None)]);
     assert_eq!(checkouts(&mut case).len(), 1);
     assert_eq!(case.whys(), []);
-    let steps = git.places.lock().unwrap().clone();
-    let last = steps.last().unwrap();
-    assert!(last.starts_with("fleet"), "{steps:?}");
+    let last = git.places.lock().unwrap().last().cloned();
+    assert_eq!(last.as_deref(), Some("fleet.cal"));
+}
+
+/// Something is there already that Sam made, and the server does not know of yet.
+#[test]
+fn a_checkout_takes_nobodys_place() {
+    let mut case = Case::new();
+    let git = Arc::new(StandIn::default());
+    case.device(SAM).look_after(git);
+    case.play.actors[SAM].line.plug(false);
+    fs::create_dir(case.at("boats.cal")).unwrap();
+    case.write("boats.cal/plan.md", "mine");
+    makes(&mut case, "boats.cal");
+    case.play.actors[DANA].settle().unwrap();
+    case.settle();
+    let here = case.here();
+    let all = |name: &str| here.iter().filter(|(path, _)| path.ends_with(name)).count();
+    assert_eq!((all("/plan.md"), all("/README")), (1, 1), "{here:?}");
+    let [one] = &checkouts(&mut case)[..] else {
+        panic!("there is one")
+    };
+    assert!(
+        !one.path.join("plan.md").exists(),
+        "each has its own folder"
+    );
+    assert_eq!(case.there().len(), 3, "{:?}", case.there());
 }
 
 /// Somebody moves a checkout by hand, and then the folder it is in.
