@@ -61,6 +61,9 @@ A rule that forwards mail uses the same way out. It does not pass on what anothe
 Everything that arrives is read [in a process of its own](FORMATS.md#reading-a-file-from-somebody-else). What a server says has limits on size, depth and time. A message made to trick somebody gets a warning when:
 
 - the name of the sender has somebody else's address in it
+- it has the name of somebody you wrote to before, and another address
+- it names more than one sender, since servers check only the first
+- it does not say who sent it
 - answers would go to another domain
 - the server found that it does not come from where it says
 - a link says one address and leads to another

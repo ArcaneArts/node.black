@@ -424,6 +424,7 @@ async fn reactions_and_votes_are_your_own() {
     let forged = Record::new("vote", format!("{id}.sam"))
         .with("message", id.as_str())
         .with("user", "sam")
+        .with("n", 1)
         .with("picks", json!([0]));
     let forged = rig.from_device_of("dana", Change::Put(forged)).await;
     assert_eq!(forged, Err(Error::bad_input("user", "must be you")));
@@ -832,4 +833,17 @@ async fn hears_what_an_ai_says_on_your_account() {
     let said = &rig.records("message")[0];
     assert_eq!((said.yes("ai"), said.text("through")), (true, "Claude"));
     assert_eq!(rig.told("sam"), ["sam mentioned you: @Sam it is done"]);
+}
+
+/// The screens are tried on made-up data with this manifest.
+#[test]
+fn the_manifest_for_the_web_is_this_one() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/web/stand-in/manifest.json");
+    let mine = serde_json::to_string_pretty(&Chat.manifest()).unwrap() + "\n";
+    if std::env::var_os("WRITE_MANIFEST").is_some() {
+        std::fs::write(path, &mine).unwrap();
+    }
+    let there = std::fs::read_to_string(path).unwrap_or_default();
+    let how = "run WRITE_MANIFEST=1 cargo test -p nbk-chat manifest";
+    assert!(there == mine, "it is out of date: {how}");
 }

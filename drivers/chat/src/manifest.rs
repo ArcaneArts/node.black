@@ -110,6 +110,9 @@ fn records() -> Vec<RecordDef> {
             "reaction",
             vec![
                 text("message", "Message").required().indexed(),
+                // The number of the message, so a stretch of the channel and what
+                // people think of it can be asked for at the same time.
+                number("n", "Number of the message").required().indexed(),
                 user("user", "Who").required(),
                 text("emoji", "Emoji").required(),
                 time("at", "When"),
@@ -120,6 +123,7 @@ fn records() -> Vec<RecordDef> {
             "vote",
             vec![
                 text("message", "Poll").required().indexed(),
+                number("n", "Number of the message").required().indexed(),
                 user("user", "Who").required(),
                 many("picks", "Options, counted from 0", Holds::Number).required(),
             ],
