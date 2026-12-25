@@ -2,13 +2,16 @@
 // they look, and where things are.
 
 import { type Entry, hasPath, type Kind, type Me, type Part, pathOf, refWith, type Status, useAsk, useClient } from '@node-black/client';
-import type { Lead, Live, Sync } from '@node-black/ui';
+import { copyText, type Lead, type Live, say, type Sync } from '@node-black/ui';
 import { File, Folder, FolderLock } from 'lucide-react';
 import { type ComponentType, createContext, type LazyExoticComponent, lazy, type ReactNode, useContext, useMemo, useSyncExternalStore } from 'react';
 import type { Device } from './device.ts';
 import type { Auth } from './sign-in/auth.ts';
 import type { AddressOf, AppWeb, DriverWeb, FileBody, KindWeb, Lazy } from './driver.ts';
 import { toApp, toPath, toRef } from './route.ts';
+
+/** The phone's own sheet, for sending something to anybody. */
+export type ShareTo = (what: { text?: string; url?: string }) => void;
 
 interface Setup {
   drivers: readonly DriverWeb[];
@@ -17,14 +20,17 @@ interface Setup {
   only: string | undefined;
   /** Missing where somebody else looks after signing in. */
   auth: Auth | undefined;
+  /** Where links lead that leave the app. */
+  origin: string;
+  share: ShareTo | undefined;
   /** Everything here belongs to somebody who has just left. */
   signedOut: (why?: string) => void;
 }
 const Context = createContext<Setup | null>(null);
 
 export function SetupProvider({ children, ...setup }: Setup & { children: ReactNode }) {
-  const { drivers, device, only, auth, signedOut } = setup;
-  return <Context value={useMemo(() => ({ drivers, device, only, auth, signedOut }), [drivers, device, only, auth])}>{children}</Context>;
+  const { drivers, device, only, auth, origin, share, signedOut } = setup;
+  return <Context value={useMemo(() => ({ drivers, device, only, auth, origin, share, signedOut }), [drivers, device, only, auth, origin, share])}>{children}</Context>;
 }
 export function useSetup(): Setup {
   const setup = useContext(Context);
@@ -141,6 +147,34 @@ export function useAddress(): (node: Pick<Entry, 'ref' | 'above' | 'name' | 'kin
     return toPath(path, [on, query].filter(Boolean).join('&'));
   }, [appOf, web, only]);
 }
+
+export interface Links {
+  /** An address in here as a link that works anywhere: `links.to(toRef(ref))`.
+   * In an app for a phone, the page has another address than the server. */
+  to: (address: string) => string;
+  /** Copies such a link, and says so. */
+  copy: (address: string, said?: string) => void;
+  /** Hands it to the sheet of the phone. Missing where there is none, and then
+   * the entry in the menu is left out. */
+  send: ((address: string, name: string) => void) | undefined;
+}
+
+/** Links that leave the app. */
+export function useLinks(): Links {
+  const { origin, share } = useSetup();
+  return useMemo(() => {
+    const to = (address: string) => new URL(address, origin).href;
+    return {
+      to,
+      copy: (address, said = 'Link copied') => { void copyText(to(address)).then((worked) => say(worked ? said : `This browser does not let us copy it: ${to(address)}`)); },
+      send: share && ((address, name) => share({ text: name, url: to(address) })),
+    };
+  }, [origin, share]);
+}
+
+/** A phone's browser has that sheet too. On a computer, copying is what people
+ * know. */
+export const browserSheet = (): ShareTo | undefined => (typeof navigator !== 'undefined' && 'share' in navigator && matchMedia('(pointer: coarse)').matches ? (what) => { navigator.share(what).catch(() => {}); } : undefined);
 
 /** Where things are on this device, and what keeps them. */
 export function useDevice(): Device {

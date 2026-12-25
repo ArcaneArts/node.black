@@ -1,6 +1,6 @@
 // The page of a channel, and of a conversation between a few people.
 
-import { go, type KindScreen, NodeScreen, useAddress, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
+import { go, type KindScreen, NodeScreen, useAddress, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, Unreachable, useAsk, useClient } from '@node-black/client';
 import { Act, type Acts, acts, Compose, type ComposeHandle, type Lead, Loading, Nothing, NotHere, type Panel, Screen, Thread, type ThreadHandle, useWidth } from '@node-black/ui';
 import { ArrowUpToLine, Info, MessageSquare, MessageSquareDot } from 'lucide-react';
@@ -62,6 +62,7 @@ function Beside({ node, root, at }: { node: Entry; root: string; at: string | un
 
 function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Home | undefined; wanted: ReturnType<typeof useWanted>; thread: string | undefined; threadAt: string | undefined }) {
   const client = useClient();
+  const links = useLinks();
   const { me } = client;
   const { ref } = node;
   const { query } = useRoute();
@@ -118,7 +119,7 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
     setAnswering(one);
     requestAnimationFrame(() => bar.current?.focus());
   }, [direct, openThread]);
-  const lineDoes = useMemo(() => lineActs(client, node, { onReply, onEdit: (one) => { setAnswering(null); setEditing(one); } }), [client, node, onReply]);
+  const lineDoes = useMemo(() => lineActs(client, node, { onReply, onEdit: (one) => { setAnswering(null); setEditing(one); }, links }), [client, node, onReply, links]);
   const reply = lineDoes.find((one) => one !== '-' && one.id === 'message.reply');
   const pageActs = useMemo((): Acts<Entry> => {
     const of = acts<Entry>()('channel', {
