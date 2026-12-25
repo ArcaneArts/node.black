@@ -89,6 +89,9 @@ pub trait Storage: Send + Sync {
     fn answered(&self, node: &str, request: &str) -> Result<Option<Saved>>;
     /// The changes of one node, newest first, starting before a number.
     fn changes_of(&self, node: &str, before: Option<i64>, limit: usize) -> Result<Vec<Changed>>;
+    /// The changes that moved or renamed one node, newest first. Fast, however
+    /// much else happened in it.
+    fn moves(&self, node: &str) -> Result<Vec<Changed>>;
     /// What a user changed since a time, newest first. If `through` is given,
     /// only what they did through that app or AI.
     fn changes_by(

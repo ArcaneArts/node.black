@@ -4,7 +4,12 @@
 //! ```text
 //! cargo run --release -p nbk-search --example measure -- build /tmp/x/search.db
 //! cargo run --release -p nbk-search --example measure -- ask /tmp/x/search.db
+//! cargo run --release -p nbk-search --example measure -- many /tmp/x/search.db
+//! cargo run --release -p nbk-search --example measure -- change /tmp/x/search.db
 //! ```
+//!
+//! The last one writes, and then the index no longer fits the made-up tree. So
+//! give it a copy.
 //!
 //! On a busy computer the time on the clock says little. So the time the
 //! processor worked is given next to it.
@@ -300,8 +305,8 @@ impl Source for Tree {
         scraped.stamp = "1".into();
         Ok(Some(scraped))
     }
-    fn stamp(&self, _: &NodeId, _: Option<&Moved>) -> Result<Option<String>> {
-        Ok(Some("1".into()))
+    fn still(&self, _: &NodeId, _: Option<&Moved>, _: &str) -> Result<bool> {
+        Ok(true)
     }
     fn people(&self) -> Result<Vec<Person>> {
         let person = |user: &&str| Person {
@@ -358,8 +363,9 @@ fn main() {
     match what {
         "build" => build(&index, &tree, path),
         "ask" => ask(&index, &tree),
+        "change" => change(&index, &tree),
         "many" => many(&index, &tree),
-        _ => panic!("build, ask or many"),
+        _ => panic!("build, ask, change or many"),
     }
     println!("load: {}", load());
 }
@@ -469,6 +475,10 @@ fn ask(index: &Index, tree: &Tree) {
             println!("  names for {text:<16} {line}");
         }
     }
+}
+
+/// What a change costs. This writes, so give it a copy.
+fn change(index: &Index, tree: &Tree) {
     println!("\nMilliseconds of work for a change:");
     let line = time(|| {
         tree.share("a7", "sam");

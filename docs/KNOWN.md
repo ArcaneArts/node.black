@@ -91,6 +91,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A PDF that opens without a password but forbids printing or copying cannot be read. Many banks send those.
 - `text.md` and `inside` of a file are worked out again each time, and only for files up to 128 MB. Search takes files apart up to 64 MB.
 - `text.md` is always about the newest version, also when somebody looks at an older one.
+- Photos in HEIC, as iPhones take them, have no small copy, and only Safari shows them.
+- Small copies are made again each time somebody asks for one.
+- `about.json` of a video over 128 MB does not say how long it is.
+- On a phone, a PDF shows its text and not its pages.
+- A PDF from our server was only looked at in Chromium.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
 ## Calendar
@@ -111,7 +116,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
 - There is no preview for PDFs and office documents. They can be downloaded.
-- Comments on words are only in the list. The page does not mark the words, and new ones cannot point at any.
 - An older version of a page does not show what it changed. Code does.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
 - Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
@@ -131,7 +135,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Of one text, 16 MB are indexed. What comes after that is not found.
 - Two words that are more than 32 KB apart in a long text do not find it together, unless one of them is in its name.
 - How long a search takes says a little about what somebody cannot open. In a debug build, a word in 8,000 closed notes took 0.6 ms, or 1.8 ms for somebody with 110 folders, against 0.1 ms for a word that is nowhere. With 50 closed notes there was no difference.
-- Something that was just changed or renamed is not found until it was read again, which is usually a moment later.
+- Something that was just changed or renamed is not found until it was read again, which is usually a moment later. After a column or status of a very large table was renamed, that takes minutes for its rows.
+- If somebody changes what they are called, texts that name them, such as the rows of a table, are found by the old name until they change.
 - Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
@@ -193,7 +198,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
 - There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
 - Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
-- The web app hears of a change within five seconds, because it asks. Who is there and who is typing it does not hear at all, until there is a lasting connection.
 - Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
 

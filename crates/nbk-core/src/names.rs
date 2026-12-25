@@ -43,13 +43,14 @@ fn turns(c: char) -> bool {
 /// Macs and Windows take `README` and `readme` for one file, and Macs do the
 /// same with the two ways to write `é`. If the tree had both, one of them would
 /// overwrite the other on such a computer.
+///
+/// Disks do not only compare small letters. To them `straße` is `STRASSE`, and
+/// `ﬁle` with one letter for the first two is `file`. Going to capitals and back
+/// finds all of those.
 pub fn name_key(name: &str) -> String {
-    let lower = name.nfc().flat_map(char::to_lowercase);
-    // The only letter with two small forms.
-    lower
-        .map(|c| if c == 'ς' { 'σ' } else { c })
-        .nfc()
-        .collect()
+    let small = name.nfd().flat_map(char::to_lowercase);
+    let capital = small.flat_map(char::to_uppercase);
+    capital.flat_map(char::to_lowercase).nfc().collect()
 }
 
 /// A name nobody else has here: `plan.md` becomes `plan 2.md`. `taken` is asked

@@ -411,6 +411,9 @@ pub struct Logged {
     pub by: By,
     /// What they did.
     pub line: Line,
+    /// The node and every folder it was in at the time, from the inside out.
+    /// Empty for lines from before this was remembered.
+    pub above: Vec<String>,
 }
 
 /// One line of the access log. Opening the same thing again within five minutes
@@ -490,6 +493,9 @@ pub struct Due {
     ///
     /// [`Wake::mine`]: nbk_driver::Wake::mine
     pub user: Option<String>,
+    /// The app or AI they asked through, if it has a name. It may do less than
+    /// they may, or may have been cut off since.
+    pub through: Option<String>,
     /// When.
     pub at: Time,
     /// Its number, for [`Save::woken`]. Unique, so it also makes a good request
