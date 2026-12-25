@@ -1293,7 +1293,7 @@ impl More {
 
     /// Facts, and words that are not shown, such as the title in a PDF.
     fn shared(&mut self, shared: &str) {
-        self.out.push_str(shared);
+        self.add(shared);
         for word in shared.split(' ').filter(|word| tags::is_word(word)) {
             self.starts(word, self.least, tags::SHORT);
         }

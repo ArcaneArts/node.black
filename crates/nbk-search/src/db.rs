@@ -15,7 +15,7 @@ use std::time::Duration;
 
 /// Goes up with every change to the layout or to how text becomes words. An index
 /// with another number is made again.
-const VERSION: i64 = 2;
+const VERSION: i64 = 3;
 
 const LAYOUT: &str = "
 CREATE TABLE facts (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT, WITHOUT ROWID;
