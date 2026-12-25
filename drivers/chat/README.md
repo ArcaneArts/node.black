@@ -32,6 +32,7 @@ Channels and direct messages. Two kinds of node, `channel` and `direct`, which h
 | `text` | Markdown. `[@Dana](node:dana)` or `@node:dana` mentions somebody. A plain `@dana` is turned into the first when exactly one person fits, so a script or an AI needs no ID. `@everyone` and `@here` are plain words. |
 | `calls` | Whom it calls: users, `here`, or only `everyone` |
 | `options` | Makes it a poll. The text is the question. |
+| `brought` | Somebody else wrote it in another service, and `from` only brought it here: `name`, `service`, and `reactions` as `{ emoji, count, names }` |
 | `gone` | It was deleted. The text and files are gone, and the place in the order stays. |
 
 | To show | Ask for `message` with |
@@ -48,6 +49,8 @@ A store uses one index for each question. These are the fast ones. A thread aske
 Reactions and votes are records of their own, and each belongs to whoever made it. They have the `n` of their message, so a client asks for the messages from one number to another, and for the reactions to them, at the same time. So two people who react at once never overwrite each other.
 
 **Sending** takes an `id` that the client makes: 8 to 40 lowercase letters and digits. The message can be shown right away under that ID, and sending it again after a lost answer changes nothing.
+
+**From another service**, such as Slack, messages come with `bring_in`: up to 500 at once, with the time they were written and a name. That name is only a name. Nobody is told, nothing counts as new, `@everyone` calls nobody, and no text may mention anybody here. A device cannot bring in anything by itself, and nobody can change the words, not even whoever brought them. They can be deleted.
 
 ## What is new to somebody
 
