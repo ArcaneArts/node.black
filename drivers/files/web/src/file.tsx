@@ -1,62 +1,50 @@
 // The page of a file: its contents, what people said about them, and every
 // version there was.
 
-import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, useAddress, useDevice, useKinds, useRoute, useSaid, WhoHas, withQuery } from '@node-black/app';
-import { type Thread, useAsk, useClient, useDo, useGoing, useInside, useList } from '@node-black/client';
-import { type Editor, EditorBar } from '@node-black/editor';
-import { Act, Canvas, type ComposeHandle, History, Loading, Nothing, Picture, say, size, Status, Steps, Text, useWidth, useWords } from '@node-black/ui';
+import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, TextPage, useAddress, useDevice, useKinds, useRoute, useVersions, versionAt, WhoHas } from '@node-black/app';
+import { type Entry, type Thread, useAsk, useClient, useGoing, useInside, useList } from '@node-black/client';
+import { Act, type ComposeHandle, History, Loading, Nothing, Picture, size, Steps, Text, useWidth, useWords } from '@node-black/ui';
 import { Code, Crosshair, Download, Globe, MessageSquare } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Boxed } from './boxed.tsx';
 import { ICONS } from './icons.ts';
 import { type Place, placeOf } from './places.ts';
 import { Player } from './player.tsx';
 import { Reading } from './reading.tsx';
-import { type FileVersion, versionAt, versionsOf } from './versions.ts';
 import { isText, type What, whatIs } from './what.ts';
-import { type Saving, Words } from './words.tsx';
 
 const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page' };
-const NONE: readonly FileVersion[] = [];
 /** How far to look for a picture in its folder, for going to the next. */
 const FAR = 5000;
 
 export default function File({ node }: KindScreen) {
-  const client = useClient();
-  const act = useDo();
-  const address = useAddress();
-  const said = useSaid();
-  const { moment, day } = useWords();
-  const { online } = useGoing();
-  const device = useDevice();
-  const roomy = useWidth() === 'desktop';
   const { nameOf } = useKinds();
-  const { query } = useRoute();
-  /** Something a driver lists has no versions of its own here. */
-  const stored = node.rev !== null;
-  const can = stored && !node.trashed && (node.level === 'write' || node.level === 'admin');
   const named = whatIs(node.name);
   // A name that says nothing: the server knows if it is text.
   const probe = useAsk('read', named === 'other' && (node.bytes ?? Infinity) < 400_000 ? { ref: node.ref } : null);
   const [written, setWritten] = useState(false);
   // A web page can be looked at, and it can be changed like any other text.
   const what = named === 'other' && typeof probe.data?.text === 'string' ? 'plain' : named === 'web' && written ? 'code' : named;
+  const tools = named === 'web' && <Act quiet do={written ? { label: 'Show the page', icon: Globe, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} />;
+  if (isText(what)) return <TextPage key={node.ref} node={node} what={what} called={WHAT[named] ?? nameOf(node)} {...(tools && { tools })} />;
+  return <Media node={node} what={what} probing={named === 'other' && probe.loading} tools={tools} />;
+}
 
-  const { items: happened, loading: looking } = useList('history', stored ? { ref: node.ref, limit: 1000 } : null);
-  const versions = useMemo(() => (stored ? versionsOf(happened, (one) => one.said.map(said).join(', ')) : NONE), [happened, stored]);
+/** Everything that is not text: pictures, video, sound, and what only other
+ * programs open. */
+function Media({ node, what, probing, tools }: { node: Entry; what: What; probing: boolean; tools: ReactNode }) {
+  const client = useClient();
+  const address = useAddress();
+  const { day } = useWords();
+  const { online } = useGoing();
+  const device = useDevice();
+  const roomy = useWidth() === 'desktop';
+  const { nameOf } = useKinds();
+  const { query } = useRoute();
+  const can = node.rev !== null && !node.trashed && (node.level === 'write' || node.level === 'admin');
+  const { versions, index, past, loading: looking, show: showVersion, bringBack } = useVersions(node);
   const last = versions.length - 1;
-  const [rev, setRev] = useState<number | null>(() => Number(query.get('rev')) || null);
-  const index = rev === null ? last : versionAt(versions, rev);
-  const past = rev !== null && index < last ? versions[index] : undefined;
-  const show = (to: number) => { setPlacing(false); setRev(to >= last ? null : (versions[to]?.rev ?? null)); };
-  // The address follows, once the hand that drags the history rests.
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const next = withQuery(query, { rev: past ? String(past.rev) : null });
-      if (!looking && next !== `${location.pathname}${location.search}`) replace(next);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [past?.rev, looking, query]);
+  const show = (to: number) => { setPlacing(false); showVersion(to); };
 
   const { items: all } = useList('comments', { ref: node.ref });
   const threads = useMemo(() => all.map((one) => ({ one, place: placeOf(one) })), [all]);
@@ -111,31 +99,20 @@ export default function File({ node }: KindScreen) {
     replace(address(next));
   };
 
-  const [saving, setSaving] = useState<Saving>('saved');
-  const [editor, setEditor] = useState<Editor | null>(null);
-  const bringBack = async () => {
-    if (!past) return;
-    const { blob, text } = await client.ask('read', { ref: node.ref, rev: past.rev });
-    const it = act('write', { ref: node.ref, ...(blob ? { blob: blob.id } : { text }) });
-    setRev(null);
-    say(`${node.name.length > 50 ? 'The file' : node.name} is back to ${moment(past.at)}`, it.undo);
-  };
-
   const nothing = (why: string) => (
     <Nothing icon={ICONS[what]} title={why || (past ? 'No preview of an earlier version' : 'No preview for this kind of file yet')} act={{ label: 'Download', icon: Download, does: () => download(client.wire.address({ ref: node.ref, rev: past?.rev }, { download: true }), node.name) }}>
       It opens in whatever {device.name} uses for it.
     </Nothing>
   );
   const src = client.wire.address({ ref: node.ref, rev: past?.rev ?? versions.at(-1)?.rev });
-  const body = what === 'picture' ? (looking && stored ? <Loading /> : (
+  const body = what === 'picture' ? (looking ? <Loading /> : (
       <Picture
         src={src} name={node.name} grow={node.ref} pins={pins} chosen={chosen} onChoose={(id) => choose(chosen === id ? null : id)}
         placing={placing} draft={place && 'x' in place ? place : null} onPlace={write}
         {...(!past && { before, after, onStep: step })}
       />
     ))
-    : isText(what) ? <Words key={node.ref} node={node} what={what} can={can} past={past} before={past && versions[index - 1]} onSaving={setSaving} onEditor={setEditor} />
-    : named === 'other' && probe.loading ? <Loading />
+    : probing ? <Loading />
     : what === 'video' || what === 'sound' ? <Player src={src} name={node.name} sound={what === 'sound'} />
     : what === 'web' || (what === 'pdf' && roomy) ? <Boxed key={src} src={src} name={node.name} as={what} />
     // Phones show the first page of a PDF, or nothing. Its text is better. The
@@ -145,20 +122,10 @@ export default function File({ node }: KindScreen) {
 
   return (
     <NodeScreen
-      node={node} room={what === 'page' || what === 'reading' || (what === 'pdf' && !roomy) ? 'reading' : what === 'picture' || what === 'code' || what === 'plain' || what === 'video' || what === 'web' || what === 'pdf' ? 'full' : 'normal'}
+      node={node} room={what === 'reading' || (what === 'pdf' && !roomy) ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' ? 'full' : 'normal'}
+      {...(tools ? { tools } : {})}
       {...(what === 'picture' && spot >= 0 && pictures.length > 1 && { tools: <Steps at={spot} of={beside.more ? undefined : pictures.length} what="picture" onStep={step} /> })}
-      {...(named === 'web' && { tools: <Act quiet do={written ? { label: 'Show the page', icon: Globe, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} /> })}
-      foot={(versions.length > 0 || editor) && (
-        <>
-          {editor && !past && <Canvas reason="The buttons of the editor" label="Looks"><EditorBar editor={editor} /></Canvas>}
-          {versions.length > 0 && (
-            <History
-              versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online}
-              {...(saving !== 'saved' && !past && { end: <Status live={saving === 'stuck' ? { tone: 'trouble', text: 'Not saved' } : !online ? { tone: 'attention', text: 'Waiting to send' } : { tone: 'quiet', text: 'Saving' }} /> })}
-            />
-          )}
-        </>
-      )}
+      foot={versions.length > 0 && <History versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online} />}
       panel={{
         name: 'Comments', icon: MessageSquare, narrow: 'foot', count: talks.length, onOpen: setOpen, ...(open !== undefined && { open }),
         children: (
