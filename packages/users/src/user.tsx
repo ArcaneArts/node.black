@@ -1,7 +1,7 @@
 // One account, for a person or an AI. The largest part shows what an AI can
 // reach and what it has opened, because that is what goes wrong quietly.
 
-import { go, type KindScreen, NodeScreen, replace, toPath, toRef, useKinds, useLinks, useRoute, withQuery } from '@node-black/app';
+import { go, type KindScreen, NodeScreen, OwnColors, replace, toPath, toRef, useKinds, useLinks, useRoute, withQuery } from '@node-black/app';
 import { type Connection, type Entry, refOf, type Removal, useAsk, useClient, useDo } from '@node-black/client';
 import { Act, ActRow, type Acts, acts, Browse, Copy, count, Dialog, Facts, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, size, Strip, Strong, Text, Used, useWords } from '@node-black/ui';
 import { ArrowRight, Folder, KeyRound, Laptop, Lock, Plug, Plus, Power, SlidersHorizontal, Unplug, UserRoundPlus, UserRoundX } from 'lucide-react';
@@ -317,6 +317,7 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
       {devices.length > 0 && <Section title="Devices"><List label="Devices" rows={devices.map(row)} acts={connectionActs} /></Section>}
       {page.self && <SigningIn />}
       {page.self && <Zone />}
+      {page.self && <OwnColors />}
       {manages && (
         <Section title={`Managing ${user.name}`}>
           <ActRow>

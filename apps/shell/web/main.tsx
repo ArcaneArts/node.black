@@ -1,7 +1,7 @@
 // The page of every app. Rust says which app it is and which server it belongs to.
 
 import { go, replace, Start } from '@node-black/app';
-import { openCommandBar, say } from '@node-black/ui';
+import { openCommandBar, say, type Worn } from '@node-black/ui';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -44,6 +44,9 @@ const auth = shellAuth();
 
 void afterSignIn(wire);
 
+/** What the phone draws itself: its bars, and whatever is there before the page. */
+const onWear = (worn: Worn) => { if (isPhone(here)) void phone.look(worn).catch(() => {}); };
+
 function Shell({ about, last }: { about: About; last: Awaited<ReturnType<typeof placeNow>> }) {
   // Without anybody signed in it begins at the address, so a wrong one is never for good.
   const [place, setPlace] = useState<Place | null>(last?.signed_in ? last : null);
@@ -51,7 +54,7 @@ function Shell({ about, last }: { about: About; last: Awaited<ReturnType<typeof 
   // Links that somebody copies or sends lead to the server, and not into this app.
   const origin = new URL(place.address).origin;
   const share = isPhone(about) ? (what: { text?: string; url?: string }) => void phone.share(what).catch(() => {}) : null;
-  return <Start key={place.address} wire={wire} auth={auth} origin={origin} share={share} drivers={DRIVERS} {...(about.only ? { only: about.only } : {})} titlebar={about.system === 'macos' ? 'mac' : 'browser'} />;
+  return <Start key={place.address} wire={wire} auth={auth} origin={origin} share={share} onWear={onWear} drivers={DRIVERS} {...(about.only ? { only: about.only } : {})} titlebar={about.system === 'macos' ? 'mac' : 'browser'} />;
 }
 
 const root = document.getElementById('root');

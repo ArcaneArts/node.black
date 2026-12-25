@@ -1,6 +1,7 @@
 package black.node.phone
 
 import android.app.Activity
+import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.view.View
@@ -21,7 +22,8 @@ import kotlin.math.max
  */
 internal class Edges(private val activity: Activity, private val web: WebView) {
   private val knows = (WebView.getCurrentWebViewPackage()?.versionName?.substringBefore('.')?.toIntOrNull() ?: 0) >= 144
-  private var wanted: Boolean? = null
+  /** What the page had on last. It is on before there is a page. */
+  private val kept = activity.getSharedPreferences("nbk-look", Context.MODE_PRIVATE)
 
   init {
     ViewCompat.setOnApplyWindowInsetsListener(web) { _, all ->
@@ -39,19 +41,24 @@ internal class Edges(private val activity: Activity, private val web: WebView) {
     paint(activity.resources.configuration)
   }
 
-  fun look(dark: Boolean?) {
-    wanted = dark
+  fun look(dark: Boolean?, light: String?, night: String?) {
+    val next = kept.edit().putString("light", light).putString("night", night)
+    if (dark == null) next.remove("dark") else next.putBoolean("dark", dark)
+    next.apply()
     paint(activity.resources.configuration)
   }
 
+  private fun color(name: String, plain: String) =
+    runCatching { Color.parseColor(kept.getString(name, null) ?: plain) }.getOrDefault(Color.parseColor(plain))
+
   fun paint(now: Configuration) {
-    val dark = wanted ?: (now.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+    val dark = if (kept.contains("dark")) kept.getBoolean("dark", false) else (now.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
     val window = activity.window
     val clock = WindowCompat.getInsetsController(window, window.decorView)
     clock.isAppearanceLightStatusBars = !dark
     clock.isAppearanceLightNavigationBars = !dark
-    // The colors of the page, from `packages/ui`, so nothing flashes before it is there.
-    val color = Color.parseColor(if (dark) "#0e0e0f" else "#fbfbfa")
+    // So nothing flashes before the page is there. The two plain ones are from `packages/ui`.
+    val color = if (dark) color("night", "#0e0e0f") else color("light", "#fbfbfa")
     window.decorView.setBackgroundColor(color)
     (web.parent as? View)?.setBackgroundColor(color)
     web.setBackgroundColor(color)

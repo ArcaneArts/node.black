@@ -32,6 +32,9 @@ export interface Worn {
   all: Readonly<Record<string, string>>;
   /** What is behind the page, for the bars of a browser or a phone. */
   edge: { light: string; dark: string };
+  /** What is behind something that came up from below. A phone shows it in the
+   * corners of its keyboard. */
+  sheet: { light: string; dark: string };
 }
 
 /** Makes sense of what is kept, whoever wrote it. */
@@ -132,6 +135,7 @@ export function side(which: 'light' | 'dark', { contrast: strong, accent, surfac
 export function paint(colors: Colors): Worn {
   const [light, dark] = [side('light', colors), side('dark', colors)];
   const edge = { light: hex(light.ground), dark: hex(dark.ground) };
+  const sheet = { light: hex(light.panel), dark: hex(dark.panel) };
   const all: Record<string, string> = {};
   const both = (name: string, of: (it: Side) => string) => { all[name] = `light-dark(${of(light)}, ${of(dark)})`; };
   const parts = ([r, g, b]: Rgb) => [r, g, b].map((one) => Math.round(one * 255)).join(' ');
@@ -148,7 +152,7 @@ export function paint(colors: Colors): Worn {
     both('--strong', (it) => hex(it.strong));
     both('--on-strong', (it) => hex(it.on));
   }
-  return { brightness: colors.brightness, contrast: colors.contrast, all, edge };
+  return { brightness: colors.brightness, contrast: colors.contrast, all, edge, sheet };
 }
 
 /** A surface with one of the three fills on it. */

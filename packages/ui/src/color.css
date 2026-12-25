@@ -1,3 +1,5 @@
+/* Several settings under each other are easier to tell apart with some room. */
+.nb-color, .nb-one-of + .nb-switch-row, .nb-switch-row + .nb-one-of { margin-top: 12px; }
 .nb-color { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; row-gap: 6px; }
 .nb-color b { display: flex; align-items: center; gap: 9px; min-height: 28px; font-weight: 500; }
 .nb-color b > i { width: 14px; height: 14px; border-radius: 50%; background: var(--thumb); }

@@ -40,6 +40,14 @@ const CREW = '/at/projects/crew';
 const HERO = '/at/projects/api/harbor%20at%20dusk.png';
 const BRIEF = '/at/projects/api/launch%20brief.md';
 
+/** Somebody chose colors, or an Admin did for everybody. */
+function choosing(values: Record<string, unknown>, op = 'set_choices'): Case['then'] & {} {
+  return async (page) => {
+    await page.evaluate(([what, sent]) => (window as unknown as { wire: { run: (op: unknown, input: unknown) => Promise<unknown> } }).wire.run(what, { values: sent }), [op, values] as const);
+    await page.waitForTimeout(250);
+  };
+}
+
 /** The same cases, with the same names, as the drafts had, so each picture can
  * be put beside the one it came from. */
 export const CASES: readonly Case[] = [
@@ -334,4 +342,22 @@ export const CASES: readonly Case[] = [
     await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
     await page.getByText('No connection.').first().waitFor();
   } },
+  // Colors that somebody chose, and where they choose them.
+  { id: 'colors-own', to: '/at/users/dana?me=dana', then: async (page, phone) => {
+    if (phone) await page.getByRole('button', { name: 'Account' }).tap();
+    await page.getByRole('group', { name: 'Background' }).scrollIntoViewIfNeeded();
+  } },
+  { id: 'colors-default', to: '/settings?me=dana', then: async (page) => {
+    await choosing({ 'colors/accent': { hue: 262, saturation: 70 } }, 'set_defaults')(page, false);
+    await page.getByRole('group', { name: 'Background' }).scrollIntoViewIfNeeded();
+  } },
+  { id: 'colors-blue', to: '/at/projects/api', then: choosing({ 'colors/accent': { hue: 262, saturation: 80 }, 'colors/surface': { hue: 250, saturation: 70 } }) },
+  { id: 'colors-warm', to: '/apps/calendar', then: choosing({ 'colors/accent': { hue: 45, saturation: 80 }, 'colors/surface': { hue: 60, saturation: 100 } }) },
+  { id: 'colors-contrast', to: '/at/projects/api', then: async (page, phone) => {
+    await choosing({ 'colors/contrast': true, 'colors/accent': { hue: 145, saturation: 80 } })(page, phone);
+    if (phone) await page.locator(row('contracts')).getByRole('button', { name: 'More' }).tap();
+    else await page.locator(row('contracts')).click({ button: 'right', position: { x: 90, y: 20 } });
+    await page.locator('[role=menu]').waitFor();
+  } },
+  { id: 'colors-contrast-page', to: '/at/projects/api/launch%20brief.md', then: choosing({ 'colors/contrast': true }) },
 ];

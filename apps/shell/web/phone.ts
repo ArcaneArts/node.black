@@ -1,6 +1,7 @@
 // The phone, for the pages: notices, reminders, sharing, and what arrives from outside. In a
 // browser and on a computer most of this does nothing, and says so.
 
+import type { Worn } from '@node-black/ui';
 import { addPluginListener, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
@@ -52,8 +53,9 @@ type May = 'yes' | 'no' | 'ask';
 const ask = <T>(what: string, input: Record<string, unknown> = {}) => invoke<T>(`plugin:nbk-phone|${what}`, input);
 
 export const phone = {
-  /** Dark, light, or like the system. */
-  look: (dark?: boolean) => ask<void>('look', { dark }),
+  /** The colors of the page: dark, light, or like the system, and what is behind it. The phone
+   * remembers them, and has them on before the page is there the next time. */
+  look: ({ brightness, edge, sheet }: Pick<Worn, 'brightness' | 'edge' | 'sheet'>) => ask<void>('look', { dark: brightness === null ? null : brightness === 'dark', edge, sheet }),
   mayTell: () => ask<{ may: May }>('may_tell').then((it) => it.may),
   /** Shows the system's question, once. After that the answer is in the settings of the phone. */
   askToTell: () => ask<{ may: May }>('ask_to_tell').then((it) => it.may),

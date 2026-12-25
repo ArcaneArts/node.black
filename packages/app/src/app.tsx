@@ -3,10 +3,11 @@
 
 import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, refToRecord, Unreachable, useAsk, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
 import { writing } from '@node-black/editor/small';
-import { type Host, List, Loading, NotHere, Nothing, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, type Theme, Ui } from '@node-black/ui';
+import { type Host, List, Loading, NotHere, Nothing, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, Ui, type Worn } from '@node-black/ui';
 import { Bell, LayoutGrid, Search, Settings2, Share2, Trash2, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useClosed } from './closed.ts';
+import { useOwnColors } from './colors.tsx';
 import { browserTab, type Device } from './device.ts';
 import type { DriverWeb } from './driver.ts';
 import { FindBar } from './find/bar.tsx';
@@ -37,7 +38,9 @@ export interface AppProps {
   only?: string;
   keep?: Keep;
   device?: Device;
-  theme?: Theme;
+  /** Hears the colors of the page whenever they change, for whoever draws around
+   * it, such as the bars of a phone. */
+  onWear?: (worn: Worn) => void;
   titlebar?: 'browser' | 'mac';
   /** The address of the server, for links that somebody copies or sends. Left
    * out, that of this page. An app has to say it. */
@@ -51,7 +54,7 @@ export interface AppProps {
   hour12?: boolean;
 }
 
-export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, theme = 'system', titlebar = 'browser', origin = location.origin, share, now = Date.now, timeZone, hour12 }: AppProps) {
+export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, onWear, titlebar = 'browser', origin = location.origin, share, now = Date.now, timeZone, hour12 }: AppProps) {
   const [here] = useState(() => device ?? browserTab());
   const [sheet] = useState(browserSheet);
   // The looks are small and wanted at the first press, so they come early.
@@ -75,13 +78,13 @@ export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, 
   return (
     <ClientProvider client={client}>
       <SetupProvider drivers={drivers} device={here} only={only} auth={auth} origin={origin} share={share === undefined ? sheet : (share ?? undefined)} signedOut={(why) => onSignedOut?.(why)}>
-        <Hosted theme={theme} now={now} timeZone={timeZone} hour12={hour12} titlebar={titlebar} />
+        <Hosted onWear={onWear} now={now} timeZone={timeZone} hour12={hour12} titlebar={titlebar} />
       </SetupProvider>
     </ClientProvider>
   );
 }
 
-function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now: () => number; timeZone: string | undefined; hour12: boolean | undefined; titlebar: 'browser' | 'mac' }) {
+function Hosted({ onWear, now, timeZone, hour12, titlebar }: { onWear: AppProps['onWear']; now: () => number; timeZone: string | undefined; hour12: boolean | undefined; titlebar: 'browser' | 'mac' }) {
   const client = useClient();
   const device = useDevice();
   // Also those who were removed, because history still speaks of them.
@@ -93,7 +96,8 @@ function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now:
     const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}`, blob: one.picture }) : undefined }]));
     return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
   }, [client, users, now, timeZone, hour12, device.name, words]);
-  return <Ui host={host} theme={theme}><Whole titlebar={titlebar} /></Ui>;
+  const { ready, ...colors } = useOwnColors(onWear);
+  return <Ui host={host} {...colors}>{ready ? <Whole titlebar={titlebar} /> : <Loading />}</Ui>;
 }
 
 /** A page of a driver with nothing around it, or else the window with all places. */

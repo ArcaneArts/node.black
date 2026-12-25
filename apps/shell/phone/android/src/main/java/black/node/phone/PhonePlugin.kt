@@ -31,7 +31,16 @@ import java.io.File
 import java.util.UUID
 import kotlin.concurrent.thread
 
-@InvokeArg class LookArgs { var dark: Boolean? = null }
+/** A color for when it is light, and one for when it is dark. */
+@InvokeArg class Pair {
+  var light: String? = null
+  var dark: String? = null
+}
+
+@InvokeArg class LookArgs {
+  var dark: Boolean? = null
+  var edge: Pair? = null
+}
 
 @InvokeArg class ShareArgs {
   var text: String? = null
@@ -114,10 +123,10 @@ class PhonePlugin(first: Activity) : Plugin(first) {
     }
   }
 
-  /** Follows the system by itself. This is for a page that is dark while the phone is not. */
+  /** The colors that the page has on. */
   @Command fun look(invoke: Invoke) {
     val args = invoke.parseArgs(LookArgs::class.java)
-    main.post { edges?.look(args.dark); invoke.resolve() }
+    main.post { edges?.look(args.dark, args.edge?.light, args.edge?.dark); invoke.resolve() }
   }
 
   // Notices.

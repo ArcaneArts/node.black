@@ -173,6 +173,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   const settings = new Map<string, NoticeSettings>();
   /** What each of them chose for themselves, and when. */
   const choices = new Map<string, Map<string, { value: unknown; at: number }>>();
+  /** What an Admin chose for everybody. */
+  let defaults: Record<string, unknown> = {};
   const chosenBy = (who: string) => Object.fromEntries([...(choices.get(who) ?? [])].flatMap(([name, { value }]) => (value === null ? [] : [[name, value]])));
   const listens = (who: string): NoticeSettings => settings.get(who) ?? { hours: [], zone: zoneOf(who).zone, until: null, nodes: [] };
   /** The time zones people chose. The others follow their device. */
@@ -1042,7 +1044,17 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       for (const one of notices) if (one.to === caller && (!ids || ids.includes(one.id))) one.seen = true;
       return {};
     },
-    get_choices: () => ({ values: chosenBy(caller) }),
+    get_choices: () => ({ values: chosenBy(caller), defaults }),
+    set_defaults: ({ values }) => {
+      const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
+      if (reach(top.id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
+      const before = defaults;
+      defaults = Object.fromEntries(Object.entries({ ...defaults, ...values }).filter(([, value]) => value !== null));
+      const tell = () => { for (const watcher of watchers) queueMicrotask(() => plugged && watcher.hear({ type: 'choices' })); };
+      tell();
+      did(top, 'settings', 'changed the settings', {}, () => { defaults = before; tell(); });
+      return { values: chosenBy(caller), defaults };
+    },
     set_choices: ({ values, ago }) => {
       const mine = choices.get(caller) ?? new Map<string, { value: unknown; at: number }>();
       choices.set(caller, mine);
@@ -1052,7 +1064,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       }
       const whose = caller;
       for (const watcher of watchers) if (watcher.who() === whose) queueMicrotask(() => plugged && watcher.hear({ type: 'choices' }));
-      return { values: chosenBy(caller) };
+      return { values: chosenBy(caller), defaults };
     },
     get_notice_settings: () => listens(caller),
     set_quiet: ({ hours, until }) => { settings.set(caller, { ...listens(caller), hours: hours ?? [], until: until ?? null }); peopleChanged(); did(nodes.get(caller) as Node, 'nothing', 'changed what they hear about'); return listens(caller); },

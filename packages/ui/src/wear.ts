@@ -18,6 +18,9 @@ export function wear(worn: Worn | null): void {
   const [light, dark] = [worn?.edge.light ?? '#fbfbfa', worn?.edge.dark ?? '#0e0e0f'];
   root.dataset['theme'] = worn?.brightness ?? 'system';
   root.toggleAttribute('data-contrast', worn?.contrast === true);
+  // The style sheets come a moment later, together with the app.
+  root.style.colorScheme = worn?.brightness ?? 'light dark';
+  root.style.backgroundColor = `light-dark(${light}, ${dark})`;
   for (const name of [...root.style].filter((one) => one.startsWith('--') && !(worn && one in worn.all))) root.style.removeProperty(name);
   for (const [name, color] of Object.entries(worn?.all ?? {})) if (root.style.getPropertyValue(name) !== color) root.style.setProperty(name, color);
   // The bar of a browser on a phone.
