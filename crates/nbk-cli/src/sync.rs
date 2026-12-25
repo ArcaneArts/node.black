@@ -8,7 +8,7 @@ use crate::keep;
 use crate::there::{There, ask, runtime, shown, words};
 use clap::Args;
 use nbk_core::op::GetMe;
-use nbk_core::{Error, Target, UserId};
+use nbk_core::{Target, UserId};
 use nbk_remote::{How, Remote, Url, client};
 use nbk_sync::{Away, Decision, Folder, FolderState, Line, Note, Why};
 use serde::{Deserialize, Serialize};
@@ -40,6 +40,9 @@ pub struct Sync {
     /// on the server too
     #[arg(long)]
     throw_away: bool,
+    /// Do not keep it in step any more, for good. Both sides stay as they are
+    #[arg(long, conflicts_with_all = ["once", "put_back", "throw_away"])]
+    forget: bool,
     /// What to call this computer in the names of second versions. Left out, the
     /// name it has
     #[arg(long)]
@@ -110,23 +113,24 @@ impl Sync {
                 (_, true) => Some(Decision::ThrowAway),
                 _ => None,
             },
+            forget: self.forget,
             name: self.computer.clone().unwrap_or_else(computer),
         };
-        say(&format!(
-            "Keeping {} in step with {} at {}. Stop with Ctrl-C.",
-            what.folder.display(),
-            self.to,
-            shown(&server),
-        ));
+        let (path, to, at) = (what.folder.display(), &self.to, shown(&server));
+        if !self.forget {
+            say(&format!(
+                "Keeping {path} in step with {to} at {at}. Stop with Ctrl-C."
+            ));
+        }
         let mut told = Told::default();
-        nbk_sync::sync(Arc::new(remote), &what, &stop, &mut |line| told.say(line)).map_err(|e| {
-            match e {
-                Error::InUse { .. } => {
-                    format!("{} is kept in step already", what.folder.display())
-                }
-                e => words(e),
-            }
-        })
+        let done = nbk_sync::sync(Arc::new(remote), &what, &stop, &mut |line| told.say(line));
+        done.map_err(words)?;
+        if self.forget {
+            say(&format!(
+                "{path} is not kept in step with {to} at {at} any more."
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -323,7 +327,7 @@ mod tests {
     #[test]
     fn the_server_is_only_asked_about_a_new_key() {
         let state = tempfile::tempdir().unwrap();
-        let sam = || Ok(UserId::from("sam"));
+        let sam = || Ok("sam".parse::<UserId>().unwrap());
         let gone = || Err("it is not answering".to_owned());
         assert!(whose(state.path(), "one", gone).is_err());
         assert_eq!(whose(state.path(), "one", sam), sam());

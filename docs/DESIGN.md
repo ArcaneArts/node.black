@@ -803,6 +803,7 @@ A name that this system does not allow, such as `aux.txt` on Windows, gets one t
 ```text
 nbk sync ~/Work /work          both ways, until Ctrl-C
 nbk sync ~/Work /work --once   until both sides are the same
+nbk sync ~/Work /work --forget not any more, and both sides stay as they are
 ```
 
 It uses the key that `nbk login` got, like every other command. For each folder there is one of these, and each keeps what it knows for itself, so several can run at once. If the server is not there, it goes on with what it knows, and sends the rest later. If the key is cut off, it stops, and the folder stays as it is.

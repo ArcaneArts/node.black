@@ -121,8 +121,12 @@ impl Computer {
     }
 
     fn command(&self, server: &Server) -> Command {
+        self.with(server, "/Work")
+    }
+
+    fn with(&self, server: &Server, there: &str) -> Command {
         let mut command = nbk();
-        command.arg("sync").arg(&self.folder).arg("/Work");
+        command.arg("sync").arg(&self.folder).arg(there);
         command.args(["--server", &server.address, "--computer", self.name]);
         command.arg("--state").arg(&self.state);
         command.env("NBK_LOGINS", self.state.with_extension("logins"));
@@ -343,18 +347,21 @@ fn it_says_what_is_wrong() {
         "/v1/create",
         json!({ "in": "/", "name": "Other", "kind": "folder" }),
     );
-    let mut command = mac.command(&server);
-    let args: Vec<_> = command.get_args().map(ToOwned::to_owned).collect();
-    let args = args.iter().map(|one| match one.to_str() {
-        Some("/Work") => "/Other".into(),
-        _ => one.clone(),
-    });
-    let mut other = nbk();
-    other.args(args).arg("--once").env("NBK_KEY", &mac.key);
-    command = other;
-    let done = command.output().unwrap();
-    let said = String::from_utf8_lossy(&done.stderr);
+    let other = |fine: bool| {
+        let done = mac.with(&server, "/Other").arg("--once").output().unwrap();
+        assert_eq!(done.status.success(), fine);
+        String::from_utf8_lossy(&done.stderr).into_owned()
+    };
+    let said = other(false);
     assert!(said.contains("in step with Work already"), "{said}");
+    let done = mac.command(&server).arg("--forget").output().unwrap();
+    assert!(done.status.success(), "{done:?}");
+    assert!(!mac.folder.join(".node.black").exists());
+    other(true);
+    for path in ["/Work/plan.md", "/Other/plan.md"] {
+        let read = server.ok("/v1/read", json!({ "ref": path }));
+        assert_eq!(read["text"], "one", "{path}");
+    }
 }
 
 #[test]

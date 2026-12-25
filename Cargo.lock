@@ -2528,7 +2528,6 @@ dependencies = [
  "nbk-table",
  "nbk-tree",
  "nbk-users",
- "percent-encoding",
  "rmcp",
  "rustix",
  "serde",
