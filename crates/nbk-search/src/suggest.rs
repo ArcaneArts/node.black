@@ -161,9 +161,7 @@ fn nodes(
     above: &[Words],
     limit: usize,
 ) -> Result<Vec<Scored>> {
-    if let Some(few) = look.few()? {
-        look.also(few);
-    }
+    look.only_few()?;
     let mut places = BTreeSet::new();
     let used = look.used_places(80)?;
     if terms.is_empty() {

@@ -20,6 +20,7 @@ mod ids;
 mod live;
 mod nodes;
 mod notices;
+mod own;
 mod passage;
 mod past;
 mod people;
@@ -91,6 +92,8 @@ pub(crate) struct Inner {
     live: live::Live,
     defined: acting::Defined,
     runs: runs::Runs,
+    /// What makes stand-ins for secrets impossible to guess, once it is needed.
+    salt: Mutex<Option<String>>,
     turns: acting::Turns,
     passages: talks::Passages,
     /// What searching uses, once somebody turned that on.
