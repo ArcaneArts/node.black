@@ -2,6 +2,8 @@
 //! They are small, and every program that knows the format opens them.
 
 pub mod art;
+pub mod film;
+pub mod font;
 pub mod office;
 pub mod paper;
 pub mod pdf;
