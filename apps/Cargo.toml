@@ -2,7 +2,7 @@
 # and needs none of the system libraries it wants on Linux.
 [workspace]
 resolver = "3"
-members = ["shell", "shell/build", "main"]
+members = ["desktop", "shell", "shell/build", "main"]
 
 [workspace.package]
 version = "0.0.0"
@@ -13,6 +13,7 @@ repository = "https://github.com/ArcaneArts/node.black"
 publish = false
 
 [workspace.dependencies]
+nbk-desktop = { path = "desktop" }
 nbk-shell = { path = "shell" }
 nbk-shell-build = { path = "shell/build" }
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }

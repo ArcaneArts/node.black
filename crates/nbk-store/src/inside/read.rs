@@ -152,7 +152,10 @@ impl Question {
                 format!("id IN ({})", ids.join(", "))
             }
             Is::Missing => format!("{v} IS NULL"),
-            Is::There => format!("{v} IS NOT NULL"),
+            // Only a missing value comes before minus infinity. SQLite does not
+            // skip the missing ones in an index for `IS NOT NULL`, so a list
+            // with fewer than its limit would read every record there is.
+            Is::There => format!("{v} >= -9e999 COLLATE NOCASE"),
             Is::Equal => self.equal(&v, &t, &only.value),
             Is::Not => format!("NOT ifnull({}, 0)", self.equal(&v, &t, &only.value)),
             Is::OneOf => {

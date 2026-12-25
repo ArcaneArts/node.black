@@ -8,7 +8,7 @@ import { crosshairCursor, drawSelection, dropCursor, EditorView, highlightActive
 import { classHighlighter } from '@lezer/highlight';
 import { beside, type BesideOptions } from './beside.ts';
 import { finding } from './find.ts';
-import { indentOf } from './indent.ts';
+import { byBrackets, indentOf } from './indent.ts';
 import { languageOf } from './language.ts';
 
 export interface CodeOptions extends BesideOptions {
@@ -71,6 +71,7 @@ export function code({ name, wrap = false, bare = false, ...rest }: CodeOptions,
     beside(rest),
     bare ? [] : [folding, foldGutter({ markerDOM: fold }), highlightActiveLine()],
     history(),
+    bare ? [] : byBrackets,
     fine ? drawSelection() : [],
     dropCursor(),
     EditorState.allowMultipleSelections.of(true),

@@ -60,7 +60,7 @@ pub use graph::Strand;
 pub use id::Id;
 pub use merge::{Check, Conflict, Conflicts, How, Merge, Merged, Part, Side, Solved};
 pub use path::RepoPath;
-pub use refs::{Branch, Branches, RefChange, Tag};
+pub use refs::{Branch, Branches, Move, RefChange, Tag};
 pub use search::{Found, FoundLine, Matches, Search};
 pub use serve::{Door, Input, Output, Service, Session, Style, gunzip};
 pub use tree::{Entry, EntryKind, Folder, Submodule};
@@ -149,7 +149,7 @@ impl Repo {
     }
 
     /// The same repository, used by someone in particular. Git notes them down
-    /// next to every branch they move, and [`moved`](Repo::moved) reads it.
+    /// next to every branch they move, and [`moves`](Repo::moves) reads it.
     pub fn used_by(mut self, who: &str) -> Self {
         self.who = Some(who.into());
         self

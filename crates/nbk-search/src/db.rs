@@ -179,6 +179,11 @@ impl Db {
         } else if version != VERSION {
             return Err(Fault::Damaged);
         }
+        // Copying the log into the file is most of the work of making a large
+        // index, because the pages it changes are all over the file. Done after
+        // 64 MB and not after 4, each page is copied far less often.
+        let _: i64 = conn.query_row("PRAGMA wal_autocheckpoint = 16000", (), |row| row.get(0))?;
+        let _: i64 = conn.query_row("PRAGMA journal_size_limit = 8000000", (), |row| row.get(0))?;
         Ok(Self {
             path: path.to_owned(),
             writer: Mutex::new(conn),

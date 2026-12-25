@@ -346,9 +346,11 @@ export const PAGE_CHECKS: Check[] = [
       await page.keyboard.insertText(' at noon');
       await page.keyboard.insertText(' ');
       await page.keyboard.insertText('sharp');
-      must((await text(page)).includes('**14 January at noon sharp**.'), 'a suggested word broke the bold');
+      const line = async () => (await text(page)).split('\n').find((one) => one.includes('14 January'));
+      const was = before.split('\n').find((one) => one.includes('14 January')) ?? '';
+      same(await line(), was.replace('14 January**', '14 January at noon sharp**'), 'a suggested word');
       await press(page, 'Backspace');
-      must((await text(page)).includes('**14 January at noon shar**.'), 'Backspace took something else');
+      same(await line(), was.replace('14 January**', '14 January at noon shar**'), 'Backspace');
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       same(wide, 0, 'scrolls sideways');
     },

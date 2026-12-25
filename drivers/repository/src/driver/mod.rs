@@ -21,6 +21,8 @@ mod actions;
 mod door;
 mod kind;
 mod look;
+mod pulls;
+mod reviewing;
 mod tips;
 
 use crate::git::{self, Git, Id, Person, Repo, RepoPath};
@@ -130,6 +132,7 @@ impl Driver for Repositories {
 
     async fn check(&self, cx: &Cx, edits: &[Edit]) -> Result<()> {
         access::check(cx, edits)?;
+        pulls::check(cx, edits).await?;
         tips::check(cx, edits).await
     }
 
@@ -197,6 +200,12 @@ impl Driver for Repositories {
                 count: cx.count(&query).await?,
             });
         }
+        let open = Query::of(kind::PULL, 0).only("state", Is::Equal, "open");
+        stats.push(Stat {
+            id: "pulls".into(),
+            name: "Open pull requests".into(),
+            count: cx.count(&open).await?,
+        });
         Ok(stats)
     }
 

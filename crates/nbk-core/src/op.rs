@@ -160,24 +160,49 @@ operations! {
         limit: Option<usize>,
     }
 
-    /// Nodes and records by their text, best first. Finds only what you can
-    /// open.
+    /// Nodes and records by their names and their text, best first. Finds only
+    /// what you can open.
     Search "search" (Looks, Needs::SignIn) -> Page<Hit> {
-        /// The words to look for.
+        /// The words to look for. Also `"these after one another"`, `-without`,
+        /// `from:dana`, `has:file`, `is:done`, `in:projects`, `kind:folder`,
+        /// `before:2026-12-01`, `after:2026-11` and `on:yesterday`.
         text: String,
         /// Only what is somewhere below this.
         under: Option<Target>,
         /// Only in this kind of node.
         kind: Option<String>,
+        /// Only what this user wrote, sent or made.
+        by: Option<String>,
+        /// Only what comes with something: `file`, `link`, `picture`.
+        has: Option<String>,
         /// Only what happened or was written at this time or later, in
         /// milliseconds since 1970.
         from: Option<Time>,
         /// Only what happened or was written before this time, in milliseconds
         /// since 1970.
         to: Option<Time>,
+        /// How far your clock is ahead of UTC, in minutes, for days in the
+        /// text.
+        ahead: Option<i32>,
         /// Where the last page ended.
         after: Option<String>,
         /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// Names that fit what was typed so far, best first, with what you used
+    /// lately before the rest. For a link, a path, or choosing somebody.
+    Suggest "suggest" (Looks, Needs::SignIn) -> Vec<Suggestion> {
+        /// What was typed so far. Empty gives what you used last, and
+        /// `projects/ap` what is in a folder with that name.
+        text: String,
+        /// What to suggest. Left out, everything.
+        what: Option<Suggested>,
+        /// Only what is somewhere below this.
+        under: Option<Target>,
+        /// Only this kind of node.
+        kind: Option<String>,
+        /// How many at most. Left out, 8.
         limit: Option<usize>,
     }
 
