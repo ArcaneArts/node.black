@@ -583,6 +583,46 @@ async fn what_the_door_doubts_is_among_the_spam() {
     assert_eq!(came.text("doubt"), "");
 }
 
+/// Somebody who got the same letter knows its ID, its date, who it is from and what
+/// it is about. They send one of their own with all of these, and are faster than
+/// the real one, which has to wait a minute at the door.
+#[tokio::test]
+async fn a_forged_letter_does_not_take_the_place_of_the_real_one() {
+    let from = "Bank <pay@bank.test>";
+    let letter = |text: &str| mail("1@bank.test", from, "Your contract", "", text);
+    let not = Some("It is not from bank.test, whatever it says");
+    let (forged, real) = (
+        letter("Sign at http://eve.test"),
+        letter("It ends on Friday."),
+    );
+    for (doubt, folder) in [(not, "spam"), (None, "inbox")] {
+        let case = Case::new().await;
+        case.comes(HI, doubt, &forged).await.unwrap();
+        // The other server hears that we have it. So we have to.
+        case.comes(HI, None, &real).await.unwrap();
+        case.comes(HI, None, &real).await.unwrap();
+        let all = case.rig.records("message");
+        assert_eq!(all.len(), 2, "each once: {all:#?}");
+        let find = |start: &str| all.iter().find(|m| m.text("start").contains(start));
+        let real = find("Friday").expect("the real one is here");
+        assert_eq!(real.texts("folders"), ["inbox"]);
+        assert_eq!(real.text("doubt"), "");
+        let forged = find("Sign").expect("the other one is here too");
+        assert_eq!(forged.texts("folders"), [folder]);
+    }
+
+    // They pass on the very same letter, from where it proves nothing.
+    let case = Case::new().await;
+    case.comes(HI, not, &real).await.unwrap();
+    assert_eq!(case.message("Your contract").texts("folders"), ["spam"]);
+    case.comes(HI, None, &real).await.unwrap();
+    let all = case.rig.records("message");
+    assert_eq!(all.len(), 1, "{all:#?}");
+    assert_eq!(all[0].texts("folders"), ["inbox"]);
+    assert_eq!(all[0].text("doubt"), "");
+    assert_eq!(case.told(), ["Bank: Your contract"]);
+}
+
 #[tokio::test]
 async fn it_learns_what_is_junk_from_what_people_do() {
     let case = Case::new().await;
