@@ -414,6 +414,13 @@ fn take(store: &Store, i: usize) -> String {
     format!("{answer:?}")
 }
 
+/// Tells the first chapter, all of it.
+pub fn story(store: &Store) {
+    for i in chapter(0) {
+        take(store, i);
+    }
+}
+
 fn act(store: &Store, i: usize) -> Result<Saved> {
     // From a day before the end of 2026, half a day at a time.
     let at = 1_798_675_200_000 + i as i64 * 43_200_000;
@@ -433,9 +440,9 @@ struct Clean {
 }
 
 /// Everything in a folder, by path. A folder has no bytes.
-type Files = BTreeMap<PathBuf, Option<Vec<u8>>>;
+pub type Files = BTreeMap<PathBuf, Option<Vec<u8>>>;
 
-fn pack(top: &Path) -> Files {
+pub fn pack(top: &Path) -> Files {
     let mut files = Files::new();
     let mut folders = vec![top.to_owned()];
     while let Some(folder) = folders.pop() {

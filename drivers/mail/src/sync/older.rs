@@ -47,8 +47,7 @@ impl Sync<'_> {
             };
             base.low = Some(low);
             if !uids.is_empty() {
-                let heads = self.imap.heads(&uids).await?;
-                self.add(&folder, heads, false).await?;
+                self.take_in(&folder, &uids, false).await?;
                 return Ok(true);
             }
         }

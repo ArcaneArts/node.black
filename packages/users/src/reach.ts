@@ -58,6 +58,8 @@ export function mapOf({ top, folders, own, users }: { top: { id: string; name: s
   return own ? { ...all, children: [own.open ? spot(own.id, own.name, 1) : { id: own.id, name: own.name, shut: true, children: [] }, ...all.children] } : all;
 }
 
+/** What is straight inside of one of them, by name. */
+export const insideOf = (map: Spot, id: string): string[] => flat(map).find((one) => one.id === id)?.children.map((one) => one.name) ?? [];
 export const flat = (at: Spot): Spot[] => [at, ...at.children.flatMap(flat)];
 export const leaves = (at: Spot): number => (at.children.length === 0 ? 1 : at.children.reduce((sum, one) => sum + leaves(one), 0));
 /** From the top down to a folder, with itself at the end. */
