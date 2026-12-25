@@ -147,3 +147,32 @@ fn a_phone_finds_the_calendars_and_keeps_up() {
     assert_eq!(ask(&phone, "DELETE", &file, &gone, "").status, 204);
     assert_eq!(ask(&phone, "GET", &file, &[], "").status, 404);
 }
+
+/// What the Calendar app gives to a phone: a key for the calendars that were
+/// chosen, and for nothing else.
+#[test]
+fn a_key_for_one_calendar_opens_only_that() {
+    let (_server, sam) = start();
+    let calendar = sam.make("/", "sailing", "calendar");
+    let closed = sam.make("/", "money", "calendar");
+    let only = json!({ "name": "A phone", "kind": "key", "level": "write", "only": [calendar] });
+    let phone = sam.connect(only);
+    let list = props("<displayname/>");
+    let list = ask(
+        &phone,
+        "PROPFIND",
+        "/dav/calendars/",
+        &[("depth", "1")],
+        &list,
+    );
+    assert!(
+        list.status == 207 && list.text.contains("sailing") && !list.text.contains("money"),
+        "{}",
+        list.text
+    );
+    let file = |calendar: &str| format!("/dav/calendars/{}/dinner.ics", &calendar["node:".len()..]);
+    let put = ask(&phone, "PUT", &file(&calendar), &[], DINNER);
+    assert_eq!(put.status, 201, "{}", put.text);
+    let put = ask(&phone, "PUT", &file(&closed), &[], DINNER);
+    assert_eq!(put.status, 404, "{}", put.text);
+}
