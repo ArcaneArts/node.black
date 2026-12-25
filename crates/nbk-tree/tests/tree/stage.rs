@@ -1,6 +1,6 @@
 //! A small organization on real storage, and drivers to try things with.
 
-use crate::hooked::{AfterEdit, Hooked};
+use crate::hooked::{Hooked, Hooks};
 use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Error, Limits, Op};
 use nbk_driver::*;
 use nbk_store::Store;
@@ -18,7 +18,7 @@ pub struct Stage {
     pub dana: Caller,
     pub clock: Arc<AtomicI64>,
     pub trouble: Arc<Mutex<Vec<String>>>,
-    pub after_edit: AfterEdit,
+    pub hooks: Hooks,
     folder: tempfile::TempDir,
 }
 
@@ -26,13 +26,13 @@ fn open(
     folder: &std::path::Path,
     clock: &Arc<AtomicI64>,
     trouble: &Arc<Mutex<Vec<String>>>,
-    after_edit: &AfterEdit,
+    hooks: &Hooks,
 ) -> Tree {
     let (clock, trouble) = (clock.clone(), trouble.clone());
     Tree::open(Setup {
         storage: Arc::new(Hooked {
             store: Store::open(folder).unwrap(),
-            after_edit: after_edit.clone(),
+            hooks: hooks.clone(),
         }),
         drivers: vec![
             Arc::new(Basics),
@@ -70,8 +70,8 @@ impl Stage {
         let folder = tempfile::tempdir().unwrap();
         let clock = Arc::new(AtomicI64::new(1_798_128_000_000));
         let trouble = Arc::default();
-        let after_edit = AfterEdit::default();
-        let tree = open(folder.path(), &clock, &trouble, &after_edit);
+        let hooks = Hooks::default();
+        let tree = open(folder.path(), &clock, &trouble, &hooks);
         assert!(tree.is_new());
         let code = tree.found("Tidewater", "Dana").await.unwrap().code;
         let dana = enter(&tree, &code).await;
@@ -80,7 +80,7 @@ impl Stage {
             dana,
             clock,
             trouble,
-            after_edit,
+            hooks,
             folder,
         }
     }
@@ -92,17 +92,17 @@ impl Stage {
             dana,
             clock,
             trouble,
-            after_edit,
+            hooks,
             folder,
         } = self;
         drop(tree);
-        let tree = open(folder.path(), &clock, &trouble, &after_edit);
+        let tree = open(folder.path(), &clock, &trouble, &hooks);
         Self {
             tree,
             dana,
             clock,
             trouble,
-            after_edit,
+            hooks,
             folder,
         }
     }

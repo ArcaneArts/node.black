@@ -655,3 +655,94 @@ async fn apps_find_what_they_show_wherever_it_is() {
         [""; 0]
     );
 }
+
+/// Lets somebody do something at the very moment before the next save.
+fn meanwhile(stage: &Stage, who: &Caller, id: &str, input: Value) {
+    let (tree, who) = (stage.tree.clone(), who.clone());
+    let op = Op::parse(id, input).unwrap();
+    let runtime = tokio::runtime::Handle::current();
+    stage.hooks.before_save.set(move || {
+        let done =
+            std::thread::spawn(move || runtime.block_on(async { tree.run(&who, op.into()).await }));
+        done.join().unwrap().unwrap();
+    });
+}
+
+/// Others keep adding to a list while somebody takes something back. That is
+/// not a reason to give up, unless they changed the same.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_undo_does_not_give_up_because_others_are_busy() {
+    let (stage, sam) = office().await;
+    let list = stage.make("/work", "list", "list").await;
+    let add = |title: &str| json!({ "ref": list, "action": "add", "input": { "title": title } });
+    let boat = stage.ok(&sam, "call", add("Boat")).await["reply"].clone();
+    let count = json!({ "ref": list, "action": "count", "on": boat });
+    let counted = async || {
+        let query = json!({ "ref": list, "query": { "kind": "thing", "limit": 10 } });
+        let all = stage.ok(&sam, "query", query).await["items"].clone();
+        let all = all.as_array().unwrap().clone();
+        let boat = all.iter().find(|thing| thing["id"] == boat).unwrap();
+        (all.len(), boat["fields"]["count"].clone())
+    };
+
+    let change = stage.ok(&sam, "call", count.clone()).await["change"].clone();
+    let undo = json!({ "changes": [change] });
+    meanwhile(&stage, &stage.dana, "call", add("Raft"));
+    let undone = stage.ok(&sam, "undo", undo).await;
+    assert!(stage.hooks.before_save.is_done());
+    assert_eq!(undone["changes"], json!([change]), "{undone:#}");
+    assert_eq!(counted().await, (2, Value::Null));
+
+    // Nobody loses what they did to the same thing.
+    let change = stage.ok(&sam, "call", count.clone()).await["change"].clone();
+    let undo = json!({ "changes": [change] });
+    meanwhile(&stage, &stage.dana, "call", count);
+    let undone = stage.ok(&sam, "undo", undo).await;
+    assert_eq!(whys(&undone), ["list: changed_since"], "{undone:#}");
+    let who = &undone["skipped"][0]["why"]["who"];
+    assert_eq!(who["user"]["name"], "Dana", "{undone:#}");
+    assert_eq!(counted().await, (2, json!(2)));
+
+    // The same for a file.
+    write(&stage, &sam, "/work/plan.txt", "good").await;
+    write(&stage, &sam, "/work/plan.txt", "bad").await;
+    let history = json!({ "ref": "/work/plan.txt" });
+    let change = stage.ok(&sam, "history", history).await["items"][0]["change"].clone();
+    let better = json!({ "ref": "/work/plan.txt", "text": "better" });
+    meanwhile(&stage, &stage.dana, "write", better);
+    let undone = stage.ok(&sam, "undo", json!({ "changes": [change] })).await;
+    assert_eq!(whys(&undone), ["plan.txt: changed_since"], "{undone:#}");
+    assert_eq!(text(&stage, "/work/plan.txt").await, "better");
+}
+
+/// The same with nobody holding back: five people add, and one takes back.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_undo_gets_through_a_crowd() {
+    let (stage, sam) = office().await;
+    let stage = std::sync::Arc::new(stage);
+    let list = stage.make("/work", "list", "list").await;
+    let add = json!({ "ref": list, "action": "add", "input": { "title": "Boat" } });
+    let boat = stage.ok(&sam, "call", add.clone()).await["reply"].clone();
+    let busy: Vec<_> = (0..5)
+        .map(|_| {
+            let (stage, add) = (stage.clone(), add.clone());
+            tokio::spawn(async move {
+                for _ in 0..20 {
+                    stage.ok(&stage.dana, "call", add.clone()).await;
+                }
+            })
+        })
+        .collect();
+    let count = json!({ "ref": list, "action": "count", "on": boat });
+    for _ in 0..15 {
+        let change = stage.ok(&sam, "call", count.clone()).await["change"].clone();
+        let undone = stage.ok(&sam, "undo", json!({ "changes": [change] })).await;
+        assert_eq!(undone["changes"], json!([change]), "{undone:#}");
+    }
+    for one in busy {
+        one.await.unwrap();
+    }
+    let query = json!({ "ref": list, "query": { "kind": "thing", "limit": 200 } });
+    let all = stage.ok(&sam, "query", query).await["items"].clone();
+    assert_eq!(all.as_array().unwrap().len(), 101);
+}
