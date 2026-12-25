@@ -4,7 +4,7 @@ use crate::contents::WORTH_IT;
 use crate::crowd::{Crowd, Seated};
 use crate::door::Door;
 use crate::reply::Reply;
-use crate::{connect, kinds, live, mcp, operations, protocols, sign_in, texts, uploads};
+use crate::{connect, kinds, left, live, mcp, operations, protocols, sign_in, texts, uploads};
 use axum::extract::{Request, State};
 use axum::http::{Extensions, HeaderMap, header};
 use axum::response::Response;
@@ -103,6 +103,7 @@ fn routes(door: Arc<Door>) -> Router {
         .route("/.well-known/caldav", any(protocols::well_known))
         .fallback(other)
         .layer(CompressionLayer::new().compress_when(WorthIt))
+        .layer(axum::middleware::from_fn(left::take))
         .with_state(door)
 }
 

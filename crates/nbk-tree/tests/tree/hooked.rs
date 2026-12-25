@@ -38,6 +38,8 @@ impl Hook {
 pub struct Hooks {
     pub after_edit: Hook,
     pub before_save: Hook,
+    /// Right after something is saved in a node, before whoever did it hears of it.
+    pub after_save: Hook,
     /// After something was looked up in a folder, before whoever asked has it.
     pub after_look: Hook,
     /// How often the shares, the settings or the contents of one node were asked
@@ -56,7 +58,9 @@ impl Storage for Hooked {
     }
     fn save(&self, save: Save) -> Result<Saved> {
         self.hooks.before_save.now();
-        self.store.save(save)
+        let saved = self.store.save(save);
+        self.hooks.after_save.now();
+        saved
     }
     fn edit(&self, edit: Edit) -> Result<Saved> {
         self.store.edit(edit)

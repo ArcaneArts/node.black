@@ -194,6 +194,7 @@ impl Inner {
                 if changed.node == TOP && changed.what == "settings" {
                     self.live.ring(Bell::Defaults);
                 }
+                self.after_change_elsewhere(&changed);
                 let _ = self.live.bells.send(Bell::Changed(Arc::new(changed)));
             }
         }
