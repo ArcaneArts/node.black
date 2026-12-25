@@ -131,6 +131,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Files kept with Git LFS show up as the small text files that stand for them.
 - A link in a repository, or a file from another repository in it, is listed below a branch as something of its own and cannot be opened there.
 - Notes in Git can be pushed and fetched, and nothing shows them.
+- A pull request cannot merge itself once everything is ready. Somebody has to press.
+- A branch can be brought up to date with a merge, not with a rebase.
+- A line that a comment is about is lost if the file was renamed and more than half of it changed.
+- Whoever may write can report a check. There is no way to say that only a certain program may.
 
 ## Server
 

@@ -614,6 +614,14 @@ Below the node, `main/src/lib.rs` is a file on a branch, and a commit's ID in pl
 
 An Admin can protect branches by a pattern such as `release/*`: commits cannot be taken out, the branch cannot be removed, or it changes only through a pull request. The rules hold for pushes and for every action, and can leave out certain people.
 
+**Pull requests** are records in the node.
+
+- They follow their branch. When somebody merges by hand and pushes the result, or a crash comes between moving the branch and writing it down, the pull request still ends up as merged.
+- A protected branch can ask for a number of approvals, for certain checks and for one way of merging. An approval by someone who may only read is shown and does not count. An approval is for one target branch, and a rule can make it end with the next commit.
+- Checks come from outside. A program reports `passed` or `failed` for a commit with the action `report_check`.
+- Comments on lines are ordinary comments on the pull request that name a commit, a file and a line. `follow_lines` says where those lines are now, also in a file that was renamed. A suggestion is applied with one press, or several as one commit.
+- Conflicts can be solved in the browser, while merging or on the branch itself.
+
 A project is an ordinary folder that holds a repository next to its documents and files. Cloning gets the repository and nothing else.
 
 Running CI needs somewhere to run code, and that is part of the parked cloud work. Until then a repository can mirror to GitHub and use its CI.
