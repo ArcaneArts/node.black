@@ -17,6 +17,8 @@ export type Access = {
   kept_out: Has[];
   /** Whether only Admins come in from above. */
   limited: boolean;
+  /** Links that show this to anybody who has them. Only told to Admins. */
+  links: OpenLink[];
   /** The node. */
   ref: Ref;
   /** Its revision. */
@@ -219,7 +221,7 @@ export type Connection = {
 };
 
 /** What a connection is. */
-export type ConnectionKind = "ai" | "key" | "device" | "browser";
+export type ConnectionKind = "ai" | "key" | "device" | "browser" | "link";
 
 /** The contents of a node, or of something in one. */
 export type Contents = {
@@ -829,6 +831,26 @@ export type OpenedPage = {
   items: Opened[];
   /** Send this as `after` to get the next page. Null at the end. */
   next: string | null;
+};
+
+/** A link that shows something to anybody who has it. */
+export type OpenLink = {
+  /** Who made it. It ends when they are not an Admin there any more. */
+  by: UserName;
+  /** Its ID. The link itself was only shown once. */
+  id: string;
+  /** Whether it asks for a password. */
+  locked: boolean;
+  /** When. */
+  made: number;
+  /** The name it was given. */
+  name: string;
+  /** What it leads to: this node, or a folder that this is in. */
+  to: Crumb;
+  /** When it ends by itself. */
+  until: number | null;
+  /** When somebody last used it. */
+  used: number | null;
 };
 
 /** Words in a text that somebody wrote about. */
@@ -1945,6 +1967,28 @@ export interface Operations {
     };
     answer: Access;
   };
+  /** Makes a link that shows a node, and what is in it, to anybody who has the link. They need no account, and can look and download. A folder in it with a list of its own stays closed. The answer has the secret part of the link, once: `/open/` and the key. */
+  make_link: {
+    input: {
+      /** A name to recognize it by. Left out, the name of the node. */
+      name?: string | null | undefined;
+      /** The node. */
+      ref: Target;
+      /** When it ends by itself, in milliseconds since 1970. Left out, never. */
+      until?: number | null | undefined;
+    };
+    answer: Connected;
+  };
+  /** Ends a link, whoever made it. Which ones there are is in `get_access`. */
+  end_link: {
+    input: {
+      /** The ID of the link. */
+      id: string;
+      /** The node it leads to. */
+      ref: Target;
+    };
+    answer: Done;
+  };
   /** Asks the Admins of something for access to it. However often this is used, they get one notice. */
   ask_access: {
     input: {
@@ -2453,6 +2497,8 @@ export const OPERATIONS = {
   share: { does: 'changes', body: 'none' },
   unshare: { does: 'changes', body: 'none' },
   limit: { does: 'changes', body: 'none' },
+  make_link: { does: 'changes', body: 'none' },
+  end_link: { does: 'changes', body: 'none' },
   ask_access: { does: 'changes', body: 'none' },
   refuse_access: { does: 'changes', body: 'none' },
   shared: { does: 'looks', body: 'none' },

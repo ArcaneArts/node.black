@@ -481,7 +481,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       else if (above && node.limited) keptOut.push({ ...has, level: above.share.level });
     }
     out.sort((a, b) => RANK[b.level] - RANK[a.level]);
-    return { ref: refOf(node.id), rev: node.rev, users: out, limited: node.limited, kept_out: keptOut, asked: levelOf(node.id) === 'admin' ? (askedAccess.get(node.id) ?? []) : [] };
+    return { ref: refOf(node.id), rev: node.rev, users: out, limited: node.limited, kept_out: keptOut, asked: levelOf(node.id) === 'admin' ? (askedAccess.get(node.id) ?? []) : [], links: [] };
   };
   const userOf = (node: Node): Answer<'me'>['user'] => ({ id: node.id, handle: node.name, name: node.called ?? node.name, avatar: node.avatar, state: node.off ? 'off' : 'on', picture: null, made: node.made });
   const top = () => [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;

@@ -255,6 +255,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
+- Through a link for anybody, a folder cannot be downloaded in one piece.
+- What is no file or folder, such as a calendar, shows nothing through a link.
+- Where it says who opened something, a stranger with a link counts as whoever made it, "through" the name of the link.
+- That somebody made a link is not in the history of the folder. Admins see it where access is shown.
 - While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.
 
 ## Tables
