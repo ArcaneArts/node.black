@@ -90,6 +90,9 @@ export function go(to: string, from?: string): void {
 /** Changes the address without a new step for Back, such as after a rename or
  * when a dialog closes. */
 export function replace(to: string): void {
+  // Back was pressed and is being drawn. The address is the one of the page
+  // before already, and the page that goes away has no say in it.
+  if (here() !== now.address) return;
   history.replaceState(null, '', to);
   arrive();
 }

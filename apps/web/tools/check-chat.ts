@@ -338,6 +338,9 @@ export const CHAT: Check[] = [
       await page.getByRole('menuitem', { name: 'Delete' }).click();
       await id(page, 'heavy').getByText('This message was deleted.').waitFor();
       await id(page, 'heavy').getByText('4 replies').waitFor();
+      // The notice with Undo does not lie on Send.
+      const [notice, writing] = [await page.locator('.nb-notices').boundingBox(), await page.locator('.nb-foot .nb-compose').boundingBox()];
+      must(notice !== null && writing !== null && notice.y + notice.height <= writing.y, `the notice ends at ${notice && notice.y + notice.height}, and the bar begins at ${writing?.y}`);
       await page.getByRole('button', { name: 'Undo' }).click();
       await id(page, 'heavy').getByText('Then we do the two heavy ones first.').waitFor();
     },

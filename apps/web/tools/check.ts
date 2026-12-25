@@ -24,6 +24,22 @@ const dialog = (page: Page) => page.getByRole('dialog');
 
 const CHECKS: Check[] = [
   {
+    name: 'tree: back is not undone by the page it leaves', at: '/at/projects', on: desktop,
+    async run(page) {
+      await page.locator(row('crew')).dblclick();
+      await heading(page, 'crew');
+      // The moment between the new address and the new page, made long enough to
+      // have something happen in it.
+      await page.evaluate(() => Object.assign(document, { startViewTransition: (change: () => void) => { setTimeout(change, 700); return { ready: Promise.resolve() }; } }));
+      await page.evaluate(() => history.back());
+      await page.waitForURL(/\/at\/projects$/);
+      await other(page, 'dana', 'move', { ref: 'node:crew', name: 'team' });
+      await heading(page, 'projects');
+      await page.waitForTimeout(200);
+      same(new URL(page.url()).pathname, '/at/projects', 'the address');
+    },
+  },
+  {
     name: 'tree: right-click, the button and the keyboard open the same menu', at: '/at/projects/api', on: desktop,
     async run(page) {
       await page.locator(row('contracts')).click({ button: 'right' });
