@@ -116,7 +116,7 @@ export const CASES: readonly Case[] = [
     await page.getByText('Goes out when you are back online').waitFor();
   } },
   { id: 'chat-read', to: '/at/projects/harbor%20news?me=lee' },
-  { id: 'chat-no-access', to: `${CREW}/keys?me=lee` },
+  { id: 'chat-no-access', to: '/at/legal/keys?me=lee' },
   { id: 'chat-menu', to: `${CREW}/harbor`, then: async (page, phone) => {
     const mine = page.locator('[data-message="m13"]');
     if (phone) await mine.dispatchEvent('contextmenu', { clientX: 200, clientY: 300 });

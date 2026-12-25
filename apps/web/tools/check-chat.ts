@@ -141,6 +141,27 @@ export const CHAT: Check[] = [
     },
   },
   {
+    name: 'chat: opens at its end, and stays there while the editor starts', at: HARBOR, on: { ...desktop, ...still },
+    async run(page) {
+      // Where the last message is, in every frame from the first one.
+      await page.addInitScript(() => {
+        const tops: number[] = [];
+        const look = () => {
+          const last = [...document.querySelectorAll('[data-message]')].at(-1);
+          if (last) tops.push(Math.round(last.getBoundingClientRect().top));
+          requestAnimationFrame(look);
+        };
+        Object.assign(window, { tops });
+        look();
+      });
+      await page.reload();
+      await open(page);
+      await page.waitForTimeout(300);
+      const tops = await page.evaluate(() => [...new Set((window as unknown as { tops: number[] }).tops)]);
+      same(tops.length, 1, `places the last message was at (${tops.join(', ')})`);
+    },
+  },
+  {
     name: 'chat: reacting, taking it back, and seeing others do it', at: HARBOR, on: { ...desktop, ...still },
     async run(page) {
       await open(page);

@@ -109,9 +109,9 @@ export function seeds(now: number, large: boolean): readonly Seed[] {
     channel('harbor', 'harbor', [about('Everything on the water', 'Boats, ropes, weather, and who has the key.'), ...harbor], { personal: { sam: readTo(harbor, 'm14'), dana: readTo(harbor, 'm17') } }),
     channel('general', 'general', [about('For everyone'), ...general], { personal: { sam: readTo(general, 'm2') }, shares: {} }),
     channel('weather', 'weather', [about('What the sky does')]),
-    // Lee may only read this one, and not even see what is in the next.
+    // Lee may only read this one, and cannot see the next: it is in a folder that is closed to them.
     channel('news', 'harbor news', [about('What the harbor office says'), ...talk(now, [say(DAY + 60, 'dana', 'The lift bridge stays closed on 2 and 3 January. Whoever has to get out goes before the new year.', { signs: { '👀': ['sam'] } }), say(70, 'dana', 'New: the fuel dock opens at seven, not at six.')])], { parent: 'projects' }),
-    channel('keys', 'keys', talk(now, [say(90, 'dana', 'The code for the new lock is on the back of the old one.')]), { limited: true }),
+    channel('keys', 'keys', talk(now, [say(90, 'dana', 'The code for the new lock is on the back of the old one.')]), { parent: 'legal' }),
     channel('minutes-talk', LONG.replace(/\.pdf$/, ''), talk(now, [say(50, 'lee', 'This channel has the longest name we could think of.'), say(49, 'sam', 'It does.')])),
     ...(large ? [channel('log', 'log', logOf(now), { personal: { sam: [{ kind: 'read', id: 'channel', fields: { n: LARGE - 137 } }] } })] : []),
   ];
