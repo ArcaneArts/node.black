@@ -43,6 +43,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - node.black does not know who is from outside the organization, so it does not hide their address by itself. Everybody can do that for themselves, if the server passes calls on.
 - If the server is killed in the second after a call ends, the line about that call is missing.
 - After a restart of the server, the line only names people who came back.
+- In the two minutes after a restart, somebody with Read can open a call of the last 24 hours again if they know it. They are in it in their own name.
 - Right after a restart, somebody who lost access in that very moment can be heard for up to 10 more seconds by people who have not heard of it.
 
 ## Mail

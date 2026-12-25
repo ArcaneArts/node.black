@@ -48,11 +48,11 @@ node.black does not know who is from outside the organization, only what somebod
 
 ## Who is in it, and who is not any more
 
-The server knows who is in a call, and keeps that in memory only. Every browser says every 5 seconds that it is still there. Whoever has said nothing for 20 seconds is out, and so is whoever closed the window, at once.
+The server knows who is in a call, and keeps that in memory only. What one browser tells another goes to that one screen, and nobody else can take its name. In a browser, a connection belongs to a person and their screen, and only the server says who somebody is. Every browser says every 5 seconds that it is still there. Whoever has said nothing for 20 seconds is out, and so is whoever closed the window, at once.
 
 The server looks at everybody in a call once a second. If somebody cannot open the conversation any more, was cut off or signed out, they are out: the server tells everybody else, and their browsers end the connection, whatever the one who was sent away does. In the check that took 0.7 seconds.
 
-**The server is started again.** The call goes on, because sound and pictures do not need it. The browsers say again that they are there. For at most 10 seconds they wait for somebody who has not. If the server stays away for two minutes the call ends, because nobody could hear who may not be in it any more.
+**The server is started again.** The call goes on, because sound and pictures do not need it. The browsers say again that they are there. The ID of a call proves where it was, when it began and who began it, so only a call that really was there goes on. For at most 10 seconds they wait for somebody who has not. If the server stays away for two minutes the call ends, because nobody could hear who may not be in it any more.
 
 **The network breaks, or changes from Wi-Fi to cable.** The browsers look for a new way until they find one. After 15 seconds the call says who cannot be reached, and goes on trying.
 
@@ -72,4 +72,4 @@ Any kind of node can have calls. A driver says so with `calls` in its manifest, 
 
 `pnpm --dir apps/web check:calls` starts the demo and three browsers, for Mika, Dana and Jo. Each has a pitch and a color of its own. The check listens to what arrives, finds the pitch in it, and looks at the color of the pictures. It does not trust a connection that says it is there.
 
-It mutes, shares a screen, goes to other pages, cuts the network between the browsers for 15 seconds, kills the server, takes away access, closes a window, and rings. With `WEBKIT=1` one of the three uses the engine of Safari.
+It mutes, shares a screen, goes to other pages, cuts the network between the browsers for 15 seconds, kills the server, moves to a second window, takes away access, closes a window, and rings. Then it closes every direct way, and both have to hear each other through the relay. With `WEBKIT=1` one of the three uses the engine of Safari, and with `SIX=1` six people see and hear each other.

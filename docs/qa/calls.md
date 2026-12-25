@@ -39,8 +39,8 @@ Start with `nbk demo`. Sign in as Mika in one browser and as Jo in the other, an
 ## Never tested
 
 - Real microphones, cameras and speakers, and whether you hear an echo. All tests used made-up ones.
-- Safari itself. Only its engine was tried, with made-up sound.
+- Safari itself. Its engine did all of this in a call with two Chromes, with made-up sound.
 - Firefox.
 - Real phones.
 - Two different networks with a firewall between them. The relay was tested on one computer with every direct way cut.
-- Six people at once.
+- Six people on six computers. Six on one computer heard and saw each other.
