@@ -19,6 +19,7 @@ pub fn all(formats: &Apart) -> Vec<Arc<dyn Driver>> {
         Arc::new(nbk_repository::Repositories::default()),
         Arc::new(nbk_table::Tables),
         Arc::new(nbk_applet::Applets::default().apart(formats.clone())),
+        Arc::new(nbk_automation::Automations),
     ]
 }
 

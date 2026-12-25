@@ -106,7 +106,7 @@ export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel
   const tell = (all: Readonly<Record<string, string>>) => {
     setWrong(all);
     const first = shown.find((one) => all[one.id]);
-    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-field="${first?.id}"] :is(input, textarea, button)`)?.focus());
+    if (first) box.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(first.id)}"] :is(input, textarea, button)`)?.focus();
   };
   const go = async () => {
     const found = Object.fromEntries(shown.flatMap((one) => {

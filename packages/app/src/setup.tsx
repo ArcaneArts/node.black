@@ -3,11 +3,11 @@
 
 import { type Entry, hasPath, type Kind, type Me, type Part, pathOf, refWith, type Status, useAsk, useClient } from '@node-black/client';
 import { copyText, type Lead, type Live, say, type Sync } from '@node-black/ui';
-import { File, Folder, FolderLock } from 'lucide-react';
+import { File, FileSymlink, Folder, FolderLock } from 'lucide-react';
 import { type ComponentType, createContext, type LazyExoticComponent, lazy, type ReactNode, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { Device } from './device.ts';
 import type { Auth } from './sign-in/auth.ts';
-import type { AddressOf, AppWeb, DriverWeb, FileBody, KindWeb, Lazy } from './driver.ts';
+import type { AddressOf, AppWeb, DriverWeb, FileBody, FileOffer, KindWeb, Lazy } from './driver.ts';
 import { go, toApp, toPath, toRef, useRoute } from './route.ts';
 
 /** The phone's own sheet, for sending something to anybody. */
@@ -73,6 +73,8 @@ export interface Kinds {
   apps: readonly AppWeb[];
   /** What a driver draws for a file with this name, in place of a preview. */
   viewerOf: (name: string) => ComponentType<FileBody> | undefined;
+  /** What else can be made of a file. */
+  offersOf: (node: Pick<Entry, 'kind' | 'name' | 'level' | 'ref'>) => readonly FileOffer[];
 }
 
 const ENDINGS: Readonly<Record<string, string>> = {
@@ -101,6 +103,8 @@ export function useKinds(): Kinds {
         const body = files.get(endingOf(name));
         return body && load(body);
       },
+      // Not of a file in an archive, which nobody stored by itself.
+      offersOf: (node) => (node.kind === 'file' && node.level !== null && !node.ref.includes('/') ? drivers.flatMap((one) => one.offers ?? []).filter((one) => one.fits(node.name)) : []),
       shut: (node) => node.level === null && !webs.get(node.kind)?.open,
       nameOf: (node) => {
         const said = kind(node.kind)?.name ?? node.kind;
@@ -111,7 +115,7 @@ export function useKinds(): Kinds {
         if (node.level === null && !web?.open) return { icon: FolderLock };
         const lead = isMade(node) ? web?.lead?.(node, addressOf(node)) : undefined;
         if (lead) return lead;
-        return { icon: web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File) };
+        return { icon: node.kind === 'link' ? FileSymlink : (web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File)) };
       },
       coverOf: (node) => (node.level === null || !isMade(node) ? undefined : webs.get(node.kind)?.cover?.(node, addressOf(node))),
       nowOf: (node, status) => {
@@ -133,10 +137,12 @@ const WHOLE: Part = { kind: 'node' };
 
 /** Where a node opens, or with `at` a part of it. Something below a folder that this person cannot see has
  * no path for them, so it is reached by its ref. */
-export function useAddress(): (node: Pick<Entry, 'ref' | 'above' | 'name' | 'kind'>, more?: { query?: string | undefined; at?: Part | undefined }) => string {
+export function useAddress(): (node: Pick<Entry, 'ref' | 'above' | 'name' | 'kind'> & { link?: string | null }, more?: { query?: string | undefined; at?: Part | undefined }) => string {
   const { appOf, web } = useKinds();
   const { only } = useSetup();
   return useMemo(() => (node, { query = '', at = WHOLE } = {}) => {
+    // A link is the way to something else, and not a place.
+    if (node.link && at.kind === 'node') return toRef(node.link);
     // In an app for one job, what it is about opens in it and not by itself.
     const app = web(node.kind)?.screen && !only ? undefined : appOf(node.kind);
     if (app && (!only || app.id === only)) return `${toApp(app.id)}?open=${encodeURIComponent(at.kind === 'node' ? node.ref : refWith(node.ref, at))}${query && `&${query}`}`;

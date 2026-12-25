@@ -5,6 +5,7 @@
 //! part is left out, and nothing else notices.
 
 mod applets;
+mod automation;
 mod calendar;
 mod chat;
 mod comments;
@@ -45,6 +46,7 @@ pub fn write(script: &mut Script) {
         ("repository", repository::write),
         ("table", tables::write),
         ("applet", applets::write),
+        ("automation", automation::write),
         ("file", comments::write),
         // Last, because it is about what the others made.
         ("file", traces::write),

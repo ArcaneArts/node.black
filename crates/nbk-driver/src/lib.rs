@@ -10,6 +10,7 @@
 
 mod content;
 mod cx;
+mod errand;
 mod error;
 mod manifest;
 mod outcome;
@@ -21,6 +22,7 @@ pub mod shapes;
 pub use async_trait::async_trait;
 pub use content::*;
 pub use cx::*;
+pub use errand::*;
 pub use error::*;
 pub use manifest::*;
 pub use outcome::*;
@@ -105,8 +107,9 @@ pub trait Driver: Send + Sync + 'static {
     /// Undo asks too, with nobody as the caller. So a rule about who may do
     /// something should let nobody through, and a rule about what is valid
     /// should not. Before that, it asks as whoever takes the change back, and
-    /// [`Error::NoAccess`] means that they may not. An Admin of the node may take
-    /// back anything.
+    /// [`Error::NoAccess`] means that they may not. Any other error means that it
+    /// is not valid, and does not stop them. So ask first whose it is, and then
+    /// whether it is valid. An Admin of the node may take back anything.
     async fn check(&self, _cx: &Cx, _edits: &[Edit]) -> Result<()> {
         Ok(())
     }
@@ -224,6 +227,15 @@ pub trait Driver: Send + Sync + 'static {
     /// The text worth finding in one item. The core decides when to ask, and
     /// uses the same answer for search now and embeddings later.
     async fn scrape(&self, _cx: &Cx, _item: &Item) -> Result<Vec<Piece>> {
+        Ok(Vec::new())
+    }
+
+    /// The paths of files this driver lists that are worth finding by name, such
+    /// as those on the main branch of a repository. All of them at once, so leave
+    /// some out if there are very many. Asked again when something in the node
+    /// changed: look at the records that say whether these did, and it is only
+    /// asked again when one of those does.
+    async fn names(&self, _cx: &Cx) -> Result<Vec<String>> {
         Ok(Vec::new())
     }
 

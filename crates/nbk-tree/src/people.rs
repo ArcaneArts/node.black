@@ -31,6 +31,10 @@ impl Person {
                 None => self.account.state,
             },
             picture: self.account.picture.clone(),
+            // These depend on more than the account. See `Inner::user`.
+            status: None,
+            quiet: false,
+            connects: vec![],
             made: self.made,
         }
     }
@@ -133,6 +137,11 @@ pub(crate) struct Me {
     pub really: Option<NodeId>,
     /// Whether an AI is doing this.
     pub ai: bool,
+    /// Others this may not have more than either, if a node does this for
+    /// somebody. See [`errands`](crate::errands).
+    pub also: Vec<Me>,
+    /// How many such nodes are behind this one.
+    pub rounds: u32,
     pub now: Time,
     /// Every folder with something in it that they cannot open, once somebody
     /// asked.
@@ -155,6 +164,8 @@ impl Me {
             late: false,
             looking: false,
             really: None,
+            also: vec![],
+            rounds: 0,
             now,
             hidden: OnceLock::new(),
         }
@@ -166,17 +177,48 @@ impl Me {
 
     /// What they may do somewhere, with the limits of their connection.
     pub fn level(&self, place: &Place) -> Option<Level> {
-        let mut level = place.reach(self.id()).here.level(self.now);
-        if self.looking {
+        let level = self.could(place);
+        match self.looking {
             // Refused before a driver is asked. What it does in a folder, or
             // outside, could not be stopped any more when it comes to saving.
-            level = level.min(Some(Level::Read));
+            true => level.min(Some(Level::Read)),
+            false => level,
         }
+    }
+
+    /// The same, also while a driver only looks around for them. To say what they
+    /// could do there themselves.
+    pub fn could(&self, place: &Place) -> Option<Level> {
+        let level = place.reach(self.id()).here.level(self.now);
+        let level = self.capped(level, place.up().map(|p| &p.id));
+        self.least(level, |other| other.could(place))
+    }
+
+    /// What they would have at something if it was in another folder, such as the
+    /// one it came from.
+    pub fn level_in(&self, place: &Place, folder: &Place) -> Option<Level> {
+        let level = place.reach_in(folder, self.id()).here.level(self.now);
+        let way = folder.up().map(|p| &p.id);
+        let level = self.capped(level, std::iter::once(&place.id).chain(way));
+        self.least(level, |other| other.level_in(place, folder))
+    }
+
+    /// No more than any of the others who are behind this.
+    fn least(&self, level: Option<Level>, of: impl Fn(&Self) -> Option<Level>) -> Option<Level> {
+        self.also.iter().map(of).fold(level, Option::min)
+    }
+
+    /// No more than what they came through may have. `way` leads up from where
+    /// this is.
+    fn capped<'a>(
+        &self,
+        level: Option<Level>,
+        way: impl IntoIterator<Item = &'a NodeId>,
+    ) -> Option<Level> {
         let Some(connection) = &self.connection else {
             return level;
         };
         let on_a_person = self.ai && !self.person.account.avatar;
-        let way = place.up().map(|p| &p.id);
         connection.limits.cap(level, on_a_person, way)
     }
 
@@ -244,6 +286,9 @@ impl Me {
     /// the same ID, and must not get the answer to this one. Neither may an AI
     /// that sees less than whoever it works for.
     pub fn request(&self, id: &str) -> String {
+        if let Some(errand) = self.errand_request(id) {
+            return errand;
+        }
         let limited = |c: &&Conn| c.kind == ConnectionKind::Ai || c.limits != Limits::NONE;
         match self.connection.as_ref().filter(limited) {
             Some(connection) => format!("{}/{}/{id}", self.id(), connection.id),
@@ -432,6 +477,9 @@ impl Inner {
     }
 
     fn as_known(&self, user: &NodeId, connection: Option<&str>, late: bool) -> Result<Me> {
+        if let Some(node) = connection.filter(|id| id.starts_with(crate::errands::NODE)) {
+            return self.acting(user, node);
+        }
         let now = (self.clock)();
         let everybody = self.everybody();
         let person = everybody.all.get(user);
@@ -463,6 +511,8 @@ impl Inner {
             late,
             looking: false,
             really: None,
+            also: vec![],
+            rounds: 0,
             now,
             hidden: OnceLock::new(),
         })
@@ -593,9 +643,10 @@ impl Inner {
                 everybody.all.get(&u.id).or_else(left)
             });
             let one = of.and_then(|p| p.connection(id));
+            let node = || self.signs_as(id).unwrap_or_else(|| id.to_owned());
             Through {
                 id: id.to_owned(),
-                name: one.map_or_else(|| id.to_owned(), |c| c.name.clone()),
+                name: one.map_or_else(node, |c| c.name.clone()),
             }
         });
         Who {
@@ -755,7 +806,7 @@ impl Inner {
         let connection = me.connection.as_ref();
         let really = me.really.as_ref().and_then(|id| everybody.all.get(id));
         Ok(nbk_core::Me {
-            user: me.person.user(),
+            user: self.user(&me.person),
             through: connection.map(|one| self.connection(&me.person, one)),
             really: really.map(|p| p.name()),
             top: top.crumb(),
@@ -775,7 +826,7 @@ impl Inner {
         let found = everybody.all.values().chain(left);
         let found = found.filter(|p| has(&text, &p.account.name) || has(&text, &p.handle));
         let mut found: Vec<_> = found
-            .map(|p| (format!("{} {}", name_key(&p.handle), p.id), p.user()))
+            .map(|p| (format!("{} {}", name_key(&p.handle), p.id), self.user(p)))
             .collect();
         found.sort_by(|a, b| a.0.cmp(&b.0));
         crate::page(found, ask.after.as_deref(), ask.limit)
@@ -810,7 +861,9 @@ impl Inner {
             secrets: BTreeMap::new(),
         };
         let admin = new.avatar.then(|| me.id().clone());
-        Ok(self.make_user(&handle, account, admin.as_ref(), by)?.user())
+        let person = self.make_user(&handle, account, admin.as_ref(), by)?;
+        self.live.people_changed();
+        Ok(self.user(&person))
     }
 
     /// Makes the folder and the account. `admin` gets Admin on it, which for an
@@ -858,9 +911,7 @@ impl Inner {
             return Err(Error::NoAccess { needs });
         }
         if let Some(picture) = &ask.picture {
-            // Kept by the account and not by its folder.
-            self.uploads.find(me.id(), picture)?;
-            return Err(Error::unsupported("pictures of users, for now"));
+            self.set_picture(me, &person, by, picture)?;
         }
         if let Some(handle) = &ask.handle {
             check_name(handle)?;
@@ -918,7 +969,9 @@ impl Inner {
         if !edits.is_empty() {
             self.edit_all(edits)?;
         }
-        Ok(self.meet_again(&person.id)?.user())
+        let person = self.meet_again(&person.id)?;
+        self.live.people_changed();
+        Ok(self.user(&person))
     }
 
     pub fn invite(&self, me: &Me, ask: op::Invite, by: &By) -> Result<Invitation> {
@@ -1002,7 +1055,8 @@ impl Inner {
             }
             Ok(())
         })?;
-        Ok(person.user())
+        self.live.people_changed();
+        Ok(self.user(&person))
     }
 
     pub fn connections(&self, me: &Me, ask: op::Connections) -> Result<Vec<Connection>> {

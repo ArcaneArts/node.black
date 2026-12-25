@@ -314,6 +314,17 @@ impl<'a, 'c> Look<'a, 'c> {
         self.always.push(Expr::Any(any));
     }
 
+    /// Asks for everything there is. SQLite only looks for words, and these are on
+    /// each of them.
+    fn anything(&mut self) {
+        let all = self.sight.map().kinds.all();
+        let mut any: Vec<Expr> = all
+            .map(|(number, _)| Expr::Word(tags::kind(number)))
+            .collect();
+        any.push(Expr::Word(tags::has("comment")));
+        self.always.push(Expr::Any(any));
+    }
+
     /// Makes the folders in which anything can be found a part of every question,
     /// if those are few.
     pub fn only_few(&mut self) -> Result<()> {
@@ -363,7 +374,11 @@ impl<'a, 'c> Look<'a, 'c> {
             return Ok(nothing);
         }
         if typed.terms.is_empty() && self.always.is_empty() {
-            return Ok(nothing);
+            // Only a time or a place is everything in it. Nothing at all is not.
+            if self.from.is_none() && self.to.is_none() && typed.places.is_empty() {
+                return Ok(nothing);
+            }
+            self.anything();
         }
         self.only_few()?;
         let whom = Whom {
@@ -601,6 +616,11 @@ impl<'a, 'c> Look<'a, 'c> {
         };
         let owner = owner.as_ref().map_or("", NodeId::as_str);
         let thing = feed::thing(&id, &part, owner)?;
+        // Of everything that is listed there is one stamp for all of it.
+        let stamp = match part.starts_with('/') {
+            true => feed::names_stamp(self.conn, num)?,
+            false => stamp,
+        };
         Ok(self.source.still(&id, Some(&thing), &stamp)?)
     }
 
@@ -1079,7 +1099,12 @@ impl<'a, 'c> Look<'a, 'c> {
                 true => 0.0,
                 false => self.uses.score(doc.num, ""),
             };
-            let score = score(terms, &doc, whom, used, beside);
+            // With only facts, a time or a place, what is closest to now comes
+            // first, and not what somebody opens most.
+            let score = match terms.is_empty() {
+                true => -((whom.now - doc.time).abs() as f64),
+                false => score(terms, &doc, whom, used, beside),
+            };
             let key = (doc.num, doc.part.clone());
             let new = Scored { doc, score };
             match best.get(&key) {

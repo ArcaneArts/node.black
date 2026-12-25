@@ -1,6 +1,6 @@
 use crate::{
-    Answer, Ask, Blob, Body, Error, ID, Is, Level, Moved, Outcome, Query, Record, Result, Tally,
-    Time,
+    Answer, Ask, Behind, Blob, Body, Errand, Error, ID, Is, Level, Moved, News, Outcome, Query,
+    Ran, Record, Result, Tally, Time,
 };
 use async_trait::async_trait;
 use schemars::JsonSchema;
@@ -81,6 +81,9 @@ pub struct Person {
     pub email: String,
     /// Whether it is an avatar, the account of an AI.
     pub ai: bool,
+    /// The time zone of their account, as in [`Caller::zone`]. For a runner that
+    /// works for everybody and does something at an hour of their day.
+    pub zone: String,
 }
 
 /// Another server, for [`Cx::connect`].
@@ -167,6 +170,22 @@ pub trait Host: Send + Sync {
     /// Asks another server something over HTTP. With `most`, only on the public
     /// internet, and at most that many bytes.
     async fn fetch(&self, node: &str, ask: Ask, most: Option<u64>) -> Result<Answer>;
+    /// Who the node acts for.
+    async fn behind(&self, _node: &str) -> Result<Option<Behind>> {
+        Ok(None)
+    }
+    /// What happened at the places the node was given.
+    async fn happened(&self, _node: &str, _after: Option<i64>, _limit: usize) -> Result<News> {
+        Err(Error::unsupported("hearing of other nodes"))
+    }
+    /// What a path or a ref in the input leads to.
+    async fn named(&self, _node: &str, text: &str) -> Result<String> {
+        Ok(text.to_owned())
+    }
+    /// Does something in another node.
+    async fn ask(&self, _node: &str, _errand: Errand) -> Result<Ran> {
+        Err(Error::unsupported("doing something in another node"))
+    }
     /// A new unique ID.
     fn new_id(&self) -> String;
 }
@@ -380,6 +399,39 @@ impl Cx {
     /// after a redirect, and ends in an error after `most` bytes.
     pub async fn fetch_public(&self, ask: Ask, most: u64) -> Result<Answer> {
         self.host.fetch(&self.node.id, ask, Some(most)).await
+    }
+    /// Who this node acts for, if somebody stands behind it. Only for a kind that
+    /// [acts](crate::Kind::acts_by).
+    pub async fn behind(&self) -> Result<Option<Behind>> {
+        self.host.behind(&self.node.id).await
+    }
+    /// What happened at the places this node was given, as far as whoever stands
+    /// behind it may know. Only for a runner.
+    ///
+    /// Starts after a number, and without one at the moment somebody stood behind
+    /// it. Nothing from before that is ever in here. Keep [`News::last`] in the
+    /// [memo](Outcome::memo), saved with what comes of this. Then nothing is
+    /// missed and nothing is taken twice, wherever the program ends.
+    pub async fn happened(&self, after: Option<i64>, limit: usize) -> Result<News> {
+        self.host.happened(&self.node.id, after, limit).await
+    }
+    /// The ref of something that whoever uses this action named, by its path or by
+    /// a ref. The same as the core does by itself for a field that holds a
+    /// [`Node`](crate::Holds::Node), for one that is somewhere inside
+    /// [`Any`](crate::Holds::Any). An error if they cannot open it, or if it is not
+    /// in the input of this very call.
+    pub async fn named(&self, text: &str) -> Result<String> {
+        self.host.named(&self.node.id, text).await
+    }
+    /// Does one operation in another node.
+    ///
+    /// A runner does it for whoever stands behind this node. They are looked up
+    /// each time, and so is whether they still do.
+    ///
+    /// In an action that [`looks_around`](crate::ActionDef::looks_around) this can only
+    /// look, as the caller. Everywhere else it is refused.
+    pub async fn ask(&self, errand: Errand) -> Result<Ran> {
+        self.host.ask(&self.node.id, errand).await
     }
     /// A new unique ID for a record.
     pub fn new_id(&self) -> String {

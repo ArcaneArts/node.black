@@ -11,7 +11,7 @@ import type { Description, Kind } from '@node-black/client';
 import type { Drawn, Page } from './draw.ts';
 import { type Answer, type Made, Refused, start } from './kit.ts';
 import { NAMES } from './parts.ts';
-import { doIn, given, lookIn, No, type Place } from './plan.ts';
+import { doIn, given, lookIn, No, type Place, whyNot } from './plan.ts';
 import { type App, readApp } from './read.ts';
 import { clock, day } from './times.ts';
 
@@ -56,6 +56,8 @@ let page: Page | null = null;
 let tree: Drawn[] = [];
 let left: Step[] = [];
 const places = new Map<string, Place & { def: Kind | null }>();
+/** What it wants to use and never can, whoever agrees. */
+const closed = new Set<string>();
 
 function want(op: string, asks: unknown): Answer | undefined {
   const key = `${op} ${JSON.stringify(asks)}`;
@@ -77,10 +79,18 @@ export function begin(text: string): void {
     return;
   }
   const [me, users] = [want('me', {}), want('users', { limit: 1000 })];
+  const who = me?.ok as { user?: { id?: string }; top?: { ref?: string } } | undefined;
+  const known = { me: String(who?.user?.id ?? ''), top: who?.top?.ref, users: new Set(((users?.ok as { items?: { id: string }[] })?.items ?? []).map((one) => one.id)) };
   for (const use of app.uses) {
     const it = want('describe', { ref: use.at });
     if (!it) continue;
     const about = it.ok as Description | undefined;
+    const not = about && whyNot(about.entry, known);
+    if (not) {
+      closed.add(use.name);
+      out.uses.push(`${use.name}: ${about.entry.name}. ${not}`);
+      continue;
+    }
     if (about) places.set(use.name, { ref: about.entry.ref, kind: about.entry.kind, may: use.may, def: about.kind });
     out.uses.push(about ? `${use.name}: ${about.entry.name}, ${use.may}` : `${use.name}: ${use.at} is not there, or closed to you`);
   }
@@ -89,6 +99,7 @@ export function begin(text: string): void {
   const place = (name: string) => {
     const it = places.get(name);
     if (it) return it;
+    if (closed.has(name)) throw new Error(`An app cannot use ${name}.`);
     throw new Error(app.uses.some((one) => one.name === name) ? `${name} is not there, or closed to you.` : `There is no ${name} in \`uses\`.`);
   };
   const names = ((users?.ok as { items?: { id: string; name: string }[] })?.items ?? []).map(({ id, name }) => ({ id, name }));

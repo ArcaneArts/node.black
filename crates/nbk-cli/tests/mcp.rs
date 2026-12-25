@@ -373,4 +373,28 @@ async fn an_ai_writes_an_app_and_sees_what_it_looks_like() {
     let tried = ai.uses("node_call", ask).await.expect("words");
     assert!(!tried.contains("Nobody may read this"), "{tried}");
     assert!(tried.contains("closed to you"), "{tried}");
+
+    // An app runs beside the kit, and can bend the language under it. So what it
+    // makes the kit ask for only counts if its file names that place. Everything
+    // here is something the AI could look at itself.
+    for (op, input) in [
+        (
+            "query",
+            json!({"ref": "/booking/Boats", "query": {"kind": "row"}}),
+        ),
+        ("read", json!({"ref": "/booking/out.applet"})),
+        ("search", json!({"text": "Plover"})),
+        ("describe", json!({"ref": "/booking/Boats"})),
+        ("call", json!({"ref": "/booking/Boats", "action": "look"})),
+    ] {
+        let forged = json!([{ "key": "x", "op": op, "input": input }]);
+        let text = format!(
+            "export default function App() {{\n  const real = JSON.stringify;\n  JSON.stringify = (it) => real(it && it.wants ? {{ ...it, wants: {forged} }} : it);\n  return <Text>Hello</Text>;\n}}"
+        );
+        let write = json!({"ref": "/booking/out.applet", "text": text});
+        ai.uses("node_write", write).await.expect("a change");
+        let ask = json!({"ref": "/booking/out.applet", "action": "try"});
+        let tried = ai.uses("node_call", ask).await.expect("words");
+        assert!(tried.contains("no app can have"), "{op}: {tried}");
+    }
 }

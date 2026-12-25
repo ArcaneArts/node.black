@@ -156,7 +156,7 @@ export function seeds(now: number, large: boolean): readonly Seed[] {
   return [
     { id: 'crew', name: 'crew', kind: 'folder', parent: 'projects', by: 'dana', at: now - 4 * MINUTE, shares: { lee: share('write'), claude: share('write') } },
     channel('harbor', 'harbor', [about('Everything on the water', 'Boats, ropes, weather, and who has the key.'), ...harbor], { personal: { sam: readTo(harbor, 'm14'), dana: readTo(harbor, 'm17') } }),
-    channel('general', 'general', [about('For everyone', undefined, { main: true }), ...general], { personal: { sam: readTo(general, 'm2') }, shares: {} }),
+    channel('general', 'general', [about('For everyone', undefined, { main: true, lines: true }), ...general], { personal: { sam: readTo(general, 'm2') }, shares: {} }),
     channel('weather', 'weather', [about('What the sky does')]),
     channel('regatta', 'regatta', [about('Two boats, maybe three', undefined, { section: 'Summer' }), ...regatta], { at: now - 7 * DAY * MINUTE, personal: { sam: readTo(regatta, 'm3') } }),
     // Lee may only read this one, and cannot see the next: it is in a folder that is closed to them.
@@ -173,6 +173,17 @@ export function seeds(now: number, large: boolean): readonly Seed[] {
       channel('log', 'log', logOf(now), { personal: { sam: [{ kind: 'read', id: 'channel', fields: { n: LARGE - 137 } }] } })] : []),
   ];
 }
+
+/** What stands beside the channels of the crew, and what happened to it. */
+export const besides = (now: number): readonly Seed[] => [
+  { id: 'season', name: 'season', kind: 'calendar', parent: 'crew', by: 'dana', at: now - 90 * MINUTE },
+  { id: 'packing', name: 'packing list.md', kind: 'file', parent: 'crew', by: 'lee', at: now - 20 * MINUTE, text: '# To pack\n\n- [ ] Ropes, the long ones\n' },
+];
+export const happened = (now: number) => [
+  { on: 'season', who: 'dana', at: now - 3 * DAY * MINUTE, said: 'moved Lift the pontoons to Friday' },
+  ...['Dry the ropes', 'Paint the small one'].map((title, i) => ({ on: 'season', who: 'dana', at: now - (3 * DAY - 2 - i) * MINUTE, said: `added ${title}` })),
+  ...[24, 22, 20].map((ago) => ({ on: 'packing', who: 'lee', at: now - ago * MINUTE, said: 'changed it' })),
+];
 
 /** 100,000 messages, always the same for the same number. One in eleven is a
  * reply, so blocks are not all as full. */

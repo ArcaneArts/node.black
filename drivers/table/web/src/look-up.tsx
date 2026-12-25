@@ -7,7 +7,7 @@ import { Face, Month, useWords } from '@node-black/ui';
 import { Check } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { Pill } from './cell.tsx';
-import type { Field, Looked } from './model.ts';
+import { type Field, keptAs, type Looked } from './model.ts';
 import type { Names } from './say.ts';
 
 export interface Found {
@@ -30,7 +30,7 @@ export function useFound(node: string, field: Field | undefined, text: string, p
   return useMemo(() => {
     if (!field) return [];
     if (field.type === 'person') return people.map((id) => ({ id, name: names.person(id) })).filter((one) => like(one.name, text));
-    if (relation) return ((data?.reply as Looked | undefined)?.rows ?? []).map((row) => ({ id: `${field.to || node}#row/${row.id}`, name: String(row.values.title ?? 'No name') }));
+    if (relation) return ((data?.reply as Looked | undefined)?.rows ?? []).map((row) => ({ id: keptAs(field, row.id), name: String(row.values.title ?? 'No name') }));
     const found = field.options.filter((one) => like(one.name, text));
     const typed = text.trim();
     // A new choice is made by typing it, except for a status.

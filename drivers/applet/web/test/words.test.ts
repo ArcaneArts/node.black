@@ -13,17 +13,22 @@ const field = (id: string, holds: unknown) => ({ id, name: id, holds });
 const WORLD: Record<string, unknown> = {
   me: { user: { id: 'sam' } },
   users: { items: [{ id: 'sam', name: 'Sam' }, { id: 'dana', name: 'Dana' }] },
-  'describe /boats': { entry: { ref: 'node:b1', name: 'Boats', kind: 'table' }, kind: { id: 'table', records: [], actions: [{ id: 'add', needs: 'write', undo: 'automatic', input: [field('title', 'text'), field('status', 'text'), field('photo', 'blob')] }, { id: 'set', on: 'row', needs: 'write', undo: 'automatic', input: [field('status', 'text')] }] } },
+  'describe /boats': { entry: { ref: 'node:b1', name: 'Boats', kind: 'table', level: 'write', above: [] }, kind: { id: 'table', records: [], actions: [{ id: 'add', needs: 'write', undo: 'automatic', input: [field('title', 'text'), field('status', 'text'), field('photo', 'blob')] }, { id: 'set', on: 'row', needs: 'write', undo: 'automatic', input: [field('status', 'text')] }] } },
   'call node:b1': { reply: { rows: [{ id: 'r1', values: { title: 'Plover', status: 'out', due: '2026-12-26' } }, { id: 'r2', values: { title: 'Heron', status: 'in' } }], fields: [{ id: 'title', name: 'Title', type: 'text' }, { id: 'status', name: 'Status', type: 'status', options: [{ id: 'out', name: 'On the water' }, { id: 'in', name: 'Here' }] }], count: 2 } },
 };
 
+Object.assign(WORLD, {
+  'describe /users/sam/mail': { entry: { ref: 'node:m1', name: 'mail', kind: 'inbox', level: 'write', above: [] }, kind: { id: 'inbox', records: [], actions: [] } },
+  'describe /keys': { entry: { ref: 'node:v1', name: 'keys', kind: 'vault', level: 'write', above: [] }, kind: { id: 'vault', records: [], actions: [] } },
+});
+
 const DONE = { id: 'done', on: 'row', needs: 'write', undo: 'automatic', input: [field('done', 'bool')] };
 Object.assign(WORLD, {
-  'describe /workshop/Tools': { entry: { ref: 'node:t1', name: 'Tools', kind: 'table' }, kind: { id: 'table', records: [], actions: [{ id: 'set', on: 'row', needs: 'write', undo: 'automatic', input: [field('status', 'text'), field('back', 'date'), field('who', 'user')] }] } },
+  'describe /workshop/Tools': { entry: { ref: 'node:t1', name: 'Tools', kind: 'table', level: 'write', above: [] }, kind: { id: 'table', records: [], actions: [{ id: 'set', on: 'row', needs: 'write', undo: 'automatic', input: [field('status', 'text'), field('back', 'date'), field('who', 'user')] }] } },
   'call node:t1': { reply: { rows: [{ id: 'r1', values: { title: 'Drill', status: 'lent', back: '2026-12-26' } }, { id: 'r2', values: { title: 'Saw', status: 'here' } }], fields: [{ id: 'status', name: 'Status', type: 'status', options: [{ id: 'lent', name: 'Lent' }, { id: 'here', name: 'Here' }] }], count: 2 } },
-  'describe /shop/Shifts': { entry: { ref: 'node:s1', name: 'Shifts', kind: 'calendar' }, kind: { id: 'calendar', records: [], actions: [] } },
+  'describe /shop/Shifts': { entry: { ref: 'node:s1', name: 'Shifts', kind: 'calendar', level: 'write', above: [] }, kind: { id: 'calendar', records: [], actions: [] } },
   'call node:s1': { reply: { events: [{ id: 'e1', key: 'k', title: 'Lee', start: NOW, end: NOW + 3_600_000 }] } },
-  'describe /shop/Jobs': { entry: { ref: 'node:j1', name: 'Jobs', kind: 'table' }, kind: { id: 'table', records: [], actions: [DONE] } },
+  'describe /shop/Jobs': { entry: { ref: 'node:j1', name: 'Jobs', kind: 'table', level: 'write', above: [] }, kind: { id: 'table', records: [], actions: [DONE] } },
   'call node:j1': { reply: { rows: [{ id: 'r1', values: { title: 'Sweep', done: false } }], fields: [], count: 1 } },
 });
 
@@ -98,6 +103,14 @@ test('a mistake is told in words that help', () => {
   assert.deepEqual([told.wrong, told.said, told.not], [undefined, ['The app was only given Read here.'], ['add in boats was refused: The app was only given Read here.']]);
   const late = tryIt("export default function App() {\n  const gone = undefined;\n  return (\n    <Text>\n      {gone.name}\n    </Text>\n  );\n}");
   assert.match(late.wrong ?? '', /^Line 5: TypeError: /);
+});
+
+test('what an app can never use is said while it is made', () => {
+  const app = (at: string) => `export const uses = { it: { at: '${at}' } };\nexport default () => <Text>{useRecords('it', 'message').error ?? 'open'}</Text>;`;
+  const mail = tryIt(app('/users/sam/mail'));
+  assert.deepEqual([mail.uses, mail.screen], [['it: mail. An app cannot use mail'], ['An app cannot use it.']]);
+  const vault = tryIt(app('/keys'));
+  assert.deepEqual(vault.uses, ['it: keys. An app cannot use this']);
 });
 
 test('values are held against the fields, as the table would', () => {

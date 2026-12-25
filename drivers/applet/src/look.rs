@@ -18,6 +18,55 @@ const ROUNDS: usize = 8;
 const MOST: usize = 30;
 /// The longest app. The kit says the same, in words.
 const LARGEST: usize = 1 << 20;
+/// The kinds of place an app can use, the same ones as in `plan.ts`.
+const USABLE: [&str; 7] = [
+    "calendar",
+    "channel",
+    "file",
+    "folder",
+    "note",
+    "repository",
+    "table",
+];
+
+/// What an app may ask about. The kit has the same rules, and says them in better
+/// words. But the app runs in the same engine as the kit, and can change what the
+/// language itself does under it. So what the kit says is only believed the first
+/// time, when nothing of the app has run yet.
+///
+/// Nobody but whoever tries it reads the answers. What this keeps away is a
+/// question that itself tells somebody something, such as one for a picture in a
+/// mail, which is fetched from whoever sent that.
+#[derive(Default)]
+struct Allowed {
+    /// The places it names, as refs, once they were looked up.
+    places: Vec<String>,
+}
+
+impl Allowed {
+    /// Whether this can be looked up. `first` is before anything of the app ran.
+    fn has(&self, op: &str, input: &Value, first: bool) -> bool {
+        let at = input["ref"].as_str().unwrap_or_default();
+        let place = self.places.iter().any(|place| place == at);
+        match op {
+            "me" | "users" | "describe" => first,
+            "query" | "read" | "list" => place,
+            "call" => place && input["action"] == "look",
+            _ => false,
+        }
+    }
+
+    fn found(&mut self, op: &str, answer: &Value) {
+        let entry = &answer["entry"];
+        let kind = entry["kind"].as_str().unwrap_or_default();
+        if op == "describe"
+            && USABLE.contains(&kind)
+            && let Some(at) = entry["ref"].as_str()
+        {
+            self.places.push(at.to_owned());
+        }
+    }
+}
 
 #[derive(Debug, Deserialize)]
 struct Want {
@@ -43,7 +92,8 @@ pub(crate) async fn look(cx: &Cx, apart: &Apart, steps: Value) -> Result<Outcome
         ..Limits::default()
     });
     let mut answers = Fields::new();
-    for _ in 0..ROUNDS {
+    let mut allowed = Allowed::default();
+    for round in 0..ROUNDS {
         let input = json!({
             "text": text,
             "now": cx.now,
@@ -79,8 +129,14 @@ pub(crate) async fn look(cx: &Cx, apart: &Apart, steps: Value) -> Result<Outcome
             return Ok(wrong("It asks too much at once."));
         }
         for Want { key, op, input } in wants {
+            if !allowed.has(&op, &input, round == 0) {
+                return Ok(wrong("It asks for something that no app can have."));
+            }
             let answer = match cx.look(&op, input).await {
-                Ok(answer) => json!({ "ok": answer }),
+                Ok(answer) => {
+                    allowed.found(&op, &answer);
+                    json!({ "ok": answer })
+                }
                 Err(e) => json!({ "error": e.to_string() }),
             };
             answers.insert(key, answer);

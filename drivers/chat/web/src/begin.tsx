@@ -2,9 +2,9 @@
 
 import { pickFolder, useKinds } from '@node-black/app';
 import { type Answer, type Client, type Entry, pathOf, Problem, refOf, refToRecord } from '@node-black/client';
-import { Act, ActRow, Dialog, Form, listed, PickPerson, show, Text } from '@node-black/ui';
+import { Act, ActRow, Dialog, Find, Form, type Lead, List, listed, Nothing, PickPerson, show, Text } from '@node-black/ui';
 import { useState } from 'react';
-import { type Talk, withPeople } from './list.ts';
+import { listOf, type Talk, withPeople } from './list.ts';
 
 const FOLDER = 'Messages';
 
@@ -87,6 +87,24 @@ function Whom({ client, talks, people, nameOf, onOpen, onClose }: Begin & { onCl
   return (
     <Dialog title={to.length === 0 ? 'New message' : `To ${listed(to.map(nameOf))}`} onClose={onClose} foot={<ActRow><Act main busy={busy} do={{ label: 'Write', not: () => (to.length === 0 ? 'Pick somebody first' : undefined), does: open }} /></ActRow>}>
       <PickPerson label="People" people={people.filter((id) => id !== client.me)} value={to} several onPick={setTo} onDone={open} />
+    </Dialog>
+  );
+}
+
+/** Where something goes that was shared from another app. */
+export function askWhere(all: { talks: readonly Talk[]; lead: (talk: Talk) => Lead; onPick: (ref: string) => void; onOther: () => void }): void {
+  show((close) => <Where {...all} onClose={close} />);
+}
+
+function Where({ talks, lead, onPick, onOther, onClose }: { talks: readonly Talk[]; lead: (talk: Talk) => Lead; onPick: (ref: string) => void; onOther: () => void; onClose: () => void }) {
+  const [text, setText] = useState('');
+  const like = text.trim().toLowerCase();
+  const open = listOf(talks).map(({ talk }) => talk).filter((one) => (one.node.level === 'write' || one.node.level === 'admin') && one.full.toLowerCase().includes(like));
+  return (
+    <Dialog title="Send to" onClose={onClose} foot={<ActRow><Act do={{ label: 'Somebody else', does: () => { onClose(); onOther(); } }} /></ActRow>}>
+      <Find label="Find a conversation" value={text} onFind={setText} />
+      {open.length === 0 ? <Nothing title="Nothing found">Try fewer letters, or write to somebody else.</Nothing>
+        : <List label="Conversations" few={8} onOpen={(one) => { onClose(); onPick(one.id); }} rows={open.map((one) => ({ id: one.node.ref, name: one.full, ...lead(one) }))} />}
     </Dialog>
   );
 }

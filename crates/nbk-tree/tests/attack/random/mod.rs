@@ -7,6 +7,7 @@
 //!
 //! `ATTACK_SEED` repeats a run, and `ATTACK_STEPS` makes it longer.
 
+mod bringing;
 mod doing;
 mod looking;
 
@@ -212,6 +213,8 @@ struct World {
     turns: BTreeMap<(Id, String), u64>,
     log: Vec<String>,
     wrong: Vec<String>,
+    /// Files from other services, from the first time somebody has one.
+    bringing: Option<bringing::Bringing>,
 }
 
 /// What one seat knows and hears.
@@ -365,6 +368,7 @@ impl World {
             pulse,
             log: vec![],
             wrong: vec![],
+            bringing: None,
             ground: ground.clone(),
         };
         world.ears.resize_with(3, Ear::default);
@@ -750,6 +754,7 @@ async fn nobody_is_told_more_than_the_rules_say() {
         if step % 5 == 0 {
             world.walk().await;
             world.pry().await;
+            world.bring().await;
         }
         if step % 20 == 0 {
             world.compare_all().await;

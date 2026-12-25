@@ -3,6 +3,7 @@
 
 use super::content;
 use crate::Size;
+use crate::exports;
 use crate::make::art::Scene;
 use crate::make::office::{Cell, docx, xlsx};
 use crate::make::paper::Paper;
@@ -136,7 +137,19 @@ const SHOTS: &[Shot] = &[
     },
 ];
 
+/// What Tidewater took along from the services it used before. The one from Slack
+/// has private conversations in it, so Dana keeps it to herself.
+fn from_before(s: &mut Script) {
+    let home = "/users/dana/from before";
+    s.folder(s.at(-56, 9, 0), "dana", home);
+    let slack = format!("{home}/{}", exports::SLACK);
+    s.file(s.at(-56, 9, 2), "dana", &slack, exports::slack());
+    let trello = format!("/company/{}", exports::TRELLO);
+    s.file(s.at(-56, 9, 10), "dana", &trello, exports::trello());
+}
+
 pub fn write(s: &mut Script) {
+    from_before(s);
     if s.size == Size::Tiny {
         let small = SHOTS[0].scene.paint(120).jpeg();
         s.file(s.at(-7, 10, 12), "noor", SHOTS[0].path, small);

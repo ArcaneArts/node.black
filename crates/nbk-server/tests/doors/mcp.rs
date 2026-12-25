@@ -354,3 +354,34 @@ async fn programs_from_before_are_answered_too() {
         .json();
     assert_eq!(got["error"]["code"], -32601);
 }
+
+/// A message with millions of tiny values is refused before it is read, the
+/// same cap the operation path uses. An AI still has to be let in first.
+#[tokio::test]
+async fn a_value_bomb_is_refused_before_it_is_read() {
+    let server = Server::start().await;
+    let ai = ai(&server, "claude");
+    // Under the 16 MB size cap, but far past the value limit.
+    let bomb = format!(
+        r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"node_list","x":[{}0]}}}}"#,
+        "0,".repeat(300_000)
+    );
+    let got = ai.send("POST", "/mcp/claude", bomb).await;
+    assert_eq!(got.status.as_u16(), 400, "{got:?}");
+    let message = got.json()["error"]["message"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(message.contains("values"), "{message}");
+    // A stranger with no key is still turned away before any of this.
+    let no_key = server.stranger();
+    let huge = format!(r#"{{"x":[{}0]}}"#, "0,".repeat(300_000));
+    assert_eq!(
+        no_key
+            .send("POST", "/mcp/claude", huge)
+            .await
+            .status
+            .as_u16(),
+        401
+    );
+}

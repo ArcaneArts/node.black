@@ -5,11 +5,13 @@
 // for a channel with 100,000 messages and 300 more channels, and ?rows for a
 // table with that many rows. ?events for that many in a year, or ?events=none
 // for nobody with a calendar. ?invited brings an invitation and an answer to
-// one. ?only=chat is the app that is only that one, and ?app what every app for a
+// one. ?beside puts a calendar and a file next to the channels of the crew.
+// ?only=chat is the app that is only that one, and ?app what every app for a
 // phone has.
 // Never part of what a server sends.
 
 import { type Auth, backStill, madeUpDevice, Start } from '@node-black/app';
+import { withAutomations } from '@node-black/automation-web/stand-in';
 import { withChannels } from '@node-black/chat-web/stand-in';
 import { type Asking, memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
@@ -27,8 +29,8 @@ const filled = (world: World): World => {
   const events = asked.get('events');
   const noted = withNotes(withRepositories(THEN)(world), { now: THEN, many: Number(asked.get('notes') ?? 0) });
   const tables = withTables(noted, { now: THEN, rows: Number(asked.get('rows') ?? 0) });
-  const others = withChannels(THEN, asked.has('large'))(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
-  const all = withCalendars(others, { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
+  const others = withChannels(THEN, { large: asked.has('large'), beside: asked.has('beside') })(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
+  const all = withCalendars(withAutomations(others, { now: THEN }), { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
@@ -63,7 +65,7 @@ function auth(): Auth {
     passkeysWork: () => true,
     invitation: async (code) => {
       if (code !== 'welcome') throw new Problem({ error: 'not_found', what: 'this invitation' });
-      return { user: { id: 'lee', handle: 'lee', name: 'Lee', avatar: false, state: 'new', picture: null, made: THEN } };
+      return { user: { id: 'lee', handle: 'lee', name: 'Lee', avatar: false, state: 'new', picture: null, status: null, quiet: false, connects: [], made: THEN } };
     },
     accept: async (_, password) => { if (password.length < 10) throw new Problem({ error: 'bad_input', field: 'password', why: 'needs at least 10 letters' }); return enter('lee'); },
     acceptWithPasskey: () => enter('lee'),
@@ -103,7 +105,7 @@ if (innerWidth >= 700) {
 }
 
 if (asked.get('plug') === 'off') setTimeout(() => played.plug(false), 400);
-Object.assign(window, { wire: played, backStill });
+Object.assign(window, { share: (id: string, it: { text: string; files: readonly File[] }) => DRIVERS.flatMap((one) => one.apps ?? []).find((one) => one.id === id)?.takes?.(it), wire: played, backStill });
 
 const keep = memoryKeep();
 const signIn = auth();

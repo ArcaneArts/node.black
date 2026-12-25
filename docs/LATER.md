@@ -50,7 +50,7 @@ Built for accounts at another provider: see [MAIL.md](MAIL.md). What waits is an
 
 Built. [Its own page](../drivers/chat/README.md) says how it works.
 
-Still later: voice and video, and importing from Slack.
+Still later: voice and video. Importing from Slack works: see [IMPORT.md](IMPORT.md).
 
 ## Drivers made by AIs
 
@@ -78,9 +78,7 @@ A secret is a node with a "use" permission separate from "read". A driver can us
 
 ## Automations
 
-A flow is a node with a trigger, steps and picked nodes. Triggers come from the event log or a clock. Steps are actions. Runs are virtual children with logs. CI is a flow triggered by a push that runs a container, so it needs the cloud.
-
-Picking is granting: an automation given one calendar and one light can reach one calendar and one light. Nobody fills in a scopes screen. With objects, this grows into "when a Task moves to Done, do this". A visual editor comes after that.
+Built, in [`drivers/automation`](../drivers/automation/README.md). What still waits: a push that runs a container, which needs the cloud, and drawing the steps as a picture.
 
 ## Our own document format
 

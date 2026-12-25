@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import './shell.css';
 import { keySigns } from './acts.tsx';
 import { useLink } from './host.tsx';
@@ -40,8 +40,37 @@ export function Shell({ groups, tabs, at, titlebar = 'browser', onFind, children
   children: ReactNode;
 }) {
   const link = useLink();
+  const shell = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = shell.current;
+    const seen = window.visualViewport;
+    if (!box || !seen || !matchMedia('(pointer: coarse)').matches) return;
+    // Focus survives keyboard dismissal. Measure the space actually lost, as
+    // in the editor's keys bar, ignoring pinch zoom and browser chrome.
+    const full = new Map<number, number>();
+    const measure = () => {
+      const width = Math.round(seen.width * seen.scale);
+      const height = seen.height * seen.scale;
+      const tallest = Math.max(full.get(width) ?? 0, height);
+      full.set(width, tallest);
+      const open = tallest - height > 120 && !!box.querySelector('input:focus, textarea:focus, [contenteditable=true]:focus');
+      box.toggleAttribute('data-keyboard', open);
+      if (open) box.style.setProperty('--keyboard-top', `${Math.round(seen.offsetTop + seen.height)}px`);
+    };
+    measure();
+    seen.addEventListener('resize', measure);
+    seen.addEventListener('scroll', measure);
+    box.addEventListener('focusin', measure);
+    box.addEventListener('focusout', measure);
+    return () => {
+      seen.removeEventListener('resize', measure);
+      seen.removeEventListener('scroll', measure);
+      box.removeEventListener('focusin', measure);
+      box.removeEventListener('focusout', measure);
+    };
+  }, []);
   return (
-    <div className="nb-shell" data-titlebar={titlebar}>
+    <div ref={shell} className="nb-shell" data-titlebar={titlebar}>
       <nav className="nb-side" aria-label="Places">
         {titlebar === 'mac' && <span className="nb-titlebar" aria-hidden />}
         {onFind && (
@@ -67,6 +96,7 @@ export function Shell({ groups, tabs, at, titlebar = 'browser', onFind, children
       </nav>
       <main className="nb-main">{children}</main>
       <nav className="nb-tabbar" aria-label="Places" style={{ '--tabs': tabs.length }}>
+        <div className="nb-feather" data-up aria-hidden><i /><i /><i /></div>
         {tabs.map((one) => (
           <a key={one.id} {...link(one.to)} aria-current={at === one.id ? 'page' : undefined}>
             <span className="nb-tabbar-icon">

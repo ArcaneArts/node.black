@@ -23,6 +23,7 @@ pub mod archive;
 pub mod component;
 pub mod doc;
 mod error;
+pub mod export;
 pub mod html;
 pub mod ics;
 pub mod kind;

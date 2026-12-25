@@ -6,7 +6,7 @@ import { Act, type Action, Dialog, Loading, Nothing, openMenu, say, show, Strip,
 import { MessageSquare, PanelRight, Plus, Search } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { columnActs, keptColumns, rowActs } from './acts.tsx';
-import { startsIn } from './adds.ts';
+import { groupFor, startsIn } from './adds.ts';
 import { addColumn } from './column-dialogs.tsx';
 import { addRow, dropRows, setCells } from './change.ts';
 import { BoardView } from './board-view.tsx';
@@ -31,11 +31,14 @@ import { askFilterOf, ViewBar } from './view-bar.tsx';
 const HEIGHTS = { short: 34, medium: 52, tall: 80 } as const;
 
 /** A table, or one row of it by itself, for a link that leads there. */
-export default function TableScreen({ node, at }: KindScreen) {
-  return at.kind === 'record' && at.type === 'row' ? <RowPage key={at.id} node={node} at={at} id={at.id} /> : <TablePage node={node} />;
+/** How an app for only this shows it: by its name, with the way back to all. */
+export interface InApp { title?: string; back?: { to: string; name: string } }
+export default function TableScreen({ node, at, title, back }: KindScreen & InApp) {
+  const own = { ...(title !== undefined && { title }), ...(back && { back }) };
+  return at.kind === 'record' && at.type === 'row' ? <RowPage key={at.id} node={node} at={at} id={at.id} own={own} /> : <TablePage node={node} own={own} />;
 }
 
-function RowPage({ node, at, id }: KindScreen & { id: string }) {
+function RowPage({ node, at, id, own }: KindScreen & { id: string; own: InApp }) {
   const { table, fields, may, loading } = useTable(node, undefined);
   const people = usePeople(node);
   const words = useWords();
@@ -43,13 +46,13 @@ function RowPage({ node, at, id }: KindScreen & { id: string }) {
   const steps = useRef(new Steps()).current;
   const add = (values: Record<string, Value>, { parent }: { parent: string }) => { steps.do(() => addRow(table, { id: newId(), values, parent })); };
   return (
-    <NodeScreen node={node} at={at} room="reading" panel={null}>
+    <NodeScreen {...own} node={node} at={at} room="reading" panel={null}>
       {loading ? <Loading as="page" /> : <RowView node={node} id={id} table={table} fields={fields} names={names} people={people} steps={steps} may={may} onAdd={add} />}
     </NodeScreen>
   );
 }
 
-function TablePage({ node }: { node: Entry }) {
+function TablePage({ node, own }: { node: Entry; own: InApp }) {
   const client = useClient();
   const { query } = useRoute();
   const wanted = new URLSearchParams(query).get('view') ?? undefined;
@@ -90,12 +93,13 @@ function TablePage({ node }: { node: Entry }) {
   const onRows = useCallback((ids: readonly string[], at: { x: number; y: number }) => openMenu({ at, about: ids.length === 1 ? String(store.row(ids[0]!)?.values.title ?? 'Row') : `${ids.length} rows`, acts: rowActs, on: { ids, may, drop } }), [store, may, drop]);
 
   const whole = { column: () => addColumn({ client, ref: node.ref, fields }), bring: () => importCsv({ client, ref: node.ref, fields }), rules: () => openRules({ node: node.ref, fields, views, people: people.all, may }) };
+  const into = groupFor(grouped, lines.groups);
   const toAdd: Action<Entry> = { id: 'table.quick', label: 'Add', icon: Plus, keys: 'Mod+Enter', does: () => {
     // Only a grid has a field for it in sight.
     if (quick.current) return quick.current.focus();
     show((close) => (
       <Dialog title="New" onClose={close}>
-        <QuickAdd starts fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group: 0 } : {})} onLeave={close} />
+        <QuickAdd starts fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group: into } : {})} onLeave={close} />
       </Dialog>
     ));
   } };
@@ -112,7 +116,7 @@ function TablePage({ node }: { node: Entry }) {
     name: node.name, icon: PanelRight, open: true, onOpen: (to: boolean) => { if (!to) open(null); },
     children: <RowView key={opened} node={node} id={opened} table={table} fields={fields} names={names} people={people} steps={steps} may={may} onAdd={add} />,
   };
-  const adds = (group: number) => <QuickAdd ref={group === (lines.groups.length > 0 ? lines.groups.length - 1 : 0) ? quick : undefined} fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group } : {})} />;
+  const adds = (group: number) => <QuickAdd ref={group === into ? quick : undefined} fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group } : {})} />;
   const tick = (id: string, done: boolean) => {
     const to = table.status?.options.find((one) => (one.group === 'done') === done);
     if (table.status && to) steps.do(() => setCells(table, [{ row: id, field: table.status!, value: to.id }]));
@@ -122,7 +126,7 @@ function TablePage({ node }: { node: Entry }) {
   const total = looked?.count ?? 0;
   return (
     <NodeScreen
-      node={node} room={board || view?.type === 'gallery' ? 'normal' : view?.type === 'form' ? 'reading' : 'full'}
+      {...own} node={node} room={board || view?.type === 'gallery' ? 'normal' : view?.type === 'form' ? 'reading' : 'full'}
       panel={beside}
       acts={may ? [toAdd, toSearch] : [toSearch]}
       main={may ? <Act main do={toAdd} on={node} /> : undefined}

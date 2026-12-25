@@ -313,8 +313,67 @@ impl Inner {
 }
 
 impl Inner {
+    /// Finds every node that waits for something to happen elsewhere, and lets it
+    /// look for what it missed. Once for each.
+    fn find_listeners(&self) -> Result<()> {
+        let kinds = self.drivers.with_runners(|when| *when == When::Elsewhere);
+        let kinds: Vec<_> = kinds.iter().map(String::as_str).collect();
+        let mut after: Option<(String, String)> = None;
+        while !kinds.is_empty() {
+            let from = after
+                .as_ref()
+                .map(|(kind, id)| (kind.as_str(), id.as_str()));
+            let page = self.storage.of_kinds(&kinds, from, 500);
+            let page = page.map_err(|e| self.wrong(e))?;
+            let Some(last) = page.last() else { break };
+            after = Some((last.kind.clone(), last.id.clone()));
+            for entry in &page {
+                let id = stored::id(&entry.id)?;
+                if !hold(&self.listening).knows(&id) {
+                    self.hears_of(&id)?;
+                    self.wakes_for_news(&id);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Something happened. Whoever waits for that hears of it soon.
+    pub fn after_change_elsewhere(&self, changed: &Changed) {
+        if changed.only_for.is_some() || hold(&self.listening).is_empty() {
+            return;
+        }
+        let place = stored::id(&changed.node).and_then(|id| self.place(&id));
+        let Ok((place, _)) = place else { return };
+        let mut listeners = hold(&self.listening).at(&place);
+        listeners.remove(&place.id);
+        if let Some(own) = crate::errands::node_of(&changed.by) {
+            listeners.remove(&own);
+        }
+        for node in listeners {
+            self.wakes_for_news(&node);
+        }
+    }
+
+    fn wakes_for_news(&self, node: &NodeId) {
+        let Ok(entry) = self.storage.entry(node.as_str()) else {
+            return;
+        };
+        let known = self.drivers.find(&entry.kind);
+        let runners = known.into_iter().flat_map(|known| &known.kind.runners);
+        let (when, next) = (Often::Once, (self.clock)() + SOON);
+        for def in runners.filter(|def| def.when == When::Elsewhere) {
+            let key = (node.to_string(), def.id.clone());
+            let mut chores = hold(&self.runs.chores);
+            // One that is waiting stays, or something that happens all the time
+            // would put it off forever.
+            chores.entry(key).or_insert(Chore { when, next });
+        }
+    }
+
     /// Finds every node that has something to do by the clock.
     pub fn find_chores(&self) -> Result<()> {
+        self.find_listeners()?;
         let kinds = self
             .drivers
             .with_runners(|when| matches!(when, When::Every(_) | When::Always));
@@ -345,7 +404,7 @@ impl Inner {
             let when = match def.when {
                 When::Every(seconds) => Often::Every(Time::from(seconds.max(1)) * 1000),
                 When::Always => Often::Always,
-                When::Changed | When::Asked => continue,
+                When::Changed | When::Asked | When::Elsewhere => continue,
             };
             let mut chores = hold(&self.runs.chores);
             let known = chores.entry((node.to_owned(), def.id.clone()));
@@ -378,6 +437,17 @@ impl Inner {
             let key = (entry.id.clone(), def.id.clone());
             hold(&self.runs.chores).insert(key, Chore { when, next });
         }
+    }
+
+    /// What should run now, and is at it already. Not what runs all the time.
+    fn at_it(&self) -> Vec<Whose> {
+        let chores = hold(&self.runs.chores);
+        let always = |slot: &Whose| {
+            let chore = chores.get(&(slot.0.clone(), slot.1.clone()));
+            chore.is_some_and(|chore| chore.when == Often::Always)
+        };
+        let running = hold(&self.runs.running).clone();
+        running.into_iter().filter(|slot| !always(slot)).collect()
     }
 
     /// Everything that should run now.
@@ -763,6 +833,7 @@ impl Inner {
             only_for: run.by.user.clone().filter(|_| vetted.personal),
             // It may have told another server.
             undo: Undo::Never,
+            needs: None,
         });
         drop(along);
         let saved = saved.map_err(|e| self.wrong(e))?;
@@ -837,6 +908,15 @@ impl Tree {
     pub async fn tend_once(&self) -> Result<()> {
         self.0.runs.stop.send_replace(false);
         self.wait(|tree, _| tree.find_chores()).await?;
+        // From another time, when somebody did not wait for the end.
+        let before = self.0.at_it();
+        let end = tokio::time::Instant::now() + Duration::from_secs(30);
+        let at_it = |slot: &Whose| hold(&self.0.runs.running).contains(slot);
+        for slot in &before {
+            while at_it(slot) && tokio::time::Instant::now() < end {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
         let mut jobs = tokio::task::JoinSet::new();
         for job in self.wait(|tree, _| tree.due_now()).await? {
             let tree = self.0.clone();

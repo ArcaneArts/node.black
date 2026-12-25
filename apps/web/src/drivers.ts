@@ -2,13 +2,15 @@
 
 import type { DriverWeb } from '@node-black/app';
 import applet from '@node-black/applet-web';
+import automation from '@node-black/automation-web';
 import calendar from '@node-black/calendar-web';
 import chat from '@node-black/chat-web';
 import files from '@node-black/files-web';
+import bringing from '@node-black/import';
 import mail from '@node-black/mail-web';
 import repository from '@node-black/repository-web';
 import notes from '@node-black/notes-web';
 import table from '@node-black/table-web';
 import users from '@node-black/users';
 
-export const DRIVERS: readonly DriverWeb[] = [files, users, notes, mail, calendar, chat, table, repository, applet];
+export const DRIVERS: readonly DriverWeb[] = [files, users, notes, mail, calendar, chat, table, repository, automation, applet, bringing];

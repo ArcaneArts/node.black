@@ -1,0 +1,37 @@
+[package]
+name = "nbk-import"
+description = "Brings in what other services give people when they take their things out"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+getrandom.workspace = true
+nbk-core.workspace = true
+nbk-driver.workspace = true
+nbk-formats.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["io-util", "rt", "sync", "time"] }
+
+[dev-dependencies]
+nbk-chat = { path = "../../drivers/chat" }
+nbk-demo.workspace = true
+nbk-files = { path = "../../drivers/files" }
+nbk-store.workspace = true
+nbk-table = { path = "../../drivers/table" }
+nbk-tree.workspace = true
+nbk-users = { path = "../../drivers/users" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "all"
+harness = false

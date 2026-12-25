@@ -4,7 +4,7 @@
 
 use crate::Hash;
 use crate::types::{By, Line, Rev, Tell, Usage};
-use nbk_driver::{Activity, Fields, Kind, Undo, Value, Wake};
+use nbk_driver::{Activity, Fields, Kind, Level, Undo, Value, Wake};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -23,6 +23,9 @@ pub(crate) struct Note {
     /// How it can be taken back. Nothing means automatically.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undo: Option<Undo>,
+    /// The level it needed, if that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<Level>,
     /// The revision of the inside, before and after. Equal if nothing changed
     /// and there is only something to say.
     pub before: Rev,

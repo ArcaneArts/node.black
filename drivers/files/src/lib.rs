@@ -124,7 +124,9 @@ impl Driver for Files {
             Ok(found) => {
                 // The title inside is worth finding, and people know a file by
                 // its name.
-                let title = found.title.filter(|t| *t != piece.title);
+                let begins: String = found.text.chars().take(400).collect();
+                let title = found.title;
+                let title = title.filter(|t| *t != piece.title && !begins.contains(t.as_str()));
                 piece.text = title
                     .into_iter()
                     .chain([found.text])

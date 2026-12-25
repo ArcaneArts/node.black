@@ -26,6 +26,8 @@ const openBar = (text: string): Case['then'] => async (page) => {
   await page.waitForTimeout(400);
 };
 
+const AUTOMATION = '/at/projects/boathouse/letters%20to%20tasks';
+const written: NonNullable<Case['then']> = async (page) => { await page.getByText('Write down a task').first().waitFor(); };
 const TABLE = '/at/projects/boathouse/launch%20tasks';
 const ready: Case['then'] & {} = async (page) => { await page.locator('.tb-row').first().waitFor(); };
 /** Begins to change a cell, by typing or with Enter. */
@@ -75,6 +77,11 @@ export const CASES: readonly Case[] = [
     await page.locator('.cm-deletedChunk').first().waitFor();
   } },
   { id: 'code-app', to: '/apps/code' },
+  { id: 'code-pulls', to: '/at/projects/api/code?show=pulls' },
+  { id: 'code-pull', to: '/at/projects/api/code?on=pull/water' },
+  { id: 'code-pull-changes', to: '/at/projects/api/code?on=pull/water&show=changes', then: async (page) => { await page.locator('.ed-compare .ed-face').first().waitFor(); } },
+  { id: 'code-pull-draft', to: '/at/projects/api/code?on=pull/paper' },
+  { id: 'code-pull-over', to: '/at/projects/api/code?on=pull/port' },
   { id: 'calendar-week', to: '/apps/calendar/week/2026-12-21' },
   { id: 'calendar-event', to: '/apps/calendar/week/2026-12-21', then: async (page) => { await page.getByRole('button', { name: /^Launch call/ }).first().click(); } },
   { id: 'calendar-day', to: '/apps/calendar/day/2026-12-24' },
@@ -195,6 +202,8 @@ export const CASES: readonly Case[] = [
   { id: 'chat-later', to: '/apps/chat/d-claude' },
   { id: 'chat-when', to: '/apps/chat/d-claude', then: async (page) => { await page.locator('.nb-foot .cm-content').click(); await page.keyboard.type('Happy new year'); await page.getByRole('button', { name: 'Send later' }).click(); await page.getByRole('dialog').waitFor(); } },
   { id: 'chat-ask', to: '/apps/chat/d-claude', then: async (page) => { await page.getByRole('button', { name: 'Ask everybody' }).click(); await page.getByRole('textbox', { name: 'Question' }).fill('What do we eat on Friday?'); await page.getByRole('textbox', { name: 'Answer 1' }).fill('Fish'); await page.getByRole('textbox', { name: 'Answer 2' }).fill('Soup'); } },
+  { id: 'chat-folder', to: `${CREW}/general?beside` },
+  { id: 'chat-command', to: `${CREW}/general?beside`, then: async (page) => { await page.locator('.nb-foot .cm-content').click(); await page.keyboard.type('/sea'); await page.getByRole('option', { name: /season quick_add/ }).first().waitFor(); } },
   { id: 'chat-pinned', to: `${CREW}/regatta`, then: async (page) => { await page.getByRole('button', { name: 'About' }).click(); await page.getByText('Pinned', { exact: true }).waitFor(); } },
   { id: 'chats', to: '/apps/chat' },
   { id: 'chats-open', to: '/apps/chat/harbor' },
@@ -202,9 +211,9 @@ export const CASES: readonly Case[] = [
   { id: 'chats-group', to: '/apps/chat/d-three' },
   { id: 'chats-gone', to: '/apps/chat/nothing-here' },
   { id: 'chats-only', to: '/?only=chat' },
-  { id: 'chats-write', to: '/apps/chat', then: async (page) => { await page.getByRole('button', { name: 'New message' }).click(); await page.getByRole('option', { name: 'Dana' }).click(); } },
+  { id: 'chats-write', to: '/apps/chat', then: async (page) => { await page.getByRole('button', { name: 'New', exact: true }).click(); await page.getByRole('menuitem', { name: 'New message' }).click(); await page.getByRole('option', { name: 'Dana' }).click(); } },
   { id: 'chats-menu', to: '/apps/chat?me=dana', then: async (page) => { await page.getByRole('row', { name: 'weather' }).getByRole('button', { name: /^More/ }).click(); await page.locator('[role=menu]').waitFor(); } },
-  { id: 'chats-new', to: '/apps/chat', then: async (page) => { await page.getByRole('button', { name: 'New channel' }).first().click(); await page.getByRole('dialog').waitFor(); } },
+  { id: 'chats-new', to: '/apps/chat', then: async (page) => { await page.getByRole('button', { name: 'New', exact: true }).click(); await page.getByRole('menuitem', { name: 'New channel' }).click(); await page.getByRole('dialog').waitFor(); } },
   { id: 'notices', to: '/notices' },
   { id: 'notices-quiet', to: '/notices', then: async (page) => { await page.getByRole('button', { name: 'What you hear about' }).click(); } },
   { id: 'sign-in', to: '/at?out' },
@@ -214,6 +223,12 @@ export const CASES: readonly Case[] = [
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Person or AI' }).click();
   } },
+  { id: 'automation', to: AUTOMATION, then: written },
+  { id: 'automation-run', to: AUTOMATION, then: async (page, phone) => { await written(page, phone); await page.getByRole('button', { name: /^Did not work/ }).click(); await page.waitForTimeout(300); } },
+  { id: 'automation-start', to: AUTOMATION, then: async (page, phone) => { await written(page, phone); await page.getByRole('button', { name: 'What starts it' }).click(); await page.getByRole('dialog').waitFor(); } },
+  { id: 'automation-step', to: AUTOMATION, then: async (page, phone) => { await written(page, phone); await page.getByRole('button', { name: 'More for Write down a task' }).click(); await page.getByRole('menuitem', { name: 'Change' }).click(); await page.getByRole('dialog').waitFor(); } },
+  { id: 'automation-try', to: AUTOMATION, then: async (page, phone) => { await written(page, phone); await page.getByRole('button', { name: 'Try it' }).click(); await page.getByText('Two books are due').click(); await page.getByText('This is what would happen').waitFor(); } },
+  { id: 'automation-empty', to: `${AUTOMATION.replace('letters%20to%20tasks', 'new%20automation')}` },
   { id: 'table', to: TABLE, then: ready },
   { id: 'table-groups', to: `${TABLE}?view=by_status`, then: ready },
   { id: 'table-filtered', to: `${TABLE}?view=open`, then: ready },
@@ -264,6 +279,9 @@ export const CASES: readonly Case[] = [
   { id: 'table-timeline', to: `${TABLE}?view=time`, then: async (page) => { await page.locator('.tb-bar-of').first().waitFor(); } },
   { id: 'table-gallery', to: `${TABLE}?view=gallery` },
   { id: 'table-form', to: `${TABLE}?view=ask`, then: async (page) => { await page.getByRole('button', { name: 'Send' }).waitFor(); } },
+  { id: 'tables-app', to: '/apps/tables', then: async (page) => { await page.getByRole('list', { name: 'Tables' }).waitFor(); await page.waitForTimeout(300); } },
+  { id: 'tables-new', to: '/apps/tables', then: async (page) => { await page.getByRole('button', { name: 'New', exact: true }).click(); await page.getByRole('menuitem', { name: 'New table' }).click(); await page.getByRole('dialog').waitFor(); } },
+  { id: 'tables-task', to: '/apps/tables?new', then: async (page) => { await page.getByRole('dialog').getByRole('textbox').fill('Buy lamp oil tomorrow @sam'); } },
   { id: 'table-list', to: `${TABLE}?view=list`, then: async (page) => { await page.locator('.tb-line-of').first().waitFor(); } },
   { id: 'table-board', to: `${TABLE}?view=board`, then: async (page) => { await page.locator('.nb-card').first().waitFor(); } },
   { id: 'table-board-row', to: `${TABLE}?view=board&row=t1`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },

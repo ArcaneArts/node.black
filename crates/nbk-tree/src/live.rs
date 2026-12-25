@@ -53,6 +53,8 @@ pub(crate) enum Bell {
     Changed(Arc<Changed>),
     /// An account or a connection is different now.
     Accounts,
+    /// People have other names, pictures or statuses now.
+    People,
     Here(NodeId, Vec<Present>),
     Live(Arc<Message>),
     /// A message for one connection of one person, and nobody else.
@@ -134,6 +136,10 @@ impl Live {
         *hold(&self.last)
     }
 
+    pub fn people_changed(&self) {
+        let _ = self.bells.send(Bell::People);
+    }
+
     pub fn accounts_changed(&self) {
         // Nobody may be listening, and that is fine.
         let _ = self.bells.send(Bell::Accounts);
@@ -180,6 +186,7 @@ impl Inner {
             for changed in page {
                 *last = changed.number;
                 self.after_change(&changed);
+                self.after_change_elsewhere(&changed);
                 let _ = self.live.bells.send(Bell::Changed(Arc::new(changed)));
             }
         }
@@ -268,17 +275,8 @@ impl Inner {
         } else if what == What::Place
             && let Some(from) = &from
         {
-            // It went somewhere they cannot follow. If it was in the trash, only
-            // people who could see it in there knew of it.
-            let next = self.storage.change(changed.number + 1);
-            let next = next.map_err(|e| self.wrong(e))?;
-            let taken_out = next.is_some_and(|next| {
-                next.node == changed.node
-                    && next.what == "trashed"
-                    && !next.was["trashed"].is_null()
-            });
-            let thrown = taken_out || place.trashed.is_some();
-            if (!thrown || me.level(from) >= Some(Level::Write)) && knew()? {
+            // It went somewhere they cannot follow.
+            if self.was_there(me, changed, &place, from)? && knew()? {
                 out.push(self.changed(changed, id.into(), old_name(), what, None));
             }
         }
@@ -293,14 +291,19 @@ impl Inner {
     fn may_open(&self, me: &Me, changed: &Changed, place: &Place) -> Result<bool> {
         let was = |field: &str| changed.was.get(field).and_then(Value::as_str);
         let near = || {
+            let above = place.above.as_ref();
+            me.sees(place) || above.is_some_and(|above| me.sees(above))
+        };
+        let left = || {
             let from = was("parent").and_then(|from| from.parse().ok());
             let from = from.and_then(|from| self.place(&from).ok());
-            let above = place.above.as_ref().into_iter().map(|above| &**above);
-            let above = above.chain(from.as_ref().map(|(from, _)| &**from));
-            me.sees(place) || above.into_iter().any(|above| me.sees(above))
+            match from.filter(|(from, _)| me.sees(from)) {
+                Some((from, _)) => self.was_there(me, changed, place, &from),
+                None => Ok(false),
+            }
         };
         Ok(match &*changed.what {
-            "place" => place.holds_nodes && near(),
+            "place" => place.holds_nodes && (near() || left()?),
             "limited" => near(),
             // Something in it may have been given to them by itself.
             "trashed" => near() || self.has_within(me, place)?,
@@ -312,6 +315,22 @@ impl Inner {
             }
             _ => false,
         })
+    }
+
+    /// Whether something was there for somebody in the folder that a change moved it
+    /// out of, which they can open. What is in the trash is only there for whoever
+    /// can put it back. That takes Write at the thing itself, and not in the folder:
+    /// with "only this folder", the folders in it are closed to them.
+    fn was_there(&self, me: &Me, changed: &Changed, place: &Place, from: &Place) -> Result<bool> {
+        // Taking something out of the trash to another folder is two changes: where
+        // it is, and then that it is out.
+        let next = self.storage.change(changed.number + 1);
+        let next = next.map_err(|e| self.wrong(e))?;
+        let taken_out = next.is_some_and(|next| {
+            next.node == changed.node && next.what == "trashed" && !next.was["trashed"].is_null()
+        });
+        let thrown = taken_out || place.trashed.is_some();
+        Ok(!thrown || me.level_in(place, from) >= Some(Level::Write))
     }
 
     /// Whether something was opened to somebody after a change. Whoever watches
@@ -422,6 +441,7 @@ impl Inner {
         Ok(match bell {
             Bell::Changed(changed) => self.about(&me, on, changed)?,
             Bell::Accounts => vec![],
+            Bell::People => vec![Event::People],
             Bell::Here(node, who) if opens(node)? => vec![Event::Here {
                 r#ref: node.clone().into(),
                 who: who.clone(),
@@ -466,7 +486,12 @@ impl Inner {
         self.guests(&at.place.id)
     }
 
-    pub fn arrive(&self, me: &Me, at: &Found, ask: op::Arrive) -> Vec<Present> {
+    pub fn arrive(&self, me: &Me, at: &Found, ask: op::Arrive) -> Result<Vec<Present>> {
+        // It goes to everybody who watches, each time somebody comes or moves.
+        let said = serde_json::to_string(&(&ask.screen, &ask.place));
+        if said.is_ok_and(|text| text.len() > LONGEST) {
+            return Err(Error::bad_input("place", "is too long to pass on"));
+        }
         let node = &at.place.id;
         let who = self.who(&me.by(None));
         let connection = me.connection.as_ref().map(|c| c.id.clone());
@@ -506,10 +531,10 @@ impl Inner {
             let which = nbk_store::Which::Node(node.to_string());
             let _ = self.storage.see(me.id().as_str(), which, me.now);
         }
-        match news {
+        Ok(match news {
             true => self.ring_here(node),
             false => self.guests(node),
-        }
+        })
     }
 
     pub fn leave(&self, me: &Me, ask: &op::Leave) -> Done {
@@ -657,7 +682,15 @@ pub(crate) async fn watch(tree: Tree, caller: Caller, ask: op::Watch) -> Result<
         let me = tree.me(&from)?;
         let mut on = Vec::new();
         for target in &ask.on {
-            on.push(tree.find_open(&me, target, true)?.place.id.clone());
+            // The same for what is closed and for what is not there.
+            let found = tree.find_open(&me, target, true).map_err(|e| match e {
+                Error::NotFound { .. } if matches!(target, Target::Ref(_)) => {
+                    let needs = Level::Read;
+                    Error::NoAccess { needs }
+                }
+                e => e,
+            })?;
+            on.push(found.place.id.clone());
         }
         let (mut waiting, mut told) = (VecDeque::new(), 0);
         if let Some(after) = ask.after {
@@ -671,6 +704,14 @@ pub(crate) async fn watch(tree: Tree, caller: Caller, ask: op::Watch) -> Result<
                     waiting.extend(tree.about_late(&me, &on, changed)?);
                 }
             }
+        }
+        // A call is not in the list of changes. One that began after somebody asked
+        // which there are, and before now, would never ring for them.
+        if on.is_empty() {
+            waiting.extend(tree.calls(&me)?.into_iter().map(|call| Event::Call {
+                r#ref: call.r#ref.clone(),
+                call: Some(call),
+            }));
         }
         let newest = tree.storage.notices(me.id().as_str(), false, None, 1);
         let newest = newest.map_err(|e| tree.wrong(e))?;

@@ -1,8 +1,8 @@
 // The examples in README.md, so they have to compile.
 
-import { addAs, App, NodeScreen, type DriverWeb, useShape } from '@node-black/app';
+import { addAs, App, type KindEmbed, NodeScreen, type DriverWeb, useOfNode, useShape } from '@node-black/app';
 import { type Client, type Entry, type NodeRecord, useRecords, type Wire } from '@node-black/client';
-import { Browse, Loading, Nothing, say } from '@node-black/ui';
+import { Browse, Embed, List, Loading, Nothing, say } from '@node-black/ui';
 
 export default function Tasks({ node }: { node: Entry }) {
   const { records, loading } = useRecords(node.ref, { kind: 'task' });
@@ -13,6 +13,11 @@ export default function Tasks({ node }: { node: Entry }) {
       )}
     </NodeScreen>
   );
+}
+
+export function TasksEmbed({ node }: KindEmbed) {
+  const { records } = useRecords(node.ref, { kind: 'task', limit: 8 });
+  return <Embed {...useOfNode(node)}><List label={node.name} rows={records.map((one) => ({ id: one.id, name: String(one.fields.title) }))} /></Embed>;
 }
 
 export const One = ({ wire, me, calendar, users }: { wire: Wire; me: string; calendar: DriverWeb; users: DriverWeb }) => <App wire={wire} me={me} drivers={[calendar, users]} only="calendar" />;

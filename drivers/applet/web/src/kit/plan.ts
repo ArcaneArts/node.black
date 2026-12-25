@@ -2,10 +2,11 @@
 // page asks this before anything leaves it, and never passes on what an app
 // wrote: every request is put together here, from what is on these lists.
 //
-// This is a list of what is allowed. A kind nobody thought of can be read if it
-// has records, and never changed.
+// These are lists of what is allowed. A kind nobody thought of cannot be used at
+// all. Whoever adds one decides whether an app may, and until then nobody has to
+// remember to forbid it.
 
-import type { ActionDef, Holds, Kind } from '@node-black/client';
+import type { ActionDef, Entry, Holds, Kind } from '@node-black/client';
 
 /** A place the person agreed to. */
 export interface Place {
@@ -23,6 +24,27 @@ type Input = Readonly<Record<string, unknown>>;
 export interface Request {
   op: 'query' | 'call' | 'read' | 'list';
   input: Record<string, unknown>;
+}
+
+/** The kinds of place an app can use. `look.rs` has the same ones, for trying it on
+ * the server. Not here, whatever a person says to the question: accounts, letters
+ * and private conversations, because they are nobody else's business. Other apps
+ * and automations, because an app that can change those would get what was agreed
+ * to for them. */
+export const USABLE = ['calendar', 'channel', 'file', 'folder', 'note', 'repository', 'table'] as const;
+/** For the ones that people try, in better words than for the others. */
+const NEVER: Readonly<Record<string, string>> = {
+  user: "somebody's own folder", inbox: 'mail', direct: 'private messages', applet: 'another app', automation: 'an automation',
+};
+
+/** Why an app cannot use a place, whoever agrees, or nothing if it can. */
+export function whyNot(entry: Entry | undefined, { me, users, top }: { me: string; users: ReadonlySet<string>; top: string | undefined }): string | undefined {
+  if (!entry || entry.level === null || entry.trashed) return 'Not here, or closed to you';
+  if (!(USABLE as readonly string[]).includes(entry.kind)) return `An app cannot use ${Object.hasOwn(NEVER, entry.kind) ? NEVER[entry.kind] : 'this'}`;
+  if (entry.ref === top || (entry.name === 'users' && entry.above.length === 1)) return 'An app cannot use everything at once';
+  // The ID of somebody's own folder is their ID.
+  if (entry.above.some((one) => one.ref !== `node:${me}` && users.has(one.ref.replace(/^node:/, '')))) return "An app cannot use somebody else's folder";
+  return undefined;
 }
 
 const MOST_ROWS = 1000;

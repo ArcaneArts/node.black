@@ -100,7 +100,7 @@ impl Inner {
         };
         let about = |e: std::io::Error| Error::io(path, &e);
         // A copy that shares its bytes with the original costs nothing.
-        let shares = cfg!(target_vendor = "apple");
+        let shares = crate::cache::copies_are_free();
         let aside = shares || seen.bytes <= 1024 * 1024;
         let (mut from, at_first) = disk.open(path).map_err(about)?;
         if !at_first.untouched(seen) {
