@@ -167,11 +167,28 @@ impl Me {
     /// What they may do somewhere, with the limits of their connection.
     pub fn level(&self, place: &Place) -> Option<Level> {
         let level = place.reach(self.id()).here.level(self.now);
+        self.capped(level, place.up().map(|p| &p.id))
+    }
+
+    /// What they would have at something if it was in another folder, such as the
+    /// one it came from.
+    pub fn level_in(&self, place: &Place, folder: &Place) -> Option<Level> {
+        let level = place.reach_in(folder, self.id()).here.level(self.now);
+        let way = folder.up().map(|p| &p.id);
+        self.capped(level, std::iter::once(&place.id).chain(way))
+    }
+
+    /// No more than what they came through may have. `way` leads up from where
+    /// this is.
+    fn capped<'a>(
+        &self,
+        level: Option<Level>,
+        way: impl IntoIterator<Item = &'a NodeId>,
+    ) -> Option<Level> {
         let Some(connection) = &self.connection else {
             return level;
         };
         let on_a_person = self.ai && !self.person.account.avatar;
-        let way = place.up().map(|p| &p.id);
         connection.limits.cap(level, on_a_person, way)
     }
 

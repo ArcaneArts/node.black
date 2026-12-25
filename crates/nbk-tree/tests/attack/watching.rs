@@ -112,3 +112,43 @@ async fn listening_as_somebody_ends_with_ones_own_rights() {
     ground.make_as(&sam, "/users/sam", "okapi", "folder").await;
     assert_eq!(has(&heard(&mut events).await, "okapi"), 0);
 }
+
+/// "What is in the trash is gone for everybody who cannot put it back." Sam has
+/// Write at the top and "only this folder", so the folders there are closed. One of
+/// them went to the trash before Sam came. Dana takes it out to a place that is
+/// closed to Sam and to Lee. Lee could have put it back, and hears where it went.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_hears_of_a_folder_in_the_trash_that_is_closed_to_them() {
+    let ground = Ground::new().await;
+    let (sam, lee) = (ground.person("Sam").await, ground.person("Lee").await);
+    let zebra = ground.make("/", "zebra", "folder").await;
+    let closed = ground.make("/", "closed", "folder").await;
+    ground
+        .ok(&ground.dana, "limit", json!({ "ref": closed, "on": true }))
+        .await;
+    ground
+        .ok(&ground.dana, "trash", json!({ "ref": zebra }))
+        .await;
+    ground.share_only("/", "sam", "write").await;
+    ground.share("/", "lee", "write").await;
+    for (who, sees) in [(&sam, false), (&lee, true)] {
+        let trash = ground.ok(who, "list_trash", json!({})).await.to_string();
+        assert_eq!(trash.contains("zebra"), sees, "{trash}");
+    }
+    let small = json!({ "name": "x", "kind": "ai", "level": "write" });
+    let (_, ai) = ground.connect(&sam, small).await.unwrap();
+    let mut all = Vec::new();
+    for (name, who) in [("Sam", &sam), ("Sam's AI", &ai), ("Lee", &lee)] {
+        all.push((name, watch(&ground, who, json!({})).await.unwrap()));
+    }
+    let restore = json!({ "ref": zebra, "to": closed });
+    ground.ok(&ground.dana, "restore", restore).await;
+    let mut told = Vec::new();
+    for (name, events) in &mut all {
+        let heard = heard(events).await;
+        told.push((*name, has(&heard, "zebra"), has(&heard, "Access")));
+    }
+    let nothing = |name| (name, 0, 0);
+    assert_eq!(told[..2], [nothing("Sam"), nothing("Sam's AI")]);
+    assert_eq!((told[2].0, told[2].1), ("Lee", 1));
+}
