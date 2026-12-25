@@ -63,7 +63,7 @@ function auth(): Auth {
     passkeysWork: () => true,
     invitation: async (code) => {
       if (code !== 'welcome') throw new Problem({ error: 'not_found', what: 'this invitation' });
-      return { user: { id: 'lee', handle: 'lee', name: 'Lee', avatar: false, state: 'new', picture: null, made: THEN } };
+      return { user: { id: 'lee', handle: 'lee', name: 'Lee', avatar: false, state: 'new', picture: null, status: null, quiet: false, connects: [], made: THEN } };
     },
     accept: async (_, password) => { if (password.length < 10) throw new Problem({ error: 'bad_input', field: 'password', why: 'needs at least 10 letters' }); return enter('lee'); },
     acceptWithPasskey: () => enter('lee'),

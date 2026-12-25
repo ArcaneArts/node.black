@@ -88,7 +88,7 @@ function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now:
   const { origin } = useSetup();
   const words = useMemo(() => writing({ ...textHosts(client, undefined, visit, origin), Card: NodeCard }), [client, visit, origin]);
   const host = useMemo((): Host => {
-    const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}` }) : undefined }]));
+    const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}`, blob: one.picture }) : undefined }]));
     return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
   }, [client, users, now, timeZone, hour12, device.name, words]);
   return <Ui host={host} theme={theme}><Whole titlebar={titlebar} /></Ui>;

@@ -128,6 +128,11 @@ impl Inner {
                 sized(name_of(&record.fields, blob).unwrap_or_else(|| "file".into()))
             }
             None => {
+                let account = at.place.bag.user.as_ref();
+                if account.is_some_and(|a| a.picture.as_deref() == Some(blob)) {
+                    let (_, found) = sized(String::new())?;
+                    return Ok((self.picture_name(at, &found)?, found));
+                }
                 // Its hash gives nobody a version that they cannot read anyway.
                 let mut all = self.versions_for(me, at)?.into_iter();
                 let found = all.find(|version| version.blob.id == blob);

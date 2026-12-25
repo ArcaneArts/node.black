@@ -95,6 +95,7 @@ impl Inner {
             };
             self.meet_everybody()?;
             self.live.accounts_changed();
+            self.live.people_changed();
             self.live.told(vec![to.id.to_string()]);
             if let Some(folder) = &folder {
                 self.take_what_came_late(&user.id, folder, &by)?;

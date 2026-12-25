@@ -286,6 +286,9 @@ export type Crumb = {
   ref: Ref;
 };
 
+/** A day of the week. */
+export type Day = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+
 /** Everything there is to know about using a node. */
 export type Description = {
   /** The actions you may use on it. */
@@ -405,6 +408,8 @@ export type Event = {
   type: "notice";
 } | {
   type: "access";
+} | {
+  type: "people";
 } | {
   type: "behind";
 };
@@ -903,6 +908,8 @@ export type Notice = {
   id: string;
   /** What that is called. */
   name: string | null;
+  /** It came while you wanted to have quiet. Show it, and make no sound. */
+  quiet: boolean;
   /** What it is about. */
   ref: Ref | null;
   /** The same in words. */
@@ -946,12 +953,14 @@ export type NoticePage = {
 
 /** What someone is told about, and when. */
 export type NoticeSettings = {
-  /** The hours that are quiet every day. */
-  hours: QuietHours | null;
+  /** The hours that are quiet every week. */
+  hours: QuietHours[];
   /** Nodes with a choice of their own. */
   nodes: Silenced[];
   /** Quiet until then. */
   until: number | null;
+  /** The time zone they are in. `UTC` until an app has said another one. */
+  zone: string;
 };
 
 /** One test on a field. */
@@ -989,6 +998,16 @@ export type Opened = {
   times: number;
   /** Who opened it. */
   who: Who;
+};
+
+/** A folder in which somebody opened things. */
+export type OpenedIn = {
+  /** The folder, or something else that holds more than one thing. */
+  folder: Crumb;
+  /** When last. */
+  last: number;
+  /** How often they opened it, or anything in it. */
+  times: number;
 };
 
 /** One part of a long list. */
@@ -1077,11 +1096,10 @@ export type Query = {
   sort?: Sort[] | undefined;
 };
 
-/**
- * Hours that are quiet every day, by the clock of whichever device would
- * make the noise.
- */
+/** Hours that are quiet every week. */
 export type QuietHours = {
+  /** The days on which they start. */
+  days: Day[];
   /** When they start, in minutes after midnight. */
   from: number;
   /** When they end. Earlier than `from` means the next morning. */
@@ -1556,6 +1574,8 @@ export type Usage = {
 export type User = {
   /** Whether this is an avatar, the account of an AI. */
   avatar: boolean;
+  /** For an avatar, who can connect AIs to it and so sees what it sees. */
+  connects: UserName[];
   /** The name of their folder, which is also what they sign in with. */
   handle: string;
   /** Their ID. Their folder is the node with the same ID. */
@@ -1564,10 +1584,20 @@ export type User = {
   made: number;
   /** What people call them. */
   name: string;
-  /** A picture, as a blob. */
+  /**
+   * A picture, as a blob. Read it with `read`, the user as `ref` and this
+   * as `blob`.
+   */
   picture: string | null;
+  /**
+   * Whether they want to have quiet right now. Notices reach them without
+   * a sound.
+   */
+  quiet: boolean;
   /** Whether they can use their account. */
   state: UserState;
+  /** What they say they are up to, until it ends. */
+  status: UserStatus | null;
 };
 
 /** A user, by name. */
@@ -1590,6 +1620,16 @@ export type UserPage = {
 
 /** Whether someone can use their account. */
 export type UserState = "new" | "on" | "off" | "gone";
+
+/** What somebody says they are up to. */
+export type UserStatus = {
+  /** An emoji, or nothing. */
+  emoji: string;
+  /** A few words, or nothing. */
+  text: string;
+  /** When it ends by itself. */
+  until: number | null;
+};
 
 /** What a change changed. */
 export type What = "made" | "contents" | "records" | "place" | "settings" | "access" | "account" | "trashed" | "restored" | "deleted" | "nothing";
@@ -2264,7 +2304,10 @@ export interface Operations {
       handle?: string | null | undefined;
       /** What people call them. */
       name?: string | null | undefined;
-      /** A picture, as an uploaded blob. */
+      /**
+       * A picture, as an uploaded blob: PNG, JPEG, WebP or GIF. An empty text
+       * takes it away. Everybody here can read it, as the `blob` of the user.
+       */
       picture?: string | null | undefined;
       /** The user. Left out, you. */
       user?: string | null | undefined;
@@ -2274,6 +2317,18 @@ export interface Operations {
        * last, as it does until one is chosen. An AI or a script cannot set it.
        */
       zone?: string | null | undefined;
+    };
+    answer: User;
+  };
+  /** Says what you are up to, for everybody here to see: a few words, an emoji, or both. With nothing, it is gone. */
+  set_status: {
+    input: {
+      /** One emoji. */
+      emoji?: string | undefined;
+      /** A few words, such as `On a boat`. */
+      text?: string | undefined;
+      /** When it ends by itself, in milliseconds since 1970. */
+      until?: number | null | undefined;
     };
     answer: User;
   };
@@ -2446,6 +2501,18 @@ export interface Operations {
     };
     answer: OpenedPage;
   };
+  /** In which folders a user or one of their connections opened things, and how often. Each folder counts with everything in it, most used first. */
+  opened_in: {
+    input: {
+      /** Only since this moment, in milliseconds since 1970. */
+      since?: number | null | undefined;
+      /** Only through this connection. */
+      through?: string | null | undefined;
+      /** The user. Left out, you. */
+      user?: string | null | undefined;
+    };
+    answer: OpenedIn[];
+  };
   /** What a node takes up, by label and by what is in it. */
   get_usage: {
     input: {
@@ -2578,11 +2645,11 @@ export interface Operations {
     input: { [none: string]: never };
     answer: NoticeSettings;
   };
-  /** Sets when your devices stay quiet. Notices still arrive, without a sound. */
+  /** Sets when your devices stay quiet. Notices still arrive, and say that they should make no sound. Others see that you are quiet now, and not when you will be. This sets both, so send the one that is to stay as well. */
   set_quiet: {
     input: {
-      /** The same hours every day, or null for none. */
-      hours?: QuietHours | null | undefined;
+      /** Every week at these times, in your time zone, or null for none. */
+      hours?: QuietHours[] | null | undefined;
       /** Quiet from now until this time, in milliseconds since 1970. */
       until?: number | null | undefined;
     };
@@ -2765,6 +2832,7 @@ export const OPERATIONS = {
   users: { does: 'looks', body: 'none' },
   add_user: { does: 'changes', body: 'none' },
   set_user: { does: 'changes', body: 'none' },
+  set_status: { does: 'changes', body: 'none' },
   invite: { does: 'changes', body: 'none' },
   turn_user: { does: 'changes', body: 'none' },
   remove_user: { does: 'changes', body: 'none' },
@@ -2777,6 +2845,7 @@ export const OPERATIONS = {
   activity: { does: 'looks', body: 'none' },
   opened: { does: 'looks', body: 'none' },
   opened_by: { does: 'looks', body: 'none' },
+  opened_in: { does: 'looks', body: 'none' },
   get_usage: { does: 'looks', body: 'none' },
   changes: { does: 'looks', body: 'none' },
   comments: { does: 'looks', body: 'none' },
