@@ -72,7 +72,7 @@ for one in "hello there|This is no address" "127.0.0.1:9|Nobody answers at 127.0
   is "page main 'await fill(\"Address\", \"${one%%|*}\"); await press(\"Continue\"); return shows(\"${one#*|}\")' | grep -q '${one#*|}'" "${one%%|*}: ${one#*|}"
 done
 page main 'location.reload(); return 1' > /dev/null; sleep 2
-is "sign_in sam 'always be on' | grep -q 'Your own folder'" "Sam is asked what to keep"
+is "sign_in sam 'Your own folder' | grep -q 'always be on'" "Sam is asked what to keep"
 page main 'await until(() => seen().includes("booking")); [...document.querySelectorAll("[role=switch]")].find((it) => it.closest("label, div")?.innerText.startsWith("booking") || document.getElementById(it.getAttribute("aria-labelledby") ?? "")?.innerText.startsWith("booking"))?.click(); await wait(100); await press("Done"); return 1' > /dev/null
 soon '[ -f "$disk/booking/settings.toml" ] && [ -f "$disk/sam/what Claude may do.md" ]' "both folders are on the disk"
 
@@ -135,7 +135,7 @@ echo "1995" > "$home/Documents/Old charts/year.txt"; sleep 4; is 'reads "/worksh
 echo "Somebody else, and back"
 stop $running; echo "while it was off" > "$disk/sam/off.md"; start --quiet; soon 'reads /users/sam/off.md | grep -q "was off"' "started without a window, it goes on"
 stop $running; start; sleep 5; leave; is 'tray | grep -q "Signed out"' "signed out"; echo "signed out" > "$disk/sam/out.md"
-is "sign_in jo 'always be on' | grep -q 'Your own folder'" "Jo is asked as well"; page main 'await press("Done"); return 1' > /dev/null; soon '[ -f "$disk/jo/answers.md" ]' "and has a folder of their own"
+is "sign_in jo 'Your own folder' | grep -q 'always be on'" "Jo is asked as well"; page main 'await press("Done"); return 1' > /dev/null; soon '[ -f "$disk/jo/answers.md" ]' "and has a folder of their own"
 is 'reads /users/sam/out.md | grep -q not_found' "nothing of Sam goes out for Jo"; leave
 sign_in sam 'Shared with me' > /dev/null; soon 'reads /users/sam/out.md | grep -q "signed out"' "Sam is back, and goes on"
 

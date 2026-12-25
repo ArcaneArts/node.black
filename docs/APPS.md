@@ -296,6 +296,8 @@ apps/desktop/real/run.sh apps/target/debug/bundle/macos/node.black.app/Contents/
 
 Somebody can work on the same Mac meanwhile. The app stays behind every other window, prints notices and shows none, and never asks for a folder. It has a home and a keychain of its own, and all of that is gone at the end. What the script does with a page is JavaScript that it puts in the folder `NBK_DRIVE`, which only builds for ourselves look at. With `NBK_SEEN` as well, the windows are shown as usual, for pictures.
 
+It takes about two minutes. Run one at a time, and not on a Mac that is very busy: macOS gives the pages of windows that nobody sees the lowest priority there is. With a load above 200 on 16 cores they got no time for minutes, and the script says "it never answered". The app itself and the syncing are not slowed down that way.
+
 To look at the tray without a server, start a build for ourselves with `NBK_SCENE` set to `stuck`, `moving`, `offline` or `in-step`.
 
 ### The first start

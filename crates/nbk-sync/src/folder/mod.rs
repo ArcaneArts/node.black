@@ -513,12 +513,21 @@ fn forget_files(tx: &Tx<'_>, sql: &str, values: &[&dyn rusqlite::ToSql]) -> Resu
 /// Forgets what is written down as being in a folder that is not. It has no place on
 /// the disk then. If the file is still there, it is found like any other, and if not,
 /// it is put there again.
+///
+/// That is whatever cannot be reached from the top. Two folders can also be written down
+/// as being inside each other, after they changed places on both sides at once.
 fn forget_lost(tx: &Tx<'_>, root: &Root) -> Result<()> {
-    let sql = "DELETE FROM files WHERE folder = ?1 AND parent IS NOT NULL AND parent <> ?2
-               AND NOT EXISTS (SELECT 1 FROM files AS above
-                 WHERE above.folder = ?1 AND above.node = files.parent)
+    if broken!("leaves folders that are inside each other") {
+        return Ok(());
+    }
+    let sql = "WITH RECURSIVE inside (node) AS (
+                 SELECT node FROM files WHERE folder = ?1 AND parent = ?2 UNION
+                 SELECT files.node FROM files JOIN inside ON files.parent = inside.node
+                 WHERE files.folder = ?1)
+               DELETE FROM files WHERE folder = ?1 AND parent IS NOT NULL
+                 AND node NOT IN (SELECT node FROM inside)
                RETURNING node";
-    while forget_files(tx, sql, &[&root.id, &root.node.as_str()])? > 0 {}
+    forget_files(tx, sql, &[&root.id, &root.node.as_str()])?;
     Ok(())
 }
 
@@ -554,7 +563,8 @@ pub(crate) fn with_hash(conn: &Connection, hash: &str) -> Result<Vec<(i64, NodeI
     all(conn, sql, &[&hash], |r| Ok((r.get(0)?, id(r, 1)?)))
 }
 
-/// The path of a node on the disk. `None` if it is not there.
+/// The path of a node on the disk. `None` if it is not there, or if nobody can say where
+/// because it is written down as being inside itself. [`forget_lost`] puts that right.
 pub(crate) fn path_of(conn: &Connection, root: &Root, node: &NodeId) -> Result<Option<PathBuf>> {
     let mut names = Vec::new();
     let mut at = node.clone();
@@ -568,7 +578,7 @@ pub(crate) fn path_of(conn: &Connection, root: &Root, node: &NodeId) -> Result<O
         names.push(found.name);
         at = parent;
         if names.len() > 1000 {
-            return Err(Error::broken("folders on the disk are inside each other"));
+            return Ok(None);
         }
     }
     let mut path = root.path.clone();

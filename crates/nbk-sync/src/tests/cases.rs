@@ -1326,6 +1326,39 @@ fn a_file_that_changes_while_it_is_read_is_not_sent() {
     assert_eq!(odd.case.there().len(), 1);
 }
 
+/// A random play ended with two folders that were written down as being inside each
+/// other. Neither had a place on the disk then, and nothing ever put them there again.
+#[test]
+fn folders_that_are_inside_each_other_get_a_place_again() {
+    let mut case = Case::new();
+    fs::create_dir_all(case.at("boats/old")).unwrap();
+    fs::create_dir(case.at("plans")).unwrap();
+    case.write("boats/old/tern.txt", "tern");
+    case.write("plans/one.txt", "one");
+    case.settle();
+    let all = case.here();
+    let (boats, plans) = (case.node("boats").0, case.node("plans").0);
+    let number = case.number;
+    let device = case.device(SAM);
+    device
+        .it
+        .note(|tx| {
+            for (node, parent) in [(&boats, &plans), (&plans, &boats)] {
+                let mut row = crate::folder::row(tx, number, node)?.unwrap();
+                row.parent = Some(parent.clone());
+                crate::folder::store(tx, number, &row)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    case.settle();
+    assert_eq!(case.folder().left, 0);
+    assert_eq!(case.here(), all);
+    assert_eq!(case.there(), all);
+    // They are the ones they were, and not new ones.
+    assert_eq!((case.node("boats").0, case.node("plans").0), (boats, plans));
+}
+
 /// Dana replaces a folder with a file that was in it. On Sam's disk the file has to go
 /// where the folder still is, and that cannot go before the file has left. A random play
 /// found the two waiting for each other for good.
@@ -1767,7 +1800,11 @@ fn what_was_written_over_holds_nothing_up() {
 /// Tests are worth something only if they fail when it is wrong.
 #[test]
 fn flaws_on_the_disk_are_noticed() {
-    let tests: [(&'static str, fn()); 16] = [
+    let tests: [(&'static str, fn()); 17] = [
+        (
+            "leaves folders that are inside each other",
+            folders_that_are_inside_each_other_get_a_place_again,
+        ),
         (
             "waits for something that has left already",
             a_file_takes_the_place_of_the_folder_it_was_in,
