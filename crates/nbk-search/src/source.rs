@@ -27,6 +27,10 @@ pub trait Source {
     /// `None` if there is no such thing any more. An error is remembered, and the
     /// same is asked again after the next start.
     fn scrape(&self, node: &NodeId, thing: Option<&Moved>) -> Result<Option<Scraped>>;
+    /// The names of everything that is listed below a node and is no record, such
+    /// as files in a folder of its own. `None` if they are the same as those that
+    /// got this [`stamp`](Names::stamp). It is empty the first time.
+    fn names(&self, node: &NodeId, stamp: &str) -> Result<Option<Names>>;
     /// Whether a node's own contents, or something in it, would still give the
     /// text that got this [`stamp`](Scraped::stamp). So nothing it was made from
     /// may have changed: the thing itself, other records the driver looked at, and
@@ -166,6 +170,15 @@ pub struct Scraped {
     /// The types of other records in the same node that the driver looked at. If
     /// one of those changes, this is read again.
     pub needs: Vec<String>,
+}
+
+/// What is listed below a node.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Names {
+    /// All paths. Whatever was there before and is not in here is gone.
+    pub all: Vec<String>,
+    /// What they were made from, for [`Source::still`] and for the next time.
+    pub stamp: String,
 }
 
 /// Somebody in the organization.

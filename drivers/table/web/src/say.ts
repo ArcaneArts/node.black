@@ -57,7 +57,9 @@ export function say(field: Field, row: Row, names: Names): string {
     case 'status': case 'one_of': return choiceOf(field, value)?.name ?? String(value);
     case 'several_of': return listOf(value).map((id) => choiceOf(field, id)?.name ?? id).join(', ');
     case 'checkbox': return value === true ? 'Yes' : '';
-    case 'relation': case 'link': return listOf(value).map((ref) => names.title(ref) ?? 'No access').join(', ');
+    // Its name is not known here. The ref leads there from anywhere.
+    case 'link': return listOf(value).join(', ');
+    case 'relation': return listOf(value).map((ref) => names.title(ref) ?? 'No access').join(', ');
     case 'files': return listOf(value).map((id) => (row.values[`${field.id}__about`] as Record<string, { name?: string }> | undefined)?.[id]?.name ?? 'File').join(', ');
     case 'progress': return typeof value === 'number' ? `${sayNumber(field, value, 'number')}%` : String(value);
     case 'counter': return `${field.prefix}${String(value)}`;

@@ -4,7 +4,7 @@
 import { history, standardKeymap } from '@codemirror/commands';
 import { syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
-import { EditorSelection, EditorState, type Extension, Prec, Text } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState, type Extension, Prec, Text } from '@codemirror/state';
 import { drawSelection, EditorView, keymap, placeholder } from '@codemirror/view';
 import { classHighlighter } from '@lezer/highlight';
 import './editor.css';
@@ -24,7 +24,7 @@ import type { WritingProps } from './writing.ts';
 
 const language = markdownLanguage(languages, messageParser);
 
-export interface SmallOptions extends Pick<Hosts, 'find' | 'open' | 'picture' | 'card'> {
+export interface SmallOptions extends Pick<Hosts, 'find' | 'open' | 'ours' | 'picture' | 'card'> {
   parent: HTMLElement;
   text: string;
   selection: { from: number; to: number };
@@ -35,8 +35,12 @@ export interface SmallOptions extends Pick<Hosts, 'find' | 'open' | 'picture' | 
 /** In code, or at the end of "```js" that is about to become some. */
 const inCode = (state: EditorState) => ['code', 'fence'].includes(describe(state, state.doc.lineAt(state.selection.main.head)).kind);
 
+/** What the field is for. It is there while nothing is written. */
+const calledBy = (label: string): Extension => [placeholder(label), EditorView.contentAttributes.of({ 'aria-label': label })];
+
 export class SmallEditor {
   readonly view: EditorView;
+  private readonly called = new Compartment();
 
   constructor({ parent, text, selection, now, ...all }: SmallOptions) {
     const { label, suggest, onFiles } = now();
@@ -93,10 +97,10 @@ export class SmallEditor {
           keymap.of(standardKeymap),
           syntaxHighlighting(classHighlighter),
           fine ? drawSelection() : [],
-          placeholder(label),
+          this.called.of(calledBy(label)),
           EditorView.lineWrapping,
           EditorView.editorAttributes.of({ class: 'ed-page ed-small' }),
-          EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', 'aria-label': label, enterkeyhint: now().enter === 'sends' ? 'send' : 'enter' }),
+          EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', enterkeyhint: now().enter === 'sends' ? 'send' : 'enter' }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) now().onText(update.state.doc.toString());
           }),
@@ -105,8 +109,25 @@ export class SmallEditor {
     });
   }
 
+  /** After the first comment, the next one is not the first. */
+  call(label: string): void {
+    this.view.dispatch({ effects: this.called.reconfigure(calledBy(label)) });
+  }
+
   clear(): void {
     this.view.dispatch({ changes: { from: 0, to: this.view.state.doc.length }, selection: { anchor: 0 } });
+  }
+
+  /** Puts something else in the place of words that are there, and leaves the
+   * cursor where it was among the rest. */
+  swap(words: string, by: string): void {
+    const { doc, selection } = this.view.state;
+    const from = doc.toString().lastIndexOf(words);
+    if (from < 0 || words === '') return;
+    const to = from + words.length;
+    const place = (at: number) => (at <= from ? at : at >= to ? at + by.length - words.length : from + by.length);
+    const { anchor, head } = selection.main;
+    this.view.dispatch({ changes: { from, to, insert: by }, selection: { anchor: place(anchor), head: place(head) } });
   }
 
   put(text: string): void {

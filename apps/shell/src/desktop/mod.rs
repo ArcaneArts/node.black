@@ -137,7 +137,7 @@ pub(crate) fn open(app: &AppHandle, link: &str) {
 /// an error says why there is no device although somebody is.
 pub(crate) fn follow(app: &AppHandle, device: Result<Option<nbk_sync::Device>, String>) {
     let engine = |device| {
-        let engine = nbk_desktop::Real::new(device, desk::moment);
+        let engine = nbk_desktop::Real::new(device, crate::clock::moment);
         std::sync::Arc::new(engine) as std::sync::Arc<dyn nbk_desktop::Engine>
     };
     // An app for one job has no tray, and no folders.

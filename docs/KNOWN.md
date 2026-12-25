@@ -11,15 +11,31 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Making thousands of nodes at once gets slower as the store grows, because SQLite moves its log into the file after every 4 MB. A longer log would be faster and would make somebody wait longer now and then.
 - Never tried on Windows, on a network disk, or by cutting the power of a real computer. Copies of a small disk stood in for that, on macOS only.
 - What programs such as Git write in a node's folder is not flushed by the store.
+- `nbk export` takes out what the person who runs it can open. History, comments and who has access are not in it, and neither are the personal folders of others, which each of them can take out.
+- `nbk export` starts over if it is interrupted.
 - After an older `org.db` is put back, records that changed since the backup are missing from the list of what points at a node, until they change again.
 - After an older copy of one node's file is put back, a device that has the newer one is not told until something in that node changes.
 - Saying that blobs an older `org.db` does not know may go is one function in the store. No program has a button for it yet.
+- Backups go to folders only. Buckets come later, and what they need is five small functions.
+- A backup reads all of `org.db` each time, about 1 GB for 2 million nodes. Everything else is only read if it changed.
+- If something in an older state of a backup is damaged, old states still go, and the room they took is not given back until that state goes as well.
+- A mail or a message that was waiting to be sent when a backup was made is sent again after restoring it, even if it had gone out since.
+- Restoring starts over if it was interrupted. It does not go on from where it was.
+
+## Computers
+
+- The computer believes the server about who asks. A server that somebody took over can say that it is Sam. What is off in the settings stays off.
+- A code is only in memory. If the server is started again, somebody makes a new one.
+- Who used a computer for what is in `programs.db`, which is not in the backups.
+- `nbk worker` does not start by itself when the computer does. Until then, `launchd`, `systemd` or the Task Scheduler can do it.
+- Certificates of your own authority are not accepted, only those that browsers trust. Without TLS it works, because the line is encrypted anyway.
+- Never run on Windows.
 
 ## Chat
 
 - A status for each person, and quiet hours for everything at once, wait for the core. A single channel can be quiet until a moment.
 - Every message gives search its sender and whether it has a file. Asking search for those waits for the core.
-- What a message said before it was edited or deleted stays in the history of the channel, for everyone who can open it.
+- What a message said before it was edited or deleted stays in the history of the channel. Only whoever wrote it, or changed it from that, can still read it.
 - A direct message belongs to whoever started it. If that person is removed, it goes to whoever gets their things, like the rest of their folder.
 - Two people who start a direct message with each other at the same moment get two.
 - For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
@@ -29,9 +45,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A message has cards for the first three things it leads to.
 - There is no list of messages that somebody saved. `Remind me` sends a notice, and that is all it does so far.
 - A poll shows its first 1,000 answers.
+- Commands are for things straight in the folder of a channel, and there are none in a thread. What happens in the folder is shown for the latest 100 lines.
+- In a command, `quick_add` of a calendar reads `friday 9:00`. Its `add` wants a time such as `2027-01-08T09:00`, and opens its form for anything else.
 - A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
-- The menu of a channel lists everything its driver can do, also what the page does by itself.
 
 ## Mail
 
@@ -48,16 +65,55 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - When a label that only is a mark on a message gets another name, the server keeps the old one.
 - Pictures from outside are fetched again each time somebody looks. They are not kept.
 - Quotes in a page are only folded away if the mail program marked them as quotes. Outlook does not.
-- The screens were only tried with made-up mail, and only in Chromium.
+- The screens were only tried in Chromium.
+- An answer to an invitation is sent, but the screen forgets it when the page is loaded again.
 - Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
 - A draft that was written without a connection is not in the list of drafts until there is one again.
 
+## Domains
+
+- Never tried with a real domain, a registrar, or from outside of one computer. BIND, NSD and Knot were not tried as the second server either.
+- Answers are not signed (DNSSEC). A domain that is signed where it is now has to be unsigned at the registrar first, or nobody finds it after the move.
+- A server at home cannot hand its domain to the second one. The second one comes for it, so it has to reach home through an open port or a private network.
+- Before `nbk serve --dns` answers, it reads every domain. Until then a question waits.
+- On a computer with several addresses, an answer over UDP can leave from another one than was asked, and is then thrown away. Give `--dns` the one address the world knows.
+- A name in another alphabet is shown the way it goes over the wire, as `xn--…`.
+- In a copy, records of a type we do not know are left out, and nobody is told. The first server still has them.
+- "What the world sees" asks one server of the ending. If the others disagree, it does not notice.
+- The page shows the first 1,000 records of a domain. A zone file and the command line have all of them.
+- A change to the comments or the price of a domain also gives it a new number, so that second servers look once for nothing.
+- On disk a domain is nothing yet, apart from its zone file when somebody takes it out.
+
 ## The demo
 
-- Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
 - A letter can only go to people who are in somebody's inbox already. Any other address is refused, on purpose.
 - Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
 - There is no video in it, because we do not make one ourselves.
+
+## The look
+
+Found by looking at every screen as somebody new, and left because it is small, a matter of taste, or somebody else's to decide.
+
+- The keyboard passes Search and every place in the sidebar, about twelve of them, before it reaches the page. There is no key that skips them.
+- Taking something away has four names: "Move to trash" for files, "Remove" for events, "Delete" for messages, "Done" for comments. Only the first can be found again later.
+- "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
+- A search shows the source of a drawing (`.svg`) as if it were text.
+- The search page says "Search" three times, one next to the other.
+- The page of an account begins with AIs, also for somebody who has none and came to change how they sign in. That is at the bottom of the panel.
+- The folder of all people shows the short names, and everywhere else people have their real ones.
+- Dates are written with the weekday on a board and without it in a list.
+- Signing in does not say which organization it is for.
+
+## Apps for one job
+
+- The number on the icon changes while the app is open, and otherwise only when the iPhone lets it work in the background. Android counts the waiting notices by itself.
+- Nobody has seen the number on an icon yet, or pressed a notice of such an app. The simulator that was used did not answer when it was asked for notices.
+- The bell of such an app counts to 100. The main app counts all.
+- On a computer, "Look everywhere" opens what it finds in the same app. Only on a phone does it lead to the other one.
+- What was opened in another app does not come back by itself. The phone has its own way back.
+- Dates that Calendar shows from tables are found by Tables, and in Calendar only by looking everywhere.
+- Tables has the screens for an app of its own, and no app yet.
+- Swiping and pulling are only there on the first page, and not for tasks in Tables.
 
 ## Components
 
@@ -73,10 +129,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Nobody has scrolled a long list on a real Android phone. On GitHub's emulator, which has no graphics card, our own work takes 1 to 7 ms of a frame, and drawing takes the rest.
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
-- Every app asks for the server and the password by itself, also when another one of ours on the same phone is signed in.
-- An app signs in with a password only. Passkeys need the system's browser, and the server has no page for that yet.
+- One sign-in for all of our apps on a phone only works on an iPhone. On Android each app asks by itself. It is one key, so signing out in one app signs out all of them, and an account has one line for all of them.
+- An app cannot use a passkey itself. It opens the browser of the device for that, and somebody comes back to it by hand. The browser does not close by itself.
+- No app reads a picture with the camera. The camera of the phone does, and opens the browser. Whoever is signed in in the app and not in the browser types the code under the picture into the app: their account, "Let a device in".
 - An app trusts the certificates that browsers trust. A server with a certificate from a company's own authority cannot be reached.
-- On an iPhone, a link that *starts* the app opens its first page and not the place it leads to. Tauri's window library gets the link and loses it. A link into the app while it runs works, and so does a tapped notice.
 - A web view from 144 on tells a page about the edges of the screen, and older ones do not. On Android only the older kind was tried. The emulators with a newer one lost their own system services on GitHub and here.
 - When Android ends the only screen of an app and somebody opens the app in the same moment, it closes again and has to be opened once more. Tauri ends an app with its last screen.
 - What another app shares before anybody has signed in waits only until the app is closed.
@@ -113,7 +169,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The server keeps 32 MB of small copies in memory, about a thousand. The others are made again when somebody asks, and all of them after a restart.
 - `about.json` of a video over 128 MB does not say how long it is.
 - On a phone or tablet we draw the pages of a PDF ourselves. Forms cannot be filled in there, and notes in the margin are not shown. It was tried in Chromium and WebKit at the size of a phone, and not on a real one.
-- Rich text can be read and not changed yet.
 - Word files: Word's own comments, text that was taken out with a mark, charts, diagrams and reading aids are kept and not shown.
 - Word files: changes made here are never marked, also in a file that asks for it. The page says so.
 - Word files: closing the window within a second of the last letter makes the browser ask first. In Safari, which cannot move a frame (`moveBefore`), going to another page of the app within about a third of a second loses the last letters.
@@ -121,8 +176,17 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Word files: the program is 16 MB larger for it, most of it fonts. Nobody downloads that before opening a Word file.
 - In the desktop and phone apps a Word file shows its text. The policy of the shell does not let it load the pages yet.
 - A table on the screen cannot be sorted, searched or changed. A CSV can be changed as text.
-- Every hundred rows of a table take the whole file apart again. Every file that is opened in an archive reads the whole archive again.
-- A film or a song in an archive loads all of it before one can jump ahead, and none over 64 MB can be opened.
+- A log in UTF-16, as some programs on Windows write it, is shown with a sign between all letters. Letters of older encodings show as a question mark, and a search does not find words with them.
+- Lines of a log that differ only in the time are folded where both are near what somebody looks at. One of 2 GB that says the same thing in every line shows how often it is there in the part that was read, and not in the whole file.
+- What `.log.bz2`, `.log.xz` and `.log.zst` have in them is not shown. Only `.gz` is unpacked.
+- A file in a letter or a mailbox is taken out whole each time a part of it is read, and none over 64 MB can be opened.
+- The server keeps in memory where a packed log or film can be read from. After a restart, or when 96 MB of it are used, it is gone through once more.
+- A search in a log looks for words as they are written. There are no patterns.
+- Every hundred rows of a table take the whole file apart again.
+- The first jump far ahead in a film that a zip has packed takes as long as unpacking it up to there, some seconds for each GB. After that it is quick. Most programs put films in a zip without packing them.
+- A `.tar` or `.tar.gz` over 128 MB does not open. It has no list, so all of it is gone through to make one. A zip can have any size.
+- An archive shows its first 50,000 files, and says that there are more.
+- What an archive holds cannot be put in a folder from its page. Files in it can be downloaded one by one.
 - A PDF from our server was only looked at in Chromium.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
@@ -135,9 +199,16 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - One event with a reminder of its own has it for all its times.
 - Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
 - `understand` and `quick_add` know English only.
+- "Swim tomorrow", typed without a connection on Friday and sent on Saturday, becomes an event on Sunday. `quick_add` counts from when it arrives, and does not know when it was typed.
+- An event that waits to be sent is not on its day. Only the line at the top says that something goes out later.
+- A link to an event early in the morning shows its details, and the week beside it begins at 7:30.
+- A private event keeps the ID that another program gave it, and everybody who can read the calendar sees that ID. Some programs put the name of a server in it.
+- When an event becomes private, lines written before that in the activity and the history still say its old title. Everybody could read it then.
+- An invitation from somebody here does not show what the other people here have answered. Only the calendar it came from does.
 - The page of a file does not show the events in an `.ics` file yet. What draws them is ready.
 - An invitation leaves an inbox only when somebody opens the calendar and sends it. Nothing sends it by itself.
 - The block of a new event says "New event" until it is saved.
+- A removed event comes back with Undo in the message that says it is gone. After that the app has no place for it, and only the `undo` operation brings it back, from the CLI or an AI.
 - The week starts on Monday for everybody.
 - Things from other drivers show at most 500 for the days in sight, cannot be changed in the calendar, and are hidden for one browser and not for a person.
 - Calendars in the list cannot be put in another order or in groups.
@@ -149,20 +220,22 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Web app
 
 - On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
-- Passkeys were tried with a device that the browser plays, and with no real one.
+- Passkeys were tried with a device that the browser plays, and with no real one. Authenticator apps were played by our own code, and no real one has read our picture.
 - Links to a file beside a page, and pictures there, do not work for somebody who cannot open the top. They see no path to that folder, and the server finds things only by a whole path or by their ID.
 - Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
-- The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
 - An older version of a page does not show what it changed. Code does.
+- A comment that is put on a picture within a third of a second after zooming lands beside the place that was pressed.
+- The line that says there is no connection scrolls away with the page.
+- A phone has the picture of a laptop in the list of devices.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
 - Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
 - Trouble, such as a failing pull request, shows on its own row and beside the list of the folder it is in. It does not show on a closed folder, or further up.
 - Someone who shares with an avatar and cannot open its page is told that its Admins can connect AIs to it, without their names. The core does not say who they are.
 - Above 300 things in a folder, rows do not say what is going on with them.
-- Sorting by date or size brings the whole folder first.
+- Sorting by date or size brings the whole folder first. With 50,000 files that took 1.7 seconds, and 8.5 the first time after a start. See [SPEED.md](SPEED.md).
 
 ## Client
 
@@ -170,6 +243,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Without a connection, search and the lists that were never opened are empty.
 - What was refused after waiting offline is only rescued if it was text or a file. A comment, or a thought for a page of the journal that somebody threw away meanwhile, ends with a message.
 - A folder that was made offline and exists already becomes a second one, such as `notes 2`. A device with the sync engine makes one out of two.
+- Where a proxy lets no lasting connection through, a choice made on another device shows after the next change to anything, or when the page is opened again.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
 
 ## Search
@@ -181,14 +255,18 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - SQLite counts its memory under one lock for the whole program. Many searches at the same moment may wait for each other there. The work for each stayed about the same with four at once, and how long people wait was not measured, because this computer was never quiet.
 - If somebody changes what they are called, texts that name them, such as the rows of a table, are found by the old name until they change.
 - Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
+- A drawing in SVG is found by all that is in its file, so a result shows its source instead of the words in the drawing.
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
-- What a driver lists and does not store, such as the files in a repository, is not in the index. A repository has its own search for code.
+- Of a repository, the names of the files on its main branch are found, up to 100,000, and not what is in them. A repository has its own search for code. Those names have no time, so `after:` leaves them out. The first time, 100,000 of them took 4 seconds, and what else is new waits that long to be found. A push after that took 0.2 seconds (load 300).
 - If somebody's account is turned off while the index is being made, their personal records are read after the next start.
 
 ## The tree
 
-- What points at something from inside a text is found when the search index reads that text, so it can be a moment late, and is missing for texts above 8 MB.
+- An action that needs only Read and reaches another server does so too when something that looks around uses it. Whoever looks could use that action themselves.
+- Asking for every node of a kind there is very much of, such as all files, goes through all of them, also for somebody who can open few. With 2 million files that took 17 seconds. No app asks that, but a program or an AI can.
+- What points at something from inside a text is found when the search index reads that text. So it can be a moment late, also when that text was just made private, and it is missing for texts above 8 MB.
+- There can be 250 folders in each other, but moving a chain of folders to the end of another makes more. Nothing breaks from it.
 - Allowing a server in your own network has no button yet. It takes `allow_servers` over HTTP.
 - A server that reaches itself through its router, by the router's public address, is not recognized as this computer.
 - Connections to other servers do not go through a proxy.
@@ -202,9 +280,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - What a driver started in a folder cannot be stopped. After five minutes the core gives up on it, and looks at the folder again 20 seconds and 10 minutes later.
 - A runner in a node with a folder of its own keeps everybody else from changing it until it is done, unless it says that it only reads the folder.
 - A runner beside the others starts again whenever something is pushed. If pushes come faster than it is done, it never gets to the end.
-- Nothing in the program makes backups yet. When it does, it has to keep a folder still the way settling does (`Inner::still`).
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
-- A folder's size counts what is in its trash, also for people for whom that is gone. The size of a node counts drafts, so others can see that somebody has one and how long it is.
+- The size of a node counts drafts, so others can see that somebody has one and how long it is.
 - Somebody with Write can move something to a folder where a friend is Admin. The friend can share it with themselves there, and keeps that when it is moved back.
 - An invitation goes on working when the person is given more before they come. Whoever made it could use it. Make a new one if that matters.
 - Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest. More than 100,000 changes at once are refused.
@@ -212,6 +289,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Editor
 
+- Rich text cannot start a list or a table, and cannot take a table apart. Lists and tables that are there can be written in.
+- Rich text that is pasted keeps its words and loses its looks.
+- Two people cannot write in one rich text at the same time. If both save, both versions are kept.
+- A comment on rich text is about the whole file, and not about some words of it.
+- Rich text above 1.5 MB can only be read. At 800 KB without pictures, a letter takes about 0.1 seconds.
+- What we write into rich text was read back by the Mac's own reader. It was never opened in Word, WordPad or LibreOffice.
 - Never tried on a real phone, so the bar above the keyboard is only checked with a page and a visible part that get smaller. Never tried in Firefox, with a screen reader, or with text that runs from right to left.
 - Find in a page misses a word with a mark in the middle of it, and finds words in the hidden address of a link.
 - With several cursors in a page, Enter works only at the main one. In code it works at all of them.
@@ -240,6 +323,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - "Save as a web page" was not tried with a page of hundreds of pictures. They are all in the one file.
 - Offline, search looks at titles and the first words of the latest 200 notes.
 - The list reads all notes somebody can open. With 5,000 of them it scrolls without a stutter in Chromium. More were not tried.
+- Only files, folders and notes show themselves in the middle of a note. Tables, calendars, channels, repositories and inboxes are a card with their name and what is going on. A driver changes that with `embed` in its `web/index.ts`.
+- A page of a PDF, a heading or some lines are chosen by writing `#page/3`, `#heading/What%20it%20is` or `#lines/10-24` behind the address in the file. There is no menu for it.
+- A checklist in a note that is shown in another one is not ticked there. It is opened first.
+- Whoever writes `![Lease](node:k29x)` puts the word "Lease" into the file. The page hides it from somebody who cannot open the lease, and the file itself, and an AI that reads it, still have it.
+- An AI that reads a note gets the file as it is, with the address of what is shown in it and not its contents.
 
 ## Repositories
 
@@ -258,27 +346,47 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A pull request cannot merge itself once everything is ready. Somebody has to press.
 - A branch can be brought up to date with a merge, not with a rebase.
 - A line that a comment is about is lost if the file was renamed and more than half of it changed.
+- Copying to another host was only tried against a second repository on the same Mac, never against GitHub.
+- Unfinished work can be stored, listed and fetched, below the address of the repository. No device sends any yet.
+- A device that has sent unfinished work keeps it there until it removes it. Nothing cleans up after a computer that is gone.
 - Whoever may write can report a check. There is no way to say that only a certain program may.
-- Pull requests, searching in code, who wrote a line, and editing a file have no page yet. The command line, AIs and scripts have all of them.
-- A comment can be about a file and not yet about a line of it.
+- Protecting a branch has a form in the menu and no page that lists what is protected. The command line, AIs and scripts can change it.
+- Files cannot be added to a repository in the browser yet, only changed, moved and removed.
+- What somebody typed in a file and did not save stays while the app is open. Loading the page again asks first, and then it is gone.
+- Searching in code goes through one branch at a time, and shows the first 50 lines.
+- Conflicts of a pull request are said and not solved on its page. Bring the other branch in on your computer, choose, and push.
+- Suggested changes in a review have no button yet. `apply_suggestions` does it from the command line.
+- A comment can be about a line of a pull request, and of a file only about all of it.
+- The changes of a pull request are shown in one column. Two beside each other are not offered yet.
 - With more than 500 branches, the list has the first 500 by name. A link to a file on another one says that there is no such branch.
 - Whoever is in a commit is shown by the name in it, with an empty ring and not the face of an account. Anybody can write any name into a commit.
 - Where a folder has a very long history, the last change of some files is left out, because looking for it stops after five seconds.
 
 ## Server
 
+- When the server is told to end, one of its threads sometimes panics, because the runtime under it is gone already. It was seen in three of five measuring runs, all on Linux. What the thread was doing was not looked into.
 - A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
 - Someone can fill the disk with uploads that are not finished, 50 at most. Each is removed after seven days.
-- Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
+- Showing again that it is you is forgotten when the server restarts, so changing how you sign in then asks once more.
 - At most half of the open files the system allows are connections; the other half is for the store and for uploads and downloads. When that many are open and all belong to people who are signed in, a new one is turned away. When some are strangers who have not signed in, the stranger who has been connected longest makes room.
-- When many people from many networks guess passwords at once, a person signing in for the first time from a new browser may be told to wait a few seconds and try again, because password checks use a lot of memory and only a few run at once. A browser that signed in before, and anybody already signed in, has a lane of its own and is never held up by guessing.
+- A stranger who guesses codes makes their owner type two in a row on a new computer, and goes on doing so until a right one comes. From the owner's own network they can also make a new browser wait, half a minute at most each time.
+- A stranger with thousands of computers could try pairs of codes for years. Nothing counts those apart from each network and one try a second for each account, because anything stricter would lock the owner out.
+- The secret of an authenticator app is in the central database as it is. Whoever can read the folder of the server can make codes. Passwords for other services are sealed there, and this is not.
+- Whoever scans a picture first can say yes with their own account, so the computer that shows it is signed in as them. It says whose account it is, and does not ask before.
 - A program that signs in with a key, such as a Git or calendar app, and anybody holding a link, is remembered only while the server runs, not across a restart the way a signed-in browser is. So just after a restart, while a stranger guesses the tries of that one account or link from many places, the program or the holder may be told to wait, at most half a minute at a time, until one try gets through and it is remembered again. Its own network's tries are counted apart, so the guessing from elsewhere only delays it and cannot shut it out.
 - Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
+- Only the number of connections limits how many Git programs run on the server at once. There is no limit for one account. Pushes to one repository take turns, but somebody with a key can keep many running for different ones.
 - A connection that takes nothing of what the server sends for five minutes is closed. Bytes in either direction count, so a slow download, a long clone or a long push is fine as long as something keeps moving.
 - Reading the text of a crafted office file (a tiny `.docx` whose XML is enormous) can take up to half a gigabyte in the reader, and the few readers that run at once can be busy with it for several seconds. Somebody with Read on a folder that holds such a file could ask for its text many times and make everyone's file reads wait a few seconds. The readers are limited in number and memory, so it ends. This is in `nbk-formats`.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
+- Through a link for anybody, a folder cannot be downloaded in one piece.
+- What is no file, note or folder, such as a calendar, shows nothing through a link. Neither does whatever the server has to take apart first: Word files, spreadsheets, slides and what is in an archive can only be downloaded, and lists have no small pictures.
+- A page behind a link does not follow along. What changed since is there after loading it again.
+- A link is shown once, when it is made. Whoever lost it makes another one and ends the first.
+- Where it says who opened something, a stranger with a link counts as whoever made it, "through" the name of the link.
+- That somebody made a link is not in the history of the folder. Admins see it where access is shown.
 - While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.
 
 ## Command line
@@ -298,10 +406,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Undoing something does not run rules, and neither does taking it back again.
 - A status stays a status. Turning another column into one means adding a status and moving the values.
 - Commas in the name of somebody break the name in two when it is pasted.
+- The Tables app asks the sixty tables that changed last for what is yours to do, and shows up to a hundred tasks of each.
 - After every change, the grid asks for the order of all rows again. With 100,000 rows that is 0.9 MB each time.
 - Copying rows that were never in sight brings them first, and has to be done a second time.
 - A board draws the first 100 cards of a lane and does not say that there are more.
-- A row on the screen has no history of its own yet, and its links and relations are changed in the grid or by the command line.
+- Links from a row to anything in the tree are only shown on the screen. The command line and AIs can set them.
 - On a phone, a calendar and a timeline show rows and open them. Moving them to another day is done in the row itself.
 - A form asks for no files and for no rows of other tables.
 - A rule with several steps, or one that is only for some rows, is shown and can be switched off. The form cannot change it.
@@ -325,6 +434,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A real folder is looked at every ten seconds, and does not hear from the system when something changed. In one with very many files that is work for the disk.
 - Tags in Finder, and whether a file is a program that can be started, do not travel. A new version from elsewhere arrives without the tags the old one had.
 - Two names for the very same file on a disk become two files.
+- `nbk sync` does not know a folder again that was moved on this computer. It says who has it. Removing the hidden `.node.black` in it starts from the beginning, and then a file that differs is there twice.
+- After `nbk sync` was cut off and let in again, or its folder was closed to it for a while, it no longer knows what was the same. A file that is different on both sides by then is there twice.
+- After a link or the like was in the way of a folder and then went, an empty folder can stay beside the real one.
 - A file that somebody moves on the disk from one synced folder to another is a new file there, without its history. The old one is in the trash.
 - Real folders were never tried on Windows, and on Linux only by our tests. On a disk that is shared over a network they were not tried either.
 - If a disk with a synced folder is not there when a device is cut off, the files on it stay.

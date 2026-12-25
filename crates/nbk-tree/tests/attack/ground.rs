@@ -171,7 +171,7 @@ impl Ground {
     }
 
     /// Adds a person who is signed in. Like somebody who came through a real
-    /// door, they have a password.
+    /// door, they have a way to do it again.
     pub async fn person(&self, name: &str) -> Caller {
         self.newcomer(name).await;
         let code = self.code(&self.dana, &name.to_lowercase()).await.unwrap();
@@ -247,14 +247,10 @@ impl Ground {
     }
 }
 
-/// Uses an invitation, sets a password, and signs in.
+/// Uses an invitation, and signs in.
 pub async fn come_in(tree: &Tree, code: &str) -> Caller {
-    let user = tree.invited(code).await.unwrap();
-    let password = json!("the hash of a password");
-    tree.set_secret(&user.id, "password", password)
-        .await
-        .unwrap();
-    tree.accept(code).await.unwrap();
+    let kept = nbk_core::WayIn::with_codes(vec!["kept".into()]);
+    let user = tree.accept(code, kept).await.unwrap();
     sign_in(tree, &user.id).await
 }
 

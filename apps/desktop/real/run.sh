@@ -45,15 +45,18 @@ page() {
   local id=$1-$((turn += 1))-$RANDOM; { cat "$here/person.js"; echo "$2"; } > "$drive/$id.new"; mv "$drive/$id.new" "$drive/$id.js"
   for _ in $(seq 450); do if grep "^$id: " "$said"; then return; fi; sleep 0.1; done | sed "s/^$id: //"
 }
+# The demo prints a link for everybody. This is the end of it.
+code() { sed -n "s|.*/in/\($1-[^ ]*\).*|\1|p" "$all/demo.txt" | tail -1; }
 # Somebody in a browser does one operation.
 ask() {
   local key=$all/key-$1
-  [ -s "$key" ] || curl -s "$server/auth/password" -H 'content-type: application/json' -d "{\"user\":\"$1\",\"password\":\"low tide at six\",\"app\":\"a browser\"}" | sed 's/.*"key":"\([^"]*\)".*/\1/' > "$key"
+  [ -s "$key" ] || curl -s "$server/auth/code" -H 'content-type: application/json' -d "{\"code\":\"$(code $1)\",\"app\":\"a browser\"}" | sed 's/.*"key":"\([^"]*\)".*/\1/' > "$key"
   curl -s "$server/v1/$2" -H "authorization: Bearer $(cat "$key")" -H 'content-type: application/json' -d "$3"
 }
 reads() { ask sam read "{\"ref\":\"$1\"}"; }
 tray() { page tray 'return seen()'; }
-sign_in() { page main "await press('Continue'); await press('Go on without protection'); await fill('Name', '$1'); await fill('Password', 'low tide at six'); await press('Sign in'); return shows('$2')"; }
+# With the link of the demo, in the place of an address.
+sign_in() { page main "await fill('Address', '$server/in/$(code $1)'); await press('Continue'); await press('Go on without protection'); return shows('$2')"; }
 leave() { page main 'const { invoke } = window.__TAURI__.core; await invoke("auth", { step: "sign_out", with: {} }); location.reload(); return 1' > /dev/null; sleep 2; }
 
 echo "The first start"
@@ -61,7 +64,7 @@ serve; start; soon 'grep -q "has a page" "$said"' "a page comes up"
 for one in "hello there|This is no address" "127.0.0.1:9|Nobody answers at 127.0.0.1:9" "127.0.0.1:$port|is not protected"; do
   is "page main 'await fill(\"Address\", \"${one%%|*}\"); await press(\"Continue\"); return shows(\"${one#*|}\")' | grep -q '${one#*|}'" "${one%%|*}: ${one#*|}"
 done
-page main 'location.reload(); return 1' > /dev/null; sleep 2; page main "await fill('Address', '127.0.0.1:$port'); return 1" > /dev/null
+page main 'location.reload(); return 1' > /dev/null; sleep 2
 is "sign_in sam 'always be on' | grep -q 'Your own folder'" "Sam is asked what to keep"
 page main 'await until(() => seen().includes("booking")); [...document.querySelectorAll("[role=switch]")].find((it) => it.closest("label, div")?.innerText.startsWith("booking") || document.getElementById(it.getAttribute("aria-labelledby") ?? "")?.innerText.startsWith("booking"))?.click(); await wait(100); await press("Done"); return 1' > /dev/null
 soon '[ -f "$disk/booking/settings.toml" ] && [ -f "$disk/sam/journal/this month.md" ]' "both folders are on the disk"

@@ -7,11 +7,12 @@ import { isText, whatIs, writtenAs } from './what.ts';
 export default function FileLook({ node }: { node: Entry }) {
   const { coverOf, leadOf } = useKinds();
   const what = whatIs(node.name);
-  const reads = isText(what) || (what === 'grid' && writtenAs(node.name) !== undefined);
+  // Rich text is written with signs that nobody wants to see.
+  const reads = (isText(what) && what !== 'rich') || (what === 'log' && writtenAs(node.name) !== undefined) || (what === 'grid' && writtenAs(node.name) !== undefined);
   // The beginning is enough to recognize it.
   const { data } = useAsk('read', reads ? { ref: node.ref, to: 2000 } : null);
   const small = coverOf(node);
   if (small) return <Look of={{ as: 'picture', picture: small }} />;
-  if (reads && data?.text) return <Look of={what !== 'code' ? { as: 'page', page: <Prose text={data.text} /> } : { as: 'code', text: data.text }} />;
+  if (reads && data?.text) return <Look of={what !== 'code' && what !== 'log' ? { as: 'page', page: <Prose text={data.text} /> } : { as: 'code', text: data.text }} />;
   return <Look of={{ as: 'nothing' }} lead={leadOf(node)} />;
 }

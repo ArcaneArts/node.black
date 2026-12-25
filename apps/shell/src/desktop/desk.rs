@@ -2,7 +2,8 @@
 //! its window up to date, and tells people what they should know.
 
 use super::{notices, tray};
-use nbk_desktop::{Clock, Engine, FRAMES, Glance, Heard, Kept, Notices, Pause, Tray, is_quiet};
+use crate::clock;
+use nbk_desktop::{Engine, FRAMES, Glance, Heard, Kept, Notices, Pause, Tray, is_quiet};
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc},
@@ -158,7 +159,7 @@ impl Desk {
         self.engine()?
             .pause(long.is_some())
             .map_err(|e| e.to_string())?;
-        let clock = clock();
+        let clock = clock::now();
         self.remember(|kept| kept.resumes = long.and_then(|it| it.ends(clock.now, clock.minutes)));
         self.look();
         Ok(())
@@ -189,22 +190,6 @@ fn arrange(app: &AppHandle, desk: &Desk, said: &mut Vec<String>) {
     }
 }
 
-/// The clock on the wall.
-fn clock() -> Clock {
-    let now = jiff::Zoned::now();
-    Clock {
-        now: now.timestamp().as_millisecond(),
-        minutes: u16::try_from(i32::from(now.hour()) * 60 + i32::from(now.minute())).unwrap_or(0),
-    }
-}
-
-/// A moment, for a notice.
-pub(super) fn moment(at: i64) -> String {
-    let at = jiff::Timestamp::from_millisecond(at).unwrap_or_default();
-    let at = at.to_zoned(jiff::tz::TimeZone::system());
-    at.strftime("%-d %b, %H:%M").to_string()
-}
-
 fn watch(app: &AppHandle, rings: &mpsc::Receiver<Wake>) {
     let desk = app.state::<Desk>();
     let home = app.path().home_dir().ok();
@@ -222,7 +207,7 @@ fn watch(app: &AppHandle, rings: &mpsc::Receiver<Wake>) {
             }),
             Err(_) => without(lock(&desk.broken).clone()),
         };
-        let clock = clock();
+        let clock = clock::now();
         let resumes = lock(&desk.kept).resumes;
         if status.paused && resumes.is_some_and(|at| at <= clock.now) {
             // It ended while nobody looked, perhaps while the computer was off.
@@ -290,9 +275,9 @@ fn tell(app: &AppHandle, desk: &Desk, notices: &Notices, notice: &nbk_core::Noti
     let show = notices.from_server(
         notice,
         &engine.quiet(),
-        clock(),
+        clock::now(),
         looking_at.as_deref(),
-        &moment,
+        &clock::moment,
     );
     if let Some(one) = show {
         notices::show(app, one);

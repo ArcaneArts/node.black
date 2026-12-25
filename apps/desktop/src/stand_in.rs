@@ -261,7 +261,8 @@ impl Engine for StandIn {
     }
     fn quiet(&self) -> NoticeSettings {
         NoticeSettings {
-            hours: None,
+            hours: vec![],
+            zone: "UTC".into(),
             until: None,
             nodes: vec![],
         }

@@ -25,6 +25,15 @@ impl Server {
     }
 
     pub async fn with(web: Web, address: Option<&str>) -> Self {
+        Self::which(web, address, false).await
+    }
+
+    /// One where everybody is made up.
+    pub async fn demo() -> Self {
+        Self::which(Web::default(), None, true).await
+    }
+
+    async fn which(web: Web, address: Option<&str>, demo: bool) -> Self {
         let core = Arc::new(StandIn::organization());
         let uploads = tempfile::tempdir().expect("a folder");
         let texts = tempfile::tempdir().expect("a folder");
@@ -33,6 +42,7 @@ impl Server {
             uploads: uploads.path().to_owned(),
             texts: texts.path().to_owned(),
             web,
+            demo,
             ..Settings::default()
         };
         let door = Door::new(core.clone(), core.clone(), settings).expect("doors");
@@ -77,6 +87,91 @@ impl Server {
         };
         client.set("host", &format!("localhost:{}", self.at.port()));
         client
+    }
+}
+
+/// What somebody has to come in with: an authenticator app, and codes on paper.
+pub struct Keeps {
+    pub secret: String,
+    pub codes: Vec<String>,
+    /// When the code was shown that was used last.
+    used: i64,
+}
+
+fn now() -> i64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.expect("after 1970").as_millis() as i64
+}
+
+impl Keeps {
+    /// What the app shows, `steps` half minutes from now.
+    pub fn shows(&self, steps: i64) -> String {
+        nbk_server::code_at(&self.secret, now() + steps * 30_000).expect("a secret")
+    }
+
+    /// Waits until the app shows another code than the one that was used last, with
+    /// enough time left to use it.
+    pub async fn next_one(&self) {
+        let step = |time: i64| time.div_euclid(30_000);
+        while step(now()) <= step(self.used) || now() % 30_000 > 25_000 {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+    }
+
+    /// A code that was not used yet. The app's clock may be half a minute ahead,
+    /// so this works once more without waiting.
+    pub async fn digits(&mut self) -> String {
+        let next = (self.used + 30_000).max(now() - 1_000);
+        while next > now() + 29_000 {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+        self.used = next;
+        nbk_server::code_at(&self.secret, next).expect("a secret")
+    }
+
+    /// One of the codes on paper.
+    pub fn code(&mut self) -> String {
+        self.codes.pop().expect("one is left")
+    }
+}
+
+/// Uses an invitation with a new authenticator app, the way a page or an app
+/// does.
+pub async fn come_in(client: &Client<'_>, code: &str, app: Option<&str>) -> (Got, Keeps) {
+    let (got, keeps) = try_to_come_in(client, code, app).await;
+    (got.ok(), keeps)
+}
+
+pub async fn try_to_come_in(client: &Client<'_>, code: &str, app: Option<&str>) -> (Got, Keeps) {
+    let ask = serde_json::json!({ "code": code });
+    let new = client
+        .post("/auth/new_authenticator", ask)
+        .await
+        .ok()
+        .json();
+    let used = now();
+    let mut keeps = Keeps {
+        secret: new["secret"].as_str().expect("a secret").into(),
+        codes: Vec::new(),
+        used,
+    };
+    let digits = nbk_server::code_at(&keeps.secret, used);
+    let answer = serde_json::json!({ "id": new["id"], "digits": digits, "code": code, "app": app });
+    let got = client.post("/auth/new_authenticator_answer", answer).await;
+    if got.status.is_success() {
+        let codes = got.json()["codes"].clone();
+        keeps.codes = serde_json::from_value(codes).expect("codes to keep");
+    }
+    (got, keeps)
+}
+
+impl<'a> Client<'a> {
+    /// Sam in a browser, who came with an invitation a moment ago.
+    pub async fn sam(server: &'a Server) -> (Self, Keeps) {
+        let mut sam = server.browser();
+        let (got, keeps) = come_in(&sam, "invite-sam", None).await;
+        sam.take_cookies(&got);
+        (sam, keeps)
     }
 }
 

@@ -4,8 +4,8 @@
 use super::{Apart, wire};
 use crate::component::Components;
 use crate::{
-    Result, Source, archive, doc, html, ics, kind, mail, markdown, mbox, media, notebook, office,
-    pdf, photo, rtf, table, text, vcf,
+    Result, Source, archive, doc, export, html, ics, kind, lines, mail, markdown, mbox, media,
+    notebook, office, packed, pdf, photo, rtf, table, text, vcf,
 };
 use serde::{Deserialize, Serialize};
 
@@ -111,6 +111,42 @@ questions! {
     archive_one(index: usize) -> Bytes {
         |file, limits| archive::one(file.parts(), index, limits.output).map(Bytes)
     }
+    /// See [`archive::zip_end`].
+    zip_end(long: u64) -> archive::End {
+        |file, limits| archive::zip_end(&file.bytes(limits.input)?, long)
+    }
+    /// See [`archive::zip_list`].
+    zip_list(end: archive::End) -> archive::Listing {
+        |file, limits| archive::zip_list(&file.bytes(limits.input)?, &end)
+    }
+    /// See [`packed::walk`].
+    walk(from: packed::Place, last: bool, every: u64, most: u64) -> packed::Walked {
+        |file, limits| packed::walk(&file.bytes(limits.input)?, &from, last, every, most)
+    }
+    /// See [`packed::read`].
+    unpack(from: packed::Place, at: u64, most: usize) -> Bytes {
+        |file, limits| packed::read(&file.bytes(limits.input)?, &from, at, most).map(Bytes)
+    }
+    /// See [`packed::find`].
+    find_packed(from: packed::Place, last: bool, search: lines::Search) -> lines::Found {
+        |file, limits| packed::find(&file.bytes(limits.input)?, &from, last, &search)
+    }
+    /// See [`export::service`].
+    export_service() -> export::Service { |file, _limits| export::service(file.parts()) }
+    /// See [`export::slack::read`].
+    slack() -> export::slack::Workspace { |file, _limits| export::slack::read(file.parts()) }
+    /// See [`export::slack::count`].
+    slack_count(days: Vec<usize>) -> export::slack::Count {
+        |file, _limits| export::slack::count(file.parts(), &days)
+    }
+    /// See [`export::slack::messages`].
+    slack_messages(days: Vec<usize>, from: export::slack::Place, most: usize, mark: String)
+        -> export::slack::Page
+    {
+        |file, _limits| export::slack::messages(file.parts(), &days, from, most, &mark)
+    }
+    /// See [`export::trello::read`].
+    trello() -> export::trello::Board { |file, _limits| export::trello::read(file.parts()) }
     /// See [`pdf::read`].
     pdf() -> doc::Document { |file, limits| pdf::read(&file.bytes(limits.input)?) }
     /// See [`rtf::read`].

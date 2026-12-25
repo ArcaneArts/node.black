@@ -1,19 +1,20 @@
 //! What a driver can reach during one call: one node, through the eyes of one
 //! person.
 
+use crate::ahead::Ahead;
 use crate::contents::{Slowly, Waiting};
-use crate::drivers::{Known, OWNER};
+use crate::drivers::{Known as Kinds, OWNER};
 use crate::find::Found;
 use crate::outside::{Mine, Owned};
 use crate::own::Typed;
 use crate::people::Me;
 use crate::runs::Run;
 use crate::talks::is_ours;
-use crate::{Inner, hold, ids, stored};
-use nbk_core::{ConnectionKind, Hidden, Level, Result};
+use crate::{Inner, Tree, hold, ids, stored};
+use nbk_core::{ConnectionKind, Hidden, Level, Op, Result};
 use nbk_driver::{
-    Answer, Ask, Blob, Body, Caller, Change, Cx, Error, Host, ID, Is, Moved, Node, Outcome, Person,
-    Query, Record, Server, Tally, Test, Value, Wire, async_trait,
+    Answer, Ask, Behind, Blob, Body, Caller, Change, Cx, Errand, Error, Host, ID, Is, Known, Moved,
+    News, Node, Outcome, Person, Query, Ran, Record, Server, Tally, Test, Value, Wire, async_trait,
 };
 use nbk_store::{Error as Stored, Held};
 use std::collections::BTreeSet;
@@ -35,8 +36,14 @@ pub(crate) struct Eyes {
     personal: BTreeSet<String>,
     /// The driver, by its ID.
     brought_by: String,
+    /// Whether its kind does things in other nodes.
+    is_acting: bool,
+    /// Every text in the input of an action, while its driver works on it.
+    said: Mutex<Option<BTreeSet<String>>>,
     /// The node is only being made, so there is nothing in it yet.
     new: bool,
+    /// What earlier calls of the same step have changed.
+    ahead: Mutex<Ahead>,
     /// Blobs that were stored for this call.
     held: Mutex<Vec<Held>>,
     /// Secrets that came with this call. They are kept once it has worked.
@@ -44,6 +51,8 @@ pub(crate) struct Eyes {
     /// Whether the driver asked for its folder, so something may be different in
     /// there, whatever comes of this call.
     at_folder: AtomicBool,
+    /// Whether this is for an action that may look around in other nodes.
+    looks_around: AtomicBool,
     /// The run this is for, if a runner is working.
     run: Option<Arc<Run>>,
     /// The same eyes, for what outlives a borrow.
@@ -62,6 +71,7 @@ fn for_driver(e: nbk_core::Error) -> Error {
         Core::Conflict { what, .. } => Error::Conflict { what },
         Core::Unsupported { what } => Error::Unsupported { what },
         Core::Unavailable { what } => Error::Unavailable { what },
+        Core::Prove => Error::Prove,
         other => Error::Broken {
             why: other.to_string(),
         },
@@ -69,10 +79,30 @@ fn for_driver(e: nbk_core::Error) -> Error {
 }
 
 impl Eyes {
+    /// An error for a kind that never does anything elsewhere.
+    fn acts(&self) -> Answered<()> {
+        match self.is_acting {
+            true => Ok(()),
+            false => Err(Error::unsupported("acting in other nodes")),
+        }
+    }
+
     /// These eyes, for a connection that outlives the call to the driver.
     fn whole(&self) -> Answered<Arc<Eyes>> {
         let over = || Error::broken("the call is over");
         self.this.upgrade().ok_or_else(over)
+    }
+
+    /// The driver works on an action from here on, with this as its input.
+    pub fn begins(&self, input: &nbk_driver::Fields) {
+        let mut said = BTreeSet::new();
+        input.values().for_each(|value| texts(value, &mut said));
+        *hold(&self.said) = Some(said);
+    }
+
+    /// The driver is done with it.
+    pub fn ends(&self) {
+        *hold(&self.said) = None;
     }
 
     /// Keeps a blob until the call is over.
@@ -98,6 +128,19 @@ impl Eyes {
 
     pub fn typed(&self) -> Vec<Typed> {
         hold(&self.typed).clone()
+    }
+
+    pub fn may_look(&self, may: bool) {
+        self.looks_around.store(may, Ordering::Release);
+    }
+
+    /// For what lasts, or goes somewhere else. An action that looks around only
+    /// replies, or others could find out there what it saw.
+    fn only_replies(&self) -> Answered<()> {
+        match self.looks_around.load(Ordering::Acquire) {
+            false => Ok(()),
+            true => Err(Error::broken("an action that looks around may only reply")),
+        }
     }
 
     pub fn is_typed(&self, name: &str) -> bool {
@@ -148,6 +191,25 @@ impl Eyes {
 
     pub fn is_personal(&self, kind: &str) -> bool {
         self.personal.contains(kind)
+    }
+
+    /// Shows the calls that follow in the same step what this one changes. The
+    /// changes are the way storage gets them.
+    pub fn go_ahead(&self, changes: &[Change]) {
+        let mut ahead = hold(&self.ahead);
+        for change in changes {
+            ahead.take(change, || {
+                let (Change::Patch(record) | Change::Put(record)) = change else {
+                    return None;
+                };
+                let there = self
+                    .tree
+                    .storage
+                    .record(&self.node, &record.kind, &record.id);
+                // Whatever is wrong with it, saving says so.
+                there.ok()?.it
+            });
+        }
     }
 
     /// The ID a record has in storage. A personal one starts with whose it is.
@@ -228,6 +290,10 @@ impl Eyes {
         let Some(id) = self.stored_id(kind, id).filter(|_| there) else {
             return Ok((0, None));
         };
+        let ahead = hold(&self.ahead).one(kind, &id);
+        if let Some(record) = ahead {
+            return Ok((0, record.map(|record| self.shown(record))));
+        }
         match self.tree.storage.record(&self.node, kind, &id) {
             Ok(seen) => Ok((seen.rev, seen.it.map(|record| self.shown(record)))),
             Err(e) => Err(self.tree.wrong(e)),
@@ -238,8 +304,13 @@ impl Eyes {
         let Some(query) = self.narrowed(query).filter(|_| !self.new) else {
             return Ok((0, vec![]));
         };
-        let seen = self.tree.storage.records(&self.node, &query);
-        let seen = seen.map_err(|e| self.tree.wrong(e))?;
+        let others = hold(&self.ahead).others(&query);
+        let asked = others.as_ref().unwrap_or(&query);
+        let seen = self.tree.storage.records(&self.node, asked);
+        let mut seen = seen.map_err(|e| self.tree.wrong(e))?;
+        if others.is_some() {
+            seen.it = hold(&self.ahead).among(&query, seen.it);
+        }
         let all = seen.it.into_iter().map(|record| self.shown(record));
         Ok((seen.rev, all.collect()))
     }
@@ -256,8 +327,14 @@ impl Eyes {
         let Some(query) = self.narrowed(query).filter(|_| !self.new) else {
             return Ok(nothing());
         };
-        let seen = self.tree.storage.tally(&self.node, &query, by, sums);
-        Ok(seen.map_err(|e| self.tree.wrong(e))?.it)
+        let others = hold(&self.ahead).others(&query);
+        let asked = others.as_ref().unwrap_or(&query);
+        let seen = self.tree.storage.tally(&self.node, asked, by, sums);
+        let seen = seen.map_err(|e| self.tree.wrong(e))?.it;
+        Ok(match others {
+            None => seen,
+            Some(_) => hold(&self.ahead).counted(&query, by, sums, seen),
+        })
     }
 
     fn body(&self, id: &str, bytes: Option<u64>) -> Result<Body> {
@@ -320,6 +397,16 @@ impl Eyes {
     }
 }
 
+/// Every text in a value.
+fn texts(value: &Value, out: &mut BTreeSet<String>) {
+    match value {
+        Value::String(text) => drop(out.insert(text.clone())),
+        Value::Array(all) => all.iter().for_each(|one| texts(one, out)),
+        Value::Object(all) => all.values().for_each(|one| texts(one, out)),
+        _ => {}
+    }
+}
+
 /// Changes the IDs a test compares with into the ones in storage.
 fn own_ids(test: &mut Test, own: &impl Fn(&mut Value)) {
     match test {
@@ -378,6 +465,18 @@ impl Host for Eyes {
         self.next(node).map_err(for_driver)
     }
 
+    async fn look(&self, operation: &str, input: Value) -> Answered<Value> {
+        let may = self.looks_around.load(Ordering::Acquire);
+        let caller = self.caller.clone().filter(|_| may);
+        let missing = || Error::broken("only an action that says so may look around");
+        let caller = caller.ok_or_else(missing)?;
+        let op = Op::parse(operation, input).map_err(for_driver)?;
+        let tree = Tree(self.tree.clone());
+        let looked = tree.wait(move |tree, work| tree.look_for(&caller, op, work));
+        let answer = looked.await.map_err(for_driver)?;
+        serde_json::to_value(answer).map_err(|e| Error::broken(e.to_string()))
+    }
+
     async fn people(&self, text: &str) -> Answered<Vec<Person>> {
         let everybody = self.tree.everybody();
         let text = text.to_lowercase();
@@ -392,6 +491,7 @@ impl Host for Eyes {
             name: person.account.name.clone(),
             email: person.email(),
             ai: person.account.avatar,
+            zone: person.zone(),
         });
         Ok(shown.collect())
     }
@@ -433,6 +533,29 @@ impl Host for Eyes {
         let found = found.map_err(|e| for_driver(self.tree.wrong(e)))?;
         let body = found.it.map(|blob| self.body(&blob.id, Some(blob.bytes)));
         body.transpose().map_err(for_driver)
+    }
+
+    async fn contents_from(&self, _node: &str, from: u64) -> Answered<Option<(Blob, Body)>> {
+        if self.new {
+            return Ok(None);
+        }
+        let found = self.tree.storage.contents(&self.node);
+        let found = found.map_err(|e| for_driver(self.tree.wrong(e)))?;
+        let Some(blob) = found.it else {
+            return Ok(None);
+        };
+        let from = from.min(blob.bytes);
+        let bytes = match from {
+            // From the start, damage is noticed.
+            0 => self.tree.storage.read_blob(&blob.id),
+            from => self.tree.storage.read_blob_from(&blob.id, from),
+        };
+        let bytes = bytes.map_err(|e| for_driver(self.tree.wrong(e)))?;
+        let body = Body {
+            bytes: Some(blob.bytes - from),
+            from: Box::new(Waiting(bytes)),
+        };
+        Ok(Some((blob, body)))
     }
 
     async fn put_blob(&self, _node: &str, label: &str, bytes: Body) -> Answered<Blob> {
@@ -484,6 +607,7 @@ impl Host for Eyes {
     }
 
     async fn folder(&self, _node: &str) -> Answered<PathBuf> {
+        self.only_replies()?;
         let entry = self.tree.storage.entry(&self.node);
         let entry = entry.map_err(|e| for_driver(self.tree.wrong(e)))?;
         if !self.tree.is_own(&entry.kind) {
@@ -507,12 +631,29 @@ impl Host for Eyes {
     }
 
     async fn connect(&self, _node: &str, to: &Server) -> Answered<Box<dyn Wire>> {
+        self.only_replies()?;
         let allowed = self.tree.allowed().map_err(for_driver)?;
         let secrets = Mine::of(self.whole()?).map_err(for_driver)?;
         self.tree.reach().connect(to, &allowed, secrets).await
     }
 
+    async fn lookup(&self, _node: &str, name: &str, kind: &str) -> Answered<Vec<String>> {
+        self.tree.reach().lookup(name, kind).await
+    }
+
+    async fn known(&self, shape: &str, field: &str, value: &Value) -> Answered<Vec<Known>> {
+        self.tree.known(shape, field, value).map_err(for_driver)
+    }
+
+    async fn mac(&self, _node: &str, secret: &str, bytes: &[u8]) -> Answered<Vec<u8>> {
+        let owned = self.owned(secret).map_err(for_driver)?;
+        let missing = || Error::not_found(secret.replace('_', " "));
+        let key = owned.secret.ok_or_else(missing)?;
+        crate::strangers::mac(&key, bytes).map_err(for_driver)
+    }
+
     async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Answered<Answer> {
+        self.only_replies()?;
         let reach = self.tree.reach();
         if let Some(most) = most {
             return reach.fetch_public(ask, most).await;
@@ -520,6 +661,64 @@ impl Host for Eyes {
         let allowed = self.tree.allowed().map_err(for_driver)?;
         let secrets = Mine::of(self.whole()?).map_err(for_driver)?;
         reach.fetch(ask, &allowed, secrets).await
+    }
+
+    async fn behind(&self, _node: &str) -> Answered<Option<Behind>> {
+        self.acts()?;
+        if self.new {
+            return Ok(None);
+        }
+        let id = self.node.parse().map_err(for_driver)?;
+        self.tree.behind(&id).map_err(for_driver)
+    }
+
+    async fn happened(&self, _node: &str, after: Option<i64>, limit: usize) -> Answered<News> {
+        self.acts()?;
+        // Whoever uses an action may not open what the one behind it can.
+        if self.run.is_none() || self.user.is_some() {
+            return Err(Error::broken("only a runner hears of other places"));
+        }
+        let id = self.node.parse().map_err(for_driver)?;
+        self.tree
+            .heard_elsewhere(&id, after, limit)
+            .map_err(for_driver)
+    }
+
+    async fn named(&self, _node: &str, text: &str) -> Answered<String> {
+        // Only what they typed, or a driver could try out what there is.
+        let typed = hold(&self.said)
+            .as_ref()
+            .is_some_and(|said| said.contains(text));
+        let caller = self.caller.as_ref().filter(|_| typed);
+        let missing = || Error::broken("only what is in the input of an action has a name");
+        let caller = caller.ok_or_else(missing)?;
+        let me = self.tree.me(caller).map_err(for_driver)?;
+        let target = text.parse().map_err(for_driver)?;
+        let found = self.tree.find_open(&me, &target, false);
+        Ok(found.map_err(for_driver)?.at().to_string())
+    }
+
+    async fn ask(&self, _node: &str, errand: Errand) -> Answered<Ran> {
+        self.acts()?;
+        let looks = self.looks_around.load(Ordering::Acquire);
+        let asker = match (&self.run, &self.caller) {
+            (Some(_), None) => None,
+            (None, Some(caller)) if looks => Some(caller.clone()),
+            // Whatever else is asked ends up in front of others, or would be done
+            // by nobody.
+            _ => {
+                let why = "only a runner can ask, and an action that looks around";
+                return Err(Error::broken(why));
+            }
+        };
+        let id = self.node.parse().map_err(for_driver)?;
+        // It asks another driver, and this thread is busy with this one.
+        let tree = self.tree.clone();
+        let asking = move || tree.errand(&id, asker.as_ref(), errand);
+        let asked = tokio::task::spawn_blocking(asking).await;
+        asked
+            .map_err(|e| Error::broken(e.to_string()))?
+            .map_err(for_driver)
     }
 
     fn new_id(&self) -> String {
@@ -531,19 +730,19 @@ impl Host for Eyes {
 
 impl Inner {
     /// What a call to a driver can reach.
-    pub fn host(&self, node: &str, known: &Known, me: Option<&Me>, new: bool) -> Arc<Eyes> {
+    pub fn host(&self, node: &str, known: &Kinds, me: Option<&Me>, new: bool) -> Arc<Eyes> {
         self.eyes_for(node, known, me, new, None)
     }
 
     /// The same for a runner.
-    pub fn host_for(&self, node: &str, known: &Known, me: Option<&Me>, run: Arc<Run>) -> Arc<Eyes> {
+    pub fn host_for(&self, node: &str, known: &Kinds, me: Option<&Me>, run: Arc<Run>) -> Arc<Eyes> {
         self.eyes_for(node, known, me, false, Some(run))
     }
 
     fn eyes_for(
         &self,
         node: &str,
-        known: &Known,
+        known: &Kinds,
         me: Option<&Me>,
         new: bool,
         run: Option<Arc<Run>>,
@@ -555,11 +754,15 @@ impl Inner {
             user: me.map(|me| me.id().to_string()),
             caller: me.map(|me| me.caller.clone()),
             brought_by: known.brought_by.clone(),
+            is_acting: !known.kind.acts_by.is_empty(),
+            said: Mutex::default(),
             personal: personal.map(|r| r.id.clone()).collect(),
             new,
+            ahead: Mutex::default(),
             held: Mutex::default(),
             typed: Mutex::default(),
             at_folder: AtomicBool::new(false),
+            looks_around: AtomicBool::new(false),
             run,
             this: this.clone(),
         })
@@ -583,11 +786,18 @@ impl Inner {
             through: connection.as_ref().filter(named).map(|c| c.name.clone()),
             ai: me.ai,
             level,
+            proved: me.proved(),
         }
     }
 
-    /// The eyes of a caller on a node that is there.
+    /// The eyes of a caller on a node that is there. Nobody looks through them who
+    /// only has a link: a driver would take them for whoever made it, and show
+    /// what is only for that person.
     pub fn eyes(&self, me: &Me, at: &Found) -> Result<Arc<Eyes>> {
+        if me.is_link() {
+            let needs = Level::Read;
+            return Err(nbk_core::Error::NoAccess { needs });
+        }
         let known = self.drivers.get(&at.entry.kind)?;
         Ok(self.host(&at.entry.id, known, Some(me), false))
     }

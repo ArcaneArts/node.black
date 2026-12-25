@@ -27,6 +27,10 @@ impl Store {
         match mark {
             Some(Mark::Used) => return Ok(()), // Whoever makes the node will say so.
             Some(Mark::Making) => self.remove_half_made(&mut alone)?,
+            Some(Mark::Gone) if !self.looks.may_go(node) => {
+                let why = format!("what the last node {node} left is only removed after a backup");
+                return Err(Error::refused(why));
+            }
             Some(Mark::Gone) => {
                 alone.remove()?;
                 self.remove_folder(node)?;
@@ -240,7 +244,7 @@ impl Store {
         passed!("a node is removed from the tree");
         // The node is gone, which is what was asked. If the rest cannot be
         // removed now, the mark has that done at the next start.
-        if on_disk {
+        if on_disk && self.looks.may_go(&node) {
             let _ = alone.remove();
             let _ = self.remove_folder(&node);
         }
@@ -280,5 +284,6 @@ fn first_save(create: &Create) -> Save {
         tell: vec![],
         only_for: None,
         undo: Undo::Automatic,
+        needs: None,
     }
 }

@@ -3,7 +3,7 @@ import UIKit
 
 // In the shell, `src/work.rs`. The first returns when there is nothing left to do, or after it was
 // asked to stop. It never runs on the main thread.
-@_silgen_name("nbk_work") private func nbkWork(_ why: Int32, _ seconds: Double)
+@_silgen_name("nbk_work") private func nbkWork(_ why: Int32, _ seconds: Double, _ told: UnsafePointer<CChar>)
 @_silgen_name("nbk_work_stop") private func nbkWorkStop()
 
 /// Work while no page is open: a moment after somebody leaves the app, and now and then.
@@ -37,9 +37,22 @@ class Work {
       end()
     }
     queue.async {
-      nbkWork(0, 25)
+      self.work(0)
       DispatchQueue.main.async(execute: end)
     }
+  }
+
+  /// Lets the Rust half work, and shows the notices it found.
+  private func work(_ why: Int32) {
+    let me = (Bundle.main.bundleIdentifier ?? "").split(separator: ".").last.map(String.init) ?? "main"
+    // iOS only answers about links that are named in the Info.plist.
+    let all = Bundle.main.object(forInfoDictionaryKey: "LSApplicationQueriesSchemes") as? [String] ?? []
+    let others = DispatchQueue.main.sync { all.filter { $0 != "nbk-\(me)" && URL(string: "\($0):").map(UIApplication.shared.canOpenURL) == true } }
+    var told: [String: Any] = ["app": me, "others": others.map { $0.replacingOccurrences(of: "nbk-", with: "") }, "tell": Notices.found.path]
+    if let key = Secrets.get("server").1 { told["key"] = key }
+    let text = (try? JSONSerialization.data(withJSONObject: told)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+    nbkWork(why, 25, text)
+    Notices.shared.tellFound()
   }
 
   @objc private func back() {
@@ -58,7 +71,7 @@ class Work {
     ask()
     task.expirationHandler = { nbkWorkStop() }
     queue.async {
-      nbkWork(1, 25)
+      self.work(1)
       Notices.shared.plan()
       task.setTaskCompleted(success: true)
     }

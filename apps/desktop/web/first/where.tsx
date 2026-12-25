@@ -2,6 +2,7 @@
 // invitation, and says in plain words what is wrong if that does not work.
 
 import { Act, Form, Front, Strip, Text } from '@node-black/ui';
+import { LogIn } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 /** A server this app can belong to. */
@@ -14,6 +15,15 @@ export interface Found {
   safe: boolean;
   /** The code, if it was an invitation. */
   invite: string | null;
+  /** The code, if it was a link that signs somebody in, as a demo prints them. */
+  code: string | null;
+}
+
+/** `Offer` in `src/line/together.rs`: who is signed in in another of our apps on this phone. */
+export interface Offer {
+  address: string;
+  name: string | null;
+  who: string;
 }
 
 /** What came of looking for it. */
@@ -34,6 +44,10 @@ export interface Finds {
   find: (text: string) => Promise<Answer>;
   /** This app belongs to that server from now on. */
   belong: (found: Found) => Promise<void>;
+  /** Whose sign-in this app could go on with. */
+  nextDoor?: () => Promise<Offer | null>;
+  /** Goes on with it. Fails if it is over. */
+  goOn?: () => Promise<Found>;
 }
 
 const hostOf = (address: string): string => {
@@ -58,9 +72,23 @@ export function Where({ app, device, last, finds, onFound }: {
   const [typed, setTyped] = useState(last ?? '');
   const [open, setOpen] = useState<Found | null>(null);
   const [old, setOld] = useState<{ is: 'server_old' | 'app_old'; address: string } | null>(null);
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const [wrong, setWrong] = useState<string>();
+  const [busy, setBusy] = useState(false);
   const [round, setRound] = useState(0);
   const waits = useRef<string | null>(null);
 
+  useEffect(() => void finds.nextDoor?.().then(setOffer), [finds]);
+  const goOn = async () => {
+    setBusy(true);
+    try {
+      if (finds.goOn) onFound(await finds.goOn());
+    } catch (e) {
+      setWrong(e instanceof Error ? e.message : String(e));
+      setOffer((await finds.nextDoor?.()) ?? null);
+      setBusy(false);
+    }
+  };
   const take = async (found: Found) => {
     await finds.belong(found);
     onFound(found);
@@ -114,6 +142,13 @@ export function Where({ app, device, last, finds, onFound }: {
   }
   return (
     <Front title={app} note="Where is your node.black?">
+      {offer && (
+        <>
+          <Text>{offer.who || 'Somebody'} is signed in at {offer.name ?? hostOf(offer.address)} in another app.</Text>
+          <Act main busy={busy} do={{ label: `Go on as ${offer.who || 'the same person'}`, icon: LogIn, does: () => void goOn() }} />
+        </>
+      )}
+      {wrong && <Strip>{wrong}</Strip>}
       <Form
         key={round}
         fields={[{ id: 'address', name: 'Address or invitation', holds: 'text', required: true, example: 'files.example.org' }]}
@@ -126,7 +161,7 @@ export function Where({ app, device, last, finds, onFound }: {
           return wrong === undefined ? undefined : { address: wrong };
         }}
       >
-        {open && <Strip title={`${hostOf(open.address)} is not protected.`}>Anybody on the same network can read what you do there, and your password. That is fine at home, and nowhere else.</Strip>}
+        {open && <Strip title={`${hostOf(open.address)} is not protected.`}>Anybody on the same network can read what you do there, and take over your sign-in. That is fine at home, and nowhere else.</Strip>}
       </Form>
       <Text quiet small>Whoever runs it knows the address. An invitation is a link, and has it inside.</Text>
     </Front>

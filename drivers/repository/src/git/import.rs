@@ -49,6 +49,52 @@ pub(super) fn make(git: &Git, folder: &Path, main: &str) -> Result<Repo> {
     ready
 }
 
+pub(super) fn beside(git: &Git, other: &Path, folder: &Path) -> Result<Repo> {
+    if let Ok(repo) = git.open(folder) {
+        return Ok(repo);
+    }
+    let above = folder.parent().unwrap_or(folder);
+    std::fs::create_dir_all(above).map_err(|e| Error::disk(above, &e))?;
+    // Made under another name first. Somebody else may be making the same one,
+    // and nobody may find it before it can read what the other one has.
+    let new = tempfile::Builder::new().prefix("new-").tempdir_in(above);
+    let new = new.map_err(|e| Error::disk(above, &e))?;
+    let there = new.path().join("repository");
+    let made = make(git, &there, "main")?;
+    // Whoever is done takes their last branch away. Git keeps the one it thinks
+    // people start on, and here nobody starts on any.
+    let run = made
+        .run("config")
+        .args(["receive.denyDeleteCurrent", "ignore"]);
+    run.output()?;
+    let objects = std::path::absolute(other.join("objects")).map_err(|e| Error::disk(other, &e))?;
+    let from = std::path::absolute(folder.join("objects")).map_err(|e| Error::disk(folder, &e))?;
+    let file = there.join("objects/info/alternates");
+    std::fs::create_dir_all(there.join("objects/info")).map_err(|e| Error::disk(&file, &e))?;
+    let written = std::fs::write(&file, format!("{}\n", way(&from, &objects).display()));
+    written.map_err(|e| Error::disk(&file, &e))?;
+    super::disk::flush(&file)?;
+    super::disk::flush_names(&there, std::iter::once(file))?;
+    match std::fs::rename(&there, folder) {
+        Err(_) if folder.exists() => {}
+        moved => moved.map_err(|e| Error::disk(folder, &e))?,
+    }
+    super::disk::flush(above)?;
+    git.open(folder)
+}
+
+/// The way from one folder to another without naming what is above both, so that
+/// they can be moved together.
+fn way(from: &Path, to: &Path) -> std::path::PathBuf {
+    let same = from
+        .iter()
+        .zip(to.iter())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let up = from.iter().skip(same).map(|_| "..".as_ref());
+    up.chain(to.iter().skip(same)).collect()
+}
+
 pub(super) fn import(git: &Git, from: &Path, folder: &Path) -> Result<Repo> {
     let from = std::path::absolute(from).map_err(|e| Error::disk(from, &e))?;
     let new = !folder.exists();

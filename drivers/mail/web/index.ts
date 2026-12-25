@@ -15,6 +15,7 @@ export default driver({
       look: () => import('./src/look.tsx'),
       now: (status) => (stat(status, 'unread') > 0 ? { tone: 'quiet', text: `${stat(status, 'unread')} unread` } : undefined),
       adds: { label: 'Inbox', name: 'inbox' },
+      menu: ['connect', 'check_now', 'disconnect'],
     },
   },
   // A letter somebody saved. The files driver takes it apart.
@@ -24,6 +25,7 @@ export default driver({
     name: 'Mail',
     icon: Mail,
     finds: { kind: 'inbox' },
+    seeks: true,
     screen: () => import('./src/app.tsx'),
     count: (all) => ({ count: all.reduce((sum, { status }) => sum + stat(status, 'unread'), 0) }),
   }],

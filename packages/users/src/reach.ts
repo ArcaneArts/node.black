@@ -153,3 +153,22 @@ export function called(map: Spot, id: string, own: string | undefined): string {
 export function keptOut(spot: Spot, reaches: (id: string) => boolean): Spot[] {
   return spot.children.flatMap((one) => (reaches(one.id) ? keptOut(one, reaches) : [one]));
 }
+
+/** What was given to an account, sorted for one sentence. A folder is named only
+ * if it says more than the folder around it already did. */
+export function toSay(given: readonly Spot[], map: Spot, has: (id: string) => Pick<Has, 'level' | 'given'>): { change: Spot[]; open: Spot[]; only: Spot[]; decide: Spot[] } {
+  const around = (spot: Spot) => {
+    const up = wayTo(map, spot.id).at(-2);
+    // Access that ends does not stand for access that stays.
+    const ends = up && wayTo(map, up.id).findLast((one) => has(one.id).given)?.id;
+    return up && !(ends && has(ends).given?.until) ? has(up.id).level : null;
+  };
+  const says = (spot: Spot, least: Level) => RANK[has(spot.id).level ?? 'read'] >= RANK[least] && RANK[around(spot) ?? 'read'] < RANK[least];
+  const reads = given.filter((spot) => has(spot.id).level === 'read' && around(spot) !== 'read');
+  return {
+    change: given.filter((spot) => says(spot, 'write')),
+    open: reads.filter((spot) => around(spot) === null),
+    only: reads.filter((spot) => around(spot) !== null),
+    decide: given.filter((spot) => says(spot, 'admin')),
+  };
+}

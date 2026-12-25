@@ -124,14 +124,14 @@ export function Strip({ title, children, tone = 'attention', act, who = [] }: {
 
 /** Says how old the page is while there is no connection. */
 export function Offline({ since, children }: {
-  /** When it was last up to date. */
+  /** When it was last up to date. 0 if nobody knows, or not yet. */
   since: number;
   /** What happens to changes made now. */
   children?: ReactNode;
 }) {
   const { clock, heading } = useWords();
   const day = heading(since);
-  return <Strip title="No connection.">This is how it looked {day === 'Today' ? '' : `${day.toLowerCase()} `}at {clock(since)}.{children && <> {children}</>}</Strip>;
+  return <Strip title="No connection.">{since > 0 && <>This is how it looked {day === 'Today' ? '' : `${day.toLowerCase()} `}at {clock(since)}. </>}{children}</Strip>;
 }
 
 const LINES = [44, 66, 31, 52, 74, 38, 60, 47];

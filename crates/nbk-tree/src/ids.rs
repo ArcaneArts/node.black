@@ -25,7 +25,8 @@ pub(crate) fn node() -> Result<String> {
 }
 
 /// An ID for a record. Later ones sort after earlier ones, which keeps what was
-/// made together close together on disk.
+/// made together close together on disk. Two of the same millisecond come in any
+/// order. Where that matters, there is [`record_after`].
 pub(crate) fn record(now: Time) -> Result<String> {
     let mut time = now.unsigned_abs();
     let mut digits = [0; 9];
@@ -36,9 +37,34 @@ pub(crate) fn record(now: Time) -> Result<String> {
     Ok(letters(&digits) + &letters(&random::<11>()?))
 }
 
+/// An ID for a record that sorts after another one, also if no time went by since
+/// or a clock was put back.
+pub(crate) fn record_after(now: Time, before: Option<&str>) -> Result<String> {
+    let digit = |b: u8| LETTERS.iter().position(|letter| *letter == b);
+    let time = before.and_then(|id| {
+        let digits = id.as_bytes().get(..9)?;
+        let add = |time: i64, b: &u8| Some(time * 32 + i64::try_from(digit(*b)?).ok()?);
+        digits.iter().try_fold(0, add)
+    });
+    record(time.map_or(now, |time| now.max(time + 1)))
+}
+
 /// A key or code that lets somebody in.
 pub(crate) fn key(kind: &str) -> Result<String> {
     Ok(format!("{kind}_{}", letters(&random::<32>()?)))
+}
+
+/// A code for an invitation, short enough to type: `k7qf-93md-xwpt-2hva`. It has
+/// 80 bits, which nobody guesses while it lasts.
+pub(crate) fn code() -> Result<String> {
+    let all = letters(&random::<16>()?);
+    let four = |at: usize| &all[at..at + 4];
+    Ok([four(0), four(4), four(8), four(12)].join("-"))
+}
+
+/// How such a code is kept, however somebody typed it.
+pub(crate) fn hash_code(typed: &str) -> String {
+    hash(&nbk_core::plain_code(typed))
 }
 
 /// How a key is kept, so that whoever reads the storage cannot use it. Nobody

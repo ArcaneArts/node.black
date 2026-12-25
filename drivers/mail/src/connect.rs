@@ -21,7 +21,7 @@ fn tls_name(tls: Tls) -> &'static str {
     match tls {
         Tls::Always => "always",
         Tls::Later => "later",
-        Tls::Never => "never",
+        Tls::Never | Tls::Open => "never",
     }
 }
 

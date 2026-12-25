@@ -3,7 +3,7 @@
 use crate::note::Entry;
 use crate::types::{By, Line, Rev, Saved, Usage};
 use crate::{Error, Result};
-use nbk_driver::{Undo, Value};
+use nbk_driver::{Level, Undo, Value};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeMap;
 
@@ -110,13 +110,14 @@ pub(super) struct Happened<'a> {
     pub was: &'a Value,
     pub only_for: Option<&'a str>,
     pub undo: Undo,
+    pub needs: Option<Level>,
 }
 
 /// Adds an entry to the list of changes, and returns its number.
 pub(super) fn list(conn: &Connection, it: &Happened<'_>) -> Result<i64> {
     let sql = "INSERT INTO changes (node, at, user, through, what, rev_before, rev_after, was,
-                 really, only_for, request, undo)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)";
+                 really, only_for, request, undo, needs)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)";
     conn.prepare_cached(sql)?.execute(params![
         it.node,
         it.by.at,
@@ -129,7 +130,8 @@ pub(super) fn list(conn: &Connection, it: &Happened<'_>) -> Result<i64> {
         it.by.really,
         it.only_for,
         it.by.request,
-        word(&it.undo)
+        word(&it.undo),
+        it.needs.as_ref().map(word)
     ])?;
     Ok(conn.last_insert_rowid())
 }

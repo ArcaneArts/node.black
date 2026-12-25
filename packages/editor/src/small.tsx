@@ -2,7 +2,7 @@
 // `@node-black/editor/small` gives. It must stay small: the editor itself is
 // loaded when the first place to write in appears.
 
-import { type ComponentType, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { type ComponentType, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import './words.css';
 import { createPortal } from 'react-dom';
 import type { Hosts } from './markdown/hosts.ts';
@@ -15,7 +15,7 @@ export type { Offered } from './markdown/hosts.ts';
 export { Said, type SaidHosts } from './said.tsx';
 export type { WritingHandle, WritingProps } from './writing.ts';
 
-export interface SmallHosts extends SaidHosts, Pick<Hosts, 'find'> {}
+export interface SmallHosts extends SaidHosts, Pick<Hosts, 'find' | 'ours'> {}
 
 /** Both parts for the app to put into its host. Make them once. */
 export function writing(all: SmallHosts): { Writing: ComponentType<WritingProps>; Said: ComponentType<{ text: string }> } {
@@ -59,13 +59,14 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
       const parent = place.current;
       if (!parent) return;
       const words = kept.current;
+      const from = latest.current.above ? 0 : words.length;
       // The editor is empty for a moment while it is made. Whatever is above the
       // bar would move down into that gap, and not all of it back.
       parent.style.minHeight = `${parent.offsetHeight}px`;
       made = new SmallEditor({
         parent,
         text: words,
-        selection: box ? { from: box.selectionStart, to: box.selectionEnd } : { from: words.length, to: words.length },
+        selection: box ? { from: box.selectionStart, to: box.selectionEnd } : { from, to: from },
         now: () => ({
           ...latest.current,
           onText: (to) => {
@@ -76,6 +77,7 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
         ...(all.find ? { find: all.find } : {}),
         ...(all.open ? { open: all.open } : {}),
         ...(all.picture ? { picture: all.picture } : {}),
+        ...(all.ours ? { ours: all.ours } : {}),
         ...(Card ? {
           card: ({ address, words: about }, dom) => {
             const key = next++;
@@ -108,6 +110,9 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
     };
     // One editor for as long as the bar is there. It asks for the rest when it needs it.
   }, []);
+  useEffect(() => { editor.current?.call(label); }, [label, ready]);
+
+  useEffect(() => editor.current?.call(label), [label, ready]);
 
   const write = (to: string) => {
     kept.current = to;
@@ -117,6 +122,11 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
   useImperativeHandle(ref, () => ({
     focus: () => (editor.current ? editor.current.view.focus() : plain.current?.focus()),
     clear: () => (editor.current ? editor.current.clear() : write('')),
+    swap: (words, by) => {
+      if (editor.current) return editor.current.swap(words, by);
+      const from = kept.current.lastIndexOf(words);
+      if (from >= 0 && words !== '') write(kept.current.slice(0, from) + by + kept.current.slice(from + words.length));
+    },
     put: (words) => {
       if (editor.current) return editor.current.put(words);
       const box = plain.current;

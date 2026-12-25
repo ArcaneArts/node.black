@@ -1,3 +1,117 @@
 # People, sharing and AIs
 
-Not written yet. Its steps will be `WHO-1` and up.
+Done step by step on the demo by whoever built it. `nbk demo` prints a link for each person. Two people at once need two browsers, or a window that remembers nothing.
+
+What the people are allowed to do matters here: Dana is Admin of everything, Ines only of the accounts, Sam looks after an AI called Claude, Jo reads most things, and Noor is a guest with one folder.
+
+## Who can open what
+
+| Step | Do | Then |
+| --- | --- | --- |
+| WHO-1 | As Dana, right-click "launch" and press Share | Who was added here, and below that who has access from Tidewater. Claude's says when it ends, and that Sam can connect AIs |
+| WHO-2 | The same for "money" | "Kept out, except Admins", and Lee has "Only this folder" |
+| WHO-3 | As Lee, open "money", and then "invoices" in it | "money" opens. "You cannot open invoices", and a button to ask |
+| WHO-4 | As Mika, right-click "workshop" and press Share | "Lee and Dana decide who can open this. You have Write." Nothing can be changed |
+| WHO-5 | As Noor, sign in, and press "Shared with me" | Noor's own folder, and then the one folder that Noor was given, "photos". There is no Tidewater at the left |
+| WHO-6 | As Noor, change the end of the address to `/at/launch`, and then to `/at/nothing-like-this` | The same answer for both. A guest does not learn what there is |
+
+## Asking and giving
+
+| Step | Do | Then |
+| --- | --- | --- |
+| WHO-7 | As Jo, open "money" and press "Ask for access". Leave the page open | It says "Asked" |
+| WHO-8 | As Dana, open Notices | "Jo would like to have read here", for "money" |
+| WHO-9 | As Dana, share "money" again. Jo is at the top. Press Jo, look at what Read, Write and Admin mean, press Share | Jo's page opens by itself, and Jo has a notice |
+| WHO-10 | Close the window and open it again. Press Jo, then Remove, and close the window | Jo's page closes. The message says that access was changed, and Undo gives it back |
+| WHO-11 | Share "archive" as Dana, switch "People from above" off, and close the window. Look at "archive" as Jo. Press Undo as Dana | Jo cannot open it, and then can |
+
+## A link for anybody
+
+| Step | Do | Then |
+| --- | --- | --- |
+| LINK-1 | As Dana, right-click "launch", press Share, and "Make a link" beside "Anybody with a link". Type what it is for, press "Make the link", then Copy | An address with `/open/link_` in it, shown this once |
+| LINK-2 | Open it in a window that remembers nothing | What is in "launch", from there down. No name of a person, not the name of the organization, and no way up |
+| LINK-3 | Open a note, a picture and a calendar in it | The note and the picture. The calendar "cannot be shown through a link" |
+| LINK-4 | As Dana, switch "People from above" off for a folder in "launch", and load the page of the link again | That folder is gone from the list. Its address says "is not here", like one that never was |
+| LINK-5 | Share "launch" again | The link is listed, with who made it and when it was last used |
+| LINK-6 | Open its menu and press "End it". Load the page of the link again | "This link does not work any more". Undo brings it back, for whoever made it |
+| LINK-7 | `nbk link /launch --until friday`, and `nbk share /launch` | An address, and below the people the link with when it ends and how to end it |
+
+## A new person
+
+| Step | Do | Then |
+| --- | --- | --- |
+| WHO-12 | As Ines, open "users", press Add, then "Person or AI". Type `Rosa Blum`, press "Make a link" | A link that works once, for a week |
+| WHO-13 | Open the link in another browser. Press "Make a passkey" | Ten codes to keep, once. After "I have them" Rosa is in, in an empty folder of their own |
+| WHO-14 | Open the link again | "This link does not work" |
+| WHO-15 | As Dana, share "launch" and type `rosa` in the field. Press the word "Add" at the end of the line. Under Ends choose "In a month", press Share | Rosa finds "launch" under "Shared with me", and has a notice |
+| WHO-16 | As Ines, open Rosa's page and press "Turn Rosa Blum off" | Rosa's window is signed out at once. Nothing is deleted. Undo turns the account on, and Rosa signs in again |
+| WHO-17 | As Ines, look at "Remove Rosa Blum" | It is dimmed: "Needs an Admin of Tidewater" |
+| WHO-18 | As Dana, press it, and choose Mika | What Mika gets, what Rosa loses and what is cut off, before anything happens |
+| WHO-19 | Press "Remove Rosa Blum", and then Undo | Rosa is gone from the list, and back, and the same passkey works |
+| WHO-20 | As Ines, open Lee's page | What Lee can reach, in one sentence and on a map. Not what is in Lee's own folder |
+| WHO-21 | As Sam, open Lee's page | Only who Lee is, and what the two of them share |
+
+## AIs
+
+| Step | Do | Then |
+| --- | --- | --- |
+| WHO-22 | As Sam, open "users", then "claude" | What Claude can open and change, until when, and how often it opened something. "Lately" says what |
+| WHO-23 | Press "Cut off Claude", and then Undo | Whatever acts as Claude can reach nothing, and then can again |
+| WHO-24 | Under the map, pull the mark on the line back, and press "Undo all since …". Then "Put it all back" | What Claude did since then is undone. What others changed meanwhile stays, and is listed. The line is only there on a day on which Claude did something |
+| WHO-25 | On your own page press "Connect an AI" | The address to paste into an AI app |
+| WHO-26 | Press "Make a key instead". Type a name, press "booking" on the map, press "Make the key" | "It can open booking." The key is shown this one time |
+| WHO-27 | Use the key: `curl -H "Authorization: Bearer <key>" "<address>/v1/list?ref=/booking"`, and then with `/launch` | The list, and then "no access" |
+| WHO-28 | Back on your page, press "Cut off". Try the key again | "this was cut off" |
+| WHO-29 | Let an AI app connect to the address of WHO-25 | It opens a page that asks "Let … in?", with the name the app gave itself. Nothing is chosen, and "Let it in" waits until you choose |
+| WHO-30 | Press "launch" on the map, then "Let it in", and show that it is you if it asks | You are back in the app. It can open "launch" and nothing else, and your page says so |
+
+## Your account
+
+| Step | Do | Then |
+| --- | --- | --- |
+| WHO-31 | On your own page press "Add a passkey". Sign out, and press "Use a passkey" | You are in, and nobody asked for a name |
+| WHO-32 | Open the same link in a second browser. In the first, press "Sign out everywhere else" | The second browser is signed out by itself |
+| WHO-33 | Press "Time zone", type `Lisbon`, press Enter. Then press the cross in it | The zone of your account. Without one it follows your device |
+| WHO-34 | As Dana, open Notices and press "Mark all as seen" | The number at the left goes away |
+
+## Signing in
+
+Without a password anywhere. For a new organization start `nbk serve --folder /tmp/first --listen 127.0.0.1:4796`, which has nothing to do with the demo. An authenticator app is on every iPhone, in Passwords, and in most password managers.
+
+| Step | Do | Then |
+| --- | --- | --- |
+| WHO-38 | Open `http://localhost:4796` without the rest of the link | "Set up node.black", and nothing but a field for the code from the terminal |
+| WHO-39 | Type `nonsense`. Then type the code from the terminal, in small letters and without the lines between | "This code does not work". Then it asks what the organization and you are called |
+| WHO-40 | Go on, press "Use an authenticator app instead", scan the picture, and type what the app shows | Ten codes to keep. Save them as a file. After "I have them" you are in, and the name is at the top |
+| WHO-41 | Open the link from the terminal again | "This code does not work" |
+| WHO-42 | Sign out. Press "Use an authenticator app" and type your name and the code. Sign out and type the same code again within half a minute | You are in. The second time the code is wrong, because it was used. There is room for the next code now |
+| WHO-43 | In another browser press "Use a phone that is signed in". On a phone or in the first browser, open the address in the picture, or press "Let a device in" on your page and type the code | It says which browser asks, and from which network. After "Sign it in" the other browser is in by itself |
+| WHO-44 | Open the same address again | "This code was used, or is too old" |
+| WHO-45 | Sign out, press "Use a code I kept", and type one. Sign out and type it again | You are in, once |
+| WHO-46 | On your page, open the menu of "Authenticator app" and look at Remove | It is dimmed: "This is your only way in" |
+| WHO-47 | Press "Add a passkey". Leave the page alone for eleven minutes, and remove the authenticator app | "Is it still you?" asks for the passkey first |
+| WHO-48 | Stop the server and start it again with `--let-in` and your name at the end | It prints a link that lets you in and works once, for whoever lost everything |
+| WHO-49 | In a terminal: `nbk login localhost:4796 --phone`, and then `nbk prove --no-browser` | A picture each time. Say yes in the browser. The first signs the terminal in, the second shows that it is you |
+
+## The whole organization
+
+| Step | Do | Then |
+| --- | --- | --- |
+| WHO-35 | As Dana, at the top, press the three dots, then Settings | What everything takes up, with the largest folders, and who decides about everything |
+| WHO-36 | Press "Add a server", type `http://nas`, press Enter. Then type `nas.home.arpa` instead | The first is not a server, and it says how to write one. The second is on the list, and Undo takes it off |
+| WHO-37 | As Ines, open the address with `/settings` at its end | "Only an Admin of everything can open this" |
+
+## What does not work yet
+
+- The name of the organization cannot be changed in the app.
+
+- Nobody has a picture. Everybody is a letter.
+- Who looks after an avatar can cut off what is connected to it, and cannot turn the account itself off. That is for whoever manages accounts.
+- A link that opens something for anybody, without an account, is being built.
+
+## Never tested
+
+- Safari and Firefox. Every step was done in Chromium.
+- WHO-31 with a real finger. The browser played a device that knows one.
+- Two people who change the access to the same folder at the same moment.

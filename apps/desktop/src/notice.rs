@@ -43,15 +43,20 @@ pub struct Clock {
     pub now: Time,
     /// Minutes since midnight, here.
     pub minutes: u16,
+    /// The day of the week, here. Monday is 0.
+    pub day: u8,
 }
 
 /// Whether this person wants to be left alone right now.
 pub fn is_quiet(settings: &NoticeSettings, clock: Clock) -> bool {
-    let hours = settings.hours.is_some_and(|hours| {
-        let at = clock.minutes;
-        match hours.from <= hours.to {
-            true => (hours.from..hours.to).contains(&at),
-            false => at >= hours.from || at < hours.to,
+    // Hours that end the next morning belong to the evening before.
+    let yesterday = (clock.day + 6) % 7;
+    let at = clock.minutes;
+    let hours = settings.hours.iter().any(|hours| {
+        let on = |day: u8| hours.days.iter().any(|one| *one as u8 == day);
+        match hours.from < hours.to {
+            true => on(clock.day) && (hours.from..hours.to).contains(&at),
+            false => (on(clock.day) && at >= hours.from) || (on(yesterday) && at < hours.to),
         }
     });
     hours || settings.until.is_some_and(|until| clock.now < until)
@@ -103,7 +108,7 @@ impl Notices {
                 None => sentence(&said),
             },
             opens: to.map_or(Opens::Page("/".into()), Opens::Page),
-            quiet: is_quiet(settings, clock),
+            quiet: it.quiet || is_quiet(settings, clock),
         })
     }
 
@@ -194,7 +199,7 @@ fn address(to: &nbk_core::Ref) -> String {
 mod tests {
     use super::*;
     use crate::{Scene, StandIn, tray};
-    use nbk_core::QuietHours;
+    use nbk_core::{Day, QuietHours};
 
     fn moment(at: Time) -> String {
         format!("{at} o'clock")
@@ -203,18 +208,30 @@ mod tests {
         Clock {
             now: 1_000,
             minutes,
+            day: 0,
+        }
+    }
+    fn every_day((from, to): (u16, u16)) -> QuietHours {
+        use Day::*;
+        QuietHours {
+            days: vec![
+                Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday,
+            ],
+            from,
+            to,
         }
     }
     fn settings(hours: Option<(u16, u16)>, until: Option<Time>) -> NoticeSettings {
         NoticeSettings {
-            hours: hours.map(|(from, to)| QuietHours { from, to }),
+            hours: hours.into_iter().map(every_day).collect(),
+            zone: "UTC".into(),
             until,
             nodes: vec![],
         }
     }
     fn notice(to: &str) -> Notice {
         serde_json::from_value(serde_json::json!({
-            "id": "n1", "ref": to, "name": "Launch brief", "what": "mentioned", "at": 0, "times": 1, "seen": false,
+            "id": "n1", "ref": to, "name": "Launch brief", "what": "mentioned", "at": 0, "times": 1, "seen": false, "quiet": false,
             "who": { "user": { "id": "dana", "name": "Dana", "avatar": false }, "through": null, "really": null },
             "said": { "id": "mentioned", "text": "mentioned you at {start} in {title}{gone}", "holds": { "start": "time" },
                 "values": { "start": 5, "title": "Ropes" } },
@@ -237,6 +254,12 @@ mod tests {
         let lunch = settings(Some((12 * 60, 13 * 60)), None);
         assert!(is_quiet(&lunch, at(12 * 60)) && !is_quiet(&lunch, at(13 * 60)));
         assert!(is_quiet(&settings(None, Some(1_001)), at(0)));
+        // Friday night goes on into Saturday morning, and no other day is meant.
+        let mut friday = night;
+        friday.hours[0].days = vec![Day::Friday];
+        let on = |day: u8, minutes: u16| Clock { day, ..at(minutes) };
+        assert!(is_quiet(&friday, on(4, 23 * 60)) && is_quiet(&friday, on(5, 60)));
+        assert!(!is_quiet(&friday, on(4, 60)) && !is_quiet(&friday, on(5, 23 * 60)));
         assert!(!is_quiet(&settings(None, Some(1_000)), at(0)));
     }
 

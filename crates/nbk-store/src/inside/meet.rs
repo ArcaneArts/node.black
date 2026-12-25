@@ -72,6 +72,7 @@ pub(super) fn untold(conn: &Connection, heard: Heard) -> Result<Option<Note>> {
         only_for: None,
         // Several changes in one, and the driver knows of none of them.
         undo: Some(Undo::Never),
+        needs: None,
         before: heard.inside,
         after,
         usage: read::usage(conn)?,

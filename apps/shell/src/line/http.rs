@@ -35,7 +35,8 @@ pub(crate) type Reply<T = Value> = Result<T, Fail>;
 
 impl Fail {
     pub(crate) fn signed_out(&self) -> bool {
-        matches!(self, Self::Said(said) if said["error"] == "signed_out")
+        // A key that somebody turned off is as over as one that ended.
+        matches!(self, Self::Said(said) if said["error"] == "signed_out" || said["error"] == "cut_off")
     }
     /// Something on this device, which is nobody's mistake but ours.
     pub(crate) fn here(why: impl ToString) -> Self {
@@ -107,11 +108,16 @@ pub(crate) struct Server {
 
 impl Server {
     fn ask(&self, method: Method, path: &str) -> Reply<RequestBuilder> {
+        Ok(self
+            .request(method, path)?
+            .header(ACCEPT, "application/json"))
+    }
+
+    // Raw reads negotiate a file format. Adding a wildcard after JSON would
+    // still ask for a conversion, since reqwest appends repeated headers.
+    fn request(&self, method: Method, path: &str) -> Reply<RequestBuilder> {
         let url = self.address.join(path).map_err(Fail::here)?;
-        let mut ask = self
-            .http
-            .request(method, url)
-            .header(ACCEPT, "application/json");
+        let mut ask = self.http.request(method, url);
         if let Some(key) = &self.key {
             ask = ask.bearer_auth(key);
         }
@@ -149,6 +155,11 @@ impl Server {
             },
             _ => There::Other,
         }
+    }
+
+    /// Everything it says about itself to anybody who asks.
+    pub(crate) async fn about_all(&self) -> Reply {
+        read(self.ask(Method::GET, "/auth/about")?.send().await?).await
     }
 
     /// One step of signing in or out.
@@ -275,7 +286,7 @@ impl Server {
     pub(crate) async fn text(&self, input: &Map<String, Value>) -> Reply {
         let url = format!("/v1/read?{}", query(input));
         let answer = self
-            .ask(Method::GET, &url)?
+            .request(Method::GET, &url)?
             .header(ACCEPT, "*/*")
             .send()
             .await?;
@@ -303,7 +314,7 @@ impl Server {
     /// Contents for the page: all of it, or a part of a film.
     pub(crate) async fn contents(&self, query: &str, range: Option<&str>) -> Reply<Response> {
         let url = format!("/v1/read?{query}");
-        let mut ask = self.ask(Method::GET, &url)?.header(ACCEPT, "*/*");
+        let mut ask = self.request(Method::GET, &url)?.header(ACCEPT, "*/*");
         if let Some(range) = range.and_then(piece) {
             ask = ask.header(RANGE, range);
         }
@@ -447,7 +458,7 @@ mod tests {
         );
     }
 
-    /// A server that answers the first line of a request, such as `GET /auth/about HTTP/1.1`.
+    /// A server that answers from the request line and headers.
     fn answers(says: fn(&str) -> (&'static str, &'static str)) -> Server {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
@@ -464,7 +475,7 @@ mod tests {
                     .and_then(|l| l.lines().next());
                 let long = long.and_then(|l| l.trim().parse().ok()).unwrap_or(0);
                 let _ = read.read_exact(&mut vec![0; long]);
-                let (status, body) = says(head.lines().next().unwrap_or_default());
+                let (status, body) = says(&head);
                 let long = body.len();
                 let _ = write!(
                     stream,
@@ -477,6 +488,37 @@ mod tests {
             address,
             key: None,
         }
+    }
+
+    #[tokio::test]
+    async fn raw_reads_do_not_ask_for_json_conversion() {
+        let server = answers(|head| {
+            let head = head.to_ascii_lowercase();
+            let accepts: Vec<_> = head
+                .lines()
+                .filter_map(|l| l.strip_prefix("accept: "))
+                .collect();
+            if head.starts_with("post /v1/me ") && accepts == ["application/json"] {
+                return ("200 OK", "{}");
+            }
+            if accepts != ["*/*"] {
+                return ("406 Not Acceptable", r#"{"error":"unsupported"}"#);
+            }
+            if head.contains("range: bytes=0-3") {
+                return ("206 Partial Content", "note");
+            }
+            ("200 OK", "note text")
+        });
+        let input = json!({"ref": "/old.md"});
+        let file = server.text(input.as_object().unwrap()).await.unwrap();
+        assert_eq!(file["text"], "note text");
+        let part = server
+            .contents("ref=movie.mp4", Some("bytes=0-3"))
+            .await
+            .unwrap();
+        assert_eq!(part.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(part.text().await.unwrap(), "note");
+        assert_eq!(server.run("me", &Map::new()).await.unwrap(), json!({}));
     }
 
     #[tokio::test]

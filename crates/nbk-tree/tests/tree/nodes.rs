@@ -300,3 +300,40 @@ async fn everything_is_there_after_a_restart() {
         (&json!(true), &json!("write"))
     );
 }
+
+/// The line of the history has a button for this.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_version_can_be_brought_back() {
+    let stage = Stage::new().await;
+    let (dana, sam) = (stage.dana.clone(), stage.person("Sam").await);
+    let make = |name: &str, text: &str| json!({ "in": "/", "name": name, "text": text });
+    let first = stage.ok(&dana, "create", make("prices", "first")).await;
+    let closed = stage
+        .ok(&dana, "create", make("closed", "nobody else"))
+        .await;
+    stage.share("/prices", "sam", "write").await;
+    let write = |text: &str| json!({ "ref": "/prices", "text": text });
+    stage.ok(&dana, "write", write("second")).await;
+    let blob_of = async |at: &str, rev: &Value| {
+        let read = json!({ "ref": at, "rev": rev });
+        stage.ok(&dana, "read", read).await["blob"]["id"].clone()
+    };
+    let old = blob_of("/prices", &first["entry"]["rev"]).await;
+    // Somebody else did not upload it, and may still take it back.
+    let back = stage
+        .ok(&sam, "write", json!({ "ref": "/prices", "blob": old }))
+        .await;
+    assert_ne!(back["rev"], first["entry"]["rev"]);
+    let now = stage.ok(&sam, "read", json!({ "ref": "/prices" })).await;
+    assert_eq!(now["text"], "first");
+    // What is not a version of this file has to be uploaded, whoever knows its
+    // hash.
+    let other = blob_of("/closed", &closed["entry"]["rev"]).await;
+    let no = stage
+        .run(&sam, "write", json!({ "ref": "/prices", "blob": other }))
+        .await;
+    assert!(matches!(no, Err(Error::BadInput { .. })), "{no:?}");
+    let new = json!({ "in": "/", "name": "copy", "blob": old });
+    let no = stage.run(&dana, "create", new).await;
+    assert!(matches!(no, Err(Error::BadInput { .. })), "{no:?}");
+}

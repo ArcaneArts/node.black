@@ -64,6 +64,14 @@ export function sayMark(mark: Mark, known: Known, day: (date: string) => string)
   return `${day(mark.day)}${time}`;
 }
 
+/** The group a new row goes into when nobody says which: the first one that is
+ * not done, or it would be finished before it was begun. */
+export function groupFor(field: Field | undefined, groups: readonly { value: Value }[]): number {
+  if (field?.type !== 'status') return 0;
+  const at = groups.findIndex(({ value }) => { const choice = field.options.find((one) => one.id === value); return choice !== undefined && choice.group !== 'done'; });
+  return Math.max(0, at);
+}
+
 /** What a new row in a group starts with: the status of its lane, the person of
  * its part of the list. Nothing where the driver works the group out. */
 export function startsIn(field: Field | undefined, value: Value): Record<string, Value> {

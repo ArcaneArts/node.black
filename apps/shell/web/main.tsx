@@ -1,10 +1,10 @@
 // The page of every app. Rust says which app it is and which server it belongs to.
 
-import { browserTab, go, replace, Start } from '@node-black/app';
+import { type AppProps, browserTab, go, replace, Start } from '@node-black/app';
 import { openCommandBar, say } from '@node-black/ui';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DRIVERS } from '../../web/src/drivers.ts';
 import { closeOnBack, swipeBack } from './back.ts';
@@ -12,7 +12,7 @@ import { First, isFirst } from './first.tsx';
 import { heldDevice } from './held.ts';
 import { type About, about, isPhone, onArrived, phone } from './phone.ts';
 import { afterSignIn, keepShared } from './shared.tsx';
-import { Address, type Place, placeNow, shellAuth } from './start.tsx';
+import { Address, type Found, type Place, placeNow, shellAuth } from './start.tsx';
 import { shellWire } from './wire.ts';
 
 const here = await about();
@@ -50,6 +50,26 @@ const device = hasFolders ? heldDevice({ disk: true }) : browserTab();
 
 void afterSignIn(wire);
 
+/** What only a phone has: the other apps beside this one, its notices, and the
+ * number on the icon. */
+function onPhone(here: About, origin: string): Pick<AppProps, 'leads' | 'tells' | 'onWaiting'> {
+  if (!isPhone(here)) return {};
+  return {
+    tells: { may: phone.mayTell, ask: phone.askToTell },
+    ...(here.only && {
+      // It names the server, because the other app may belong to another one.
+      leads: async (app: string | undefined, address: string) => {
+        for (const one of new Set([app ?? 'main', 'main'])) if (await phone.leave(`nbk-${one}:${origin}${address}`)) return true;
+        return false;
+      },
+      onWaiting: (count: number) => void phone.badge(count),
+    }),
+  };
+}
+
+/** Where somebody goes on, after an invitation or a link that signs them in. */
+const after = ({ invite, code }: Found) => (invite ? `/invite/${encodeURIComponent(invite)}` : code ? `/in/${encodeURIComponent(code)}` : '/');
+
 function Shell({ about, last, asks }: { about: About; last: Awaited<ReturnType<typeof placeNow>>; asks: boolean }) {
   // Without anybody signed in it begins at the address, so a wrong one is never for good.
   const [place, setPlace] = useState<Place | null>(last?.signed_in ? last : null);
@@ -59,12 +79,13 @@ function Shell({ about, last, asks }: { about: About; last: Awaited<ReturnType<t
     const stops = [listen('signed-in', () => void isFirst().then(setFirst)), listen('signed-out', () => setFirst(false))];
     return () => { for (const stop of stops) void stop.then((it) => it()); };
   }, []);
-  if (!place) return <Address app={about.name} device={device.name} last={last?.address} onFound={(found) => { replace(found.invite ? `/invite/${encodeURIComponent(found.invite)}` : '/'); setPlace(found); }} />;
+  const around = useMemo(() => (place ? onPhone(about, new URL(place.address).origin) : {}), [about, place]);
+  if (!place) return <Address app={about.name} device={device.name} last={last?.address} onFound={(found) => { replace(after(found)); setPlace(found); }} />;
   if (first) return <First wire={wire} device={device.name} onDone={() => setFirst(false)} />;
   // Links that somebody copies or sends lead to the server, and not into this app.
   const origin = new URL(place.address).origin;
   const share = isPhone(about) ? (what: { text?: string; url?: string }) => void phone.share(what).catch(() => {}) : null;
-  return <Start key={place.address} wire={wire} auth={auth} device={device} origin={origin} share={share} drivers={DRIVERS} {...(about.only ? { only: about.only } : {})} titlebar={about.system === 'macos' ? 'mac' : 'browser'} />;
+  return <Start key={place.address} wire={wire} auth={auth} device={device} origin={origin} share={share} drivers={DRIVERS} {...(about.only ? { only: about.only } : {})} {...around} titlebar={about.system === 'macos' ? 'mac' : 'browser'} />;
 }
 
 const root = document.getElementById('root');

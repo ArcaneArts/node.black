@@ -5,6 +5,7 @@ import { type Answer, type Entry, type Hit as Found, partOf, TOP } from '@node-b
 import type { FoundLine, Hit, Lead, Marks } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
 import { useMemo } from 'react';
+import { toOther } from '../elsewhere.ts';
 import { toRef } from '../route.ts';
 import { useAddress, useKinds } from '../setup.tsx';
 
@@ -58,17 +59,24 @@ export interface Lines {
 }
 
 export function useLines(): Lines {
-  const { leadOf } = useKinds();
+  const { leadOf, own, appOf } = useKinds();
   const address = useAddress();
   return useMemo(() => {
+    /** Whether something is for another app than the one for one job that this is. */
+    const isOther = (kind: string) => own !== undefined && !own.includes(kind);
     const open = (hit: Found): string => {
       const part = partOf(hit.ref);
+      if (isOther(hit.entry.kind)) {
+        const words = part.kind === 'record' && part.type === TALK ? '' : wordsIn(hit);
+        return toOther(appOf(hit.entry.kind)?.id, `${toRef(hit.ref)}${words && `?${words}`}`);
+      }
       // Only the conversation knows what it is about.
       if (part.kind === 'record' && part.type === TALK) return toRef(hit.ref);
       return address(hit.entry, { at: part, query: wordsIn(hit) });
     };
     const lead = (hit: Found): Lead => {
       const part = partOf(hit.ref);
+      if (part.kind === 'path') return leadOf({ ...hit.entry, name: hit.title, kind: 'file', holds_nodes: false, bytes: null });
       if (part.kind !== 'record') return leadOf(hit.entry);
       if (hit.by) return { face: hit.by.id };
       const [, name = '', mail = ''] = /^(.*?)\s*<([^>]*)>$/.exec(hit.from ?? '') ?? ['', hit.from ?? '', hit.from ?? ''];
@@ -77,14 +85,15 @@ export function useLines(): Lines {
     /** Records are in their node, and a node is in its folder. */
     const where = ({ ref, entry }: Found) => {
       const part = partOf(ref);
-      return names(part.kind === 'node' || (part.kind === 'record' && part.type === TALK) ? entry.above : [...entry.above, entry]);
+      const folders = part.kind === 'path' ? part.path.split('/').slice(0, -1).map((name) => ({ ref, name })) : [];
+      return names(part.kind === 'node' || (part.kind === 'record' && part.type === TALK) ? entry.above : [...entry.above, entry, ...folders]);
     };
     return {
       suggested: ({ ref, name, kind, user, above, marks }) => ({
         id: ref, name, marks,
         // Only what its look needs. Everything else is asked for when it opens.
         ...(user ? { face: user.id, note: user.avatar ? 'Avatar' : 'Person', to: toRef(ref) } : {
-          ...leadOf({ ref, name, kind, above, level: 'read', holds_nodes: false, link: null } as Partial<Entry> as Entry), note: names(above), to: address({ ref: ref as Entry['ref'], name, kind, above }),
+          ...leadOf({ ref, name, kind, above, level: 'read', holds_nodes: false, link: null } as Partial<Entry> as Entry), note: names(above), to: isOther(kind) ? toOther(appOf(kind)?.id, toRef(ref)) : address({ ref: ref as Entry['ref'], name, kind, above }),
         }),
       }),
       inside: (hit) => {
@@ -103,5 +112,5 @@ export function useLines(): Lines {
         };
       },
     };
-  }, [leadOf, address]);
+  }, [leadOf, address, own, appOf]);
 }

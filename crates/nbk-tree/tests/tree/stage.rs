@@ -39,7 +39,10 @@ fn open(
             Arc::new(Lists),
             Arc::new(crate::own::Boxes),
             Arc::new(crate::beside::Copied),
+            Arc::new(crate::errands::Robots),
+            Arc::new(crate::around::Around),
             Arc::new(crate::outside::Phones),
+            Arc::new(crate::strangers::Posts),
             Arc::new(nbk_example_calendar::Calendars),
             Arc::new(nbk_example_note::Notes),
         ],
@@ -67,14 +70,27 @@ pub fn browser() -> Admit {
 
 impl Stage {
     pub async fn new() -> Self {
+        let mut stage = Self::empty();
+        assert!(stage.tree.is_new());
+        let code = stage.tree.found("Tidewater", "Dana").await.unwrap().code;
+        stage.dana = enter(&stage.tree, &code).await;
+        stage
+    }
+
+    /// Storage with nothing in it, so there is no Dana either.
+    pub fn empty() -> Self {
         let folder = tempfile::tempdir().unwrap();
         let clock = Arc::new(AtomicI64::new(1_798_128_000_000));
         let trouble = Arc::default();
         let hooks = Hooks::default();
         let tree = open(folder.path(), &clock, &trouble, &hooks);
-        assert!(tree.is_new());
-        let code = tree.found("Tidewater", "Dana").await.unwrap().code;
-        let dana = enter(&tree, &code).await;
+        let dana = Caller {
+            user: "nobody".parse().unwrap(),
+            connection: None,
+            really: None,
+            zone: None,
+            proved: None,
+        };
         Self {
             tree,
             dana,
@@ -97,6 +113,46 @@ impl Stage {
         } = self;
         drop(tree);
         let tree = open(folder.path(), &clock, &trouble, &hooks);
+        Self {
+            tree,
+            dana,
+            clock,
+            trouble,
+            hooks,
+            folder,
+        }
+    }
+
+    /// The same organization the way it was kept when somebody had a password.
+    pub fn with_a_password(self, user: &nbk_core::UserId) -> Self {
+        let path = self.folder.path().to_owned();
+        let Self {
+            tree,
+            dana,
+            clock,
+            trouble,
+            hooks,
+            folder,
+        } = self;
+        drop(tree);
+        {
+            use nbk_store::{By, Edit, Storage, To};
+            let store = Store::open(&path).unwrap();
+            let mut kept = store.settings(user.as_str()).unwrap();
+            let account = kept["user"].as_object_mut().unwrap();
+            account.remove("way_in").expect("there is one now");
+            account.insert("secrets".into(), json!({ "password": "a hash" }));
+            let edit = Edit {
+                node: user.to_string(),
+                by: By::default(),
+                base: store.entry(user.as_str()).unwrap().rev,
+                to: To::Settings(kept),
+                said: vec![],
+                tell: vec![],
+            };
+            store.edit_all(vec![edit]).unwrap();
+        }
+        let tree = open(&path, &clock, &trouble, &hooks);
         Self {
             tree,
             dana,
@@ -204,7 +260,10 @@ impl Stage {
 
 /// Uses an invitation, and signs in.
 async fn enter(tree: &Tree, code: &str) -> Caller {
-    let user = tree.accept(code).await.unwrap();
+    let user = tree
+        .accept(code, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+        .await
+        .unwrap();
     let (_, key) = tree.admit(&user.id, browser()).await.unwrap();
     tree.enter(&key, None).await.unwrap()
 }
@@ -212,6 +271,7 @@ async fn enter(tree: &Tree, code: &str) -> Caller {
 /// Folders, people and files.
 struct Basics;
 
+#[async_trait]
 impl Driver for Basics {
     fn manifest(&self) -> Manifest {
         Manifest {
@@ -233,6 +293,15 @@ impl Driver for Basics {
                 },
                 Kind::file("file", "File"),
             ],
+        }
+    }
+
+    /// A text is also there as Markdown, and only that.
+    async fn read(&self, cx: &Cx, at: &str) -> Did<Body> {
+        let contents = cx.contents().await?.filter(|_| cx.node.kind == "text");
+        match (at, contents) {
+            ("text.md", Some(text)) => Ok(Body::of([b"# As Markdown\n\n".to_vec(), text].concat())),
+            _ => Err(nbk_driver::Error::not_found(at)),
         }
     }
 }
@@ -257,8 +326,14 @@ impl Driver for Lists {
             FieldDef::new("about", "About", Holds::Node),
             FieldDef::new("file", "File", Holds::Blob),
             FieldDef::new("double", "Double", Holds::Number).worked_out(),
+            FieldDef::new("touched", "Touched", Holds::Number).keeps_count(),
         ];
-        let input = thing.iter().filter(|f| !f.worked_out).cloned().collect();
+        let typed = |f: &&FieldDef| !f.worked_out && !f.keeps_count;
+        let input: Vec<_> = thing.iter().filter(typed).cloned().collect();
+        let some = input
+            .iter()
+            .map(|f| FieldDef::new(&f.id, &f.name, f.holds.clone()));
+        let some = some.collect();
         let vote = vec![
             FieldDef::new("by", "By", Holds::User).required(),
             FieldDef::new("yes", "Yes", Holds::Bool),
@@ -278,12 +353,15 @@ impl Driver for Lists {
             actions: vec![
                 ActionDef::new("add", "Add").input(input),
                 ActionDef::new("count", "Count").on("thing"),
+                ActionDef::new("set", "Set").on("thing").input(some),
                 ActionDef::new("read_to", "Read up to")
                     .needs(Level::Read)
                     .input(vec![FieldDef::new("at", "At", Holds::Number).required()]),
                 ActionDef::new("clear", "Clear").needs(Level::Admin),
                 ActionDef::new("today", "Today").needs(Level::Read),
                 ActionDef::new("send", "Send").outside(),
+                ActionDef::new("unlock", "Unlock")
+                    .input(vec![FieldDef::new("key", "Key", Holds::Secret).required()]),
                 ActionDef::new("tell", "Tell").input(vec![
                     FieldDef::new("to", "To", Holds::Text).required(),
                     FieldDef::new("about", "About", Holds::Text),
@@ -393,6 +471,15 @@ impl Driver for Lists {
                 let now = thing.number("count").unwrap_or_default();
                 tokio::time::sleep(Duration::from_millis(2)).await;
                 let patch = Record::new("thing", thing.id.clone()).with("count", now + 1);
+                Ok(Outcome::default().say("added", &thing).patch(patch))
+            }
+            // Says each time that it was here, like a driver that writes when
+            // something was last changed.
+            "set" => {
+                let thing = call.on.clone().unwrap();
+                let mut patch = Record::new("thing", thing.id.clone());
+                patch.fields = input;
+                let patch = patch.with("touched", CALLS.load(Ordering::SeqCst));
                 Ok(Outcome::default().say("added", &thing).patch(patch))
             }
             "today" => Ok(Outcome::default().reply(json!(today(cx)))),
@@ -519,8 +606,22 @@ impl Driver for Lists {
         Ok(mark.and_then(|mark| mark.number("at")) != Some(-1))
     }
 
-    async fn check(&self, _cx: &Cx, edits: &[Edit]) -> Did<()> {
+    /// Only an Admin puts in what is "stale" or "reserved". It stops at the first
+    /// one, and only for the second it says that this is about access.
+    async fn check(&self, cx: &Cx, edits: &[Edit]) -> Did<()> {
         let mut after = edits.iter().filter_map(|edit| edit.after.as_ref());
+        if cx.caller.user.is_some() && cx.caller.level < Level::Admin {
+            for record in after.clone() {
+                match record.text("title") {
+                    "stale" => return Err(nbk_driver::Error::bad_input("title", "is old")),
+                    "reserved" => {
+                        let needs = Level::Admin;
+                        return Err(nbk_driver::Error::NoAccess { needs });
+                    }
+                    _ => {}
+                }
+            }
+        }
         match after.any(|record| record.text("title") == "forbidden") {
             true => Err(nbk_driver::Error::bad_input("title", "is forbidden")),
             false => Ok(()),
@@ -536,6 +637,15 @@ impl Driver for Lists {
             }
         }
         Ok(out)
+    }
+
+    /// Whatever is called `file: plan.txt` stands for a file.
+    async fn names(&self, cx: &Cx) -> Did<Vec<String>> {
+        let all = cx.all(Query::of("thing", 0)).await?;
+        let names = all
+            .iter()
+            .filter_map(|it| it.text("title").strip_prefix("file: "));
+        Ok(names.map(|name| format!("old/years/{name}")).collect())
     }
 
     /// A folder in a folder, with more in it than fits on a page.

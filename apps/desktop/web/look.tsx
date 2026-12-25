@@ -22,11 +22,11 @@ const finds: Finds = {
       'news.example.org': { is: 'other', address },
       'old.example.org': { is: 'server_old', address },
       'new.example.org': { is: 'app_old', address },
-      '192.168.1.20:4747': { is: 'found', address: `http://${text}`, name: null, safe: false, invite: null },
+      '192.168.1.20:4747': { is: 'found', address: `http://${text}`, name: null, safe: false, invite: null, code: null },
       hello: { is: 'no_address' },
     };
     if (!navigator.onLine) return { is: 'nobody', address };
-    return answers[text] ?? { is: 'found', address, name: 'Tidewater', safe: true, invite: text.split('/invite/')[1] ?? null };
+    return answers[text] ?? { is: 'found', address, name: 'Tidewater', safe: true, invite: text.split('/invite/')[1] ?? null, code: null };
   },
   belong: async ({ address }) => void did.push(['belong', address]),
 };

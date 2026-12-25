@@ -191,7 +191,7 @@ test('changes made without a connection arrive later, in order and once', async 
   assert.equal(client.onTheWay().length, 0);
   assert.ok(names(list.now())?.includes('three.md'));
   const { items } = await wire.run('history', { ref: 'node:readme' });
-  assert.deepEqual(items.slice(0, 3).map((one) => one.said[0]?.values.name), ['three.md', 'two.md', 'one.md']);
+  assert.deepEqual(items.slice(0, 3).map((one) => one.name), ['three.md', 'two.md', 'one.md']);
   assert.deepEqual(problems, []);
 });
 
@@ -215,6 +215,25 @@ test('waiting changes survive closing the app', async (t) => {
   const now = (await wire.run('list', { ref: 'node:api' })).items.map((one) => one.name);
   assert.ok(now.includes('written at sea.md') && !now.includes('README.md'));
   assert.deepEqual(await keep.all('change:'), []);
+});
+
+test('without a connection, a screen hears when it was last up to date', async (t) => {
+  const wire = standIn();
+  const keep = memoryKeep();
+  const first = open(t, { wire, keep });
+  await look(t, first.client, 'list', { ref: 'node:api' });
+  const seen = first.client.lastSeen();
+  assert.ok(seen > 0);
+  wire.plug(false);
+  first.stop();
+  const second = open(t, { wire, keep });
+  // It is drawn before this device has said what it knows.
+  let drawn = second.client.lastSeen();
+  const before = second.client.onTheWay();
+  t.after(second.client.onStatus(() => { if (second.client.onTheWay() !== before) drawn = second.client.lastSeen(); }));
+  assert.equal(drawn, 0);
+  await calm();
+  assert.equal(drawn, seen);
 });
 
 test('something made without a connection can be opened, written and renamed at once', async (t) => {
@@ -338,6 +357,25 @@ test('being signed out, or a full server, throws nothing away', async (t) => {
   await calm();
   assert.equal((await real.run('read', { ref: 'node:readme' })).text, 'half a sentence');
   assert.deepEqual([third.problems, await keep.all('change:')], [[], []]);
+});
+
+test('comments waiting together keep distinct identities until the server answers', async (t) => {
+  const wire = standIn();
+  const { client } = open(t, { wire });
+  const ref = 'node:readme';
+  const comments = await look(t, client, 'comments', { ref });
+  wire.plug(false);
+  const waiting = ['First', 'Second'].map((text) => client.do('comment', { ref, text }).done);
+  const items = () => comments.now().data?.items ?? [];
+  const ids = items().map((one) => one.id);
+  assert.equal(new Set(ids).size, 2);
+  assert.equal(new Set(items().flatMap((one) => one.remarks.map((remark) => remark.id))).size, 2);
+  await calm();
+  assert.deepEqual(items().map((one) => one.id), ids);
+  wire.plug(true);
+  await Promise.all(waiting);
+  await calm();
+  assert.deepEqual(items().map((one) => one.remarks[0]?.text), ['First', 'Second']);
 });
 
 test('if the answer gets lost, the change is still made only once', async (t) => {
@@ -527,6 +565,27 @@ test('the action of a driver shows at once with a guess of its own', async (t) =
   assert.deepEqual(ids(), ['ev2', 'ev3']);
 });
 
+test('an app for one job marks its own notices and leaves the others', async (t) => {
+  const wire = standIn();
+  const { client } = open(t, { wire });
+  const all = await look(t, client, 'notices', {});
+  const items = all.now().data?.items ?? [];
+  const kinds = [...new Set(items.filter((one) => !one.seen).map((one) => one.kind))];
+  const mine = kinds.find((one) => one !== null);
+  assert.ok(mine && kinds.length > 1, `more than one kind is waiting: ${kinds}`);
+  const own = await look(t, client, 'notices', { kinds: [mine] });
+  assert.ok(own.now().data?.items.every((one) => one.kind === mine));
+  const others = () => all.now().data?.items.filter((one) => one.kind !== mine && !one.seen).length;
+  const before = others();
+  const left = items.filter((one) => one.kind !== mine && !one.seen).length;
+  client.do('see_notices', { kinds: [mine] });
+  assert.ok(own.now().data?.items.every((one) => one.seen), 'at once');
+  assert.equal(others(), before);
+  await calm();
+  assert.equal(others(), before);
+  assert.equal((await wire.run('me', {})).unseen, left);
+});
+
 test('a notice that was seen counts at once, and the server agrees', async (t) => {
   const wire = standIn();
   const { client } = open(t, { wire });
@@ -543,4 +602,56 @@ test('a notice that was seen counts at once, and the server agrees', async (t) =
   await calm();
   assert.equal((await wire.run('me', {})).unseen, 0);
   assert.equal(me.now().data?.unseen, 0);
+});
+
+test('a choice shows at once, on this device and on the others, and for nobody else', async (t) => {
+  const wire = standIn({ wait: 20 });
+  const { client } = open(t, { wire });
+  const { client: phone } = open(t, { wire });
+  const [here, there] = [await look(t, client, 'get_choices', {}), await look(t, phone, 'get_choices', {})];
+  const { done } = client.do('set_choices', { values: { contrast: true, 'open/json': 'code' } });
+  assert.deepEqual(here.now().data?.values, { contrast: true, 'open/json': 'code' }, 'before the server answered');
+  await done;
+  await calm();
+  assert.deepEqual(there.now().data?.values, { contrast: true, 'open/json': 'code' });
+  client.do('set_choices', { values: { contrast: null } });
+  assert.deepEqual(here.now().data?.values, { 'open/json': 'code' });
+  await calm();
+  assert.deepEqual(there.now().data?.values, { 'open/json': 'code' });
+  assert.deepEqual(await wire.other('dana', 'get_choices', {}), { values: {} });
+});
+
+test('choices made on two devices without a connection meet, and the later one stays', async (t) => {
+  let time = Date.now();
+  const now = () => time;
+  const wire = standIn({ now });
+  // A phone that has its own way to the server, and a clock that is a day off.
+  let there = true;
+  const tells = new Set<() => void>();
+  const apart: Wire = {
+    ...wire,
+    run: (op, input, how) => (there ? wire.run(op, input, how) : Promise.reject(new Unreachable())),
+    online: { get: () => there, subscribe: (tell) => { tells.add(tell); return () => tells.delete(tell); } },
+  };
+  const keep = memoryKeep();
+  const { client } = open(t, { wire, now });
+  const away = open(t, { wire: apart, keep, now: () => time - 24 * 3_600_000 });
+  await look(t, client, 'get_choices', {});
+  const there1 = await look(t, away.client, 'get_choices', {});
+
+  there = false;
+  away.client.do('set_choices', { values: { 'pin/a': 1, contrast: true } });
+  await calm();
+  assert.deepEqual(there1.now().data?.values, { 'pin/a': 1, contrast: true });
+  time += 3_600_000;
+  await client.do('set_choices', { values: { 'pin/b': 2, contrast: false } }).done;
+  time += 3_600_000;
+  // The app was closed in between.
+  away.stop();
+  there = true;
+  const again = open(t, { wire: apart, keep, now: () => time - 24 * 3_600_000 });
+  const now1 = await look(t, again.client, 'get_choices', {});
+  await calm();
+  assert.deepEqual(now1.now().data?.values, { 'pin/a': 1, 'pin/b': 2, contrast: false });
+  assert.deepEqual(again.problems, []);
 });

@@ -235,11 +235,8 @@ async fn some_people_cannot_be_removed_or_given_things() {
 async fn removing_somebody_can_be_taken_back() {
     let Office { stage, sam, lee } = office().await;
     let id = sam.user.clone();
-    stage
-        .tree
-        .set_secret(&id, "password", json!("hash"))
-        .await
-        .unwrap();
+    let known = stage.tree.set_secret(&id, "browsers", json!("hash"));
+    known.await.unwrap();
     let request = Request {
         op: Op::parse("remove_user", remove("lee")).unwrap(),
         id: Some("bye".into()),
@@ -249,7 +246,7 @@ async fn removing_somebody_can_be_taken_back() {
     let second = stage.tree.run(&stage.dana, request).await.unwrap();
     let who = |answer| serde_json::to_value(answer).unwrap()["user"].clone();
     assert_eq!(who(first), who(second));
-    assert!(stage.tree.secret(&id, "password").await.is_err());
+    assert!(stage.tree.secret(&id, "browsers").await.is_err());
 
     // Meanwhile Lee goes on with one of the things, and Dana gives out a share.
     let own = json!({ "ref": "/users/lee/From Sam/trip", "name": "our trip" });
@@ -274,7 +271,7 @@ async fn removing_somebody_can_be_taken_back() {
     );
     let again = stage.tree.account("sam").await.unwrap();
     assert_eq!(again.id, id);
-    assert_eq!(stage.tree.secret(&id, "password").await.unwrap(), "hash");
+    assert_eq!(stage.tree.secret(&id, "browsers").await.unwrap(), "hash");
     let (_, key) = stage.tree.admit(&id, browser()).await.unwrap();
     let sam = stage.tree.enter(&key, None).await.unwrap();
     assert_eq!(stage.names(&sam, "/users/sam").await, ["diary.txt"]);

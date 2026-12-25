@@ -177,11 +177,11 @@ export interface Lead {
 /** The mark of something whose picture cannot be shown. */
 export const bare = ({ picture: _, ...lead }: Lead): Lead => ({ ...lead, icon: lead.icon ?? File });
 
-export function LeadMark({ lead, size = 18, picture }: { lead: Lead; size?: number; picture?: CSSProperties | undefined }) {
+export function LeadMark({ lead, size = 18 }: { lead: Lead; size?: number }) {
   if (lead.face) return <FaceAt who={lead.face} px={size + 4} />;
   if (lead.picture) {
     return (
-      <span className="nb-thumb" style={{ width: size + 4, height: size + 4, ...picture }}>
+      <span className="nb-thumb" style={{ width: size + 4, height: size + 4 }}>
         {typeof lead.picture === 'string' ? <Shot src={lead.picture} instead={<LeadMark lead={bare(lead)} size={size} />} /> : lead.picture}
       </span>
     );

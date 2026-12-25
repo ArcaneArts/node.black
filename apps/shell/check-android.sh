@@ -88,8 +88,12 @@ until_true 60 "the reminder" told && echo "ok the reminder came with the app gon
 
 # The regular job, now, in a process of its own.
 # `JOB #u0a216/1:`, or under a name on a newer Android: `JOB androidx.work.systemjobscheduler:u0a216/1:`
-adb shell dumpsys jobscheduler "$app" > "$out/jobs.txt"
-read -r job under < <(sed -nE 's/^ *JOB (([^ :#]+):)?#?u0a[0-9]+\/([0-9]+):.*/\3 \2/p' "$out/jobs.txt") || true
+# Right after the app is gone there may be none for a moment, while it is planned again.
+planned() {
+  adb shell dumpsys jobscheduler "$app" > "$out/jobs.txt"
+  read -r job under < <(sed -nE 's/^ *JOB (([^ :#]+):)?#?u0a[0-9]+\/([0-9]+):.*/\3 \2/p' "$out/jobs.txt") && [ -n "$job" ]
+}
+until_true 30 "a job in the background" planned || wrong=1
 adb shell cmd jobscheduler run -f ${under:+-n "$under"} "$app" "$job" || wrong=1
 sleep 6; until_true 40 "Android to end the app again" gone || wrong=1
 from=$(wc -l < "$out/log.txt")

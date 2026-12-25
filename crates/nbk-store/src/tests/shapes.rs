@@ -63,6 +63,7 @@ async fn a_calendar_fits() {
             tell: vec![],
             only_for: None,
             undo: Undo::Automatic,
+            needs: None,
         };
         store.save(save).unwrap().reply
     };
@@ -144,6 +145,7 @@ async fn a_note_fits() {
             tell: vec![],
             only_for: None,
             undo: Undo::Automatic,
+            needs: None,
         };
         store.save(save).unwrap();
     }

@@ -4,10 +4,10 @@ import { cardOf } from '../src/contact.ts';
 import { linksOf } from '../src/pdf-links.ts';
 import { placeOf } from '../src/places.ts';
 import { columnsIn, columnsOf, HIGH, lettersOf, rowsIn, scrollFor, sheetOf } from '../src/sheet.ts';
-import { smallOf, whatIs, writtenAs } from '../src/what.ts';
+import { isOurs, smallOf, whatIs, writtenAs } from '../src/what.ts';
 
 test('a name says what a file is, whatever its letters', () => {
-  assert.deepEqual(['a.PNG', 'launch brief.md', 'x.tar.gz', 'Makefile', '.gitignore', 'notes', 'main.rs', 'png', 'song.flac', 'lease 2026.pdf', 'Offer.DOCX', 'costs.xlsx', 'letter.eml', 'index.html', 'default.nix', 'Inter.woff2', 'sails.zip', 'note.rtf', 'old.mbox', 'us.vcf'].map(whatIs), ['picture', 'page', 'archive', 'code', 'code', 'other', 'code', 'other', 'sound', 'pdf', 'reading', 'grid', 'reading', 'web', 'code', 'font', 'archive', 'reading', 'mailbox', 'people']);
+  assert.deepEqual(['a.PNG', 'launch brief.md', 'x.tar.gz', 'Makefile', '.gitignore', 'notes', 'main.rs', 'png', 'song.flac', 'lease 2026.pdf', 'Offer.DOCX', 'costs.xlsx', 'letter.eml', 'index.html', 'default.nix', 'Inter.woff2', 'sails.zip', 'note.rtf', 'old.mbox', 'us.vcf'].map(whatIs), ['picture', 'page', 'archive', 'code', 'code', 'other', 'code', 'other', 'sound', 'pdf', 'reading', 'grid', 'reading', 'web', 'code', 'font', 'archive', 'rich', 'mailbox', 'people']);
   assert.deepEqual(['a.csv', 'a.HTML', 'tides.ipynb', 'costs.xlsx', 'csv'].map(writtenAs), ['plain', 'code', 'code', undefined, undefined]);
 });
 
@@ -93,4 +93,11 @@ test('a card says who somebody is, and only real addresses are links', () => {
   ]);
   assert.equal(card.facts.at(-1)?.value, '12 April');
   assert.equal(cardOf({ ...nobody, name: 'Harbor Office', organization: ['Harbor Office'] }).does, undefined);
+});
+
+test('the path to something in an archive says no word of ours', () => {
+  const said = (path: string) => path.split('/').filter((_, i, all) => !isOurs(all, i)).join('/');
+  assert.equal(said('inside/a/b.txt'), 'a/b.txt');
+  assert.equal(said('inside/old.tar.gz/inside/x/inside/c.log.gz/inside/c.log'), 'old.tar.gz/x/inside/c.log.gz/c.log');
+  assert.equal(said('mails/12.eml/parts/3-a.zip/inside/parts'), '12.eml/3-a.zip/parts');
 });

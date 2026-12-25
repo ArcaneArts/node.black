@@ -65,7 +65,8 @@ impl Real {
                 me: None,
                 lately: vec![],
                 quiet: NoticeSettings {
-                    hours: None,
+                    hours: vec![],
+                    zone: "UTC".into(),
                     until: None,
                     nodes: vec![],
                 },
@@ -476,7 +477,7 @@ mod tests {
         let now = real.status().unwrap();
         assert!(!now.online && !now.signed_out && now.folders.is_empty());
         assert_eq!(real.chosen().unwrap(), []);
-        assert_eq!(real.quiet().hours, None);
+        assert!(real.quiet().hours.is_empty());
         real.pause(true).unwrap();
         assert!(real.status().unwrap().paused);
         // It has to know whose folder it goes in.

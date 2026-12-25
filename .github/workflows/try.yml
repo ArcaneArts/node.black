@@ -27,8 +27,13 @@ env:
 jobs:
   try:
     name: Try
+    # Our machine has room for a few of these at a time: 21 at once left it without
+    # memory. The others wait here in line, and do not take a place on it.
+    concurrency:
+      group: builder-try-${{ (endsWith(github.run_number, '1') || endsWith(github.run_number, '3') || endsWith(github.run_number, '5') || endsWith(github.run_number, '7') || endsWith(github.run_number, '9')) && 'a' || 'b' }}
+      queue: max
     runs-on: [self-hosted, linux, x64, dans-builder]
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       # Our own machine keeps what it built for the next job. Whatever else a job
       # left behind goes.
@@ -46,13 +51,7 @@ jobs:
       - name: The command
         env:
           RUN: ${{ inputs.run }}
-        # Our own machine still has what the last job put there.
-        run: rm -rf out && mkdir out && bash -c "$RUN"
-      # Whatever the command puts in `out/`: gh run download <run>
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: out
-          path: out
-          if-no-files-found: ignore
-          retention-days: 3
+        run: bash -c "$RUN"
+      # Memory is not given back by itself.
+      - if: ${{ always() && runner.environment != 'github-hosted' }}
+        run: rm -rf "/dev/shm/nbk-${RUNNER_NAME:?}"

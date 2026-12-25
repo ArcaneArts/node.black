@@ -153,3 +153,19 @@ export const MADE: readonly Made[] = [
 
 export const BRANCHES: Readonly<Record<string, string>> = { main: 'readme', 'tide/real-water': 'steady', paper: 'old' };
 export const TAGS: Readonly<Record<string, { on: string; message: string | null }>> = { 'v0.3.0': { on: 'readme', message: 'Boats, tides and a picture' }, 'v0.1.0': { on: 'first', message: null } };
+
+export const PULLS: readonly { id: string; number: number; title: string; text?: string; author: string; from: string; into: string; head: string; base?: string; state: 'open' | 'merged' | 'closed'; draft?: boolean; reviewers?: string[]; labels?: string[]; ago: number; ended?: number; by?: string }[] = [
+  { id: 'water', number: 3, title: 'Let the water rise and fall', text: 'Until now it was always 90 centimeters deep, so Old Mary never went out.\n\n- The depth follows a cosine, from one high water to the next\n- There is a test for noon', author: 'lee', from: 'tide/real-water', into: 'main', head: 'steady', state: 'open', reviewers: ['sam', 'dana'], ago: 2 * HOUR },
+  { id: 'paper', number: 2, title: 'Try it with paper', author: 'dana', from: 'paper', into: 'main', head: 'old', state: 'open', draft: true, ago: 30 * DAY },
+  { id: 'port', number: 1, title: 'Say which port to use', author: 'sam', from: 'port', into: 'main', head: 'port', base: 'script', state: 'merged', ago: 4 * DAY, ended: 3 * DAY, by: 'dana' },
+];
+export const REVIEWS: readonly { id: string; pull: string; who: string; says: 'approved' | 'changes' | 'comment'; text?: string; ago: number }[] = [
+  { id: 'r1', pull: 'water', who: 'dana', says: 'approved', text: 'I checked it against the table on the wall.', ago: HOUR },
+];
+export const CHECKS: readonly { id: string; pull: string; name: string; state: 'passed' | 'failed' | 'running'; text?: string; ago: number }[] = [
+  { id: 'c1', pull: 'water', name: 'tests', state: 'passed', text: '14 tests in 3 seconds', ago: HOUR },
+  { id: 'c2', pull: 'paper', name: 'tests', state: 'failed', text: 'There is no paper in the harbor', ago: 29 * DAY },
+];
+export const THREADS: readonly { id: string; pull: string; path: string; line: number; remarks: readonly { who: string; ago: number; text: string }[] }[] = [
+  { id: 'between', pull: 'water', path: 'src/tide.rs', line: 5, remarks: [{ who: 'dana', ago: HOUR, text: 'Where does this number come from?' }, { who: 'lee', ago: 50 * MINUTE, text: 'Half a lunar day, in seconds.' }] },
+];

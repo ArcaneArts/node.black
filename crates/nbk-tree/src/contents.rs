@@ -4,7 +4,7 @@ use crate::acting::{From, Vetted};
 use crate::drivers::{WROTE, Work};
 use crate::find::Found;
 use crate::people::Me;
-use crate::{Inner, hold, not_yet};
+use crate::{Inner, hold};
 use nbk_core::*;
 use nbk_driver::{Activity, Blob, Change, Fields, File, Outcome, Stream, SyncWay};
 use nbk_store::{Base, By, Held};
@@ -69,6 +69,21 @@ impl Inner {
         self.keep_bytes("contents", &mut from).map(Some)
     }
 
+    /// An older version of this very node, to write it again. Whoever may write
+    /// here can read it already. Anything else has to be uploaded, or knowing a
+    /// hash would be enough to get at it.
+    fn older(&self, me: &Me, at: &Found, blob: &str) -> Result<Option<Held>> {
+        if at.part.is_some() || at.entry.bytes.is_none() {
+            return Ok(None);
+        }
+        let mut all = self.versions_for(me, at)?.into_iter();
+        if !all.any(|version| version.blob.id == blob) {
+            return Ok(None);
+        }
+        self.keep_bytes("contents", &mut self.blob(blob, 0)?)
+            .map(Some)
+    }
+
     fn keep_bytes(&self, label: &str, from: &mut Bytes) -> Result<Held> {
         let held = self.storage.put_blob(label, from);
         held.map_err(|e| self.wrong(e))
@@ -92,7 +107,14 @@ impl Inner {
         bytes: Option<Bytes>,
         work: &Work,
     ) -> Result<Entry> {
-        let held = self.contents(me, ask.text, ask.blob.as_deref(), bytes)?;
+        let old = match &ask.blob {
+            Some(blob) if ask.text.is_none() && bytes.is_none() => self.older(me, at, blob)?,
+            _ => None,
+        };
+        let held = match old {
+            Some(old) => Some(old),
+            None => self.contents(me, ask.text, ask.blob.as_deref(), bytes)?,
+        };
         let missing = || Error::bad_input("text", "send bytes, text or a blob");
         let held = held.ok_or_else(missing)?;
         let known = self.drivers.get(&at.entry.kind)?;
@@ -157,11 +179,23 @@ impl Inner {
         ask: &op::Read,
         work: &Work,
     ) -> Result<(Contents, Bytes)> {
-        if ask.r#as.is_some() {
-            return not_yet("reading in another format");
-        }
         let known = self.drivers.get(&at.entry.kind)?;
         let name = at.entry.name.clone();
+        if let Some(form) = ask.r#as.as_deref() {
+            let form = crate::forms::ending(form)?;
+            // It may be in this form already.
+            let is_it = match &at.part {
+                None => crate::forms::is_in(&name, &form),
+                Some(Part::Path(path)) => crate::forms::is_in(path, &form),
+                Some(Part::Record { .. }) => false,
+            };
+            if !is_it {
+                let (mut contents, bytes) = self.read_as(me, at, &form, ask, work)?;
+                self.was_opened(me, &at.place.id, at.part.as_ref());
+                let bytes = part(&mut contents, bytes, ask, false)?;
+                return Ok((contents, bytes));
+            }
+        }
         // Storage can start in the middle. Everything else is read from the
         // start, up to there.
         let from = ask.from.unwrap_or(0);
@@ -195,8 +229,18 @@ impl Inner {
                     _ => return Err(Error::unsupported(format!("reading a {}", known.kind.name))),
                 };
                 let cx = self.cx(me, at)?;
-                let read = known.driver.read(&cx, path);
-                let body = work.ask(self.patience, &known.kind.name, read)?;
+                let body = match from {
+                    0 => work.ask(
+                        self.patience,
+                        &known.kind.name,
+                        known.driver.read(&cx, path),
+                    )?,
+                    from => {
+                        started = true;
+                        let read = known.driver.read_from(&cx, path, from);
+                        work.ask(self.patience, &known.kind.name, read)?
+                    }
+                };
                 let name = path.rsplit('/').next().unwrap_or_default();
                 let mut contents = of(name.to_owned(), None);
                 contents.bytes = body.bytes;
@@ -209,8 +253,22 @@ impl Inner {
             }
         };
         self.looked_at(me, at, &known.kind);
+        if me.is_link() {
+            contents.rev = None;
+        }
         let bytes = part(&mut contents, bytes, ask, started)?;
         Ok((contents, bytes))
+    }
+
+    /// Writes down for the access log that somebody read many things in a node at
+    /// once, such as a week of events or everything that was said. It says nothing
+    /// about what they like to open, because apps ask for this all the time.
+    pub fn was_read(&self, me: &Me, at: &Found) {
+        self.storage.opened(nbk_store::Opened {
+            node: at.place.id.to_string(),
+            item: None,
+            by: me.by(None),
+        });
     }
 
     /// Writes down for the access log that somebody opened something. Not if it is
