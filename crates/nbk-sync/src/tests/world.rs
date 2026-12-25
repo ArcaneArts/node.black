@@ -251,6 +251,7 @@ impl World {
             user: Some(user),
             through: None,
             really: None,
+            name: None,
         }
     }
 
@@ -382,7 +383,12 @@ impl World {
         if let Some(answer) = key.as_ref().and_then(|key| self.requests.get(key)) {
             return Ok(answer.clone());
         }
-        let changes = request.op.about().does == Does::Changes;
+        // None of these can change what somebody may open.
+        let harmless = matches!(
+            request.op,
+            Op::Upload(_) | Op::UploadPart(_) | Op::Create(_) | Op::Write(_) | Op::Merge(_)
+        );
+        let changes = !harmless && request.op.about().does == Does::Changes;
         let before = changes.then(|| self.everyone());
         let count = self.nodes.len();
         let answer = self.op(user, request.op, bytes)?;
@@ -891,7 +897,7 @@ impl Server for Line {
         ))
     }
 
-    fn watch(&self, _: op::Watch) -> Result<Box<dyn Iterator<Item = Event> + Send>> {
+    fn watch(&self, _: op::Watch) -> Result<Box<dyn Iterator<Item = Option<Event>> + Send>> {
         Ok(Box::new(std::iter::empty()))
     }
 }

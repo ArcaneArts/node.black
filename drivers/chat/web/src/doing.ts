@@ -51,6 +51,21 @@ export function react(client: Client, ref: string, message: Said, sign: string, 
 
 export const pin = (client: Client, ref: string, message: Said, on: boolean) => call(client, ref, 'pin', message.id, { on }, patch(ref, message.id, on ? { pinned: client.now(), pinned_by: client.me } : { pinned: null, pinned_by: null }));
 
+/** Picks answers of a poll, by their place. */
+export function vote(client: Client, ref: string, message: Said, picks: readonly number[]) {
+  const { me } = client;
+  const id = `${message.id}.${me}`;
+  return call(client, ref, 'vote', message.id, { picks }, about(ref, (kind, query, items) => {
+    if (kind !== 'vote' || !(query?.only ?? []).some((test) => 'field' in test && test.value === message.id)) return items;
+    const others = items.filter((one) => one.id !== id);
+    return picks.length === 0 ? others : [...others, { kind, id, fields: { message: message.id, n: message.n, user: me, picks } }];
+  }));
+}
+export const closePoll = (client: Client, ref: string, message: Said) => call(client, ref, 'close', message.id, {}, patch(ref, message.id, { closed: client.now(), until: null }));
+/** Tells them of it again at a moment. */
+export const remind = (client: Client, ref: string, message: Said, at: number) => call(client, ref, 'save', message.id, { remind: at });
+export const cancelLater = (client: Client, ref: string, id: string) => call(client, ref, 'cancel', id, {}, about(ref, (kind, _, items) => (kind === 'later' ? items.filter((one) => one.id !== id) : items)));
+
 /** Follows a thread, or leaves it. */
 export const follow = (client: Client, ref: string, message: Said, on: boolean) => call(client, ref, 'follow', message.id, { on });
 /** Everything in it, in threads as well. */

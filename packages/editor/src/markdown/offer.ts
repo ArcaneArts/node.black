@@ -116,7 +116,10 @@ async function links(context: CompletionContext): Promise<CompletionResult | nul
   if (!find || !asked || (asked.want === 'people' && suggest?.['@'])) return null;
   const { from, query, want } = asked;
   const all = await find(query, want);
-  if (context.aborted || all.length === 0) return null;
+  if (context.aborted) return null;
+  // Somebody typed on meanwhile. CodeMirror asks again after an answer that does
+  // not fit any more, and after none it waits for the next key.
+  if (all.length === 0) return context.view && context.view.state.doc !== context.state.doc ? { from, options: [], filter: false } : null;
   const options = all.slice(0, 12).map((one): Completion => ({
     label: one.name,
     ...(one.about ? { detail: one.about } : {}),

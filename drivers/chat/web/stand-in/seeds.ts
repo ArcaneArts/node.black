@@ -25,6 +25,8 @@ interface Line {
   files?: readonly string[];
   /** The ID of whoever pinned it. */
   pinned?: string;
+  /** Asks everybody. The text is the question, and votes are places in the list. */
+  poll?: { options: readonly string[]; many?: true; votes: Readonly<Record<string, readonly number[]>> };
   /** Written in another service, by somebody without an account. */
   brought?: { name: string; service: string; reactions?: readonly { emoji: string; count: number; names: readonly string[] }[] };
 }
@@ -46,7 +48,7 @@ function talk(now: number, lines: readonly Line[]): NodeRecord[] {
       kind: 'message', id, fields: {
         from: line.who, at, n, text: line.gone ? '' : line.text, ...(root ? { thread: root, spot: `${root}/${String(n).padStart(12, '0')}` } : { line: n }),
         ...(mentions.length > 0 && { mentions }), ...(calls.length > 0 && { calls }), ...(line.edited && { edited: at + 2 * MINUTE }), ...(line.gone && { gone: at + 9 * MINUTE, gone_by: line.who }), ...(line.through && { ai: true, through: line.through }),
-        ...(line.files && { files: line.files.map((one) => `node:${one}`), filed: n, has: ['file'] }), ...(line.pinned && { pinned: at + MINUTE, pinned_by: line.pinned }), ...(line.brought && { brought: line.brought }),
+        ...(line.files && { files: line.files.map((one) => `node:${one}`), filed: n, has: ['file'] }), ...(line.pinned && { pinned: at + MINUTE, pinned_by: line.pinned }), ...(line.brought && { brought: line.brought }), ...(line.poll && { options: line.poll.options, ...(line.poll.many && { many: true }) }),
       },
     };
     out.push(record);
@@ -56,6 +58,7 @@ function talk(now: number, lines: readonly Line[]): NodeRecord[] {
       const { fields } = hangs;
       Object.assign(fields, { replies: Number(fields.replies ?? 0) + 1, last_n: n, last_at: at, people: [...new Set([...((fields.people as string[] | undefined) ?? [String(fields.from)]), line.who, ...mentions])] });
     }
+    for (const [user, picks] of Object.entries(line.poll?.votes ?? {})) out.push({ kind: 'vote', id: `${id}.${user}`, fields: { message: id, n, user, picks } });
     let after = 0;
     for (const [emoji, who] of Object.entries(line.signs ?? {})) for (const user of who) out.push({ kind: 'reaction', id: `${id}.${user}.${emoji.codePointAt(0)?.toString(16)}`, fields: { message: id, n, user, emoji, at: at + (after += 1) * MINUTE } });
   }
@@ -132,11 +135,11 @@ export function seeds(now: number, large: boolean): readonly Seed[] {
   const share = (level: 'read' | 'write') => ({ level, only_here: false, until: null });
   const about = (topic: string, description?: string, more: Record<string, unknown> = {}): NodeRecord => ({ kind: 'about', id: 'about', fields: { topic, ...(description && { description }), ...more } });
   /** A conversation is in the folder of whoever started it. */
-  const direct = (id: string, name: string, by: string, people: readonly string[], lines: readonly Line[], read: string | null, more: Partial<Seed> = {}): Seed => {
+  const direct = (id: string, name: string, by: string, people: readonly string[], lines: readonly Line[], read: string | null, own: readonly NodeRecord[] = []): Seed => {
     const records = talk(now, lines);
     return {
       id, name, kind: 'direct', parent: `messages-${by}`, by, at: now - (lines.at(-1)?.ago ?? 0) * MINUTE, shares: Object.fromEntries(people.filter((one) => one !== by).map((one) => [one, share('write')])),
-      records: [{ kind: 'about', id: 'about', fields: { people } }, ...records], personal: { sam: readTo(records, read ?? '') }, ...more,
+      records: [{ kind: 'about', id: 'about', fields: { people } }, ...records], personal: { sam: [...readTo(records, read ?? ''), ...own] },
     };
   };
   const channel = (id: string, name: string, records: readonly NodeRecord[], more: Partial<Seed> = {}): Seed => ({ id, name, kind: 'channel', parent: 'crew', by: 'dana', at: now - 4 * MINUTE, records, ...more });
@@ -157,12 +160,12 @@ export function seeds(now: number, large: boolean): readonly Seed[] {
     channel('weather', 'weather', [about('What the sky does')]),
     channel('regatta', 'regatta', [about('Two boats, maybe three', undefined, { section: 'Summer' }), ...regatta], { at: now - 7 * DAY * MINUTE, personal: { sam: readTo(regatta, 'm3') } }),
     // Lee may only read this one, and cannot see the next: it is in a folder that is closed to them.
-    channel('news', 'harbor news', [about('What the harbor office says'), ...talk(now, [say(DAY + 60, 'dana', 'The lift bridge stays closed on 2 and 3 January. Whoever has to get out goes before the new year.', { signs: { '👀': ['sam'] } }), say(70, 'dana', 'New: the fuel dock opens at seven, not at six.')])], { parent: 'projects' }),
+    channel('news', 'harbor news', [about('What the harbor office says'), ...talk(now, [say(DAY + 60, 'dana', 'The lift bridge stays closed on 2 and 3 January. Whoever has to get out goes before the new year.', { signs: { '👀': ['sam'] } }), say(70, 'dana', 'New: the fuel dock opens at seven, not at six.'), say(66, 'dana', 'Who comes to the harbor tour, and when?', { id: 'tour', poll: { options: ['Saturday, 10:00', 'Saturday, 15:00', 'Sunday, if it does not snow'], many: true, votes: { dana: [0], lee: [0, 2], claude: [1] } } })])], { parent: 'projects' }),
     channel('keys', 'keys', talk(now, [say(90, 'dana', 'The code for the new lock is on the back of the old one.')]), { parent: 'legal' }),
     channel('minutes-talk', LONG.replace(/\.pdf$/, ''), minutes, { personal: { sam: readTo(minutes, 'm4') } }),
     messages('sam'), messages('dana'),
     direct('d-dana', 'Dana', 'sam', ['sam', 'dana'], DANA, 'office'),
-    direct('d-claude', 'Claude', 'sam', ['sam', 'claude'], CLAUDE, 'm2'),
+    direct('d-claude', 'Claude', 'sam', ['sam', 'claude'], CLAUDE, 'm2', [{ kind: 'later', id: 'holidays', fields: { text: 'Did anybody write over the holidays?', at: now + 4 * DAY * MINUTE } }]),
     direct('d-three', 'Sam, Lee', 'dana', ['dana', 'sam', 'lee'], THREE, 'm2'),
     ...(large ? [
       { id: 'rooms', name: 'rooms', kind: 'folder', parent: 'projects', by: 'dana', at: now - 4 * MINUTE },

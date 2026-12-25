@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Client, Guess } from '@node-black/client';
-import { addRow, dropRows, filled, moveRows, pasteCells, setCells, type Table } from '../src/change.ts';
+import { addRow, dropRows, filled, moveRows, pasteCells, setCells, setFiles, type Table } from '../src/change.ts';
 import type { Field, Looked } from '../src/model.ts';
 
 const field = (id: string, type: Field['type'], options: [id: string, group?: string][] = []): Field => ({
@@ -30,6 +30,14 @@ test('cells change at once, and a status decides what is done', () => {
   assert.deepEqual(rows?.[0], { id: 'a', values: { title: 'A', status: 'done', due: 'tomorrow', size: 12 }, done: true });
   assert.equal(rows?.[1], ROWS.rows?.[1], 'a row that did not change is the same object, so it is not drawn again');
   assert.equal(after(ROWS, 'node:other'), ROWS);
+});
+
+test('files go one by one, with all of their names', () => {
+  const { table, sent, after } = open();
+  setFiles(table, 'a', field('files', 'files'), [{ blob: 'b1', name: 'plan.pdf', bytes: 9 }, { blob: 'b2' }]);
+  assert.deepEqual(sent[0], { ref: 'node:t', action: 'set', on: 'a', input: { files: ['b1', 'b2'], files__about: { b1: { name: 'plan.pdf', bytes: 9 }, b2: {} } } });
+  assert.deepEqual(after(ROWS).rows?.[0]?.values.files, ['b1', 'b2']);
+  assert.equal(after(ROWS).rows?.[1], ROWS.rows?.[1]);
 });
 
 test('nothing clears a cell', () => {

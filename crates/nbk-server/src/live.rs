@@ -39,8 +39,9 @@ use tokio::sync::mpsc;
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at, timeout};
 
-/// The most one message may be. The same as the input of an operation.
-const LARGEST: usize = 16 << 20;
+/// The most one message may be. One connection can have many on their way, so
+/// larger input has to go over plain HTTP.
+const LARGEST: usize = 1 << 20;
 /// What a quiet connection keeps ready to read into. The library's own choice is
 /// thirty times that, which ten thousand of them would feel.
 const BUFFER: usize = 4 << 10;
@@ -82,8 +83,9 @@ pub(crate) async fn live(
     parts: Parts,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
 ) -> Reply {
-    let key = door.key_for_live(&parts)?;
-    door.accounts.enter(&key, None).await?;
+    // key_for_live now also marks this connection as one that belongs here, so
+    // it does not have to make room when the doors are full.
+    let key = door.key_for_live(&parts).await?;
     let query = parts.uri.query().unwrap_or_default();
     let mut said = url::form_urlencoded::parse(query.as_bytes());
     let zone = said.find(|(name, _)| name == "zone");
@@ -230,7 +232,8 @@ impl Connection {
     /// have an ID to answer to.
     async fn hear(&mut self, bytes: &[u8]) -> Result<(), End> {
         let nonsense = (NONSENSE, "every message needs an id");
-        let mut asked = read_json(bytes).map_err(|_| (NONSENSE, "that is not JSON"))?;
+        let no_use = (NONSENSE, "that is not JSON, or too many values at once");
+        let mut asked = read_json(bytes).map_err(|_| no_use)?;
         let id = asked.remove("id").ok_or(nonsense)?;
         if !(id.is_string() || id.is_number()) {
             return Err(nonsense);
@@ -254,7 +257,11 @@ impl Connection {
                 } else {
                     "is in use"
                 };
-                answer(&to, &id, Err(Error::bad_input("id", why))).await;
+                // Not from here: whoever empties the queue is the one who called
+                // this, and would wait for itself if it is full.
+                self.calls.spawn(async move {
+                    answer(&to, &id, Err(Error::bad_input("id", why))).await;
+                });
                 return Ok(());
             }
             let watch = self.watching.spawn(async move {
