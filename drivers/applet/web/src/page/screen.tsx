@@ -128,6 +128,12 @@ export const mayDo = (place: Place | undefined, may: 'read' | 'write'): string =
   return place?.kind === 'channel' ? 'Sees messages, and writes some in your name' : `Sees ${what}, and adds, changes and removes them in your name`;
 };
 
+/** Two tables can have the same name, and only one of them is what somebody means. */
+const whereIs = (entry: Entry): string | undefined => (entry.above.length > 0 ? `In ${entry.above.map((one) => one.name).join(' / ')}` : undefined);
+/** What the app calls a place that it cannot use. It can write there what it likes, so
+ * it is not to look like something that we say. */
+const quoted = (at: string): string => `“${at.length > 60 ? `${at.slice(0, 60)}…` : at}”`;
+
 function Consent({ name, found, more, by, onAgree }: { name: string; found: readonly Found[]; more: boolean; by: string | undefined; onAgree: () => void }) {
   const { leadOf } = useKinds();
   const { name: device } = useDevice();
@@ -139,7 +145,7 @@ function Consent({ name, found, more, by, onAgree }: { name: string; found: read
       <Section>
         <List
           label="What it wants to use"
-          rows={found.map(({ use, entry, place, not }) => ({ id: use.name, name: entry && place ? entry.name : use.at, ...(entry && leadOf(entry)), dim: !place, note: [place && mayDo(place, use.may), not].filter(Boolean).join('. ') }))}
+          rows={found.map(({ use, entry, place, not }) => ({ id: use.name, name: entry && place ? entry.name : quoted(use.at), ...(entry && leadOf(entry)), dim: !place, note: [place && mayDo(place, use.may), entry && place && whereIs(entry), not].filter(Boolean).join('. ') }))}
         />
       </Section>
       <Leaks found={found} />

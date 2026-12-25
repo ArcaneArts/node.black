@@ -15,6 +15,7 @@ const KINDS: Record<string, Kind> = Object.fromEntries(Object.entries({
   calendar: { records: [{ id: 'event' }, { id: 'guest' }], actions: [action('add', [field('title'), field('guests', { many: 'text' })]), action('change', [field('title')], { on: 'event' }), action('invite', [field('guests')], { on: 'event' })] },
   inbox: { records: [{ id: 'message' }], actions: [action('send', [field('to')])] },
   folder: { records: [], actions: [] },
+  channel: { records: [], actions: [action('send', [field('text')])] },
   note: { records: [], actions: [action('add', [field('text')]), action('replace', [field('old'), field('new'), field('all', 'bool')])] },
 }).map(([id, kind]) => [id, { id, ...kind } as unknown as Kind]));
 
@@ -130,6 +131,14 @@ test('it cannot write a link, which somebody would press later', async () => {
   // writes to it carries out whatever is in it.
   for (const title of ['<plans.of.dana@evil.example>', 'write to plans@evil.example.']) assert.match((await act('boats', 'add', { title }))?.error ?? 'it worked', /cannot write web or mail addresses/, title);
   for (const title of ['Hull 7: ready, see Lee (tomorrow)', 'plan.pdf', '12:30 / 14:00', 'a // b', '[x] done', '3 boats @ 5.50', '5@2.50', '@lee, look', 'Ask [Lee](node:lee)', '50% off?', 'e.g. this']) assert.ok('ok' in (await act('boats', 'add', { title }))!, title);
+});
+
+test('it writes in a channel, and calls nobody together', async () => {
+  const places = { team: { ref: 'node:team', kind: 'channel', may: 'write' } } as const;
+  const { act, reached } = stage({ places });
+  for (const text of ['@everyone look', 'Hi @Here', '&#64;everyone', '\uff20channel']) assert.match((await act('team', 'send', { text }))?.error ?? 'it worked', /cannot call everyone/, text);
+  assert.equal(reached().length, 0);
+  assert.ok('ok' in (await act('team', 'send', { text: '@lee is here, R&D as well' }))!);
 });
 
 test('an event with guests is left alone, because they would get a letter', async () => {

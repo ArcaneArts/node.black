@@ -72,11 +72,11 @@ impl Driver for Puppets {
     async fn run(&self, cx: &Cx, runner: &str, memo: Value) -> Did<Outcome> {
         let mut out = Outcome::default();
         let kind = if runner == "hear" { "rule" } else { "press" };
-        let mut happened = vec![0];
+        let mut happened = vec![(0, 0)];
         if runner == "hear" {
             let news = cx.happened(memo.as_i64(), 100).await?;
             out.memo = json!(news.last);
-            happened = news.items.iter().map(|it| it.number).collect();
+            happened = news.items.iter().map(|it| (it.number, it.rounds)).collect();
         }
         let slowly = !happened.is_empty() && cx.find(kind, "slowly").await?.is_some();
         let wait = async || {
@@ -88,7 +88,7 @@ impl Driver for Puppets {
         wait().await;
         let all = cx.all(Query::of(kind, 0)).await?;
         wait().await;
-        for number in happened {
+        for (number, rounds) in happened {
             for one in all.iter().filter(|one| one.id != "slowly") {
                 let press = kind == "press";
                 let errand = Errand {
@@ -100,6 +100,7 @@ impl Driver for Puppets {
                         false => format!("{number}-{}", one.id),
                     },
                     with: press.then(|| format!("press/{}", one.id)),
+                    rounds,
                     ..Errand::default()
                 };
                 let ran = cx.ask(errand).await?;
@@ -344,4 +345,61 @@ async fn it_does_not_go_where_somebody_put_a_link() {
     it.arrives().await;
     it.tend().await;
     assert_eq!(it.titles(&it.vault).await, ["by Jo"]);
+}
+
+/// "Acting as somebody ends when your own rights do." Dana presses while acting as
+/// Jo. Before it is done, Dana does not run the organization any more.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_press_ends_with_whoever_acted_as_somebody() {
+    let it = Scene::new().await;
+    let ada = it.ground.person("Ada").await;
+    it.ground.share("/", "ada", "admin").await;
+    let jos = it.ground.make("/shared", "list", "board").await;
+    let rules = json!({ "ref": it.puppet, "query": { "kind": "rule" } });
+    let seen = it.ground.ok(&ada, "query", rules).await["rev"].clone();
+    let on =
+        json!({ "ref": it.puppet, "action": "on", "input": { "places": [jos] }, "base": seen });
+    it.ground.ok(&ada, "call", on).await;
+    let as_jo = it.ground.dana_as("jo").await;
+    let press = |id: &str| {
+        let fields = json!({ "op": "call", "input": add(&jos, id) });
+        json!([{ "put": { "kind": "press", "id": id, "fields": fields } }])
+    };
+    it.merge(&as_jo, press("in time")).await;
+    it.tend().await;
+    it.merge(&as_jo, press("too late")).await;
+    it.ground.unshare("/", "dana").await;
+    it.tend().await;
+    let notes = json!({ "ref": jos, "query": { "kind": "note", "limit": 100 } });
+    let notes = it.ground.ok(&ada, "query", notes).await.to_string();
+    assert!(
+        notes.contains("in time") && !notes.contains("too late"),
+        "{notes}"
+    );
+}
+
+/// Two feed each other, and what each of them writes waits a moment before it is
+/// there. How many were behind it must not be forgotten on the way.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_circle_ends_also_if_it_takes_its_time() {
+    let it = Scene::new().await;
+    let other = it.ground.make("/", "Other", "puppet").await;
+    for (puppet, to) in [(&it.puppet, &it.vault), (&other, &it.inbox)] {
+        let later = json!({ "ref": to, "action": "post_later", "input": { "text": "again" } });
+        let merge = json!({ "ref": puppet, "base": 0, "changes": [rule("r", &later)] });
+        let done = it.ground.ok(&it.ground.dana, "merge", merge).await;
+        let input = json!({ "places": [it.inbox, it.vault] });
+        let on = json!({ "ref": puppet, "action": "on", "input": input, "base": done["rev"] });
+        it.ground.ok(&it.ground.dana, "call", on).await;
+    }
+    it.arrives().await;
+    for _ in 0..25 {
+        it.tend().await;
+    }
+    let many = it.titles(&it.vault).await.len();
+    for _ in 0..5 {
+        it.tend().await;
+    }
+    assert_eq!(it.titles(&it.vault).await.len(), many, "it never ends");
+    assert!(many >= 2, "{many}");
 }

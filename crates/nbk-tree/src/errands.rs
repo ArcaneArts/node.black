@@ -599,9 +599,15 @@ impl Inner {
         let mut all: Vec<(NodeId, Option<String>)> = Vec::new();
         for was in history.iter().filter(|was| runner_of(&was.by).is_none()) {
             let user = was.by.user.as_deref().ok_or(Error::SignedOut)?;
-            let one = (stored::id(user)?, was.by.through.clone());
-            if !all.contains(&one) {
-                all.push(one);
+            let mut hands = vec![(stored::id(user)?, was.by.through.clone())];
+            // Whoever acted as them had a hand in it too, for as long as they may.
+            if let Some(really) = &was.by.really {
+                hands.push((stored::id(really)?, None));
+            }
+            for one in hands {
+                if !all.contains(&one) {
+                    all.push(one);
+                }
             }
         }
         if all.is_empty() {

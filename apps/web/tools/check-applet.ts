@@ -120,6 +120,8 @@ try {
   await step('an app says what it wants before anything runs', page, async () => {
     await page.getByRole('button', { name: 'Allow this' }).waitFor();
     await page.getByText('Sees rows, and adds, changes and removes them in your name').waitFor();
+    // By its name alone, it could be any table called Boats.
+    await page.getByText(/In .*\bshared$/).waitFor();
     check(await page.locator('.applet-frame').count() === 0, 'the app was there before she agreed');
   });
   await step('and then it shows what is in the table', page, async () => {

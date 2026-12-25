@@ -126,6 +126,13 @@ export function hasLink(value: unknown, columns: ReadonlySet<string> = new Set()
   return Object.entries(value).some(([name, one]) => LINK.test(name) || (columns.has(name.trim().toLowerCase()) && one !== null && one !== '') || hasLink(one, columns));
 }
 
+/** Whether anything in a message calls everybody. An `@` can also be written as
+ * `&#64;` there. */
+const callsAll = (value: unknown): boolean => {
+  if (typeof value === 'string') return /@\s*(?:everyone|channel|here)|&(?:#|commat)/i.test(value.normalize('NFKC'));
+  return typeof value === 'object' && value !== null && Object.values(value).some(callsAll);
+};
+
 /** Every link in a text, each with everything that belongs to it. */
 const linksIn = (text: string): string[] => [...text.normalize('NFKC').matchAll(new RegExp(`\\S{0,200}?(?:${LINK.source})\\S*`, 'gim'))].map(([one]) => one);
 
@@ -182,6 +189,7 @@ export function doIn(place: Place, kind: Kind, action: unknown, given: unknown, 
   }
   if (JSON.stringify(input).length > LARGEST) throw new No('This is too much for one change.');
   if (hasLink(input, links)) throw new No(NO_LINKS);
+  if (place.kind === 'channel' && callsAll(input)) throw new No('An app cannot call everyone in a channel.');
   if (on !== undefined && on !== null && typeof on !== 'string') throw new No('`on` is the ID of one thing.');
   if (def.on && !on) throw new No(`Say which ${def.on}, by its ID, after the input.`);
   return { op: 'call', input: { ref: place.ref, action, input, ...(def.on && { on }) } };
