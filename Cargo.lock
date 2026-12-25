@@ -2072,6 +2072,7 @@ dependencies = [
  "nbk-mail",
  "nbk-server",
  "nbk-store",
+ "nbk-table",
  "nbk-tree",
  "nbk-users",
  "rustix",
@@ -2151,11 +2152,13 @@ version = "0.0.0"
 dependencies = [
  "chardetng",
  "encoding_rs",
+ "flate2",
  "html5ever",
  "jiff 1.1.1",
  "mail-parser",
  "nbk-driver",
  "nix",
+ "quick-xml",
  "rustix",
  "serde",
  "serde_json",
@@ -2281,6 +2284,21 @@ dependencies = [
  "thiserror 2.0.24",
  "tokio",
  "zeroize",
+]
+
+[[package]]
+name = "nbk-table"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "nbk-core",
+ "nbk-driver",
+ "nbk-driver-test",
+ "nbk-store",
+ "nbk-tree",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -2685,6 +2703,15 @@ name = "pulldown-cmark-escape"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae"
+
+[[package]]
+name = "quick-xml"
+version = "0.42.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "quote"

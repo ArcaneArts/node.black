@@ -45,7 +45,7 @@ const FLUSH_EVERY: u64 = 32 << 20;
 /// What is known about an upload, kept beside its bytes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Note {
-    /// Who started it. Nobody else can go on with it.
+    /// Who started it, and not whom they act as. Nobody else can go on with it.
     user: UserId,
     /// What to do once everything is here.
     asked: Asked,
@@ -229,7 +229,7 @@ pub(crate) async fn begin(
     // If the last answer gets lost, asking again must not do it twice.
     asked.request.get_or_insert_with(|| format!("upload-{id}"));
     let note = Note {
-        user: caller.user.clone(),
+        user: caller.really.as_ref().unwrap_or(&caller.user).clone(),
         asked,
         offset: 0,
         length,

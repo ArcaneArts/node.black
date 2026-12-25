@@ -50,11 +50,16 @@ pub(crate) fn point(conn: &Connection, source: &str, found: Found, to: &[String]
     Ok(())
 }
 
-/// What a note says about the records it is about.
+/// What a note says about the records it is about. A note is about something that
+/// was saved already, so nothing in it may be refused here: the node would be
+/// stuck on it.
 pub(super) fn note_points(conn: &Connection, node: &str, all: &[Points]) -> Result<()> {
     for points in all {
         match &points.to {
-            Some(to) => point(conn, &points.source, Found::Field, to)?,
+            Some(to) => match point(conn, &points.source, Found::Field, to) {
+                Err(e) if e.is_refusal() => {}
+                pointed => pointed?,
+            },
             // The record is gone, and with it what was found in its text.
             None => {
                 let sql = "DELETE FROM points WHERE node = ?1 AND source = ?2";

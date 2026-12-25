@@ -26,7 +26,7 @@ First, a manifest. It is plain data, and the API, CLI, MCP tools, menus and logs
 | --- | --- |
 | Kinds of node, and where the truth is | `calendar`, ours |
 | Way of syncing | One file, records, or its own |
-| File endings | `.ics` |
+| File endings | `.ics`. The file stays a file, and apps offer to make a calendar from it |
 | Records and their fields | An event has a title, a start and an end |
 | Actions, the level each needs, and whether it can be undone | "Move" needs Write |
 | Lines for the activity list | "moved {title} to {start}" |

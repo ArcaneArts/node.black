@@ -207,6 +207,14 @@ export function tidewater(now: number = THEN): World {
       { on: 'lease', id: 'signed', rev: 2, remarks: [{ who: 'dana', at: ago(20, DAY), text: 'This is the signed one. The draft is one version back.' }] },
     ],
     connections: accounts(now),
+    notices: [
+      { to: 'sam', what: 'mentioned', on: 'brief', who: 'dana', at: ago(2, MINUTE), said: 'mentioned you in launch brief.md: "Can you ask Lee about the phone line?"' },
+      { to: 'sam', what: 'asked', on: 'boathouse', who: 'claude', at: ago(25, MINUTE), said: 'wants access to boathouse', times: 10 },
+      { to: 'sam', what: 'stuck', on: 'code', at: ago(2, HOUR), said: '1 of 2 pull requests is failing' },
+      { to: 'sam', what: 'commented', on: 'hero', who: 'lee', at: ago(4, HOUR), said: 'commented on harbor at dusk.png', times: 2, seen: true },
+      { to: 'sam', what: 'filling', at: ago(30, HOUR), said: 'Your folder is 90% full', seen: true },
+      { to: 'sam', what: 'shared', on: 'support', who: 'lee', at: ago(6, DAY), said: 'shared support with you', seen: true },
+    ],
     here: [{ on: 'brief', who: 'claude', place: { typing: true } }, { on: 'api', who: 'dana' }],
   };
 }

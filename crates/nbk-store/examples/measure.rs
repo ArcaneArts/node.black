@@ -343,28 +343,31 @@ fn calendars(store: &Store) -> Done {
 /// Two small saves by one person: a name in the tree, and an event.
 fn small_saves(store: &Store, until: impl Fn(usize) -> bool) -> Done<[Vec<Duration>; 2]> {
     let (mut names, mut events) = (Vec::new(), Vec::new());
-    let mut n = 0;
-    while until(n) {
-        let began = Instant::now();
+    let rename = |name: String| -> Done {
         let base = store.entry("a5")?.rev;
-        let place = To::Place {
-            parent: "top".into(),
-            name: format!("Area 5 {n}"),
-        };
+        let parent = "top".into();
         store.edit(Edit {
             node: "a5".into(),
             by: by(START + 2),
             base,
-            to: place,
+            to: To::Place { parent, name },
             said: vec![],
             tell: vec![],
         })?;
+        Ok(())
+    };
+    let mut n = 0;
+    while until(n) {
+        let began = Instant::now();
+        rename(format!("Area 5 {n}"))?;
         names.push(began.elapsed());
         let began = Instant::now();
         store.save(save("c5", dates(), vec![date(n % 50, any(n, 700) as i64)]))?;
         events.push(began.elapsed());
         n += 1;
     }
+    // The next round looks for it by this name.
+    rename("Area 5".into())?;
     Ok([names, events])
 }
 
