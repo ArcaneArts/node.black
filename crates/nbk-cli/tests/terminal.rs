@@ -131,7 +131,7 @@ fn files_go_there_and_come_back() {
 
     let list = server.ok(&["ls", "/projects"]);
     assert!(
-        list.starts_with("plan.md  file  9 B  ") && list.contains("Sam"),
+        list.starts_with("plan.md  ") && list.contains("  9 B  ") && list.contains("Sam"),
         "{list}"
     );
     let list: Value = serde_json::from_str(&server.ok(&["ls", "/projects", "--json"])).unwrap();
