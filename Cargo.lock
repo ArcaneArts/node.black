@@ -2734,6 +2734,7 @@ dependencies = [
 name = "nbk-remote"
 version = "0.0.0"
 dependencies = [
+ "futures-util",
  "jiff 1.1.1",
  "nbk-core",
  "nbk-driver",
@@ -2749,6 +2750,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "url",
  "webpki-roots",
 ]

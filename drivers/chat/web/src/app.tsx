@@ -1,9 +1,9 @@
 // The Chat app: every channel and conversation somebody can open, wherever it
 // is, with what is new first.
 
-import { type AppScreen, go, replace, toApp, useAddress, useKinds, useMe, useNodeActs, useOfflineStrip } from '@node-black/app';
+import { type AppScreen, go, replace, toApp, useAddress, useKinds, useMe, useNodeActs, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Action, Act, type Acts, acts, Browse, Dialog, Form, type Lead, Loading, Nothing, NotHere, say, Screen, show, Split, type Thing, useOffer, useWidth, useWords } from '@node-black/ui';
-import { type Entry, nodeOf, type Part, partOf, refOf, refToRecord, useAskAll, useClient, useList, useNode } from '@node-black/client';
+import { type Entry, nodeOf, type Part, partOf, refOf, refToRecord, useAskAll, useClient, useGoing, useList, useNode } from '@node-black/client';
 import { ArrowDown, ArrowUp, BellOff, CheckCheck, ChevronsDown, ChevronsUp, Folder, Lock, MessagesSquare, Pencil, Plus, Rows3, UsersRound } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { askChannel, askWhom } from './begin.tsx';
@@ -67,11 +67,16 @@ export default function ChatApp({ at, open }: AppScreen) {
   }, [open]);
   // With room for both there is always one open: the last one.
   useEffect(() => { if (id) last.set(me, id); }, [me, id]);
+  const [unasked, setUnasked] = useState<string>();
+  const online = useGoing().online;
   useEffect(() => {
-    if (id || open || width !== 'desktop') return;
-    const had = talks.find((one) => one.id === last.get(me));
-    if (had) replace(toTalk(had.node.ref));
-  }, [id, open, width, talks, me]);
+    // The first one in the list is only known with everything that is new.
+    if (id || open || width !== 'desktop' || talks.length === 0 || (online && !talks.every((one) => one.known))) return;
+    const first = talks.find((one) => one.id === last.get(me)) ?? listOf(talks)[0]?.talk;
+    if (!first) return;
+    setUnasked(first.id);
+    replace(toTalk(first.node.ref));
+  }, [id, open, width, talks, me, online]);
 
   const [opened, setOpened] = useState<{ id: string; rank: number }>();
   if (known?.known && opened?.id !== known.id) setOpened({ id: known.id, rank: rankOf(known) });
@@ -100,6 +105,14 @@ export default function ChatApp({ at, open }: AppScreen) {
   }, [client, talks, users, nameOf, talk, top, show1]);
   useOffer(offers, undefined, 'Chat');
   const [write, channel] = offers as [Action, Action];
+  // `?new` is what a phone offers when somebody holds the icon of the app.
+  const { query } = useRoute();
+  const begins = query.has('new') && !loading;
+  useEffect(() => {
+    if (!begins) return;
+    replace(withQuery(new URLSearchParams(location.search), { new: null }));
+    write.does();
+  }, [begins]);
 
   const lead = useCallback((one: Talk): Lead => (one.direct ? (one.people.length > 1 ? { icon: UsersRound } : { face: one.people[0] ?? me }) : one.node.limited ? { icon: Lock } : leadOf(one.node)), [leadOf, me]);
   // The last words, where there is a line for them.
@@ -130,9 +143,9 @@ export default function ChatApp({ at, open }: AppScreen) {
   return (
     <Split
       label="Conversations" title="Chat" tools={<><Act quiet do={channel} on={undefined} /><Act quiet do={write} on={undefined} /></>}
-      list={<>{!id && offline}<Browse<Listed> label="Conversations" things={list} draw={draw} group={({ under }) => under} acts={rows} chosen={talk?.node.ref ?? null} onOpen={({ talk: one }) => { if (one.id !== id) show1(one.node.ref); }} /></>}
+      list={<>{!id && offline}<Browse<Listed> label="Conversations" things={list} draw={draw} group={({ under }) => under} acts={rows} chosen={talk?.node.ref ?? null} onOpen={({ talk: one }) => { setUnasked(undefined); if (one.id !== id) show1(one.node.ref); }} /></>}
     >
-      {talk ? <Channel key={talk.id} node={talk.node} at={part} home={{ to: toTalk(talk.node.ref), name: talk.full, lead: lead(talk), back: HOME }} />
+      {talk ? <Channel key={talk.id} node={talk.node} at={part} home={{ to: toTalk(talk.node.ref), name: talk.full, lead: lead(talk), back: HOME, unasked: unasked === talk.id }} />
         : id ? (
           <Screen title="Chat" back={HOME} strip={offline}>
             {missing || node ? <Nothing title="This conversation is not here">It may have been removed, or it was never shared with you.</Nothing> : <Loading />}
