@@ -69,6 +69,21 @@ impl Inner {
         self.keep_bytes("contents", &mut from).map(Some)
     }
 
+    /// An older version of this very node, to write it again. Whoever may write
+    /// here can read it already. Anything else has to be uploaded, or knowing a
+    /// hash would be enough to get at it.
+    fn older(&self, me: &Me, at: &Found, blob: &str) -> Result<Option<Held>> {
+        if at.part.is_some() || at.entry.bytes.is_none() {
+            return Ok(None);
+        }
+        let mut all = self.versions_for(me, at)?.into_iter();
+        if !all.any(|version| version.blob.id == blob) {
+            return Ok(None);
+        }
+        self.keep_bytes("contents", &mut self.blob(blob, 0)?)
+            .map(Some)
+    }
+
     fn keep_bytes(&self, label: &str, from: &mut Bytes) -> Result<Held> {
         let held = self.storage.put_blob(label, from);
         held.map_err(|e| self.wrong(e))
@@ -92,7 +107,14 @@ impl Inner {
         bytes: Option<Bytes>,
         work: &Work,
     ) -> Result<Entry> {
-        let held = self.contents(me, ask.text, ask.blob.as_deref(), bytes)?;
+        let old = match &ask.blob {
+            Some(blob) if ask.text.is_none() && bytes.is_none() => self.older(me, at, blob)?,
+            _ => None,
+        };
+        let held = match old {
+            Some(old) => Some(old),
+            None => self.contents(me, ask.text, ask.blob.as_deref(), bytes)?,
+        };
         let missing = || Error::bad_input("text", "send bytes, text or a blob");
         let held = held.ok_or_else(missing)?;
         let known = self.drivers.get(&at.entry.kind)?;

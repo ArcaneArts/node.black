@@ -402,7 +402,8 @@ operations! {
         r#ref: Target,
         /// The new contents, if they are short text.
         text: Option<String>,
-        /// The new contents, if they were uploaded before.
+        /// The new contents, if they were uploaded before or are an older version
+        /// of this.
         blob: Option<String>,
         /// Refuse if the contents changed after this revision. Without it, the
         /// last one to write wins.

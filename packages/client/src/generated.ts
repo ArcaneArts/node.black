@@ -1938,7 +1938,10 @@ export interface Operations {
        * last one to write wins.
        */
       base?: number | null | undefined;
-      /** The new contents, if they were uploaded before. */
+      /**
+       * The new contents, if they were uploaded before or are an older version
+       * of this.
+       */
       blob?: string | null | undefined;
       /** What to write. */
       ref: Target;
