@@ -13,8 +13,9 @@ interface Watch {
   before: boolean;
 }
 
-/** Closed by the server because the key does not work any more. */
-const SIGNED_OUT = 4401;
+/** Closed by the server because the key does not work any more: signed out, or
+ * cut off by somebody. */
+const OUT = [4401, 4403];
 const OPEN = 1;
 /** How long to wait before trying again, at first and at most. */
 const FIRST = 500;
@@ -78,8 +79,8 @@ export function openLine({ open, opened, broke, useless }: LineOptions) {
       const answers = await broke();
       // Somebody else may have connected in the meantime, or nobody watches.
       if (socket || watches.size === 0) return;
-      if (!worked && answers && code !== SIGNED_OUT && ++failed >= TRIES) return useless();
-      if (code === SIGNED_OUT) again = LONGEST;
+      if (!worked && answers && !OUT.includes(code) && ++failed >= TRIES) return useless();
+      if (OUT.includes(code)) again = LONGEST;
       // Not everybody at the same moment, after a server was started again.
       timer = setTimeout(connect, again * (0.5 + Math.random() / 2));
       again = Math.min(again * 2, LONGEST);

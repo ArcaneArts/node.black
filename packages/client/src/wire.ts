@@ -39,6 +39,10 @@ export class Problem extends Error {
   }
 }
 
+/** Whether their sign-in does not work any more, for whatever reason: it ended,
+ * or somebody cut it off. */
+export const isOut = (e: unknown): boolean => e instanceof Problem && (e.wrong.error === 'signed_out' || e.wrong.error === 'cut_off');
+
 /** Nobody answered. The change may or may not have been made, so send it again
  * with the same request ID. */
 export class Unreachable extends Error {
@@ -55,6 +59,8 @@ export function inWords(wrong: Wrong): string {
   switch (wrong.error) {
     case 'signed_out':
       return 'You are signed out';
+    case 'cut_off':
+      return 'This was cut off from your account';
     case 'not_found':
       return `${capital(wrong.what)} is not there any more`;
     case 'no_access':

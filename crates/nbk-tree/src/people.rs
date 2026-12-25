@@ -84,6 +84,16 @@ impl Everybody {
         Self { all, keys }
     }
 
+    /// Whether somebody turned this connection off, or its whole account. One that
+    /// ended by itself was not.
+    fn cut_off(&self, caller: &Caller) -> bool {
+        self.all.get(&caller.user).is_none_or(|person| {
+            let mut own = person.account.connections.iter();
+            let own = own.find(|one| Some(&one.id) == caller.connection.as_ref());
+            person.account.state == UserState::Off || own.is_none_or(|one| !one.on)
+        })
+    }
+
     /// By ID, or by the name of their folder.
     pub fn find(&self, who: &str) -> Option<&Arc<Person>> {
         let by_id = who.parse().ok().and_then(|id: NodeId| self.all.get(&id));
@@ -457,7 +467,11 @@ impl Inner {
             connection: Some(connection.clone()),
             really: None,
         };
-        let me = self.me(&caller)?;
+        let me = match self.me(&caller) {
+            // They have a real key, so they may know that it is no accident.
+            Err(Error::SignedOut) if everybody.cut_off(&caller) => return Err(Error::CutOff),
+            me => me?,
+        };
         hold(&self.people.used).insert(connection, me.now);
         if let Some(other) = act_as {
             // First whether they may at all, so the answer does not tell who

@@ -20,7 +20,7 @@
 
 use crate::door::Door;
 use crate::operations::{Asked, read_json};
-use crate::reply::{Fail, Reply, error_json};
+use crate::reply::{Fail, Reply, error_json, is_out};
 use axum::extract::State;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
@@ -56,6 +56,8 @@ const WAITING: usize = 32;
 
 /// They have to sign in again. From the range that is free for programs.
 const SIGNED_OUT: u16 = 4401;
+/// Somebody cut them off, or turned the account off.
+const CUT_OFF: u16 = 4403;
 /// What they sent is no use, or they are gone.
 const GOING: u16 = 1001;
 const NONSENSE: u16 = 1008;
@@ -159,8 +161,8 @@ impl Connection {
                     if !std::mem::take(&mut heard) {
                         return Some((GOING, "nobody seems to be there"));
                     }
-                    if self.door.accounts.enter(&self.key, None).await == Err(Error::SignedOut) {
-                        return Some((SIGNED_OUT, "signed out"));
+                    if let Some(end) = self.is_out().await {
+                        return Some(end);
                     }
                     send(socket, Message::Ping(Default::default())).await?;
                 }
@@ -168,11 +170,18 @@ impl Connection {
         }
     }
 
-    async fn why_over(&self) -> End {
+    /// Whether their key has stopped working, and why.
+    async fn is_out(&self) -> Option<End> {
         match self.door.accounts.enter(&self.key, None).await {
-            Ok(_) => (GOING, "the server is ending"),
-            Err(_) => (SIGNED_OUT, "signed out"),
+            Err(Error::CutOff) => Some((CUT_OFF, "cut off")),
+            Err(Error::SignedOut) => Some((SIGNED_OUT, "signed out")),
+            _ => None,
         }
+    }
+
+    async fn why_over(&self) -> End {
+        let end = self.is_out().await;
+        end.unwrap_or((GOING, "the server is ending"))
     }
 
     /// Something they said. An error in it is answered, unless it does not even
@@ -216,7 +225,7 @@ impl Connection {
         }
         self.calls.spawn(async move {
             let done = call(&door, &key, op, asked).await;
-            let over = done.as_ref().err() == Some(&Error::SignedOut);
+            let over = done.as_ref().is_err_and(is_out);
             answer(&to, &id, done).await;
             if over {
                 let _ = to.send(Say::Over).await;
