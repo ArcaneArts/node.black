@@ -13,8 +13,12 @@ name = "nbk"
 path = "src/main.rs"
 
 [dependencies]
+base64 = "0.23.1"
 bytes = "1"
 clap = { version = "4.6.10", default-features = false, features = ["derive", "env", "error-context", "help", "std", "suggestions", "usage"] }
+clap_complete = "4.6.12"
+getrandom.workspace = true
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system"] }
 nbk-calendar = { path = "../../drivers/calendar" }
 nbk-chat = { path = "../../drivers/chat" }
 nbk-core.workspace = true
@@ -34,6 +38,8 @@ nbk-sync.workspace = true
 nbk-table = { path = "../../drivers/table" }
 nbk-tree.workspace = true
 nbk-users = { path = "../../drivers/users" }
+serde.workspace = true
+serde_json.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal"] }
 url = "2"
@@ -45,7 +51,6 @@ rustix.workspace = true
 base64 = "0.23.1"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 rmcp = { version = "3.15.0", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
-serde_json.workspace = true
 tempfile.workspace = true
 tokio-tungstenite = "0.29.0"
 ureq = { version = "3.6.0", default-features = false, features = ["json"] }

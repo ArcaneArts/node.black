@@ -1,7 +1,8 @@
 //! `nbk import`: brings in what another service gave somebody. The server does
 //! it. This sends the file, says what is in it, and shows how far it is.
 
-use crate::there::There;
+use crate::show::plain;
+use crate::there::{There, words};
 use clap::Args;
 use nbk_core::{Ask, Entry, Import as Told, ImportCount, ImportState, Request, Target, op};
 use nbk_remote::Remote;
@@ -38,9 +39,7 @@ pub struct Import {
 }
 
 fn ask<A: Ask>(server: &Remote, ask: A) -> Result<A::Answer> {
-    let answer = server.run(Request::from(ask.into()));
-    let answer = answer.map_err(|e| e.to_string())?;
-    A::answer(answer).ok_or_else(|| "the server gave another answer".into())
+    crate::there::ask(server, ask).map_err(words)
 }
 
 /// 4,310
@@ -63,12 +62,18 @@ fn listed(all: &[ImportCount]) -> String {
     all.collect::<Vec<_>>().join(", ")
 }
 
+/// Something out of the file, on one line. A file can have anything in it, also a
+/// name that looks like the lines around it.
+fn line(text: &str) -> String {
+    plain(text).replace(['\n', '\t'], " ")
+}
+
 /// What is in it, what comes along and what does not.
 fn describe(import: &Told) -> String {
     let mut out = format!("{} gave you {}.\n", import.service, listed(&import.holds));
     out += "\nComes along:\n";
     for part in import.parts.iter().filter(|part| part.on) {
-        out += &format!("  {}  {}\n", part.name, listed(&part.holds));
+        out += &format!("  {}  {}\n", line(&part.name), listed(&part.holds));
     }
     out + &left(import)
 }
@@ -84,7 +89,7 @@ fn left(import: &Told) -> String {
     for left in &import.left {
         let count = left.count.map(|count| format!("{} ", number(count)));
         let count = count.unwrap_or_default();
-        out += &format!("  {count}{}: {}\n", left.what, left.why);
+        out += &format!("  {count}{}: {}\n", line(&left.what), line(&left.why));
     }
     match out.is_empty() {
         true => out,
@@ -135,7 +140,7 @@ impl Import {
             let get = op::Get {
                 r#ref: made.r#ref.clone().into(),
             };
-            out += &format!("  {}\n", path(&ask(&server, get)?));
+            out += &format!("  {}\n", line(&path(&ask(&server, get)?)));
         }
         say(&(out + &left(&import)))
     }
@@ -211,7 +216,7 @@ impl Import {
             rename: true,
         };
         let sent = server.send(Request::from(op::Op::from(create)), Box::new(file));
-        let sent = sent.map_err(|e| e.to_string())?;
+        let sent = sent.map_err(words)?;
         let made = op::Create::answer(sent).ok_or("the server gave another answer")?;
         let file = made.entry.r#ref.into();
         ask(server, op::ReadExport { r#ref: file })
@@ -261,7 +266,7 @@ fn path(entry: &Entry) -> String {
 }
 
 fn say(text: &str) -> Result<()> {
-    show(&format!("{}\n", text.trim_end()))
+    show(&format!("{}\n", plain(text.trim_end())))
 }
 
 fn show(text: &str) -> Result<()> {
@@ -273,6 +278,25 @@ fn show(text: &str) -> Result<()> {
         Err(e) => Err(e.to_string()),
         Ok(()) => Ok(()),
     }
+}
+
+#[test]
+fn a_name_in_a_file_cannot_draw_on_the_terminal() {
+    let part = serde_json::json!({
+        "id": "1", "name": "wood\u{1b}[2J\nAll of it is here:", "kind": "channel",
+        "closed": false, "on": true, "holds": [], "done": 0, "total": 0, "made": null,
+    });
+    let import = serde_json::json!({
+        "id": "1", "file": { "ref": "node:1", "name": "a.zip" }, "service": "Slack",
+        "state": "ready", "why": null, "name": "a", "holds": [], "parts": [part], "left": [],
+        "done": 0, "total": 0, "to": null, "made": [], "began": 0, "ended": null,
+    });
+    let said = describe(&serde_json::from_value(import).unwrap());
+    assert!(!said.contains('\u{1b}'), "{said:?}");
+    assert!(
+        said.contains("wood\u{fffd}[2J All of it is here:"),
+        "{said:?}"
+    );
 }
 
 #[test]

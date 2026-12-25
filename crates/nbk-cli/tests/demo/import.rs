@@ -11,6 +11,8 @@ fn import(demo: &Demo, key: &str, more: &[&str]) -> (bool, String) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_nbk"));
     command.arg("import").args(more).stdin(Stdio::null());
     command.env("NBK_SERVER", &demo.address).env("NBK_KEY", key);
+    // Not the keys of whoever runs this.
+    command.env("NBK_LOGINS", "/there/are/no/logins.json");
     let out = command.output().expect("nbk starts");
     let said = [out.stdout, out.stderr].concat();
     (out.status.success(), String::from_utf8(said).expect("text"))
@@ -84,8 +86,8 @@ fn a_file_becomes_a_folder_from_the_terminal() {
             "a service we know",
         ),
         (key.as_str(), ["nowhere.zip", "/launch"], "nowhere.zip"),
-        ("wrong", [slack.as_str(), "/launch"], "sign in"),
-        ("", [slack.as_str(), "/launch"], "there is no key"),
+        ("wrong", [slack.as_str(), "/launch"], "nbk login"),
+        ("", [slack.as_str(), "/launch"], "nbk login"),
     ] {
         let (good, said) = import(&demo, key, &more);
         assert!(!good && said.contains(says), "no {says:?} in {said}");
