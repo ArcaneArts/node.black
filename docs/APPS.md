@@ -321,7 +321,11 @@ How long the grace time lasts could not be measured. The Mac was so busy that an
 
 What follows for sync: it has to survive being stopped at any point, do the newest and smallest things first, and never rely on running. People should see how old a view is.
 
-**Push and widgets.** A phone only hears about a new message at once through Apple's or Google's push service. That needs the owner's accounts, and a server that is allowed to talk to them. Without it, apps catch up when they are opened or when the system lets them. Widgets need nothing from the owner on a simulator. They are written in Swift and Kotlin and read a small file the app leaves for them.
+**What is new on the server** becomes a notice of the phone whenever the app is let work. The app for one job tells about its own things, and the main app about the rest, and about those too if the other app is not on the phone. So nothing is told twice. More than three at once become a single one. During quiet hours it goes on the list without a sound.
+
+**Reminders for events** are kept by the phone, for 14 days and 60 of them at most, because an iPhone takes 64. They need no connection. When the server says the same thing a moment later, the phone does not repeat it.
+
+**Push and widgets.** A phone only hears about a new message at once through Apple's or Google's push service. [What that takes](NEEDS-YOU.md#push) starts with the owner's accounts. Widgets need nothing from the owner on a simulator. They are written in Swift and Kotlin and read a small file the app leaves for them.
 
 ## Real phones
 
