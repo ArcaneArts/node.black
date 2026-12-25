@@ -153,6 +153,37 @@ impl Node {
     }
 }
 
+/// What the server calls the contents of something that is on another server and
+/// that nobody has read.
+pub(crate) fn mark_of(entry: &Entry) -> Option<&String> {
+    entry.away.as_ref()?.mark.as_ref()
+}
+
+/// The contents that a mark stands for, if they were here before.
+pub(crate) fn behind_mark(conn: &Connection, mark: &str) -> Result<Option<String>> {
+    let sql = "SELECT hash FROM marks WHERE mark = ?1";
+    one(conn, sql, &[&mark], |r| Ok(r.get(0)?))
+}
+
+/// Remembers that, and gives the node its real hash.
+pub(crate) fn is_behind(tx: &Tx<'_>, node: &NodeId, mark: &str, hash: &str) -> Result<()> {
+    let sql = "INSERT OR REPLACE INTO marks (mark, hash) VALUES (?1, ?2)";
+    run(tx, sql, &[&mark, &hash])?;
+    let Some(mut node) = find(tx, node)? else {
+        return Ok(());
+    };
+    if let Some(told) = node
+        .told
+        .as_mut()
+        .filter(|told| mark_of(told).is_some_and(|m| m == mark))
+    {
+        told.hash = Some(hash.to_owned());
+        crate::folder::put::note_version(tx, hash)?;
+        rebase(tx, &mut node)?;
+    }
+    Ok(())
+}
+
 /// The folder a node is in, by what the server said.
 pub(crate) fn parent_of(entry: &Entry) -> Option<&NodeId> {
     entry.above.last().map(|above| &above.r#ref.node)
@@ -465,6 +496,7 @@ pub(crate) fn entry(conn: &Connection, node: &Node) -> Result<Entry> {
             link: None,
             trashed: None,
             facts: Default::default(),
+            away: None,
         },
     };
     // What is made here is ours as far as the folder it is in is.
@@ -474,7 +506,9 @@ pub(crate) fn entry(conn: &Connection, node: &Node) -> Result<Entry> {
     }
     entry.name = node.name.clone();
     entry.above = above;
-    entry.hash = node.hash.clone();
+    // A mark is for between the server and us. Nobody else can tell it from a hash.
+    let mark = mark_of(&entry).cloned();
+    entry.hash = node.hash.clone().filter(|hash| Some(hash) != mark.as_ref());
     entry.bytes = node.bytes;
     if !node.holds {
         entry.total = node.bytes;

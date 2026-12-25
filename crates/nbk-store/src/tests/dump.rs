@@ -276,7 +276,7 @@ pub fn recount(folder: &Path) -> Vec<String> {
             )
         };
         let sql = format!(
-            "SELECT lower(hex(blob)), label, bytes, rev FROM contents
+            "SELECT lower(hex(blob)), label, bytes, away FROM contents
              WHERE node = '{node}' ORDER BY rev DESC"
         );
         let versions = all(&central, &sql, |r| {
@@ -284,6 +284,7 @@ pub fn recount(folder: &Path) -> Vec<String> {
                 r.get::<_, String>(0)?,
                 r.get::<_, String>(1)?,
                 r.get::<_, i64>(2)? as u64,
+                r.get::<_, i64>(3)?,
             ))
         });
         if *own_file {
@@ -308,7 +309,11 @@ pub fn recount(folder: &Path) -> Vec<String> {
         }
         let mut counted = Totals::new();
         let mut seen = BTreeSet::new();
-        for (i, (blob, label, bytes)) in versions.iter().enumerate() {
+        for (i, (blob, label, bytes, away)) in versions.iter().enumerate() {
+            // Somebody else has it, so it is not counted and not looked for.
+            if *away != 0 {
+                continue;
+            }
             if seen.insert(blob) {
                 let count = counted.entry(label.clone()).or_default();
                 *(if i == 0 {

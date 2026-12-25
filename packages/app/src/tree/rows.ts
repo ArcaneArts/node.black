@@ -24,18 +24,18 @@ export function sorted(all: readonly Entry[], { by, down }: Sort): Entry[] {
 }
 
 /** Who changed something last, and when. What nobody did, node.black did. */
-export const changeOf = ({ changed, changed_by: by }: Pick<Entry, 'changed' | 'changed_by'>, ago: (at: number) => string): string => (changed ? `${by?.user?.name ?? 'node.black'}, ${ago(changed)}` : '');
+export const changeOf = ({ changed, changed_by: by }: Pick<Entry, 'changed' | 'changed_by'>, ago: (at: number) => string): string => (changed ? `${by?.user?.name ?? by?.name ?? 'node.black'}, ${ago(changed)}` : '');
 
 /** Whether there is something inside to look at, right where it is. Comments on
  * a file or messages in a channel are not: unfolding those shows nothing, or
  * files such as `about.json` that nobody put there. */
-export const opens = (node: Entry): boolean => node.holds_nodes || node.kind === 'repository' || node.kind === 'inbox';
+export const opens = (node: Entry): boolean => node.holds_nodes || node.kind === 'repository' || node.kind === 'inbox' || node.kind === 'form';
 
 /** Something that is not on the server yet, as the row it will be. */
 export function unmade(id: string, { name, kind, bytes = null, at = null }: { name: string; kind: string; bytes?: number | null; at?: number | null }, folder: Entry, me: User | undefined): Entry {
   return {
     ref: refOf(id), name, kind, holds_nodes: kind === 'folder', level: 'read', above: [...folder.above, { ref: folder.ref, name: folder.name }], rev: null, inside: null, bytes, hash: null, made: at, changed: at,
-    changed_by: me ? { user: { id: me.id, name: me.name, avatar: me.avatar }, through: null, really: null } : null, limited: false, link: null, trashed: null, total: bytes, facts: {},
+    changed_by: me ? { user: { id: me.id, name: me.name, avatar: me.avatar }, through: null, really: null } : null, limited: false, link: null, trashed: null, away: null, total: bytes, facts: {},
   };
 }
 

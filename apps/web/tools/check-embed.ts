@@ -34,6 +34,16 @@ export const EMBED: Check[] = [
     },
   },
   {
+    name: 'embed: a film and a sound that do not play here say so', at: '/node/winter', on: desktop,
+    async run(page) {
+      const make = async (name: string) => (await run(page, 'create', { in: 'node:api', name, text: 'no film at all' }) as { entry: { ref: string } }).entry.ref;
+      const [film, sound] = [await make('harbor.avi'), await make('bells.m4a')];
+      await note(page, `![Film](${film})`, `![Sound](${sound})`);
+      await shown(page, 'harbor.avi').getByText('This browser does not play AVI.').waitFor();
+      await shown(page, 'bells.m4a').getByText('This browser does not play this sound.').waitFor();
+    },
+  },
+  {
     name: 'embed: whoever has no access is not told what it is, and removed looks the same', at: '/node/winter', on: desktop,
     async run(page) {
       await note(page, '![The secret lease](node:legal)', '![A gone thing](node:nobody)', '![Typed wrong](node:)');

@@ -424,7 +424,7 @@ impl Inner {
             }
             if text.is_none() {
                 text = Some(match &now.it {
-                    Some(blob) => self.blob_text(blob)?,
+                    Some(blob) => self.blob_text(node, blob, work)?,
                     None => Some(String::new()),
                 });
             }
@@ -435,7 +435,7 @@ impl Inner {
             };
             let rev = talk.rev.unwrap_or_default();
             if let std::collections::btree_map::Entry::Vacant(free) = versions.entry(rev) {
-                free.insert(self.version_text(me, at, rev)?);
+                free.insert(self.version_text(me, at, rev, work)?);
             }
             let was = versions.get(&rev).and_then(Option::as_deref);
             let range = anchor.from..anchor.to;
@@ -456,23 +456,35 @@ impl Inner {
     }
 
     /// A blob as text, if it is one and not too long.
-    fn blob_text(&self, blob: &nbk_driver::Blob) -> Result<Option<String>> {
+    fn blob_text(
+        &self,
+        node: &NodeId,
+        blob: &nbk_driver::Blob,
+        work: &Work,
+    ) -> Result<Option<String>> {
         if blob.bytes > LONGEST {
             return Ok(None);
         }
         let mut bytes = Vec::new();
-        let from = self.storage.read_blob(&blob.id);
-        let read = from.map_err(|e| self.wrong(e))?.read_to_end(&mut bytes);
+        let from = match self.bytes_of(node, blob, 0, work) {
+            // Whoever wants to know what was said does not have to hear that the
+            // server with the file is not there.
+            Err(Error::Unavailable { .. } | Error::Conflict { .. } | Error::NotFound { .. }) => {
+                return Ok(None);
+            }
+            from => from?,
+        };
+        let read = std::io::Read::read_to_end(&mut { from }, &mut bytes);
         read.map_err(|e| Error::broken(format!("reading stopped: {e}")))?;
         Ok(passage::text_of(bytes))
     }
 
     /// The text a node had at a revision, if that was where they could open it.
-    fn version_text(&self, me: &Me, at: &Found, rev: Rev) -> Result<Option<String>> {
+    fn version_text(&self, me: &Me, at: &Found, rev: Rev, work: &Work) -> Result<Option<String>> {
         let all = self.versions_for(me, at)?;
         // The newest that is not newer.
         match all.into_iter().find(|version| version.rev <= rev) {
-            Some(version) => self.blob_text(&version.blob),
+            Some(version) => self.blob_text(&at.place.id, &version.blob, work),
             None => Ok(None),
         }
     }
@@ -629,7 +641,7 @@ impl Inner {
                         if !sees && self.known_since(me, &at.place)? > 0 {
                             return Err(Error::not_found("that version"));
                         }
-                        self.version_text(me, at, rev)?
+                        self.version_text(me, at, rev, work)?
                     }
                     false => None,
                 }
@@ -1003,7 +1015,7 @@ impl Inner {
                         through: field("through"),
                         really: field("really"),
                         at: remark.number("at").unwrap_or_default(),
-                        request: None,
+                        ..By::default()
                     }));
                 }
             }

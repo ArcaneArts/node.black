@@ -26,6 +26,10 @@ pub struct By {
     /// saved before, nothing is done and the first answer is given again.
     #[serde(skip)]
     pub request: Option<String>,
+    /// What a wake that is [theirs](nbk_driver::Wake::mine) is kept with, in place
+    /// of `through`. For something that says more about who it is than people read.
+    #[serde(skip)]
+    pub way: Option<String>,
 }
 
 /// What a change was based on. If somebody else got there first it is refused,
@@ -281,6 +285,8 @@ pub struct Entry {
     pub bytes: Option<u64>,
     /// The ID of the blob with its contents, if it has any.
     pub hash: Option<String>,
+    /// Where those contents are.
+    pub lies: Lies,
     /// Whether anybody was given access at this very node, at this revision. Hardly
     /// any file has that, so a list does not have to ask for each.
     pub shared: bool,
@@ -384,6 +390,36 @@ pub struct Version {
     pub rev: Rev,
     /// The contents.
     pub blob: Blob,
+    /// Where they are.
+    pub lies: Lies,
+}
+
+/// Where the bytes of some contents are.
+///
+/// A folder can be on another server. Then what is in its files is over there,
+/// and only read when somebody opens one. Such contents take up no room here,
+/// and cleaning up and backups do not look for them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Lies {
+    /// In this store.
+    #[default]
+    Here,
+    /// Somewhere else. There may still be a copy here, and nobody relies on it.
+    There,
+    /// Somewhere else, and nobody has read them so far. So [`Blob::id`] is not
+    /// their hash. It is a mark, and other contents have another one.
+    Unread,
+}
+
+/// What [`Storage::settle`](crate::Storage::settle) found out about one version
+/// of a node's contents.
+#[derive(Debug, Clone)]
+pub enum Settled {
+    /// Its bytes are somewhere else by now, and are not needed here any more.
+    There,
+    /// Its bytes were brought here. If it only had a mark so far, it has their
+    /// hash from now on.
+    Here(Held),
 }
 
 /// Somebody opened something.

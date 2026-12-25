@@ -43,6 +43,8 @@ struct Later {
     tls: Arc<dial::Tls>,
     patience: Duration,
     port: u16,
+    /// Whoever it is.
+    anybody: bool,
 }
 
 pub(crate) async fn open(
@@ -67,7 +69,7 @@ pub(crate) async fn open(
         ),
         Tls::Later => (Pipe::Open(dialed.stream), false),
         Tls::Never if dialed.private => (Pipe::Open(dialed.stream), true),
-        // Everybody may read along, so no secret goes out on it.
+        // Nobody knows who is there, so no secret goes out on it, encrypted or not.
         Tls::Open => (Pipe::Open(dialed.stream), false),
         Tls::Never => {
             let why = format!(
@@ -77,10 +79,11 @@ pub(crate) async fn open(
             return Err(wrong(why));
         }
     };
-    let later = (to.tls == Tls::Later).then(|| Later {
+    let later = matches!(to.tls, Tls::Later | Tls::Open).then(|| Later {
         tls: reach.tls.clone(),
         patience: reach.limits.connect,
         port: to.port,
+        anybody: to.tls == Tls::Open,
     });
     Ok(Box::new(Line {
         pipe: Some(pipe),
@@ -217,8 +220,12 @@ impl Wire for Line {
             port: later.port,
             shown: &self.host,
         };
-        self.pipe = Some(later.tls.protect(stream, to, later.patience).await?);
-        self.safe = true;
+        let tls = &later.tls;
+        self.pipe = Some(match later.anybody {
+            true => tls.cover(stream, to, later.patience).await?,
+            false => tls.protect(stream, to, later.patience).await?,
+        });
+        self.safe = !later.anybody;
         Ok(())
     }
 }

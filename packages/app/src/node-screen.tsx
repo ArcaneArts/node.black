@@ -43,7 +43,7 @@ export function useSaid(): (said: Said) => string {
       if (said.holds[name] === 'user') return users.find((one) => one.id === value)?.name ?? 'somebody';
       return String(value);
     });
-    return said.who ? `${said.who.user?.name ?? 'Somebody'} ${words}` : words;
+    return said.who ? `${said.who.user?.name ?? said.who.name ?? 'Somebody'} ${words}` : words;
   }, [moment, day, fromDate, users]);
 }
 
@@ -69,7 +69,7 @@ export function Lately({ node, most }: { node: Entry; most?: number }) {
   const happened = useMemo((): Did[] => [
     ...here.map((one) => ({ id: one.screen, who: one.user.id, did: 'is here', at: one.since, now: true })),
     ...items.map((one, i): Did => {
-      const its = { id: `${one.change ?? 'said'}-${one.at}-${i}`, who: one.who.user?.id ?? '', through: one.who.through?.name, at: one.at };
+      const its = { id: `${one.change ?? 'said'}-${one.at}-${i}`, who: one.who.user?.id ?? (one.who.name ? { name: one.who.name } : ''), through: one.who.through?.name, at: one.at };
       if (one.ref === node.ref) return { ...its, did: one.said.map(said).join(', ') };
       const { text, about } = naming(one.said, one.name);
       return { ...its, did: text.map(said).join(', '), about, to: toRef(one.ref) };

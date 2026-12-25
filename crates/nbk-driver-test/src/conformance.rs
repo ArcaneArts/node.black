@@ -151,6 +151,14 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
             }
             rig.reset(before.clone());
         }
+        if def.by_link {
+            if let Err(e) = rig.act_by_link(action, again.clone()).await {
+                out.push(format!(
+                    "{me}: action {action} fails for somebody with a link: {e}"
+                ));
+            }
+            rig.reset(before.clone());
+        }
         if seen_by_others && outcome.activity.is_empty() {
             out.push(format!(
                 "{me}: action {action} changes something and does not say so"
@@ -206,7 +214,9 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
             }
         }
     }
-    for runner in &kind.runners {
+    // One for what arrives has nothing to do by itself.
+    let by_itself = |runner: &&RunnerDef| runner.when != When::Arrives;
+    for runner in kind.runners.iter().filter(by_itself) {
         for _ in 0..2 {
             let before = match runner.beside {
                 true => rig.in_folder().await.ok(),

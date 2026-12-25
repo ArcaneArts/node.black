@@ -73,6 +73,15 @@ impl Storage for Hooked {
     fn delete(&self, delete: Delete) -> Result<Saved> {
         self.store.delete(delete)
     }
+    fn create_all(&self, all: Vec<Create>) -> Result<Vec<Saved>> {
+        self.store.create_all(all)
+    }
+    fn mark(&self, label: &str, what: &str, bytes: u64) -> Held {
+        self.store.mark(label, what, bytes)
+    }
+    fn settle(&self, node: &str, rev: Rev, to: Settled) -> Result<()> {
+        self.store.settle(node, rev, to)
+    }
     fn put_blob(&self, label: &str, from: &mut dyn Read) -> Result<Held> {
         self.store.put_blob(label, from)
     }

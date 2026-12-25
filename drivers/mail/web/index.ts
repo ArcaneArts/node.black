@@ -14,7 +14,7 @@ export default driver({
       icon: Inbox,
       look: () => import('./src/look.tsx'),
       now: (status) => (stat(status, 'unread') > 0 ? { tone: 'quiet', text: `${stat(status, 'unread')} unread` } : undefined),
-      adds: { label: 'Inbox', name: 'inbox' },
+      adds: { label: 'Inbox', does: (folder) => { void import('./src/connect.tsx').then(({ askAddress }) => askAddress({ folder })); } },
       menu: ['connect', 'check_now', 'disconnect'],
     },
   },

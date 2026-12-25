@@ -110,6 +110,13 @@ pub(crate) fn create(
     answer(conn, &new.by, &new.id, (1, Some(change)), reply)
 }
 
+/// Makes several nodes without a file of their own, in the order they come. An
+/// error about one of them means that none is made.
+pub(crate) fn create_all(conn: &Connection, all: Vec<Create>, seal: &Seal) -> Result<Vec<Saved>> {
+    let one = |new| create(conn, new, None, seal);
+    all.into_iter().map(one).collect()
+}
+
 fn check_place(conn: &Connection, new: &Create) -> Result<()> {
     if exists(conn, &new.id)? {
         let why = format!("there is a node {} already", new.id);

@@ -2,7 +2,7 @@
 
 Status: draft 5. The [driver contract](DRIVERS.md) is written and tested, and so is [storage](#storage). [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
 
-This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [MAIL.md](MAIL.md) for mail, [DOMAINS.md](DOMAINS.md) for domains, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
+This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [MAIL.md](MAIL.md) for mail, [DOMAINS.md](DOMAINS.md) for domains, [ELSEWHERE.md](ELSEWHERE.md) for folders on another server, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
 
 ## The idea
 
@@ -427,13 +427,15 @@ An automation adds a row in one place because a mail arrived in another. It has 
 
 - **It never has more than they have.** It has Write at most, and only in the places it names. Everything else is closed to it, also if they can open it. They are looked up at every step, so it ends when their access does, when their account is turned off, and when the AI they turned it on through is cut off. Nothing it does decides who has access, is about an account, or deletes for good.
 - **They turn on what they have seen.** Whoever does says which revision that was. If anybody changed what it goes by since, they are told and look again. What it writes down about its own work does not count.
-- **It does exactly what they turned on.** What it goes by is compared at every step, and once more right before anything is saved. If anybody changed a word of it, with an action, on a device or with undo, it does nothing until somebody turns it on again. Then it has what that person has. So changing an automation gives nobody what its owner has.
-- **Set off by hand,** it also does no more than each of those who had a hand in that.
+- **It does exactly what they turned on.** What it goes by is compared at every step, and once more right before anything is saved. If anybody changed a word of it, with an action, on a device or with undo, it does nothing until somebody turns it on again. That goes by the revision, so changing it back does not help. And a run that began before it was turned on again does nothing more, because it may have read what was there in between. Then it has what that person has. So changing an automation gives nobody what its owner has.
+- **Set off by hand,** it also does no more than each of those who had a hand in that, also with what it leaves for later. Whoever acted as one of them counts too. Nobody gets an answer that was for somebody else who pressed.
+- **It follows only links that it was given.** Whoever may only read something can still put a link to it where an automation works.
+- **The trash ends it.** Whoever takes it out again does not turn it on.
 - **Undo never turns one on.** Who stands behind it is not in the history. It is kept beside the tree, and goes with the node. Taking back that somebody turned it on turns it off, for good: whoever wants it on says so again. If one person turns it on and another turns it off or takes that back in the same moment, the later of the two counts.
 - **An avatar** can be chosen in place of oneself, by its Admins and for as long as they are. That is for an automation that should outlive its owner.
 - Nobody can turn one on while they act as somebody else, and one cannot turn on another.
 - History says "Dana, through Mail to bugs". Whoever sees that it did something sees its name, like that of an AI on an account. What it does was not Dana, so Dana is told.
-- **Circles.** Every change says how many of these are behind it, and nothing starts from its own changes. The core stops after 16. A driver should stop much sooner and say so.
+- **Circles.** Every change says how many of these are behind it, also one that waited, and nothing starts from its own changes. The core stops after 16. A driver should stop much sooner and say so.
 - What happened before somebody turned it on is none of its business, and neither is what is personal, or what was in a folder they could not open back then.
 
 ### Comments
@@ -457,7 +459,8 @@ An Admin can make a link to one file or folder. Whoever has it looks and downloa
 - **It does not follow into a limited folder.** If what it shows is moved into one, or the folder it is in is limited later, the link stops. Nobody decided that strangers are on that list. Whoever makes one for something inside a limited folder means it.
 - **It lives on the account of whoever made it**, as a connection like an AI or a phone. So it is on their list, and ends when they are cut off or are not an Admin there any more.
 - **Every Admin of the place sees it** where access is shown, with who made it and when it was last used, and can end it. Somebody who is Admin of one thing in a folder also sees a link to the whole folder, and not what that folder is called. So a link without a name of its own is only "A link".
-- With the key of a link the core only does `get`, `list` and `read`, and only for files and folders. No driver is ever asked, because it would take the stranger for whoever made the link. So a calendar or a channel shows nothing, and neither does a record in one. Whatever is added to the list of operations later refuses such a key by itself.
+- With the key of a link the core only does `get`, `list` and `read`, and only for files and folders. No driver is asked about anything in there, because it would take the stranger for whoever made the link. So a calendar or a channel shows nothing, and neither does a record in one. Whatever is added to the list of operations later refuses such a key by itself.
+- **A driver can open single actions to strangers,** as a form does for filling it in. That counts only if the link leads to that very node. The driver is asked by nobody, and such an action can reply, and add one type of record. It takes no user, no node and no file from here. In the history it is "Somebody with a link". How much one address can send in an hour is limited.
 - **Only a person makes one.** An AI cannot, and neither can an avatar that is Admin there: a text that it reads could talk it into opening the folder to everybody.
 - Such a key opens nothing but `/open/link_…`. The core refuses it everywhere else, so no door has to think of it. One that ended, was taken back or never was one all look the same.
 
@@ -647,6 +650,8 @@ Reading checks the hash on the way, and a damaged blob gives an error at the end
 
 **Blobs are not encrypted yet.** That is [settled](#encryption) and comes with volumes. Until then, use a disk the operating system encrypts.
 
+**Contents that are somewhere else.** A file in a [folder on another server](ELSEWHERE.md) has contents, and they are not here. Its version says so. It counts for nothing in the totals, cleaning up does not keep anything for it, and a backup does not miss it. If nobody has read those bytes, nobody knows their hash, and the version has a mark in its place, which no real blob can have. Where the bytes of a version are can change without the node getting a new revision, because for whoever looks at it nothing did.
+
 ### Putting back an older copy
 
 A backup of everything at once needs nothing special. These are for when one file was damaged and only that one is put back. Everything around it is newer then, and the store must neither lose what is there nor get stuck.
@@ -686,7 +691,7 @@ Databases are read page by page through SQLite and never as files. Some pages ar
 | A calendar is damaged in the organization | The backup keeps the good one from before, and everybody who runs the organization gets a notice |
 | The backup does not work for an hour | They get one notice, and no other until it has worked again |
 
-**After restoring.** What happened since that state is gone. Somebody whose access was taken away since has it again, and a mail that was sent since may be sent once more. New changes get numbers that no device has seen, so devices notice and start over.
+**After restoring.** What happened since that state is gone. Somebody whose access was taken away since has it again, an automation that was turned off since is on again, and a mail that was sent since may be sent once more. New changes get numbers that no device has seen, so devices notice and start over.
 
 ### Folders and secrets
 
@@ -715,6 +720,12 @@ Private means everything that is not certainly public: this computer, also under
 It goes out only once the connection is encrypted, or if it stays in a private network that was allowed. If a server repeats a password in its answer, the driver reads `(hidden)`. It must not be the stand-in: people may read that text, and whoever knows a stand-in could write it in a mail and have it filled in.
 
 **Who is there.** Certificates are checked against the authorities the computer trusts. For a mail server at home with a certificate of its own, add its authority to the computer. There is no switch to look away.
+
+One kind of connection believes everybody: `Tls::Open`, for mail to the server of a stranger. Few of those can prove who they are, and it would go out in the open otherwise. No secret goes out on it, encrypted or not.
+
+### Doors without an account
+
+A name server and a mail server answer people who have no account. They get into the tree through [`strangers.rs`](../crates/nbk-tree/src/strangers.rs) and [`post.rs`](../crates/nbk-tree/src/post.rs) and nowhere else. There they can read the types of record they ask for by name, ask whose an address is, and leave something for a node whose kind takes that. The driver of that node decides what becomes of it, as nobody. Nothing else can be read or changed from there, and a quota counts for them too.
 
 ### What is proven and what is trusted
 

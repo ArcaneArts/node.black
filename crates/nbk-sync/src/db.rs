@@ -206,6 +206,15 @@ CREATE TABLE problems (
 ) STRICT, WITHOUT ROWID;
 ",
     "
+-- Contents that are on another server, and that nobody there or here had read. The
+-- server gives them a mark in place of a hash. Once they arrived here, this says
+-- which contents it stands for.
+CREATE TABLE marks (
+  mark TEXT PRIMARY KEY,
+  hash TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+",
+    "
 -- The kind of a folder that something else keeps in step, such as Git.
 ALTER TABLE folders ADD COLUMN own TEXT;
 -- The folder that it came to this computer with. Null if somebody chose it by itself.

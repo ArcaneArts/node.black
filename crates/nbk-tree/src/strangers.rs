@@ -1,13 +1,16 @@
 //! For doors at which nobody signs in, such as a name server that answers the
-//! whole world: what they need to know, and nothing that changes anything.
+//! whole world, and one that takes in letters.
 //!
-//! Whoever asks at such a door has no account, so there is no access to check in
+//! Whoever comes to such a door has no account, so there is no access to check in
 //! here. The door decides what a stranger may hear, which is why it only gets the
-//! types of record it asks for by name.
+//! types of record it asks for by name. It can leave something for a node whose
+//! kind [takes](nbk_driver::When::Arrives) that, and the driver there decides what
+//! becomes of it. Nothing else can be changed from here.
 
 use crate::{Inner, Tree, hold, live};
 use nbk_core::{Error, Hidden, Result, Time};
-use nbk_driver::{Known, Query, Record, Value};
+use nbk_driver::{Arrival, Known, Query, Record, Value};
+use std::sync::Arc;
 
 /// How many nodes or records to read at a time.
 const PAGE: usize = 500;
@@ -63,6 +66,29 @@ impl Tree {
             secret.map(|secret| mac(&secret, &bytes)).transpose()
         })
         .await
+    }
+
+    /// Records of a shape with a value in a field, wherever they are and not in the
+    /// trash, for a door that has to know whom something is for. See
+    /// [`Cx::known`](nbk_driver::Cx::known).
+    pub async fn known_for_door(
+        &self,
+        shape: &str,
+        field: &str,
+        value: impl Into<Value>,
+    ) -> Result<Vec<Known>> {
+        let (shape, field, value) = (shape.to_owned(), field.to_owned(), value.into());
+        self.wait(move |tree, _| tree.known(&shape, &field, &value))
+            .await
+    }
+
+    /// Leaves something for a node. It is on the disk when this returns, and
+    /// everybody who can open the node sees it. [`Error::Unavailable`] if it is
+    /// worth trying again.
+    pub async fn leave(&self, node: &str, arrival: Arrival, bytes: Arc<Vec<u8>>) -> Result<()> {
+        let node = node.to_owned();
+        self.wait(move |tree, _| tree.arrives(&node, &arrival, &bytes))
+            .await
     }
 
     /// Hears of every change from here on.
@@ -145,7 +171,7 @@ impl Inner {
     /// Records of a shape with this value in a field, wherever they are. For
     /// drivers, see [`Cx::known`](nbk_driver::Cx::known).
     pub fn known(&self, shape: &str, field: &str, value: &Value) -> Result<Vec<Known>> {
-        let mut out = Vec::new();
+        let mut out: Vec<(Time, Known)> = Vec::new();
         self.each_with(shape, |entry| {
             let kind = &self.drivers.get(&entry.kind)?.kind;
             for fits in kind.provides.iter().filter(|p| p.shape == shape) {
@@ -159,16 +185,43 @@ impl Inner {
                     let value = |(theirs, ours): (&String, &String)| {
                         Some((theirs.clone(), record.fields.get(ours)?.clone()))
                     };
-                    out.push(Known {
+                    let known = Known {
                         node: entry.id.clone(),
                         fields: fits.fields.iter().filter_map(value).collect(),
                         id: record.id,
-                    });
+                    };
+                    out.push((entry.made, known));
                 }
             }
             Ok(())
         })?;
-        Ok(out)
+        out.sort_by(|a, b| (a.0, &a.1.node, &a.1.id).cmp(&(b.0, &b.1.node, &b.1.id)));
+        Ok(out.into_iter().map(|(_, known)| known).collect())
+    }
+
+    /// Whether a record of a shape in one node names another one, so that this one
+    /// may work with its keys.
+    pub fn names(&self, node: &nbk_store::Entry, other: &str) -> Result<bool> {
+        let kind = &self.drivers.get(&node.kind)?.kind;
+        let other = Value::from(format!("node:{other}"));
+        for fits in &kind.provides {
+            let Some(def) = kind.record(&fits.record) else {
+                continue;
+            };
+            for ours in fits.fields.values() {
+                let field = def.fields.iter().find(|field| field.id == *ours);
+                if field.is_none_or(|field| field.holds != nbk_driver::Holds::Node) {
+                    continue;
+                }
+                let query = Query::of(&fits.record, 1);
+                let query = query.only(ours, nbk_driver::Is::Equal, other.clone());
+                let found = self.storage.records(&node.id, &query);
+                if !found.map_err(|e| self.wrong(e))?.it.is_empty() {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
     }
 
     fn run_soon(&self, node: &str, runner: &str) {

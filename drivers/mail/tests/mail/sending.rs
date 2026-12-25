@@ -60,6 +60,29 @@ async fn goes_out_once_and_ends_up_among_the_sent() {
     }
 }
 
+/// An address that a domain here gave, and took away again, does not go out through
+/// the account beside it.
+#[tokio::test]
+async fn an_account_does_not_send_for_a_domain_of_ours() {
+    let case = Case::connected(Abilities::default()).await;
+    let domain = json!({ "name": "own.test", "post": { "host": "mail.own.test" } });
+    let rig = &case.rig;
+    rig.elsewhere("domains", "dom", "domain", domain).unwrap();
+    let address = json!({ "address": "hi@own.test", "to": "node:node1" });
+    rig.elsewhere("addresses", "dom", "hi", address).unwrap();
+    rig.run("own").await.unwrap();
+    assert_eq!(rig.records("identity").len(), 2);
+    let first = rig.records("identity").into_iter().find(|i| i.yes("first"));
+    assert_eq!(first.unwrap().text("address"), SAM, "it stays the first");
+    let letter = json!({ "from": "hi@own.test", "to": [DANA], "text": "x" });
+    let send = async || rig.act(Level::Write, "send", None, letter.clone()).await;
+    assert!(send().await.is_ok());
+    rig.undo();
+    rig.nothing_elsewhere();
+    let no = send().await;
+    assert!(matches!(no, Err(Error::BadInput { .. })), "{no:?}");
+}
+
 #[tokio::test]
 async fn a_server_that_files_what_it_sends() {
     let abilities = Abilities {
@@ -111,6 +134,42 @@ async fn later_means_later() {
     pass(&case, 3_500 * SECOND).await;
     assert_eq!(case.server.received().len(), 0);
     pass(&case, 200 * SECOND).await;
+    assert_eq!(case.server.received().len(), 1);
+}
+
+/// An automation answers a letter, and at the other end a machine answers that. It
+/// must not go on without anybody.
+#[tokio::test]
+async fn what_nobody_wrote_waits_until_somebody_sends_it() {
+    let case = Case::connected(Abilities::default()).await;
+    let cx = case.rig.cx_for(Caller {
+        user: Some("sam".into()),
+        through: Some("Mail to bugs".into()),
+        ai: true,
+        by_itself: true,
+        level: Level::Write,
+        ..Caller::nobody()
+    });
+    let act = async |action: &str, on: Option<Record>, input: Value| {
+        let call = Call {
+            action: action.into(),
+            on,
+            input: input.as_object().cloned().unwrap_or_default(),
+            ..Call::default()
+        };
+        let done = crate::driver().act(&cx, &call).await?;
+        case.rig.save_for_test(&cx, done).await
+    };
+    let letter = json!({ "to": [DANA], "subject": "Hi", "text": "x" });
+    act("send", None, letter).await.unwrap();
+    pass(&case, 3 * 24 * 3600 * SECOND).await;
+    assert_eq!(case.server.received().len(), 0);
+    let told = "Mail to bugs wrote Hi to dana. It waits until somebody sends it";
+    assert_eq!(case.rig.notices(), [(To::Everyone, told.to_owned())]);
+    let out = case.rig.records("outgoing").remove(0);
+    assert!(act("retry", Some(out.clone()), Value::Null).await.is_err());
+    case.act("retry", &out.id, Value::Null).await;
+    pass(&case, 60 * SECOND).await;
     assert_eq!(case.server.received().len(), 1);
 }
 

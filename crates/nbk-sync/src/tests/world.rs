@@ -60,6 +60,9 @@ pub struct World {
     /// Bytes that arrived in parts, and bytes that were read.
     pub sent: u64,
     pub read: u64,
+    /// Contents that somebody wrote on another server, by node. Nobody has read them,
+    /// so only a mark goes out for them.
+    pub unread: BTreeSet<(NodeId, String)>,
     /// Every value a record ever had.
     pub values: BTreeSet<(NodeId, String, String, String, String)>,
     pub now: Time,
@@ -290,7 +293,7 @@ impl World {
             rev: seen(node.rev),
             inside: seen(node.inside).filter(|inside| *inside > 0),
             bytes: hash.map(|hash| self.blobs[hash].len() as u64),
-            hash: hash.cloned(),
+            hash: hash.filter(|hash| self.mark(at, hash).is_none()).cloned(),
             total: None,
             made: seen(0),
             changed: seen(self.now),
@@ -302,7 +305,28 @@ impl World {
                 at: *at,
             }),
             facts: Default::default(),
+            away: hash.and_then(|hash| self.mark(at, hash)).map(|mark| Away {
+                mark: Some(mark),
+                ..Away::default()
+            }),
         }
+    }
+
+    /// What goes out in place of the hash of some contents that nobody has read.
+    pub fn mark(&self, node: &NodeId, hash: &str) -> Option<String> {
+        let unread = self.unread.contains(&(node.clone(), hash.to_owned()));
+        unread.then(|| hash_of(format!("{node} {hash}").as_bytes()))
+    }
+
+    /// Somebody writes a file on another server, where no device can see it.
+    pub fn write_there(&mut self, node: &NodeId, text: &str) {
+        let hash = hash_of(text.as_bytes());
+        self.blobs.insert(hash.clone(), text.into());
+        self.unread.insert((node.clone(), hash.clone()));
+        let now = self.nodes.get_mut(node).unwrap();
+        now.rev += 1;
+        now.versions.push((now.rev, hash));
+        self.did(node, What::Contents, &id("system"));
     }
 
     fn find(&self, target: &Target) -> Result<NodeId> {
@@ -754,7 +778,7 @@ impl World {
             name: it.name.clone(),
             rev: Some(it.rev),
             blob: Some(nbk_driver::Blob {
-                id: hash.clone(),
+                id: self.mark(&node, hash).unwrap_or_else(|| hash.clone()),
                 bytes: bytes.len() as u64,
             }),
             bytes: Some(rest.len() as u64),

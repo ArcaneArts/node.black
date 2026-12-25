@@ -44,6 +44,8 @@ Things in lanes that are moved from one to the next, such as tasks by status. Dr
 
 A handful of rows, each with a name and at most one more line. In a panel, a page or a dialog. A row can go somewhere (`to`), do something (`onOpen`), show more (`unfold`), or have a menu (`acts`). For columns or thousands of rows use `Browse`.
 
+With `onPlace` people put the rows in order, by a grip at the end of each: with a mouse, a finger or the arrow keys. It gets the row and the ID of the one it now stands in front of, or null for the end. Give back the promise of what saves it, and a no from the server puts the row back.
+
 ```tsx
 <List
   label="Devices"

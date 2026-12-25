@@ -241,6 +241,43 @@ fn a_folder_with_things_in_it_is_put_together_with_a_node_that_has_some() {
     ]);
 }
 
+/// A file that is on another server, where somebody else changes it. All the server
+/// knows is that it is different.
+#[test]
+fn a_file_from_elsewhere_is_like_any_other() {
+    let mut case = Case::new();
+    case.write("plan.md", "one");
+    case.settle();
+    let node = case.node("plan.md").0;
+    crate::hold(&case.play.world).write_there(&node, "from elsewhere");
+    case.settle();
+    case.both_are(&[("plan.md", Some("from elsewhere"))]);
+    // It came once, and nobody sends it back.
+    let read = crate::hold(&case.play.world).read;
+    case.settle();
+    assert_eq!(case.node("plan.md").1, 2);
+    assert_eq!(crate::hold(&case.play.world).read, read);
+    // Apps do not take the mark for a hash.
+    let get = op::Get {
+        r#ref: node.clone().into(),
+    };
+    let answer = case.device(SAM).run(Request::from(Op::from(get)));
+    let Ok(crate::Ran::Done(op::Answer::Get(entry))) = answer else {
+        panic!("{answer:?}");
+    };
+    let hash = crate::cache::hash_of(b"from elsewhere");
+    assert_eq!(entry.hash, Some(hash));
+
+    // Both change it.
+    case.write("plan.md", "from the disk");
+    crate::hold(&case.play.world).write_there(&node, "elsewhere again");
+    case.settle();
+    case.both_are(&[
+        ("plan (from Sam's Mac).md", Some("from the disk")),
+        ("plan.md", Some("elsewhere again")),
+    ]);
+}
+
 /// Word, Photoshop and TextEdit write a new file and put it in the place of the
 /// old one. Vim moves the old one out of the way first. It stays one node with a
 /// history.
