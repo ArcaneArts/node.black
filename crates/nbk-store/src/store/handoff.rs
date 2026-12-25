@@ -4,6 +4,7 @@ use super::Store;
 use crate::central::{self, Mark};
 use crate::inside::{Alone, Lease, NodeFile};
 use crate::{Error, Held, Result, Storage, hold};
+use rusqlite::Connection;
 
 impl Store {
     /// Finishes what was left halfway: passes on notes, and removes files of
@@ -118,13 +119,17 @@ impl Store {
         }
     }
 
-    /// Makes sure a node's file was compared at least once since the store was
-    /// opened. Nobody puts back a copy while it is open.
-    pub(super) fn meet_once(&self, node: &str) -> Result<()> {
+    /// Makes sure that the central database knows every blob a node's file
+    /// mentions. Looks at the blobs themselves: if a file from another day is put
+    /// back, all numbers can be the same on both sides, and nothing looks wrong.
+    ///
+    /// Once since the store was opened is enough, because nobody puts back a copy
+    /// while it is open.
+    pub(super) fn hear_of_blobs(&self, node: &str) -> Result<()> {
         if hold(&self.met).contains(node) {
             return Ok(());
         }
-        match self.file(node).map(drop) {
+        match self.file(node).and_then(|file| self.compare_blobs(&file)) {
             Err(Error::NotFound { .. } | Error::Missing { .. })
                 if !self.entry(node).is_ok_and(|entry| entry.inside.is_some()) =>
             {
@@ -132,6 +137,21 @@ impl Store {
             }
             met => met,
         }
+    }
+
+    fn compare_blobs(&self, file: &NodeFile) -> Result<()> {
+        let node = file.node.clone();
+        let blobs = file.blobs()?;
+        let missing = |conn: &Connection| central::not_attached(conn, &node, &blobs);
+        let missing = self.central.read(missing)?;
+        if !missing.is_empty() {
+            let name = node.clone();
+            self.central
+                .write(move |conn| central::attach(conn, &name, &missing))?;
+            passed!("the central database is told of blobs it missed");
+        }
+        hold(&self.met).insert(node);
+        Ok(())
     }
 
     /// Passes on every note in a node file that the central database has not
@@ -166,12 +186,10 @@ impl Store {
         let mut heard = self.central.read(|conn| central::heard(conn, &node))?;
         if let Some(note) = file.meet(heard)? {
             heard.told = note.number;
-            let name = node.clone();
             self.central
-                .write(move |conn| central::take(conn, &name, vec![note]))?;
+                .write(move |conn| central::take(conn, &node, vec![note]))?;
             passed!("an older central database is told what it missed");
         }
-        hold(&self.met).insert(node);
         if broken!("counts a repeated note twice") {
             return Ok(0);
         }

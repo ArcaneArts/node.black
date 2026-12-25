@@ -51,7 +51,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## The demo
 
 - Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
-- Repositories and mail are not in it yet. Each comes once `nbk` can hold it.
+- Mail is not in it yet. It comes once `nbk` can keep a password for a mail account.
 - Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
 - There is no video in it, because we do not make one ourselves.
 
@@ -227,6 +227,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Undoing something does not run rules, and neither does taking it back again.
 - A status stays a status. Turning another column into one means adding a status and moving the values.
 - Commas in the name of somebody break the name in two when it is pasted.
+- After every change, the grid asks for the order of all rows again. With 100,000 rows that is 0.9 MB each time.
+- The server does not know anybody's time zone yet and works in UTC. A single day typed into a cell is worked out on the screen and right. Pasted times, and views such as "Late", are off by the difference.
+- Copying rows that were never in sight brings them first, and has to be done a second time.
+- On the screen there is only the grid so far, and a board or a calendar is drawn as one too. Adding a column or a view, filters, rules and importing need the command line or an AI.
 
 ## Sync
 

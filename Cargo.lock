@@ -2476,6 +2476,7 @@ dependencies = [
  "nbk-driver",
  "nbk-files",
  "nbk-formats",
+ "nbk-repository",
  "nbk-store",
  "nbk-table",
  "nbk-tree",
