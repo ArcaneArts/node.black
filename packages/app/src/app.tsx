@@ -169,7 +169,7 @@ function Window({ titlebar, onWaiting }: Around) {
     own: at === `app-${only}`,
     places: [...(its?.seeks ? [] : [{ ...SEARCH, name: `Search ${home.name}` }]), notices],
     ...(mine && { person: { lead: mine, acts: [
-      { id: 'me.account', label: 'Your account', icon: UserRound, does: () => go(mine.to) },
+      { id: 'me.account', label: 'Your avatar', icon: UserRound, does: () => go(mine.to) },
       { id: 'me.hear', label: 'What you hear about', icon: Bell, does: showQuiet },
       { id: 'me.trash', label: TRASH.name, icon: Trash2, does: () => go(TRASH.to) },
     ] } }),
