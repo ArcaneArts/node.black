@@ -3,7 +3,8 @@
 # Tauri's own version asks a running `tauri` command for its options while Xcode builds, so nothing
 # else can build it. This one calls Cargo, and works from Xcode, xcodebuild and the `ota` skill.
 #
-# Everything an iPhone app has to declare goes here, once for all apps.
+# Everything an iPhone app has to declare goes here, once for all apps. `app.ts` fills in the words
+# in capitals, from what an app says about itself in its `tauri.conf.json`.
 name: {{app.name}}
 options:
   bundleIdPrefix: {{app.identifier}}
@@ -34,8 +35,16 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         CFBundleShortVersionString: {{apple.bundle-version-short}}
         CFBundleVersion: "{{apple.bundle-version}}"
+        CFBundleURLTypes: [{ CFBundleURLName: {{app.identifier}}, CFBundleURLSchemes: [SCHEMES] }]
+        NSCameraUsageDescription: To add a photo you take.
+        NSPhotoLibraryUsageDescription: To add a photo you choose.
+        NSMicrophoneUsageDescription: To record sound with a video.
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).work]
+        NBKGroup: group.$(PRODUCT_BUNDLE_IDENTIFIER)
     entitlements:
       path: {{app.name}}_iOS/{{app.name}}_iOS.entitlements
+      properties: { com.apple.security.application-groups: [group.{{app.identifier}}] }
     settings:
       base:
         PRODUCT_NAME: {{app.stylized-name}}
@@ -44,6 +53,7 @@ targets:
         LIBRARY_SEARCH_PATHS: $(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME)
         ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: true
     dependencies:
+      - target: {{app.name}}_Share
       - framework: {{ lib-output-file-name }}
         embed: false
       {{~#each ios-libraries}}
@@ -62,3 +72,28 @@ targets:
         script: '"${SRCROOT}/../../../shell/ios/build-rust.sh"'
         basedOnDependencyAnalysis: false
         outputFiles: ["$(SRCROOT)/Externals/arm64/${CONFIGURATION}/{{ lib-output-file-name }}"]
+  {{app.name}}_Share:
+    type: app-extension
+    platform: iOS
+    sources: [../../../shell/ios/share]
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: {{app.stylized-name}}
+        CFBundleShortVersionString: {{apple.bundle-version-short}}
+        CFBundleVersion: "{{apple.bundle-version}}"
+        NBKGroup: group.{{app.identifier}}
+        NBKScheme: {{app.name}}
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes: { NSExtensionActivationRule: { TAKES } }
+    entitlements:
+      path: Share/Share.entitlements
+      properties: { com.apple.security.application-groups: [group.{{app.identifier}}] }
+    settings:
+      base:
+        PRODUCT_NAME: Share
+        PRODUCT_BUNDLE_IDENTIFIER: {{app.identifier}}.share
+        SWIFT_VERSION: "5.0"
+        APPLICATION_EXTENSION_API_ONLY: true
