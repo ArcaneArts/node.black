@@ -1,23 +1,30 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
 // ?plug=off, ?slow, ?out, ?tasks for lists that mail can add to, ?big for an
-// inbox with that many conversations, ?large for a channel with 100,000 messages
-// and 300 more channels, and ?only=chat for the app that is only that one.
+// inbox with that many conversations, and ?large for a channel with 100,000
+// messages and 300 more channels. ?events for that many in a year, or
+// ?events=none for nobody with a calendar. ?invited brings an invitation and an
+// answer to one. ?only=chat is the app that is only that one.
 // Never part of what a server sends.
 
 import { type Auth, madeUpDevice, Start } from '@node-black/app';
 import { withChannels } from '@node-black/chat-web/stand-in';
 import { memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
+import { withCalendars } from '@node-black/calendar-web/stand-in';
 import { withMail } from '@node-black/mail-web/stand-in';
-import exampleCalendar from '@node-black/example-calendar-web';
 import { say, type Sync } from '@node-black/ui';
 import { DRIVERS } from './drivers.ts';
 import { madeUp } from './made-up.ts';
 
 const asked = new URLSearchParams(location.search);
 /** What drivers bring to the made-up organization. */
-const filled = (all: World): World => withChannels(THEN, asked.has('large'))(withMail(all, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
+const filled = (world: World): World => {
+  const events = asked.get('events');
+  const others = withChannels(THEN, asked.has('large'))(withMail(world, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
+  const all = withCalendars(others, { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
+  return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
+};
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
 let isOut = asked.has('out') || location.pathname.startsWith('/invite/');
 const signedOut = () => new Problem({ error: 'signed_out' });
@@ -71,7 +78,7 @@ if (innerWidth >= 700) {
 if (asked.get('plug') === 'off') setTimeout(() => played.plug(false), 400);
 Object.assign(window, { wire: played });
 
-const drivers = [...DRIVERS, exampleCalendar, madeUp];
+const drivers = [...DRIVERS, madeUp];
 const keep = memoryKeep();
 const signIn = auth();
 export default () => <Start {...(asked.get('only') && { only: asked.get('only') ?? '' })} wire={wire} auth={signIn} drivers={drivers} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;

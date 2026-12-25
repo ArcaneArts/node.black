@@ -10,7 +10,7 @@ import { askChannel, askWhom } from './begin.tsx';
 import Channel from './channel.tsx';
 import * as doing from './doing.ts';
 import { plain } from './lines.tsx';
-import { isNew, type Listed, listOf, moved, NEW, nextTo, rankOf, sectionsOf, type Talk, talkOf } from './list.ts';
+import { inFull, isNew, type Listed, listOf, moved, NEW, nextTo, rankOf, sectionsOf, type Talk, talkOf } from './list.ts';
 import { LAST, readSaid } from './model.ts';
 
 const HOME = { to: toApp('chat'), name: 'Chat' };
@@ -33,7 +33,7 @@ function useTalks() {
   const abouts = useAskAll('get_record', nodes.map(({ ref }) => ({ ref: refToRecord(ref, 'about', 'about') })));
   const statuses = useAskAll('get_status', nodes.map(({ ref }) => ({ ref })));
   const nameOf = useCallback((id: string) => users.find((one) => one.id === id)?.name ?? 'Somebody', [users]);
-  const talks = useMemo(() => nodes.map((node, i) => talkOf(node, abouts[i]?.data?.record, statuses[i]?.data, me, nameOf)), [nodes, abouts, statuses, me, nameOf]);
+  const talks = useMemo(() => inFull(nodes.map((node, i) => talkOf(node, abouts[i]?.data?.record, statuses[i]?.data, me, nameOf))), [nodes, abouts, statuses, me, nameOf]);
   return { talks, nameOf, users, loading: talks.length === 0 && (channels.loading || directs.loading), error: talks.length === 0 ? (channels.error ?? directs.error) : undefined };
 }
 
@@ -107,12 +107,12 @@ export default function ChatApp({ at, open }: AppScreen) {
   const narrow = width === 'phone';
   const heard = useMemo(() => (narrow ? list.filter(({ talk: one, under }) => one.direct || under === NEW).slice(0, 30).map(({ talk: one }) => one.node.ref) : []), [narrow, list]);
   const lasts = useAskAll('query', heard.map((ref) => ({ ref, query: LAST })));
-  const draw = useCallback(({ talk: one }: Listed): Thing => {
+  const draw = useCallback(({ talk: one, under }: Listed): Thing => {
     const [record] = lasts[heard.indexOf(one.node.ref)]?.data?.items ?? [];
     const said = record && readSaid(record);
     const words = said && (said.gone ? 'Deleted a message' : plain(said.text));
     return {
-      id: one.node.ref, name: one.name, ...lead(one), fresh: isNew(one), dim: one.quiet, count: one.calls, loud: true,
+      id: one.node.ref, name: under === NEW ? one.full : one.name, ...lead(one), fresh: isNew(one), dim: one.quiet, count: one.calls, loud: true,
       note: said ? `${said.from === me ? 'You: ' : one.direct && one.people.length < 2 ? '' : `${nameOf(said.from)}: `}${words}` : one.topic || (one.at ? ago(one.at) : ''),
     };
   }, [lead, lasts, heard, me, nameOf, ago]);
@@ -133,7 +133,7 @@ export default function ChatApp({ at, open }: AppScreen) {
       label="Conversations" title="Chat" tools={<><Act quiet do={channel} on={undefined} /><Act quiet do={write} on={undefined} /></>}
       list={<>{!id && offline}<Browse<Listed> label="Conversations" things={list} draw={draw} group={({ under }) => under} acts={rows} chosen={talk?.node.ref ?? null} onOpen={({ talk: one }) => { if (one.id !== id) show1(one.node.ref); }} /></>}
     >
-      {talk ? <Channel key={talk.id} node={talk.node} at={part} home={{ to: toTalk(talk.node.ref), name: talk.name, lead: lead(talk), back: HOME }} />
+      {talk ? <Channel key={talk.id} node={talk.node} at={part} home={{ to: toTalk(talk.node.ref), name: talk.full, lead: lead(talk), back: HOME }} />
         : id ? (
           <Screen title="Chat" back={HOME} strip={offline}>
             {missing || node ? <Nothing title="This conversation is not here">It may have been removed, or it was never shared with you.</Nothing> : <Loading />}

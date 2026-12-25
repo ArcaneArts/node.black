@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Entry, NodeRecord, Status } from '@node-black/client';
-import { isNew, listOf, moved, newIn, nextTo, sectionsOf, type Talk, talkOf, withPeople } from '../src/list.ts';
+import { inFull, isNew, listOf, moved, newIn, nextTo, sectionsOf, type Talk, talkOf, withPeople } from '../src/list.ts';
 
 const names: Record<string, string> = { sam: 'Sam', dana: 'Dana', lee: 'Lee' };
 const status = (unread = 0, mentions = 0, more: { threads?: number; quiet?: number } = {}): Status =>
@@ -35,6 +35,12 @@ test('a folder has its own channel first, then the order an Admin gave, then sec
   assert.deepEqual(sectionsOf(all, 'node:projects-crew'), ['Summer']);
   // Two folders with one name say which they are.
   assert.deepEqual(shown(listOf([talk('x'), talk('y', { above: 'archive' })])), ['archive/crew: y', 'projects/crew: x']);
+});
+
+test('where two channels have one name, each says its folder', () => {
+  const all = inFull([talk('chat'), talk('chat', { folder: 'launch' }), talk('harbor'), direct('a', ['dana'])]);
+  assert.deepEqual(all.map((one) => one.full), ['crew / chat', 'launch / chat', 'harbor', 'Dana']);
+  assert.deepEqual(all.map((one) => one.name), ['chat', 'chat', 'harbor', 'Dana']);
 });
 
 test('somebody who wants to hear nothing hears nothing', () => {

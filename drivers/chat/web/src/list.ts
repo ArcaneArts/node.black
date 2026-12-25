@@ -11,6 +11,9 @@ export interface Talk {
   /** What it is called for whoever looks: a conversation has the names of the
    * others. */
   name: string;
+  /** The same, with its folder where another one has this name: `launch / chat`.
+   * For where no heading says which folder it is in. */
+  full: string;
   /** Everyone else in a conversation. */
   people: readonly string[];
   topic: string;
@@ -54,14 +57,21 @@ export function talkOf(node: Entry, about: NodeRecord | undefined, status: Statu
   const fields = about?.fields ?? {};
   const people = (Array.isArray(fields.people) ? fields.people.map(String) : []).filter((id) => id !== me);
   const folder = node.above.at(-1);
+  // Nobody else in it: notes to oneself. Not known yet: what the node says.
+  const name = !direct ? node.name : people.length > 0 ? people.map(nameOf).join(', ') : about ? nameOf(me) : node.name;
   return {
-    id: node.ref.replace(/^node:/, ''), node, direct, people,
-    // Nobody else in it: notes to oneself. Not known yet: what the node says.
-    name: !direct ? node.name : people.length > 0 ? people.map(nameOf).join(', ') : about ? nameOf(me) : node.name,
+    id: node.ref.replace(/^node:/, ''), node, direct, people, name, full: name,
     topic: String(fields.topic ?? ''), section: String(fields.section ?? ''), position: typeof fields.position === 'number' ? fields.position : Number.MAX_SAFE_INTEGER, main: fields.main === true,
     server: !direct && folder ? { ref: folder.ref, name: folder.name } : undefined,
     ...newIn(status, direct), at: node.changed ?? 0, known: status !== undefined,
   };
+}
+
+/** Many folders have a channel called `chat`, so those say which it is. */
+export function inFull(all: readonly Talk[]): Talk[] {
+  const known = new Map<string, number>();
+  for (const one of all) if (!one.direct) known.set(one.name, (known.get(one.name) ?? 0) + 1);
+  return all.map((one) => (!one.direct && one.server && (known.get(one.name) ?? 0) > 1 ? { ...one, full: `${one.server.name} / ${one.name}` } : one));
 }
 
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });

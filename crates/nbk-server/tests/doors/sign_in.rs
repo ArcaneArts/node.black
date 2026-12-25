@@ -214,10 +214,7 @@ async fn cutting_a_session_off_works_at_once() {
         .await
         .ok();
     let got = two.get("/v1/me").await;
-    assert_eq!(
-        (got.status.as_u16(), got.error()),
-        (401, "signed_out".into())
-    );
+    assert_eq!((got.status.as_u16(), got.error()), (401, "cut_off".into()));
     // Signing out still cleans up behind it.
     let got = two.post("/auth/sign_out", json!({})).await.ok();
     two.take_cookies(&got);
