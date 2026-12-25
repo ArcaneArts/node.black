@@ -53,7 +53,9 @@ Built for accounts at another provider: see [MAIL.md](MAIL.md). What waits is an
 
 ## Chat
 
-In the style of Slack or Teams. A channel is a node and its messages are records. The Chat app lists every channel you can see. Who is in a channel is who has access to it. Files dropped into a channel are files in the tree.
+Built. [Its own page](../drivers/chat/README.md) says how it works.
+
+Still later: voice and video, and importing from Slack.
 
 ## Drivers made by AIs
 

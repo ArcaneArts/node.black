@@ -1928,6 +1928,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
+name = "nbk-chat"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "nbk-core",
+ "nbk-driver",
+ "nbk-driver-test",
+ "nbk-store",
+ "nbk-tree",
+ "pulldown-cmark",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "nbk-core"
 version = "0.0.0"
 dependencies = [
