@@ -45,6 +45,16 @@ fn names_that_are_one_file_on_a_mac_have_one_key() {
         ("CAF\u{c9}", "cafe\u{301}"),
         ("ΟΔΟΣ", "οδος"),
         ("οδοσ", "οδος"),
+        // All of these were tried on a Mac's own disk.
+        ("Masse", "Maße"),
+        ("straße", "STRASSE"),
+        ("\u{1e9e}", "ß"),
+        ("\u{17f}un", "sun"),
+        ("\u{fb01}le", "file"),
+        ("α\u{345}", "αι"),
+        ("\u{130}", "i\u{307}"),
+        ("\u{390}", "\u{1fd3}"),
+        ("\u{2126}", "ω"),
     ] {
         assert_eq!(name_key(one), name_key(other), "{one} and {other}");
     }
@@ -52,7 +62,7 @@ fn names_that_are_one_file_on_a_mac_have_one_key() {
         ("a", "b"),
         ("cafe", "café"),
         ("a b", "ab"),
-        ("Masse", "Maße"),
+        ("mase", "Maße"),
     ] {
         assert_ne!(name_key(one), name_key(other), "{one} and {other}");
     }

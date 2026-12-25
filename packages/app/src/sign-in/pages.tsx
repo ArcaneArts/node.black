@@ -4,13 +4,13 @@ import { Problem, type User } from '@node-black/client';
 import { Act, type Field, Form, Front, Loading, Strip, Text, type Values } from '@node-black/ui';
 import { Fingerprint, KeyRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { type Auth, hasPasskeys, whyNot } from './auth.ts';
+import { type Auth, whyNot } from './auth.ts';
 
 /** A button for a passkey, with what went wrong under it. */
-function WithPasskey({ label, run, main = false }: { label: string; run: () => Promise<void>; main?: boolean }) {
+function WithPasskey({ auth, label, run, main = false }: { auth: Auth; label: string; run: () => Promise<void>; main?: boolean }) {
   const [wrong, setWrong] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!hasPasskeys()) return null;
+  if (!auth.passkeysWork()) return null;
   return (
     <>
       <Act busy={busy} main={main} do={{ label, icon: Fingerprint, does: () => { setBusy(true); setWrong(null); run().catch((e: unknown) => setWrong(whyNot(e))).finally(() => setBusy(false)); } }} />
@@ -37,7 +37,7 @@ export function SignIn({ auth, onIn, why }: { auth: Auth; onIn: () => void; why?
           onIn();
         }}
       />
-      <WithPasskey label="Use a passkey" run={async () => { await auth.passkey(); onIn(); }} />
+      <WithPasskey auth={auth} label="Use a passkey" run={async () => { await auth.passkey(); onIn(); }} />
       <Text quiet small>No way in? Whoever manages users can send you a new invitation.</Text>
     </Front>
   );
@@ -46,9 +46,9 @@ export function SignIn({ auth, onIn, why }: { auth: Auth; onIn: () => void; why?
 export function Accept({ auth, code, onIn }: { auth: Auth; code: string; onIn: () => void }) {
   const [user, setUser] = useState<User | null>(null);
   const [wrong, setWrong] = useState<string | null>(null);
-  const [withPassword, setWithPassword] = useState(!hasPasskeys());
+  const [withPassword, setWithPassword] = useState(!auth.passkeysWork());
   useEffect(() => {
-    auth.invitation(code).then(setUser, (e: unknown) => setWrong(e instanceof Problem && e.wrong.error === 'not_found' ? 'This invitation was used already, or it is too old.' : (whyNot(e) ?? 'This invitation cannot be read.')));
+    auth.invitation(code).then(({ user: found }) => setUser(found), (e: unknown) => setWrong(e instanceof Problem && e.wrong.error === 'not_found' ? 'This invitation was used already, or it is too old.' : (whyNot(e) ?? 'This invitation cannot be read.')));
   }, [auth, code]);
   if (wrong) return <Front title="This link does not work" note={`${wrong} Ask whoever sent it for a new one.`} />;
   if (!user) return <Front title="Opening your invitation"><Loading /></Front>;
@@ -68,8 +68,8 @@ export function Accept({ auth, code, onIn }: { auth: Auth; code: string; onIn: (
             onIn();
           }}
         />
-      ) : <WithPasskey main label="Make a passkey" run={async () => { await auth.acceptWithPasskey(code); onIn(); }} />}
-      {hasPasskeys() && <Act plain do={{ label: withPassword ? 'Use a passkey instead' : 'Use a password instead', icon: withPassword ? Fingerprint : KeyRound, does: () => setWithPassword(!withPassword) }} />}
+      ) : <WithPasskey auth={auth} main label="Make a passkey" run={async () => { await auth.acceptWithPasskey(code); onIn(); }} />}
+      {auth.passkeysWork() && <Act plain do={{ label: withPassword ? 'Use a passkey instead' : 'Use a password instead', icon: withPassword ? Fingerprint : KeyRound, does: () => setWithPassword(!withPassword) }} />}
     </Front>
   );
 }

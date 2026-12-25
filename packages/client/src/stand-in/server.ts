@@ -126,7 +126,7 @@ const fail = (wrong: Wrong): never => {
   throw new Problem(wrong);
 };
 const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
-const nameKey = (name: string) => name.normalize('NFC').toLowerCase().replace(/ς/g, 'σ').normalize('NFC');
+const nameKey = (name: string) => name.normalize('NFD').toLowerCase().toUpperCase().toLowerCase().normalize('NFC');
 const PAGE = 1000;
 
 export function play(world: World, options: { me: string; now?: () => number; wait?: number } ): StandIn {
@@ -490,7 +490,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
 
   /** Every operation it knows, by name. */
   const does: { [O in OpId]?: (input: Input<O>, options: RunOptions, bytes: { text: string; size: number; picture: string | undefined } | undefined) => Answer<O> } = {
-    get: ({ ref }) => { const { node, into } = aim(ref); return into ? listed(node, into) : entryOf(node); },
+    // Whoever sees a name in a list cannot ask about it if they may not open it.
+    get: ({ ref }) => { const { node, into } = aim(ref); need(ref, 'read'); return into ? listed(node, into) : entryOf(node); },
     describe: ({ ref }) => {
       const node = need(ref, 'read');
       const kind = kinds.get(node.kind)?.kind ?? null;

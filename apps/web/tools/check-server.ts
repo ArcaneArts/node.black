@@ -1,0 +1,222 @@
+// Uses the app on a real server, from the first link on. It needs the program:
+//   cargo build -p nbk-cli && pnpm --dir apps/web check:server
+// NBK is another path to it, and SHOW keeps pictures of every step there.
+
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { chromium, type Page } from 'playwright';
+
+const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
+const WEB = fileURLToPath(new URL('../dist', import.meta.url));
+const { SHOW } = process.env;
+const folder = mkdtempSync(join(tmpdir(), 'nbk-web-'));
+const nbk = spawn(NBK, ['serve', '--listen', '127.0.0.1:0', '--folder', folder, '--person', 'Sam', '--web', WEB], { stdio: ['ignore', 'pipe', 'inherit'] });
+let link = '';
+for await (const line of createInterface(nbk.stdout)) {
+  link = /http:\S+\/invite\/\S+/.exec(line)?.[0] ?? '';
+  if (link) break;
+}
+if (!link) throw new Error('nbk ended before it gave a link');
+
+const browser = await chromium.launch();
+const wrong: string[] = [];
+const PASSWORD = 'ropes and tide tables';
+const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
+const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1, exact: true }).waitFor();
+let steps = 0;
+let at = 'starting';
+
+async function open(address: string): Promise<Page> {
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  // It really writes to the disk. A crowded one takes seconds to rename a file.
+  page.setDefaultTimeout(180_000);
+  page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
+  page.on('pageerror', (e) => wrong.push(`${at}: ${e.message}`));
+  await page.goto(address);
+  return page;
+}
+async function step(name: string, page: Page, does: () => Promise<unknown>): Promise<void> {
+  at = name;
+  const start = Date.now();
+  try {
+    await does();
+  } finally {
+    steps += 1;
+    if (SHOW) await page.screenshot({ path: join(SHOW, `${String(steps).padStart(2, '0')} ${name}.png`) }).catch(() => {});
+  }
+  console.log(` ok  ${name} (${Date.now() - start} ms)`);
+}
+
+try {
+  const sam = await open(link);
+  const { origin } = new URL(link);
+  await step('the first link lets somebody in', sam, async () => {
+    await sam.getByRole('heading', { name: 'Welcome, Sam' }).waitFor();
+    const other = sam.getByRole('button', { name: 'Use a password instead' });
+    if (await other.count()) await other.click();
+    await sam.locator('input[type=password]').fill(PASSWORD);
+    await sam.getByRole('button', { name: 'Start' }).click();
+    await sam.getByRole('treegrid').or(sam.getByText(/^Nothing in/)).first().waitFor();
+  });
+  await step('a folder is made and named', sam, async () => {
+    await sam.getByRole('button', { name: 'Add', exact: true }).click();
+    await sam.getByRole('menuitem', { name: 'Folder', exact: true }).click();
+    await sam.getByRole('textbox', { name: 'Name' }).fill('projects');
+    await sam.keyboard.press('Enter');
+    await sam.locator(row('projects')).dblclick();
+    await heading(sam, 'projects');
+  });
+  await step('files are dropped into it', sam, async () => {
+    const data = await sam.evaluateHandle(() => {
+      const all = new DataTransfer();
+      all.items.add(new File(['# Launch\n\nWe open in January.\n\nAsk Lee.\n'], 'launch.md'));
+      all.items.add(new File([new Uint8Array(5 << 20)], 'five megabytes.bin'));
+      return all;
+    });
+    // Once a row is there it stays, from being sent until it has arrived.
+    await sam.evaluate(() => {
+      const seen = new Set<string>();
+      const gone = new Set<string>();
+      Object.assign(window, { gone });
+      new MutationObserver(() => {
+        const now = new Set([...document.querySelectorAll('[role=row] b')].map((one) => one.textContent));
+        for (const one of seen) if (!now.has(one)) gone.add(one);
+        for (const one of now) seen.add(one);
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await sam.dispatchEvent('.nb-screen', 'dragenter', { dataTransfer: data });
+    await sam.dispatchEvent('.nb-screen', 'drop', { dataTransfer: data });
+    await sam.locator(row('launch.md')).waitFor();
+    await sam.locator(row('five megabytes.bin')).waitFor();
+    await sam.waitForFunction(() => !document.body.innerText.includes('Sending,'));
+    await sam.waitForTimeout(500);
+    const gone = await sam.evaluate(() => [...(window as unknown as { gone: Set<string> }).gone]);
+    if (gone.length > 0) throw new Error(`gone for a moment: ${gone.join(', ')}`);
+  });
+  await step('text is typed and saved', sam, async () => {
+    await sam.locator(row('launch.md')).dblclick();
+    await sam.locator('.nb-canvas .cm-line', { hasText: 'We open in January.' }).click();
+    await sam.keyboard.press('End');
+    await sam.keyboard.type(' On the 14th.');
+    await sam.waitForTimeout(1500);
+    await sam.getByText('Saving', { exact: true }).waitFor({ state: 'detached' });
+    const text = await sam.evaluate(async () => (await fetch('/v1/read?ref=/projects/launch.md')).text());
+    if (text !== '# Launch\n\nWe open in January. On the 14th.\n\nAsk Lee.\n') throw new Error(`it says ${JSON.stringify(text)}`);
+  });
+  await step('the versions are there', sam, async () => { await sam.getByText(/^\d+ versions$/).waitFor(); });
+  // Unsupported until the tree has them.
+  const talks = await sam.evaluate(async () => (await fetch('/v1/comments?ref=/projects/launch.md')).status !== 422);
+  if (!talks) console.log(' --  comments are not there yet');
+  else await step('a comment is written', sam, async () => {
+    await sam.locator('.nb-compose [contenteditable=true]').click();
+    await sam.keyboard.type('Is the 14th a Thursday?');
+    await sam.keyboard.press('Enter');
+    await sam.locator('.nb-talk', { hasText: 'Is the 14th a Thursday?' }).waitFor();
+  });
+  let invitation = '';
+  await step('somebody is invited', sam, async () => {
+    const me = await sam.evaluate(async () => (await (await fetch('/v1/me')).json()) as { users: string });
+    await sam.goto(`${origin}/node/${me.users.slice(5)}`);
+    await sam.getByRole('button', { name: 'Add', exact: true }).click();
+    await sam.getByRole('menuitem', { name: 'Person or AI' }).click();
+    await sam.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Lee');
+    await sam.getByRole('dialog').getByRole('button', { name: 'Make a link' }).click();
+    invitation = await sam.getByRole('dialog').getByText(/\/invite\//).innerText();
+    await sam.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+    await heading(sam, 'lee');
+  });
+  const lee = await open(invitation.replace(/\s/g, ''));
+  // The browser plays a device that knows Lee's finger.
+  const device = await lee.context().newCDPSession(lee);
+  await device.send('WebAuthn.enable');
+  await device.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  await step('they come in with a passkey, and see nothing that is not theirs', lee, async () => {
+    await lee.getByRole('heading', { name: 'Welcome, Lee' }).waitFor();
+    await lee.getByRole('button', { name: 'Make a passkey' }).click();
+    await heading(lee, 'lee');
+    await lee.getByText('Nothing in lee yet').waitFor();
+    if (await lee.getByText('Organization').count()) throw new Error('their folder is taken for the top');
+    if (await lee.getByRole('link', { name: 'Home' }).count()) throw new Error('there is a way to a top they cannot open');
+    const got = await lee.evaluate(async () => (await fetch('/v1/read?ref=/projects/launch.md')).status);
+    if (got === 200) throw new Error('Lee can read what was never shared');
+  });
+  await step('a folder is shared with them, and they are told', sam, async () => {
+    await sam.goto(`${origin}/at/projects?share=${await sam.evaluate(async () => ((await (await fetch('/v1/get?ref=/projects')).json()) as { ref: string }).ref)}`);
+    await sam.getByRole('searchbox', { name: 'Add or find someone' }).fill('le');
+    await sam.getByRole('dialog').getByRole('button', { name: /Lee/ }).click();
+    await sam.getByRole('dialog').getByRole('radio', { name: /Write/ }).click();
+    await sam.getByRole('dialog').getByRole('button', { name: 'Share', exact: true }).click();
+    await lee.goto(`${origin}/shared`);
+    await lee.getByRole('main').getByRole('link', { name: /projects/ }).click();
+    await lee.locator(row('launch.md')).dblclick();
+    await lee.locator('.nb-canvas .cm-line', { hasText: 'On the 14th.' }).waitFor();
+  });
+  await step('what one types arrives at the other', lee, async () => {
+    await lee.locator('.nb-canvas .cm-line', { hasText: 'Ask Lee.' }).click();
+    await lee.keyboard.press('End');
+    await lee.keyboard.type(' That is me.');
+    await sam.goto(`${origin}/at/projects/launch.md`);
+    await sam.locator('.nb-canvas .cm-line', { hasText: 'That is me.' }).waitFor();
+  });
+  await step('they hear that it was shared, and that they are mentioned', lee, async () => {
+    await sam.locator('.nb-compose [contenteditable=true]').click();
+    await sam.keyboard.type('Can you open that day, @le');
+    await sam.getByRole('option', { name: /Lee/ }).waitFor();
+    await sam.keyboard.press('Enter');
+    await sam.keyboard.press('Enter');
+    await sam.locator('.nb-talk', { hasText: 'Can you open that day' }).waitFor();
+    await lee.locator('.nb-side').getByRole('link', { name: /Notices/ }).click();
+    const heard = lee.getByRole('list', { name: 'Notices' }).or(lee.getByLabel('Notices')).last();
+    await heard.getByText(/shared/).waitFor();
+    await heard.getByText(/Can you open that day/).waitFor();
+  });
+  await step('the passkey lets them in again', lee, async () => {
+    await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
+    await lee.getByRole('button', { name: 'Sign out' }).click();
+    await lee.getByRole('heading', { name: 'Sign in' }).waitFor();
+    await lee.getByRole('button', { name: 'Use a passkey' }).click();
+    await lee.locator('.nb-shell').waitFor();
+  });
+  await step('the trash gives it back', sam, async () => {
+    await sam.goto(`${origin}/at/projects`);
+    await sam.locator(row('five megabytes.bin')).click({ button: 'right' });
+    await sam.getByRole('menuitem', { name: 'Move to trash' }).click();
+    await sam.locator(row('five megabytes.bin')).waitFor({ state: 'detached' });
+    await sam.getByRole('button', { name: 'Undo' }).click();
+    await sam.locator(row('five megabytes.bin')).waitFor();
+  });
+  await step('signing out, and in again with the password', sam, async () => {
+    await sam.locator('.nb-side').getByRole('link', { name: 'Sam' }).click();
+    await sam.getByRole('button', { name: 'Sign out' }).click();
+    await sam.getByRole('heading', { name: 'Sign in' }).waitFor();
+    await sam.getByRole('textbox', { name: 'Name' }).fill('sam');
+    await sam.locator('input[type=password]').fill(PASSWORD);
+    await sam.keyboard.press('Enter');
+    await sam.locator('.nb-shell').waitFor();
+  });
+  await step('without the server it says so, and still shows what was open', sam, async () => {
+    await sam.goto(`${origin}/at/projects`);
+    await sam.locator(row('launch.md')).waitFor();
+    nbk.kill('SIGKILL');
+    await sam.getByText('No connection.').waitFor();
+    await sam.locator(row('launch.md')).waitFor();
+  });
+} catch (e) {
+  wrong.push(`${at}: ${e instanceof Error ? e.message.split('\n').slice(0, 5).join('\n     ') : String(e)}`);
+} finally {
+  await browser.close();
+  if (nbk.exitCode === null && nbk.signalCode === null) {
+    nbk.kill('SIGKILL');
+    await once(nbk, 'exit');
+  }
+  rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+}
+if (wrong.length > 0) {
+  console.error(`FAIL ${[...new Set(wrong)].join('\nFAIL ')}`);
+  process.exitCode = 1;
+}

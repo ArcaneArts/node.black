@@ -9,7 +9,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Changing contents and records of one node takes two saves.
 - If a flush itself fails and the program then dies, the change that was refused can still turn up. Sending the same request again is safe.
 - Making thousands of nodes at once gets slower as the store grows, because SQLite moves its log into the file after every 4 MB. A longer log would be faster and would make somebody wait longer now and then.
-- Never tried on Windows, on a network disk, or by cutting the power.
+- Never tried on Windows, on a network disk, or by cutting the power of a real computer. Copies of a small disk stood in for that, on macOS only.
 - What programs such as Git write in a node's folder is not flushed by the store.
 - After an older `org.db` is put back, records that changed since the backup are missing from the list of what points at a node, until they change again.
 - After an older copy of one node's file is put back, a device that has the newer one is not told until something in that node changes.
@@ -91,6 +91,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A PDF that opens without a password but forbids printing or copying cannot be read. Many banks send those.
 - `text.md` and `inside` of a file are worked out again each time, and only for files up to 128 MB. Search takes files apart up to 64 MB.
 - `text.md` is always about the newest version, also when somebody looks at an older one.
+- Photos in HEIC, as iPhones take them, have no small copy, and only Safari shows them.
+- Small copies are made again each time somebody asks for one.
+- `about.json` of a video over 128 MB does not say how long it is.
+- On a phone, a PDF shows its text and not its pages.
+- A PDF from our server was only looked at in Chromium.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
 ## Calendar
@@ -104,8 +109,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - `understand` and `quick_add` know English only.
 ## Web app
 
-- There is no server behind it yet. `apps/web` runs on made-up data in memory, also where it says "Sign in".
-- Passkeys were written and only tried with a made-up server.
+- On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
+- Passkeys were tried with a device that the browser plays, and with no real one.
+- Links to a file beside a page, and pictures there, do not work for somebody who cannot open the top. They see no path to that folder, and the server finds things only by a whole path or by their ID.
 - Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
 - The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
 - A folder on that map shows at most twelve folders in it, and three levels.
@@ -131,7 +137,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Of one text, 16 MB are indexed. What comes after that is not found.
 - Two words that are more than 32 KB apart in a long text do not find it together, unless one of them is in its name.
 - How long a search takes says a little about what somebody cannot open. In a debug build, a word in 8,000 closed notes took 0.6 ms, or 1.8 ms for somebody with 110 folders, against 0.1 ms for a word that is nowhere. With 50 closed notes there was no difference.
-- Something that was just changed or renamed is not found until it was read again, which is usually a moment later.
+- Something that was just changed or renamed is not found until it was read again, which is usually a moment later. After a column or status of a very large table was renamed, that takes minutes for its rows.
+- If somebody changes what they are called, texts that name them, such as the rows of a table, are found by the old name until they change.
 - Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
@@ -193,7 +200,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
 - There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
 - Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
-- The web app hears of a change within five seconds, because it asks. Who is there and who is typing it does not hear at all, until there is a lasting connection.
 - Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
 
