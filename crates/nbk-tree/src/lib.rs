@@ -19,10 +19,12 @@ mod host;
 mod ids;
 mod live;
 mod nodes;
+mod notices;
 mod past;
 mod people;
 mod place;
 mod records;
+mod runs;
 mod stored;
 mod trash;
 mod tree;
@@ -85,6 +87,7 @@ pub(crate) struct Inner {
     uploads: contents::Uploads,
     live: live::Live,
     defined: acting::Defined,
+    runs: runs::Runs,
     turns: acting::Turns,
     /// This very tree, for calls to drivers, which outlive a borrow.
     this: OnceLock<Weak<Inner>>,

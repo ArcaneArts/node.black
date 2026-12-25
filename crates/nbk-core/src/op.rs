@@ -760,6 +760,13 @@ operations! {
         ids: Option<Vec<String>>,
     }
 
+    /// The file that came with a notice, as text. You may read it even if you
+    /// cannot open what the notice is about.
+    ReadNotice "read_notice" (Looks, Needs::SignIn) -> Contents {
+        /// The notice.
+        id: String,
+    }
+
     /// What you are told about: your quiet hours, and the nodes you silenced.
     GetNoticeSettings "get_notice_settings" (Looks, Needs::SignIn) -> NoticeSettings {}
 

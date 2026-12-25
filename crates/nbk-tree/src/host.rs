@@ -5,6 +5,7 @@ use crate::contents::{Slowly, Waiting};
 use crate::drivers::{Known, OWNER};
 use crate::find::Found;
 use crate::people::Me;
+use crate::runs::Run;
 use crate::{Inner, hold, ids, not_yet};
 use nbk_core::{ConnectionKind, Level, Result};
 use nbk_driver::{
@@ -15,7 +16,7 @@ use nbk_store::{Error as Stored, Held};
 use std::collections::BTreeSet;
 use std::io::Cursor;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use tokio::io::AsyncReadExt;
 use tokio::runtime::Handle;
 
@@ -34,6 +35,10 @@ pub(crate) struct Eyes {
     new: bool,
     /// Blobs that were stored for this call.
     held: Mutex<Vec<Held>>,
+    /// The run this is for, if a runner is working.
+    run: Option<Arc<Run>>,
+    /// The same eyes, for what outlives a borrow.
+    this: Weak<Eyes>,
 }
 
 type Answered<T> = nbk_driver::Result<T>;
@@ -306,8 +311,16 @@ impl Host for Eyes {
         not_yet("asking which records changed").map_err(for_driver)
     }
 
-    async fn save(&self, _node: &str, _outcome: Outcome) -> Answered<()> {
-        not_yet("saving in the middle of a run").map_err(for_driver)
+    async fn save(&self, _node: &str, outcome: Outcome) -> Answered<()> {
+        let missing = || Error::broken("only a runner saves on the way");
+        let run = self.run.clone().ok_or_else(missing)?;
+        let eyes = self.this.upgrade().ok_or_else(missing)?;
+        // Checking asks the driver again, and this thread is busy with it.
+        let saving = move || eyes.tree.save_halfway(&eyes, &run, outcome);
+        let saved = tokio::task::spawn_blocking(saving).await;
+        saved
+            .map_err(|e| Error::broken(e.to_string()))?
+            .map_err(for_driver)
     }
 
     async fn contents(&self, _node: &str) -> Answered<Option<Body>> {
@@ -368,8 +381,24 @@ impl Host for Eyes {
 impl Inner {
     /// What a call to a driver can reach.
     pub fn host(&self, node: &str, known: &Known, me: Option<&Me>, new: bool) -> Arc<Eyes> {
+        self.eyes_for(node, known, me, new, None)
+    }
+
+    /// The same for a runner.
+    pub fn host_for(&self, node: &str, known: &Known, me: Option<&Me>, run: Arc<Run>) -> Arc<Eyes> {
+        self.eyes_for(node, known, me, false, Some(run))
+    }
+
+    fn eyes_for(
+        &self,
+        node: &str,
+        known: &Known,
+        me: Option<&Me>,
+        new: bool,
+        run: Option<Arc<Run>>,
+    ) -> Arc<Eyes> {
         let personal = known.kind.records.iter().filter(|r| r.personal);
-        Arc::new(Eyes {
+        Arc::new_cyclic(|this| Eyes {
             tree: self.arc(),
             node: node.to_owned(),
             user: me.map(|me| me.id().to_string()),
@@ -378,15 +407,22 @@ impl Inner {
             personal: personal.map(|r| r.id.clone()).collect(),
             new,
             held: Mutex::default(),
+            run,
+            this: this.clone(),
         })
     }
 
     pub fn context(&self, me: &Me, node: Node, level: Level, host: Arc<Eyes>) -> Cx {
+        Cx::new(node, self.driver_caller(me, level), me.now, host)
+    }
+
+    /// Somebody, as a driver knows them.
+    pub fn driver_caller(&self, me: &Me, level: Level) -> Caller {
         let named =
             |c: &&nbk_core::Connection| matches!(c.kind, ConnectionKind::Ai | ConnectionKind::Key);
         let connection = me.connection.as_ref();
         let connection = connection.map(|one| self.connection(&me.person, one));
-        let caller = Caller {
+        Caller {
             user: Some(me.id().to_string()),
             name: me.person.account.name.clone(),
             email: me.person.email(),
@@ -394,8 +430,7 @@ impl Inner {
             through: connection.as_ref().filter(named).map(|c| c.name.clone()),
             ai: me.ai,
             level,
-        };
-        Cx::new(node, caller, me.now, host)
+        }
     }
 
     /// The eyes of a caller on a node that is there.

@@ -33,6 +33,7 @@ impl Tree {
             live: live::Live::new(),
             sharing: Default::default(),
             defined: Default::default(),
+            runs: Default::default(),
             turns: Default::default(),
             this: Default::default(),
         };
@@ -163,8 +164,14 @@ impl Inner {
     ) -> Result<Answer> {
         let me = self.me(caller)?;
         let by = me.by(request.id.as_deref());
-        let at = self.gate(&me, &request.op)?;
-        self.act(&me, &by, request.op, at, bytes, work)
+        // Only an AI is let off asking for access by itself.
+        let op = me.ai.then(|| request.op.clone());
+        let done = self.gate(&me, &request.op);
+        let done = done.and_then(|at| self.act(&me, &by, request.op, at, bytes, work));
+        if let (Some(op), Err(Error::NoAccess { needs })) = (op, &done) {
+            self.ran_into(&me, &op, *needs);
+        }
+        done
     }
 
     /// What every operation has to pass. It goes by the list of operations, so
@@ -279,16 +286,18 @@ impl Inner {
             Op::Search(_) => return not_yet("search"),
             Op::Backlinks(_) => return not_yet("backlinks"),
             Op::SetSecret(_) => return not_yet("keeping a secret for a node"),
-            Op::AskAccess(_) | Op::RefuseAccess(_) => return not_yet("asking for access"),
+            Op::AskAccess(it) => Answer::AskAccess(self.ask_access(me, &it)?),
+            Op::RefuseAccess(it) => Answer::RefuseAccess(self.refuse(me, &at()?, &it.user)?),
             Op::RemoveUser(_) => return not_yet("removing a user"),
             Op::Comments(_) | Op::Comment(_) | Op::SetComment(_) | Op::Resolve(_) => {
                 return not_yet("comments");
             }
-            Op::Notices(_)
-            | Op::SeeNotices(_)
-            | Op::GetNoticeSettings(_)
-            | Op::SetQuiet(_)
-            | Op::Silence(_) => return not_yet("notices"),
+            Op::Notices(it) => Answer::Notices(self.notices(me, &it)?),
+            Op::SeeNotices(it) => Answer::SeeNotices(self.see_notices(me, it.ids)?),
+            Op::ReadNotice(it) => Answer::ReadNotice(self.read_notice(me, &it.id)?),
+            Op::GetNoticeSettings(_) => Answer::GetNoticeSettings(self.notice_settings(me)?),
+            Op::SetQuiet(it) => Answer::SetQuiet(self.set_quiet(me, it)?),
+            Op::Silence(it) => Answer::Silence(self.silence(me, &at()?, it.tell)?),
         })
     }
 }

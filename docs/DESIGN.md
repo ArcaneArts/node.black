@@ -283,6 +283,22 @@ Search results are filtered by access before they are counted. A count is a leak
 - **Undoing an undo** puts everything back. It is a change like any other.
 - Undo needs what the change itself needed. Taking back a share takes Admin.
 
+### Telling people, and asking for access
+
+- **Who is told** is decided when the change is saved, and saved with it. The driver says "everyone", "whoever is here", "the Admins" or one person. The core leaves out whoever did it by hand, people who cannot open the node, people who silenced it, and anybody the driver says does not want it. What an AI does on your account was not you, so you are told.
+- **Silencing** works on any node and everything in it: everything, only what is for me in person, or nothing. Quiet hours go by the clock of the device that would make the noise.
+- **An invitation** can reach somebody who cannot open the node. They get the sentence and the file in it, and not even the name of the node.
+- **Asking for access** answers the same whether or not there is something. The Admins get one notice for each person who asks, however often. An AI that runs into something closed asks by itself. If it is on your account and you could open the thing, you are the one who is asked, because it is your limit.
+
+### Runners
+
+- A runner runs by the clock, soon after its node changed, all the time, or at a moment somebody asked for. One runner of a node never runs twice at once, and what is asked for during a run leads to another.
+- A run is nobody, or the person who asked for it, with what they can open by then. If they cannot open the node any more, nothing runs.
+- If the program dies during a run, it is done again, and saving the same thing twice changes nothing.
+- A runner that fails is tried again after 2, 4, 8 seconds and so on, up to an hour. After three times in a row the node says that it is stuck, and why.
+- What a runner changed is no reason for itself to run again.
+- In the trash, runners rest.
+
 ### When a driver does something wrong
 
 It is asked on the thread of the one call it is for. If it panics, that call fails. If it takes too long, the call fails and whatever it returns later is not saved. Everything it returns is checked before anything is saved: the types of all fields, blobs that nobody stored, refs that are none, sentences without their values, and changes to what others see by somebody who only has Read.

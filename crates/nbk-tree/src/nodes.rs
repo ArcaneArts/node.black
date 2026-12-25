@@ -270,6 +270,11 @@ impl Inner {
         let vetted = self.vet(&cx, &host, known, &known.kind, outcome, false, work)?;
         let more = weight(&vetted.outcome, &host.held());
         self.has_room(&folder.place, more)?;
+        let doer = (!me.ai).then(|| me.id());
+        let kind = &vetted.kind;
+        let notices = &vetted.notices;
+        let tell = self.tells(doer, &folder.place, &cx.node, known, kind, notices, work)?;
+        let told: Vec<_> = tell.iter().map(|tell| tell.user.clone()).collect();
         let made = self.storage.create(Create {
             id: id.clone(),
             parent: Some(folder_id.to_string()),
@@ -280,10 +285,11 @@ impl Inner {
             blobs: host.held(),
             also: vec![],
             said: vec![said("_made", "added it")],
-            tell: vec![],
+            tell,
         });
         let made = made.map_err(|e| self.wrong(e))?;
         self.tell();
+        self.live.told(told);
         let entry = self.entry_now(me, &stored::id(&made.node)?)?;
         let reply = made.reply;
         Ok(Made { entry, reply })
@@ -450,7 +456,13 @@ impl Inner {
         };
         let cx = self.cx(me, at)?;
         let name = &known.kind.name;
-        let health = work.ask(self.patience, name, known.driver.health(&cx));
+        let mut health = work.ask(self.patience, name, known.driver.health(&cx));
+        // Something that fails again and again is not fine, whatever it says.
+        if let (Ok(nbk_driver::Health::Fine), Some(why)) =
+            (&health, self.runs.trouble(&at.entry.id))
+        {
+            health = Ok(nbk_driver::Health::Stuck { why, fix: None });
+        }
         Ok(Status {
             // A driver that cannot say how it is doing is not doing well.
             health: health.unwrap_or_else(|e| nbk_driver::Health::Stuck {

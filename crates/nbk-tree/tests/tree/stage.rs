@@ -224,6 +224,8 @@ impl Driver for Basics {
 struct Lists;
 
 pub static CALLS: AtomicU32 = AtomicU32::new(0);
+/// Whom a runner has worked for.
+pub static RAN_FOR: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 #[async_trait]
 impl Driver for Lists {
@@ -260,11 +262,33 @@ impl Driver for Lists {
                     .input(vec![FieldDef::new("at", "At", Holds::Number).required()]),
                 ActionDef::new("clear", "Clear").needs(Level::Admin),
                 ActionDef::new("send", "Send").outside(),
+                ActionDef::new("tell", "Tell").input(vec![
+                    FieldDef::new("to", "To", Holds::Text).required(),
+                    FieldDef::new("about", "About", Holds::Text),
+                    FieldDef::new("outside", "Outside", Holds::Bool),
+                ]),
+                ActionDef::new("later", "Later")
+                    .needs(Level::Read)
+                    .input(vec![
+                        FieldDef::new("runner", "Runner", Holds::Text).required(),
+                        FieldDef::new("at", "At", Holds::Time).required(),
+                        FieldDef::new("mine", "Mine", Holds::Bool),
+                    ]),
                 ActionDef::new("misbehave", "Misbehave")
                     .needs(Level::Read)
                     .input(misdeed),
             ],
             activity: vec![ActivityDef::new("added", "added {title}")],
+            notices: vec![
+                NoticeDef::new("new", "{title} is new"),
+                NoticeDef::new("invited", "you are invited to {title}").reaches(),
+            ],
+            runners: ["later", "careful", "broken"]
+                .map(|id| RunnerDef {
+                    id: id.into(),
+                    when: When::Asked,
+                })
+                .into(),
             live: vec![LiveDef {
                 id: "typing".into(),
                 needs: Level::Write,
@@ -284,7 +308,7 @@ impl Driver for Lists {
             id: "lists".into(),
             version: "0".into(),
             contract: CONTRACT,
-            kinds: vec![list, grid],
+            kinds: vec![list, grid, busy()],
         }
     }
 
@@ -336,6 +360,49 @@ impl Driver for Lists {
                 let sent = Record::new("thing", cx.new_id()).with("title", "sent");
                 Ok(Outcome::default().say("added", &sent).put(sent))
             }
+            "tell" => {
+                let to = match call.input["to"].as_str().unwrap() {
+                    "everyone" => To::Everyone,
+                    "here" => To::Here,
+                    "admins" => To::Admins,
+                    user => To::User(user.into()),
+                };
+                let outside = call.input.get("outside") == Some(&json!(true));
+                let text = b"BEGIN:INVITATION".to_vec();
+                let file = cx.put_blob("invitations", text).await?;
+                let notice = |to| Notice {
+                    to,
+                    id: if outside { "invited" } else { "new" }.into(),
+                    values: json!({ "title": "A boat", "secret": "x" })
+                        .as_object()
+                        .cloned()
+                        .unwrap(),
+                    about: call
+                        .input
+                        .get("about")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                    file: outside.then(|| file.clone()),
+                };
+                let mut notices = vec![notice(to)];
+                if call.input.contains_key("about") {
+                    notices.push(notice(To::Everyone));
+                }
+                let out = Outcome {
+                    notices,
+                    ..Outcome::default()
+                };
+                let said = Record::new("thing", cx.new_id()).with("title", "told");
+                Ok(out.say("added", &said).put(said.with("file", file.id)))
+            }
+            "later" => {
+                let runner = call.input["runner"].as_str().unwrap();
+                let at = call.input["at"].as_i64().unwrap();
+                Ok(match call.input.get("mine") {
+                    Some(Value::Bool(true)) => Outcome::default().wake_me(runner, at),
+                    _ => Outcome::default().wake(runner, at),
+                })
+            }
             "clear" => {
                 let all = cx.all(Query::of("thing", 0)).await?;
                 Ok(all.iter().fold(Outcome::default(), Outcome::remove))
@@ -343,6 +410,57 @@ impl Driver for Lists {
             "misbehave" => misbehave(call.input["how"].as_str().unwrap()).await,
             other => Err(nbk_driver::Error::unsupported(other)),
         }
+    }
+
+    async fn run(&self, cx: &Cx, runner: &str, memo: Value) -> Did<Outcome> {
+        let times = memo.as_i64().unwrap_or_default() + 1;
+        let thing = |title: String| Record::new("thing", cx.new_id()).with("title", title);
+        let mut out = match runner {
+            "later" => {
+                // Whoever asked has their own mark, and nobody else's.
+                let mark = cx.find("mark", "here").await?;
+                let mark = mark.and_then(|mark| mark.number("at"));
+                let who = &cx.caller.name;
+                RAN_FOR.lock().unwrap().push(who.clone());
+                let new = thing(format!("{who} {mark:?} {times}"));
+                Outcome::default()
+                    .tell(To::Everyone, "new", &new)
+                    .say("added", &new)
+                    .put(new)
+            }
+            "careful" => {
+                let sending = thing("sending".into());
+                cx.save(
+                    Outcome::default()
+                        .say("added", &sending)
+                        .put(sending.clone()),
+                )
+                .await?;
+                // Reading shows it, so after a crash it would know.
+                let seen = cx.record("thing", &sending.id).await?;
+                Outcome::default()
+                    .say("added", &seen)
+                    .patch(seen.with("title", "sent"))
+            }
+            "broken" => return Err(nbk_driver::Error::unsupported("anything")),
+            "clock" | "after" => {
+                let count = cx.count(&Query::of("thing", 0)).await?;
+                let all = Record::new("thing", runner).with("title", format!("{runner} {times}"));
+                Outcome::default()
+                    .say("added", &all)
+                    .put(all.with("count", count))
+            }
+            "always" => std::future::pending().await,
+            other => return Err(nbk_driver::Error::unsupported(other)),
+        };
+        out.memo = json!(times);
+        Ok(out)
+    }
+
+    /// Nobody whose mark is at -1 wants to hear anything.
+    async fn wants(&self, cx: &Cx, _notice: &Notice) -> Did<bool> {
+        let mark = cx.find("mark", "here").await?;
+        Ok(mark.and_then(|mark| mark.number("at")) != Some(-1))
     }
 
     async fn check(&self, _cx: &Cx, edits: &[Edit]) -> Did<()> {
@@ -373,6 +491,30 @@ impl Driver for Lists {
                 .with("title", "changed on the way out")
         };
         Ok(records.into_iter().map(double).collect())
+    }
+}
+
+/// A list that has work to do all the time.
+fn busy() -> Kind {
+    let runner = |id: &str, when| RunnerDef {
+        id: id.into(),
+        when,
+    };
+    let thing = vec![
+        FieldDef::new("title", "Title", Holds::Text).required(),
+        FieldDef::new("count", "Count", Holds::Number),
+        FieldDef::new("double", "Double", Holds::Number).worked_out(),
+    ];
+    Kind {
+        records: vec![RecordDef::new("thing", thing.clone())],
+        actions: vec![ActionDef::new("add", "Add").input(thing[..2].to_vec())],
+        activity: vec![ActivityDef::new("added", "added {title}")],
+        runners: vec![
+            runner("clock", When::Every(60)),
+            runner("after", When::Changed),
+            runner("always", When::Always),
+        ],
+        ..Kind::records("busy", "Busy list")
     }
 }
 
