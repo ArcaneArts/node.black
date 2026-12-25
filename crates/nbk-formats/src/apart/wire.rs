@@ -2,6 +2,7 @@
 //! two lengths, some JSON, and bytes that are not JSON, such as an attachment.
 
 use super::ask::Bytes;
+use crate::photo::Small;
 use crate::{Error, Limit, Result};
 use serde::{Serialize, de::DeserializeOwned};
 use std::io::Write;
@@ -51,6 +52,20 @@ impl Answer for Bytes {
     }
     fn unpack(packed: Packed) -> Result<Self> {
         Ok(Self(packed.bytes))
+    }
+}
+
+impl Answer for Small {
+    fn pack(self) -> Result<Packed> {
+        Ok(Packed {
+            bytes: self.bytes,
+            ..self.about.pack()?
+        })
+    }
+    fn unpack(mut packed: Packed) -> Result<Self> {
+        let bytes = std::mem::take(&mut packed.bytes);
+        let about = Answer::unpack(packed)?;
+        Ok(Self { about, bytes })
     }
 }
 
