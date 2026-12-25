@@ -50,6 +50,7 @@ key = (await ask<{ key: string }>('accept', { code, password: 'ropes and tide ta
 const wrong: string[] = [];
 let at = 'starting';
 let steps = 0;
+let page = '';
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 820 };
 
@@ -163,6 +164,7 @@ try {
   await step('the page says when it is gone', sam, async () => {
     await sam.locator('[role=row]:has(b:text-is("workshop"))').dblclick();
     await heading(sam, 'workshop');
+    page = new URL(sam.url()).pathname;
     running.at(-1)?.kill('SIGKILL');
     await sam.getByText('It is not connected.').waitFor();
   });
@@ -172,13 +174,13 @@ try {
     const story = jobs.items.find((one) => one.title.startsWith('Train'))?.id;
     const tide = jobs.items.find((one) => one.title === 'Tide tables')?.id;
     for (const [name, browser, dark, phone] of [['dark', chrome, true, false], ['phone', safari, false, true], ['phone dark', safari, true, true]] as const) {
-      const page = await open(browser, dark, phone);
-      for (const [what, where] of [['computer', '/workshop'], ['jobs', '/apps/computers/jobs'], ['computers', '/apps/computers'], ['failed', `/apps/computers/job/${tide}`], ['waiting', `/apps/computers/job/${story}`]] as const) {
-        await page.goto(`${origin}${where}`);
-        await page.waitForTimeout(1500);
-        await page.screenshot({ path: join(SHOW, `${name}, ${what}.png`) });
+      const other = await open(browser, dark, phone);
+      for (const [what, where] of [['computer', page], ['jobs', '/apps/computers/jobs'], ['computers', '/apps/computers'], ['failed', `/apps/computers/job/${tide}`], ['waiting', `/apps/computers/job/${story}`]] as const) {
+        await other.goto(`${origin}${where}`);
+        await other.waitForTimeout(1500);
+        await other.screenshot({ path: join(SHOW, `${name}, ${what}.png`) });
       }
-      const sideways = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+      const sideways = await other.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       if (sideways) wrong.push(`${name}: it scrolls sideways`);
     }
   }

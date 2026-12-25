@@ -275,6 +275,11 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A130 | The line between a computer and its server is encrypted by itself, also inside TLS, because many servers are at home without a certificate. |
 | A131 | Who used a computer for what is shown to whoever has Write there. Read sees that it exists, whether it is there, its system, its tags and what it allows. |
 | A132 | A mistake in the settings file of a computer closes everything on it until the mistake is gone. |
+| A133 | A job belongs to a node, such as a folder, a computer or a repository, and not to a queue that somebody has to make first. Read there sees it with its output, Write starts and stops it. |
+| A134 | A job runs for whoever started it, on computers where they have Write. A computer in somebody's own folder only takes jobs from that folder, or that name it, because what runs after a push may be written by somebody else. |
+| A135 | A job is tried once unless it says otherwise. A computer that went away counts as a try. |
+| A136 | A computer ends its jobs when it has not heard of the server for a minute, and the server gives them to another one after a minute and a half. So a job never runs twice at once, and one that was cut off waits that long. |
+| A137 | Jobs and what they printed are not in the backups, and are kept for 90 days. |
 
 ## Open questions
 

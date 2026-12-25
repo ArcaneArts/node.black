@@ -13,8 +13,14 @@ use std::time::Duration;
 fn turns(job: &Value) -> Vec<(u64, bool, bool)> {
     let all = job["turns"].as_array().unwrap().iter();
     let is = |turn: &Value, what: &str| turn[what].as_bool().unwrap();
-    all.map(|turn| (turn["turn"].as_u64().unwrap(), is(turn, "lost"), is(turn, "refused")))
-        .collect()
+    all.map(|turn| {
+        (
+            turn["turn"].as_u64().unwrap(),
+            is(turn, "lost"),
+            is(turn, "refused"),
+        )
+    })
+    .collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -36,7 +42,10 @@ async fn a_job_runs_and_everybody_who_may_reads_along() {
     have.print("one\n").await;
     let ask = json!({ "id": id, "wait": 20 });
     let first = stage.ok(&lee, "job_output", ask).await;
-    assert_eq!((&first["text"], &first["over"]), (&json!("one\n"), &json!(false)));
+    assert_eq!(
+        (&first["text"], &first["over"]),
+        (&json!("one\n"), &json!(false))
+    );
     let ask = json!({ "id": id, "after": first["next"], "wait": 20 });
     let more = async {
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -45,7 +54,10 @@ async fn a_job_runs_and_everybody_who_may_reads_along() {
     let (second, ()) = tokio::join!(stage.ok(&lee, "job_output", ask), more);
     assert_eq!(second["text"], "two\n");
     let job = stage.job(&id).await;
-    assert_eq!((&job["state"], &job["title"]), (&json!("running"), &json!("make")));
+    assert_eq!(
+        (&job["state"], &job["title"]),
+        (&json!("running"), &json!("make"))
+    );
     assert_eq!(job["turns"][0]["computer"]["name"], "workshop");
 
     have.end(0).await;
@@ -74,7 +86,9 @@ async fn whoever_has_no_access_learns_nothing() {
     let mut computer = stage.computer("/machines", "secret-box", hello(4)).await;
     let watch = serde_json::from_value(json!({})).unwrap();
     let mut heard = stage.jobs.watch(&kim, watch).await.unwrap();
-    let id = stage.start(&sam, json!({ "image": "alpine", "run": "x" })).await;
+    let id = stage
+        .start(&sam, json!({ "image": "alpine", "run": "x" }))
+        .await;
     let have = computer.take().await;
     have.print("hush").await;
 
@@ -93,19 +107,33 @@ async fn whoever_has_no_access_learns_nothing() {
 
     // Lee sees the job, and not where it runs, and cannot do anything to it.
     let job = stage.ok(&lee, "get_job", json!({ "id": id })).await;
-    assert_eq!((&job["turns"][0]["computer"], &job["yours"]), (&Value::Null, &json!(false)));
+    assert_eq!(
+        (&job["turns"][0]["computer"], &job["yours"]),
+        (&Value::Null, &json!(false))
+    );
     let all = serde_json::to_string(&job).unwrap();
     assert!(!all.contains("secret-box"), "{all}");
     for (op, input) in [("stop_job", json!({ "id": id })), ("start_job", start)] {
         let no = stage.run(&lee, op, input).await;
-        assert!(matches!(no, Err(Error::NoAccess { needs: Level::Write })), "{op}: {no:?}");
+        assert!(
+            matches!(
+                no,
+                Err(Error::NoAccess {
+                    needs: Level::Write
+                })
+            ),
+            "{op}: {no:?}"
+        );
     }
     have.end(0).await;
     stage.soon(&id, |job| job["state"] == "done").await;
     // Nothing about it was told to Kim either.
     while let Ok(event) = tokio::time::timeout(Duration::from_millis(300), heard.next()).await {
         let event = serde_json::to_string(&event).unwrap();
-        assert!(!event.contains(&id) && !event.contains("\"job\""), "{event}");
+        assert!(
+            !event.contains(&id) && !event.contains("\"job\""),
+            "{event}"
+        );
     }
 }
 
@@ -117,26 +145,41 @@ async fn work_goes_to_whoever_fits_and_has_room() {
     let tag = json!({ "ref": small.at, "action": "set_tags", "input": { "tags": ["GPU"] } });
     stage.ok(&stage.dana, "call", tag).await;
 
-    let gpu = stage.start(&stage.dana, json!({ "run": "a", "tags": ["gpu", "linux"] })).await;
+    let gpu = stage
+        .start(&stage.dana, json!({ "run": "a", "tags": ["gpu", "linux"] }))
+        .await;
     let have = small.take().await;
     assert_eq!(have.which.job, gpu);
     // It is full now. A second one waits for it, although the other is free.
-    let second = stage.start(&stage.dana, json!({ "run": "b", "tags": ["gpu"] })).await;
+    let second = stage
+        .start(&stage.dana, json!({ "run": "b", "tags": ["gpu"] }))
+        .await;
     let busy = stage.soon(&second, |job| !job["why"].is_null()).await;
     assert_eq!(busy["why"], "every computer that fits is busy");
-    let anywhere = stage.start(&stage.dana, json!({ "run": "c", "cores": 6 })).await;
+    let anywhere = stage
+        .start(&stage.dana, json!({ "run": "c", "cores": 6 }))
+        .await;
     let other = large.take().await;
     assert_eq!(other.which.job, anywhere);
     have.end(0).await;
     assert_eq!(small.take().await.which.job, second);
 
     for (ask, why) in [
-        (json!({ "run": "x", "tags": ["windows"] }), "no computer that is there has these tags"),
-        (json!({ "run": "x", "cores": 99 }), "every computer that fits is too small for it"),
+        (
+            json!({ "run": "x", "tags": ["windows"] }),
+            "no computer that is there has these tags",
+        ),
+        (
+            json!({ "run": "x", "cores": 99 }),
+            "every computer that fits is too small for it",
+        ),
     ] {
         let id = stage.start(&stage.dana, ask).await;
         let job = stage.soon(&id, |job| !job["why"].is_null()).await;
-        assert_eq!((&job["why"], &job["state"]), (&json!(why), &json!("waiting")));
+        assert_eq!(
+            (&job["why"], &job["state"]),
+            (&json!(why), &json!("waiting"))
+        );
     }
 }
 
@@ -147,24 +190,38 @@ async fn a_computer_that_says_no_is_not_asked_twice_and_another_one_gets_it() {
     let id = stage.start(&stage.dana, json!({ "run": "x" })).await;
     let (_, _, stream) = picky.asked(Duration::from_secs(20)).await.unwrap();
     stream.stop("this computer does not give jobs to dana");
-    let job = stage.soon(&id, |job| job["state"] == "waiting" && job["turns"][0]["refused"] == true).await;
-    assert_eq!(job["turns"][0]["why"], "this computer does not give jobs to dana");
+    let job = stage
+        .soon(&id, |job| {
+            job["state"] == "waiting" && job["turns"][0]["refused"] == true
+        })
+        .await;
+    assert_eq!(
+        job["turns"][0]["why"],
+        "this computer does not give jobs to dana"
+    );
     assert!(picky.is_idle().await);
     let mut other = stage.computer("/work", "other", hello(1)).await;
     other.take().await.end(0).await;
     // Being refused is no try.
     let job = stage.soon(&id, |job| job["state"] == "done").await;
-    assert_eq!((turns(&job), &job["tries"]), (vec![(1, false, true), (2, false, false)], &json!(1)));
+    assert_eq!(
+        (turns(&job), &job["tries"]),
+        (vec![(1, false, true), (2, false, false)], &json!(1))
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn one_that_vanishes_keeps_its_job_until_it_is_certain() {
     let stage = Stage::new().await;
     let mut first = stage.computer("/work", "first", hello(8)).await;
-    let id = stage.start(&stage.dana, json!({ "run": "x", "tries": 2, "wait": 0 })).await;
+    let id = stage
+        .start(&stage.dana, json!({ "run": "x", "tries": 2, "wait": 0 }))
+        .await;
     let have = first.take().await;
     have.print("half").await;
-    stage.ok(&stage.dana, "job_output", json!({ "id": id, "wait": 20 })).await;
+    stage
+        .ok(&stage.dana, "job_output", json!({ "id": id, "wait": 20 }))
+        .await;
     let mut second = stage.computer("/work", "second", hello(1)).await;
     let gone = stage.vanishes(first).await;
     // It may still run there, so nobody else gets it.
@@ -173,19 +230,42 @@ async fn one_that_vanishes_keeps_its_job_until_it_is_certain() {
     assert_eq!(stage.job(&id).await["state"], "running");
     stage.wait(10_000);
     let again = second.take().await;
-    assert_eq!(again.which, Having { job: id.clone(), turn: 2 });
+    assert_eq!(
+        again.which,
+        Having {
+            job: id.clone(),
+            turn: 2
+        }
+    );
     let job = stage.job(&id).await;
     assert_eq!(turns(&job), [(1, true, false), (2, false, false)]);
-    assert_eq!(job["turns"][0]["why"], "the computer went away in the middle of it");
+    assert_eq!(
+        job["turns"][0]["why"],
+        "the computer went away in the middle of it"
+    );
 
     // The first one is back after all, and still has it. It has to let go.
-    let had = Having { job: id.clone(), turn: 1 };
+    let had = Having {
+        job: id.clone(),
+        turn: 1,
+    };
     let mut first = stage.back(gone, vec![had]).await;
     let (_, ask, _stream) = first.asked(Duration::from_secs(20)).await.unwrap();
-    assert_eq!(ask, Ask::Drop { job: id.clone(), turn: 1 });
+    assert_eq!(
+        ask,
+        Ask::Drop {
+            job: id.clone(),
+            turn: 1
+        }
+    );
     again.end(0).await;
     stage.soon(&id, |job| job["state"] == "done").await;
-    assert_eq!(stage.ok(&stage.dana, "job_output", json!({ "id": id, "turn": 1 })).await["text"], "half");
+    assert_eq!(
+        stage
+            .ok(&stage.dana, "job_output", json!({ "id": id, "turn": 1 }))
+            .await["text"],
+        "half"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -195,7 +275,9 @@ async fn one_that_comes_back_in_time_goes_on_where_it_was() {
     let id = stage.start(&stage.dana, json!({ "run": "x" })).await;
     let have = computer.take().await;
     have.print("before ").await;
-    stage.ok(&stage.dana, "job_output", json!({ "id": id, "wait": 20 })).await;
+    stage
+        .ok(&stage.dana, "job_output", json!({ "id": id, "wait": 20 }))
+        .await;
     let which = have.which.clone();
     let gone = stage.vanishes(computer).await;
     stage.wait(30_000);
@@ -213,7 +295,9 @@ async fn one_that_comes_back_in_time_goes_on_where_it_was() {
 async fn one_that_was_started_again_lost_it() {
     let stage = Stage::new().await;
     let mut computer = stage.computer("/work", "laptop", hello(8)).await;
-    let id = stage.start(&stage.dana, json!({ "run": "x", "tries": 3, "wait": 0 })).await;
+    let id = stage
+        .start(&stage.dana, json!({ "run": "x", "tries": 3, "wait": 0 }))
+        .await;
     drop(computer.take().await);
     let mut computer = stage.back(stage.vanishes(computer).await, vec![]).await;
     // Right away, because it says itself that it does not have it.
@@ -223,7 +307,10 @@ async fn one_that_was_started_again_lost_it() {
     have.end(7).await;
     computer.take().await.end(7).await;
     let job = stage.soon(&id, |job| job["state"] == "failed").await;
-    assert_eq!(turns(&job), [(1, true, false), (2, false, false), (3, false, false)]);
+    assert_eq!(
+        turns(&job),
+        [(1, true, false), (2, false, false), (3, false, false)]
+    );
     assert_eq!(job["why"], "it ended with 7");
     assert!(computer.is_idle().await);
 }
@@ -250,10 +337,14 @@ async fn it_waits_longer_each_time() {
 async fn a_restart_of_the_server_does_not_run_it_twice() {
     let stage = Stage::new().await;
     let mut computer = stage.computer("/work", "laptop", hello(8)).await;
-    let id = stage.start(&stage.dana, json!({ "run": "x", "tries": 5, "wait": 0 })).await;
+    let id = stage
+        .start(&stage.dana, json!({ "run": "x", "tries": 5, "wait": 0 }))
+        .await;
     let have = computer.take().await;
     have.print("one ").await;
-    stage.ok(&stage.dana, "job_output", json!({ "id": id, "wait": 20 })).await;
+    stage
+        .ok(&stage.dana, "job_output", json!({ "id": id, "wait": 20 }))
+        .await;
     let which = have.which.clone();
     let gone = stage.vanishes(computer).await;
     let stage = stage.again().await;
@@ -278,7 +369,10 @@ async fn stopping_ends_it_there_and_it_is_not_tried_again() {
     let waits = stage.start(&stage.dana, ask).await;
     for id in [&waits, &id] {
         let job = stage.ok(&stage.dana, "stop_job", json!({ "id": id })).await;
-        assert_eq!((&job["state"], &job["why"]), (&json!("stopped"), &json!("Dana stopped it")));
+        assert_eq!(
+            (&job["state"], &job["why"]),
+            (&json!("stopped"), &json!("Dana stopped it"))
+        );
     }
     let why = have.stream.into.next().await;
     assert_eq!(why, Err(Line::Stopped("Dana stopped it".into())));
@@ -302,7 +396,13 @@ async fn stopped_by(happens: impl AsyncFn(&Stage)) {
     let ended = tokio::time::timeout(Duration::from_secs(20), have.stream.into.next()).await;
     assert!(matches!(ended, Ok(Err(Line::Stopped(_)))), "{ended:?}");
     let job = stage.soon(&id, |job| job["state"] == "stopped").await;
-    assert!(job["why"].as_str().unwrap().starts_with("whoever started it"), "{job}");
+    assert!(
+        job["why"]
+            .as_str()
+            .unwrap()
+            .starts_with("whoever started it"),
+        "{job}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -329,20 +429,28 @@ async fn somebodys_own_computer_only_takes_what_is_meant_for_it() {
     let stage = Stage::new().await;
     let sam = stage.person("Sam").await;
     stage.share("/work", "sam", "write").await;
-    let mut laptop = stage.computer_of(&sam, "/users/sam", "laptop", hello(8)).await;
+    let mut laptop = stage
+        .computer_of(&sam, "/users/sam", "laptop", hello(8))
+        .await;
     // Sam started it, and what it runs may be from somebody else.
     let shared = stage.start(&sam, json!({ "run": "x" })).await;
     assert!(laptop.is_idle().await);
     let job = stage.job(&shared).await;
     assert_eq!(job["why"], "no computer that you may use is there");
     // Named, or from the same folder, it is meant.
-    let named = stage.start(&sam, json!({ "run": "x", "computer": laptop.at })).await;
+    let named = stage
+        .start(&sam, json!({ "run": "x", "computer": laptop.at }))
+        .await;
     let have = laptop.take().await;
     assert_eq!(have.which.job, named);
     have.end(0).await;
-    stage.start(&sam, json!({ "ref": laptop.at, "run": "x" })).await;
+    stage
+        .start(&sam, json!({ "ref": laptop.at, "run": "x" }))
+        .await;
     laptop.take().await.end(0).await;
-    stage.start(&sam, json!({ "ref": "/users/sam", "run": "x" })).await;
+    stage
+        .start(&sam, json!({ "ref": "/users/sam", "run": "x" }))
+        .await;
     laptop.take().await.end(0).await;
 }
 
@@ -381,7 +489,9 @@ async fn a_secret_goes_to_the_computer_and_nowhere_else() {
     assert_eq!(have.spec.secrets["TOKEN"], "sesame-open");
     have.end(0).await;
     stage.soon(&id, |job| job["state"] == "done").await;
-    let no = stage.run(&stage.dana, "run_job_again", json!({ "id": id })).await;
+    let no = stage
+        .run(&stage.dana, "run_job_again", json!({ "id": id }))
+        .await;
     assert!(matches!(no, Err(Error::Refused { .. })), "{no:?}");
     // Too short to be hidden, or no name for a variable.
     for secrets in [json!({ "T": "abc" }), json!({ "A B": "sesame" })] {
@@ -406,13 +516,24 @@ async fn files_go_in_and_what_it_leaves_comes_out() {
     });
     let id = stage.start(&sam, ask).await;
     let mut have = computer.take().await;
-    assert_eq!(have.files, [("src/main.c".to_owned(), b"int main;".to_vec())]);
+    assert_eq!(
+        have.files,
+        [("src/main.c".to_owned(), b"int main;".to_vec())]
+    );
     let out = &have.stream.out;
-    let ended = Ended { code: Some(0), ..Ended::default() };
+    let ended = Ended {
+        code: Some(0),
+        ..Ended::default()
+    };
     out.note(&Said::Over(ended)).await.unwrap();
     for (path, text) in [("dist/a/app", "binary"), ("log.txt", "fine")] {
         let bytes = text.len() as u64;
-        out.note(&Said::File { path: path.into(), bytes }).await.unwrap();
+        out.note(&Said::File {
+            path: path.into(),
+            bytes,
+        })
+        .await
+        .unwrap();
         out.send(text.as_bytes()).await.unwrap();
     }
     out.note(&Said::Done).await.unwrap();
@@ -429,11 +550,13 @@ async fn files_go_in_and_what_it_leaves_comes_out() {
     stage.make("/", "closed", "folder").await;
     let new = json!({ "in": "/closed", "name": "pay.txt", "text": "9000" });
     stage.ok(&stage.dana, "create", new).await;
-    let ask = json!({ "ref": "/work", "run": "x", "files": [{ "to": "x", "from": "/closed/pay.txt" }] });
+    let ask =
+        json!({ "ref": "/work", "run": "x", "files": [{ "to": "x", "from": "/closed/pay.txt" }] });
     let no = stage.run(&sam, "start_job", ask).await;
     assert!(matches!(no, Err(Error::NoAccess { .. })), "{no:?}");
     for to in ["../x", "/etc/x", "a/../../x", ""] {
-        let ask = json!({ "ref": "/work", "run": "x", "files": [{ "to": to, "from": "/work/main.c" }] });
+        let ask =
+            json!({ "ref": "/work", "run": "x", "files": [{ "to": to, "from": "/work/main.c" }] });
         let no = stage.run(&sam, "start_job", ask).await;
         assert!(matches!(no, Err(Error::BadInput { .. })), "{to}: {no:?}");
     }
@@ -444,8 +567,16 @@ async fn files_go_in_and_what_it_leaves_comes_out() {
 async fn a_computer_that_lies_harms_only_its_own_job() {
     let stage = Stage::new().await;
     let mut computer = stage.computer("/work", "box", hello(8)).await;
-    let over = || Said::Over(Ended { code: Some(0), ..Ended::default() });
-    let file = |path: &str, bytes| Said::File { path: path.into(), bytes };
+    let over = || {
+        Said::Over(Ended {
+            code: Some(0),
+            ..Ended::default()
+        })
+    };
+    let file = |path: &str, bytes| Said::File {
+        path: path.into(),
+        bytes,
+    };
     for lies in [
         // A way out, something nobody asked for, and more than it said.
         vec![over(), file("dist/../../../../evil", 4)],
@@ -457,7 +588,9 @@ async fn a_computer_that_lies_harms_only_its_own_job() {
         vec![over(), over()],
         vec![Said::Yes],
     ] {
-        let id = stage.start(&stage.dana, json!({ "run": "x", "keep": ["dist"] })).await;
+        let id = stage
+            .start(&stage.dana, json!({ "run": "x", "keep": ["dist"] }))
+            .await;
         let have = computer.take().await;
         for lie in &lies {
             let _ = have.stream.out.note(lie).await;
@@ -468,20 +601,27 @@ async fn a_computer_that_lies_harms_only_its_own_job() {
     // Words that a terminal would obey.
     let id = stage.start(&stage.dana, json!({ "run": "x" })).await;
     let have = computer.take().await;
-    have.print("fine \u{1b}]0;pwned\u{7}\u{1b}[2J\u{1b}[31mred\u{1b}[0m\n").await;
+    have.print("fine \u{1b}]0;pwned\u{7}\u{1b}[2J\u{1b}[31mred\u{1b}[0m\n")
+        .await;
     have.end(0).await;
     stage.soon(&id, |job| job["state"] == "done").await;
     let printed = stage.printed(&stage.dana, &id).await;
     assert_eq!(printed, "fine \u{1b}[31mred\u{1b}[0m\n");
     let plain = json!({ "id": id, "plain": true });
-    assert_eq!(stage.ok(&stage.dana, "job_output", plain).await["text"], "fine red\n");
+    assert_eq!(
+        stage.ok(&stage.dana, "job_output", plain).await["text"],
+        "fine red\n"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn asking_twice_with_the_same_id_starts_it_once() {
     let stage = Stage::new().await;
     let ask = nbk_core::Op::parse("start_job", json!({ "ref": "/work", "run": "x" })).unwrap();
-    let request = nbk_core::Request { op: ask, id: Some("again".into()) };
+    let request = nbk_core::Request {
+        op: ask,
+        id: Some("again".into()),
+    };
     let one = stage.jobs.run(&stage.dana, request.clone()).await.unwrap();
     let two = stage.jobs.run(&stage.dana, request).await.unwrap();
     let id = |it| serde_json::to_value(it).unwrap()["id"].clone();
@@ -499,19 +639,30 @@ async fn a_driver_starts_one_with_its_other_changes_and_hears_how_it_went() {
     let robot = stage.make("/work", "robot", "robot").await;
     let go = |input: Value| json!({ "ref": robot, "action": "go", "input": input });
     // What went wrong took the job with it.
-    let no = stage.run(&sam, "call", go(json!({ "run": "x", "fail": true }))).await;
+    let no = stage
+        .run(&sam, "call", go(json!({ "run": "x", "fail": true })))
+        .await;
     assert!(no.is_err());
     assert!(computer.is_idle().await);
 
     let input = json!({ "run": "make", "token": "sesame-open" });
-    let id = stage.ok(&sam, "call", go(input)).await["reply"].as_str().unwrap().to_owned();
+    let id = stage.ok(&sam, "call", go(input)).await["reply"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let have = computer.take().await;
     assert_eq!((&have.which.job, &*have.who), (&id, "sam"));
-    assert_eq!(have.files, [("in.txt".to_owned(), b"from the robot".to_vec())]);
+    assert_eq!(
+        have.files,
+        [("in.txt".to_owned(), b"from the robot".to_vec())]
+    );
     // The real one, and nobody else ever sees it.
     assert_eq!(have.spec.secrets["TOKEN"], "sesame-open");
     let job = stage.job(&id).await;
-    assert_eq!((&job["automatic"], &job["ref"]), (&json!(true), &json!(robot)));
+    assert_eq!(
+        (&job["automatic"], &job["ref"]),
+        (&json!(true), &json!(robot))
+    );
     have.end(3).await;
     let went = async || {
         let at = json!({ "ref": format!("{robot}#went/{id}") });
@@ -524,7 +675,10 @@ async fn a_driver_starts_one_with_its_other_changes_and_hears_how_it_went() {
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert_eq!(went().await, json!({ "state": "failed", "why": "it ended with 3", "code": 3 }));
+    assert_eq!(
+        went().await,
+        json!({ "state": "failed", "why": "it ended with 3", "code": 3 })
+    );
 
     // Whoever only reads cannot start one through a driver either.
     let lee = stage.person("Lee").await;
@@ -539,9 +693,13 @@ async fn a_job_in_the_trash_ends_and_one_that_is_gone_is_forgotten() {
     let stage = Stage::new().await;
     let mut computer = stage.computer("/", "box", hello(8)).await;
     let folder = stage.make("/work", "project", "folder").await;
-    let id = stage.start(&stage.dana, json!({ "ref": folder, "run": "x" })).await;
+    let id = stage
+        .start(&stage.dana, json!({ "ref": folder, "run": "x" }))
+        .await;
     let mut have = computer.take().await;
-    stage.ok(&stage.dana, "trash", json!({ "ref": folder })).await;
+    stage
+        .ok(&stage.dana, "trash", json!({ "ref": folder }))
+        .await;
     stage.wait(3_000);
     let ended = tokio::time::timeout(Duration::from_secs(20), have.stream.into.next()).await;
     assert!(matches!(ended, Ok(Err(Line::Stopped(_)))), "{ended:?}");

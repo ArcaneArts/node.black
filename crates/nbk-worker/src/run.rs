@@ -60,8 +60,9 @@ pub trait Gives: Send + Sync {
         vec![]
     }
 
-    /// The server was heard of just now. Not called while there is no connection.
-    fn heard(&self) {}
+    /// The server was last heard of so long ago. Not called while there is no
+    /// connection.
+    fn heard(&self, _ago: Duration) {}
 
     /// Called once a second, with a connection or without.
     fn look(&self) {}
@@ -291,12 +292,8 @@ impl Worker {
                 Some(_) = asking.join_next() => {}
                 _ = again.tick() => facts = crate::facts().await,
                 _ = look.tick() => {
-                    for gives in self.gives.values() {
-                        // Only if it was heard of since the last time.
-                        if link.heard().elapsed() < link::BEAT * 2 {
-                            gives.heard();
-                        }
-                    }
+                    let ago = link.heard().elapsed();
+                    self.gives.values().for_each(|one| one.heard(ago));
                     if self.rules.read_again() {
                         changed.send_replace(());
                         (self.say)(&match self.rules.trouble() {

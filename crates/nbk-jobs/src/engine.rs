@@ -147,7 +147,10 @@ impl Inner {
             let turns = self.store.turns(&job.id)?;
             let Some(turn) = turns.last().filter(|turn| turn.ended.is_none()) else {
                 // It ended between two lines of what we wrote down.
-                let next = Next::Again { due: self.now(), why: None };
+                let next = Next::Again {
+                    due: self.now(),
+                    why: None,
+                };
                 self.store.finish(&job.id, self.now(), next)?;
                 continue;
             };
@@ -354,7 +357,9 @@ impl Inner {
     pub fn after(&self, job: &Job, turn: u32, how: &How, stop: Option<Stop>) -> Result<()> {
         let now = self.now();
         let turns = self.store.turns(&job.id)?;
-        let tried = turns.iter().filter(|one| one.turn <= turn && !one.how.refused);
+        let tried = turns
+            .iter()
+            .filter(|one| one.turn <= turn && !one.how.refused);
         // This one is not written down yet, so it counts whatever it says.
         let tried = tried.count() as u32 - u32::from(how.refused);
         let why = match (&how.ended.why, how.ended.code) {
@@ -365,14 +370,26 @@ impl Inner {
         };
         let next = match stop {
             // It may have been done a moment before somebody stopped it.
-            _ if how.ended.code == Some(0) => Next::Over { state: State::Done, why: None },
-            Some(stop) => Next::Over { state: stop.state, why: Some(stop.why) },
-            None if how.refused => Next::Again { due: now, why: None },
+            _ if how.ended.code == Some(0) => Next::Over {
+                state: State::Done,
+                why: None,
+            },
+            Some(stop) => Next::Over {
+                state: stop.state,
+                why: Some(stop.why),
+            },
+            None if how.refused => Next::Again {
+                due: now,
+                why: None,
+            },
             None if tried < job.wanted.tries => Next::Again {
                 due: now + pause(job.wanted.wait, tried),
                 why,
             },
-            None => Next::Over { state: State::Failed, why },
+            None => Next::Over {
+                state: State::Failed,
+                why,
+            },
         };
         self.store.end(&job.id, turn, how, now, next)?;
         hold(&self.live).remove(&job.id);
@@ -386,7 +403,9 @@ impl Inner {
     async fn drop_strays(self: &Arc<Self>) {
         for here in self.dials.all_here() {
             for Having { job, turn } in here.hello().jobs {
-                let known = hold(&self.live).get(&job).is_some_and(|live| live.turn == turn);
+                let known = hold(&self.live)
+                    .get(&job)
+                    .is_some_and(|live| live.turn == turn);
                 if known || !here.once(&format!("{job}.{turn}")) {
                     continue;
                 }
@@ -399,7 +418,15 @@ impl Inner {
                 tokio::spawn(async move {
                     if let Ok(mut stream) = here.link.open(&open).await {
                         // Until it has ended there.
-                        let gone = async { while stream.into.next().await.is_ok_and(|p| p != nbk_link::Piece::End) {} };
+                        let gone = async {
+                            while stream
+                                .into
+                                .next()
+                                .await
+                                .is_ok_and(|p| p != nbk_link::Piece::End)
+                            {
+                            }
+                        };
                         let _ = timeout(Duration::from_secs(60), gone).await;
                     }
                 });
@@ -452,7 +479,8 @@ impl Inner {
                 Err(e) => {
                     let why = Some(e.to_string());
                     let wanted = self.wanted_by_a_driver(&asked, vec![]);
-                    self.store.add(&id, &asked.node, &wanted, None, self.now())?;
+                    self.store
+                        .add(&id, &asked.node, &wanted, None, self.now())?;
                     if let Some(job) = self.store.job(&id)? {
                         self.is_over(&job, State::Failed, why)?;
                     }
@@ -492,7 +520,8 @@ pub(crate) fn tags(all: &[String]) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for one in all {
         let one = tag(one).ok_or_else(|| {
-            let why = format!("{one:?} is no tag. It has letters, digits, and - _ . : between them");
+            let why =
+                format!("{one:?} is no tag. It has letters, digits, and - _ . : between them");
             Error::bad_input("tags", why)
         })?;
         out.push(one);

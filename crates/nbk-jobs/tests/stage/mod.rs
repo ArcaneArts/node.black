@@ -177,7 +177,8 @@ impl Stage {
     }
 
     pub async fn person(&self, name: &str) -> Caller {
-        self.ok(&self.dana, "add_user", json!({ "name": name })).await;
+        self.ok(&self.dana, "add_user", json!({ "name": name }))
+            .await;
         let user = json!({ "user": name.to_lowercase() });
         let code = self.ok(&self.dana, "invite", user).await["code"].clone();
         enter(self.dials.tree(), code.as_str().unwrap()).await
@@ -199,7 +200,8 @@ impl Stage {
     }
 
     pub async fn unshare(&self, at: &str, user: &str) {
-        self.ok(&self.dana, "unshare", json!({ "ref": at, "user": user })).await;
+        self.ok(&self.dana, "unshare", json!({ "ref": at, "user": user }))
+            .await;
     }
 
     /// Starts a job, and gives its ID.
@@ -226,7 +228,10 @@ impl Stage {
                 if fine(&job) {
                     return job;
                 }
-                assert!(since.elapsed() < PATIENCE, "{at}: it stays like this: {job:#}");
+                assert!(
+                    since.elapsed() < PATIENCE,
+                    "{at}: it stays like this: {job:#}"
+                );
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
         }
@@ -235,7 +240,10 @@ impl Stage {
     /// Everything a job printed the last time.
     pub async fn printed(&self, who: &Caller, id: &str) -> String {
         let ask = json!({ "id": id });
-        self.ok(who, "job_output", ask).await["text"].as_str().unwrap().to_owned()
+        self.ok(who, "job_output", ask).await["text"]
+            .as_str()
+            .unwrap()
+            .to_owned()
     }
 
     /// A computer that is there, with a place in the tree.
@@ -243,7 +251,13 @@ impl Stage {
         self.computer_of(&self.dana, folder, name, hello).await
     }
 
-    pub async fn computer_of(&self, who: &Caller, folder: &str, name: &str, hello: Hello) -> Computer {
+    pub async fn computer_of(
+        &self,
+        who: &Caller,
+        folder: &str,
+        name: &str,
+        hello: Hello,
+    ) -> Computer {
         let at = self.make_as(who, folder, name, "computer").await;
         let code = self.ok(who, "join_code", json!({ "ref": at })).await;
         let code = Code::parse(code["code"].as_str().unwrap()).unwrap();
@@ -264,7 +278,9 @@ impl Stage {
     pub async fn vanishes(&self, computer: Computer) -> Gone {
         computer.link.hang_up();
         loop {
-            let now = self.ok(&self.dana, "programs", json!({ "ref": computer.at })).await;
+            let now = self
+                .ok(&self.dana, "programs", json!({ "ref": computer.at }))
+                .await;
             if now[0]["here"] == false {
                 break;
             }
@@ -280,12 +296,16 @@ impl Stage {
 
     /// The same computer dials in again, and says what it still has.
     pub async fn back(&self, gone: Gone, jobs: Vec<Having>) -> Computer {
-        let Gone { at, key, server, hello } = gone;
+        let Gone {
+            at,
+            key,
+            server,
+            hello,
+        } = gone;
         let shaken = shake::come_back(self.dial(), &key, &server).await.unwrap();
         Computer::new(at, key, server, shaken, Hello { jobs, ..hello }).await
     }
 }
-
 
 /// What a computer says that takes everything.
 pub fn hello(cores: u32) -> Hello {
@@ -338,7 +358,13 @@ pub struct Have {
 }
 
 impl Computer {
-    async fn new(at: String, key: Pair, server: Public, shaken: nbk_link::Shaken, hello: Hello) -> Self {
+    async fn new(
+        at: String,
+        key: Pair,
+        server: Public,
+        shaken: nbk_link::Shaken,
+        hello: Hello,
+    ) -> Self {
         let (link, mut heard) = nbk_link::link::start(shaken, Side::Computer, 64);
         link.say(&hello).await.unwrap();
         let Some(Heard::Said(_)) = heard.recv().await else {
@@ -450,7 +476,11 @@ impl Driver for Robots {
             kinds: vec![Kind {
                 records: vec![RecordDef::new(
                     "went",
-                    vec![text("state"), text("why"), FieldDef::new("code", "code", Holds::Number)],
+                    vec![
+                        text("state"),
+                        text("why"),
+                        FieldDef::new("code", "code", Holds::Number),
+                    ],
                 )],
                 actions: vec![
                     ActionDef::new("go", "Go").input(vec![

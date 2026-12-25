@@ -139,7 +139,9 @@ fn job(r: &Row<'_>) -> Result<Job> {
         id: text(0)?,
         number: r.get(1).map_err(wrong)?,
         node: text(2)?.parse().map_err(|_| wrong("an ID that is none"))?,
-        state: state.map(|(state, _)| *state).ok_or_else(|| wrong("a state nobody knows"))?,
+        state: state
+            .map(|(state, _)| *state)
+            .ok_or_else(|| wrong("a state nobody knows"))?,
         wanted: read(text(4)?)?,
         asked: r.get(5).map_err(wrong)?,
         due: r.get(6).map_err(wrong)?,
@@ -217,12 +219,11 @@ impl Store {
         secrets: Option<Vec<u8>>,
         now: Time,
     ) -> Result<bool> {
-        let sql = "INSERT INTO jobs (id, node, state, wanted, secrets, asked, due, left_files, untold)
+        let sql =
+            "INSERT INTO jobs (id, node, state, wanted, secrets, asked, due, left_files, untold)
                    VALUES (?1, ?2, 'waiting', ?3, ?4, ?5, ?5, '[]', 0) ON CONFLICT DO NOTHING";
-        let added = hold(&self.conn).execute(
-            sql,
-            params![id, node.as_str(), json(wanted)?, secrets, now],
-        );
+        let added =
+            hold(&self.conn).execute(sql, params![id, node.as_str(), json(wanted)?, secrets, now]);
         added.map(|rows| rows > 0).map_err(wrong)
     }
 
@@ -298,13 +299,15 @@ impl Store {
     pub fn begin(&self, id: &str, computer: &NodeId, now: Time) -> Result<Option<u32>> {
         let mut conn = hold(&self.conn);
         let all = conn.transaction().map_err(wrong)?;
-        let sql = "UPDATE jobs SET state = 'running', why = NULL WHERE id = ?1 AND state = 'waiting'";
+        let sql =
+            "UPDATE jobs SET state = 'running', why = NULL WHERE id = ?1 AND state = 'waiting'";
         if all.execute(sql, [id]).map_err(wrong)? == 0 {
             return Ok(None);
         }
         let sql = "SELECT coalesce(max(turn), 0) + 1 FROM turns WHERE job = ?1";
         let turn: u32 = all.query_row(sql, [id], |r| r.get(0)).map_err(wrong)?;
-        let sql = "INSERT INTO turns (job, turn, computer, began, how) VALUES (?1, ?2, ?3, ?4, '{}')";
+        let sql =
+            "INSERT INTO turns (job, turn, computer, began, how) VALUES (?1, ?2, ?3, ?4, '{}')";
         all.execute(sql, params![id, turn, computer.as_str(), now])
             .map_err(wrong)?;
         all.commit().map_err(wrong)?;
@@ -315,7 +318,8 @@ impl Store {
     pub fn end(&self, id: &str, turn: u32, how: &How, now: Time, next: Next) -> Result<()> {
         let mut conn = hold(&self.conn);
         let all = conn.transaction().map_err(wrong)?;
-        let sql = "UPDATE turns SET ended = ?3, how = ?4 WHERE job = ?1 AND turn = ?2 AND ended IS NULL";
+        let sql =
+            "UPDATE turns SET ended = ?3, how = ?4 WHERE job = ?1 AND turn = ?2 AND ended IS NULL";
         all.execute(sql, params![id, turn, now, json(how)?])
             .map_err(wrong)?;
         become_next(&all, id, now, next)?;
@@ -338,7 +342,8 @@ impl Store {
 
     pub fn turns(&self, id: &str) -> Result<Vec<Turn>> {
         let conn = hold(&self.conn);
-        let sql = "SELECT turn, computer, began, ended, how FROM turns WHERE job = ?1 ORDER BY turn";
+        let sql =
+            "SELECT turn, computer, began, ended, how FROM turns WHERE job = ?1 ORDER BY turn";
         let mut find = conn.prepare_cached(sql).map_err(wrong)?;
         let mut found = find.query([id]).map_err(wrong)?;
         let mut out = Vec::new();
@@ -375,7 +380,10 @@ impl Store {
                    WHERE ended < ?1 OR place > ?2";
         let mut find = conn.prepare_cached(sql).map_err(wrong)?;
         let found = find.query_map(params![before, most as i64], |r| r.get(0));
-        found.map_err(wrong)?.collect::<rusqlite::Result<_>>().map_err(wrong)
+        found
+            .map_err(wrong)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(wrong)
     }
 
     /// Every node with jobs.
@@ -384,7 +392,9 @@ impl Store {
         let mut find = conn
             .prepare_cached("SELECT DISTINCT node FROM jobs")
             .map_err(wrong)?;
-        let found = find.query_map([], |r| r.get::<_, String>(0)).map_err(wrong)?;
+        let found = find
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(wrong)?;
         let found = found.collect::<rusqlite::Result<Vec<_>>>().map_err(wrong)?;
         Ok(found.into_iter().filter_map(|id| id.parse().ok()).collect())
     }

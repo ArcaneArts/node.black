@@ -276,7 +276,9 @@ fn follow(remote: &Remote, id: &str, turn: Option<u32>) -> Result<Job> {
             Err(e) => return Err(words(e)),
         };
         let mut out = io::stdout().lock();
-        let shown = out.write_all(printed.text.as_bytes()).and_then(|()| out.flush());
+        let shown = out
+            .write_all(printed.text.as_bytes())
+            .and_then(|()| out.flush());
         drop(out);
         if shown.is_err() {
             // Whoever read this has had enough.
@@ -346,7 +348,9 @@ impl Jobs {
             } => {
                 let state = state.map(|state| {
                     let read = serde_json::from_value(state.clone().into());
-                    read.map_err(|_| format!("{state} is none of waiting, running, done, failed, stopped"))
+                    read.map_err(|_| {
+                        format!("{state} is none of waiting, running, done, failed, stopped")
+                    })
                 });
                 let ask_for = op::Jobs {
                     r#ref: at.as_deref().map(target).transpose()?,
@@ -389,7 +393,9 @@ impl Jobs {
                         plain: !io::stdout().is_terminal(),
                     };
                     let printed = ask(&remote, printed).map_err(words)?;
-                    if io::stdout().write_all(printed.text.as_bytes()).is_err() || printed.next == after {
+                    if io::stdout().write_all(printed.text.as_bytes()).is_err()
+                        || printed.next == after
+                    {
                         return Ok(());
                     }
                     after = printed.next;

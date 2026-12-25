@@ -63,7 +63,9 @@ fn sequence(rest: &mut Rest<'_>, out: &mut String) {
             }
             '@'..='~' => {
                 rest.next();
-                let color = numbers.chars().all(|c| c.is_ascii_digit() || c == ';' || c == ':');
+                let color = numbers
+                    .chars()
+                    .all(|c| c.is_ascii_digit() || c == ';' || c == ':');
                 if sign == 'm' && color && numbers.len() <= 40 {
                     out.push_str("\u{1b}[");
                     out.push_str(&numbers);

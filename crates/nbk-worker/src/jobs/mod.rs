@@ -70,6 +70,8 @@ struct Here {
     /// When the server was last heard of, by two clocks. One of them stands still
     /// while a computer sleeps.
     heard: Mutex<(Instant, SystemTime)>,
+    /// See [`ALONE`].
+    alone: Duration,
     say: Say,
 }
 
@@ -84,6 +86,15 @@ struct One {
     ended: watch::Sender<Option<Ended>>,
     /// Set once it has to end, with why, and whether there is time.
     stop: watch::Sender<Option<(String, bool)>>,
+}
+
+/// How long to go on without the server. `NBK_WORKER_ALONE` can only make it
+/// shorter, in seconds. Longer than a minute, and the server might have given the
+/// job to somebody else by then.
+fn alone() -> Duration {
+    let wanted = std::env::var("NBK_WORKER_ALONE").ok();
+    let wanted = wanted.and_then(|text| text.parse().ok());
+    wanted.map_or(ALONE, |seconds| ALONE.min(Duration::from_secs(seconds)))
 }
 
 fn hold<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -136,6 +147,7 @@ impl Jobs {
             label: format!("black.node.computer={}", me.me.public().short()),
             all: Mutex::default(),
             heard: Mutex::new((Instant::now(), SystemTime::now())),
+            alone: alone(),
             say,
         });
         here.clean_up().await?;
@@ -161,7 +173,9 @@ impl Here {
             let mut find = tokio::process::Command::new(program);
             let label = format!("label={}", self.label);
             find.args(["ps", "--all", "--quiet", "--filter", &label]);
-            find.stdin(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
+            find.stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .kill_on_drop(true);
             let Ok(Ok(found)) = timeout(BEFORE, find.output()).await else {
                 continue;
             };
@@ -348,7 +362,9 @@ fn user(wanted: Option<&str>) -> Result<Option<(u32, u32)>> {
         return Ok(Some(NOBODY));
     };
     let ask = |what: &str| {
-        let said = std::process::Command::new("id").args([what, wanted]).output();
+        let said = std::process::Command::new("id")
+            .args([what, wanted])
+            .output();
         let said = said.map_err(words)?;
         let text = String::from_utf8_lossy(&said.stdout);
         let missing = |_| format!("there is no user {wanted} on this computer");
@@ -400,15 +416,21 @@ impl Gives for Jobs {
         which.map(|(job, turn)| Having { job, turn }).collect()
     }
 
-    fn heard(&self) {
-        *hold(&self.0.heard) = (Instant::now(), SystemTime::now());
+    fn heard(&self, ago: Duration) {
+        // Not since now: the line can be silent for a while before it counts as
+        // broken, and the server may have given up on us in that time.
+        let one = Instant::now().checked_sub(ago);
+        let other = SystemTime::now().checked_sub(ago);
+        if let (Some(one), Some(other)) = (one, other) {
+            *hold(&self.0.heard) = (one, other);
+        }
     }
 
     fn look(&self) {
         let (one, other) = *hold(&self.0.heard);
         // The clock on the wall can be set back, and then the other one counts.
         let silent = one.elapsed().max(other.elapsed().unwrap_or_default());
-        if silent < ALONE {
+        if silent < self.0.alone {
             return;
         }
         for one in hold(&self.0.all).values() {
@@ -487,7 +509,9 @@ impl Here {
                 Piece::Bytes(bytes) => {
                     let (to, left) = file.as_mut().ok_or("bytes that belong to no file")?;
                     let long = bytes.len() as u64;
-                    *left = left.checked_sub(long).ok_or("a file longer than it was said to be")?;
+                    *left = left
+                        .checked_sub(long)
+                        .ok_or("a file longer than it was said to be")?;
                     // Small enough to be done before anybody notices.
                     to.write_all(&bytes).map_err(words)?;
                 }
@@ -558,7 +582,10 @@ impl One {
     async fn over(&self) -> Ended {
         let mut ended = self.ended.subscribe();
         let ended = ended.wait_for(Option::is_some).await;
-        ended.ok().and_then(|ended| ended.clone()).unwrap_or_default()
+        ended
+            .ok()
+            .and_then(|ended| ended.clone())
+            .unwrap_or_default()
     }
 
     /// Runs it, and keeps what it prints.
@@ -596,7 +623,10 @@ impl One {
                 let left = MOST_PRINTED.saturating_sub(long) as usize;
                 let mut some = bytes[..bytes.len().min(left)].to_vec();
                 if left > 0 && bytes.len() >= left {
-                    let more = format!("\n[more than {} MB. The rest is not kept.]\n", MOST_PRINTED >> 20);
+                    let more = format!(
+                        "\n[more than {} MB. The rest is not kept.]\n",
+                        MOST_PRINTED >> 20
+                    );
                     some.extend(more.into_bytes());
                 }
                 if file.write_all(&some).is_ok() && !some.is_empty() {
@@ -657,7 +687,9 @@ impl One {
             How::Container { program, name, .. } => {
                 let mut end = tokio::process::Command::new(program);
                 end.args(["rm", "--force", "--volumes", name]);
-                end.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+                end.stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
                 let _ = end.status().await;
             }
             How::Command { .. } => {

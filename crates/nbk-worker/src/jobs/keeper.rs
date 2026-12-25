@@ -22,6 +22,8 @@ use std::time::{Duration, Instant};
 
 /// The argument that makes a program a keeper.
 pub(crate) const ARGUMENT: &str = "worker-keeper";
+/// The argument that makes a program become a command, see [`launch`].
+const LAUNCH: &str = "worker-launch";
 /// The file in the folder of a job that its keeper has locked for as long as
 /// anything of the job is left.
 pub(crate) const HELD: &str = "held";
@@ -132,15 +134,65 @@ impl Until {
 /// Is a keeper, if this program was started as one, and never comes back from it.
 /// Call this first of all.
 pub fn serve_if_asked() {
-    if std::env::args_os().nth(1).is_some_and(|one| one == ARGUMENT) {
-        std::process::exit(match keep() {
-            Ok(()) => 0,
-            Err(why) => {
-                eprintln!("{why}");
-                1
-            }
-        });
+    let asked = std::env::args_os().nth(1);
+    let done = match asked.as_ref().and_then(|asked| asked.to_str()) {
+        Some(ARGUMENT) => keep(),
+        Some(LAUNCH) => launch(),
+        _ => return,
+    };
+    std::process::exit(match done {
+        Ok(()) => 0,
+        Err(why) => {
+            eprintln!("{why}");
+            NO_START
+        }
+    });
+}
+
+/// How a launcher ends if it could not become the command. The same as for a shell
+/// that does not find a program.
+const NO_START: i32 = 127;
+
+/// What a launcher becomes.
+#[derive(Serialize, Deserialize)]
+struct Launch {
+    args: Vec<String>,
+    env: BTreeMap<String, String>,
+}
+
+/// Becomes a command, with the environment that somebody chose for it.
+///
+/// That environment must not reach anything before this. With `LD_PRELOAD` or `PATH`
+/// in it, somebody could have their own code run by the program that hides the key,
+/// before it is hidden.
+fn launch() -> Result<()> {
+    let mut text = String::new();
+    std::io::stdin()
+        .read_to_string(&mut text)
+        .map_err(|e| e.to_string())?;
+    let Launch { args, env } = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let mut command = plain(&args);
+    command.env_clear().envs(env).stdin(Stdio::null());
+    #[cfg(unix)]
+    {
+        let e = std::os::unix::process::CommandExt::exec(&mut command);
+        Err(format!("{} cannot be started: {e}", args[0]))
     }
+    #[cfg(not(unix))]
+    {
+        let done = command.status().map_err(|e| e.to_string())?;
+        std::process::exit(done.code().unwrap_or(NO_START));
+    }
+}
+
+/// Whether something can be the name of a variable. The server has looked already,
+/// and is not believed.
+fn is_name(name: &str) -> bool {
+    let mut signs = name.chars();
+    signs
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && signs.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 fn keep() -> Result<()> {
@@ -149,7 +201,8 @@ fn keep() -> Result<()> {
     pipe.read_line(&mut line).map_err(|e| e.to_string())?;
     let task: Task = serde_json::from_str(&line).map_err(|e| e.to_string())?;
     let held = File::create(task.folder.join(HELD)).map_err(|e| e.to_string())?;
-    held.try_lock().map_err(|e| format!("this job has a keeper: {e}"))?;
+    held.try_lock()
+        .map_err(|e| format!("this job has a keeper: {e}"))?;
     let (to, waits) = channel();
     std::thread::spawn(move || {
         // Whatever comes means the same. Otherwise this waits until it ends.
@@ -161,6 +214,9 @@ fn keep() -> Result<()> {
         pipe: waits,
         end: Instant::now() + task.limit,
     };
+    if let Some(name) = task.env.keys().find(|name| !is_name(name)) {
+        return Err(format!("{name:?} is no name for a variable"));
+    }
     let ended = match &task.how {
         How::Command { args, hide, user } => command(&task, args, hide.as_deref(), *user, &until),
         How::Container { .. } => container(&task, &until),
@@ -179,9 +235,13 @@ fn keep() -> Result<()> {
 /// Starts something in a group of its own, so that everything it starts can be
 /// ended with it.
 fn start(command: &mut Command) -> std::io::Result<Child> {
+    start_with(command, Stdio::null())
+}
+
+fn start_with(command: &mut Command, stdin: Stdio) -> std::io::Result<Child> {
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(command, 0);
-    command.stdin(Stdio::null()).spawn()
+    command.stdin(stdin).spawn()
 }
 
 /// Ends everything in the group of a process.
@@ -232,7 +292,9 @@ fn stopped(stop: &Stop, limit: Duration) -> Ended {
         why: Some(match stop {
             // Whoever wanted it to end says why themselves. So this is only read if
             // there is nobody left to do that.
-            Stop::LetGo | Stop::Now => "the program on the computer ended in the middle of it".into(),
+            Stop::LetGo | Stop::Now => {
+                "the program on the computer ended in the middle of it".into()
+            }
             Stop::TooLong => format!("it took longer than {} seconds", limit.as_secs()),
         }),
         too_long: *stop == Stop::TooLong,
@@ -243,7 +305,15 @@ fn stopped(stop: &Stop, limit: Duration) -> Ended {
 /// What of our own environment a command gets. Everything else could be a secret of
 /// whoever started this program.
 const PASSED: [&str; 9] = [
-    "PATH", "LANG", "LC_ALL", "TZ", "TERM", "SHELL", "USER", "LOGNAME", "SYSTEMROOT",
+    "PATH",
+    "LANG",
+    "LC_ALL",
+    "TZ",
+    "TERM",
+    "SHELL",
+    "USER",
+    "LOGNAME",
+    "SYSTEMROOT",
 ];
 
 fn command(
@@ -253,36 +323,59 @@ fn command(
     user: Option<(u32, u32)>,
     until: &Until,
 ) -> Ended {
+    let work = task.folder.join(WORK);
+    let ours: BTreeMap<String, String> = PASSED
+        .iter()
+        .filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?)))
+        .collect();
+    let mut env = ours.clone();
+    match user {
+        None => {
+            let home = std::env::home_dir();
+            env.extend(home.map(|home| ("HOME".to_owned(), home.display().to_string())));
+        }
+        // Whoever that is has no home here, and is not us.
+        Some(_) => {
+            env.insert("HOME".to_owned(), work.display().to_string());
+            env.retain(|name, _| name != "USER" && name != "LOGNAME");
+        }
+    }
+    env.extend(task.env.clone());
+    // This program once more, which becomes the command at the very end.
+    let program = match std::env::current_exe() {
+        Ok(program) => program.display().to_string(),
+        Err(e) => return never(format!("this program: {e}")),
+    };
+    let launcher = [program, LAUNCH.to_owned()];
     let mut command = match hide {
-        None => plain(args),
-        Some(hide) => match hiding(hide, args) {
+        None => plain(&launcher),
+        Some(hide) => match hiding(hide, &launcher) {
             Ok(command) => command,
             Err(why) => return never(why),
         },
     };
-    command.current_dir(task.folder.join(WORK)).env_clear();
-    for name in PASSED {
-        if let Some(value) = std::env::var_os(name) {
-            command.env(name, value);
-        }
-    }
-    if let Some(home) = std::env::home_dir() {
-        command.env("HOME", home);
-    }
-    command.envs(&task.env);
+    command.current_dir(&work).env_clear().envs(ours);
     #[cfg(unix)]
     if let Some((user, group)) = user {
         use std::os::unix::process::CommandExt;
         command.uid(user).gid(group);
-        command.env("HOME", task.folder.join(WORK));
-        command.env_remove("USER").env_remove("LOGNAME");
     }
-    #[cfg(not(unix))]
-    let _ = user;
-    let mut child = match start(&mut command) {
-        Ok(child) => child,
-        Err(e) => return never(format!("{} cannot be started: {e}", args[0])),
+    let launch = Launch {
+        args: args.to_vec(),
+        env,
     };
+    let text = match serde_json::to_vec(&launch) {
+        Ok(text) => text,
+        Err(e) => return never(e.to_string()),
+    };
+    let mut child = match start_with(&mut command, Stdio::piped()) {
+        Ok(child) => child,
+        Err(e) => return never(format!("a command cannot be started: {e}")),
+    };
+    if let Some(mut pipe) = child.stdin.take() {
+        // If it is gone already, it says why at its end.
+        let _ = pipe.write_all(&text);
+    }
     let _ = std::fs::write(task.folder.join(GROUP), child.id().to_string());
     match follow(&mut child, until) {
         Ok(status) => with(status),
@@ -299,7 +392,9 @@ fn plain(args: &[String]) -> Command {
 /// A command that cannot see a folder, whoever runs it.
 #[cfg(target_os = "macos")]
 fn hiding(hide: &Path, args: &[String]) -> Result<Command> {
-    let hide = hide.to_str().ok_or("the folder of this program has an odd name")?;
+    let hide = hide
+        .to_str()
+        .ok_or("the folder of this program has an odd name")?;
     // Written as a text in that language: only these two mean something there.
     let hide = hide.replace('\\', "\\\\").replace('"', "\\\"");
     let rules = format!(
@@ -326,7 +421,16 @@ fn hiding(hide: &Path, args: &[String]) -> Result<Command> {
     let (user, group) = (rustix::process::geteuid(), rustix::process::getegid());
     let mut command = Command::new("unshare");
     command
-        .args(["--user", "--map-root-user", "--mount", "--", "sh", "-c", COVER, "sh"])
+        .args([
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "--",
+            "sh",
+            "-c",
+            COVER,
+            "sh",
+        ])
         .arg(hide)
         .args([user.as_raw().to_string(), group.as_raw().to_string()])
         .args(args);
@@ -344,8 +448,8 @@ fn step(program: &str, args: &[&str], until: &Until) -> std::result::Result<Exit
     command.args(args);
     // It says that it worked, and what went wrong is said by whoever asked.
     command.stdout(Stdio::null()).stderr(Stdio::null());
-    let mut child = start(&mut command)
-        .map_err(|e| never(format!("{program} cannot be started: {e}")))?;
+    let mut child =
+        start(&mut command).map_err(|e| never(format!("{program} cannot be started: {e}")))?;
     follow(&mut child, until).map_err(|stop| stopped(&stop, Duration::ZERO))
 }
 
@@ -354,6 +458,69 @@ fn asks(program: &str, args: &[&str]) -> Option<String> {
     let said = Command::new(program).args(args).output().ok()?;
     let text = String::from_utf8(said.stdout).ok()?;
     said.status.success().then(|| text.trim().to_owned())
+}
+
+/// Where values with several lines are in a container, until its script has read
+/// them.
+const ENV_INSIDE: &str = "/nbk-env";
+
+/// The environment of a container, written so that the program which makes the
+/// container never has it in its own. With `PATH`, `DOCKER_HOST` or `LD_PRELOAD` in
+/// there, somebody could have it run their code on this computer.
+struct Env {
+    /// Everything that fits in one line.
+    file: PathBuf,
+    /// A folder with everything else, a file for each.
+    lines: PathBuf,
+    /// What to run. A script reads that folder first.
+    args: Vec<String>,
+}
+
+impl Env {
+    fn write(task: &Task, args: &[String]) -> Result<Self> {
+        let wrong = |e: std::io::Error| e.to_string();
+        let it = Self {
+            file: task.folder.join("env"),
+            lines: task.folder.join("lines"),
+            args: args.to_vec(),
+        };
+        let one_line = |value: &str| !value.contains(['\n', '\r']);
+        let short = task.env.iter().filter(|(_, value)| one_line(value));
+        let short: String = short
+            .map(|(name, value)| format!("{name}={value}\n"))
+            .collect();
+        std::fs::write(&it.file, short).map_err(wrong)?;
+        let long: Vec<_> = task
+            .env
+            .iter()
+            .filter(|(_, value)| !one_line(value))
+            .collect();
+        if long.is_empty() {
+            return Ok(it);
+        }
+        let script = match args {
+            [shell, how, script] if shell == "sh" && how == "-ec" => script,
+            _ => {
+                let name = long[0].0;
+                let why = "has several lines, which only works with a script";
+                return Err(format!("{name} {why}"));
+            }
+        };
+        std::fs::create_dir(&it.lines).map_err(wrong)?;
+        let mut before = String::new();
+        for (name, value) in long {
+            std::fs::write(it.lines.join(name), value).map_err(wrong)?;
+            // The x keeps the empty lines at the end, which a shell would drop.
+            before += &format!(
+                "{name}=$(cat {ENV_INSIDE}/{name}; echo x); {name}=${{{name}%x}}; export {name}; "
+            );
+        }
+        before += &format!("rm -rf {ENV_INSIDE} 2>/dev/null || true; ");
+        Ok(Self {
+            args: vec!["sh".into(), "-ec".into(), before + script],
+            ..it
+        })
+    }
 }
 
 fn container(task: &Task, until: &Until) -> Ended {
@@ -385,15 +552,25 @@ fn in_container(task: &Task, until: &Until) -> Ended {
     create.args(["--workdir", INSIDE, "--cpus", &cores.to_string()]);
     // Nothing in it can become more than it started as, or fill the computer with
     // processes. No folder of this computer is in it, and no way to Docker.
-    create.args(["--security-opt", "no-new-privileges", "--pids-limit", "4096"]);
+    create.args([
+        "--security-opt",
+        "no-new-privileges",
+        "--pids-limit",
+        "4096",
+    ]);
     if let Some(memory) = memory {
         create.args(["--memory", &memory.to_string()]);
     }
-    for (variable, value) in &task.env {
-        // Only the name is in the arguments. The value goes along unseen.
-        create.args(["--env", variable]).env(variable, value);
-    }
-    create.arg("--").arg(image).args(args).stdout(Stdio::null());
+    let env = match Env::write(task, args) {
+        Ok(env) => env,
+        Err(why) => return never(why),
+    };
+    create.arg("--env-file").arg(&env.file);
+    create
+        .arg("--")
+        .arg(image)
+        .args(&env.args)
+        .stdout(Stdio::null());
     let made = match start(&mut create) {
         Ok(mut child) => follow(&mut child, until),
         Err(e) => return never(format!("{program} cannot be started: {e}")),
@@ -408,14 +585,21 @@ fn in_container(task: &Task, until: &Until) -> Ended {
             };
         }
     }
-    let work = task.folder.join(WORK);
-    let from = format!("{}/.", work.display());
-    let into = format!("{name}:{INSIDE}");
-    match step(program, &["cp", &from, &into], until) {
-        Ok(status) if status.success() => {}
-        Ok(_) => return never("its files could not be put in the container"),
-        Err(ended) => return ended,
+    let _ = std::fs::remove_file(&env.file);
+    let copies = [(task.folder.join(WORK), INSIDE), (env.lines, ENV_INSIDE)];
+    for (from, to) in copies {
+        if !from.is_dir() {
+            continue;
+        }
+        let from_all = format!("{}/.", from.display());
+        match step(program, &["cp", &from_all, &format!("{name}:{to}")], until) {
+            Ok(status) if status.success() => {}
+            Ok(_) => return never("its files could not be put in the container"),
+            Err(ended) => return ended,
+        }
     }
+    // Secrets with several lines do not stay on this computer for longer than this.
+    let _ = std::fs::remove_dir_all(task.folder.join("lines"));
     let mut run = Command::new(program);
     run.args(["start", "--attach", name]);
     let mut child = match start(&mut run) {
@@ -437,7 +621,10 @@ fn in_container(task: &Task, until: &Until) -> Ended {
         };
     };
     let mut about = about.splitn(4, ' ');
-    let (state, code) = (about.next(), about.next().and_then(|code| code.parse().ok()));
+    let (state, code) = (
+        about.next(),
+        about.next().and_then(|code| code.parse().ok()),
+    );
     let no_memory = about.next() == Some("true");
     let error = about.next().filter(|error| !error.is_empty());
     if state == Some("created") {
@@ -459,4 +646,3 @@ fn in_container(task: &Task, until: &Until) -> Ended {
         ..Ended::default()
     }
 }
-

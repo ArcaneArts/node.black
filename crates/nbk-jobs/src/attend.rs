@@ -153,7 +153,10 @@ impl Inner {
         loop {
             match heard {
                 Heard::Over(ended) => {
-                    let how = How { ended, ..How::default() };
+                    let how = How {
+                        ended,
+                        ..How::default()
+                    };
                     return (how, stop);
                 }
                 Heard::Gone(why) => return (lost(why), stop),
@@ -186,7 +189,10 @@ impl Inner {
                     continue;
                 };
                 let has = here.hello().jobs;
-                if !has.iter().any(|one| one.job == job.id && one.turn == live.turn) {
+                if !has
+                    .iter()
+                    .any(|one| one.job == job.id && one.turn == live.turn)
+                {
                     let why = "the computer was started again in the middle of it";
                     break Heard::Gone(why.into());
                 }
@@ -214,7 +220,8 @@ impl Inner {
             let secret = secret.map_err(broken)?;
             let missing = || Start::Broken(format!("there is no secret for {name} any more"));
             let secret = secret.ok_or_else(missing)?;
-            spec.secrets.insert(name.clone(), secret.reveal().to_owned());
+            spec.secrets
+                .insert(name.clone(), secret.reveal().to_owned());
         }
         let ask = Ask::Start {
             job: job.id.clone(),
@@ -297,7 +304,10 @@ impl Inner {
             Err(Keep::Line(_)) => Heard::Lost,
             Err(Keep::Ours(why)) => {
                 (self.trouble)(&format!("job {}: {why}", job.id));
-                let stop = Stop { why, state: State::Failed };
+                let stop = Stop {
+                    why,
+                    state: State::Failed,
+                };
                 stream.stop(stop.why.clone());
                 Heard::Stopped(stop)
             }
@@ -395,7 +405,14 @@ impl Inner {
         };
         let caller = caller(&job.wanted.who);
         let target = Target::Ref(into.clone().into());
-        let entry = nbk_core::ask(&*self.core, &caller, Get { r#ref: target.clone() }).await?;
+        let entry = nbk_core::ask(
+            &*self.core,
+            &caller,
+            Get {
+                r#ref: target.clone(),
+            },
+        )
+        .await?;
         if entry.level < Some(Level::Write) {
             let needs = Level::Write;
             return Err(Error::NoAccess { needs });
@@ -490,10 +507,14 @@ async fn begin(here: &Here, open: &Open) -> Result<Stream, Start> {
     match timeout(PATIENCE, stream.into.next()).await {
         Ok(Ok(Piece::Note(yes))) => match serde_json::from_value(yes) {
             Ok(Said::Yes) => Ok(stream),
-            _ => Err(Start::Refused("the computer gave an answer nobody knows".into())),
+            _ => Err(Start::Refused(
+                "the computer gave an answer nobody knows".into(),
+            )),
         },
         Ok(Err(Line::Stopped(why))) => Err(Start::Refused(tidy(&why))),
-        Ok(Ok(_)) => Err(Start::Refused("the computer gave an answer nobody knows".into())),
+        Ok(Ok(_)) => Err(Start::Refused(
+            "the computer gave an answer nobody knows".into(),
+        )),
         Ok(Err(_)) => Err(Start::Unknown),
         Err(_) => {
             // It may still say yes. So it has to hear that this is over.

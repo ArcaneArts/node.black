@@ -530,7 +530,8 @@ impl Rig {
             if cx.caller.user.is_none() || cx.caller.level < Level::Write {
                 return Err(Error::broken("a job of somebody who may not start one"));
             }
-            let asked = |def: &&RunnerDef| job.over == Some(def.id.clone()) && def.when == When::Asked;
+            let asked =
+                |def: &&RunnerDef| job.over == Some(def.id.clone()) && def.when == When::Asked;
             if job.over.is_some() && self.kind.runners.iter().find(asked).is_none() {
                 return Err(Error::broken("a job that is over has no runner to tell"));
             }

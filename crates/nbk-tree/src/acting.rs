@@ -646,13 +646,7 @@ impl Inner {
     /// Checks what a driver wants to run on a computer. In place of a stand-in for a
     /// secret comes the name of the secret, so nothing in there can be used by whoever
     /// reads it later.
-    fn vet_jobs(
-        &self,
-        cx: &Cx,
-        eyes: &Eyes,
-        kind: &Kind,
-        outcome: &mut Outcome,
-    ) -> Result<()> {
+    fn vet_jobs(&self, cx: &Cx, eyes: &Eyes, kind: &Kind, outcome: &mut Outcome) -> Result<()> {
         if outcome.jobs.is_empty() {
             return Ok(());
         }

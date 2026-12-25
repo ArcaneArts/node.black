@@ -63,7 +63,10 @@ fn title_for(spec: &Spec) -> String {
 fn check(spec: &Spec) -> Result<()> {
     let bad = |field: &str, why: &str| Err(Error::bad_input(field, why));
     if spec.image.is_none() && spec.run.is_none() && spec.args.is_empty() {
-        return bad("run", "is needed, or an image that does something by itself");
+        return bad(
+            "run",
+            "is needed, or an image that does something by itself",
+        );
     }
     if spec.run.is_some() && !spec.args.is_empty() {
         return bad("args", "are for a program, and there is a script already");
@@ -73,9 +76,15 @@ fn check(spec: &Spec) -> Result<()> {
     }
     for name in spec.env.keys().chain(spec.secrets.keys()) {
         let mut signs = name.chars();
-        let first = signs.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
+        let first = signs
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
         if !first || !signs.all(|c| c.is_ascii_alphanumeric() || c == '_') {
-            let field = if spec.secrets.contains_key(name) { "secrets" } else { "env" };
+            let field = if spec.secrets.contains_key(name) {
+                "secrets"
+            } else {
+                "env"
+            };
             return bad(field, "have names of letters, digits and _");
         }
     }
@@ -111,7 +120,11 @@ impl Drop for Unless {
 
 impl Inner {
     /// Takes in the files of a job, one after the other.
-    async fn take_files(&self, id: &str, files: Vec<(String, Bytes)>) -> Result<Vec<(String, u64)>> {
+    async fn take_files(
+        &self,
+        id: &str,
+        files: Vec<(String, Bytes)>,
+    ) -> Result<Vec<(String, u64)>> {
         let _turn = self.taking.acquire().await.map_err(wrong)?;
         let folder = self.store.folder(id);
         let places: Vec<_> = (0..files.len()).map(|n| self.store.file(id, n)).collect();
@@ -134,12 +147,20 @@ impl Inner {
         tokio::task::spawn_blocking(work).await.map_err(wrong)?
     }
 
-    async fn start_job(self: &Arc<Self>, caller: &Caller, ask: op::StartJob, id: Option<String>) -> Result<Job> {
+    async fn start_job(
+        self: &Arc<Self>,
+        caller: &Caller,
+        ask: op::StartJob,
+        id: Option<String>,
+    ) -> Result<Job> {
         let passed = self.tree().pass(caller, &ask.clone().into()).await?;
         let id = match id {
             // The same request again is the same job.
             Some(request) => {
-                let who = [passed.who.user.as_str(), passed.who.through.as_deref().unwrap_or("")];
+                let who = [
+                    passed.who.user.as_str(),
+                    passed.who.through.as_deref().unwrap_or(""),
+                ];
                 let all = Sha256::digest([who[0], who[1], &request].join("\n"));
                 all[..12].iter().map(|b| format!("{b:02x}")).collect()
             }
@@ -149,11 +170,18 @@ impl Inner {
             return self.job(caller, job).await;
         }
         let mut spec = Spec {
-            image: ask.image.map(|image| image.trim().to_owned()).filter(|it| !it.is_empty()),
+            image: ask
+                .image
+                .map(|image| image.trim().to_owned())
+                .filter(|it| !it.is_empty()),
             run: ask.run.filter(|run| !run.trim().is_empty()),
             args: ask.args,
             env: ask.env,
-            secrets: ask.secrets.iter().map(|(name, it)| (name.clone(), it.reveal().to_owned())).collect(),
+            secrets: ask
+                .secrets
+                .iter()
+                .map(|(name, it)| (name.clone(), it.reveal().to_owned()))
+                .collect(),
             keep: ask.keep,
             cores: ask.cores.unwrap_or(1).max(1),
             memory: ask.memory,
@@ -165,7 +193,9 @@ impl Inner {
         // At a computer it is for that one.
         let mut computer = match &ask.computer {
             Some(computer) => {
-                let look = Get { r#ref: computer.clone() };
+                let look = Get {
+                    r#ref: computer.clone(),
+                };
                 let node = self.tree().pass(caller, &look.into()).await?.node;
                 self.tree().dialer(&node).await?;
                 Some(node)
@@ -198,7 +228,10 @@ impl Inner {
         };
 
         if ask.files.len() > MOST_FILES {
-            return Err(Error::bad_input("files", "are too many. Pack them into one"));
+            return Err(Error::bad_input(
+                "files",
+                "are too many. Pack them into one",
+            ));
         }
         let mut files = Vec::new();
         for file in ask.files {
@@ -222,7 +255,9 @@ impl Inner {
         let title = ask.title.map(|title| nbk_link::words::tidy(&title));
         let wanted = Wanted {
             who: passed.who,
-            title: title.filter(|it| !it.is_empty()).unwrap_or_else(|| title_for(&spec)),
+            title: title
+                .filter(|it| !it.is_empty())
+                .unwrap_or_else(|| title_for(&spec)),
             spec,
             tags: tags(&ask.tags)?,
             computer,
@@ -236,7 +271,8 @@ impl Inner {
             secrets: secrets.keys().cloned().collect(),
         };
         let sealed = self.seal(&id, &secrets).await?;
-        self.store.add(&id, &passed.node, &wanted, sealed, self.now())?;
+        self.store
+            .add(&id, &passed.node, &wanted, sealed, self.now())?;
         unless.0 = None;
         self.is_new(&passed.node, &id);
         self.one(caller, &id).await
@@ -259,13 +295,18 @@ impl Inner {
                 let why = format!("{:?} is no path for a file", file.to);
                 return Err(Error::bad_input("files", why));
             }
-            files.push((file.to.clone(), self.tree().bytes_for_job(&file.blob).await?));
+            files.push((
+                file.to.clone(),
+                self.tree().bytes_for_job(&file.blob).await?,
+            ));
         }
         let wanted = self.wanted_by_a_driver(asked, vec![]);
         check(&wanted.spec)?;
         tags(&asked.job.tags)?;
         for named in [&asked.job.into, &asked.job.computer].into_iter().flatten() {
-            let node = named.parse::<Ref>().map_err(|_| Error::bad_input("ref", "is no ref"))?;
+            let node = named
+                .parse::<Ref>()
+                .map_err(|_| Error::bad_input("ref", "is no ref"))?;
             if self.tree().is_gone(&node.node).await? {
                 return Err(Error::not_found(named.clone()));
             }
@@ -313,7 +354,11 @@ impl Inner {
         let title = nbk_link::words::tidy(&title);
         Wanted {
             who: asked.who.clone(),
-            title: if title.is_empty() { title_for(&spec) } else { title },
+            title: if title.is_empty() {
+                title_for(&spec)
+            } else {
+                title
+            },
             spec,
             tags: tags(&wants).unwrap_or_default(),
             computer: node(computer),
@@ -416,7 +461,11 @@ impl Inner {
             secrets: wanted.secrets,
             files: wanted.files.into_iter().map(|(to, _)| to).collect(),
             keep: wanted.spec.keep,
-            left: job.left.iter().filter_map(|left| left.parse().ok()).collect(),
+            left: job
+                .left
+                .iter()
+                .filter_map(|left| left.parse().ok())
+                .collect(),
             tags: wanted.tags,
             computer,
             cores: wanted.spec.cores,
@@ -468,7 +517,9 @@ impl Inner {
                     let level = self.tree().level_of(caller, &job.node).await?;
                     levels.insert(job.node.clone(), level);
                 }
-                let Some(level) = levels[&job.node] else { continue };
+                let Some(level) = levels[&job.node] else {
+                    continue;
+                };
                 if let Some(computer) = &computer {
                     let turns = self.store.turns(&job.id)?;
                     let there = turns.iter().any(|turn| turn.computer == *computer);
@@ -476,7 +527,10 @@ impl Inner {
                         continue;
                     }
                 }
-                items.push(self.shown(caller, job, level >= Level::Write, &mut names).await?);
+                items.push(
+                    self.shown(caller, job, level >= Level::Write, &mut names)
+                        .await?,
+                );
                 if items.len() >= limit {
                     // Nobody learns from this whether there is more that they cannot
                     // see: the next page may be empty.
@@ -525,12 +579,19 @@ impl Inner {
         // Whoever waited may not see it any more.
         let job = self.find(caller, &ask.id, Level::Read).await?;
         let turns = self.store.turns(&job.id)?;
-        let done = turns.iter().any(|one| one.turn == turn && one.ended.is_some());
+        let done = turns
+            .iter()
+            .any(|one| one.turn == turn && one.ended.is_some());
         let over = done || job.state.is_over();
         let (text, next) = tokio::task::spawn_blocking(move || piece(&place, from, over))
             .await
             .map_err(wrong)??;
-        let all = next >= self.store.printed(&job.id, turn).metadata().map_or(0, |it| it.len());
+        let all = next
+            >= self
+                .store
+                .printed(&job.id, turn)
+                .metadata()
+                .map_or(0, |it| it.len());
         let text = clean(&text);
         Ok(Printed {
             turn,
@@ -558,7 +619,16 @@ impl Inner {
 
     async fn stop(&self, caller: &Caller, id: &str) -> Result<Job> {
         let job = self.find(caller, id, Level::Write).await?;
-        let who = self.tree().pass(caller, &Get { r#ref: job.node.clone().into() }.into()).await?;
+        let who = self
+            .tree()
+            .pass(
+                caller,
+                &Get {
+                    r#ref: job.node.clone().into(),
+                }
+                .into(),
+            )
+            .await?;
         let why = format!("{} stopped it", who.who.name);
         let live = hold(&self.live).get(id).cloned();
         match live {
@@ -582,7 +652,9 @@ impl Inner {
             let why = "its secrets are gone. Start a new one, and enter them again";
             return Err(Error::refused(why));
         }
-        let get = Get { r#ref: job.node.clone().into() };
+        let get = Get {
+            r#ref: job.node.clone().into(),
+        };
         let who = self.tree().pass(caller, &get.into()).await?.who;
         let new = match request {
             Some(request) => {

@@ -83,9 +83,17 @@ mod tests {
         assert_eq!(below(&work, "dist"), ["dist/in/app"]);
         assert_eq!(below(&work, "again"), [""; 0]);
         let mut text = String::new();
-        let file = open(&work, "dist/in/app").unwrap().read_to_string(&mut text);
+        let file = open(&work, "dist/in/app")
+            .unwrap()
+            .read_to_string(&mut text);
         assert_eq!((file.unwrap(), &*text), (4, "fine"));
-        for no in ["dist/key", "dist/all/key", "again/in/app", "dist", "nothing"] {
+        for no in [
+            "dist/key",
+            "dist/all/key",
+            "again/in/app",
+            "dist",
+            "nothing",
+        ] {
             assert!(open(&work, no).is_err(), "{no}");
         }
     }

@@ -77,7 +77,7 @@ impl Drop for Running {
 
 /// A server with one person, Sam, who runs it.
 pub struct House {
-    _server: Running,
+    server: Running,
     pub address: String,
     pub key: String,
     _folder: tempfile::TempDir,
@@ -98,7 +98,7 @@ impl House {
         let code = server.hear("/invite/");
         let code = code.rsplit('/').next().unwrap();
         let mut house = Self {
-            _server: server,
+            server,
             address,
             key: String::new(),
             _folder: folder,
@@ -142,6 +142,55 @@ impl House {
         (text(at), text(code))
     }
 
+    /// Holds the server still, or lets it go on. It does not hang up.
+    pub fn freeze(&self, on: bool) {
+        let signal = if on { "-STOP" } else { "-CONT" };
+        let pid = self.server.child.id().to_string();
+        let done = Command::new("kill").args([signal, &pid]).status();
+        assert!(done.unwrap().success());
+    }
+
+    /// Runs `nbk` as Sam, and gives everything it printed and how it ended.
+    pub fn nbk(&self, args: &[&str], env: &[(&str, &str)]) -> (String, i32) {
+        let mut command = Command::new(NBK);
+        command.args(args).envs(env.iter().copied());
+        command
+            .env("NBK_SERVER", &self.address)
+            .env("NBK_KEY", &self.key);
+        let done = command.stdin(Stdio::null()).output().unwrap();
+        let said = [done.stdout, done.stderr].concat();
+        let said = String::from_utf8_lossy(&said).into_owned();
+        (said, done.status.code().unwrap_or(-1))
+    }
+
+    /// Starts a job, and gives its ID.
+    pub fn start(&self, job: Value) -> String {
+        self.ok("start_job", &job)["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    /// Waits until a job is as it should be.
+    #[track_caller]
+    pub fn job(&self, id: &str, fine: impl Fn(&Value) -> bool) -> Value {
+        let since = Instant::now();
+        loop {
+            let job = self.ok("get_job", &json!({ "id": id }));
+            if fine(&job) {
+                return job;
+            }
+            assert!(since.elapsed() < PATIENCE, "it stays like this: {job:#}");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// What a job printed.
+    pub fn printed(&self, id: &str) -> String {
+        let printed = self.ok("job_output", &json!({ "id": id }));
+        printed["text"].as_str().unwrap().to_owned()
+    }
+
     /// Waits until the program of a computer is as it should be.
     #[track_caller]
     pub fn soon(&self, at: &str, fine: impl Fn(&Value) -> bool) {
@@ -162,6 +211,7 @@ pub struct Computer(Running);
 
 fn worker(folder: &Path) -> Command {
     let mut command = Command::new(NBK);
+    command.env("NBK_WORKER_ALONE", "4");
     command.arg("worker").arg("--folder").arg(folder);
     command
 }
@@ -192,5 +242,15 @@ impl Computer {
     #[track_caller]
     pub fn hear(&self, what: &str) -> String {
         self.0.hear(what)
+    }
+
+    /// Whether it can run containers.
+    pub fn has_containers(house: &House, at: &str) -> bool {
+        let about = json!({ "ref": format!("{at}#about/it") });
+        let about = || house.ok("get_record", &about)["record"]["fields"].clone();
+        soon(|| about()["system"].is_string());
+        about()["containers"]
+            .as_str()
+            .is_some_and(|it| !it.is_empty())
     }
 }

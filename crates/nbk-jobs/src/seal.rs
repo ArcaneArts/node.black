@@ -41,7 +41,11 @@ impl Inner {
         let nonce = random::<NONCE>()?;
         let msg = serde_json::to_vec(all).map_err(wrong)?;
         let aad = job.as_bytes();
-        let sealed = self.seal_key().await?.0.encrypt(&XNonce::from(nonce), Payload { msg: &msg, aad });
+        let sealed = self
+            .seal_key()
+            .await?
+            .0
+            .encrypt(&XNonce::from(nonce), Payload { msg: &msg, aad });
         Ok(Some([&nonce[..], &sealed.map_err(wrong)?].concat()))
     }
 
@@ -55,7 +59,11 @@ impl Inner {
             .ok_or_else(|| wrong("a secret that is too short"))?;
         let nonce = <[u8; NONCE]>::try_from(nonce).map_err(wrong)?;
         let aad = job.as_bytes();
-        let open = self.seal_key().await?.0.decrypt(&XNonce::from(nonce), Payload { msg, aad });
+        let open = self
+            .seal_key()
+            .await?
+            .0
+            .decrypt(&XNonce::from(nonce), Payload { msg, aad });
         serde_json::from_slice(&open.map_err(wrong)?).map_err(wrong)
     }
 }

@@ -169,9 +169,15 @@ mod tests {
             let text = format!("before {form} after {form}");
             for size in 1..text.len() {
                 let shown = whole(&[secret], &text, size);
-                assert!(shown.starts_with("before ") && shown.contains(" after "), "{shown}");
+                assert!(
+                    shown.starts_with("before ") && shown.contains(" after "),
+                    "{shown}"
+                );
                 assert_eq!(shown.matches("***").count(), 2, "{form} in {size}: {shown}");
-                assert!(!shown.contains("unter2") && !shown.contains(&form[2..6]), "{shown}");
+                assert!(
+                    !shown.contains("unter2") && !shown.contains(&form[2..6]),
+                    "{shown}"
+                );
             }
         }
     }
@@ -185,7 +191,10 @@ mod tests {
 
     #[test]
     fn a_longer_secret_wins_over_the_start_of_it() {
-        assert_eq!(whole(&["pass", "password"], "password pass passwort", 1), "*** *** ***wort");
+        assert_eq!(
+            whole(&["pass", "password"], "password pass passwort", 1),
+            "*** *** ***wort"
+        );
     }
 
     #[test]

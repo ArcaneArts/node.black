@@ -34,10 +34,15 @@ struct Written {
 
 impl Inner {
     fn asker(&self, by: &By) -> Result<Asker> {
-        let user = by.user.as_deref().ok_or_else(|| Error::broken("a job of nobody"))?;
+        let user = by
+            .user
+            .as_deref()
+            .ok_or_else(|| Error::broken("a job of nobody"))?;
         let user = stored::id(user)?;
         let who = self.who(by);
-        let handle = self.person(user.as_str()).map(|person| person.handle.clone());
+        let handle = self
+            .person(user.as_str())
+            .map(|person| person.handle.clone());
         Ok(Asker {
             through: by.through.clone(),
             really: by.really.as_deref().map(stored::id).transpose()?,
@@ -56,9 +61,13 @@ impl Inner {
         else {
             return Ok(vec![]);
         };
-        let found = self.storage.records(node.as_str(), &Query::of(&provides.record, 10));
+        let found = self
+            .storage
+            .records(node.as_str(), &Query::of(&provides.record, 10));
         let found = found.map_err(|e| self.wrong(e))?.it;
-        let tags = found.iter().filter_map(|it| it.fields.get(field)?.as_array());
+        let tags = found
+            .iter()
+            .filter_map(|it| it.fields.get(field)?.as_array());
         let tags = tags.flatten().filter_map(|tag| tag.as_str());
         Ok(tags.map(str::to_owned).collect())
     }
