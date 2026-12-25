@@ -92,7 +92,10 @@ impl Server {
     async fn ai(&self, path: &str, key: &str, how: ClientLifecycleMode) -> Option<Ai> {
         let config =
             StreamableHttpClientTransportConfig::with_uri(format!("{}{path}", self.address));
-        let transport = StreamableHttpClientTransport::from_config(config.auth_header(key));
+        let transport = StreamableHttpClientTransport::with_client(
+            nbk_remote::client(),
+            config.auth_header(key),
+        );
         let client = serve_client_with_lifecycle((), transport, how).await;
         Some(Ai(client.ok()?))
     }

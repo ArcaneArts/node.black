@@ -196,6 +196,7 @@ async fn access_that_ends_without_a_word_is_over_all_the_same() {
     assert_eq!(dana.hears("access").await["can_write"], false);
     sam.types(9, 9, "On time").await;
     assert_eq!(dana.hears("updates").await["updates"][0]["by"], "u-sam");
+    sam.hears("updates").await;
     assert_eq!(on_disk(&server).await, "# Launch\nOn time");
 
     // And whoever may not even read any more hears nothing of what follows.
