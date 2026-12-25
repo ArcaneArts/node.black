@@ -1871,7 +1871,10 @@ export interface Operations {
       has?: string | null | undefined;
       /** Only in this kind of node. */
       kind?: string | null | undefined;
-      /** Only in one of these kinds of node. */
+      /**
+       * Only in these kinds of node, with the comments there. `kind` leaves
+       * comments out.
+       */
       kinds?: string[] | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;

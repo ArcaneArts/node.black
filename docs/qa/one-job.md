@@ -2,7 +2,7 @@
 
 Chat, Calendar, Mail, Notes and Code as apps of their own on a phone. [The phone apps](phones.md) says how to install them and sign in. Have at least Chat, Calendar and the main app. Dana is on the phone, and Sam is in a browser on the computer.
 
-On 25 December this was done on an iPhone simulator with iOS 27, with Chat and Calendar against a demo: ONE-1, ONE-4 and ONE-5, ONE-7, ONE-9 to the right and ONE-10, and ONE-12 to ONE-16 and ONE-20 to ONE-22. The checks in `apps/web/tools/check-alone.ts` do most of the steps in a browser, where a stand-in takes the place of the other apps. Links to a message, an event and a comment started both apps from nothing. ONE-18 and ONE-19 were not seen: the app set the number and asked, and the notice service of the simulator never answered.
+On 25 December this was done on an iPhone simulator with iOS 27, with Chat and Calendar against a demo: ONE-1, ONE-4 and ONE-5, ONE-7, ONE-9 to the right and ONE-10, ONE-12 to ONE-16, and ONE-20 to ONE-23. The checks in `apps/web/tools/check-alone.ts` do most of the steps in a browser, where a stand-in takes the place of the other apps. Links to a message, an event and a comment started both apps from nothing. ONE-18 and ONE-19 were not seen: the app set the number and asked, and the notice service of the simulator never answered.
 
 Without a phone, `pnpm --dir apps/web dev` and a narrow window at `http://localhost:5182/?only=chat` shows the same pages on a made-up organization. Only what leads to another app is missing there.
 
