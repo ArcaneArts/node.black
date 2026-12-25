@@ -2136,6 +2136,7 @@ dependencies = [
  "nbk-driver",
  "nbk-example-calendar",
  "nbk-example-note",
+ "nbk-search",
  "nbk-store",
  "serde",
  "serde_json",

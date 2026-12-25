@@ -305,6 +305,7 @@ impl Source for Tree {
             handle: (*user).into(),
             name: format!("{user} Reyes"),
             email: None,
+            off: false,
         };
         Ok(PEOPLE.iter().map(person).collect())
     }

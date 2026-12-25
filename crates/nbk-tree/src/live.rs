@@ -29,7 +29,7 @@ pub(crate) struct Live {
 
 /// Something to look into.
 #[derive(Clone)]
-enum Bell {
+pub(crate) enum Bell {
     Changed(Arc<Changed>),
     /// An account or a connection is different now.
     Accounts,
@@ -60,6 +60,16 @@ impl Live {
             last: Mutex::default(),
             here: Mutex::default(),
         }
+    }
+
+    /// Hears about everything from here on.
+    pub fn listen(&self) -> crate::search::Bells {
+        crate::search::Bells(self.bells.subscribe())
+    }
+
+    /// The number of the last change that everybody heard of.
+    pub fn last(&self) -> i64 {
+        crate::search::last(&self.last)
     }
 
     pub fn accounts_changed(&self) {

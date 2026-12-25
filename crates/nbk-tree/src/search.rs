@@ -1,0 +1,524 @@
+//! Searching, with the index that `nbk-search` keeps.
+//!
+//! The index asks for everything it needs through [`Reading`], which also has
+//! the last word on every result. Nothing here decides who can open something:
+//! that is the same place as for every other operation.
+
+use crate::drivers::Work;
+use crate::host::Eyes;
+use crate::people::Me;
+use crate::{Inner, Tree, hold, limit, stored};
+use nbk_core::{
+    Caller, Crumb, Error, Hit, Level, NodeId, Page, Part, Result, Suggested, Suggestion, Time,
+    UserId, UserState, op,
+};
+use nbk_driver::{Cx, Holds, Item, Record, Value};
+use nbk_search::{
+    Change, Gate, Index, Moved, Moves, Opened, Person, Progress, Scraped, Source, Spot, Touched,
+    Viewer,
+};
+use nbk_store::Entry;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// How long to rest when there is nothing to do, or when something went wrong.
+/// A change ends the first one early.
+const REST: Duration = Duration::from_secs(60);
+const PAUSE: Duration = Duration::from_secs(5);
+/// How many links may lead to each other.
+const LINKS: usize = 8;
+
+impl Tree {
+    /// Turns on searching, and keeps the index up to date from here on. Call it
+    /// once, inside the runtime. Until the index knows everything there is,
+    /// results can be missing.
+    pub fn search_with(&self, index: Index) -> Result<()> {
+        let again = |_| Error::refused("there is an index already");
+        self.0.index.set(Arc::new(index)).map_err(again)?;
+        let tree = Arc::downgrade(&self.0);
+        let mut bell = self.0.live.listen();
+        tokio::spawn(async move {
+            loop {
+                // Holds on to the tree only while it works, so that the program
+                // can end.
+                let Some(tree) = tree.upgrade() else { return };
+                let trouble = tree.trouble.clone();
+                let bite = tokio::task::spawn_blocking(move || tree.index_some());
+                let rest = match bite.await {
+                    Ok(Ok(progress)) if progress.waiting > 0 => continue,
+                    Ok(Ok(_)) => REST,
+                    Ok(Err(e)) => {
+                        trouble(&format!("the search index is not up to date: {e}"));
+                        PAUSE
+                    }
+                    Err(e) => {
+                        trouble(&format!("the search index made a mistake: {e}"));
+                        PAUSE
+                    }
+                };
+                tokio::select! {
+                    () = tokio::time::sleep(rest) => {}
+                    () = bell.next(), if rest == REST => {
+                        // A few changes often come together.
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                    }
+                }
+            }
+        });
+        Ok(())
+    }
+
+    /// How far the index is. `None` if there is none.
+    pub async fn indexed(&self) -> Result<Option<Progress>> {
+        self.wait(|tree, _| match tree.index.get() {
+            Some(_) => tree.index_some().map(Some),
+            None => Ok(None),
+        })
+        .await
+    }
+}
+
+impl Inner {
+    fn index_some(&self) -> Result<Progress> {
+        self.the_index()?.work(&Reading(self))
+    }
+
+    fn the_index(&self) -> Result<&Index> {
+        let none = || Error::unsupported("searching on this server");
+        self.index.get().map(|index| &**index).ok_or_else(none)
+    }
+
+    pub fn search(&self, me: &Me, ask: op::Search) -> Result<Page<Hit>> {
+        let index = self.the_index()?;
+        let ask = nbk_search::Ask {
+            text: ask.text,
+            under: self.under(me, ask.under.as_ref())?,
+            kind: ask.kind,
+            person: self.somebody(ask.person.as_deref())?,
+            from: ask.from,
+            to: ask.to,
+            ahead: ask.ahead.unwrap_or(0),
+            after: ask.after,
+            limit: limit(ask.limit),
+        };
+        let page = index.search(&Reading(self), &viewer(me), &ask)?;
+        let hit = |found: nbk_search::Found| {
+            let (place, stored) = self.place(&found.r#ref.node)?;
+            Ok(Hit {
+                r#ref: found.r#ref,
+                entry: self.entry(me, &place, &stored),
+                title: found.title,
+                title_marks: found.title_marks,
+                text: found.text,
+                marks: found.marks,
+                at: found.at,
+                when: found.when,
+            })
+        };
+        Ok(Page {
+            items: page.items.into_iter().map(hit).collect::<Result<_>>()?,
+            next: page.next,
+        })
+    }
+
+    pub fn suggest(&self, me: &Me, ask: op::Suggest) -> Result<Vec<Suggestion>> {
+        let index = self.the_index()?;
+        let what = ask.what.unwrap_or(Suggested::All);
+        let ask = nbk_search::Suggest {
+            text: ask.text,
+            under: self.under(me, ask.under.as_ref())?,
+            kind: ask.kind,
+            folders: what == Suggested::Folders,
+            nodes: what != Suggested::People,
+            people: matches!(what, Suggested::All | Suggested::People),
+            limit: ask.limit.unwrap_or(8),
+        };
+        let everybody = self.everybody();
+        let suggestion = |found: nbk_search::Suggestion| {
+            let id = &found.r#ref.node;
+            let person = everybody.all.get(id).filter(|_| found.person);
+            let above = match person {
+                Some(_) => vec![],
+                None => self.above(me, id)?,
+            };
+            Ok(Suggestion {
+                user: person.map(|person| person.name()),
+                r#ref: found.r#ref,
+                name: found.name,
+                kind: found.kind,
+                above,
+                marks: found.marks,
+            })
+        };
+        let found = index.suggest(&Reading(self), &viewer(me), &ask)?;
+        found.into_iter().map(suggestion).collect()
+    }
+
+    /// The folders above something, as far up as somebody can open them.
+    fn above(&self, me: &Me, id: &NodeId) -> Result<Vec<Crumb>> {
+        let (place, stored) = self.place(id)?;
+        Ok(self.entry(me, &place, &stored).above)
+    }
+
+    fn somebody(&self, who: Option<&str>) -> Result<Option<UserId>> {
+        let found = who.map(|who| self.person(who)).transpose()?;
+        Ok(found.map(|person| person.id.clone()))
+    }
+
+    /// Notes in the access log that somebody opened something, and remembers it
+    /// for what they look for next.
+    pub fn was_opened(&self, me: &Me, node: &NodeId, part: Option<&Part>) {
+        let at = nbk_core::Ref {
+            node: node.clone(),
+            part: part.cloned(),
+        };
+        self.storage.opened(nbk_store::Opened {
+            node: node.to_string(),
+            item: part.map(|_| at.to_string()),
+            by: me.by(None),
+        });
+        // What an AI opens on somebody's account says nothing about what they
+        // like to open themselves.
+        let themselves = me.really.is_none() && (!me.ai || me.person.account.avatar);
+        if let Some(index) = self.index.get().filter(|_| themselves) {
+            index.opened(me.id(), &at, me.now);
+        }
+    }
+}
+
+fn viewer(me: &Me) -> Viewer {
+    let limits = me.connection.as_ref().map(|connection| &connection.limits);
+    Viewer {
+        user: me.id().clone(),
+        only: limits.and_then(|limits| limits.only.clone()),
+        now: me.now,
+    }
+}
+
+/// The tree, as the index asks about it.
+struct Reading<'a>(&'a Inner);
+
+impl Reading<'_> {
+    fn see(&self, entry: &Entry) -> Result<Spot> {
+        let tree = self.0;
+        let place = tree.place_of(entry)?;
+        let account = place.bag.user.as_ref();
+        let gate = match account {
+            Some(account) => Gate::Personal {
+                avatar: account.avatar,
+            },
+            None if place.limited => Gate::Limited,
+            None => Gate::Open,
+        };
+        let has_contents = entry.bytes.is_some();
+        // An inbox changes with every mail in it. That says nothing about the
+        // inbox itself.
+        let changed = match entry.inside.is_some() && !has_contents {
+            true => entry.made,
+            false => entry.changed,
+        };
+        let by = entry.changed_by.user.as_deref();
+        Ok(Spot {
+            id: place.id.clone(),
+            parent: entry.parent.as_deref().map(stored::id).transpose()?,
+            name: match account {
+                Some(account) => account.name.clone(),
+                None => entry.name.clone(),
+            },
+            kind: entry.kind.clone(),
+            holds_nodes: place.holds_nodes,
+            shares: place.shares.clone(),
+            gate,
+            trashed: entry.trashed.is_some(),
+            changed,
+            people: by.map(stored::id).transpose()?.into_iter().collect(),
+            has_contents,
+            has_inside: entry.inside.is_some(),
+        })
+    }
+
+    fn entry(&self, node: &NodeId) -> Result<Option<Entry>> {
+        match self.0.storage.entry(node.as_str()) {
+            Ok(entry) => Ok(Some(entry)),
+            Err(nbk_store::Error::NotFound { .. }) => Ok(None),
+            Err(e) => Err(self.0.wrong(e)),
+        }
+    }
+
+    /// Users that a record or its facts name.
+    fn about(&self, scraped: &mut Scraped, record: Option<(&Record, &nbk_driver::Kind)>) {
+        let everybody = self.0.everybody();
+        let mut found = Vec::new();
+        let mut look = |value: &Value| {
+            let one = |value: &Value| value.as_str().and_then(|text| text.parse::<NodeId>().ok());
+            let all = value
+                .as_array()
+                .map_or(std::slice::from_ref(value), Vec::as_slice);
+            let known = all.iter().filter_map(one);
+            found.extend(known.filter(|id| everybody.all.contains_key(id)));
+        };
+        if let Some((record, kind)) = record {
+            let fields = kind.record(&record.kind).map(|def| def.fields.as_slice());
+            for field in fields.unwrap_or_default() {
+                let is_user = match &field.holds {
+                    Holds::User => true,
+                    Holds::Many(one) => **one == Holds::User,
+                    _ => false,
+                };
+                if let Some(value) = record.fields.get(&field.id).filter(|_| is_user) {
+                    look(value);
+                }
+            }
+        }
+        for piece in &scraped.pieces {
+            piece.facts.values().for_each(&mut look);
+        }
+        found.sort();
+        found.dedup();
+        scraped.people = found;
+    }
+
+    /// The last time a record changed, for one that says nothing about when it
+    /// happened.
+    fn changed(&self, node: &str, kind: &str, id: &str) -> Result<Option<Time>> {
+        let all = self.0.storage.history(node, kind, id);
+        let all = all.map_err(|e| self.0.wrong(e))?;
+        Ok(all.first().map(|was| was.by.at))
+    }
+}
+
+/// How far each type of record was read, as `{"event":12}`.
+type Mark = BTreeMap<String, i64>;
+
+impl Source for Reading<'_> {
+    fn last_change(&self) -> Result<i64> {
+        Ok(self.0.live.last())
+    }
+
+    fn changes(&self, after: i64, limit: usize) -> Result<Vec<Change>> {
+        let all = self.0.storage.changes(after, limit);
+        let all = all.map_err(|e| self.0.wrong(e))?;
+        let change = |changed: nbk_store::Changed| {
+            Ok(Change {
+                number: changed.number,
+                node: stored::id(&changed.node)?,
+                at: changed.by.at,
+                what: match changed.what.as_str() {
+                    "contents" => Touched::Contents,
+                    "inside" => Touched::Inside,
+                    _ => Touched::Node,
+                },
+            })
+        };
+        all.into_iter().map(change).collect()
+    }
+
+    fn spot(&self, node: &NodeId) -> Result<Option<Spot>> {
+        self.entry(node)?.map(|entry| self.see(&entry)).transpose()
+    }
+
+    fn top(&self) -> Result<Option<Spot>> {
+        self.spot(&stored::id(crate::TOP)?)
+    }
+
+    fn inside(&self, node: &NodeId, after: Option<&NodeId>, limit: usize) -> Result<Vec<Spot>> {
+        let after = after.map(NodeId::as_str);
+        let all = self.0.storage.all_children(node.as_str(), after, limit);
+        let all = all.map_err(|e| self.0.wrong(e))?;
+        all.iter().map(|entry| self.see(entry)).collect()
+    }
+
+    fn moved(&self, node: &NodeId, after: &str, limit: usize) -> Result<Moves> {
+        let mut out = Moves::default();
+        let mut mark: Mark = serde_json::from_str(after).unwrap_or_default();
+        let entry = self.entry(node)?;
+        let Some(known) = entry.and_then(|entry| self.0.drivers.find(&entry.kind)) else {
+            return Ok(out);
+        };
+        for def in &known.kind.records {
+            let left = limit.saturating_sub(out.all.len());
+            if left == 0 {
+                out.more = true;
+                break;
+            }
+            let from = mark.get(&def.id).copied().unwrap_or(0);
+            let seen = self.0.storage.changed(node.as_str(), &def.id, from, left);
+            let seen = seen.map_err(|e| self.0.wrong(e))?;
+            let full = seen.it.len() >= left;
+            out.more |= full;
+            let end = match seen.it.last() {
+                Some(last) if full => last.rev,
+                _ => seen.rev.max(from),
+            };
+            mark.insert(def.id.clone(), end);
+            for moved in seen.it {
+                // A personal one starts with whose it is.
+                let (owner, id) = match moved.id.split_once('/') {
+                    Some((owner, id)) if def.personal => (Some(stored::id(owner)?), id.to_owned()),
+                    _ => (None, moved.id),
+                };
+                let kind = def.id.clone();
+                out.all.push(Moved {
+                    part: Part::Record { kind, id },
+                    owner,
+                    gone: moved.removed,
+                });
+            }
+        }
+        let wrong = |e: serde_json::Error| Error::broken(e.to_string());
+        out.mark = serde_json::to_string(&mark).map_err(wrong)?;
+        Ok(out)
+    }
+
+    fn scrape(&self, node: &NodeId, thing: Option<&Moved>) -> Result<Option<Scraped>> {
+        let tree = self.0;
+        let Some(entry) = self.entry(node)? else {
+            return Ok(None);
+        };
+        let Some(known) = tree.drivers.find(&entry.kind) else {
+            return Ok(None);
+        };
+        // Personal records are read as their owner, and everything else as nobody.
+        let owner = thing.and_then(|thing| thing.owner.as_ref());
+        let me = match owner {
+            Some(user) => Some(tree.me(&Caller {
+                user: user.clone(),
+                connection: None,
+                really: None,
+            })?),
+            None => None,
+        };
+        let eyes: Arc<Eyes> = tree.host(&entry.id, known, me.as_ref(), false);
+        let item = match thing.map(|thing| &thing.part) {
+            None => Item::Contents,
+            Some(Part::Record { kind, id }) => match eyes.one(kind, id)?.1 {
+                Some(record) => Item::Record(record),
+                None => return Ok(None),
+            },
+            Some(Part::Path(_)) => return Ok(None),
+        };
+        let at = nbk_driver::Node {
+            id: entry.id.clone(),
+            kind: entry.kind.clone(),
+            name: entry.name.clone(),
+        };
+        let cx = match &me {
+            Some(me) => tree.context(me, at, Level::Read, eyes),
+            None => {
+                let nobody = nbk_driver::Caller {
+                    level: Level::Read,
+                    ..nbk_driver::Caller::nobody()
+                };
+                Cx::new(at, nobody, (tree.clock)(), eyes)
+            }
+        };
+        let asked = Work::new();
+        let pieces = asked.ask(
+            tree.patience,
+            &known.kind.name,
+            known.driver.scrape(&cx, &item),
+        )?;
+        let mut scraped = Scraped {
+            pieces,
+            ..Scraped::default()
+        };
+        let record = match &item {
+            Item::Record(record) => Some((record, &*known.kind)),
+            Item::Contents => None,
+        };
+        self.about(&mut scraped, record);
+        if let Some((record, _)) = record
+            && scraped.pieces.iter().all(|piece| piece.when.is_none())
+        {
+            let id = match owner {
+                Some(user) => format!("{user}/{}", record.id),
+                None => record.id.clone(),
+            };
+            scraped.changed = self.changed(&entry.id, &record.kind, &id)?;
+        }
+        Ok(Some(scraped))
+    }
+
+    fn people(&self) -> Result<Vec<Person>> {
+        let everybody = self.0.everybody();
+        let person = |person: &Arc<crate::people::Person>| Person {
+            id: person.id.clone(),
+            handle: person.handle.clone(),
+            name: person.account.name.clone(),
+            email: person.account.email.clone(),
+            off: person.account.state == UserState::Off,
+        };
+        Ok(everybody.all.values().map(person).collect())
+    }
+
+    fn openings(&self, before: Time, limit: usize) -> Result<Vec<Opened>> {
+        let ask = nbk_store::Ask {
+            before: Some((before, 0)),
+            limit,
+            ..nbk_store::Ask::default()
+        };
+        let all = self.0.storage.openings(&ask).map_err(|e| self.0.wrong(e))?;
+        let opened = |it: nbk_store::Opening| {
+            let at = it
+                .item
+                .as_deref()
+                .and_then(|at| at.parse::<nbk_core::Ref>().ok());
+            Some(Opened {
+                user: it.user?.parse().ok()?,
+                node: it.node.parse().ok()?,
+                part: at.and_then(|at| at.part),
+                at: it.last,
+                times: u32::try_from(it.times).unwrap_or(u32::MAX),
+            })
+        };
+        Ok(all.into_iter().filter_map(opened).collect())
+    }
+
+    fn opens(&self, viewer: &Viewer, node: &NodeId) -> Result<bool> {
+        let mut at = node.clone();
+        for _ in 0..LINKS {
+            let place = match self.0.place(&at) {
+                Ok((place, _)) => place,
+                Err(Error::NotFound { .. }) => return Ok(false),
+                Err(e) => return Err(e),
+            };
+            let allowed = viewer
+                .only
+                .as_ref()
+                .is_none_or(|only| place.up().any(|p| only.contains(&p.id)));
+            let opens = place.reach(&viewer.user).here.level(viewer.now).is_some();
+            if !allowed || !opens || place.up().any(|p| p.trashed.is_some()) {
+                return Ok(false);
+            }
+            match &place.link {
+                Some(link) => at = link.node.clone(),
+                None => return Ok(true),
+            }
+        }
+        Ok(false)
+    }
+}
+
+/// Rings when something changed.
+pub(crate) struct Bells(pub tokio::sync::broadcast::Receiver<crate::live::Bell>);
+
+impl Bells {
+    /// Waits for the next change, or for more than it could remember.
+    async fn next(&mut self) {
+        use tokio::sync::broadcast::error::RecvError;
+        loop {
+            match self.0.recv().await {
+                Ok(crate::live::Bell::Changed(_)) | Err(RecvError::Lagged(_)) => return,
+                Ok(_) => {}
+                // The tree is gone, and whoever waits finds that out.
+                Err(RecvError::Closed) => return,
+            }
+        }
+    }
+}
+
+/// So that nobody has to know what is behind the lock.
+pub(crate) fn last(of: &std::sync::Mutex<i64>) -> i64 {
+    *hold(of)
+}

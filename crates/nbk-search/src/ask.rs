@@ -488,6 +488,7 @@ mod tests {
             handle: handle.into(),
             name: name.into(),
             email: Some(format!("{handle}@harbor.example")),
+            off: false,
         };
         let people = [
             person("u1", "dana", "Dana Reyes"),
