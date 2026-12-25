@@ -264,6 +264,16 @@ export type ChangedRecords = {
   rev: number;
 };
 
+/** A code that lets a program join. */
+export type CodeToJoin = {
+  /** The code, such as `7K3Q-M2ZD-81VX-R9TA-CW5E`. It is not shown again. */
+  code: string;
+  /** Something short to know the server by. The program shows the same. */
+  server: string;
+  /** Until when it works. */
+  until: number;
+};
+
 /** A new connection, with the key to use it. */
 export type Connected = {
   /** The connection. */
@@ -340,6 +350,15 @@ export type Description = {
   kind: Kind | null;
   /** The operations you may use on it. */
   operations: string[];
+};
+
+/** A node that is a program somewhere else. See `Kind::dials`. */
+export type DialDef = {
+  /**
+   * The runner that hears what the program says about itself. In place of its memo it gets a `DialNews`, and nobody else
+   * can give it one. It is one that runs when `Asked`.
+   */
+  news: string;
 };
 
 /** It worked, and there is nothing more to say. */
@@ -440,6 +459,10 @@ export type Event = {
   /** Where. */
   ref: Ref;
   type: "call";
+} | {
+  /** The node. */
+  ref: Ref;
+  type: "program";
 } | {
   /** The notice. */
   it: Notice;
@@ -770,6 +793,13 @@ export type Kind = {
    * the kind of that one node.
    */
   defined_by: string | null;
+  /**
+   * Whether a node of this kind is a program somewhere else, such as one on
+   * another computer, that dials in and stays connected. The core lets it in
+   * with a code, knows it by its key from then on, and passes streams between
+   * it and whoever has Write.
+   */
+  dials?: DialDef | null | undefined;
   /**
    * File endings this kind owns. For a kind that is one file, a file with one
    * of them becomes a node of this kind when somebody brings it in. For any
@@ -1127,6 +1157,25 @@ export type Present = {
   through: Through | null;
   /** Who. */
   user: UserName;
+};
+
+/** A program that stands for a node. */
+export type Program = {
+  /** Whether it is connected right now. */
+  here: boolean;
+  /** Whether one has joined. Without that, it waits for a code to be used. */
+  joined: boolean;
+  /** The node. */
+  ref: Ref;
+  /**
+   * Since when it is connected, or when it was last heard of. Null if it
+   * never was.
+   */
+  since: number | null;
+  /** What people are doing with it right now. Empty without Write. */
+  uses: UseOf[];
+  /** Why it is not there, if that is known. */
+  why: string | null;
 };
 
 /**
@@ -1637,6 +1686,32 @@ export type Usage = {
   ref: Ref;
   /** What is in the trash. */
   trash: number;
+};
+
+/** Something that somebody does or did with a program. */
+export type UseOf = {
+  /** What it was for, if that is something you can look at. */
+  about: string | null;
+  /** When it began. */
+  at: number;
+  /** When it was over. Null while it goes on. */
+  ended: number | null;
+  /** How it ended, if there is something to say about that. */
+  how: string | null;
+  /** Its ID, for `end_use`. */
+  id: string;
+  /** What for, such as `terminal`. */
+  what: string;
+  /** Who. */
+  who: Who;
+};
+
+/** One part of a long list. */
+export type UseOfPage = {
+  /** What is on this page. */
+  items: UseOf[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
 };
 
 /** Someone in the organization. */
@@ -2862,6 +2937,52 @@ export interface Operations {
     };
     answer: Done;
   };
+  /** Makes a code that lets a program join and stand for a node, such as the one on a computer: `nbk worker join <address> <code>`. It works once and for fifteen minutes. If another program stood for the node, that one is out as soon as the new one is in. */
+  join_code: {
+    input: {
+      /** The node. */
+      ref: Target;
+    };
+    answer: CodeToJoin;
+  };
+  /** The programs that stand for nodes you can open, and whether each is there right now. Where you have Write, also who is using it for what. */
+  programs: {
+    input: {
+      /** Only this one. */
+      ref?: Target | null | undefined;
+    };
+    answer: Program[];
+  };
+  /** Forgets the program that stands for a node, and hangs up on it. It has to join again with a new code. */
+  cut_off: {
+    input: {
+      /** The node. */
+      ref: Target;
+    };
+    answer: Done;
+  };
+  /** Who used the program of a node and for what, newest first. Also what goes on right now. This is for whoever may use it, and not for everybody who sees that it is there. */
+  uses: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** The node. */
+      ref: Target;
+    };
+    answer: UseOfPage;
+  };
+  /** Ends something that somebody is doing with a program, such as a terminal that is still open. Whoever does it can always end it themselves. */
+  end_use: {
+    input: {
+      /** Which use, from `programs`. */
+      id: string;
+      /** The node. */
+      ref: Target;
+    };
+    answer: Done;
+  };
   /** Tells you when something changes, as it happens. */
   watch: {
     input: {
@@ -2970,5 +3091,10 @@ export const OPERATIONS = {
   join_call: { does: 'changes', body: 'none' },
   leave_call: { does: 'changes', body: 'none' },
   signal_call: { does: 'changes', body: 'none' },
+  join_code: { does: 'changes', body: 'none' },
+  programs: { does: 'looks', body: 'none' },
+  cut_off: { does: 'changes', body: 'none' },
+  uses: { does: 'looks', body: 'none' },
+  end_use: { does: 'changes', body: 'none' },
   watch: { does: 'looks', body: 'events' },
 } as const satisfies { [O in OpId]: { does: 'looks' | 'changes'; body: 'none' | 'bytes_in' | 'bytes_out' | 'events' } };

@@ -80,21 +80,21 @@ pub(crate) fn who(asker: &Asker) -> Who {
 
 impl Dials {
     /// Somebody dialed in. Finds out who it is, and stays with them until they are
-    /// gone.
-    pub async fn came(&self, pipe: Pipe) {
+    /// gone. `known` is called once it is certain that they belong here.
+    pub async fn came(&self, pipe: Pipe, known: impl FnOnce() + Send) {
         let key = match self.0.key().await {
             Ok(key) => key,
             Err(e) => return (self.0.trouble)(&format!("no program can dial in: {e}")),
         };
         // Whoever cannot show who they are is nobody we need to hear about.
         match shake::answer(pipe, key).await {
-            Ok(Coming::Join(joining)) => self.joins(joining).await,
-            Ok(Coming::Back(shaken)) => self.comes_back(shaken).await,
+            Ok(Coming::Join(joining)) => self.joins(joining, known).await,
+            Ok(Coming::Back(shaken)) => self.comes_back(shaken, known).await,
             Err(_) => {}
         }
     }
 
-    async fn joins(&self, joining: Joining) {
+    async fn joins(&self, joining: Joining, known: impl FnOnce()) {
         let it = &self.0;
         let name = joining.code.clone();
         let Some(shared) = it.codes.shared(&name, it.now()) else {
@@ -139,12 +139,16 @@ impl Dials {
         };
         it.tell(&node, news).await;
         match it.tree.dialer(&node).await {
-            Ok(dialer) => self.stays(dialer, link, hello, heard, Some(who(&by))).await,
+            Ok(dialer) => {
+                known();
+                let by = Some(who(&by));
+                self.stays(dialer, link, hello, heard, by).await;
+            }
             Err(e) => it.failed(&link, &e).await,
         }
     }
 
-    async fn comes_back(&self, shaken: Shaken) {
+    async fn comes_back(&self, shaken: Shaken, known: impl FnOnce()) {
         let it = &self.0;
         let public = shaken.them.to_string();
         let (link, heard) = nbk_link::link::start(shaken, Side::Server, 0);
@@ -155,7 +159,10 @@ impl Dials {
         };
         match it.tree.dialer_with(&public).await {
             Ok(Some(dialer)) if dialer.in_trash => leave(&link, IN_TRASH).await,
-            Ok(Some(dialer)) => self.stays(dialer, link, hello, heard, None).await,
+            Ok(Some(dialer)) => {
+                known();
+                self.stays(dialer, link, hello, heard, None).await;
+            }
             Ok(None) => leave(&link, NOT_KNOWN).await,
             Err(e) => it.failed(&link, &e).await,
         }

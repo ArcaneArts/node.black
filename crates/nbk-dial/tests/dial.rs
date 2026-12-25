@@ -43,7 +43,7 @@ fn hello() -> Hello {
 fn dial(stage: &Stage) -> Pipe {
     let (here, there) = Pipe::pair();
     let dials = stage.dials.clone();
-    tokio::spawn(async move { dials.came(there).await });
+    tokio::spawn(async move { dials.came(there, || {}).await });
     here
 }
 
@@ -129,8 +129,9 @@ async fn it_joins_once_and_comes_back_with_its_key() {
     };
     soon(async || one().await[0]["here"] == true).await;
     let record = json!({ "ref": format!("{at}#about/it") });
-    let about =
-        async || stage.ok(&stage.dana, "get_record", record.clone()).await["fields"].clone();
+    let about = async || {
+        stage.ok(&stage.dana, "get_record", record.clone()).await["record"]["fields"].clone()
+    };
     soon(async || about().await["system"] == "linux").await;
     let about = about().await;
     assert_eq!(

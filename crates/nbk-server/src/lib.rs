@@ -12,6 +12,8 @@
 //! - `protocols` lets in Git and calendar apps, with a key for each.
 //! - `live` is a connection that stays open, and `texts` one for each text that
 //!   several people write in.
+//! - `programs` lets in the ones that dial in and stand for a node, such as a
+//!   computer, and passes streams between them and people.
 //! - `connect` lets a program in through the browser, once a person said yes.
 //! - `mcp` is the way in for an AI, with a few tools made from the same list.
 //! - `guard` slows down guessing.
@@ -32,6 +34,7 @@ mod operations;
 mod origin;
 mod passkeys;
 mod password;
+mod programs;
 mod protocols;
 mod reply;
 mod serve;
@@ -42,6 +45,7 @@ mod web;
 
 pub use door::{Door, Settings};
 pub use input::{needs_some as needs_input, read_input};
+pub use programs::{Opened, Programs};
 pub use serve::{serve, serve_and_tell};
 pub use web::Web;
 
