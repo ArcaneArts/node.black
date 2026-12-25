@@ -187,6 +187,60 @@ async fn an_answer_counts_once_and_only_where_it_was_asked() {
     );
 }
 
+/// Two phones answer the same invitation. The one that is told no has no way in
+/// afterwards.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_passkey_that_was_too_late_opens_nothing() {
+    let server = Server::start().await;
+    let mut phones = [Phone::new(&server), Phone::new(&server)];
+    let mut answers = Vec::new();
+    for phone in &mut phones {
+        let code = json!({"code": "invite-sam"});
+        let asked = server.browser().post("/auth/new_passkey", code).await;
+        let asked = asked.ok().json();
+        let answer = phone.make(&asked["ask"]);
+        answers.push(json!({"id": asked["id"], "answer": answer, "code": "invite-sam"}));
+    }
+    let send = async |answer: &Value| {
+        let browser = server.browser();
+        browser
+            .post("/auth/new_passkey_answer", answer.clone())
+            .await
+    };
+    let (one, two) = tokio::join!(send(&answers[0]), send(&answers[1]));
+    let came = [one.status.is_success(), two.status.is_success()];
+    assert!(came[0] != came[1], "{one:?} {two:?}");
+    for (phone, came) in phones.iter().zip(came) {
+        let got = phone.sign_in(&server.browser()).await;
+        assert_eq!(got.status.is_success(), came, "{got:?}");
+    }
+}
+
+/// The server died after it had kept a password, and before the invitation was
+/// used. Then somebody else comes with the link.
+#[tokio::test]
+async fn what_a_crash_left_behind_opens_nothing() {
+    use crate::stand_in::id;
+    use nbk_core::Accounts;
+    let server = Server::start().await;
+    let accept = json!({"code": "invite-dana", "password": "the words of Eve"});
+    server.browser().post("/auth/accept", accept).await.ok();
+    let hash = server.core.secret(&id("u-dana"), "password").await.unwrap();
+    assert!(hash.is_string(), "this is where it is kept");
+    let (user, name) = (id("u-sam"), "password");
+    server.core.set_secret(&user, name, hash).await.unwrap();
+
+    let mut phone = Phone::new(&server);
+    let sam = sam(&server, &mut phone).await;
+    let ways = sam.post("/auth/ways", json!({})).await.ok().json();
+    assert_eq!(ways["password"], false);
+    let eve = json!({"user": "sam", "password": "the words of Eve"});
+    assert_eq!(
+        server.browser().post("/auth/password", eve).await.status,
+        401
+    );
+}
+
 /// Everybody can read whose passkey it is. Only the phone has the key.
 #[tokio::test]
 async fn another_key_does_not_open_it() {

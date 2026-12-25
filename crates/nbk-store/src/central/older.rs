@@ -8,8 +8,9 @@ use rusqlite::{Connection, OptionalExtension};
 /// take new changes for those.
 const LEFT_OUT: i64 = 1_000_000;
 
-/// The number of the last change there was, or 0.
-pub(crate) fn last_change(conn: &Connection) -> Result<i64> {
+/// The last number that was given to a change, or 0. Not always the number of the
+/// last change there is: see [`LEFT_OUT`].
+pub(crate) fn last_number(conn: &Connection) -> Result<i64> {
     let sql = "SELECT seq FROM sqlite_sequence WHERE name = 'changes'";
     let mut find = conn.prepare_cached(sql)?;
     let last: Option<i64> = find.query_row([], |r| r.get(0)).optional()?;
