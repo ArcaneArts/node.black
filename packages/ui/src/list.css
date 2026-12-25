@@ -30,6 +30,7 @@
 .nb-feed h2 { padding: 0 8px 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .nb-feed > p, .nb-feed > button:not(.nb-feed-all) { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; width: 100%; padding: 4px 8px; border-radius: 9px; font-size: 13px; line-height: 20px; text-align: left; overflow-wrap: anywhere; }
 .nb-feed .nb-ago { font-size: 12px; }
+.nb-feed small { font-size: inherit; color: var(--muted); }
 .nb-feed button[data-chosen] { background: var(--fill-2); }
 @media (hover: hover) { .nb-feed button:not(.nb-feed-all, [data-chosen]):hover { background: var(--fill-1); } }
 .nb-feed-all { justify-self: start; margin: 2px 0 0 38px; font-size: 13px; color: var(--muted); border-radius: 5px; }

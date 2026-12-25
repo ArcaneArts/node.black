@@ -1,0 +1,56 @@
+# Everything about the web: types, tests, lint and the screens in real browsers.
+name: Web
+
+on:
+  pull_request:
+    paths:
+      - packages/**
+      - apps/**
+      - drivers/*/web/**
+      - package.json
+      - pnpm-*.yaml
+      # What an operation or a kind looks like is made into the client's types.
+      - crates/nbk-core/**
+      - crates/nbk-live/**
+      - .github/workflows/web.yml
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test
+      # Screens are made of components. This also lists every canvas.
+      - run: pnpm lint
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - run: pnpm --recursive --if-present --workspace-concurrency=1 check
+      # Phones and Macs use this engine, and the editor leans on it the most. It
+      # runs even if a check above failed, so that one failure does not hide another.
+      - if: ${{ !cancelled() }}
+        run: pnpm --dir packages/editor check webkit
+      # Several people in one text, with the real server.
+      - run: rustup toolchain install 1.93.0 --profile minimal && rustup default 1.93.0
+      - run: pnpm --dir packages/editor live
