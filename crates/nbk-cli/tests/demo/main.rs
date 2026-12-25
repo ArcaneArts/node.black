@@ -1,6 +1,8 @@
 //! Starts `nbk demo` like somebody who wants to try it, and signs in with what
 //! it prints.
 
+mod day;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;

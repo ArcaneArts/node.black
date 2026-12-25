@@ -42,7 +42,9 @@ Also in there: a list of tasks where something is late, a list of bugs with a fo
 
 ## A day of work
 
-This will be a test over the real server. Every step is checked from the outside, also as somebody who must not see it. It starts once the server and these drivers are on `main`.
+[A test](../crates/nbk-cli/tests/demo/day.rs) over the real server. Every step is checked from the outside, also as Noor, who must not see it: by opening it, in the activity, in the list of changes, in notices and by searching. It was tried with a leak put in on purpose, twice, and noticed both.
+
+Tested so far are steps 1, 2, 3, 9, 11, 12 and 13, and the links in step 10. The steps with a pull request follow once `nbk` has repositories. Step 2 does not check yet that the message shows the task, and neither does step 10, because the core cannot say yet what points at something.
 
 | # | Who | Does | Then |
 | --- | --- | --- | --- |
