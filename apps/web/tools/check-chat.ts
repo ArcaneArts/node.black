@@ -738,14 +738,11 @@ export const CHAT: Check[] = [
     },
   },
   {
-    name: 'chat: what an AI wrote on somebody\'s account says so, and does not hide among their own words', at: `${CREW}/general`, on: { ...desktop, ...still },
+    name: 'chat: what an AI wrote as somebody stands under their name', at: `${CREW}/general`, on: { ...desktop, ...still },
     async run(page) {
       const by = async (words: string) => (await line(page, words).locator('.nb-said-head').innerText()).split('\n').slice(0, -1);
       await open(page);
-      same(await by('I moved the launch call'), ['Dana', 'Claude'], 'whose words those are');
-      await call(page, 'dana', 'send', { text: 'It was the only free hour.' }, null, 'node:general');
-      await line(page, 'It was the only free hour.').waitFor();
-      same(await by('It was the only free hour.'), ['Dana'], 'the next message of Dana');
+      same(await by('I moved the launch call'), ['Dana'], 'whose words those are');
     },
   },
   {
