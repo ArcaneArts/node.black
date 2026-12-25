@@ -4,9 +4,9 @@
 //! [`mail_parser`]. This turns its answer into plain data and keeps its types
 //! to ourselves.
 
-use crate::{Error, Result, html, name::safe_name};
+use crate::{Error, Result, html, name::safe_name, text::seen};
 use mail_parser::{
-    Address, HeaderValue, Message, MessageParser, MessagePart, MimeHeaders, PartType,
+    Address, HeaderName, HeaderValue, Message, MessageParser, MessagePart, MimeHeaders, PartType,
 };
 use mail_parser::{Encoding, decoders};
 use serde::{Deserialize, Serialize};
@@ -18,7 +18,7 @@ use std::collections::HashSet;
 pub struct Mail {
     /// The subject, or nothing.
     pub subject: String,
-    /// Who wrote it. Anybody can write anything here.
+    /// Who wrote it. Anybody can write anything here, also more than one.
     pub from: Vec<Person>,
     /// Who sent it, if that is somebody else.
     pub sender: Vec<Person>,
@@ -138,7 +138,7 @@ pub fn read(file: &[u8]) -> Result<Mail> {
     let text = |id: &u32| match &message.part(*id)?.body {
         // Only what a person would see. The rest may be meant for an AI.
         PartType::Html(html) => html::clean(html, WIDTH).ok().map(|c| c.text),
-        PartType::Text(text) => Some(text.to_string()),
+        PartType::Text(text) => Some(seen(text).0),
         _ => None,
     };
     let is_html = |id: &u32| message.part(*id).is_some_and(MessagePart::is_text_html);
@@ -241,8 +241,13 @@ fn looks_like_mail(message: &Message<'_>) -> bool {
 fn head_of(message: &Message<'_>, file: &[u8]) -> Mail {
     let date = message.date().filter(|d| d.is_valid());
     Mail {
-        subject: message.subject().unwrap_or_default().trim().to_owned(),
-        from: people(message.from()),
+        subject: one_line(message.subject().unwrap_or_default()),
+        // Servers check the first `From`. If there is another, its people come
+        // after, so that whoever shows the first shows what was checked.
+        from: message
+            .header_values(HeaderName::From)
+            .flat_map(|h| people(h.as_address()))
+            .collect(),
         sender: people(message.sender()),
         reply_to: people(message.reply_to()),
         to: message.all_to().flat_map(|a| people(Some(a))).collect(),
@@ -263,6 +268,14 @@ fn head_of(message: &Message<'_>, file: &[u8]) -> Mail {
     }
 }
 
+/// A name or a subject the way it is shown: on one line, and without characters
+/// that show nothing or turn around what comes after them.
+fn one_line(text: &str) -> String {
+    let (text, _) = seen(text);
+    let plain = text.replace(char::is_control, " ");
+    plain.trim().to_owned()
+}
+
 fn header(header: &mail_parser::Header<'_>, file: &[u8]) -> Header {
     let range = header.offset_start() as usize..header.offset_end() as usize;
     let value = match header.value() {
@@ -278,10 +291,10 @@ fn header(header: &mail_parser::Header<'_>, file: &[u8]) -> Header {
 
 fn people(address: Option<&Address<'_>>) -> Vec<Person> {
     let one = |a: &mail_parser::Addr<'_>| {
-        let name = a.name.as_deref().map(str::trim).filter(|n| !n.is_empty());
+        let name = a.name.as_deref().map(one_line).filter(|n| !n.is_empty());
         let address = a.address.as_deref().unwrap_or_default().trim();
         (name.is_some() || !address.is_empty()).then(|| Person {
-            name: name.map(str::to_owned),
+            name,
             address: address.to_owned(),
         })
     };

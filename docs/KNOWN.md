@@ -27,6 +27,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Mail
 
+- The flags of England, Scotland and Wales are shown as a black flag. They are spelled with invisible letters, and those are taken out.
+- A message that arrives with the ID, sender, time and subject of another counts as a copy of it, and only the first is shown. Somebody who got a mail earlier than you could send you a changed one in its place.
+- Only the first 200 files and addresses of a message are listed. `message.eml` has all of them.
+- Whoever knows the ID and the subject of a mail can write a letter that lands in its conversation.
 - Never tried with a real provider. Gmail's way of working was tried on our own copy of it.
 - Microsoft accounts cannot be connected, because they need more than a password. See [what needs the owner](NEEDS-YOU.md#mail).
 - Drafts are kept here and are not put in the drafts folder of the server. Drafts from other programs are shown.
@@ -58,11 +62,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## File formats
 
+- A picture that somebody puts in a folder is shown however large it says it is. One of 48 KB can take gigabytes in the browser of whoever opens it. In mail such pictures are left out.
+- What we say about hidden text was compared with the pixels for some 80 tricks. There may be others. Never let an AI do something only because a mail says so.
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
 - Office files: money and other number formats of a sheet show the plain number. Charts and formulas in a text are left out.
 - A PDF that opens without a password but forbids printing or copying cannot be read. Many banks send those.
+- `text.md` and `inside` of a file are worked out again each time, and only for files up to 128 MB. Search takes files apart up to 64 MB.
+- `text.md` is always about the newest version, also when somebody looks at an older one.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
 ## Calendar
@@ -102,6 +110,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 - Of one text, 16 MB are indexed. What comes after that is not found.
 - Two words that are more than 32 KB apart in a long text do not find it together, unless one of them is in its name.
+- How long a search takes says a little about what somebody cannot open. In a debug build, a word in 8,000 closed notes took 0.6 ms, or 1.8 ms for somebody with 110 folders, against 0.1 ms for a word that is nowhere. With 50 closed notes there was no difference.
+- Something that was just changed or renamed is not found until it was read again, which is usually a moment later.
 - Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
@@ -111,7 +121,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
-- Not built yet, and says so: what points at a node, comments, notices, runners, secrets, asking for access, removing a user, protocols of a node's own, and connecting to other servers.
+- Not built yet, and says so: what points at a node, secrets, removing a user, protocols of a node's own, and connecting to other servers.
+- Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
+- A file that came with a notice can only be read as text, up to 1 MB.
+- A comment on a file in a repository does not follow the file when that gets another name.
+- What people say in comments is not found by the search yet.
+- Whoever writes a comment on something in a repository or a table is the only one who hears of the first answer. The core does not know who wrote a line of code.
 - Undo in a node that syncs its own way, such as a repository, is not built yet.
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
 - Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.
@@ -126,10 +141,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Formulas, `==marked==` words, `:emoji:` names and drawn diagrams are shown as they are written.
 - A look that Markdown cannot write is dropped. Bold that ends in a quotation mark right before a letter loses the bold on the mark.
 - Comments beside lines of code cannot be reached by a screen reader, because CodeMirror hides that column from it. The list of comments has to offer them too.
+- When an AI rewrites a passage while somebody types in it, both stay, and may need tidying. Nothing says so on the page.
+- Other people's cursors do not show inside a table cell. Their words do.
+- Two tabs of one file without a connection each keep their own words, but only the first keeps them after it is closed. The other one asks first.
+- Somebody who comes back to a file after 2,000 other editors changed it may send words again that had arrived without an answer.
 - The time a letter takes grows with the size of a page, to about 11 ms at the end of 1 MB. A phone will be slower.
 
 ## Repositories
 
+- More than 500,000 files that differ are not compared, merged or put in an archive.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
 - A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
 - Someone who can read a repository and knows the ID of a commit can fetch it, even if no branch they can see leads to it. Git works this way. What nobody else may see belongs in a repository of its own.
@@ -150,7 +170,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
 - There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
-- Work that a driver does by itself, such as fetching mail or sending a reminder, does not run yet. The tree has to start it.
+- Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
+- The web app hears of a change within five seconds, because it asks. Who is there and who is typing it does not hear at all, until there is a lasting connection.
 - Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
 
@@ -163,3 +184,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Undoing something does not run rules, and neither does taking it back again.
 - A status stays a status. Turning another column into one means adding a status and moving the values.
 - Commas in the name of somebody break the name in two when it is pasted.
+
+## Sync
+
+- A folder you may not open shows the name it had when the folder around it was last looked at.
+- Fields that are worked out, such as formulas, show what they were when the record was last fetched.
+- Which records an action will change is not known without a connection, so it only shows once it was sent.
+- If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
+- What was chosen to be always synced has to be chosen again if access was taken away and given back.
+- Large uploads go in one piece until the server takes parts.

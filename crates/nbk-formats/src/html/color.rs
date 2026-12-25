@@ -1,13 +1,13 @@
 //! Colors, as far as needed to tell whether text can be seen.
 
+use super::css::number;
+
 /// Red, green, blue and how solid it is, each from 0 to 1.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Color(pub [f32; 4]);
 
 pub const WHITE: Color = Color([1.0; 4]);
 pub const BLACK: Color = Color([0.0, 0.0, 0.0, 1.0]);
-/// What browsers give a link.
-pub const LINK: Color = Color([0.0, 0.0, 0.93, 1.0]);
 
 impl Color {
     /// This color on top of another.
@@ -53,13 +53,35 @@ pub fn read(text: &str) -> Option<Color> {
     from_hex(hex.next()?)
 }
 
-/// An old attribute such as `bgcolor`, where `ff0000` works without the `#`.
-pub fn read_attribute(text: &str) -> Option<Color> {
+/// A color the way we write it. Names and `#` stay. Everything else is written
+/// anew, so that a browser sees the color we saw, even where it would have
+/// understood something else or nothing.
+pub fn words(text: &str) -> Option<String> {
+    let color = read(text)?;
+    if !text.contains('(') {
+        return Some(text.trim().to_owned());
+    }
+    let [r, g, b, solid] = color.0;
+    let part = |c: f32| (c * 255.0).round() as u8;
+    let solid = (solid * 1000.0).round() / 1000.0;
+    Some(format!("rgba({},{},{},{solid})", part(r), part(g), part(b)))
+}
+
+/// The color in an old attribute such as `bgcolor`, as a style would have it.
+/// Browsers make something of any text here, `hsl(0,0%,100%)` is nearly black,
+/// so only what means the same in both is taken.
+pub fn attribute(text: &str) -> Option<String> {
     let text = text.trim();
-    let bare = text.len() == 6 && text.bytes().all(|b| b.is_ascii_hexdigit());
-    bare.then(|| from_hex(text))
-        .flatten()
-        .or_else(|| read(text))
+    let hex = text.strip_prefix('#').unwrap_or(text);
+    let digits = hex.bytes().all(|b| b.is_ascii_hexdigit());
+    match (digits, hex.len()) {
+        (true, 6) => Some(format!("#{hex}")),
+        (true, 3) if hex != text => Some(text.to_owned()),
+        _ => {
+            let name = text.bytes().all(|b| b.is_ascii_alphabetic()) && read(text).is_some();
+            (name && !text.eq_ignore_ascii_case("transparent")).then(|| text.to_owned())
+        }
+    }
 }
 
 fn from_hex(hex: &str) -> Option<Color> {
@@ -87,8 +109,8 @@ fn from_numbers(kind: &str, inside: &str) -> Option<Color> {
         return None;
     }
     let share = |text: &str, whole: f32| match text.strip_suffix('%') {
-        Some(share) => share.parse::<f32>().ok().map(|n| n / 100.0),
-        None => text.parse::<f32>().ok().map(|n| n / whole),
+        Some(share) => number(share).map(|n| n / 100.0),
+        None => number(text).map(|n| n / whole),
     };
     let solid = parts.get(3).map_or(Some(1.0), |a| share(a, 1.0))?;
     let [r, g, b] = match kind.trim() {
@@ -98,7 +120,7 @@ fn from_numbers(kind: &str, inside: &str) -> Option<Color> {
             share(parts[2], 255.0)?,
         ],
         "hsl" | "hsla" => {
-            let turn: f32 = parts[0].trim_end_matches("deg").parse().ok()?;
+            let turn = number(parts[0].strip_suffix("deg").unwrap_or(parts[0]))?;
             let (full, light) = (share(parts[1], 100.0)?, share(parts[2], 100.0)?);
             let (full, light) = (full.clamp(0.0, 1.0), light.clamp(0.0, 1.0));
             let one = |n: f32| {

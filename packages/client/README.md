@@ -65,6 +65,8 @@ await wire.other('dana', 'call', { ref: 'node:harbor', action: 'post', input });
 
 A driver there is its manifest, and one function that returns what an action changes. It is not a second version of your driver. Keep it to what your screens need, and drop it once the real one answers.
 
+Records of a type that the manifest marks `personal` are only given to their owner. Put them in `personal` of a node, by user. With `status` a played driver answers `get_status` for whoever asks, such as how much they have not read.
+
 It says `unsupported` for what it leaves out: settings of accounts, connections, invitations and usage by label.
 
 ## Inside
@@ -72,7 +74,7 @@ It says `unsupported` for what it leaves out: settings of accounts, connections,
 | File | What |
 | --- | --- |
 | `src/generated.ts` | Made by `tools/generate.ts`. Never changed by hand. |
-| `src/wire.ts` | The line to the server, small on purpose. `http.ts` will be the real one. |
+| `src/wire.ts` | The line to the server, small on purpose. `http.ts` is the real one, and `sign-in.ts` gets people in. |
 | `src/client.ts` | Answers kept in memory, changes on their way, and what waits |
 | `src/guess.ts` | What an answer looks like after a change |
 | `src/keep.ts` | What stays on this device |
