@@ -22,7 +22,7 @@ const FIELDS: readonly NodeRecord[] = [
   field('title', 'Task', 'text'),
   field('status', 'Status', 'status', { options: options(['To do', '', 'todo'], ['Doing', 'blue', 'doing'], ['Waiting', 'yellow', 'doing'], ['Done', 'green', 'done']) }),
   field('owner', 'Owner', 'person', { main: true }),
-  field('due', 'Due', 'date', { main: true }),
+  field('due', 'Due', 'date', { main: true, range: true }),
   field('priority', 'Priority', 'one_of', { options: options(['Urgent', 'red'], ['High', 'orange'], ['Normal', ''], ['Low', '']) }),
   field('tags', 'Tags', 'several_of', { options: options(['Harbor', 'teal'], ['Boats', 'purple'], ['Website', 'pink']) }),
   field('cost', 'Cost', 'money', { currency: 'EUR' }),
@@ -31,13 +31,14 @@ const FIELDS: readonly NodeRecord[] = [
   field('checked', 'Checked', 'checkbox'),
   field('worth', 'Worth it', 'rating', { max: 5 }),
   field('notes', 'Notes', 'long_text'),
+  field('files', 'Files', 'files'),
 ].map((one, i) => ({ ...one, fields: { ...one.fields, pos: place(i + 1) } }));
 
 const LONG = 'Ask everybody who was there last year whether the long ropes, the short ropes and the two blue fenders came back, and if not, who might know where they are now, before we buy all of it again'.padEnd(200, '.');
 type Made = [title: string, status: string, owner: string, due: number | null, more?: Fields];
 const TASKS: readonly Made[] = [
   ['Book the crane for Friday', 'doing', 'dana', 1, { priority: 'urgent', tags: ['harbor'], cost: 480, hours: 2, ready: 60 }],
-  ['Paint the hull of the small boat', 'doing', 'lee', 4, { priority: 'high', tags: ['boats'], cost: 210.5, hours: 14, ready: 35, worth: 4 }],
+  ['Paint the hull of the small boat', 'doing', 'lee', 4, { due__end: 'plus 3', priority: 'high', tags: ['boats'], cost: 210.5, hours: 14, ready: 35, worth: 4 }],
   ['Write the launch page', 'waiting', 'claude', 2, { priority: 'high', tags: ['website'], hours: 5, ready: 90, notes: 'The first draft is there.\nDana reads it before anybody else.' }],
   ['Call Noor about the six people', 'to_do', 'sam', 0, { priority: 'normal' }],
   ['Order new fenders', 'to_do', 'dana', 9, { tags: ['boats', 'harbor'], cost: 96, worth: 3 }],
@@ -51,7 +52,7 @@ const TASKS: readonly Made[] = [
 
 export function tasks(now: number): NodeRecord[] {
   const row = (id: string, [title, status, owner, due, more]: Made, i: number, parent?: string): NodeRecord => ({
-    kind: 'row', id, fields: { title, status, owner, pos: place(i + 1), ...(due !== null && { due: dated(now + due * DAY) }), ...(status === 'done' && { done: true }), ...(parent && { parent }), ...more },
+    kind: 'row', id, fields: { title, status, owner, pos: place(i + 1), ...(due !== null && { due: dated(now + due * DAY) }), ...(status === 'done' && { done: true }), ...(parent && { parent }), ...more, ...(more?.due__end !== undefined && { due__end: dated(now + ((due ?? 0) + 3) * DAY) }) },
   });
   return [
     ...FIELDS,
@@ -63,6 +64,10 @@ export function tasks(now: number): NodeRecord[] {
     { kind: 'rule', id: 'due_today', fields: { name: 'Due today', on: true, when: 'date', field: 'due', days: 0, at: '09:00', only: { field: 'done', is: 'is', value: false }, do: [{ tell: 'owner', text: 'Due {when}: {title}' }], pos: place(1) } as unknown as NodeRecord['fields'] },
     { kind: 'view', id: 'open', fields: { name: 'Open and late', type: 'grid', pos: place(4), sort: [{ field: 'due' }], filter: { all: [{ field: 'status', is: 'none_of', value: ['done'] }, { field: 'due', is: 'before', value: '2026-12-30' }] } } },
     { kind: 'view', id: 'list', fields: { name: 'List', type: 'list', pos: place(2) + 'm', group: 'status' } },
+    { kind: 'view', id: 'month', fields: { name: 'Calendar', type: 'calendar', pos: place(5) } },
+    { kind: 'view', id: 'time', fields: { name: 'Timeline', type: 'timeline', pos: place(6) } },
+    { kind: 'view', id: 'gallery', fields: { name: 'Gallery', type: 'gallery', pos: place(7) } },
+    { kind: 'view', id: 'ask', fields: { name: 'Ask for something', type: 'form', pos: place(8), intro: 'What do you need for the launch?', thanks: 'Thank you. We will have a look.', questions: [{ field: 'title', label: 'What is it?', must: true }, { field: 'priority', label: 'How soon?' }, { field: 'notes', label: 'Anything else?' }] } as unknown as NodeRecord['fields'] },
     { kind: 'view', id: 'board', fields: { name: 'Board', type: 'board', pos: place(3), group: 'status' } },
   ];
 }
@@ -84,6 +89,7 @@ export function many(now: number, rows: number, columns = 60): NodeRecord[] {
 /** Reads what was typed, about as the real driver does. */
 function read(field: Field, value: Value, now: number, people: readonly string[]): { value: Value; end?: Value } | { why: string } {
   if (typeof value === 'object' && value !== null && 'start' in value) return { value: (value as { start: Value }).start, end: (value as { end?: Value }).end };
+  if (field.type === 'files') return Array.isArray(value) && value.every((one) => typeof one === 'string') ? { value: value.length > 0 ? value : null } : { why: 'must be uploaded first' };
   const guess = guessValue(field, value);
   if (guess === null || typeof guess !== 'string') return { value: guess };
   if (field.type === 'date') {
@@ -124,6 +130,8 @@ function passes(row: Fields, filter: unknown, now: number, me: string): boolean 
     case 'has': return text(own).toLowerCase().includes(text(first).toLowerCase());
     case 'has_not': return !text(own).toLowerCase().includes(text(first).toLowerCase());
     case 'before': case 'below': return own !== null && first !== undefined && (own as string | number) < first;
+    case 'at_most': return own !== null && first !== undefined && (own as string | number) <= first;
+    case 'at_least': return own !== null && first !== undefined && ((row[`${id}__end`] ?? own) as string | number) >= first;
     case 'after': case 'above': return own !== null && first !== undefined && (own as string | number) > first;
     default: return true;
   }
@@ -140,7 +148,7 @@ function look(records: readonly NodeRecord[], input: Fields, now: number, me: st
   const words = text(input.search).toLowerCase();
   const ids = new Set(all.map((one) => one.id));
   let top = words ? all.filter((one) => text(one.fields.title).toLowerCase().includes(words)) : all.filter((one) => typeof one.fields.parent !== 'string' || !ids.has(one.fields.parent));
-  top = top.filter((one) => passes(one.fields as Fields, view?.filter, now, me));
+  top = top.filter((one) => passes(one.fields as Fields, view?.filter, now, me) && passes(one.fields as Fields, input.filter, now, me));
   const sort = (input.sort ?? view?.sort ?? []) as { field: string; down?: boolean }[];
   for (const { field: by, down } of sort.toReversed()) {
     const value = (one: NodeRecord): string | number | null => { const own = (one.fields as Fields)[by]; return typeof own === 'number' || typeof own === 'string' ? own : null; };
@@ -223,6 +231,13 @@ const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, { records,
       const own: Fields = { pos: between(after as string | undefined, before as string | undefined, 1)[0], ...(parent !== undefined && { parent }), ...(status && !values.status && { status: status.options[0]?.id }) };
       return strict([set(String(id), own, values, refused)], 'added {title}', values, { id });
     }
+    case 'set': {
+      if (!on) throw new Error(`${action} needs the row it is about`);
+      const { fields: own } = on;
+      const about = Object.fromEntries(Object.entries(input).filter(([key]) => key.endsWith('__about')));
+      const [change] = [set(on.id, own as Fields, Object.fromEntries(Object.entries(input).filter(([key]) => !key.includes('__'))), refused)];
+      return strict('put' in change ? [{ put: { ...change.put, fields: { ...change.put.fields, ...about } as NodeRecord['fields'] } }] : [change], 'changed {title}', own as Fields);
+    }
     case 'change': {
       const cells = (input.cells as { row: string; set: Fields }[] | undefined) ?? (input.rows as string[]).map((row) => ({ row, set: input.set as Fields }));
       return strict(cells.flatMap(({ row, set: values }) => { const one = known.get(row); return one ? [set(row, one.fields as Fields, values, refused)] : []; }), 'changed {count} rows', { count: cells.length }, { changed: cells.length });
@@ -272,6 +287,13 @@ const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, { records,
       const id = newId();
       const last = records.filter((one) => one.kind === 'view').toSorted(byPlace).at(-1);
       return { changes: [{ put: { kind: action === 'add_view' ? 'view' : 'my_view', id, fields: { ...input, pos: `${text(last?.fields.pos)}m` } as NodeRecord['fields'] } }], said: 'added the view {name}', values: input, reply: { id } };
+    }
+    case 'show_form': case 'fill_in': {
+      const view = records.find((one) => one.kind === 'view' && one.id === input.view)?.fields as Fields | undefined;
+      const asks = ((view?.questions as { field: string; label?: string; must?: boolean }[] | undefined) ?? [{ field: 'title', must: true }]).flatMap((one) => { const field = fields.find(({ id }) => id === one.field); return field ? [{ field: field.id, type: field.type, label: one.label ?? field.name, must: one.must === true, ...(field.options.length > 0 && { options: field.options }) }] : []; });
+      if (action === 'show_form') return { reply: { name: view?.name, intro: view?.intro, questions: asks } };
+      const id = newId();
+      return strict([set(id, { pos: between(undefined, undefined, 1)[0], ...(status && { status: status.options[0]?.id }) }, (input.values ?? {}) as Fields, refused)], 'filled in {form}', { form: view?.name }, { id, thanks: view?.thanks });
     }
     case 'add_rule': {
       const id = newId();

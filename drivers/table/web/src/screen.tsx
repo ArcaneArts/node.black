@@ -10,6 +10,9 @@ import { startsIn } from './adds.ts';
 import { addColumn } from './column-dialogs.tsx';
 import { addRow, dropRows, setCells } from './change.ts';
 import { BoardView } from './board-view.tsx';
+import { CalendarView, TimelineView } from './dates-view.tsx';
+import { FormView } from './form-view.tsx';
+import { GalleryView } from './gallery-view.tsx';
 import { Grid } from './grid.tsx';
 import type { Field, Value } from './model.ts';
 import { QuickAdd, type QuickHandle } from './quick-add.tsx';
@@ -104,7 +107,8 @@ function TablePage({ node }: { node: Entry }) {
     // A grid needs the width. The comments wait behind their button.
     name: 'Comments', icon: MessageSquare, count: talks.length, closed: true, children: <><NodeComments node={node} /><Lately node={node} most={4} /><KeepHere node={node} /><WhoHas node={node} /></>,
   } : {
-    name: 'Row', icon: PanelRight, open: true, onOpen: (to: boolean) => { if (!to) open(null); },
+    // What the flyout of a phone is called, so it says the name once.
+    name: String(store.row(opened)?.values.title ?? '') || 'Row', icon: PanelRight, open: true, onOpen: (to: boolean) => { if (!to) open(null); },
     children: <RowView key={opened} node={node} id={opened} table={table} fields={fields} names={names} people={people} steps={steps} may={may} onAdd={add} />,
   };
   const adds = (group: number) => <QuickAdd ref={group === (lines.groups.length > 0 ? lines.groups.length - 1 : 0) ? quick : undefined} fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group } : {})} />;
@@ -112,11 +116,12 @@ function TablePage({ node }: { node: Entry }) {
     const to = table.status?.options.find((one) => (one.group === 'done') === done);
     if (table.status && to) steps.do(() => setCells(table, [{ row: id, field: table.status!, value: to.id }]));
   };
+  const dates = { label: node.name, table, fields, columns, view, search: search ?? '', steps, people: people.all, now: people.now, may, phone, onOpen: open, onAdd: add };
   const problem = error ?? failed;
   const total = looked?.count ?? 0;
   return (
     <NodeScreen
-      node={node} room={board ? 'normal' : 'full'}
+      node={node} room={board || view?.type === 'gallery' ? 'normal' : view?.type === 'form' ? 'reading' : 'full'}
       panel={beside}
       acts={may ? [toAdd, toSearch] : [toSearch]}
       main={may ? <Act main do={toAdd} on={node} /> : undefined}
@@ -129,11 +134,15 @@ function TablePage({ node }: { node: Entry }) {
           search={search} onSearch={setSearch} found={looked ? `${total.toLocaleString('en')} found` : ''}
         />
       )}
-      {loading || waits ? <Loading /> : total === 0 && search ? <Nothing title="Nothing found" /> : board && looked ? (
+      {loading || (waits && !['calendar', 'timeline', 'form'].includes(view?.type ?? '')) ? <Loading /> : total === 0 && search ? <Nothing title="Nothing found" /> : board && looked ? (
         <BoardView
           key={view.id} label={node.name} table={table} fields={fields} columns={columns} view={view} grouped={grouped} looked={looked} store={store} names={names} steps={steps}
           people={people.all} now={people.now} may={may} onOpen={open} onAdd={add} drop={drop}
         />
+      ) : view?.type === 'calendar' ? <CalendarView key={view.id} {...dates} /> : view?.type === 'timeline' ? <TimelineView key={view.id} {...dates} /> : view?.type === 'form' ? (
+        <FormView key={view.id} node={node.ref} view={view} fields={fields} people={people.ids} may={may} change={does.change} />
+      ) : view?.type === 'gallery' && looked ? (
+        <GalleryView key={view.id} label={node.name} node={node.ref} fields={fields} columns={columns} view={view} looked={looked} store={store} now={people.now} onOpen={open} />
       ) : view?.type === 'list' ? (
         <ListView
           key={view.id} label={node.name} lines={lines} store={store} columns={columns} grouped={grouped} names={names} now={people.now} may={may} ticks={table.status !== undefined} phone={phone}
