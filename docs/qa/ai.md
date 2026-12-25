@@ -50,17 +50,18 @@ What a program may do, and cutting it off with a key, is also in [People, sharin
 | AI-28 | As Lee, the same for "workshop" | Claude wants Write |
 | AI-29 | `claude mcp add --transport http as-claude http://localhost:4748/mcp/claude`, then `claude mcp login as-claude` | "Let Claude Code in as Claude?" It can use everything shared with Claude, so there is nothing to choose |
 | AI-30 | Let it in, have it change a note in `booking`, and look at the note | "Claude, through Claude Code" |
-| AI-31 | In a terminal, `export NBK_SERVER=http://localhost:4748 NBK_KEY=KEY`, then `nbk ls /` | What Claude sees, and not what Sam sees |
+| AI-31 | In a terminal, `export NBK_SERVER=http://localhost:4748 NBK_KEY=KEY`, then `nbk ls /booking` and `nbk ls /company` | What is in `booking`. "no access: this needs Read" for `company`, which Sam can open and Claude cannot |
 
 ## A key for a script
 
 | Step | Do | Then |
 | --- | --- | --- |
-| AI-32 | Make a key as in WHO-26, for "booking" and only to open things. `echo THE-KEY \| nbk login --key http://localhost:4748`, then `nbk ls /` | Only `booking` |
+| AI-32 | Make a key as in WHO-26, for "booking" and only to open things. `echo THE-KEY \| nbk login --key http://localhost:4748`, then `nbk ls /booking` and `nbk ls /launch` | What is in `booking`. "no access: this needs Read" for `launch` |
 | AI-33 | `nbk put towel.txt /booking` with it | "no access: this needs Write" |
 
 ## Not there yet
 
+- `nbk ls /` with a key that cannot open the top says "no access", and not what the key can open. An AI over MCP gets that list. The repair is in [#241](https://github.com/ArcaneArts/node.black/pull/241).
 - The rest is under [Server](../KNOWN.md#server) and [Command line](../KNOWN.md#command-line) in KNOWN.md.
 
 ## Never tested
