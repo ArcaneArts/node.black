@@ -539,9 +539,9 @@ fn a_key_that_stops_working_says_so() {
     let id = it.through.unwrap().id;
     let dana = office.enter(&key);
     office.run(&dana, "set_connection", json!({ "id": id, "on": false }));
-    assert_eq!(me(), Err(Error::SignedOut));
+    assert_eq!(me(), Err(Error::CutOff));
     let opened = remote.open(read("/")).map(|_| ());
-    assert_eq!(opened, Err(Error::SignedOut));
+    assert_eq!(opened, Err(Error::CutOff));
     // Nobody there only means to try again.
     office.line.down.store(true, Ordering::SeqCst);
     let what = "the server".to_owned();
