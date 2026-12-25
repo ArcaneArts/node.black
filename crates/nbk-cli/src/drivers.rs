@@ -23,6 +23,7 @@ pub fn all(formats: &Apart, dns: Option<SocketAddr>) -> Vec<Arc<dyn Driver>> {
         Arc::new(nbk_table::Tables),
         Arc::new(nbk_computer::Computers),
         Arc::new(Domains::default().answering(dns)),
+        Arc::new(nbk_vault::Vaults),
     ]
 }
 

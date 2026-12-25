@@ -101,3 +101,8 @@ test('the path to something in an archive says no word of ours', () => {
   assert.equal(said('inside/old.tar.gz/inside/x/inside/c.log.gz/inside/c.log'), 'old.tar.gz/x/inside/c.log.gz/c.log');
   assert.equal(said('mails/12.eml/parts/3-a.zip/inside/parts'), '12.eml/3-a.zip/parts');
 });
+
+test('a name says that a file has variables in it', () => {
+  assert.deepEqual(['.env', '.env.local', '.ENV.production.local', 'prod.env', '.env.example'].map(whatIs), ['env', 'env', 'env', 'env', 'env']);
+  assert.deepEqual(['env', '.env.ts', '.envrc', 'env.md', '.environment'].map(whatIs), ['other', 'code', 'other', 'page', 'other']);
+});

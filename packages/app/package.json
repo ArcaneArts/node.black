@@ -6,6 +6,7 @@
   "license": "AGPL-3.0-only",
   "exports": {
     ".": "./src/index.ts",
+    "./variables": "./src/variables.ts",
     "./names": "./src/text/names.ts"
   },
   "scripts": {

@@ -1,7 +1,6 @@
 import { type Entry, useAsk } from '@node-black/client';
-import { useKinds } from '@node-black/app';
+import { useKinds, variablesIn } from '@node-black/app';
 import { Look, Prose } from '@node-black/ui';
-import { variablesIn } from './env.ts';
 import { isText, whatIs, writtenAs } from './what.ts';
 
 /** A file, small enough to recognize it. */

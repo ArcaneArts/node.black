@@ -1,11 +1,10 @@
 // A file in the middle of a text: the picture, the page of a PDF, the film, the
 // words. What only another program opens stays a card.
 
-import { EmbedCode, EmbedText, type KindEmbed, NodeCard, readLines, sayLines, useOfNode } from '@node-black/app';
+import { EmbedCode, EmbedText, type KindEmbed, NodeCard, readLines, sayLines, useOfNode, variablesIn } from '@node-black/app';
 import { type Entry, partOf, refInto, useAsk, useClient, useNode } from '@node-black/client';
 import { Canvas, Code, Embed, EmbedEmpty, EmbedPicture, Loading, Text } from '@node-black/ui';
 import { lazy, Suspense } from 'react';
-import { variablesIn } from './env.ts';
 import { Contents } from './folder-embed.tsx';
 import { PeopleIn } from './people.tsx';
 import { Player } from './player.tsx';

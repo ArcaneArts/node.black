@@ -1,0 +1,1041 @@
+{
+  "id": "vault",
+  "version": "0.1.0",
+  "contract": 0,
+  "kinds": [
+    {
+      "id": "vault",
+      "name": "Vault",
+      "backing": "owned",
+      "sync": "records",
+      "extensions": [],
+      "input": [
+        {
+          "id": "ask",
+          "name": "Ask who somebody is",
+          "holds": "bool",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "within",
+          "name": "Not again for so many seconds, 60 to 3600",
+          "holds": "number",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "sealed",
+          "name": "Encrypted end to end",
+          "holds": "bool",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "key",
+          "name": "Your public key",
+          "holds": "text",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "box",
+          "name": "The key of the vault, for you",
+          "holds": "text",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "people",
+          "name": "Whose keys these are",
+          "holds": "text",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        }
+      ],
+      "records": [
+        {
+          "id": "about",
+          "fields": [
+            {
+              "id": "sealed",
+              "name": "Encrypted end to end",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "asks",
+              "name": "Asks who somebody is",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false,
+              "keeps_count": true
+            },
+            {
+              "id": "within",
+              "name": "Not again for so many seconds",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "gen",
+              "name": "Generation of the key",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "people",
+              "name": "Whose keys these are, as somebody with the key said",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file_key",
+              "name": "Public key of the file",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file_box",
+              "name": "The key for the file",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null,
+          "closed": true
+        },
+        {
+          "id": "entry",
+          "fields": [
+            {
+              "id": "made",
+              "name": "Made",
+              "holds": "time",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "show",
+              "name": "What is seen",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "hide",
+              "name": "What is hidden",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "gen",
+              "name": "Generation of the key",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "stamp",
+              "name": "Stamp",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "changed",
+              "name": "Changed",
+              "holds": "time",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "by",
+              "name": "By",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null,
+          "closed": true
+        },
+        {
+          "id": "past",
+          "fields": [
+            {
+              "id": "entry",
+              "name": "Entry",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "show",
+              "name": "What is seen",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "hide",
+              "name": "What is hidden",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "gen",
+              "name": "Generation of the key",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "stamp",
+              "name": "Stamp",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "changed",
+              "name": "Changed",
+              "holds": "time",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "by",
+              "name": "By",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null,
+          "closed": true
+        },
+        {
+          "id": "holder",
+          "fields": [
+            {
+              "id": "user",
+              "name": "Who",
+              "holds": "user",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "key",
+              "name": "Their public key",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "box",
+              "name": "The key of the vault, for them",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "gen",
+              "name": "Generation of the key in it",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": "user",
+          "file": null,
+          "closed": true
+        },
+        {
+          "id": "link",
+          "fields": [
+            {
+              "id": "gen",
+              "name": "Generation",
+              "holds": "number",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "link",
+              "name": "The key before it",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null,
+          "closed": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "open",
+          "name": "Open",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "reveal",
+          "name": "Show or copy",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "entry",
+          "below": false,
+          "input": [
+            {
+              "id": "field",
+              "name": "password, code, totp, notes, value, passkey, fields/0, or all",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "why",
+              "name": "What for",
+              "holds": {
+                "one_of": [
+                  "shown",
+                  "copied"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "past",
+              "name": "An earlier version",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "past",
+          "name": "Earlier versions",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "entry",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "export",
+          "name": "Export",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "entries",
+              "name": "Which ones",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "as",
+              "name": "As",
+              "holds": {
+                "one_of": [
+                  "entries",
+                  "env"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "add",
+          "name": "Add",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "sort",
+              "name": "What it is",
+              "holds": {
+                "one_of": [
+                  "login",
+                  "passkey",
+                  "note",
+                  "variable"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "title",
+              "name": "Title, or the name of a variable",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "section",
+              "name": "Section",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "user",
+              "name": "User name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "addresses",
+              "name": "Addresses",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "password",
+              "name": "Password",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "totp",
+              "name": "Secret of the authenticator code",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "value",
+              "name": "Value of a variable",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "notes",
+              "name": "Notes",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "fields",
+              "name": "Other fields, each with name, value and hidden",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "passkey",
+              "name": "Passkey",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "add_all",
+          "name": "Add several",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "entries",
+              "name": "Entries",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "change",
+          "name": "Change",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "entry",
+          "below": false,
+          "input": [
+            {
+              "id": "title",
+              "name": "Title, or the name of a variable",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "section",
+              "name": "Section",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "user",
+              "name": "User name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "addresses",
+              "name": "Addresses",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "password",
+              "name": "Password",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "totp",
+              "name": "Secret of the authenticator code",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "value",
+              "name": "Value of a variable",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "notes",
+              "name": "Notes",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "fields",
+              "name": "Other fields, each with name, value and hidden",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "passkey",
+              "name": "Passkey",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "seen",
+              "name": "Stamp of what was seen",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "set",
+          "name": "Set a variable",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "value",
+              "name": "Value",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "section",
+              "name": "Section",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "remove",
+          "name": "Remove",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "entry",
+          "below": false,
+          "input": [
+            {
+              "id": "also",
+              "name": "And these",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "rules",
+          "name": "Change how it asks",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "within",
+              "name": "Not again for so many seconds, 60 to 3600",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ask",
+              "name": "Ask who somebody is, from now on",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "knock",
+          "name": "Leave a key",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "key",
+              "name": "Public key",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "box",
+              "name": "The key of the vault, for whoever opened it with its file",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "gen",
+              "name": "Generation of the key in it",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "write",
+          "name": "Save encrypted entries",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "gen",
+              "name": "Generation of the key",
+              "holds": "number",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "entries",
+              "name": "Each with id, show, hide and seen",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "let_in",
+          "name": "Let somebody in",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "user",
+              "name": "Who",
+              "holds": "user",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "key",
+              "name": "Their public key",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "box",
+              "name": "The key of the vault, for them",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "people",
+              "name": "Whose keys these are",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "gen",
+              "name": "Generation of the key",
+              "holds": "number",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "turn",
+          "name": "Change the key",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "gen",
+              "name": "Generation of the key",
+              "holds": "number",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "boxes",
+              "name": "The new key, for each user",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "link",
+              "name": "The key before, encrypted",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "people",
+              "name": "Whose keys these are",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file_box",
+              "name": "The new key, for the file",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "never",
+          "can_wait": false
+        },
+        {
+          "id": "keep_file",
+          "name": "Make a file that opens it",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "key",
+              "name": "Public key of the file",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "box",
+              "name": "The key of the vault, for the file",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "people",
+              "name": "Whose keys these are",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "gen",
+              "name": "Generation of the key",
+              "holds": "number",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        }
+      ],
+      "activity": [
+        {
+          "id": "added",
+          "text": "added something"
+        },
+        {
+          "id": "changed",
+          "text": "changed something"
+        },
+        {
+          "id": "removed",
+          "text": "removed something"
+        },
+        {
+          "id": "rules",
+          "text": "changed how it asks"
+        },
+        {
+          "id": "knocked",
+          "text": "asked to be let in"
+        },
+        {
+          "id": "let_in",
+          "text": "let somebody in"
+        },
+        {
+          "id": "turned",
+          "text": "changed its key"
+        },
+        {
+          "id": "file",
+          "text": "made a file that opens it"
+        },
+        {
+          "id": "opened",
+          "text": "opened it"
+        },
+        {
+          "id": "shown",
+          "text": "looked at something hidden in it"
+        },
+        {
+          "id": "copied",
+          "text": "copied something from it"
+        },
+        {
+          "id": "past",
+          "text": "looked at earlier versions"
+        },
+        {
+          "id": "exported",
+          "text": "exported from it"
+        }
+      ],
+      "runners": [],
+      "provides": [],
+      "notices": [
+        {
+          "id": "knocked",
+          "text": "{who} waits to be let into {vault}",
+          "reaches": false
+        }
+      ],
+      "live": [],
+      "defined_by": null,
+      "holds_nodes": false,
+      "settings": [],
+      "tucked": false,
+      "copy_last": []
+    }
+  ]
+}

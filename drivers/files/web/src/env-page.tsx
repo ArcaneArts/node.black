@@ -6,7 +6,7 @@ import { type Entry, Problem, useAsk, useClient, useGoing } from '@node-black/cl
 import { Act, ActRow, type Acts, count, type Cover, Covered, copySecret, Dialog, Find, Form, Loading, Nothing, say, show, Text } from '@node-black/ui';
 import { Copy, Pencil, Plus, Trash2, Type } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { asFile, type Variable, variablesIn, withName, withNew, without, withValue, wrongName } from './env.ts';
+import { asFile, type Variable, variablesIn, withName, withNew, without, withValue, wrongName } from '@node-black/app';
 import { whyNot } from './reading.tsx';
 import type { Viewing } from './viewers.tsx';
 

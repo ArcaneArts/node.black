@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asFile, variablesIn, withName, withNew, without, withValue, wrongName } from '../src/env.ts';
-import { whatIs } from '../src/what.ts';
+import { asFile, variablesIn, withName, withNew, without, withValue, wrongName } from '../src/variables.ts';
 
 const FILE = `# The harbor
 export HOST=harbor.example.org   # where it runs
@@ -19,11 +18,6 @@ not a variable
 PORT=5000
 `;
 const named = (text: string) => Object.fromEntries(variablesIn(text).map((one) => [one.id, one.value]));
-
-test('a name says that a file has variables in it', () => {
-  assert.deepEqual(['.env', '.env.local', '.ENV.production.local', 'prod.env', '.env.example'].map(whatIs), ['env', 'env', 'env', 'env', 'env']);
-  assert.deepEqual(['env', '.env.ts', '.envrc', 'env.md', '.environment'].map(whatIs), ['other', 'code', 'other', 'page', 'other']);
-});
 
 test('variables are read the way most programs read them', () => {
   assert.deepEqual(named(FILE), {
