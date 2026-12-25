@@ -130,6 +130,7 @@ Two more links lead to pages that only these builds have. `nbk-main:/try` tries 
 ## Building
 
 ```sh
+rustup target add wasm32-unknown-unknown      # once
 pnpm install
 node apps/shell/app.ts main desktop
 node apps/shell/app.ts main iphone            # for the simulator
@@ -214,7 +215,8 @@ Certificates are checked against the list Mozilla keeps, which is built in, and 
 | The keyboard | Our plugin makes the page smaller with it | The same | Plugin |
 | Going back | About 40 lines in the page. The web view's own swipe did not work. | The system's Back closes what is open, then goes back, and on the first page steps aside. Tauri would end the app there. | Page and plugin |
 | Haptics | Tauri's `haptics` | The same | |
-| Dark mode, and the clock's color | By themselves | Our plugin colors the clock | Plugin |
+| Dark mode, and the clock's color | By themselves, and our plugin for a page that is dark while the phone is not | Our plugin colors the clock | Plugin |
+| Colors that somebody chose, behind the page and before it is there | Our plugin remembers them | Our plugin remembers them | Plugin |
 | Notices, now and later | Our plugin | Our plugin | Plugin |
 | Being allowed to show them | The page of the notices offers it, once | The same | The page |
 | The number on the icon | Our plugin, for an app with one job | The phone counts by itself | Plugin |
@@ -236,6 +238,8 @@ Certificates are checked against the list Mozilla keeps, which is built in, and 
 - **Files on Android.** Bytes from the page to Rust would turn into JSON there. So they go around Tauri, as bytes, into a file.
 - **Another app cannot get at our files.** It can only share what belongs to itself, and the page gets a name for it and never a path.
 - **All commands of the iPhone are in one Swift file.** In a debug build a linker leaves out a file that only adds to a class, and then the command does not exist.
+- **An open vault is in no picture.** Both systems keep one of each app for the list of open ones. While a vault is open the app is blank there, with a lock on the iPhone. The page says when, and the system does it, because it does not wait for the page. On Android that also keeps screenshots out.
+- **A copied password goes away.** The iPhone forgets it by itself after a minute, also if the app is closed, and does not hand it to other devices of the same person. Android has no such date, so the app empties the clipboard while it still runs.
 - **Work in the background.** A short time after leaving, given back the moment nothing is moving, and the regular job of each system.
 - **Later:** widgets and push.
 

@@ -1,7 +1,7 @@
 //! What operations answer. Every type here is sent as it is, by every door.
 
-use crate::{Level, Limits, NodeId, Ref, Rev, Share, Time, UserId};
-use nbk_driver::{Blob, Fields, Health, Holds, Kind, Record, Stat, Value};
+use crate::{Level, Limits, NodeId, Ref, Rev, Share, Target, Time, UserId};
+use nbk_driver::{Blob, Fields, Health, Holds, JobState, Kind, Record, Stat, Value};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -588,6 +588,14 @@ answers! {
         pub connects: Vec<UserName>,
     }
 
+    /// A place that a user was given.
+    struct Given {
+        /// The place.
+        pub entry: Entry,
+        /// What they were given there.
+        pub share: Share,
+    }
+
     /// Access that comes from a folder above.
     struct Above {
         /// What was given there.
@@ -911,6 +919,9 @@ answers! {
         pub name: String,
         /// Who opened it.
         pub who: Who,
+        /// What they did with it, such as `copied something`, if that is more than
+        /// opening it.
+        pub did: Option<String>,
         /// When first.
         pub at: Time,
         /// When last.
@@ -1096,6 +1107,9 @@ answers! {
     struct Choices {
         /// The values, by name. What was never chosen is not in here.
         pub values: Fields,
+        /// What an Admin chose for everybody. It holds where `values` has nothing.
+        #[serde(default)]
+        pub defaults: Fields,
     }
 
     /// Hours that are quiet every week.
@@ -1296,6 +1310,107 @@ answers! {
         pub about: Option<String>,
     }
 
+    /// A file for a job.
+    struct FileForJob {
+        /// Where the job finds it, such as `src/main.rs`.
+        pub to: String,
+        /// The file. You need Read there.
+        pub from: Target,
+    }
+
+    /// Something that runs on a computer, or did, or will.
+    struct Job {
+        /// Its ID.
+        pub id: String,
+        /// The node it belongs to.
+        pub r#ref: Ref,
+        /// What it is called.
+        pub title: String,
+        /// Where it is.
+        pub state: JobState,
+        /// Why it waits, or what went wrong.
+        pub why: Option<String>,
+        /// Whom it runs for.
+        pub who: Who,
+        /// Whether its node started it by itself, such as after a change, and not a
+        /// person.
+        pub automatic: bool,
+        /// When it was started.
+        pub asked: Time,
+        /// When it will be tried again, if it waits for that.
+        pub due: Option<Time>,
+        /// When it was over.
+        pub ended: Option<Time>,
+        /// The image it runs in.
+        pub image: Option<String>,
+        /// Its script.
+        pub run: Option<String>,
+        /// Its program, if it has no script.
+        pub args: Vec<String>,
+        /// What it finds in its environment.
+        pub env: BTreeMap<String, String>,
+        /// What its secrets are called.
+        pub secrets: Vec<String>,
+        /// Its files, by where it finds them.
+        pub files: Vec<String>,
+        /// Which files it leaves to keep.
+        pub keep: Vec<String>,
+        /// Where those are, once it worked.
+        pub left: Vec<Ref>,
+        /// The tags it needs.
+        pub tags: Vec<String>,
+        /// The only computer it may run on, if you can see that.
+        pub computer: Option<Crumb>,
+        /// How many cores it needs.
+        pub cores: u32,
+        /// How much memory it needs, in bytes.
+        pub memory: Option<u64>,
+        /// After how many seconds it is ended.
+        pub limit: u32,
+        /// How often it is tried, all in all.
+        pub tries: u32,
+        /// Each time that a computer tried, the first one first.
+        pub turns: Vec<JobTurn>,
+        /// Whether you may stop it and run it again.
+        pub yours: bool,
+    }
+
+    /// One time that a computer tried a job.
+    struct JobTurn {
+        /// Its number, from 1.
+        pub turn: u32,
+        /// Where, if you can see that computer.
+        pub computer: Option<Crumb>,
+        /// When it began.
+        pub began: Time,
+        /// When it was over.
+        pub ended: Option<Time>,
+        /// What the program gave back at its end. 0 means that it worked.
+        pub code: Option<i32>,
+        /// What there is to say about it.
+        pub why: Option<String>,
+        /// Whether the computer went away in the middle.
+        pub lost: bool,
+        /// Whether the computer did not want it, which does not count as a try.
+        pub refused: bool,
+    }
+
+    /// A piece of what a job printed.
+    struct Printed {
+        /// Which try it is from. 0 if there was none yet.
+        pub turn: u32,
+        /// The text.
+        pub text: String,
+        /// Where it begins. 0 is the very first letter.
+        pub from: u64,
+        /// Send this as `after` to go on.
+        pub next: u64,
+        /// Whether there is nothing more to come.
+        pub over: bool,
+        /// Where the job is by now.
+        pub state: JobState,
+    }
+
     /// Something that happens while you watch.
     #[serde(tag = "type", rename_all = "snake_case")]
     enum Event {
@@ -1348,6 +1463,15 @@ answers! {
             /// The connected folder.
             r#ref: Ref,
         },
+        /// Something about a job is different, such as that a computer has it now.
+        /// Ask again for it. Not for what it prints. You hear this for everything you
+        /// can open, also without naming it.
+        Job {
+            /// The node it belongs to.
+            r#ref: Ref,
+            /// The job.
+            id: String,
+        },
         /// There is a new notice for you.
         Notice {
             /// The notice.
@@ -1358,8 +1482,8 @@ answers! {
         /// A user has another name, picture or status, came or left. Ask again for
         /// `users`.
         People,
-        /// You chose something for yourself, on this device or another one. Ask
-        /// again for `get_choices`.
+        /// You chose something for yourself, on this device or another one, or an
+        /// Admin did for everybody. Ask again for `get_choices`.
         Choices,
         /// Too much happened at once and some of it was left out. Ask again for
         /// everything you show.

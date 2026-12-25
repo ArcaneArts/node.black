@@ -199,8 +199,15 @@ impl Exporting<'_> {
         // plain folder.
         if sync != Some(SyncWay::File) {
             let mut taken = HashSet::new();
-            for def in &kind.records {
+            for def in kind.records.iter().filter(|def| !def.closed) {
                 self.records(at, def, &path, &mut taken)?;
+            }
+            if kind.records.iter().any(|def| def.closed) {
+                let what = format!(
+                    "what is in a {}. Take it out with its own actions",
+                    kind.name
+                );
+                self.leave_out(at, &path, &Error::unsupported(what))?;
             }
         }
         Ok(())

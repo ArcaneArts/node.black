@@ -10,8 +10,8 @@
 .nb-field-top > .nb-act { height: 28px; margin: -4px 0; font-size: 13px; }
 .nb-field small, .nb-form .nb-switch-row small { color: var(--muted); font-size: 13px; }
 .nb-field[data-wrong] > small, .nb-field-wrong { color: var(--trouble); }
-.nb-field > input, .nb-number > input { width: 100%; height: 38px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--fill-1); outline: none; }
-.nb-field > input:focus-visible, .nb-number:focus-within, .nb-long:focus-within { box-shadow: 0 0 0 1.5px var(--text); }
+.nb-field > input, .nb-peek > input, .nb-number > input { width: 100%; height: 38px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--fill-1); outline: none; }
+.nb-field > input:focus-visible, .nb-peek > input:focus-visible, .nb-number:focus-within, .nb-long:focus-within { box-shadow: 0 0 0 1.5px var(--text); }
 .nb-field[data-wrong] :is(input, textarea):not(:focus) { box-shadow: 0 0 0 1.5px var(--trouble); }
 .nb-field ::placeholder { color: var(--faint); opacity: 1; }
 .nb-number { display: flex; align-items: center; border-radius: 10px; background: var(--fill-1); }
@@ -35,7 +35,12 @@
 .nb-scroll > .nb-form .nb-form-foot { justify-content: flex-start; flex-direction: row-reverse; justify-content: flex-end; }
 @media (max-width: 699px) {
   .nb-form-foot > .nb-act[data-kind='button'] { flex: 1; height: 44px; }
-  .nb-field > input, .nb-number > input { height: 46px; font-size: 16px; }
+  .nb-field > input, .nb-peek > input, .nb-number > input { height: 46px; font-size: 16px; }
   .nb-long > textarea, .nb-long::after { font-size: 16px; line-height: 23px; }
   .nb-files p { height: 46px; }
 }
+.nb-peek { position: relative; display: block; }
+.nb-field .nb-peek > input { width: 100%; padding-right: 44px; }
+.nb-peek input[type='text'] { font-family: var(--mono); font-size: 13px; }
+.nb-peek .nb-act { position: absolute; right: 4px; top: 50%; translate: 0 -50%; }
+@media (max-width: 699px) { .nb-peek input[type='text'] { font-size: 16px; } }

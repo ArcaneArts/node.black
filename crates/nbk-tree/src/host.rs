@@ -12,13 +12,15 @@ use crate::people::Me;
 use crate::runs::Run;
 use crate::talks::is_ours;
 use crate::{Inner, Tree, hold, ids, keys, stored};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD_NO_PAD as BASE64;
 use nbk_core::{ConnectionKind, Hidden, Level, Op, Result};
 use nbk_driver::{
     Answer, Arrival, Ask, Behind, Blob, Body, Caller, Change, Cx, Errand, Error, Host, ID, Is,
     Known, Moved, News, Node, Outcome, Person, Query, Ran, Record, Server, SignIn, Tally, Test,
     Value, Wire, async_trait,
 };
-use nbk_store::{Error as Stored, Held};
+use nbk_store::{Error as Stored, Held, Secret};
 use std::collections::BTreeSet;
 use std::io::Cursor;
 use std::path::PathBuf;
@@ -776,6 +778,27 @@ impl Host for Eyes {
         }
         let memo = self.tree.storage.memo(&self.node, runner);
         memo.map_err(|e| for_driver(self.tree.wrong(e)))
+    }
+
+    async fn seal(&self, _node: &str, about: &str, bytes: &[u8]) -> Answered<String> {
+        let secret = Secret::new(bytes);
+        let sealed = self.tree.storage.seal(&self.node, about, &secret);
+        let sealed = sealed.map_err(|e| for_driver(self.tree.wrong(e)))?;
+        Ok(BASE64.encode(sealed))
+    }
+
+    async fn unseal(&self, _node: &str, about: &str, sealed: &str) -> Answered<Vec<u8>> {
+        // Which of the two it was is for whoever runs the server.
+        let wrong = || Error::broken("something here cannot be opened");
+        let bytes = BASE64.decode(sealed).map_err(|_| wrong())?;
+        match self.tree.storage.unseal(&self.node, about, &bytes) {
+            Ok(secret) => Ok(secret.reveal().to_vec()),
+            Err(e) => {
+                let node = &self.node;
+                (self.tree.trouble)(&format!("something in node {node} cannot be opened: {e}"));
+                Err(wrong())
+            }
+        }
     }
 
     async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Answered<Answer> {

@@ -5,13 +5,14 @@
 //! that is the same place as for every other operation.
 
 use crate::drivers::Work;
+use crate::find::Found;
 use crate::host::Eyes;
 use crate::people::Me;
 use crate::talks::{REMARK, TALK};
 use crate::{Inner, Tree, hold, limit, stored};
 use nbk_core::{
-    Caller, Crumb, Error, Hit, Hits, Level, NodeId, OnPage, Part, Result, Suggested, Suggestion,
-    Time, UserId, UserName, UserState, op,
+    Caller, Crumb, Done, Error, Hit, Hits, Level, NodeId, OnPage, Part, Result, Suggested,
+    Suggestion, Time, UserId, UserName, UserState, op,
 };
 use nbk_driver::{
     Answer, Ask, Blob, Body, Cx, Fields, Holds, Host, Item, Outcome, Piece, Query, Record, Server,
@@ -218,15 +219,31 @@ impl Inner {
             item: part.map(|_| at.to_string()),
             by: me.by(None),
         });
-        // What an AI opens on somebody's account says nothing about what they
-        // like to open themselves. Nor does what a stranger opens with a link, or a
-        // driver looks at for them.
-        let others = me.really.is_some() || me.is_link() || me.looking;
-        let themselves = !others && (!me.ai || me.person.account.avatar);
-        if let Some(index) = self.index.get().filter(|_| themselves) {
+        if let Some(index) = self.index.get().filter(|_| is_themselves(me)) {
             index.opened(me.id(), &at, me.now);
         }
     }
+
+    /// Somebody has a node in front of them. An app reads much that nobody went to, so
+    /// only it knows where a person is. This is nobody else's business, and is in no
+    /// log. With only Read it changes nothing, like everything else.
+    pub fn visit(&self, me: &Me, at: &Found) -> Result<Done> {
+        let counts = is_themselves(me) && !me.only_looks();
+        if let Some(index) = self.index.get().filter(|_| counts) {
+            // Reading its contents counts already.
+            let counts = at.entry.bytes.is_none();
+            index.was_at(me.id(), &at.place.id, me.now, counts);
+        }
+        Ok(Done {})
+    }
+}
+
+/// What an AI opens on somebody's account says nothing about what they like to open
+/// themselves. Nor does what a stranger opens with a link, or a driver looks at for
+/// them, or what somebody else does as them.
+fn is_themselves(me: &Me) -> bool {
+    let others = me.really.is_some() || me.is_link() || me.looking;
+    !others && (!me.ai || me.person.account.avatar)
 }
 
 fn viewer(me: &Me) -> Viewer {
@@ -626,6 +643,13 @@ impl Host for Looks {
     async fn memo(&self, _: &str, _: &str) -> Answered<Value> {
         not_here("what a runner remembers")
     }
+
+    async fn seal(&self, _: &str, _: &str, _: &[u8]) -> Answered<String> {
+        not_here("a secret")
+    }
+    async fn unseal(&self, _: &str, _: &str, _: &str) -> Answered<Vec<u8>> {
+        not_here("a secret")
+    }
     async fn fetch(&self, _: &str, _: Ask, _: Option<u64>) -> Answered<Answer> {
         not_here("another server")
     }
@@ -682,7 +706,7 @@ impl Source for Reading<'_> {
         let Some(known) = entry.and_then(|entry| self.0.drivers.find(&entry.kind)) else {
             return Ok(out);
         };
-        let records = known.kind.records.iter();
+        let records = known.kind.records.iter().filter(|def| !def.closed);
         let records = records.map(|def| (def.id.as_str(), def.personal));
         // Comments are found like everything else.
         for (kind, personal) in records.chain([(REMARK, false)]) {
@@ -903,7 +927,8 @@ impl Source for Reading<'_> {
                 node: it.node.parse().ok()?,
                 part: at.and_then(|at| at.part),
                 at: it.last,
-                times: u32::try_from(it.times).unwrap_or(u32::MAX),
+                times: u32::try_from(it.times).unwrap_or(u32::MAX).max(1),
+                been: false,
             })
         };
         Ok(all.into_iter().filter_map(opened).collect())

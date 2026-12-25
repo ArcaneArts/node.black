@@ -468,3 +468,61 @@ async fn an_app_for_one_job_finds_what_is_in_its_kinds() {
     assert_eq!(found(dana, json!(null)).await.len(), 3);
     assert_eq!(found(&sam, json!(["list", "example_note"])).await.len(), 0);
 }
+
+/// A channel or a calendar is opened in its app, where nothing is read that only
+/// this one person looks at. So the app says it.
+#[tokio::test(flavor = "multi_thread")]
+async fn where_somebody_was_last_comes_first() {
+    let (stage, _folder) = stage().await;
+    let sam = stage.person("Sam").await;
+    for name in ["one", "two", "three"] {
+        stage.make("/", name, "list").await;
+        stage.share(&format!("/{name}"), "sam", "read").await;
+    }
+    stage.make("/", "closed", "list").await;
+    settle(&stage).await;
+    let lately = async |who: &Caller| {
+        let ask = json!({ "text": "", "what": "nodes" });
+        names(&stage, who, ask).await
+    };
+    let visit = async |who: &Caller, at: &str| {
+        stage.wait(60_000);
+        stage.run(who, "visit", json!({ "ref": at })).await
+    };
+    assert_eq!(lately(&sam).await, [""; 0]);
+    for at in ["/one", "/one", "/one", "/two", "/three"] {
+        visit(&sam, at).await.unwrap();
+    }
+    // By when, and not by how often.
+    assert_eq!(lately(&sam).await, ["three", "two", "one"]);
+    visit(&sam, "/one").await.unwrap();
+    assert_eq!(lately(&sam).await, ["one", "three", "two"]);
+
+    // Nobody else hears of it, also not from the log of what was opened.
+    assert!(!lately(&stage.dana).await.contains(&"one".to_owned()));
+    let log = json!({ "ref": "/", "user": "sam" });
+    let log = stage.ok(&stage.dana, "opened", log).await;
+    assert_eq!(log["items"], json!([]));
+
+    // Not what is closed, and not whether it is there.
+    let no = visit(&sam, "/closed").await;
+    assert!(matches!(no, Err(Error::NoAccess { .. })), "{no:?}");
+    // An AI on Sam's account goes elsewhere than Sam.
+    let ai = stage.connected(&sam, None, "write", None).await;
+    visit(&ai, "/two").await.unwrap();
+    assert_eq!(lately(&sam).await, ["one", "three", "two"]);
+
+    // Another name follows, and what was taken away is gone at once.
+    let rename = json!({ "ref": "/three", "name": "third" });
+    stage.ok(&stage.dana, "move", rename).await;
+    settle(&stage).await;
+    assert_eq!(lately(&sam).await, ["one", "third", "two"]);
+    let take = json!({ "ref": "/one", "user": "sam" });
+    stage.ok(&stage.dana, "unshare", take).await;
+    assert_eq!(lately(&sam).await, ["third", "two"]);
+    stage
+        .ok(&stage.dana, "trash", json!({ "ref": "/two" }))
+        .await;
+    settle(&stage).await;
+    assert_eq!(lately(&sam).await, ["third"]);
+}

@@ -43,6 +43,11 @@ pub struct Jobs {
     pub containers: bool,
     /// Who may also run plain commands, which can do whatever this program can.
     pub commands: Vec<String>,
+    /// Who commands run as, if this program is root. Left out, nobody.
+    pub user: Option<String>,
+    /// Whether the folder with the key of this computer is hidden from commands.
+    /// Without that, whoever runs one can become this computer.
+    pub hide_key: bool,
 }
 
 /// A shell.
@@ -169,6 +174,8 @@ impl Default for Jobs {
             to: vec![],
             containers: true,
             commands: vec![],
+            user: None,
+            hide_key: true,
         }
     }
 }

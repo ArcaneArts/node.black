@@ -34,21 +34,6 @@ function cells(at: Spot, depth = 1, row = 1, place = 1, of = 1): Cell[] {
 }
 const where = ({ spot, depth, row, rows }: Cell) => ({ gridRow: `${row} / span ${rows}`, gridColumn: spot.children.length > 0 ? `${depth}` : `${depth} / -1`, '--row': row }) as CSSProperties;
 
-/** The map without words, small enough for a tile. How much of it is lit is how
- * much the thing can reach. */
-// inside a canvas: the small maps in ways.tsx
-export function Glyph({ map, look }: { map: Spot; look: (id: string) => Lit }) {
-  const all = useMemo(() => cells(map), [map]);
-  return (
-    <span className="usr-map" data-small aria-hidden>
-      {all.map((one) => {
-        const { level, opened = 0 } = look(one.spot.id);
-        return <i key={one.spot.id} className="usr-cell" data-lit={level ?? undefined} data-full={(level && opened > 0) || undefined} style={where(one)} />;
-      })}
-    </span>
-  );
-}
-
 const WORD: Record<Level, string> = { read: 'Read', write: 'Write', admin: 'Admin' };
 
 /** Every folder in its place: a folder is a block, and what is inside it sits

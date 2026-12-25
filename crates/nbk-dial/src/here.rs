@@ -35,9 +35,25 @@ pub struct Here {
     /// Since when.
     pub since: Time,
     hello: Mutex<Hello>,
+    /// Goes up whenever it says something new about itself.
+    said: std::sync::atomic::AtomicU64,
+    done: Mutex<std::collections::HashSet<String>>,
 }
 
 impl Here {
+    /// Something that is only the same as long as this is the same connection, and
+    /// the program has said nothing new about itself.
+    pub fn mark(&self) -> String {
+        let said = self.said.load(std::sync::atomic::Ordering::Relaxed);
+        format!("{}-{said}", self.link.id())
+    }
+
+    /// Whether this is the first time that somebody asks about something in this
+    /// connection. For what is to be done once.
+    pub fn once(&self, what: &str) -> bool {
+        hold(&self.done).insert(what.to_owned())
+    }
+
     /// What it last said about itself.
     pub fn hello(&self) -> Hello {
         hold(&self.hello).clone()
@@ -194,6 +210,8 @@ impl Dials {
             link: link.clone(),
             since: it.now(),
             hello: Mutex::new(hello.clone()),
+            said: Default::default(),
+            done: Mutex::default(),
         });
         let before = hold(&it.everybody.here).insert(node.clone(), here.clone());
         if let Some(before) = before {
@@ -217,6 +235,7 @@ impl Dials {
                         let Some(new) = read(said) else { continue };
                         let old = std::mem::replace(&mut *hold(&here.hello), new.clone());
                         if old != new {
+                            here.said.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                             it.tell(&node, about(&new)).await;
                             let _ = it.news.send(News::Said(here.clone()));
                             it.ring(&node);

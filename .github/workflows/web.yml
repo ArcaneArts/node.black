@@ -13,6 +13,8 @@ on:
       # What an operation or a kind looks like is made into the client's types.
       - crates/nbk-core/**
       - crates/nbk-live/**
+      # A part of it that runs in browsers.
+      - crates/nbk-settings/**
       - .github/workflows/web.yml
   push:
     branches: [main]

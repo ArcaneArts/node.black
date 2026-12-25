@@ -197,6 +197,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   const settings = new Map<string, NoticeSettings>();
   /** What each of them chose for themselves, and when. */
   const choices = new Map<string, Map<string, { value: unknown; at: number }>>();
+  /** What an Admin chose for everybody. */
+  let defaults: Record<string, unknown> = {};
   const chosenBy = (who: string) => Object.fromEntries([...(choices.get(who) ?? [])].flatMap(([name, { value }]) => (value === null ? [] : [[name, value]])));
   const listens = (who: string): NoticeSettings => settings.get(who) ?? { hours: [], zone: zoneOf(who).zone, until: null, nodes: [] };
   /** The time zones people chose. The others follow their device. */
@@ -900,6 +902,12 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       askedAccess.set(node.id, (askedAccess.get(node.id) ?? []).filter((one) => one.user.id !== user));
       return accessOf(node);
     },
+    given: ({ user, after, limit }) => {
+      const id = user ? ([...nodes.values()].find((one) => one.kind === 'user' && (one.id === user || one.name === user))?.id ?? fail({ error: 'not_found', what: `user ${user}` })) : caller;
+      const all = [...nodes.values()].filter((one) => !one.trashed && !kinds.get(one.kind)?.kind.tucked && live(one.shares.get(id)) > 0 && levelOf(one.id) !== null);
+      const way = (one: Node) => entryOf(one).above.map((up) => up.name).concat(one.name).join('/');
+      return page(all.sort((a, b) => (way(a) < way(b) ? -1 : 1)).map((one) => ({ entry: entryOf(one), share: one.shares.get(id) as Share })), after, limit);
+    },
     shared: ({ after, limit }) => page(sorted([...nodes.values()].filter((one) => !one.trashed && one.kind !== 'user' && !kinds.get(one.kind)?.kind.tucked && one.shares.has(caller) && levelOf(one.id) !== null && (one.parent === null || levelOf(one.parent) === null))).map((one) => entryOf(one)), after, limit),
     me: () => {
       const users = [...nodes.values()].find((one) => one.kind === 'folder' && listOf(one.id).some((id) => nodes.get(id)?.kind === 'user'));
@@ -942,7 +950,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     opened_by: ({ user, through: by, since, after, limit }) => {
       const on = looksAfter(user ?? caller);
       const all = connections.filter((one) => one.user === on.id && (!by || one.id === by)).flatMap((one) => openedIn(one, now()).map((each) => ({
-        at: each.last - 86_400_000, last: each.last, name: each.name, times: each.times, who: whoIs(one.user, one.name),
+        at: each.last - 86_400_000, last: each.last, name: each.name, times: each.times, did: null, who: whoIs(one.user, one.name),
         ref: refOf([...nodes.values()].find((node) => node.parent === each.in && node.name === each.name)?.id ?? each.in),
         ...(nodes.has(each.in) && { above: crumbsOf(each.in) }),
       }))).filter((one) => !since || one.last >= since).sort((a, b) => b.last - a.last);
@@ -1095,7 +1103,18 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       for (const one of notices) if (tells(one, true, of) && (!ids || ids.includes(one.id))) one.seen = true;
       return {};
     },
-    get_choices: () => ({ values: chosenBy(caller) }),
+    visit: ({ ref }) => { const { id } = need(ref, 'read'); opened.set(caller, [id, ...(opened.get(caller) ?? []).filter((one) => one !== id)].slice(0, 60)); return {}; },
+    get_choices: () => ({ values: chosenBy(caller), defaults }),
+    set_defaults: ({ values }) => {
+      const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
+      if (reach(top.id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
+      const before = defaults;
+      defaults = Object.fromEntries(Object.entries({ ...defaults, ...values }).filter(([, value]) => value !== null));
+      const tell = () => { for (const watcher of watchers) queueMicrotask(() => plugged && watcher.hear({ type: 'choices' })); };
+      tell();
+      did(top, 'settings', 'changed the settings', {}, () => { defaults = before; tell(); });
+      return { values: chosenBy(caller), defaults };
+    },
     set_choices: ({ values, ago }) => {
       const mine = choices.get(caller) ?? new Map<string, { value: unknown; at: number }>();
       choices.set(caller, mine);
@@ -1105,7 +1124,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       }
       const whose = caller;
       for (const watcher of watchers) if (watcher.who() === whose) queueMicrotask(() => plugged && watcher.hear({ type: 'choices' }));
-      return { values: chosenBy(caller) };
+      return { values: chosenBy(caller), defaults };
     },
     get_notice_settings: () => listens(caller),
     set_quiet: ({ hours, until }) => { settings.set(caller, { ...listens(caller), hours: hours ?? [], until: until ?? null }); peopleChanged(); did(nodes.get(caller) as Node, 'nothing', 'changed what they hear about'); return listens(caller); },
@@ -1128,7 +1147,6 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const all = (present.get(node.id) ?? []).filter((one) => one.screen !== screen);
       const next = [...all, { user: userName(caller), through: null, screen, place: where ?? null, since: now() }];
       present.set(node.id, next);
-      opened.set(caller, [node.id, ...(opened.get(caller) ?? []).filter((one) => one !== node.id)]);
       tellAll({ type: 'here', ref: refOf(node.id), who: next }, node.id);
       return next;
     },

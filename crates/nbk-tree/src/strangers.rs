@@ -150,7 +150,7 @@ impl Inner {
     fn plain_records(&self, node: &str, kind: &str) -> Result<Vec<Record>> {
         let entry = self.storage.entry(node).map_err(|e| self.wrong(e))?;
         let known = self.drivers.get(&entry.kind)?;
-        let def = known.kind.record(kind);
+        let def = known.kind.open_record(kind);
         if def.is_none_or(|def| def.personal) {
             return Err(Error::broken(format!("{kind} is not for a door")));
         }

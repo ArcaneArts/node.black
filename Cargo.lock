@@ -150,6 +150,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8bcb85e548c05d407fa6faff46b750ba287714ef32afc0f5e15b4641ffd6affb"
 
 [[package]]
+name = "arraydeque"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
+
+[[package]]
 name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1282,6 +1288,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa18ce2bc66555b3218614519ac839ddb759a7d6720732f979ef8d13be147ecd"
 dependencies = [
  "once_cell",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "enumflags2"
+version = "0.7.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1027f7680c853e056ebcec683615fb6fbbc07dbaa13b4d5d9442b146ded4ecef"
+dependencies = [
+ "enumflags2_derive",
+]
+
+[[package]]
+name = "enumflags2_derive"
+version = "0.7.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67c78a4d8fdf9953a5c9d458f9efe940fd97a0cab0941c075a813ac594733827"
+dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -2723,6 +2749,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "landlock"
+version = "0.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03795bb5dba9d001e861618f7301289e3ad0bb146d0a8192ff5fd8b06d069087"
+dependencies = [
+ "enumflags2",
+ "libc",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3161,6 +3198,7 @@ dependencies = [
  "nbk-form",
  "nbk-formats",
  "nbk-import",
+ "nbk-jobs",
  "nbk-link",
  "nbk-mail",
  "nbk-mail-testserver",
@@ -3177,6 +3215,7 @@ dependencies = [
  "nbk-table",
  "nbk-tree",
  "nbk-users",
+ "nbk-vault",
  "nbk-worker",
  "rcgen",
  "rmcp",
@@ -3245,6 +3284,7 @@ dependencies = [
  "nbk-table",
  "nbk-tree",
  "nbk-users",
+ "nbk-vault",
  "serde",
  "serde_json",
  "tempfile",
@@ -3347,6 +3387,7 @@ dependencies = [
  "nbk-driver",
  "nbk-driver-test",
  "nbk-formats",
+ "nbk-live",
  "nbk-tree-test",
  "percent-encoding",
  "serde_json",
@@ -3393,6 +3434,7 @@ dependencies = [
  "memchr",
  "miniz_oxide 0.9.1",
  "nbk-driver",
+ "nbk-settings",
  "nix 0.32.0",
  "pulldown-cmark",
  "quick-xml",
@@ -3421,6 +3463,29 @@ dependencies = [
  "nbk-table",
  "nbk-tree",
  "nbk-users",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "nbk-jobs"
+version = "0.0.0"
+dependencies = [
+ "chacha20poly1305",
+ "getrandom 0.4.4",
+ "nbk-computer",
+ "nbk-core",
+ "nbk-dial",
+ "nbk-driver",
+ "nbk-files",
+ "nbk-link",
+ "nbk-store",
+ "nbk-tree",
+ "nbk-users",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",
@@ -3687,6 +3752,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-settings"
+version = "0.0.0"
+dependencies = [
+ "roxmltree",
+ "saphyr-parser",
+ "serde_json",
+ "toml_parser",
+]
+
+[[package]]
+name = "nbk-settings-web"
+version = "0.0.0"
+dependencies = [
+ "nbk-settings",
+]
+
+[[package]]
 name = "nbk-store"
 version = "0.0.0"
 dependencies = [
@@ -3791,14 +3873,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-vault"
+version = "0.0.0"
+dependencies = [
+ "hmac",
+ "nbk-driver",
+ "nbk-driver-test",
+ "nbk-tree-test",
+ "serde",
+ "serde_json",
+ "sha1 0.11.0",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
 name = "nbk-worker"
 version = "0.0.0"
 dependencies = [
  "async-trait",
  "futures-util",
  "getrandom 0.4.4",
+ "landlock",
  "nbk-link",
  "reqwest",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",
@@ -4958,6 +5057,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "saphyr-parser"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8af5472a0fd13242ab1e30a2ae6290d5b875a095dd17b21c26d01d556cf766bd"
+dependencies = [
+ "arraydeque",
+ "thiserror 2.0.24",
 ]
 
 [[package]]

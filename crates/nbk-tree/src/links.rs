@@ -105,7 +105,7 @@ impl Inner {
         id: &str,
     ) -> Option<(String, String)> {
         let known = self.drivers.find(node_kind)?;
-        let def = known.kind.record(kind)?;
+        let def = known.kind.open_record(kind)?;
         let id = match def.personal {
             false => id,
             true => {

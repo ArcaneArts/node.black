@@ -1,5 +1,5 @@
 name: Get a machine ready
-description: Rust, and a clean start on a machine that is not thrown away afterwards.
+description: Rust, also for the part that runs in browsers, and a clean start on a machine that is not thrown away afterwards.
 
 runs:
   using: composite
@@ -9,7 +9,7 @@ runs:
         command -v rustup >/dev/null || [ -x "$HOME/.cargo/bin/rustup" ] || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
         echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
         export PATH="$HOME/.cargo/bin:$PATH"
-        rustup toolchain install 1.93.0 --profile minimal --component clippy,rustfmt
+        rustup toolchain install 1.93.0 --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown
         echo RUSTUP_TOOLCHAIN=1.93.0 >> "$GITHUB_ENV"
     - if: runner.environment == 'github-hosted'
       shell: bash

@@ -60,8 +60,17 @@ pub trait Gives: Send + Sync {
         vec![]
     }
 
-    /// The server was heard of just now. Not called while there is no connection.
-    fn heard(&self) {}
+    /// The server was last heard of so long ago. Not called while there is no
+    /// connection.
+    fn heard(&self, _ago: Duration) {}
+
+    /// Called once a second, with a connection or without.
+    fn look(&self) {}
+
+    /// The settings closed something that is open. Only needed by what goes on without
+    /// its stream. Comes back once it is over: the server hears of it after that, and
+    /// may give it to somebody else.
+    async fn closed(&self, _open: &Open, _why: &str) {}
 }
 
 /// The program, before it runs.
@@ -178,11 +187,25 @@ impl Worker {
     /// Stays connected for as long as the program runs. It never gives up.
     pub async fn run(self) -> Result<()> {
         let server = address(&self.joined.server)?;
+        let gives: Vec<_> = self.gives.values().cloned().collect();
+        let looking = async move {
+            loop {
+                gives.iter().for_each(|one| one.look());
+                sleep(LOOK).await;
+            }
+        };
+        tokio::select! {
+            done = self.stay(&server) => done,
+            () = looking => Ok(()),
+        }
+    }
+
+    async fn stay(&self, server: &url::Url) -> Result<()> {
         let mut tries = 0;
         let mut last = String::new();
         loop {
             let since = Instant::now();
-            let why = match self.once(&server).await {
+            let why = match self.once(server).await {
                 Err(why) => why,
                 Ok(()) => "the connection ended".to_owned(),
             };
@@ -270,12 +293,8 @@ impl Worker {
                 Some(_) = asking.join_next() => {}
                 _ = again.tick() => facts = crate::facts().await,
                 _ = look.tick() => {
-                    for gives in self.gives.values() {
-                        // Only if it was heard of since the last time.
-                        if link.heard().elapsed() < link::BEAT * 2 {
-                            gives.heard();
-                        }
-                    }
+                    let ago = link.heard().elapsed();
+                    self.gives.values().for_each(|one| one.heard(ago));
                     if self.rules.read_again() {
                         changed.send_replace(());
                         (self.say)(&match self.rules.trouble() {
@@ -348,8 +367,15 @@ impl One {
                     Ok(()) = self.changed.changed() => match self.rules.may(&open) {
                         // The same as before, so it goes on.
                         Ok(now) if self.still(&open, &allowed, &now) => {}
-                        Ok(_) => break Err("the settings of this computer changed".into()),
-                        Err(why) => break Err(why),
+                        Ok(_) => {
+                            let why = "the settings of this computer changed";
+                            gives.closed(&open, why).await;
+                            break Err(why.to_owned());
+                        }
+                        Err(why) => {
+                            gives.closed(&open, &why).await;
+                            break Err(why);
+                        }
                     },
                 }
             }

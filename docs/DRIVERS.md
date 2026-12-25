@@ -35,6 +35,7 @@ First, a manifest. It is plain data, and the API, CLI, MCP tools, menus and logs
 | Notices | "{title} starts soon" |
 | Live messages | "typing", which nobody saves |
 | Calls | Whether people can call each other there, and whether it rings |
+| Dials | Whether a node is a program somewhere else that dials in |
 
 Then it answers questions. Only the manifest is required.
 
@@ -109,6 +110,14 @@ Most drivers use none of these.
 - An AI, a script with a key and a runner never can, and neither can somebody who acts as someone else. Say so in the text of the action.
 - In the kit, nobody has shown anything until `rig.proves("sam")`, and `rig.wait(…)` lets it get old. [`tests/more.rs`](../crates/nbk-driver-test/tests/more.rs) has an example.
 
+**Something that must not lie around.** Proof only guards your actions. A record is also there for every query, for the search, in history, in an export and on every device that syncs. Three things together keep something in:
+
+- `RecordDef::closed()` gives a type of record to your driver and to nobody else. No operation of the core reaches one, and asking for one that is there and for one that is not has the same answer. Undo still works. It cannot be personal, a file on disk, or part of a shape, and every action of the kind has to be `now()`: one that waits for a connection does so on the disk of a device, with what somebody typed.
+- `cx.seal("entry/e1", bytes)` encrypts with the key of the server, for a field of a record, and `cx.unseal` opens it. It only opens with the same words in the same node. The key is not in a backup.
+- `Outcome::opened("copied", Some(&record))` says what somebody got to see, with a line from your activity list that has no place for a value. It is in the log of who opened what, on disk before the answer leaves. The answer is kept nowhere, not even for the same request again, so such an action changes nothing and is sent by itself.
+
+An action that adds something closed answers with its ID, or nobody could name it: `id`, or `ids` for several. The kit uses that too. [`drivers/vault`](../drivers/vault/src/lib.rs) is made this way, and [`closed.rs`](../crates/nbk-tree/tests/tree/closed.rs) tries every door of the core.
+
 **A request that takes long.** In a protocol of the driver's own, whoever asks decides how long the request takes. Somebody can start a push, lose their access, and send the rest hours later. So before something that cannot be taken back, ask `cx.still(Level::Write)`. It answers with what is true now: the account and the connection still work, the level is high enough, and the node is not in the trash. The latest moment is the best one. For a push that is right before the first branch moves. [`tests/still.rs`](../crates/nbk-driver-test/tests/still.rs) has an example, and in the kit `rig.give("sam", None)` takes access away in the middle. Actions need none of this, because the core looks again by itself before it saves an outcome.
 
 **Calls.** A kind with `calls` lets people talk to each other at its nodes, with sound and pictures. The core does all of it, and the driver only hears that a call is over, in a runner of its own, with who was there and how long. A client cannot run that one, so nobody can make up a call. The rules are the same on every kind:
@@ -117,6 +126,10 @@ Most drivers use none of these.
 - The core looks at everybody in a call once a second. Whoever lost access, was signed out or has said nothing for 20 seconds is out, and everybody else's browser hears that and cuts them off.
 - What one browser tells another to be found has addresses in it. It goes to that one screen, and not to everybody who has the node open.
 - Nothing is recorded, and who is in a call is only in memory. After a restart of the server, the browsers say it again.
+
+**Running something on a computer.** An outcome can carry jobs, such as the tests of what somebody just pushed. A job names an image or a command, tags, how much it needs and how often it is tried. It is saved with the change or not at all, runs for the caller, or for whoever stands behind the node, on whichever computer fits and lets them, and belongs to the node, so whoever can open that reads along. `JobAsk::then` names a runner that hears how it went. [COMPUTERS.md](COMPUTERS.md#starting-one-from-a-driver) has an example.
+
+**A program somewhere else.** With `dials`, a node of the kind is a program on another computer that dials in and stays connected. The core lets it in with a code, knows it by its key from then on, and passes streams between it and whoever has Write. The driver only hears what the program says about itself, in a runner of its own, and must not believe any of it. [COMPUTERS.md](COMPUTERS.md) is about the one there is.
 
 **Reading another node.** A driver can read another node of its own kind, such as the table a column leads to, if the caller can open it. Never for a runner, and never to change it.
 

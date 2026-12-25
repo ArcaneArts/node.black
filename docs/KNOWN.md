@@ -28,8 +28,24 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A code is only in memory. If the server is started again, somebody makes a new one.
 - Who used a computer for what is in `programs.db`, which is not in the backups.
 - `nbk worker` does not start by itself when the computer does. Until then, `launchd`, `systemd` or the Task Scheduler can do it.
+- A command without a container that leaves its process group on purpose, as a daemon does, goes on after its job.
+- Commands without a container that run at the same time on one computer run as the same user, so one can read the files and variables of another.
+- A job in a container can reach the network the computer is in, and what listens there.
+- A container can use any image that is on the computer already, and whatever its owner is signed in to with Docker.
+- In an image that does not run as root, `/work` belongs to root. Such a job cannot write there.
+- A secret with several lines needs a script, and does not work with a program and its arguments in a container.
+- The last sign of a secret in Base64 can stay in sight, because it also depends on what comes after it.
+- What jobs print, and their files on the server, count in nobody's storage.
+- Whoever copies the folder of a worker to a second computer has two with one key. They throw each other off the line, and a job of the one can start again while the other still ends it.
+- Nobody gets a notice when a job fails. A driver that started it hears of it and can tell people.
+- Files for a job are chosen with the command or the API. The dialog in the app has no field for them.
+- A driver gets what its job left as files in a folder, and not as blobs of its own.
+- On a Linux with neither Landlock nor user namespaces, commands without a container do not run, because the key of the computer cannot be hidden from them. `hide_key = false` allows it anyway.
+- A command without a container can leave something behind that starts later, outside of the job, and that can read the key of the computer. Only a worker that root started runs commands as somebody else.
+- On Linux, a command without a container cannot make something new right in the home folder of whoever runs the worker, only in what is in there. `sudo` does not work in one.
+- Jobs of many nodes that somebody cannot open make their list of jobs slower to read.
 - Certificates of your own authority are not accepted, only those that browsers trust. Without TLS it works, because the line is encrypted anyway.
-- Never run on Windows.
+- Never run on Windows. Commands without a container say there that the key cannot be hidden from them.
 
 ## Chat
 
@@ -105,6 +121,26 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A run that waits is stopped when the automation is changed, also by a change that has nothing to do with it.
 - Whoever sees that it did something sees its name, also if they cannot open it.
 
+## Vaults
+
+- Whoever controls the server can change the program that a browser gets from it, and then read a vault that is encrypted end to end once somebody opens it. The apps bring their own program. [VAULT.md](VAULT.md#what-it-protects-against) has all of it.
+- A server that lies can bring back an older version of an entry, or leave one out, and nothing notices.
+- Somebody whose account was removed or turned off is shut out of an encrypted vault with the next thing somebody saves there. Until then the key is the old one.
+- Removing a person who alone could open an encrypted vault loses it, unless there is a file. Whoever gets their things gets a vault that nobody can open, and is not told before.
+- What was removed from a vault stays in the history of the server, sealed, until the vault is deleted for good. Nobody can look at it, and undo brings it back.
+- Whoever has Read sees how much space a vault takes, and that somebody changed something and when.
+- Undo in a vault needs no proof. It shows nothing, and somebody at an unlocked computer could take back a change with it.
+- In an encrypted vault, showing a code or one field sends all hidden parts of that entry, encrypted, and the log says that something was looked at and not what. The server cannot tell them apart.
+- A code of an ordinary vault that stays in sight asks for the next one every half a minute. In the log that is one line for five minutes.
+- A key for encrypted vaults is made in the first browser that opens one. If two do at the same moment, one of them has to get it from the other.
+- An encrypted vault opens the names of all its entries at once. On the Mac this was built on, 1,000 took 0.3 seconds, 5,000 took 0.6 and 10,000 took 1.3, measured outside a browser. A phone was not measured.
+- The `nbk` command gets what the server has. For an encrypted vault that is encrypted. The file that opens one is in the format of [age](https://age-encryption.org), but nothing outside of our screens puts the two together yet.
+- A site's icon is not shown, because asking for it would tell the site.
+- Without HTTPS, and not on the same computer, there are no encrypted vaults, and no passkeys either.
+- In a browser on a phone, the picture for the list of open apps may be taken before the page has covered itself. The apps cover themselves.
+- On Android, the clipboard forgets a password after a minute only while the app is still running. That part and the covering were built for Android and never run there. On the iPhone both were tried in a simulator.
+- Nothing warns of a password that is weak, used twice or in a leak.
+
 ## The demo
 
 - A letter can only go to people who are in somebody's inbox already. Any other address is refused, on purpose.
@@ -115,15 +151,20 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 Found by looking at every screen as somebody new, and left because it is small, a matter of taste, or somebody else's to decide.
 
-- The keyboard passes Search and every place in the sidebar, about twelve of them, before it reaches the page. There is no key that skips them.
+- The keyboard passes Search and every place in the sidebar before it reaches the page. With what is pinned and what is recent that is more than twenty. There is no key that skips them.
 - Taking something away has four names: "Move to trash" for files, "Remove" for events, "Delete" for messages, "Done" for comments. Only the first can be found again later.
 - "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
 - A search shows the source of a drawing (`.svg`) as if it were text.
 - The search page says "Search" three times, one next to the other.
+- Colors, the time zone and the ways to sign in are at the bottom of the panel of an account.
 - The page of an account begins with AIs, also for somebody who has none and came to change how they sign in. That is at the bottom of the panel.
 - The folder of all people shows the short names, and everywhere else people have their real ones.
 - Dates are written with the weekday on a board and without it in a list.
 - Signing in does not say which organization it is for.
+- In an app on a phone or a computer, if somebody was cut off while it was closed, it opens in their colors for the moment until the server has said so. In a browser the server says it together with the page.
+- An app on a phone starts with a plain picture, light or dark like the phone, and only then has the colors of the person. The system draws that picture before we run.
+- A Word file, a PDF and a page of a mail keep their own white paper in high contrast.
+- What an Admin moves in the settings shows to them at once, also over a color of their own. Once they let go it is their own again.
 
 ## Apps for one job
 
@@ -139,7 +180,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 ## Components
 
 - Zooming a picture with a trackpad in Safari was written and never tried there.
-- Only tried in Chromium. Safari and Firefox have not been looked at.
+- Apart from the colors, only tried in Chromium. `BROWSER=webkit` before a check runs it in Safari's engine. Firefox has not been looked at.
 - `Thread` draws every message it is given. It was tried with 200 at a time out of 100,000.
 - On an iPhone, adding older messages while the page still glides may stop the glide. That was not tried on a real one.
 - `Board` draws all its cards, and was never measured with many.
@@ -172,6 +213,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## File formats
 
+- There is no standard for `.env` files. A value with quotes of both sorts, or with `$` and `'`, is written with backslashes inside double quotes. Shells, Python, Ruby, Go and Docker Compose read that. The `dotenv` package for JavaScript leaves some of those backslashes in.
+- A `.env` file is found by the search with its values in it, and stays on the devices that keep it, because it is an ordinary text file. What must not be found belongs in a vault.
+- A browser may refuse to empty the clipboard while nobody is in the page. Then it happens with the next press there, and not at all if the page was closed before. Something that was copied in another program since may be emptied with it.
 - A picture that somebody puts in a folder is shown however large it says it is. One of 48 KB can take gigabytes in the browser of whoever opens it. In mail such pictures are left out.
 - What we say about hidden text was compared with the pixels for some 80 tricks. There may be others. Never let an AI do something only because a mail says so.
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
@@ -205,6 +249,14 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - The server keeps in memory where a packed log or film can be read from. After a restart, or when 96 MB of it are used, it is gone through once more.
 - A search in a log looks for words as they are written. There are no patterns.
 - Every hundred rows of a table take the whole file apart again.
+- Files with settings: the values do not show where others are in the file, and a comment on words of it is only marked in the code.
+- Files with settings: in a repository they open as code, because the Code app has pages of its own.
+- Files with settings: a day with a time is a line of text, and a color only counts as one if it is written like `#ff8800`.
+- Files with settings: in XML, a list is one only if it has at least two of the same element with nothing but text. `<a/>`, namespaces and anything with a `&name;` of its own are for the code.
+- Files with settings: every program reads `.ini` a little differently. What follows a ` ;` or ` #` counts as a comment, and a text that could be misread is refused.
+- Files with settings: a letter that an old encoding does not have turns the whole file into UTF-8 when somebody types it, in the values as in the code. The action `set_value` refuses it.
+- Files with settings: more than 100,000 values open as code. `set_value` works on files up to 8 MB.
+- Files with settings: not tried on a real phone or in the built desktop app. The page policy of the apps was tried in Chromium and WebKit.
 - The first jump far ahead in a film that a zip has packed takes as long as unpacking it up to there, some seconds for each GB. After that it is quick. Most programs put films in a zip without packing them.
 - A `.tar` or `.tar.gz` over 128 MB does not open. It has no list, so all of it is gone through to make one. A zip can have any size.
 - An archive shows its first 50,000 files, and says that there are more.
@@ -246,7 +298,11 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Passkeys were tried with a device that the browser plays, and with no real one. Authenticator apps were played by our own code, and no real one has read our picture.
 - Links to a file beside a page, and pictures there, do not work for somebody who cannot open the top. They see no path to that folder, and the server finds things only by a whole path or by their ID.
 - Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
-- A folder on that map shows at most twelve folders in it, and three levels.
+- The map for closing folders to an AI shows at most twelve folders in one, and three levels. The list above it has no such end, but what it names after "except" comes from the map.
+- After a start without a connection, Recent is empty until there is one. What was opened without a connection is not in it.
+- Somewhere that was opened on another device is in Recent after the next change to anything, or within half a minute of coming back to the window.
+- Building the index of the search again forgets where people were. Until they have been somewhere again, Recent has what they read, from the log.
+- Search and the command bar call a conversation what its node is called, which is mostly the name of whoever reads it. Chat, Pinned and Recent have the names of the others.
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
 - An older version of a page does not show what it changed. Code does.

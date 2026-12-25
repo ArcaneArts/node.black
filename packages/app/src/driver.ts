@@ -23,6 +23,10 @@ export interface KindWeb {
   /** What stands in front of its name instead of an icon, such as a small
    * picture or a face. */
   lead?: (node: Entry, address: AddressOf) => Lead | undefined;
+  /** What each of these is called for whoever looks, if that is not its name: a
+   * conversation has the names of the others in it. It is a hook, for the places in
+   * the sidebar. `null` for one that is not known yet. */
+  useNames?: (refs: readonly string[]) => ReadonlyMap<string, (Lead & { name: string }) | null>;
   /** Its page. Without one it opens as a folder if other nodes can be in it,
    * and otherwise says that there is no preview. Start from `NodeScreen`. */
   screen?: Lazy<KindScreen>;

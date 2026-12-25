@@ -29,11 +29,13 @@ nbk-core.workspace = true
 nbk-demo.workspace = true
 nbk-dial.workspace = true
 nbk-domain = { path = "../../drivers/domain" }
+nbk-vault = { path = "../../drivers/vault" }
 nbk-driver.workspace = true
 nbk-files = { path = "../../drivers/files" }
 nbk-form = { path = "../../drivers/form" }
 nbk-formats.workspace = true
 nbk-import.workspace = true
+nbk-jobs.workspace = true
 nbk-link.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
 nbk-mount = { path = "../../drivers/mount" }

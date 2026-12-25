@@ -42,7 +42,7 @@ Things in lanes that are moved from one to the next, such as tasks by status. Dr
 
 ## List
 
-A handful of rows, each with a name and at most one more line. In a panel, a page or a dialog. A row can go somewhere (`to`), do something (`onOpen`), show more (`unfold`), or have a menu (`acts`). For columns or thousands of rows use `Browse`.
+A handful of rows, each with a name and at most one more line. In a panel, a page or a dialog. A row can go somewhere (`to`), do something (`onOpen`), show more (`unfold`), or have a menu (`acts`). What is unfolded can be a `List` again, however deep, and a row with nothing in it is a `leaf`. For columns or thousands of rows use `Browse`.
 
 With `onPlace` people put the rows in order, by a grip at the end of each: with a mouse, a finger or the arrow keys. It gets the row and the ID of the one it now stands in front of, or null for the end. Give back the promise of what saves it, and a no from the server puts the row back.
 
@@ -80,6 +80,14 @@ What stands in the text when the thing itself does not. `closed` is the same for
 <EmbedEmpty why="closed" />
 ```
 
+## Printed
+
+What a program printed, with its colors. It has a window of its own, stays at the end while more comes, and offers the way back there once somebody scrolled up. `before` is for saying that the beginning is missing. For a file with code use the editor.
+
+```tsx
+<Printed label="What the job printed" live text={'Compiling harbor v0.4.0\n\u001b[32m    Finished\u001b[0m in 12 s\n'} />
+```
+
 ## Checklist
 
 Things to tick off. For settings use `Switch`.
@@ -94,6 +102,26 @@ What is known about a thing, as names and values. For reading. To change them us
 
 ```tsx
 <Facts facts={[{ name: 'Status', value: <Tag tint="blue">Doing</Tag> }, { name: 'Due', value: 'Mon 28 Dec' }]} />
+```
+
+## Covered
+
+Names with values that nobody should read over a shoulder: a password, a key, the variables of a program. A press on a row copies its value, and the eye shows it for half a minute. It covers itself when the page goes out of sight, and what was copied leaves the clipboard after a minute.
+
+- `value` is shown as it is, such as the name somebody signs in with. `get` is for what is hidden. It is asked each time, so it can ask first who somebody is, and gives null if they changed their mind.
+- `until` and `every` are for a code that changes by itself, and draw how long it still works.
+- `names` where people look for the name, as with variables.
+- `chosen` and `onChoose` put a box in front of each row.
+
+```tsx
+<Covered
+  label="Sign-in"
+  rows={[
+    { id: 'user', name: 'User name', value: 'sam@example.org' },
+    { id: 'password', name: 'Password', get: async (why) => (why === 'copied' ? 'copied' : 'shown') },
+    { id: 'code', name: 'Code', value: '123456', until: Date.now() + 12_000, every: 30_000 },
+  ]}
+/>
 ```
 
 ## Summary

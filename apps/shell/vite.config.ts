@@ -1,5 +1,7 @@
 import { applet } from '@node-black/applet-web/build';
+import { settings } from '@node-black/settings/vite';
 import { wordFrame } from '@node-black/word/vite';
+import { early } from '@node-black/ui/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
@@ -8,7 +10,7 @@ const pages = process.env['NBK_TRY'] ? ['index.html', 'try.html', 'lists.html'] 
 
 export default defineConfig({
   root: 'web',
-  plugins: [react(), applet(), wordFrame()],
+  plugins: [react(), early({ plain: ['invite', 'in'] }), applet(), wordFrame(), settings()],
   base: '/',
   clearScreen: false,
   // An app for ourselves loads its pages from here: `src/vite.rs`.

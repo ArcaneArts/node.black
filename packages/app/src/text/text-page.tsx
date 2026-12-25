@@ -7,13 +7,13 @@ import { type Editor, EditorBar, type Quote } from '@node-black/editor';
 import { wordsIn } from '@node-black/editor/small';
 import { type Acts, Canvas, type ComposeHandle, History, size, Status, type Talk, Text } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
-import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ComponentType, type ReactNode, useMemo, useRef, useState } from 'react';
 import { Within } from '../embed/embed.tsx';
 import { useFoundAt } from '../find/place.ts';
 import { KeepHere, Lately, NodeComments, NodeScreen, remarkOf, useThreads, WhoHas } from '../node-screen.tsx';
 import { useRoute } from '../route.ts';
 import { useVersions } from './use-versions.ts';
-import { type Saving, type TextKind, Words } from './words.tsx';
+import { type Drawing, type Saving, type TextKind, Words } from './words.tsx';
 
 export interface TextPageProps {
   node: Entry;
@@ -33,6 +33,10 @@ export interface TextPageProps {
   /** Once the text is there, and after every change. `typed` is whether somebody
    * made it here. */
   onText?: (text: string, typed: boolean) => void;
+  /** The editor, once it has the text, and null when it is gone. */
+  onReady?: (editor: Editor | null) => void;
+  /** What to draw in place of the letters. The editor stays behind it. */
+  drawn?: ComponentType<Drawing> | undefined;
 }
 
 /** The mark on the words that a search found. Nobody said anything about them. */
@@ -52,7 +56,7 @@ function aboutOf({ passage, place }: Thread): About | null {
   return { quote: said, words: typeof words === 'string' ? words : wordsIn(said), at: passage?.at ?? null, from: typeof from === 'number' ? from : undefined };
 }
 
-export function TextPage({ node, what, called, title, back, main, tools, acts, strip, beside, focus, onText }: TextPageProps) {
+export function TextPage({ node, what, called, title, back, main, tools, acts, strip, beside, focus, onText, onReady, drawn }: TextPageProps) {
   const { online } = useGoing();
   const { query } = useRoute();
   const can = node.rev !== null && !node.trashed && (node.level === 'write' || node.level === 'admin');
@@ -89,9 +93,9 @@ export function TextPage({ node, what, called, title, back, main, tools, acts, s
     <NodeScreen
       node={node} room={what === 'page' || what === 'rich' ? 'reading' : 'full'}
       {...(title !== undefined && { title })} {...(back && { back })} {...(main !== undefined && { main })} {...(tools !== undefined && { tools })} {...(acts && { acts })} {...(strip !== undefined && { strip })}
-      foot={(versions.length > 0 || editor) && (
+      foot={(versions.length > 0 || (editor && !drawn)) && (
         <>
-          {editor && !past && <Canvas reason="The buttons of the editor" label="Looks"><EditorBar editor={editor} /></Canvas>}
+          {editor && !past && !drawn && <Canvas reason="The buttons of the editor" label="Looks"><EditorBar editor={editor} /></Canvas>}
           {versions.length > 0 && (
             <History
               versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online}
@@ -122,7 +126,7 @@ export function TextPage({ node, what, called, title, back, main, tools, acts, s
         <Words
           key={node.ref} node={node} what={what} can={can} past={past} before={before} onSaving={setSaving} onEditor={setEditor}
           marks={marks} chosen={chosen ?? (found && FOUND)} onTalk={(id) => (id === FOUND ? found?.done() : choose(chosen === id ? null : id))} {...(can && { onQuote: ask })}
-          {...(focus !== undefined && { focus })} {...(onText && { onText })}
+          {...(focus !== undefined && { focus })} {...(onText && { onText })} {...(onReady && { onReady })} Drawn={drawn}
         />
       </Within>
     </NodeScreen>

@@ -8,7 +8,7 @@ mod client;
 #[allow(dead_code, reason = "the server's own tests use the rest")]
 mod stand_in;
 
-use client::{Client, Server, try_to_come_in};
+use client::{Client, Server, begin_to_come_in, go_on_to_come_in};
 use serde_json::json;
 
 /// An invitation works once. If two people use it at the same moment, one of
@@ -20,9 +20,15 @@ async fn whoever_was_too_late_for_an_invitation_has_no_way_in() {
     for round in 0..5 {
         let server = Server::start().await;
         let (one, two) = (server.browser(), server.browser());
+        // Both have it open before one of them is through.
+        let code = "invite-sam";
+        let (first, second) = (
+            begin_to_come_in(&one, code).await,
+            begin_to_come_in(&two, code).await,
+        );
         let ((one, a), (two, b)) = tokio::join!(
-            try_to_come_in(&one, "invite-sam", None),
-            try_to_come_in(&two, "invite-sam", None)
+            go_on_to_come_in(&one, code, None, &first),
+            go_on_to_come_in(&two, code, None, &second)
         );
         let (one, two) = (one.status, two.status);
         assert!(one.is_success() != two.is_success(), "{one} {two}");

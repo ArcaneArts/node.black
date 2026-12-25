@@ -4,8 +4,10 @@ use crate::contents::WORTH_IT;
 use crate::crowd::{Crowd, Seated};
 use crate::door::Door;
 use crate::reply::Reply;
+use crate::sign_in::SESSION_LASTS;
 use crate::{
-    connect, kinds, left, live, mcp, open, operations, programs, protocols, sign_in, texts, uploads,
+    connect, cookies, kinds, left, live, mcp, open, operations, programs, protocols, sign_in,
+    texts, uploads,
 };
 use axum::extract::{Request, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, header};
@@ -131,6 +133,20 @@ async fn other(State(door): State<Arc<Door>>, request: Request) -> Reply {
     let web = &door.settings.web;
     let page = web.send(request.method(), request.uri(), request.headers());
     let mut page = page.await?;
+    let mime = page.headers().get(header::CONTENT_TYPE);
+    if mime.is_some_and(|mime| mime.as_bytes().starts_with(b"text/html")) {
+        // Somebody may have been cut off since they were here last. Then the page must
+        // not begin as if they were still there.
+        let (headers, address) = (request.headers(), door.address());
+        let who = match cookies::read(headers, cookies::SESSION, address) {
+            Some(key) => door.caller(&key, None, None).await.ok(),
+            None => None,
+        };
+        let who = who.as_ref().map(|caller| caller.user.as_str());
+        if let Some(set) = cookies::who(who, SESSION_LASTS, address, headers) {
+            page.headers_mut().append(header::SET_COOKIE, set);
+        }
+    }
     if path.starts_with("/open/") {
         // Whoever has the link may look, and no search engine is to spread it.
         let not = HeaderValue::from_static("noindex");

@@ -1,6 +1,6 @@
 // The Mail app: every inbox somebody can open, together or one by one.
 
-import { type AppScreen, go, replace, toApp, useEverywhere, useLinks, useOfflineStrip, useRoute, withQuery, readTyped, type Typed, useChoices, writeTyped } from '@node-black/app';
+import { type AppScreen, go, replace, toApp, useBeingAt, useEverywhere, useLinks, useOfflineStrip, useRoute, withQuery, readTyped, type Typed, useChoices, writeTyped } from '@node-black/app';
 import { type Entry, newId, nodeOf, partOf, refOf, Unreachable, useAskAll, useClient, useList, useRecords } from '@node-black/client';
 import { Act, ActRow, type Action, type Acts, Browse, Find, type LetterSize, Loading, Nothing, NotHere, openMenu, Screen, Split, Strip, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
 import { Globe, Mail, Pencil, Plus, Settings } from 'lucide-react';
@@ -66,6 +66,7 @@ export default function MailApp({ at, open }: AppScreen) {
 
   // The one that is open stays open after it was archived, until another is.
   const openIn = inboxes.find((one) => one.ref === place.ref);
+  useBeingAt(openIn?.ref ?? (scope.length === 1 ? (scope[0]?.ref ?? null) : null));
   const { records: chosenRecords } = useRecords(openIn && place.thread ? openIn.ref : null, { kind: 'message', only: [{ field: 'thread', is: 'equal', value: place.thread ?? '' }], limit: 1 });
   const inList = talks.find((one) => one.inbox.ref === place.ref && one.id === place.thread);
   const [last, setLast] = useState<Talk | undefined>();

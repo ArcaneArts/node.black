@@ -11,8 +11,8 @@
 .nb-used-bar i { min-width: 2px; }
 .nb-used [data-part] { background: var(--part); }
 .nb-used [data-part='0'] { --part: var(--strong); }
-.nb-used [data-part='1'] { --part: light-dark(#6d6d72, #a2a2a8); }
-.nb-used [data-part='2'] { --part: light-dark(#a0a0a6, #74747a); }
+.nb-used [data-part='1'] { --part: color-mix(in srgb, var(--ground), var(--text) 64%); }
+.nb-used [data-part='2'] { --part: color-mix(in srgb, var(--ground), var(--text) 42%); }
 .nb-used [data-part='old'] { --part: repeating-linear-gradient(135deg, var(--faint) 0 1.5px, transparent 1.5px 4px); }
 .nb-used > .nb-status { margin: 2px 0 8px; }
 .nb-used ul { margin: 0 -8px; padding: 0; list-style: none; }

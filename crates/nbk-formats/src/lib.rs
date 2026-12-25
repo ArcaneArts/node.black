@@ -44,6 +44,7 @@ pub mod photo;
 pub mod picture;
 pub mod rtf;
 pub mod script;
+pub mod settings;
 mod source;
 pub mod table;
 pub mod text;

@@ -1,5 +1,5 @@
 .nb-wash[data-light] { background: light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 38%)); }
-.nb-command { position: fixed; z-index: 45; left: 50%; top: clamp(40px, 14vh, 150px); translate: -50% 0; display: flex; flex-direction: column; width: min(600px, calc(100vw - 48px)); max-height: min(580px, calc(100dvh - 120px)); padding: 6px; border-radius: 18px; outline: none; background: var(--panel); box-shadow: 0 24px 80px -16px var(--shade), 0 2px 8px -2px var(--shade); animation: nb-rise 260ms var(--ease); }
+.nb-command { position: fixed; z-index: 45; left: 50%; top: clamp(40px, 14vh, 150px); translate: -50% 0; display: flex; flex-direction: column; width: min(600px, calc(100vw - 48px)); max-height: min(580px, calc(100dvh - 120px)); padding: 6px; border-radius: 18px; outline: none; background: var(--panel); box-shadow: var(--rim), 0 24px 80px -16px var(--shade), 0 2px 8px -2px var(--shade); animation: nb-rise 260ms var(--ease); }
 .nb-command > label { flex: none; display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 14px; color: var(--muted); }
 .nb-command > label input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; font-size: 17px; color: var(--text); }
 .nb-command > label input::placeholder { color: var(--muted); opacity: 1; }

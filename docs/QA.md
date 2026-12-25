@@ -9,6 +9,7 @@ Everything there is to try, by app. Each step has an ID, so a list of problems c
 From a fresh copy, with Rust, Node 24 and pnpm there:
 
 ```sh
+rustup target add wasm32-unknown-unknown
 pnpm install && pnpm --filter @node-black/web build
 cargo run --release -p nbk-cli -- demo --reset
 ```
@@ -32,6 +33,7 @@ They are in the order a new person would meet things. Each stands alone.
 | [Calendar](qa/calendar.md) | `CAL-` | Views, repeating events, invitations, free and busy, other calendar apps |
 | [Mail](qa/mail.md) | `MAIL-` | Reading, writing, rules, a shared inbox, all on a mail server of the demo's own |
 | [Domains](qa/domains.md) | `DNS-` | Records, zone files, name servers, when it runs out, two servers |
+| [Vaults](qa/vaults.md) | `VAULT-` | Passwords, codes, variables, encrypted vaults, other password managers |
 | [Code](qa/code.md) | `CODE-` | Browsing, pull requests, review, `git clone` and `git push` |
 | [Tables](qa/tables.md) | `TAB-` | Columns, views, a row as a page, forms, rules, pasting from Excel |
 | [Forms](qa/forms.md) | `FORM-` | Questions with conditions, answers, a link that anybody can fill in |
@@ -40,6 +42,7 @@ They are in the order a new person would meet things. Each stands alone.
 | [Search](qa/search.md) | `FIND-` | Words, filters, what other people must not find |
 | [The desktop app and synced folders](qa/desktop.md) | `DESK-` | The tray, a real folder on disk, no connection, Finder |
 | [The phone apps](qa/phones.md) | `PHONE-` | Seven apps on the iPhone simulator and the Android emulator |
+| [Computers](qa/computers.md) | `COMP-` | Joining, what a computer allows, who uses it, running jobs |
 | [Computers](qa/computers.md) | `COMP-` | Joining, what a computer allows, who uses it |
 | [An app for one job](qa/one-job.md) | `ONE-` | Its list, its bell, its search, and the way to the other apps |
 | [The command line, scripts and AIs](qa/ai.md) | `AI-` | `nbk`, HTTP and MCP |

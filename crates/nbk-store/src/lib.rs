@@ -38,6 +38,11 @@ pub use storage::Storage;
 pub use store::{Database, Filling, Limits, Moment, Store, Unfinished, say_restored};
 pub use types::*;
 
+/// What the jobs that drivers ask for are [kept](Storage::kept_by) under, with no
+/// owner, until somebody takes them: `{"node": …, "by": …, "job": …}`. The
+/// key is the ID of the job.
+pub const JOBS: &str = "job";
+
 pub(crate) use blobs::Hash;
 
 use std::sync::{Mutex, MutexGuard};

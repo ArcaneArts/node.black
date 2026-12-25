@@ -321,6 +321,7 @@ impl Device {
                         | nbk_core::Event::Call { .. }
                         | nbk_core::Event::Program { .. }
                         | nbk_core::Event::Away { .. }
+                        | nbk_core::Event::Job { .. }
                         | nbk_core::Event::People
                         | nbk_core::Event::Choices => {}
                     }

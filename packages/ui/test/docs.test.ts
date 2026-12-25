@@ -66,7 +66,8 @@ test('every example compiles', async () => {
 test('only stylesheets hold colors, and only the base holds new ones', async () => {
   const wrong: string[] = [];
   for (const name of await readdir(at('src'))) {
-    if (!/\.tsx?$/.test(name)) continue;
+    // Those two are where the colors are made that somebody chose for themselves.
+    if (!/\.tsx?$/.test(name) || ['colors.ts', 'wear.ts'].includes(name)) continue;
     for (const one of (await read(`src/${name}`)).matchAll(/#[0-9a-f]{6}\b|\brgba?\(|\bhsla?\(/gi)) wrong.push(`${name}: ${one[0]}`);
   }
   assert.deepEqual(wrong, []);

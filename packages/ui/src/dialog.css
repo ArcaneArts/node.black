@@ -4,7 +4,7 @@
   --top: clamp(32px, 11vh, 110px); --ground: var(--panel);
   position: fixed; z-index: 41; left: 50%; top: var(--top); translate: -50% 0;
   display: flex; flex-direction: column; width: min(520px, calc(100vw - 48px)); max-height: calc(100dvh - var(--top) - 32px);
-  overflow: clip; background: var(--panel); border-radius: 18px; outline: none; box-shadow: 0 24px 80px -16px var(--shade); animation: nb-rise 340ms var(--ease);
+  overflow: clip; background: var(--panel); border-radius: 18px; outline: none; box-shadow: var(--rim), 0 24px 80px -16px var(--shade); animation: nb-rise 340ms var(--ease);
 }
 .nb-dialog[data-wide] { width: min(620px, calc(100vw - 48px)); --top: clamp(24px, 7vh, 72px); }
 .nb-dialog > header { display: flex; align-items: center; gap: 10px; padding: 18px 16px 12px 22px; }

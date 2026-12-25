@@ -56,14 +56,14 @@ export const CODE_CHECKS: readonly Check[] = [
       await page.keyboard.down('Shift');
       await page.locator('.cm-line', { hasText: 'pub depth: u16' }).click();
       await page.keyboard.up('Shift');
-      await page.getByRole('button', { name: /^More/ }).first().click();
+      await page.locator('.nb-bar').getByRole('button', { name: /^More/ }).first().click();
       await page.getByRole('menuitem', { name: 'Copy link to these lines' }).click();
       await page.getByText('Link copied').first().waitFor();
       const lines = await copied();
       must(lines.endsWith('/node/code/main/src/harbor/mod.rs?line=8-12'), `the link is ${lines}`);
       await page.goto(lines);
       await page.locator('.cm-activeLineGutter', { hasText: '12' }).first().waitFor();
-      await page.getByRole('button', { name: /^More/ }).first().click();
+      await page.locator('.nb-bar').getByRole('button', { name: /^More/ }).first().click();
       await page.getByRole('menuitem', { name: 'Copy link to this version' }).click();
       await page.waitForFunction(async (old) => (await navigator.clipboard.readText()) !== old, lines);
       const fixed = await copied();
@@ -111,7 +111,7 @@ export const CODE_CHECKS: readonly Check[] = [
     name: 'code: the menu has what people do, and not every question the screen asks', at: CODE, on: desktop,
     async run(page) {
       await page.locator(row('src')).waitFor();
-      await page.getByRole('button', { name: /^More/ }).first().click();
+      await page.locator('.nb-bar').getByRole('button', { name: /^More/ }).first().click();
       await page.getByRole('menuitem', { name: 'New branch' }).waitFor();
       same(await page.getByRole('menuitem', { name: /List branches|Search code|Changed lines/ }).count(), 0, 'questions');
       await page.getByRole('menuitem', { name: 'Clone' }).click();
@@ -190,7 +190,7 @@ export const CODE_CHECKS: readonly Check[] = [
       await page.getByRole('button', { name: 'Merge' }).click();
       must(await page.getByRole('menuitem', { name: 'Merge as one commit' }).getAttribute('aria-disabled') === 'true' || await page.getByRole('menuitem', { name: 'Merge as one commit' }).isDisabled(), 'it can be merged');
       await page.keyboard.press('Escape');
-      await page.getByRole('button', { name: /^More/ }).first().click();
+      await page.locator('.nb-bar').getByRole('button', { name: /^More/ }).first().click();
       await page.getByRole('menuitem', { name: 'Close without merging' }).click();
       await page.getByText('Dana wanted to merge this into main.').waitFor();
       await page.getByRole('button', { name: 'Undo' }).click();

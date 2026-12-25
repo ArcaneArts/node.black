@@ -33,16 +33,17 @@ impl Driver for List {
         } else {
             "name"
         };
+        let mut item = RecordDef::new("item", [vec![name.clone()], more].concat()).file("txt");
+        if self.0 == "closes what everybody finds" {
+            item = item.closed();
+        }
         Manifest {
             id: "list".into(),
             version: "0".into(),
             contract: CONTRACT,
             kinds: vec![Kind {
                 extensions: vec!["txt".into()],
-                records: vec![
-                    RecordDef::new("item", [vec![name.clone()], more].concat()).file("txt"),
-                    RecordDef::new("seen", vec![]).personal(),
-                ],
+                records: vec![item, RecordDef::new("seen", vec![]).personal()],
                 actions: vec![
                     ActionDef::new("add", "Add").input([vec![name], asked].concat()),
                     ActionDef::new("see", "Mark as seen")
@@ -282,6 +283,22 @@ async fn catches_each_flaw() {
         ("panics on a damaged file", "the driver panicked"),
         ("cannot be found", "scrape finds no text anywhere"),
         ("is not tried", "no sample uses action add"),
+        (
+            "closes what everybody finds",
+            "item is closed, and is a file on disk",
+        ),
+        (
+            "closes what everybody finds",
+            "item is closed, and fits a shape, by which everybody finds it",
+        ),
+        (
+            "closes what everybody finds",
+            "scrape gives a text for a item, which is closed",
+        ),
+        (
+            "closes what everybody finds",
+            "item is closed, and an action of the kind may wait",
+        ),
         (
             "looks past a name",
             "item.name keeps count, and action add takes it from people",

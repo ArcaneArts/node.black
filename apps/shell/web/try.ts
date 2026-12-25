@@ -96,8 +96,22 @@ act('Share a file', async () => {
   say(`shared: ${await phone.share({ files: [{ handed, name: 'From the app.md' }] })}`);
 });
 act('Share', async () => say(`shared: ${await phone.share({ text: 'A note', url: 'https://example.org/node/k29x' })}`));
-act('Look dark', () => phone.look(true));
-act('Look like the system', () => phone.look());
+act('Something hidden', async () => {
+  await phone.cover(true);
+  await phone.cover(false);
+  await phone.copySecret('gone in a second', 1);
+  check('the phone can cover the app, and copies what it forgets', true);
+}, 'itself');
+// Then look at the list of open apps, and paste somewhere else before and after.
+act('Cover', () => phone.cover(true));
+act('Uncover', () => phone.cover(false));
+act('Copy for 20 seconds', async () => {
+  await phone.copySecret('plover-egg-basket', 20);
+  say(`copied at ${new Date().toTimeString().slice(0, 8)}`);
+});
+const LOOK = { edge: { light: '#eaf4ff', dark: '#03172c' }, sheet: { light: '#f8fcff', dark: '#0f2438' } };
+act('Look dark', () => phone.look({ brightness: 'dark', ...LOOK }));
+act('Look like the system', () => phone.look({ brightness: null, edge: { light: '#fbfbfa', dark: '#0e0e0f' }, sheet: { light: '#ffffff', dark: '#1a1a1c' } }));
 act('Remind', async () => {
   const at = Date.now() + 20_000;
   await phone.remind([{ id: 'soon', at, title: 'Lunch with Dana', body: 'Harbor cafe', link: '/try.html?from=reminder' }, { id: 'later', at: at + 3_600_000, title: 'Later' }]);

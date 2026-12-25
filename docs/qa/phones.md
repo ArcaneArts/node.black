@@ -10,6 +10,7 @@ Only the start was done step by step so far, on 25 December, for all six apps on
 | PHONE-4 | Look at the computer | "A device at … got through", with the address of the phone |
 | PHONE-5 | Press "Go on without protection", and type the code of Dana, which is the end of the first link in the terminal | The main app shows the tree. Each other app opens on its own first page: the week, the channels, the repositories, the inbox, the notes |
 | PHONE-6 | On an iPhone, open a second app | "Dana is signed in at … in another app." "Go on as Dana" is all it takes |
+| PHONE-10 | On your own page in the app, switch on "High contrast" with the phone in dark mode. Close the app and open it again | Black up to the edges, also around the clock. After the first picture, the app opens black and never gray |
 | PHONE-7 | In a browser, on the page of Dana, cut off the line of the phone, and open both apps again | Both ask for a sign-in |
 | PHONE-8 | On a phone without our apps, point the camera at the picture in the terminal of the computer | Safari opens the demo, and you are Dana |
 | PHONE-9 | In the app, sign out and choose "Use the browser or a phone", then "Open the browser" | The browser of the phone opens. If somebody is signed in there, it asks "Sign in node.black on iPhone?". Say yes and go back: the app is in |

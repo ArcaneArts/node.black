@@ -2,7 +2,7 @@
 // whoever was here last, with what this device has.
 
 import { type AboutServer, isOut, Unreachable, type Wire } from '@node-black/client';
-import { type Host, Loading, type Theme, Ui } from '@node-black/ui';
+import { type Host, keepColors, keptColors, Loading, PLAIN, Ui } from '@node-black/ui';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { App, type AppProps } from '../app.tsx';
 import { go, replace, toPath, useRoute } from '../route.ts';
@@ -19,6 +19,9 @@ const last = {
   set: (id: string | null) => { try { if (id) localStorage.setItem(LAST, id); else localStorage.removeItem(LAST); } catch { /* a private window */ } },
 };
 
+/** Whoever comes next must not see the colors of whoever was here. */
+const others = (id: string | null) => { if (keptColors()?.who !== id) keepColors(null); };
+
 type Here = { is: 'asking' } | { is: 'out'; why?: string } | { is: 'in'; me: string };
 
 /** What goes on after signing in, for a page that somebody was sent to. */
@@ -30,7 +33,6 @@ const WHY: Readonly<Record<string, string>> = {
 type StartProps = Omit<AppProps, 'me' | 'onSignedOut'> & {
   auth: Auth;
   wire: Wire;
-  theme?: Theme;
   /** The line to what a link for anybody shows. Left out where nobody opens one,
    * such as in an app for a phone. */
   linkWire?: (link: string) => Wire;
@@ -41,21 +43,25 @@ export function Start({ linkWire, ...props }: StartProps) {
   const link = open?.link;
   const wire = useMemo(() => (link === undefined ? undefined : linkWire?.(link)), [link, linkWire]);
   // Also for somebody who is signed in. They see what everybody sees who has it.
-  if (open && wire) return <Suspense fallback={null}><Opened open={open} wire={wire} drivers={props.drivers} {...(props.theme && { theme: props.theme })} /></Suspense>;
+  if (open && wire) return <Suspense fallback={null}><Opened open={open} wire={wire} drivers={props.drivers} /></Suspense>;
   return <Account {...props} />;
 }
 
-function Account({ auth, theme = 'system', ...props }: Omit<StartProps, 'linkWire'>) {
+function Account({ auth, ...props }: Omit<StartProps, 'linkWire'>) {
   const { wire } = props;
   const route = useRoute();
   const [here, setHere] = useState<Here>({ is: 'asking' });
   const look = useCallback(() => {
     wire.run('me', {}).then(({ user }) => {
       last.set(user.id);
+      others(user.id);
       setHere({ is: 'in', me: user.id });
     }, (e: unknown) => {
       const known = last.get();
-      if (isOut(e)) setHere({ is: 'out' });
+      if (isOut(e)) {
+        others(null);
+        setHere({ is: 'out' });
+      }
       else if (e instanceof Unreachable && known) setHere({ is: 'in', me: known });
       else setHere({ is: 'out', why: e instanceof Unreachable ? 'The server cannot be reached right now.' : e instanceof Error ? e.message : String(e) });
     });
@@ -83,11 +89,15 @@ function Account({ auth, theme = 'system', ...props }: Omit<StartProps, 'linkWir
   // Signing out, here or because somebody cut this browser off.
   const onOut = useCallback((why?: string) => {
     last.set(null);
+    others(null);
     setHere({ is: 'out', ...(why && { why }) });
   }, []);
-  if (here.is === 'in' && code === null && own === null) return <App key={here.me} {...props} theme={theme} me={here.me} auth={auth} onSignedOut={onOut} />;
+  if (here.is === 'in' && code === null && own === null) return <App key={here.me} {...props} me={here.me} auth={auth} onSignedOut={onOut} />;
   return (
-    <Ui host={FRONT} theme={theme}>
+    // Somebody who came with a code or an invitation is nobody we know, whoever was
+    // here before. Otherwise the page keeps what it was opened with, until it is
+    // known who this is.
+    <Ui host={FRONT} colors={here.is === 'asking' && code === null && own === null ? null : PLAIN} onWear={props.onWear}>
       {code !== null ? <Accept key={code} auth={auth} code={code} place={props.origin ?? location.origin} onIn={onIn} onBack={() => go(toPath('/'))} />
         : !about || here.is === 'asking' ? <Loading />
         : own !== null ? <ComeIn key={own} auth={auth} about={about} code={own} onIn={onIn} />

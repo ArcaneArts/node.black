@@ -206,7 +206,7 @@ async fn a_dropped_stream_is_heard_of() {
     let mut both = both().await;
     let (ours, mut theirs) = both.stream().await;
     drop(ours);
-    assert!(matches!(theirs.into.next().await, Err(Error::Stopped(_))));
+    assert_eq!(theirs.into.next().await, Err(Error::Left));
 }
 
 #[tokio::test]

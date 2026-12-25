@@ -319,6 +319,8 @@ export type ChangedRecords = {
 
 /** What somebody chose for themselves. */
 export type Choices = {
+  /** What an Admin chose for everybody. It holds where `values` has nothing. */
+  defaults: { [name: string]: unknown };
   /** The values, by name. What was never chosen is not in here. */
   values: { [name: string]: unknown };
 };
@@ -532,6 +534,12 @@ export type Event = {
   ref: Ref;
   type: "away";
 } | {
+  /** The job. */
+  id: string;
+  /** The node it belongs to. */
+  ref: Ref;
+  type: "job";
+} | {
   /** The notice. */
   it: Notice;
   type: "notice";
@@ -581,12 +589,36 @@ export type FieldDef = {
   worked_out: boolean;
 };
 
+/** A file for a job. */
+export type FileForJob = {
+  /** The file. You need Read there. */
+  from: Target;
+  /** Where the job finds it, such as `src/main.rs`. */
+  to: string;
+};
+
 /** One record, and when it was that way. */
 export type Found = {
   /** The record. */
   record: NodeRecord;
   /** The revision of the records it is from. */
   rev: number;
+};
+
+/** A place that a user was given. */
+export type Given = {
+  /** The place. */
+  entry: Entry;
+  /** What they were given there. */
+  share: Share;
+};
+
+/** One part of a long list. */
+export type GivenPage = {
+  /** What is on this page. */
+  items: Given[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
 };
 
 /**
@@ -825,6 +857,96 @@ export type Invitation = {
 
 /** How a field is compared with a value. */
 export type Is = "equal" | "not" | "one_of" | "below" | "at_least" | "has" | "missing" | "there";
+
+/** Something that runs on a computer, or did, or will. */
+export type Job = {
+  /** Its program, if it has no script. */
+  args: string[];
+  /** When it was started. */
+  asked: number;
+  /**
+   * Whether its node started it by itself, such as after a change, and not a
+   * person.
+   */
+  automatic: boolean;
+  /** The only computer it may run on, if you can see that. */
+  computer: Crumb | null;
+  /** How many cores it needs. */
+  cores: number;
+  /** When it will be tried again, if it waits for that. */
+  due: number | null;
+  /** When it was over. */
+  ended: number | null;
+  /** What it finds in its environment. */
+  env: { [name: string]: string };
+  /** Its files, by where it finds them. */
+  files: string[];
+  /** Its ID. */
+  id: string;
+  /** The image it runs in. */
+  image: string | null;
+  /** Which files it leaves to keep. */
+  keep: string[];
+  /** Where those are, once it worked. */
+  left: Ref[];
+  /** After how many seconds it is ended. */
+  limit: number;
+  /** How much memory it needs, in bytes. */
+  memory: number | null;
+  /** The node it belongs to. */
+  ref: Ref;
+  /** Its script. */
+  run: string | null;
+  /** What its secrets are called. */
+  secrets: string[];
+  /** Where it is. */
+  state: JobState;
+  /** The tags it needs. */
+  tags: string[];
+  /** What it is called. */
+  title: string;
+  /** How often it is tried, all in all. */
+  tries: number;
+  /** Each time that a computer tried, the first one first. */
+  turns: JobTurn[];
+  /** Whom it runs for. */
+  who: Who;
+  /** Why it waits, or what went wrong. */
+  why: string | null;
+  /** Whether you may stop it and run it again. */
+  yours: boolean;
+};
+
+/** One part of a long list. */
+export type JobPage = {
+  /** What is on this page. */
+  items: Job[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
+};
+
+/** Where a job is. */
+export type JobState = "waiting" | "running" | "done" | "failed" | "stopped";
+
+/** One time that a computer tried a job. */
+export type JobTurn = {
+  /** When it began. */
+  began: number;
+  /** What the program gave back at its end. 0 means that it worked. */
+  code: number | null;
+  /** Where, if you can see that computer. */
+  computer: Crumb | null;
+  /** When it was over. */
+  ended: number | null;
+  /** Whether the computer went away in the middle. */
+  lost: boolean;
+  /** Whether the computer did not want it, which does not count as a try. */
+  refused: boolean;
+  /** Its number, from 1. */
+  turn: number;
+  /** What there is to say about it. */
+  why: string | null;
+};
 
 /** You are in a call. */
 export type Joined = {
@@ -1180,6 +1302,11 @@ export type OnPage = {
 export type Opened = {
   /** When first. */
   at: number;
+  /**
+   * What they did with it, such as `copied something`, if that is more than
+   * opening it.
+   */
+  did: string | null;
   /** When last. */
   last: number;
   /** What it is called. */
@@ -1273,6 +1400,22 @@ export type Present = {
   user: UserName;
 };
 
+/** A piece of what a job printed. */
+export type Printed = {
+  /** Where it begins. 0 is the very first letter. */
+  from: number;
+  /** Send this as `after` to go on. */
+  next: number;
+  /** Whether there is nothing more to come. */
+  over: boolean;
+  /** Where the job is by now. */
+  state: JobState;
+  /** The text. */
+  text: string;
+  /** Which try it is from. 0 if there was none yet. */
+  turn: number;
+};
+
 /** A program that stands for a node. */
 export type Program = {
   /** Whether it is connected right now. */
@@ -1348,6 +1491,15 @@ export type Reaction = {
 
 /** One type of record inside a node, such as an event in a calendar. */
 export type RecordDef = {
+  /**
+   * Whether these never leave the server by themselves. Only the driver reads
+   * them, and gives out what its actions want to. No query, count, history,
+   * search, sync, export or comment reaches one, and asking for one that is
+   * there and for one that is not gives the same answer. For what must not lie
+   * around, such as the entries of a vault. What is in them belongs through
+   * `Cx::seal` first.
+   */
+  closed?: boolean | undefined;
   /** Its fields. IDs are permanent, names are not. */
   fields: FieldDef[];
   /**
@@ -2060,7 +2212,7 @@ export interface Operations {
     };
     answer: Hits;
   };
-  /** Names that fit what was typed so far, best first, with what you used lately before the rest. For a link, a path, or choosing somebody. */
+  /** Names that fit what was typed so far, best first, with what you use often before the rest. For a link, a path, or choosing somebody. */
   suggest: {
     input: {
       /** Only this kind of node. */
@@ -2070,8 +2222,8 @@ export interface Operations {
       /** How many at most. Left out, 8. */
       limit?: number | null | undefined;
       /**
-       * What was typed so far. Empty gives what you used last, and
-       * `projects/ap` what is in a folder with that name.
+       * What was typed so far. Empty gives where you were last, the latest
+       * first, and `projects/ap` what is in a folder with that name.
        */
       text: string;
       /** Only what is somewhere below this. */
@@ -2590,6 +2742,18 @@ export interface Operations {
     };
     answer: EntryPage;
   };
+  /** What a user was given, one line for each place, with what they may do there. Whatever is in it goes with it, apart from folders with a list of people of their own. Only places that you can open too. A user can always open their own folder, and it is not in here. */
+  given: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** The user. Left out, you. */
+      user?: string | null | undefined;
+    };
+    answer: GivenPage;
+  };
   /** Who you are here, and what you are connected through. */
   me: {
     input: { [none: string]: never };
@@ -3002,7 +3166,7 @@ export interface Operations {
     };
     answer: NoticeSettings;
   };
-  /** What you chose for yourself, by name, the same on every device you use. Nobody else can see it. */
+  /** What you chose for yourself, by name, the same on every device you use. Nobody else can see it. Also what holds here for whoever chose nothing. */
   get_choices: {
     input: { [none: string]: never };
     answer: Choices;
@@ -3018,6 +3182,26 @@ export interface Operations {
       /**
        * The new values, by name. Null takes a choice back. A name is made of
        * lowercase letters, digits and `-_./`, such as `open/json`.
+       *
+       * Colors are `colors/accent` and `colors/surface`, each as
+       * `{"hue": 250, "saturation": 60}` with a hue up to 360 and a saturation
+       * up to 100, `colors/contrast` as `true` for pure black or white, and
+       * `colors/brightness` as `"light"` or `"dark"`. Without one it is as on
+       * the device.
+       *
+       * What is pinned in the sidebar is `pins/` and the ID of a node, as in
+       * `pins/k29x`, with a number. Lower ones come first.
+       */
+      values: { [name: string]: unknown };
+    };
+    answer: Choices;
+  };
+  /** Chooses for everybody here who has not chosen for themselves. What people chose stays, and whoever takes that back gets this. */
+  set_defaults: {
+    input: {
+      /**
+       * The new values, by name, as in `set_choices`. Null takes one back. Only
+       * `colors/accent` and `colors/surface` can have one.
        */
       values: { [name: string]: unknown };
     };
@@ -3050,6 +3234,14 @@ export interface Operations {
       ref: Target;
       /** The name of the screen. */
       screen: string;
+    };
+    answer: Done;
+  };
+  /** Remembers that you were at a node just now. `suggest` with nothing typed lists where you were, the latest first, and after that what you only read. Say it when a person has the node in front of them. Nobody else can see it. */
+  visit: {
+    input: {
+      /** The node. */
+      ref: Target;
     };
     answer: Done;
   };
@@ -3168,6 +3360,132 @@ export interface Operations {
     };
     answer: Done;
   };
+  /** Runs something on a computer: whichever has the tags, has room, and lets you. It is tried again if you say so, and never runs twice at once. The job belongs to the node: whoever can open that sees it, with all it prints. */
+  start_job: {
+    input: {
+      /**
+       * A program and what it gets, in place of a script. With neither, the image
+       * does what it does by itself.
+       */
+      args?: string[] | undefined;
+      /** Only on this computer. */
+      computer?: Target | null | undefined;
+      /** How many cores it needs. Left out, one. */
+      cores?: number | null | undefined;
+      /** What it finds in its environment. Whoever sees the job can read this. */
+      env?: { [name: string]: string } | undefined;
+      /** Files for it. It finds them where it starts. */
+      files?: FileForJob[] | undefined;
+      /**
+       * The image of a container, such as `alpine:3`. Without one it runs on the
+       * computer itself, which few computers allow.
+       */
+      image?: string | null | undefined;
+      /**
+       * The folder for them. They go in a new one in it. Left out, the node, if it
+       * is a folder.
+       */
+      into?: Target | null | undefined;
+      /**
+       * Which files it leaves to keep, by their paths, such as `dist/app.zip` or
+       * `dist`.
+       */
+      keep?: string[] | undefined;
+      /** After how many seconds it is ended. Left out, an hour. */
+      limit?: number | null | undefined;
+      /** How much memory it needs, in bytes. */
+      memory?: number | null | undefined;
+      /**
+       * The node it belongs to, such as a folder. At a computer, it runs on that
+       * one.
+       */
+      ref: Target;
+      /** A script for the shell. It stops at the first thing that fails. */
+      run?: string | null | undefined;
+      /**
+       * The same for what nobody may see. It is encrypted here, taken out of what
+       * the job prints, and gone once the job is over. Whoever owns the computer
+       * that runs it could see it.
+       */
+      secrets?: { [name: string]: Hidden } | undefined;
+      /**
+       * Only on computers that have all of these. Every computer has `linux`,
+       * `macos` or `windows`, `x64` or `arm64`, and `containers` if it can.
+       */
+      tags?: string[] | undefined;
+      /** What to call it. Left out, the beginning of what it runs. */
+      title?: string | null | undefined;
+      /** How often it is tried, all in all. Left out, once. */
+      tries?: number | null | undefined;
+      /**
+       * How many seconds to wait before the second try. After that it is twice as
+       * long each time. Left out, ten.
+       */
+      wait?: number | null | undefined;
+    };
+    answer: Job;
+  };
+  /** Jobs, newest first: all that you can see, or those of one node. */
+  jobs: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** Only what ran on this computer. */
+      computer?: Target | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** Only what belongs to this node. */
+      ref?: Target | null | undefined;
+      /** Only what is waiting, running, done, failed or stopped. */
+      state?: JobState | null | undefined;
+    };
+    answer: JobPage;
+  };
+  /** One job. */
+  get_job: {
+    input: {
+      /** The job. */
+      id: string;
+    };
+    answer: Job;
+  };
+  /** What a job printed, bit by bit, also while it runs. Colors stay, and everything else that a terminal would obey is taken out. */
+  job_output: {
+    input: {
+      /** Where the last piece ended. Left out, from the start. */
+      after?: number | null | undefined;
+      /** The job. */
+      id: string;
+      /** Only about the last so many bytes, if there is no `after`. */
+      last?: number | null | undefined;
+      /** Leaves out the colors as well. */
+      plain?: boolean | undefined;
+      /** Which try. Left out, the last one. */
+      turn?: number | null | undefined;
+      /**
+       * If there is nothing new yet, how many seconds to wait for something, 25 at
+       * most.
+       */
+      wait?: number | null | undefined;
+    };
+    answer: Printed;
+  };
+  /** Stops a job. If it runs, it gets five seconds to end by itself. */
+  stop_job: {
+    input: {
+      /** The job. */
+      id: string;
+    };
+    answer: Job;
+  };
+  /** Runs a job that is over once more, as a new one and as you. Not one with secrets, because those are gone. */
+  run_job_again: {
+    input: {
+      /** The job. */
+      id: string;
+    };
+    answer: Job;
+  };
   /** Tells you when something changes, as it happens. */
   watch: {
     input: {
@@ -3239,6 +3557,7 @@ export const OPERATIONS = {
   ask_access: { does: 'changes', body: 'none' },
   refuse_access: { does: 'changes', body: 'none' },
   shared: { does: 'looks', body: 'none' },
+  given: { does: 'looks', body: 'none' },
   me: { does: 'looks', body: 'none' },
   users: { does: 'looks', body: 'none' },
   add_user: { does: 'changes', body: 'none' },
@@ -3272,9 +3591,11 @@ export const OPERATIONS = {
   silence: { does: 'changes', body: 'none' },
   get_choices: { does: 'looks', body: 'none' },
   set_choices: { does: 'changes', body: 'none' },
+  set_defaults: { does: 'changes', body: 'none' },
   here: { does: 'looks', body: 'none' },
   arrive: { does: 'changes', body: 'none' },
   leave: { does: 'changes', body: 'none' },
+  visit: { does: 'changes', body: 'none' },
   signal: { does: 'changes', body: 'none' },
   calls: { does: 'looks', body: 'none' },
   join_call: { does: 'changes', body: 'none' },
@@ -3285,5 +3606,11 @@ export const OPERATIONS = {
   cut_off: { does: 'changes', body: 'none' },
   uses: { does: 'looks', body: 'none' },
   end_use: { does: 'changes', body: 'none' },
+  start_job: { does: 'changes', body: 'none' },
+  jobs: { does: 'looks', body: 'none' },
+  get_job: { does: 'looks', body: 'none' },
+  job_output: { does: 'looks', body: 'none' },
+  stop_job: { does: 'changes', body: 'none' },
+  run_job_again: { does: 'changes', body: 'none' },
   watch: { does: 'looks', body: 'events' },
 } as const satisfies { [O in OpId]: { does: 'looks' | 'changes'; body: 'none' | 'bytes_in' | 'bytes_out' | 'events' } };

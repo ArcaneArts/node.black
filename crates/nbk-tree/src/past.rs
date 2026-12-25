@@ -1,5 +1,6 @@
 //! What happened, and who looked.
 
+use crate::contents::HOW;
 use crate::drivers::Work;
 use crate::find::Found;
 use crate::people::{Me, Rights};
@@ -605,21 +606,36 @@ impl Inner {
             Err(Error::NotFound { .. }) => return Ok(None),
             Err(e) => return Err(e),
         };
-        let at = it.item.as_ref().and_then(|item| item.parse().ok());
+        let item = it.item.as_deref().unwrap_or_default();
+        let (item, how) = item.split_once(HOW).unwrap_or((item, ""));
+        let at = item.parse().ok();
         let who = self.who(&nbk_store::By {
             user: it.user.clone(),
             through: it.through.clone(),
             really: it.really.clone(),
             ..Default::default()
         });
+        let did = self.how_it_was_opened(&id, how);
         Ok(Some(Opened {
             r#ref: at.unwrap_or_else(|| id.into()),
             name,
             who,
+            did,
             at: it.first,
             last: it.last,
             times: u32::try_from(it.times).unwrap_or(u32::MAX),
         }))
+    }
+
+    /// What they did with it, if its driver says more than that it was opened.
+    fn how_it_was_opened(&self, node: &NodeId, how: &str) -> Option<String> {
+        if how.is_empty() {
+            return None;
+        }
+        let (_, entry) = self.place(node).ok()?;
+        let known = self.drivers.find(&entry.kind)?;
+        let def = known.kind.activity.iter().find(|def| def.id == how)?;
+        Some(def.text.clone())
     }
 
     /// What a node takes up. With something in it that is closed to them, only

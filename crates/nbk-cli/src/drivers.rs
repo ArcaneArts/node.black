@@ -47,6 +47,7 @@ pub fn all(
         Arc::new(Domains::default().answering(dns).taking_mail(door)),
         Arc::new(nbk_applet::Applets::default().apart(formats.clone())),
         Arc::new(nbk_automation::Automations),
+        Arc::new(nbk_vault::Vaults),
     ]
 }
 

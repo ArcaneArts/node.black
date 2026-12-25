@@ -277,9 +277,15 @@ impl Inner {
             let why = format!("{} while looking around", op.about().id);
             return Err(Error::unsupported(why));
         }
+        // Somebody showed who they are to open one thing, and not so that a driver
+        // could look into others for them.
+        let caller = Caller {
+            proved: None,
+            ..caller.clone()
+        };
         let me = Me {
             looking: true,
-            ..self.me(caller)?
+            ..self.me(&caller)?
         };
         self.run_as(&me, Request::from(op), None, work)
     }
@@ -383,6 +389,7 @@ impl Inner {
                     has(None, Level::Read)?;
                 }
             }
+            self.not_closed(op, at)?;
             self.not_in_the_trash(me, op, at)?;
         }
         match op.about().needs {
@@ -435,6 +442,20 @@ impl Inner {
         only_looks(op)
     }
 
+    /// A record that only its driver reads is not there for any operation, whether
+    /// or not there is one with this ID. An action of the driver may take it.
+    fn not_closed(&self, op: &Op, at: &Found) -> Result<()> {
+        let Some(Part::Record { kind, id }) = at.part.as_ref() else {
+            return Ok(());
+        };
+        let known = self.drivers.find(&at.entry.kind);
+        let closed = known.and_then(|known| known.kind.record(kind));
+        match closed.is_some_and(|def| def.closed) && !matches!(op, Op::Call(_)) {
+            true => Err(Error::not_found(format!("{kind} {id}"))),
+            false => Ok(()),
+        }
+    }
+
     pub(crate) fn act(
         &self,
         me: &Me,
@@ -480,10 +501,16 @@ impl Inner {
                 return Err(Error::unsupported("bringing things in"));
             }
 
-            // The same, by whoever holds the connections. See `nbk-computers`.
+            // The same. See `nbk-dial`, and `nbk-jobs` for the others.
             Op::JoinCode(_) | Op::Programs(_) | Op::CutOff(_) | Op::Uses(_) | Op::EndUse(_) => {
                 return Err(Error::unsupported("programs that dial in"));
             }
+            Op::StartJob(_)
+            | Op::Jobs(_)
+            | Op::GetJob(_)
+            | Op::JobOutput(_)
+            | Op::StopJob(_)
+            | Op::RunJobAgain(_) => return Err(Error::unsupported("jobs")),
 
             Op::GetAccess(_) => Answer::GetAccess(self.get_access(me, &at()?)?),
             Op::Share(it) => Answer::Share(self.share(me, by, &at()?, it)?),
@@ -503,6 +530,7 @@ impl Inner {
 
             Op::Here(_) => Answer::Here(self.here(&at()?)),
             Op::Arrive(it) => Answer::Arrive(self.arrive(me, &at()?, it)?),
+            Op::Visit(_) => Answer::Visit(self.visit(me, &at()?)?),
             Op::Leave(it) => Answer::Leave(self.leave(me, &it)),
             Op::Signal(it) => Answer::Signal(self.signal(me, &at()?, it)?),
             Op::Calls(_) => Answer::Calls(self.calls(me)?),
@@ -520,6 +548,7 @@ impl Inner {
             }
             Op::Find(it) => Answer::Find(self.find_nodes(me, &it)?),
             Op::Shared(it) => Answer::Shared(self.shared(me, &it)?),
+            Op::Given(it) => Answer::Given(self.given(me, &it)?),
             Op::Trash(it) => Answer::Trash(self.trash(me, by, &at()?, it.base)?),
             Op::ListTrash(it) => Answer::ListTrash(self.list_trash(me, &it)?),
             Op::Restore(it) => Answer::Restore(self.restore(me, by, &at()?, &it)?),
@@ -569,6 +598,7 @@ impl Inner {
             Op::SetQuiet(it) => Answer::SetQuiet(self.set_quiet(me, it)?),
             Op::GetChoices(_) => Answer::GetChoices(self.get_choices(me)?),
             Op::SetChoices(it) => Answer::SetChoices(self.set_choices(me, it)?),
+            Op::SetDefaults(it) => Answer::SetDefaults(self.set_defaults(me, by, it)?),
             Op::Silence(it) => Answer::Silence(self.silence(me, &at()?, it.tell)?),
         })
     }

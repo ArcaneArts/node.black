@@ -12,6 +12,7 @@ use nbk_core::{Accounts, Error};
 use nbk_dial::Dials;
 use nbk_formats::Apart;
 use nbk_import::Importing;
+use nbk_jobs::Jobs;
 use nbk_search::Index;
 use nbk_server::{Door, Settings, Web};
 use nbk_store::Store;
@@ -388,19 +389,33 @@ impl Place {
         tree.search_with(index).map_err(|e| e.to_string())?;
         let imports = folder.join("imports");
         let clock = self.clock.clone();
-        let core = Importing::new(Arc::new(tree.clone()), &self.formats, imports, clock);
+        let core = Importing::new(
+            Arc::new(tree.clone()),
+            &self.formats,
+            imports,
+            clock.clone(),
+        );
         let core = core.map_err(|e| format!("{}: {e}", folder.display()))?;
         let dials = nbk_dial::Setup {
             core: Arc::new(core),
             tree: tree.clone(),
-            clock: self.clock,
+            clock: clock.clone(),
             trouble: Arc::new(|text| eprintln!("nbk: {text}")),
         };
-        let core = Dials::open(dials, &folder.join("programs.db")).map_err(|e| e.to_string())?;
+        let dials = Dials::open(dials, &folder.join("programs.db")).map_err(|e| e.to_string())?;
+        let jobs = nbk_jobs::Setup {
+            core: Arc::new(dials.clone()),
+            dials: dials.clone(),
+            clock,
+            trouble: Arc::new(|text| eprintln!("nbk: {text}")),
+            grace: None,
+        };
+        let core = Jobs::open(jobs, &folder.join("jobs")).map_err(|e| e.to_string())?;
         Ok(House {
             tree,
             store,
             core,
+            dials,
             folder: self.folder,
             listener: self.listener,
             at: self.at,
@@ -416,7 +431,8 @@ pub(crate) struct House {
     /// Everything in it.
     pub tree: Tree,
     store: Arc<Store>,
-    core: Dials,
+    core: Jobs,
+    dials: Dials,
     folder: PathBuf,
     listener: TcpListener,
     at: SocketAddr,
@@ -484,8 +500,8 @@ impl House {
         let tended = self.tree.clone();
         // Everything goes through what stands around the tree, and signing in
         // straight to it.
-        let (dials, tree) = (self.core, Arc::new(self.tree));
-        let door = Door::new(Arc::new(dials.clone()), tree, self.settings);
+        let (jobs, dials, tree) = (self.core, self.dials, Arc::new(self.tree));
+        let door = Door::new(Arc::new(jobs.clone()), tree, self.settings);
         let door = door.map_err(|e| format!("{}: {e}", self.folder.display()))?;
         door.with_programs(Arc::new(Between(dials.clone())));
         say()?;
@@ -499,7 +515,8 @@ impl House {
         let posting = self
             .mail
             .map(|mail| tokio::spawn(mail.serve(tended.clone())));
-        let tending = tokio::spawn(async move { tokio::join!(tended.tend(), dials.tend()) });
+        let tending =
+            tokio::spawn(async move { tokio::join!(tended.tend(), dials.tend(), jobs.tend()) });
         // Only a device that gets through proves that others can.
         let (alone, mut came) = (self.at.ip().is_loopback(), BTreeSet::new());
         let served = nbk_server::serve_and_tell(self.listener, door, end(), |ip| {
