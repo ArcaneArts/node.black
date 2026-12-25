@@ -51,6 +51,37 @@ export function withNew<P extends { items: unknown[] }>(page: P, folder: string,
 
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
+/** What a new node will be, if this device gave it its ID. */
+export function newEntry({ in: into, id, name, kind, text }: Input<'create'>, known: Known): Entry | null {
+  const to = known.ref(into);
+  if (!id || !to.startsWith('node:')) return null;
+  // The folder itself may never have been asked for, only what is in it.
+  const folder = known.entry(to) ?? { ref: to as Entry['ref'], name: '', above: [], level: 'write' as const };
+  const who = { user: { id: known.me, name: known.entry(known.me)?.name ?? '', avatar: false }, through: null, really: null };
+  const bytes = text === undefined || text === null ? null : new TextEncoder().encode(text).length;
+  return {
+    ref: `node:${id}`, name, kind: kind ?? 'file', above: [...folder.above, { ref: folder.ref, name: folder.name }], level: folder.level, holds_nodes: kind === 'folder', bytes, total: bytes,
+    made: known.now(), changed: known.now(), changed_by: who, facts: {}, hash: null, inside: null, limited: false, link: null, rev: 0, trashed: null,
+  };
+}
+
+/** Answers about something that no server has heard of yet, such as a note that
+ * was made without a connection. */
+export function born<O extends OpId>(sent: Input<'create'>, op: O, input: Input<O>, known: Known): Answer<O> | undefined {
+  const entry = newEntry(sent, known);
+  const { ref } = input as { ref?: unknown };
+  if (!entry || typeof ref !== 'string' || known.ref(ref) !== entry.ref) return undefined;
+  const answers: { [Op in OpId]?: Answer<Op> } = {
+    get: entry,
+    read: { blob: null, bytes: entry.bytes, name: entry.name, rev: null, text: sent.text ?? '' },
+    list: { items: [], next: null },
+    history: { items: [], next: null },
+    comments: { items: [], next: null },
+    backlinks: { items: [], next: null },
+  };
+  return answers[op] as Answer<O> | undefined;
+}
+
 /** What we can tell without asking, for the operations of the core itself. For
  * an action of a driver, the screen brings its own guess. */
 export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known): Guess | undefined {
@@ -61,6 +92,17 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
     ((op: OpId, input: Record<string, unknown>, answer: unknown) => does(op, input, answer)) as unknown as Guess;
 
   switch (all.op) {
+    case 'create': {
+      const sent = all.input;
+      return only((op, input, answer) => {
+        if (op !== 'list' && op !== 'find') return answer;
+        const entry = newEntry(sent, known);
+        const page = answer as Page<Entry>;
+        const fits = op === 'list' ? at(String(input.ref)) === at(sent.in) : !input.shape && (!input.kind || input.kind === entry?.kind) && !input.under;
+        if (!entry || !fits || page.items.some((one) => one.ref === entry.ref)) return answer;
+        return { ...page, items: [...page.items, entry].sort((a, b) => byName.compare(a.name, b.name)) };
+      });
+    }
     case 'move': {
       const { ref, to, name } = all.input;
       const id = at(ref);

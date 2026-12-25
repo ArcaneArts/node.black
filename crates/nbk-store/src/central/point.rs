@@ -6,6 +6,7 @@ use crate::types::Pointer;
 use crate::{Error, Result};
 use nbk_core::Ref;
 use rusqlite::{Connection, params};
+use std::collections::BTreeSet;
 
 /// Where a pointer was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +49,25 @@ pub(crate) fn point(conn: &Connection, source: &str, found: Found, to: &[String]
         }
     }
     Ok(())
+}
+
+/// Whether something points at these already, and at nothing else.
+pub(crate) fn points_there(
+    conn: &Connection,
+    source: &str,
+    found: Found,
+    to: &[String],
+) -> Result<bool> {
+    let Ok(from) = source.parse::<Ref>() else {
+        return Ok(false);
+    };
+    let sql = "SELECT target FROM points WHERE node = ?1 AND source = ?2 AND found = ?3";
+    let mut find = conn.prepare_cached(sql)?;
+    let known = find.query_map([from.node.as_str(), source, found.name()], |r| r.get(0))?;
+    let known = known.collect::<rusqlite::Result<BTreeSet<String>>>()?;
+    let refs = to.iter().filter(|to| to.parse::<Ref>().is_ok());
+    let same = refs.collect::<BTreeSet<_>>().iter().copied().eq(&known);
+    Ok(same && exists(conn, from.node.as_str())?)
 }
 
 /// What a note says about the records it is about. A note is about something that
