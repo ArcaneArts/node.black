@@ -1,4 +1,5 @@
-//! Signing in and out: `POST /auth/{step}`.
+//! Signing in and out: `POST /auth/{step}`. And what anybody may know before
+//! that: `GET /auth/about`.
 //!
 //! Everything here ends in a connection, which the core keeps and can cut off.
 //! A browser gets its key in a cookie that no script can read. An app that says
@@ -16,9 +17,11 @@ use crate::serve;
 use axum::extract::{Path, Request, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::Response;
 use nbk_core::op::{Connections, GetMe, SetConnection};
 use nbk_core::{
-    Admit, Caller, Connection, ConnectionKind, Error, Hidden, Limits, Time, User, UserId, UserState,
+    Admit, Caller, Connection, ConnectionKind, Error, Hidden, Limits, SINCE, SPEAKS, Time, User,
+    UserId, UserState,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -71,6 +74,32 @@ struct Visit {
     /// The page, if it comes from one.
     page: Option<Url>,
     from: Network,
+}
+
+/// `/auth/about`: that this is node.black, what it speaks, and how to sign in.
+///
+/// Anybody can ask, so it says nothing about whose server this is.
+pub(crate) async fn about(State(door): State<Arc<Door>>, request: Request) -> Response {
+    let mut ways = vec!["password"];
+    // A passkey belongs to a name, and there are none for a number.
+    if has_name(door.address(), &request) {
+        ways.push("passkey");
+    }
+    ok(&json!({ "node_black": { "speaks": SPEAKS, "since": SINCE }, "ways": ways }))
+}
+
+/// Whether people reach this server by a name, such as `files.example.org` or
+/// `localhost`, and not by `192.168.1.20`.
+fn has_name(known: Option<&Url>, request: &Request) -> bool {
+    if let Some(known) = known {
+        return known.domain().is_some();
+    }
+    let host = request.headers().get(header::HOST);
+    let host = host.and_then(|host| host.to_str().ok());
+    // HTTP/2 has it in the address and not in a header.
+    let host = host.or_else(|| request.uri().authority().map(|all| all.as_str()));
+    let url = host.and_then(|host| Url::parse(&format!("http://{host}")).ok());
+    url.is_some_and(|url| url.domain().is_some())
 }
 
 /// `/auth/{step}`
