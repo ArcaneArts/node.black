@@ -1,0 +1,268 @@
+//! An AI at work: the official client library for MCP, against the real program.
+//! The AI here never saw node.black before. It only uses what the tools tell it.
+
+use rmcp::model::{CallToolRequestParams, ProtocolVersion};
+use rmcp::service::{RunningService, serve_client_with_lifecycle};
+use rmcp::transport::StreamableHttpClientTransport;
+use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
+use rmcp::{ClientLifecycleMode, RoleClient};
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Command, Stdio};
+
+struct Server {
+    child: Child,
+    address: String,
+    /// The key of Sam, who runs everything.
+    sam: String,
+    _folder: tempfile::TempDir,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Server {
+    fn start() -> Self {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut command = Command::new(env!("CARGO_BIN_EXE_nbk"));
+        command.args(["serve", "--listen", "127.0.0.1:0", "--person", "Sam"]);
+        command.arg("--folder").arg(folder.path());
+        command.env("NBK_ALLOW_ROOT", "1");
+        command.stdin(Stdio::null()).stdout(Stdio::piped());
+        let mut child = command.spawn().expect("nbk starts");
+        let out = child.stdout.take().expect("piped");
+        let mut lines = BufReader::new(out).lines().map_while(Result::ok);
+        let link = lines.find(|line| line.contains("/invite/"));
+        let link = link.expect("a link for Sam").trim().to_owned();
+        let (address, code) = link.split_once("/invite/").expect("just looked");
+        // Whatever else it says has to go somewhere.
+        std::thread::spawn(move || lines.for_each(drop));
+        let mut server = Self {
+            child,
+            address: address.to_owned(),
+            sam: String::new(),
+            _folder: folder,
+        };
+        let accept = json!({"code": code, "password": "a long sentence", "app": "A test"});
+        let got = server.post("/auth/accept", &accept);
+        server.sam = got["key"].as_str().expect("a key").to_owned();
+        server
+    }
+
+    #[track_caller]
+    fn post(&self, path: &str, body: &Value) -> Value {
+        let config = ureq::Agent::config_builder().http_status_as_error(false);
+        let mut ask = config
+            .build()
+            .new_agent()
+            .post(format!("{}{path}", self.address));
+        if !self.sam.is_empty() {
+            ask = ask.header("authorization", format!("Bearer {}", self.sam));
+        }
+        let mut got = ask.send_json(body).expect("an answer");
+        let status = got.status();
+        let said: Value = got.body_mut().read_json().expect("JSON");
+        assert_eq!(status, 200, "{path} {body}: {said}");
+        said
+    }
+
+    fn sam(&self, op: &str, input: Value) -> Value {
+        self.post(&format!("/v1/{op}"), &input)
+    }
+
+    /// Two folders. An AI gets one of them.
+    fn furnish(&self) {
+        for (folder, file, text) in [
+            ("booking", "plan.md", "# Launch\r\n\r\nOn Monday.\r\n"),
+            ("legal", "contract.md", "Nobody may read this.\n"),
+        ] {
+            self.sam(
+                "create",
+                json!({"in": "/", "name": folder, "kind": "folder"}),
+            );
+            let new = json!({"in": format!("/{folder}"), "name": file, "text": text});
+            self.sam("create", new);
+        }
+    }
+
+    async fn ai(&self, path: &str, key: &str, how: ClientLifecycleMode) -> Option<Ai> {
+        let config =
+            StreamableHttpClientTransportConfig::with_uri(format!("{}{path}", self.address));
+        let transport = StreamableHttpClientTransport::with_client(
+            nbk_remote::client(),
+            config.auth_header(key),
+        );
+        let client = serve_client_with_lifecycle((), transport, how).await;
+        Some(Ai(client.ok()?))
+    }
+}
+
+struct Ai(RunningService<RoleClient, ()>);
+
+impl Ai {
+    /// Uses a tool. Gives what it said, or what went wrong.
+    async fn uses(&self, tool: &'static str, input: Value) -> Result<String, String> {
+        let input = input.as_object().expect("named values").clone();
+        let ask = CallToolRequestParams::new(tool).with_arguments(input);
+        let got = self.0.call_tool(ask).await.expect("an answer");
+        let text = got.content.iter().filter_map(|one| one.as_text());
+        let text: Vec<&str> = text.map(|one| one.text.as_str()).collect();
+        match got.is_error {
+            Some(true) => Err(text.join("\n")),
+            _ => Ok(text.join("\n")),
+        }
+    }
+}
+
+fn newest() -> ClientLifecycleMode {
+    ClientLifecycleMode::Discover {
+        preferred_versions: vec![ProtocolVersion::V_2026_07_28],
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_avatar_works_where_it_was_let_in_and_nowhere_else() {
+    let server = Server::start();
+    server.furnish();
+    server.sam("add_user", json!({"name": "Claude", "avatar": true}));
+    server.sam(
+        "share",
+        json!({"ref": "/booking", "user": "claude", "level": "write"}),
+    );
+    let new = json!({"user": "claude", "name": "Claude", "kind": "ai", "level": "write"});
+    let key = server.sam("connect", new)["key"]
+        .as_str()
+        .expect("a key")
+        .to_owned();
+
+    let ai = server
+        .ai("/mcp/claude", &key, newest())
+        .await
+        .expect("let in");
+    let tools = ai.0.list_all_tools().await.expect("a list");
+    let size = serde_json::to_string(&tools).expect("JSON").len();
+    // An AI reads all of this before every conversation.
+    assert!(
+        tools.len() == 10 && size < 24_000,
+        "{} tools, {size} bytes",
+        tools.len()
+    );
+
+    // It finds its way, reads and changes a part.
+    let all = ai
+        .uses("node_list", json!({"ref": "/booking"}))
+        .await
+        .expect("a list");
+    assert!(all.contains("plan.md"), "{all}");
+    let plan = ai
+        .uses("node_read", json!({"ref": "/booking/plan.md"}))
+        .await;
+    assert!(plan.expect("text").contains("On Monday."));
+    let edit = json!({"ref": "/booking/plan.md", "old": "Launch\n\nOn Monday", "new": "Launch\n\nOn Friday"});
+    ai.uses("node_edit", edit).await.expect("a change");
+    let text = server.sam("read", json!({"ref": "/booking/plan.md"}))["text"].clone();
+    assert_eq!(text, "# Launch\r\n\r\nOn Friday.\r\n");
+    let past = server.sam("history", json!({"ref": "/booking/plan.md"}));
+    assert_eq!(past["items"][0]["who"]["user"]["name"], "Claude");
+
+    // It is not let into the other folder, and hears what to do about it. Sam
+    // hears of it once, however often it tries.
+    for _ in 0..3 {
+        let no = ai
+            .uses("node_read", json!({"ref": "/legal/contract.md"}))
+            .await;
+        let no = no.expect_err("closed");
+        assert!(
+            no.contains("No access") && no.contains("has been told"),
+            "{no}"
+        );
+        assert!(!no.contains("Nobody may read this"));
+    }
+    let notices = server.sam("notices", json!({}));
+    let notices = notices["items"].as_array().expect("a list");
+    assert_eq!(notices.len(), 1, "{notices:?}");
+
+    // A calendar is something new to it.
+    let new = json!({"in": "/booking", "name": "Team", "kind": "calendar"});
+    ai.uses("node_create", new).await.expect("a calendar");
+    let about = ai
+        .uses("node_describe", json!({"ref": "/booking/Team"}))
+        .await;
+    let about: Value = serde_json::from_str(&about.expect("words")).expect("JSON");
+    let add = &about["actions"]["add"]["input"];
+    let needs = add.as_object().expect("its input").iter();
+    let needs = needs.filter(|(_, what)| what.as_str().is_some_and(|it| it.contains("Required")));
+    let needs: Vec<&str> = needs.map(|(name, _)| name.as_str()).collect();
+    assert_eq!(needs, ["start", "title"], "{about}");
+    let input = json!({"title": "Launch", "start": "2027-01-08T09:00:00+01:00"});
+    let call = json!({"ref": "/booking/Team", "action": "add", "input": input});
+    ai.uses("node_call", call).await.expect("an event");
+    let query = json!({"ref": "/booking/Team", "query": {"kind": "event"}});
+    let events = ai.uses("node_query", query).await.expect("events");
+    assert!(events.contains("Launch"), "{events}");
+
+    // Somebody else's address does not take its key.
+    assert!(server.ai("/mcp", &key, newest()).await.is_none());
+    assert!(server.ai("/mcp/sam", &key, newest()).await.is_none());
+    assert!(
+        server
+            .ai("/mcp/claude", "nbk_made_up", newest())
+            .await
+            .is_none()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ai_on_an_account_has_what_was_picked_and_signs_as_itself() {
+    let server = Server::start();
+    server.furnish();
+    let new = json!({"name": "Claude", "kind": "ai", "level": "write", "only": ["/booking"]});
+    let made = server.sam("connect", new);
+    let key = made["key"].as_str().expect("a key");
+    // This one begins the way programs did before.
+    let ai = server
+        .ai("/mcp", key, ClientLifecycleMode::Initialize)
+        .await;
+    let ai = ai.expect("let in");
+    let who =
+        ai.0.peer_info()
+            .expect("it said who it is")
+            .instructions
+            .clone();
+    let who = who.expect("instructions");
+    assert!(who.contains("on the account of Sam"), "{who}");
+
+    let write = json!({"ref": "/booking/plan.md", "text": "# Better\n"});
+    ai.uses("node_write", write).await.expect("saved");
+    let past = server.sam("history", json!({"ref": "/booking/plan.md"}));
+    let who = &past["items"][0]["who"];
+    let names = [&who["user"]["name"], &who["through"]["name"]];
+    assert_eq!(names, [&json!("Sam"), &json!("Claude")]);
+    let no = ai
+        .uses("node_read", json!({"ref": "/legal/contract.md"}))
+        .await;
+    assert!(
+        no.expect_err("not picked")
+            .contains("what Sam picked for you")
+    );
+
+    // Everything else there is, after asking how.
+    let how = ai.uses("node_do", json!({"operation": "move"})).await;
+    assert!(how.expect("words").contains("renames"));
+    let input = json!({"ref": "/booking/plan.md", "name": "launch.md"});
+    let done = json!({"operation": "move", "input": input});
+    ai.uses("node_do", done).await.expect("another name");
+    let undo = json!({"operation": "history", "input": {"ref": "/booking/launch.md"}});
+    let past = ai.uses("node_do", undo).await.expect("the past");
+    assert!(past.contains("Sam, through Claude"), "{past}");
+
+    // Cut off, and nothing works any more.
+    let off = json!({"id": made["connection"]["id"], "on": false});
+    server.sam("set_connection", off);
+    let ask = CallToolRequestParams::new("node_list");
+    assert!(ai.0.call_tool(ask).await.is_err());
+}

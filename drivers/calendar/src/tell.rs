@@ -141,6 +141,59 @@ pub async fn guests(
     Ok(out)
 }
 
+/// How a line about guests is worded: for somebody here, for somebody with only
+/// an address, and for a crowd.
+pub struct Line {
+    here: &'static str,
+    away: &'static str,
+    many: &'static str,
+}
+
+pub const INVITED: Line = Line {
+    here: "invited_user",
+    away: "invited",
+    many: "invited_many",
+};
+pub const UNINVITED: Line = Line {
+    here: "uninvited_user",
+    away: "uninvited",
+    many: "uninvited_many",
+};
+
+/// Notes in the history what happened to guests.
+pub fn note(out: &mut Outcome, line: &Line, guests: &[Guest], values: &Fields) {
+    if guests.len() > 3 {
+        let mut values = values.clone();
+        values.insert("count".into(), guests.len().into());
+        out.activity.push(Activity::new(line.many, values));
+        return;
+    }
+    for guest in guests {
+        out.activity
+            .push(about(guest, (line.here, line.away), values));
+    }
+}
+
+/// A line about one guest. Somebody here is kept by their ID, and whoever shows
+/// the line puts in the name they have by then.
+pub fn about(
+    guest: &Guest,
+    (here, away): (&'static str, &'static str),
+    values: &Fields,
+) -> Activity {
+    let mut values = values.clone();
+    match &guest.user {
+        Some(user) => {
+            values.insert("user".into(), user.clone().into());
+            Activity::new(here, values)
+        }
+        None => {
+            values.insert("who".into(), guest.called().into());
+            Activity::new(away, values)
+        }
+    }
+}
+
 /// Puts a letter in the calendar, for whoever brings it to the mail. A newer one
 /// about the same thing takes the place of one that is still waiting.
 pub async fn letter(
