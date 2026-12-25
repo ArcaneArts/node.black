@@ -584,3 +584,38 @@ async fn nobody_takes_the_id_of_something_that_was_deleted() {
     }
     panic!("{}", wrong.join("\n"));
 }
+
+/// "Knowing the hash of a file is not having it." Dana cleans up a file before it
+/// goes where Ada can open it. Ada was in the closed folder once and still has the
+/// list of it, with the hash of what the file said then.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_hash_of_an_earlier_version_opens_nothing() {
+    let ground = Ground::new().await;
+    let ada = ground.person("Ada").await;
+    ground.make("/", "closed", "folder").await;
+    ground.make("/", "work", "folder").await;
+    ground.share("/work", "ada", "read").await;
+    let file = ground.text("/closed", "plan.txt", "we let Ada go").await;
+    let get = json!({ "ref": file });
+    let then = ground.ok(&ground.dana, "get", get).await;
+    let write = json!({ "ref": file, "text": "a party" });
+    ground.ok(&ground.dana, "write", write).await;
+    let to = json!({ "ref": file, "to": "/work" });
+    ground.ok(&ground.dana, "move", to).await;
+    let now = ground.ok(&ada, "read", json!({ "ref": file })).await;
+    assert_eq!(now["text"], "a party");
+    let hash = then["hash"].as_str().expect("a hash");
+    let mut told = Vec::new();
+    for input in [
+        json!({ "ref": file, "rev": then["rev"] }),
+        json!({ "ref": file, "blob": hash }),
+        json!({ "ref": file, "blob": hash, "rev": then["rev"] }),
+        json!({ "ref": file, "blob": hash, "rev": now["rev"] }),
+    ] {
+        let got = ground.run(&ada, "read", input.clone()).await;
+        if got.is_ok() {
+            told.push(format!("{input}: {got:?}"));
+        }
+    }
+    assert!(told.is_empty(), "{}", told.join("\n"));
+}
