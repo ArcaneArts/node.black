@@ -8,8 +8,8 @@
     "dev": "vite --port 5184",
     "types": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "pictures": "vite build --logLevel warn && node tools/pictures.ts",
-    "check": "vite build --logLevel warn && node tools/check.ts"
+    "pictures": "vite build --logLevel warn --mode looks && node tools/pictures.ts && node tools/pictures-first.ts",
+    "check": "vite build --logLevel warn --mode looks && node tools/check.ts"
   },
   "dependencies": {
     "@node-black/ui": "workspace:*",

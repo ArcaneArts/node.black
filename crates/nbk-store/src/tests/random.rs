@@ -257,7 +257,7 @@ fn refusal(e: &Error) -> Refusal {
     match e {
         Error::NotFound { .. } => "not found",
         Error::Stale { .. } => "stale",
-        Error::Refused { .. } => "refused",
+        Error::Refused { .. } | Error::NoBlob { .. } => "refused",
         Error::Taken { .. } => "taken",
         _ => "broken",
     }

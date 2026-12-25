@@ -3,15 +3,17 @@
 use crate::{Error, Result, hold};
 use nbk_core::NodeId;
 use rusqlite::{Connection, OpenFlags, Row, ToSql};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// Steps are only ever added at the end. Never change one that was released.
-const LAYOUT: &[&str] = &["
+const LAYOUT: &[&str] = &[
+    "
 -- One row.
 CREATE TABLE about (
   one     INTEGER PRIMARY KEY CHECK (one = 1),
@@ -140,13 +142,30 @@ CREATE TABLE kinds (
   node TEXT PRIMARY KEY,
   kind TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
-"];
+",
+    "
+-- Whether the server said that we are signed out. Then nothing is shown until the
+-- same person is back.
+ALTER TABLE about ADD COLUMN out INTEGER NOT NULL DEFAULT 0;
+
+-- Contents that an app gave us, until the server has something that mentions
+-- them. Nothing else may know of them, so they are never cleared.
+CREATE TABLE handed (
+  hash TEXT PRIMARY KEY,
+  tick INTEGER NOT NULL,
+  -- By the clock of this device.
+  at   INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+",
+];
 
 /// An open file, with one writer and a few readers.
 pub(crate) struct Db {
     path: PathBuf,
     writer: Mutex<Connection>,
     readers: Mutex<Vec<Connection>>,
+    /// Something was forgotten, so there may be contents that nothing needs.
+    pub dropped: AtomicBool,
     _lock: File,
 }
 
@@ -155,6 +174,8 @@ pub(crate) struct Tx<'a> {
     pub conn: &'a Connection,
     /// Nodes that look different now, to tell whoever shows them.
     pub touched: RefCell<BTreeSet<NodeId>>,
+    /// See [`Db::dropped`].
+    pub dropped: Cell<bool>,
 }
 
 impl std::ops::Deref for Tx<'_> {
@@ -209,6 +230,7 @@ impl Db {
             path,
             writer: Mutex::new(writer),
             readers: Mutex::default(),
+            dropped: AtomicBool::new(true),
             _lock: file,
         })
     }
@@ -251,10 +273,14 @@ impl Db {
         let tx = Tx {
             conn: &within,
             touched: RefCell::default(),
+            dropped: Cell::default(),
         };
         let done = work(&tx)?;
-        let touched = tx.touched.into_inner();
+        let (touched, dropped) = (tx.touched.into_inner(), tx.dropped.get());
         within.commit()?;
+        if dropped {
+            self.dropped.store(true, Ordering::Release);
+        }
         Ok((done, touched))
     }
 
@@ -287,6 +313,8 @@ fn connect(path: &Path) -> Result<Connection> {
     conn.pragma_update(None, "checkpoint_fullfsync", !cfg!(test))?;
     conn.pragma_update_and_check(None, "journal_mode", "wal", |_| Ok(()))?;
     conn.pragma_update(None, "trusted_schema", false)?;
+    // What is deleted here can be something that somebody may not see any more.
+    conn.pragma_update_and_check(None, "secure_delete", true, |_| Ok(()))?;
     conn.set_prepared_statement_cache_capacity(128);
     Ok(conn)
 }

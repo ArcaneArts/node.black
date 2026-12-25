@@ -129,6 +129,12 @@ A month that stays in sight, to go to a day. `marks` shows which days have somet
 <Month value={0} onPick={() => {}} marks={() => ['blue']} />
 ```
 
+Beside a week or a list of days, `at` is a moment in the month to turn to, and `band` the first and the last day on show. Nothing is picked there, so only today is solid.
+
+```tsx
+<Month value={null} onPick={() => {}} at={0} band={[0, 6 * 86_400_000]} />
+```
+
 ## Find
 
 A search field over a list, with what narrows it. Keep the text and the filters with the list, so coming back finds it as it was. To find anything anywhere there is the command bar.

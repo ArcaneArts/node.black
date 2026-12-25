@@ -11,7 +11,7 @@ use nbk_driver::{
     Query, Record, RecordDef, SyncWay, Undo, Value, check_change, check_fields,
 };
 use nbk_store::{Base, By, Save, Saved};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -115,7 +115,7 @@ impl Inner {
         node: &NodeId,
         base: Option<Base>,
         work: &Work,
-        work_out: impl FnMut(&Found, &Arc<Eyes>, &Cx) -> Result<Vetted>,
+        work_out: impl FnMut(&Me, &Found, &Arc<Eyes>, &Cx) -> Result<Vetted>,
     ) -> Result<Saved> {
         self.change_by(me, by, node, base, Working::Changing, work, work_out)
     }
@@ -133,7 +133,7 @@ impl Inner {
         base: Option<Base>,
         working: Working,
         work: &Work,
-        mut work_out: impl FnMut(&Found, &Arc<Eyes>, &Cx) -> Result<Vetted>,
+        mut work_out: impl FnMut(&Me, &Found, &Arc<Eyes>, &Cx) -> Result<Vetted>,
     ) -> Result<Saved> {
         // Before the driver does its work again, which may reach outside.
         if let Some(request) = &by.request {
@@ -156,21 +156,17 @@ impl Inner {
             turn = Some(my_turn()?);
         }
         for tries in 0.. {
-            let (place, entry) = self.place(node)?;
             // Looked at each time, because it may have been taken away.
-            let level = me.level(&place);
-            let at = Found {
-                place,
-                entry,
-                part: None,
-                level,
-            };
+            let (me, at) = self.again(me, node, Level::Read)?;
+            at.in_use(&me)?;
+            let me = &me;
             let (contents, records) = self.revs_now(node.as_str())?;
             let eyes = self.eyes(me, &at)?;
             let cx = self.cx_with(me, &at, eyes.clone());
-            let vetted = work_out(&at, &eyes, &cx);
+            let vetted = work_out(me, &at, &eyes, &cx);
+            let noticed = vetted.as_ref().is_ok_and(changes_something);
             let looking = working == Working::Looking && turn.is_none();
-            if own && looking && vetted.as_ref().is_ok_and(changes_something) {
+            if own && looking && noticed {
                 // It did more than look, such as a review by somebody who may
                 // only read. Whoever works on the folder must not find the
                 // records changed under them.
@@ -211,6 +207,10 @@ impl Inner {
                 also,
                 undo,
             } = vetted.map_err(trouble)?;
+            if me.only_looks() && noticed {
+                let needs = Level::Write;
+                return Err(trouble(Error::NoAccess { needs }));
+            }
             let known = self.drivers.get(&at.entry.kind)?;
             let doer = (!me.ai).then(|| me.id());
             let mut tell = self
@@ -223,8 +223,24 @@ impl Inner {
             let inside = known.kind.sync != SyncWay::File
                 || outcome.changes.iter().any(|c| record_of(c).is_some());
             let rev = if inside { records } else { contents };
-            self.has_room(&at.place, weight(&outcome, &eyes.held()))
+            self.has_room(me, &at.place, weight(&outcome, &eyes.held()))
                 .map_err(trouble)?;
+            // Whoever took something away in the meantime was told that it is
+            // done. With another level it is worked out again, and refused if it
+            // is not enough. In a folder it has happened already, and must not
+            // happen twice.
+            let along = self.along();
+            let still = self.again(me, node, Level::Read);
+            let still = still.and_then(|(me, still)| still.in_use(&me).map(|()| (me, still)));
+            let me = match still {
+                Ok((me, still)) if still.level >= at.level => me,
+                Ok(_) if !in_folder && tries < TRIES => continue,
+                gone => {
+                    drop(along);
+                    let needs = at.level.unwrap_or(Level::Read);
+                    return Err(trouble(gone.err().unwrap_or(Error::NoAccess { needs })));
+                }
+            };
             let saved = self.storage.save(Save {
                 node: node.to_string(),
                 kind,
@@ -238,6 +254,7 @@ impl Inner {
                 blobs: eyes.held(),
                 only_for: personal.then(|| me.id().to_string()),
             });
+            drop(along);
             match saved {
                 Ok(saved) => {
                     self.tell();
@@ -294,7 +311,7 @@ impl Inner {
             true => Working::Looking,
             false => Working::Changing,
         };
-        let saved = self.change_by(me, by, node, base, working, work, |now, eyes, cx| {
+        let saved = self.change_by(me, by, node, base, working, work, |me, now, eyes, cx| {
             let kind = self.kind_of(&now.place, &now.entry)?;
             let missing = || Error::not_found(format!("action {}", ask.action));
             let def = kind.action(&ask.action).ok_or_else(missing)?;
@@ -399,12 +416,7 @@ impl Inner {
                     e => e,
                 })?;
                 // Pointing at something would tell whether it is there.
-                let found = self.find(me, &target, false)?;
-                if found.level.is_none() {
-                    let needs = Level::Read;
-                    return Err(Error::NoAccess { needs });
-                }
-                found.at().to_string()
+                self.find_open(me, &target, false)?.at().to_string()
             }
             Holds::Blob => {
                 if text.starts_with('/') || text.starts_with("node:") {
@@ -473,6 +485,11 @@ impl Inner {
         outcome.changes = std::mem::take(&mut step.changes);
         let kind = step.kind;
         let notices = self.vet_words(cx, &kind, &mut outcome, from)?;
+        // What is only theirs is in no list that others read, whatever the driver
+        // has to say about it.
+        if personal {
+            outcome.activity.clear();
+        }
         // Only the kind of a node with fields of its own is different from the
         // one that is there already.
         let kind = if Arc::ptr_eq(&kind, &known.kind) {
@@ -492,7 +509,8 @@ impl Inner {
 
     /// The same for putting back what was there before. The driver is asked with
     /// nobody as the caller, because whether it is valid is all that matters now.
-    /// What is personal was valid when its owner wrote it.
+    /// Whether they may was asked before. What is personal was valid when its
+    /// owner wrote it.
     pub fn vet_undo(
         &self,
         at: &Found,
@@ -573,11 +591,7 @@ impl Inner {
     /// The contents of a file somebody can open, to go with something else.
     fn attached(&self, me: &Me, field: &str, text: &str, eyes: &Eyes) -> Result<String> {
         let target: Target = text.parse()?;
-        let found = self.find(me, &target, true)?;
-        if found.level.is_none() {
-            let needs = Level::Read;
-            return Err(Error::NoAccess { needs });
-        }
+        let found = self.find_open(me, &target, true)?;
         found.whole()?;
         let contents = self.storage.contents(&found.entry.id);
         let contents = contents.map_err(|e| self.wrong(e))?.it;
@@ -605,14 +619,14 @@ impl Inner {
             return Err(Error::unsupported("merging into a file. Write it instead"));
         }
         let mut replaced = Vec::new();
-        let saved = self.change(me, by, &at.place.id, None, work, |now, eyes, cx| {
+        let saved = self.change(me, by, &at.place.id, None, work, |me, now, eyes, cx| {
             replaced.clear();
             let kind = self.kind_of(&now.place, &now.entry)?;
             let mut outcome = Outcome::default();
             let mut shared = false;
             for change in ask.changes.clone() {
                 shared |= !kind_of(&change).is_some_and(|of| eyes.is_personal(of));
-                self.hold_blobs(me, &kind, &change, eyes)?;
+                self.hold_blobs(me, now, &kind, &change, eyes)?;
                 let change = self.merged(now, eyes, change, ask.base, &mut replaced)?;
                 outcome.changes.extend(change);
             }
@@ -630,21 +644,58 @@ impl Inner {
         Ok(Merged { rev, replaced })
     }
 
-    /// Finds the blobs a device uploaded for a change.
-    fn hold_blobs(&self, me: &Me, kind: &Kind, change: &Change, eyes: &Eyes) -> Result<()> {
+    /// Finds the blobs a device uploaded for a change. One that the same record
+    /// has or had is fine too. Any other has to be uploaded, also if this node
+    /// has it already: it may be in something of somebody else's.
+    fn hold_blobs(
+        &self,
+        me: &Me,
+        now: &Found,
+        kind: &Kind,
+        change: &Change,
+        eyes: &Eyes,
+    ) -> Result<()> {
         let (Change::Put(record) | Change::Patch(record)) = change else {
             return Ok(());
         };
         let Some(def) = kind.record(&record.kind) else {
             return Ok(());
         };
+        let mut before: Option<BTreeSet<String>> = None;
         for blob in def.blobs(&record.fields) {
-            // One that was there before is fine too, and storage knows those.
-            if let Ok(held) = self.uploads.find(me.id(), blob) {
-                eyes.hold(held);
+            match self.uploads.find(me.id(), blob) {
+                Ok(held) => eyes.hold(held),
+                Err(missing) => {
+                    let known = match &before {
+                        Some(known) => known,
+                        None => before.insert(self.blobs_before(now, def, record, eyes)?),
+                    };
+                    if !known.contains(blob) {
+                        return Err(missing);
+                    }
+                }
             }
         }
         Ok(())
+    }
+
+    /// Every blob that a record has or had.
+    fn blobs_before(
+        &self,
+        now: &Found,
+        def: &RecordDef,
+        record: &Record,
+        eyes: &Eyes,
+    ) -> Result<BTreeSet<String>> {
+        let there = eyes.one(&record.kind, &record.id)?.1;
+        let history = self.history_of(now, eyes, &record.kind, &record.id)?;
+        let fields = there.into_iter().map(|record| record.fields);
+        let fields = fields.chain(history.into_iter().map(|was| was.before));
+        let mut out = BTreeSet::new();
+        for fields in fields {
+            out.extend(def.blobs(&fields).into_iter().map(ToString::to_string));
+        }
+        Ok(out)
     }
 
     /// One change from a device, on top of what happened since. Whatever it sets
@@ -919,7 +970,10 @@ fn there(eyes: &Eyes, kind: &str, id: &str) -> Result<Record> {
 /// Whether there is anything in it that somebody else could notice.
 fn changes_something(vetted: &Vetted) -> bool {
     let outcome = &vetted.outcome;
-    !outcome.changes.is_empty() || !outcome.activity.is_empty() || !outcome.wakes.is_empty()
+    !outcome.changes.is_empty()
+        || !outcome.activity.is_empty()
+        || !outcome.wakes.is_empty()
+        || !vetted.notices.is_empty()
 }
 
 fn kind_of(change: &Change) -> Option<&str> {
