@@ -69,7 +69,7 @@ export const SIGN_IN: Check[] = [
     },
   },
   {
-    name: 'sign in: nobody has come yet, and whoever has the code makes the organization', at: '/?new', on: desktop,
+    name: 'sign in: nobody has come yet, and whoever has the code makes the organization', at: '/?first', on: desktop,
     async run(page) {
       await page.getByRole('heading', { name: 'Set up node.black' }).waitFor();
       same(await page.getByRole('button', { name: /passkey/ }).count(), 0, 'ways in without the code');
