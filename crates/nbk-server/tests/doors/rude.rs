@@ -80,6 +80,122 @@ async fn an_upload_that_breaks_off_changes_nothing() {
     assert_eq!(server.core.count("half.mp4"), 0);
 }
 
+/// The start of an upload of `size` bytes, and a connection that is about to send
+/// all of it. The server has said that it is listening.
+async fn listening(server: &Server, key: &str, name: &str, size: usize) -> (String, TcpStream) {
+    let sam = server.program("sam").with("upload-complete", "?0");
+    let path = format!("/v1/create?in=/projects&name={name}");
+    let at = sam.send("POST", &path, "").await.ok();
+    let at = at.header("location").to_owned();
+    let ask = format!(
+        "PATCH {at} HTTP/1.1\r\nHost: a\r\nAuthorization: Bearer {key}\r\n\
+         Content-Type: application/partial-upload\r\nUpload-Offset: 0\r\n\
+         Upload-Complete: ?1\r\nExpect: 100-continue\r\nContent-Length: {size}\r\n\r\n"
+    );
+    let mut stream = say(server, &ask).await;
+    let mut go = [0; 25];
+    stream.read_exact(&mut go).await.expect("it listens");
+    assert_eq!(&go, b"HTTP/1.1 100 Continue\r\n\r\n");
+    (at, stream)
+}
+
+/// Asks how far it got, sends the rest, and compares every byte.
+async fn go_on(server: &Server, at: &str, name: &str, all: &[u8]) -> usize {
+    let sam = server.program("sam");
+    let state = sam.send("HEAD", at, "").await.ok();
+    let kept: usize = state.header("upload-offset").parse().expect("a number");
+    let rest = sam
+        .with("content-type", "application/partial-upload")
+        .with("upload-offset", &kept.to_string())
+        .with("upload-complete", "?1");
+    rest.send("PATCH", at, all[kept..].to_vec()).await.ok();
+    let got = sam
+        .get(&format!("/v1/read?ref=/projects/{name}"))
+        .await
+        .ok();
+    assert!(got.body == all, "{} bytes, not the same", got.body.len());
+    kept
+}
+
+fn film(size: usize) -> Vec<u8> {
+    (0..size).map(|n| (n * 7 % 251) as u8).collect()
+}
+
+/// Somebody comes back after a break and asks how far their upload is, and the
+/// question is faster than the last bytes they had sent. It must not be what
+/// throws those away.
+#[tokio::test]
+async fn a_question_that_overtakes_the_bytes_does_not_lose_them() {
+    let server = Server::start().await;
+    let key = server.core.key("sam", nbk_core::ConnectionKind::Key);
+    let all = film(300_000);
+    for round in 0..5 {
+        let name = format!("{round}.mp4");
+        let (at, mut half) = listening(&server, &key, &name, all.len()).await;
+        let sam = server.program("sam");
+        let bytes = async {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            half.write_all(&all[..100_000]).await.expect("still there");
+        };
+        let (state, ()) = tokio::join!(sam.send("HEAD", &at, ""), bytes);
+        let kept = state.ok().header("upload-offset").to_owned();
+        assert_ne!(kept, "0", "round {round}: it threw away what was sent");
+        go_on(&server, &at, &name, &all).await;
+    }
+}
+
+/// One that never pauses has to make room as well, or whoever comes back would
+/// wait until it is done.
+#[tokio::test]
+async fn a_sender_that_never_pauses_makes_room() {
+    let server = Server::start().await;
+    let key = server.core.key("sam", nbk_core::ConnectionKind::Key);
+    let (at, mut half) = listening(&server, &key, "endless.mp4", 1 << 40).await;
+    let endless = tokio::spawn(async move {
+        let piece = vec![7; 64 << 10];
+        while half.write_all(&piece).await.is_ok() {
+            // Not a pause. Only so that a test does not fill a disk.
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let sam = server.program("sam");
+    let state = tokio::time::timeout(Duration::from_secs(15), sam.send("HEAD", &at, ""));
+    let state = state.await.expect("it makes room").ok();
+    assert_ne!(state.header("upload-offset"), "0");
+    let ended = tokio::time::timeout(Duration::from_secs(10), endless).await;
+    ended.expect("the other one was cut off").expect("no panic");
+}
+
+/// The network is gone in the middle, without a goodbye. Whatever the server had
+/// written by then is still there when they come back.
+#[tokio::test]
+async fn an_upload_goes_on_after_the_connection_was_cut_hard() {
+    let server = Server::start().await;
+    let key = server.core.key("sam", nbk_core::ConnectionKind::Key);
+    let all = film(3_000_000);
+    let (at, mut half) = listening(&server, &key, "cut.mp4", all.len()).await;
+    half.write_all(&all[..1_000_000]).await.expect("sent");
+    let part = at.replace("/uploads/", "") + ".part";
+    let part = server.uploads.path().join(part);
+    let started = Instant::now();
+    let written = loop {
+        let written = std::fs::metadata(&part).expect("it is there").len();
+        if written > 0 {
+            break written as usize;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "nothing is written"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    half.set_zero_linger().expect("a socket");
+    drop(half);
+    let kept = go_on(&server, &at, "cut.mp4", &all).await;
+    assert!(kept >= written, "{kept} of {written} that were written");
+}
+
 #[tokio::test]
 async fn too_much_is_refused_and_not_read() {
     let server = Server::start().await;

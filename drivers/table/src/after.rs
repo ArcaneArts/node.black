@@ -311,8 +311,12 @@ impl Step<'_> {
         let Some(draft) = self.drafts.get(id).cloned() else {
             return Ok(());
         };
+        if draft.before.is_none() && draft.now.is_some() {
+            self.complete(id).await?;
+        }
         let old = draft.before.unwrap_or_default();
-        let Some(now) = draft.now else {
+        let now = self.drafts.get(id).and_then(|d| d.now.clone());
+        let Some(now) = now else {
             return Ok(());
         };
         let changed = |key: &str| old.get(key) != now.get(key);
@@ -352,6 +356,41 @@ impl Step<'_> {
             let at = self.sheet.find(DONE)?;
             self.write(id, DONE, (!done).into()).await?;
             self.set(id, at, &done.into()).await?;
+        }
+        Ok(())
+    }
+
+    /// Gives a new row from elsewhere what `add` would have given it. Mail and
+    /// calendars put a task in a table without knowing what else a row has.
+    async fn complete(&mut self, id: &str) -> Result<()> {
+        let row = self.row(id).await?.clone();
+        let there = |key: &str| row.there(key).is_some();
+        if !there("pos") {
+            let gap = self.gap(None, None).await?;
+            let place = self.places(gap, 1).remove(0);
+            self.write(id, "pos", place.into()).await?;
+        }
+        if !there("made_at") {
+            self.write(id, "made_at", self.cx.now.into()).await?;
+        }
+        if let Some(user) = self.cx.caller.user.clone().filter(|_| !there("made_by")) {
+            self.write(id, "made_by", user.into()).await?;
+        }
+        if self.sheet.has_done() && !there(DONE) {
+            self.write(id, DONE, false.into()).await?;
+        }
+        if let Some(status) = self.sheet.status().filter(|_| !there("status")) {
+            let group = if row.yes(DONE) { DONE } else { "todo" };
+            if let Some(first) = status.first_in(group).map(|c| c.id.clone()) {
+                self.write(id, "status", first.into()).await?;
+            }
+        }
+        for at in self.starts() {
+            let field = self.sheet.fields[at].clone();
+            if !field.default.is_null() && !there(&field.id) && field.kind != Type::Status {
+                // One that does not fit any more is nobody's mistake now.
+                let _ = self.try_set(id, at, &field.default).await?;
+            }
         }
         Ok(())
     }
