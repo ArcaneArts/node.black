@@ -288,7 +288,24 @@ impl Walk<'_> {
         if let Some(refused) = ran.refused {
             return Ok(refused_by(step, refused));
         }
-        let value = answered(op, &ran);
+        let mut value = answered(op, &ran);
+        // Many actions only answer with an ID, and later steps want to say what it
+        // is called.
+        let made = value["ref"].as_str().filter(|made| made.contains('#'));
+        if let Some(made) = made.map(str::to_owned) {
+            match source::of_item(self.cx, &made, self.with().as_deref()).await {
+                Ok(Some(Value::Object(record))) => {
+                    for (name, field) in record {
+                        let there = &mut value[name.as_str()];
+                        if there.is_null() {
+                            *there = field;
+                        }
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => return Ok(Flow::End(End::Later(e.to_string()))),
+            }
+        }
         let mut said = json!({ "state": "done", "changes": ran.changes });
         if let Some(made) = value["ref"].as_str() {
             said["ref"] = made.into();
