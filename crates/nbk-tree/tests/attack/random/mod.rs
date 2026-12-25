@@ -98,6 +98,9 @@ struct Done {
     turn: u64,
     /// Who did it, if nobody acted as them.
     by: Option<Id>,
+    /// And through which seat. What has only some folders did not do what others did
+    /// as the same avatar.
+    seat: &'static str,
     /// How much was done by then.
     at: usize,
 }
@@ -211,6 +214,7 @@ struct World {
     done: Vec<Done>,
     /// Who did something last, if nobody acted as them.
     last: Option<Id>,
+    last_seat: &'static str,
     /// How often each thing about a node was changed.
     turns: BTreeMap<(Id, String), u64>,
     /// Links that show something to anybody.
@@ -259,6 +263,9 @@ impl Ear {
                 // A link says where it leads.
                 let to = node.link.clone().filter(|_| model.opens(seat, id));
                 self.refs.extend(to);
+                if model.opens(seat, id) {
+                    self.refs.extend(model.above(seat, id));
+                }
             }
         }
     }
@@ -370,6 +377,7 @@ impl World {
             ears: vec![],
             done: vec![],
             last: None,
+            last_seat: "",
             turns: BTreeMap::new(),
             pulse,
             openings: vec![],
@@ -510,6 +518,7 @@ impl World {
         }
         let who = self.seats[seat].clone();
         self.last = who.really.is_none().then(|| who.user.clone());
+        self.last_seat = who.name;
         let answer = self.ground.run(&who.caller, id, input).await;
         let went = how(&answer);
         self.log.push(format!("{}: {asked} -> {went:?}", who.name));
@@ -623,6 +632,25 @@ impl World {
             };
             ear.news |= near || was || all(before) != all(model);
         }
+        self.look_after();
+    }
+
+    /// Whoever looks after an avatar can connect to it. So the list of what it opened
+    /// says where that is, also if it is closed to them. It never says what it is
+    /// called.
+    fn look_after(&mut self) {
+        let Some(claude) = self.seats.iter().position(|seat| seat.name == "Claude") else {
+            return;
+        };
+        let theirs = self.ears[claude].refs.clone();
+        let user = &self.seats[claude].user;
+        let model = &self.model;
+        for (seat, ear) in self.seats.iter().zip(&mut self.ears) {
+            let full = seat.only.is_none() && model.level(seat, user) == Some(Level::Admin);
+            if full && model.works(seat) {
+                ear.refs.extend(theirs.iter().cloned());
+            }
+        }
     }
 
     /// From now on, only what happens from now on.
@@ -640,6 +668,7 @@ impl World {
                 ear.learn(model, seat, &self.openings);
             }
         }
+        self.look_after();
     }
 
     /// Starts listening for everybody who does not and can.

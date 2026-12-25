@@ -251,6 +251,7 @@ impl World {
             was,
             turn,
             by: self.last.clone(),
+            seat: self.last_seat,
             at: self.log.len(),
         });
     }
@@ -376,6 +377,7 @@ impl World {
             return false;
         }
         let mine = done.by.as_ref() == Some(&who.user);
+        let mine = mine && (who.only.is_none() || done.seat == who.name);
         if !mine && model.before_their_time(who, &done.node, done.at) {
             return false;
         }
@@ -418,6 +420,7 @@ impl World {
         // an instant. The deterministic undo tests cover this rule, so the random run
         // does not race on it.
         if let Was::Place(parent, _) = &done.was
+            && self.model.nodes.contains_key(parent)
             && self.model.in_trash(parent)
         {
             return;

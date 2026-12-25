@@ -277,6 +277,14 @@ impl Model {
         all.iter().any(&holds) && !left.any(holds)
     }
 
+    /// The way to something that somebody can open, as far up as they can. Whoever can
+    /// put a thing back sees where that is, also if the folder went to the trash with
+    /// it and they cannot put that back.
+    pub fn above(&self, seat: &Seat, id: &str) -> Vec<Id> {
+        let up = self.up(id).into_iter().skip(1);
+        up.take_while(|up| self.opens(seat, up)).collect()
+    }
+
     /// Every word somebody may know right now: names, texts and drafts. Each is
     /// used only once, so where it turns up says who told.
     pub fn words(&self, seat: &Seat) -> BTreeSet<String> {
@@ -286,6 +294,9 @@ impl Model {
                 out.extend(words_in(&node.name));
             }
             if self.sees(seat, id) && self.opens(seat, id) {
+                for up in self.above(seat, id) {
+                    out.extend(words_in(&self.nodes[&up].name));
+                }
                 for (there, name) in &node.past {
                     let stayed = node.parent.as_ref() == Some(there);
                     let there = self.nodes.contains_key(there).then_some(there);
