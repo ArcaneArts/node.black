@@ -2064,6 +2064,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-search"
+version = "0.0.0"
+dependencies = [
+ "nbk-core",
+ "nbk-driver",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "nbk-server"
 version = "0.0.0"
 dependencies = [
