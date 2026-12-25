@@ -5,6 +5,7 @@ mod contract;
 mod import;
 mod rows;
 mod rules;
+mod screens;
 mod show;
 
 use nbk_driver::*;

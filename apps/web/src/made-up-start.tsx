@@ -1,10 +1,11 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
 // ?plug=off, ?slow, ?out, ?tasks for lists that mail can add to, ?big for an
-// inbox with that many conversations, ?notes for that many more notes, and
-// ?large for a channel with 100,000 messages. ?events for that many in a year,
-// or ?events=none for nobody with a calendar. ?invited brings an invitation and
-// an answer to one. ?only=notes is the program that is only that app.
+// inbox with that many conversations, ?notes for that many more notes, ?large
+// for a channel with 100,000 messages, and ?rows for a table with that many rows.
+// ?events for that many in a year, or ?events=none for nobody with a calendar.
+// ?invited brings an invitation and an answer to one. ?only=notes is the program
+// that is only that app.
 // Never part of what a server sends.
 
 import { type Auth, madeUpDevice, Start } from '@node-black/app';
@@ -14,6 +15,7 @@ import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-i
 import { withCalendars } from '@node-black/calendar-web/stand-in';
 import { withMail } from '@node-black/mail-web/stand-in';
 import { withNotes } from '@node-black/notes-web/stand-in';
+import { withTables } from '@node-black/table-web/stand-in';
 import { say, type Sync } from '@node-black/ui';
 import { DRIVERS } from './drivers.ts';
 import { madeUp } from './made-up.ts';
@@ -23,7 +25,8 @@ const asked = new URLSearchParams(location.search);
 const filled = (world: World): World => {
   const events = asked.get('events');
   const noted = withNotes(world, { now: THEN, many: Number(asked.get('notes') ?? 0) });
-  const others = withChannels(THEN, asked.has('large'))(withMail(noted, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
+  const tables = withTables(noted, { now: THEN, rows: Number(asked.get('rows') ?? 0) });
+  const others = withChannels(THEN, asked.has('large'))(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
   const all = withCalendars(others, { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };
