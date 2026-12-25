@@ -10,6 +10,7 @@
 
 mod content;
 mod cx;
+mod errand;
 mod error;
 mod manifest;
 mod outcome;
@@ -21,6 +22,7 @@ pub mod shapes;
 pub use async_trait::async_trait;
 pub use content::*;
 pub use cx::*;
+pub use errand::*;
 pub use error::*;
 pub use manifest::*;
 pub use outcome::*;

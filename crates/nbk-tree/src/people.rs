@@ -126,6 +126,11 @@ pub(crate) struct Me {
     pub really: Option<NodeId>,
     /// Whether an AI is doing this.
     pub ai: bool,
+    /// Others this may not have more than either, if a node does this for
+    /// somebody. See [`errands`](crate::errands).
+    pub also: Vec<Me>,
+    /// How many such nodes are behind this one.
+    pub rounds: u32,
     pub now: Time,
     /// Every folder with something in it that they cannot open, once somebody
     /// asked.
@@ -146,6 +151,8 @@ impl Me {
             connection: None,
             late: false,
             really: None,
+            also: vec![],
+            rounds: 0,
             now,
             hidden: OnceLock::new(),
         }
@@ -163,7 +170,9 @@ impl Me {
         };
         let on_a_person = self.ai && !self.person.account.avatar;
         let way = place.up().map(|p| &p.id);
-        connection.limits.cap(level, on_a_person, way)
+        let level = connection.limits.cap(level, on_a_person, way);
+        let others = self.also.iter().map(|other| other.level(place));
+        others.fold(level, Option::min)
     }
 
     /// Whether something is there for them now. What is in the trash is gone for
@@ -230,6 +239,9 @@ impl Me {
     /// the same ID, and must not get the answer to this one. Neither may an AI
     /// that sees less than whoever it works for.
     pub fn request(&self, id: &str) -> String {
+        if let Some(errand) = self.errand_request(id) {
+            return errand;
+        }
         let limited = |c: &&Conn| c.kind == ConnectionKind::Ai || c.limits != Limits::NONE;
         match self.connection.as_ref().filter(limited) {
             Some(connection) => format!("{}/{}/{id}", self.id(), connection.id),
@@ -412,6 +424,9 @@ impl Inner {
     }
 
     fn as_known(&self, user: &NodeId, connection: Option<&str>, late: bool) -> Result<Me> {
+        if let Some(node) = connection.filter(|id| id.starts_with(crate::errands::NODE)) {
+            return self.acting(user, node);
+        }
         let now = (self.clock)();
         let everybody = self.everybody();
         let person = everybody.all.get(user);
@@ -441,6 +456,8 @@ impl Inner {
             connection,
             late,
             really: None,
+            also: vec![],
+            rounds: 0,
             now,
             hidden: OnceLock::new(),
         })
@@ -568,9 +585,10 @@ impl Inner {
         let through = through.map(|id| {
             let of = user.as_ref().and_then(|u| everybody.all.get(&u.id));
             let one = of.and_then(|p| p.connection(id));
+            let node = || self.signs_as(id).unwrap_or_else(|| id.to_owned());
             Through {
                 id: id.to_owned(),
-                name: one.map_or_else(|| id.to_owned(), |c| c.name.clone()),
+                name: one.map_or_else(node, |c| c.name.clone()),
             }
         });
         Who {

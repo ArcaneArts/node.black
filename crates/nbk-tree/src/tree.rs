@@ -34,6 +34,7 @@ impl Tree {
             sharing: Default::default(),
             defined: Default::default(),
             runs: Default::default(),
+            listening: Default::default(),
             salt: Default::default(),
             turns: Default::default(),
             passages: Default::default(),
@@ -208,7 +209,7 @@ impl Inner {
 
     /// What every operation has to pass. It goes by the list of operations, so
     /// one that is added there is checked here from the start.
-    fn gate(&self, me: &Me, op: &Op) -> Result<Option<Found>> {
+    pub(crate) fn gate(&self, me: &Me, op: &Op) -> Result<Option<Found>> {
         let at = match op.target() {
             None => None,
             Some(target) => Some(self.find(me, target, follows(op))?),
@@ -248,7 +249,7 @@ impl Inner {
         Ok(at)
     }
 
-    fn act(
+    pub(crate) fn act(
         &self,
         me: &Me,
         by: &By,

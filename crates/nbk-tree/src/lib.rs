@@ -14,6 +14,7 @@ mod acting;
 mod bag;
 mod contents;
 mod drivers;
+mod errands;
 mod find;
 mod host;
 mod ids;
@@ -95,6 +96,8 @@ pub(crate) struct Inner {
     live: live::Live,
     defined: acting::Defined,
     runs: runs::Runs,
+    /// Which nodes wait for something to happen somewhere else.
+    listening: Mutex<errands::Listening>,
     /// What makes stand-ins for secrets impossible to guess, once it is needed.
     salt: Mutex<Option<String>>,
     turns: acting::Turns,

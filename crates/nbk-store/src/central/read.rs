@@ -204,7 +204,7 @@ pub(crate) fn accounts(conn: &Connection) -> Result<BTreeMap<String, Account>> {
 fn list(conn: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<Vec<Changed>> {
     let sql = format!(
         "SELECT number, node, user, through, at, what, rev_before, rev_after, was, really, only_for,
-                undo
+                undo, request
          FROM changes {sql}"
     );
     let mut find = conn.prepare_cached(&sql)?;
@@ -219,7 +219,7 @@ fn list(conn: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<V
                 through: r.get(3)?,
                 really: r.get(9)?,
                 at: r.get(4)?,
-                request: None,
+                request: r.get(12)?,
             },
             what: r.get(5)?,
             before: r.get(6)?,

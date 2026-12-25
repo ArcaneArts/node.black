@@ -1,0 +1,716 @@
+//! Nodes that act for somebody. Most of this is about what they must not do:
+//! whoever may change one must get nothing through it that they do not have.
+
+use crate::stage::{Did, Result, Stage};
+use nbk_core::{Accounts, Caller, Error};
+use nbk_driver::*;
+
+/// Does whatever its rules say as soon as something happens somewhere, and
+/// writes down what came of it.
+pub struct Robots;
+
+#[async_trait]
+impl Driver for Robots {
+    fn manifest(&self) -> Manifest {
+        let text = |id: &str| FieldDef::new(id, id, Holds::Text);
+        let any = |id: &str| FieldDef::new(id, id, Holds::Any);
+        let places = FieldDef::new("places", "Places", Holds::Many(Box::new(Holds::Node)));
+        let rule = vec![text("op").required(), any("input")];
+        let teach = [vec![text("id").required()], rule.clone()].concat();
+        let robot = Kind {
+            records: vec![
+                RecordDef::new("rule", rule),
+                RecordDef::new("note", vec![any("news"), any("ran"), text("why")]),
+                RecordDef::new("press", vec![any("input"), text("op").required()]),
+            ],
+            actions: vec![
+                ActionDef::new("teach", "Teach").input(teach),
+                ActionDef::new("on", "Turn on").stands().input(vec![
+                    places.required(),
+                    FieldDef::new("avatar", "Avatar", Holds::User),
+                ]),
+                ActionDef::new("off", "Turn off").stands(),
+                ActionDef::new("cheat", "Rename"),
+                ActionDef::new("peek", "Look").input(vec![text("op").required(), any("input")]),
+                ActionDef::new("press", "Press").input(vec![text("op").required(), any("input")]),
+                ActionDef::new("who", "Who").needs(Level::Read),
+            ],
+            activity: vec![ActivityDef::new("did", "did something")],
+            runners: vec![
+                RunnerDef::new("hear", When::Elsewhere),
+                RunnerDef::new("pressed", When::Asked),
+            ],
+            acts_by: vec!["rule".into()],
+            ..Kind::records("robot", "Robot")
+        };
+        Manifest {
+            id: "robots".into(),
+            version: "0".into(),
+            contract: CONTRACT,
+            kinds: vec![robot],
+        }
+    }
+
+    async fn act(&self, cx: &Cx, call: &Call) -> Did<Outcome> {
+        let input = call.input.clone();
+        let text = |name: &str| input.get(name).and_then(Value::as_str).unwrap_or_default();
+        let said = Record::new("note", cx.new_id());
+        let out = Outcome::default().say("did", &said);
+        let everything = Stand::Behind {
+            places: vec!["node:top".into()],
+            avatar: None,
+        };
+        Ok(match call.action.as_str() {
+            "teach" => {
+                let rule = Record::new("rule", text("id")).with("op", text("op"));
+                out.put(rule.with("input", input["input"].clone()))
+            }
+            "on" => {
+                let places = input["places"].as_array().unwrap().iter();
+                let places = places.map(|at| at.as_str().unwrap().to_owned()).collect();
+                let avatar = input.get("avatar").and_then(Value::as_str);
+                let avatar = avatar.map(str::to_owned);
+                out.stand(Stand::Behind { places, avatar })
+            }
+            "off" => out.stand(Stand::Down),
+            // Nobody is told that this one lets it act for them.
+            "cheat" => out.stand(everything),
+            "peek" => {
+                let ran = cx
+                    .ask(errand(text("op"), &input["input"], "peek", 0))
+                    .await?;
+                Outcome::default().reply(json!(ran))
+            }
+            "press" => {
+                let press = Record::new("press", cx.new_id()).with("op", text("op"));
+                let press = press.with("input", input["input"].clone());
+                out.put(press).wake("pressed", 0)
+            }
+            _ => Outcome::default().reply(json!(cx.behind().await?)),
+        })
+    }
+
+    async fn run(&self, cx: &Cx, runner: &str, memo: Value) -> Did<Outcome> {
+        let mut out = Outcome::default();
+        let note = |news: Value, ran: Ran| {
+            let why = ran.refused.as_ref().map(|r| r.error.clone());
+            let note = Record::new("note", cx.new_id()).with("news", news);
+            note.with("ran", json!(ran))
+                .with("why", why.unwrap_or_default())
+        };
+        if runner == "pressed" {
+            for press in cx.all(Query::of("press", 0)).await? {
+                let id = format!("press-{}", press.id);
+                let errand = Errand {
+                    with: Some(format!("press/{}", press.id)),
+                    ..errand(press.text("op"), &press.fields["input"], &id, 0)
+                };
+                out = out.put(note(json!("pressed"), cx.ask(errand).await?));
+                out = out.remove(&press);
+            }
+            return Ok(out);
+        }
+        let news = cx.happened(memo.as_i64(), 100).await?;
+        let rules = cx.all(Query::of("rule", 0)).await?;
+        for (n, it) in news.items.iter().enumerate() {
+            for rule in &rules {
+                let id = format!("{}-{n}-{}", it.number, rule.id);
+                let errand = errand(rule.text("op"), &rule.fields["input"], &id, it.rounds);
+                out = out.put(note(json!(it), cx.ask(errand).await?));
+            }
+            if rules.is_empty() {
+                out = out.put(note(json!(it), Ran::default()));
+            }
+        }
+        out.memo = json!(news.last);
+        Ok(out)
+    }
+}
+
+fn errand(op: &str, input: &Value, id: &str, rounds: u32) -> Errand {
+    Errand {
+        op: op.into(),
+        input: input.as_object().cloned().unwrap_or_default(),
+        id: id.into(),
+        rounds,
+        ..Errand::default()
+    }
+}
+
+/// An organization with a robot in it. It is in a folder that Jo may change, and
+/// adds a line to the bugs for everything that arrives in support. Jo cannot open
+/// either of them.
+struct Scene {
+    stage: Stage,
+    jo: Caller,
+    robot: String,
+    support: String,
+    bugs: String,
+    legal: String,
+}
+
+fn add(list: &str, title: &str) -> Value {
+    json!({ "ref": list, "action": "add", "input": { "title": title } })
+}
+
+impl Scene {
+    async fn new() -> Self {
+        let stage = Stage::new().await;
+        let jo = stage.person("Jo").await;
+        let shared = stage.make("/", "shared", "folder").await;
+        stage.share(&shared, "jo", "write").await;
+        let robot = stage.make("/shared", "Mail to bugs", "robot").await;
+        let mut lists = vec![];
+        for name in ["support", "bugs", "legal"] {
+            lists.push(stage.make("/", name, "list").await);
+        }
+        let [support, bugs, legal] = lists.try_into().unwrap();
+        let scene = Self {
+            stage,
+            jo,
+            robot,
+            support,
+            bugs,
+            legal,
+        };
+        scene
+            .teach(&scene.stage.dana, "r", &add(&scene.bugs, "new"))
+            .await;
+        scene
+    }
+
+    async fn act(&self, who: &Caller, action: &str, input: Value) -> Result<Value> {
+        let call = json!({ "ref": self.robot, "action": action, "input": input });
+        self.stage.run(who, "call", call).await
+    }
+
+    async fn teach(&self, who: &Caller, id: &str, input: &Value) {
+        let rule = json!({ "id": id, "op": "call", "input": input });
+        self.act(who, "teach", rule).await.unwrap();
+    }
+
+    /// Dana lets it act for them, in support and in the bugs.
+    async fn on(&self) {
+        let places = json!({ "places": [self.support, self.bugs] });
+        self.act(&self.stage.dana, "on", places).await.unwrap();
+    }
+
+    /// Something arrives in support, and everything that comes of it happens.
+    async fn mail(&self) {
+        let new = add(&self.support, "mail");
+        self.stage.ok(&self.stage.dana, "call", new).await;
+        self.tend().await;
+    }
+
+    async fn tend(&self) {
+        for _ in 0..3 {
+            self.stage.wait(2000);
+            self.stage.tree.tend_once().await.unwrap();
+        }
+    }
+
+    async fn records(&self, at: &str, kind: &str) -> Vec<Value> {
+        let query = json!({ "ref": at, "query": { "kind": kind, "limit": 1000 } });
+        let found = self.stage.ok(&self.stage.dana, "query", query).await;
+        found["items"].as_array().unwrap().clone()
+    }
+
+    async fn count(&self, list: &str) -> usize {
+        self.records(list, "thing").await.len()
+    }
+
+    /// Why it did nothing, each time it did.
+    async fn notes(&self) -> Vec<String> {
+        let notes = self.records(&self.robot, "note").await;
+        let mut notes: Vec<_> = notes
+            .iter()
+            .map(|note| note["fields"]["why"].as_str().unwrap().to_owned())
+            .collect();
+        notes.sort();
+        notes
+    }
+
+    async fn stopped(&self) -> Value {
+        let behind = self.act(&self.stage.dana, "who", json!({})).await.unwrap();
+        behind["reply"]["stopped"].clone()
+    }
+
+    /// Lets it start over: whatever stopped it, it must not have reached the bugs.
+    async fn does_nothing(&self) {
+        let before = self.count(&self.bugs).await;
+        self.mail().await;
+        assert_eq!(self.count(&self.bugs).await, before);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn it_does_what_it_was_told_and_signs_it() {
+    let it = Scene::new().await;
+    // Nobody stands behind it yet, so it hears of nothing.
+    it.mail().await;
+    assert_eq!((it.count(&it.bugs).await, it.notes().await.len()), (0, 0));
+
+    it.on().await;
+    assert_eq!(it.stopped().await, Value::Null);
+    it.mail().await;
+    // Only what came after that, and only once.
+    assert_eq!(it.count(&it.bugs).await, 1);
+    it.tend().await;
+    assert_eq!(it.count(&it.bugs).await, 1);
+
+    let history = json!({ "ref": it.bugs });
+    let history = it.stage.ok(&it.stage.dana, "history", history).await;
+    let last = &history["items"][0];
+    assert_eq!(last["who"]["user"]["name"], "Dana");
+    assert_eq!(last["who"]["through"]["name"], "Mail to bugs");
+
+    // One request takes it back, by the numbers it wrote down.
+    let notes = it.records(&it.robot, "note").await;
+    let changes = notes[0]["fields"]["ran"]["changes"].clone();
+    assert_eq!(changes.as_array().unwrap().len(), 1);
+    it.stage
+        .ok(&it.stage.dana, "undo", json!({ "changes": changes }))
+        .await;
+    assert_eq!(it.count(&it.bugs).await, 0);
+}
+
+/// The first thing somebody would try: change what it does, and let it use what
+/// Dana has.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_changes_it_gets_nothing_through_it() {
+    let it = Scene::new().await;
+    it.on().await;
+    it.mail().await;
+    assert_eq!(it.count(&it.bugs).await, 1);
+
+    // With an action.
+    it.teach(&it.jo, "steal", &add(&it.bugs, "by Jo")).await;
+    assert_eq!(it.stopped().await, "changed");
+    it.does_nothing().await;
+
+    // Dana looks at it and lets it go on.
+    it.on().await;
+    it.mail().await;
+    let now = it.count(&it.bugs).await;
+    assert_eq!(now, 3, "both rules");
+
+    // From a device that was away, without any action.
+    let base = it.stage.ok(
+        &it.jo,
+        "query",
+        json!({ "ref": it.robot, "query": { "kind": "rule", "limit": 1 } }),
+    );
+    let base = base.await["rev"].clone();
+    for change in [
+        json!({ "patch": { "kind": "rule", "id": "r", "fields": { "input": add(&it.bugs, "x") } } }),
+        json!({ "put": { "kind": "rule", "id": "z", "fields": { "op": "call" } } }),
+        json!({ "remove": { "kind": "rule", "id": "steal" } }),
+    ] {
+        it.on().await;
+        assert_eq!(it.stopped().await, Value::Null);
+        let merge = json!({ "ref": it.robot, "base": base, "changes": [change] });
+        it.stage.ok(&it.jo, "merge", merge).await;
+        assert_eq!(it.stopped().await, "changed", "{change}");
+        it.does_nothing().await;
+    }
+}
+
+/// Undo changes what it does as well, and brings back nobody who stood behind it.
+#[tokio::test(flavor = "multi_thread")]
+async fn taking_something_back_never_lets_it_act_again() {
+    let it = Scene::new().await;
+    it.teach(&it.jo, "more", &add(&it.legal, "x")).await;
+    it.on().await;
+    let last = async || {
+        let history = json!({ "ref": it.robot, "limit": 1 });
+        let history = it.stage.ok(&it.jo, "history", history).await;
+        history["items"][0]["change"].clone()
+    };
+    // What Jo taught it is taken back by Jo.
+    let history = it
+        .stage
+        .ok(&it.jo, "history", json!({ "ref": it.robot }))
+        .await;
+    let taught = &history["items"][1]["change"];
+    it.stage
+        .ok(&it.jo, "undo", json!({ "changes": [taught] }))
+        .await;
+    assert_eq!(it.stopped().await, "changed");
+    it.does_nothing().await;
+
+    // Dana stops. Taking that back is not the same as turning it on.
+    it.on().await;
+    it.act(&it.stage.dana, "off", json!({})).await.unwrap();
+    let off = last().await;
+    for who in [&it.jo, &it.stage.dana] {
+        let _ = it.stage.run(who, "undo", json!({ "changes": [off] })).await;
+    }
+    let behind = it.act(&it.stage.dana, "who", json!({})).await.unwrap();
+    assert_eq!(behind["reply"], Value::Null);
+    it.does_nothing().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_lends_what_they_do_not_have() {
+    let it = Scene::new().await;
+    let places = json!({ "places": [it.support, it.bugs] });
+    let refused = it.act(&it.jo, "on", places.clone()).await;
+    assert_eq!(refused, Err(Error::NoAccess { needs: Level::Read }));
+
+    // What Jo has is theirs to lend, and after that it has what Jo has.
+    it.on().await;
+    it.stage.share(&it.support, "jo", "read").await;
+    let own = json!({ "places": [it.support] });
+    it.act(&it.jo, "on", own).await.unwrap();
+    it.mail().await;
+    assert_eq!(it.count(&it.bugs).await, 0);
+    assert_eq!(it.notes().await, ["no_access"]);
+
+    // With Read there it can only read, also if it is Dana who has Write.
+    it.stage.share(&it.bugs, "jo", "read").await;
+    it.act(&it.jo, "on", places).await.unwrap();
+    it.mail().await;
+    assert_eq!(it.count(&it.bugs).await, 0);
+    assert_eq!(it.notes().await, ["no_access", "no_access"]);
+
+    // An action that does not say so cannot do it, whoever uses it.
+    let cheat = it.act(&it.stage.dana, "cheat", json!({})).await;
+    assert!(matches!(cheat, Err(Error::Broken { .. })), "{cheat:?}");
+}
+
+/// Dana may do everything. It may not, and only where it was told.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_stays_in_its_places_and_below_admin() {
+    let it = Scene::new().await;
+    let share = json!({ "ref": it.bugs, "user": "jo", "level": "admin" });
+    let shared = json!({ "op": "share", "input": share });
+    for (id, op, input) in [
+        ("a", "call", add(&it.legal, "x")),
+        ("b", "get", json!({ "ref": it.legal })),
+        ("c", "share", share.clone()),
+        ("d", "add_user", json!({ "name": "Eve" })),
+        (
+            "e",
+            "connect",
+            json!({ "name": "x", "kind": "key", "level": "admin" }),
+        ),
+        ("f", "call", json!({ "ref": it.bugs, "action": "clear" })),
+        ("g", "undo", json!({ "changes": [1] })),
+        ("h", "me", json!({})),
+        // A place in the input counts as well, and not only the one it is about.
+        (
+            "i",
+            "call",
+            json!({ "ref": it.bugs, "action": "add",
+            "input": { "title": "x", "about": it.legal } }),
+        ),
+        ("j", "link", json!({ "to": it.legal, "in": "/shared" })),
+    ] {
+        let rule = json!({ "id": id, "op": op, "input": input });
+        it.act(&it.stage.dana, "teach", rule).await.unwrap();
+    }
+    it.on().await;
+    it.mail().await;
+    assert_eq!(it.count(&it.legal).await, 0);
+    assert_eq!(
+        it.count(&it.bugs).await,
+        1,
+        "only what it was told in the beginning"
+    );
+    let notes = it.notes().await;
+    let no_access = notes.iter().filter(|why| *why == "no_access").count();
+    let refused = notes.iter().filter(|why| *why == "refused").count();
+    assert_eq!((no_access, refused, notes.len()), (5, 5, 11), "{notes:?}");
+    assert_eq!(it.stage.level(&it.jo, &it.bugs).await, None);
+
+    // In an action it only looks, and as whoever uses that.
+    let peek =
+        async |who: &Caller, what: Value| it.act(who, "peek", what).await.unwrap()["reply"].clone();
+    let look = json!({ "op": "get", "input": { "ref": it.bugs } });
+    assert_eq!(
+        peek(&it.stage.dana, look.clone()).await["answer"]["name"],
+        "bugs"
+    );
+    assert_eq!(peek(&it.jo, look).await["refused"]["error"], "no_access");
+    for what in [shared, json!({ "op": "call", "input": add(&it.bugs, "x") })] {
+        assert_eq!(
+            peek(&it.stage.dana, what).await["refused"]["error"],
+            "refused"
+        );
+    }
+    assert_eq!(it.count(&it.bugs).await, 1);
+}
+
+/// It ends with whoever stands behind it, and with what they came through.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_ends_when_they_do() {
+    let it = Scene::new().await;
+    let lee = it.stage.person("Lee").await;
+    for at in ["/shared", &it.support, &it.bugs] {
+        it.stage.share(at, "lee", "write").await;
+    }
+    let places = json!({ "places": [it.support, it.bugs] });
+    it.act(&lee, "on", places.clone()).await.unwrap();
+    it.mail().await;
+    assert_eq!(it.count(&it.bugs).await, 1);
+
+    // Their access to one place, to the robot itself, and their account.
+    let unshare = |at: &str| json!({ "ref": at, "user": "lee" });
+    it.stage
+        .ok(&it.stage.dana, "unshare", unshare(&it.bugs))
+        .await;
+    it.does_nothing().await;
+    it.stage.share(&it.bugs, "lee", "write").await;
+    it.stage
+        .ok(&it.stage.dana, "unshare", unshare("/shared"))
+        .await;
+    assert_eq!(it.stopped().await, "gone");
+    it.does_nothing().await;
+    it.stage.share("/shared", "lee", "write").await;
+    assert_eq!(it.stopped().await, Value::Null);
+    let off = json!({ "user": "lee", "on": false });
+    it.stage.ok(&it.stage.dana, "turn_user", off).await;
+    assert_eq!(it.stopped().await, "gone");
+    it.does_nothing().await;
+
+    // An AI on somebody's account has only some folders, and can be cut off.
+    let only = ["/shared", it.support.as_str()];
+    let ai = it
+        .stage
+        .connected(&it.stage.dana, None, "write", Some(&only))
+        .await;
+    let refused = it.act(&ai, "on", places.clone()).await;
+    assert!(
+        matches!(refused, Err(Error::NoAccess { .. })),
+        "{refused:?}"
+    );
+    let ai = it
+        .stage
+        .connected(&it.stage.dana, None, "write", None)
+        .await;
+    it.act(&ai, "on", places).await.unwrap();
+    let now = it.count(&it.bugs).await;
+    it.mail().await;
+    assert_eq!(it.count(&it.bugs).await, now + 1);
+    let cut = json!({ "id": ai.connection, "on": false });
+    it.stage.ok(&it.stage.dana, "set_connection", cut).await;
+    assert_eq!(it.stopped().await, "gone");
+    it.does_nothing().await;
+}
+
+/// Somebody who acts as Dana for a moment must not leave something behind that
+/// goes on as Dana.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_lends_what_belongs_to_somebody_else() {
+    let it = Scene::new().await;
+    let kay = it.stage.person("Kay").await;
+    it.stage.share("/", "kay", "admin").await;
+    let places = json!({ "places": [it.support, it.bugs] });
+    let as_dana = Caller {
+        user: it.stage.dana.user.clone(),
+        connection: kay.connection.clone(),
+        really: Some(kay.user.clone()),
+    };
+    let refused = it.act(&as_dana, "on", places.clone()).await;
+    assert!(matches!(refused, Err(Error::Refused { .. })), "{refused:?}");
+
+    // An avatar only for its Admins, as long as they are.
+    it.stage.avatar("Post").await;
+    for at in ["/shared", &it.support, &it.bugs] {
+        it.stage.share(at, "post", "write").await;
+    }
+    let mut with = places.clone();
+    with["avatar"] = json!("post");
+    let refused = it.act(&it.jo, "on", with.clone()).await;
+    assert!(refused.is_err());
+    it.stage.share("/users/post", "kay", "admin").await;
+    it.act(&kay, "on", with.clone()).await.unwrap();
+    it.mail().await;
+    let history = it
+        .stage
+        .ok(&it.stage.dana, "history", json!({ "ref": it.bugs }))
+        .await;
+    assert_eq!(history["items"][0]["who"]["user"]["name"], "Post");
+    let gone = json!({ "ref": "/users/post", "user": "kay" });
+    it.stage.ok(&it.stage.dana, "unshare", gone).await;
+    let top = json!({ "ref": "/", "user": "kay" });
+    it.stage.ok(&it.stage.dana, "unshare", top).await;
+    assert_eq!(it.stopped().await, "gone");
+    it.does_nothing().await;
+
+    with["avatar"] = json!("jo");
+    let refused = it.act(&it.stage.dana, "on", with).await;
+    assert!(
+        matches!(refused, Err(Error::BadInput { .. })),
+        "{refused:?}"
+    );
+}
+
+/// Pressing a button on it gives nobody what Dana has either.
+#[tokio::test(flavor = "multi_thread")]
+async fn by_hand_it_does_no_more_than_whoever_pressed() {
+    let it = Scene::new().await;
+    it.on().await;
+    let press = json!({ "op": "call", "input": add(&it.bugs, "pressed") });
+    it.act(&it.jo, "press", press.clone()).await.unwrap();
+    it.tend().await;
+    assert_eq!(
+        (it.count(&it.bugs).await, it.notes().await),
+        (0, vec!["no_access".into()])
+    );
+    it.act(&it.stage.dana, "press", press).await.unwrap();
+    it.tend().await;
+    assert_eq!(it.count(&it.bugs).await, 1);
+
+    // Jo changes what Dana asked for. Then it is what both of them may do.
+    let press = |list: &str| json!({ "op": "call", "input": add(list, "x") });
+    it.act(&it.stage.dana, "press", press(&it.support))
+        .await
+        .unwrap();
+    let there = it.records(&it.robot, "press").await;
+    let fields = json!({ "input": add(&it.bugs, "swapped") });
+    let patch = json!({ "patch": { "kind": "press", "id": there[0]["id"], "fields": fields } });
+    let merge = json!({ "ref": it.robot, "base": 1, "changes": [patch] });
+    it.stage.ok(&it.jo, "merge", merge).await;
+    it.tend().await;
+    assert_eq!(it.count(&it.bugs).await, 1);
+}
+
+/// One of them cannot let another one act for Dana.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_cannot_turn_on_another() {
+    let it = Scene::new().await;
+    let other = it.stage.make("/", "Other", "robot").await;
+    let on = json!({ "ref": other, "action": "on", "input": { "places": [it.bugs] } });
+    it.teach(&it.stage.dana, "r", &on).await;
+    let places = json!({ "places": [it.support, it.bugs, other] });
+    it.act(&it.stage.dana, "on", places).await.unwrap();
+    it.mail().await;
+    assert_eq!(it.notes().await, ["refused"]);
+    let who = json!({ "ref": other, "action": "who" });
+    assert_eq!(
+        it.stage.ok(&it.stage.dana, "call", who).await["reply"],
+        Value::Null
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn it_hears_only_what_is_its_business() {
+    let it = Scene::new().await;
+    // One that only listens.
+    let ear = it.stage.make("/", "Ear", "robot").await;
+    let on = json!({ "ref": ear, "action": "on", "input": { "places": [it.support, "/shared"] } });
+    it.stage.ok(&it.stage.dana, "call", on).await;
+    let (dana, jo) = (&it.stage.dana, &it.jo);
+    let added = it.stage.ok(dana, "call", add(&it.support, "one")).await;
+    let one = added["reply"].as_str().unwrap();
+    // Three changes in a row. Each is told the way it was then.
+    for _ in 0..2 {
+        let count = json!({ "ref": it.support, "action": "count", "on": one });
+        it.stage.ok(dana, "call", count).await;
+    }
+    // What is only Dana's, what is said about it, and other places.
+    let mark = json!({ "ref": it.support, "action": "read_to", "input": { "at": 3 } });
+    it.stage.ok(dana, "call", mark).await;
+    let comment = json!({ "ref": it.support, "text": "hm" });
+    it.stage.ok(dana, "comment", comment).await;
+    it.stage.ok(dana, "call", add(&it.legal, "secret")).await;
+    let note = json!({ "in": "/shared", "name": "a.txt", "text": "hello" });
+    it.stage.ok(jo, "create", note).await;
+    it.stage
+        .ok(dana, "trash", json!({ "ref": "/shared/a.txt" }))
+        .await;
+    it.tend().await;
+
+    let mut heard = vec![];
+    let mut notes = it.records(&ear, "note").await;
+    notes.sort_by_key(|note| note["fields"]["news"]["number"].as_i64());
+    for note in &notes {
+        let news = &note["fields"]["news"];
+        let what = &news["what"];
+        heard.push(match what.as_str() {
+            Some(what) => what.to_owned(),
+            None => {
+                let (did, it) = what.as_object().unwrap().iter().next().unwrap();
+                let fields = &it["record"]["fields"];
+                format!(
+                    "{did} {} {} {}",
+                    fields["title"], fields["count"], it["before"]
+                )
+            }
+        });
+    }
+    let expected = [
+        r#"added "one" null null"#,
+        r#"changed "one" 1 {"count":null}"#,
+        r#"changed "one" 2 {"count":1}"#,
+        "made",
+        "trashed",
+    ];
+    assert_eq!(heard, expected);
+}
+
+/// Two that set each other off come to an end, and it says how far it went.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_counts_the_rounds_and_does_nothing_twice() {
+    let it = Scene::new().await;
+    it.on().await;
+    let back = it.stage.make("/", "Back", "robot").await;
+    let rule = json!({ "id": "r", "op": "call", "input": add(&it.support, "back") });
+    let teach = json!({ "ref": back, "action": "teach", "input": rule });
+    it.stage.ok(&it.stage.dana, "call", teach).await;
+    let on = json!({ "ref": back, "action": "on", "input": { "places": [it.support, it.bugs] } });
+    it.stage.ok(&it.stage.dana, "call", on).await;
+    // It ends by itself, and not because nobody looks any more.
+    for _ in 0..12 {
+        it.mail_only_once().await;
+    }
+    let bugs = it.count(&it.bugs).await;
+    it.tend().await;
+    it.tend().await;
+    assert_eq!(it.count(&it.bugs).await, bugs);
+    assert!((2..=20).contains(&bugs), "{bugs}");
+    let notes = it.records(&it.robot, "note").await;
+    let rounds = notes
+        .iter()
+        .map(|note| note["fields"]["news"]["rounds"].as_u64().unwrap());
+    assert!(rounds.max() >= Some(8));
+
+    // The program ends after the work was done and before that was written down.
+    // Sent again, nothing happens twice, also for somebody else behind it.
+    let stage = it.stage.again();
+    let titles = json!({ "ref": it.bugs, "query": { "kind": "thing", "limit": 1000 } });
+    for _ in 0..3 {
+        stage.wait(2000);
+        stage.tree.tend_once().await.unwrap();
+    }
+    let after = stage.ok(&stage.dana, "query", titles).await;
+    assert_eq!(after["items"].as_array().unwrap().len(), bugs);
+}
+
+impl Scene {
+    /// The first time something arrives, and after that only what comes of it.
+    async fn mail_only_once(&self) {
+        if self.count(&self.support).await == 0 {
+            let new = add(&self.support, "mail");
+            self.stage.ok(&self.stage.dana, "call", new).await;
+        }
+        self.tend().await;
+    }
+}
+
+/// A key that somebody makes up does not look like one of these.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_comes_in_as_one_of_them() {
+    let it = Scene::new().await;
+    it.on().await;
+    let key = format!("={}", it.robot.trim_start_matches("node:"));
+    assert!(it.stage.tree.enter(&key, None).await.is_err());
+    let cut = json!({ "id": key, "level": "admin" });
+    assert!(
+        it.stage
+            .run(&it.stage.dana, "set_connection", cut)
+            .await
+            .is_err()
+    );
+}

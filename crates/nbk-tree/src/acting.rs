@@ -65,6 +65,8 @@ pub(crate) struct Vetted {
     pub also: Vec<nbk_store::Tell>,
     /// How it can be taken back.
     pub undo: Undo,
+    /// For a kind that acts for somebody: everything it goes by, as it will be.
+    pub goes_by: Vec<Record>,
 }
 
 impl Inner {
@@ -206,6 +208,7 @@ impl Inner {
                 notices,
                 also,
                 undo,
+                ..
             } = vetted.map_err(trouble)?;
             if me.only_looks() && noticed {
                 let needs = Level::Write;
@@ -311,7 +314,9 @@ impl Inner {
             true => Working::Looking,
             false => Working::Changing,
         };
+        let mut standing = None;
         let saved = self.change_by(me, by, node, base, working, work, |me, now, eyes, cx| {
+            standing = None;
             let kind = self.kind_of(&now.place, &now.entry)?;
             let missing = || Error::not_found(format!("action {}", ask.action));
             let def = kind.action(&ask.action).ok_or_else(missing)?;
@@ -356,13 +361,23 @@ impl Inner {
                 }
             }
             let act = known.driver.act(cx, &call);
-            let outcome = work.ask(self.patience_with(known), &kind.name, act)?;
+            let mut outcome = work.ask(self.patience_with(known), &kind.name, act)?;
+            let stand = outcome.stand.take_if(|_| def.stands);
             let vetted = self.vet(cx, eyes, known, &kind, outcome, From::Driver, work)?;
+            if let Some(stand) = stand {
+                let goes_by = vetted.goes_by.clone();
+                standing = Some(self.may_stand(me, &now.place.id, stand, goes_by)?);
+            }
             Ok(Vetted {
                 undo: def.undo.clone(),
                 ..vetted
             })
         })?;
+        // After it. If the program ends in between, nobody stands behind the new
+        // version, and it does nothing.
+        if let Some(standing) = &standing {
+            self.stand(node, standing)?;
+        }
         Ok(Called {
             change: saved.change,
             reply: saved.reply,
@@ -459,6 +474,10 @@ impl Inner {
             touched: BTreeMap::new(),
             changes: Vec::new(),
         };
+        if outcome.stand.is_some() {
+            let why = "only an action that says so lets a node act for somebody";
+            return Err(Error::broken(why));
+        }
         step.apply(std::mem::take(&mut outcome.changes))?;
         // A device has only changed records. What follows from that is the
         // driver's to say, and saved with it.
@@ -484,6 +503,7 @@ impl Inner {
                 .all(|change| record_of(change).is_some())
             && touched.into_iter().all(|(of, _)| eyes.is_personal(of));
         outcome.changes = std::mem::take(&mut step.changes);
+        let goes_by = step.goes_by()?;
         let kind = step.kind;
         let notices = self.vet_words(cx, &kind, &mut outcome, from)?;
         // What is only theirs is in no list that others read, whatever the driver
@@ -505,6 +525,7 @@ impl Inner {
             notices,
             also: vec![],
             undo: Undo::Automatic,
+            goes_by,
         })
     }
 
@@ -954,6 +975,19 @@ impl Step<'_> {
             .collect()
     }
 
+    /// Everything a node that acts for somebody goes by, after this step.
+    fn goes_by(&self) -> Result<Vec<Record>> {
+        let mut out = Vec::new();
+        for by in &self.known.kind.acts_by {
+            let touched = |id: &str| self.touched.get(&(by.clone(), id.to_owned()));
+            let there = all(self.eyes, by)?.into_iter();
+            out.extend(there.filter(|record| touched(&record.id).is_none()));
+            let here = self.touched.iter().filter(|((of, _), _)| of == by);
+            out.extend(here.filter_map(|(_, edit)| edit.after.clone()));
+        }
+        Ok(out)
+    }
+
     /// Works out the kind again, now that what people define has changed.
     fn define(&mut self) -> Result<()> {
         let Some(by) = &self.known.kind.defined_by else {
@@ -977,7 +1011,7 @@ impl Step<'_> {
 
 /// Every record of a type, by ID. For what people define, of which there is
 /// little.
-fn all(eyes: &Eyes, kind: &str) -> Result<Vec<Record>> {
+pub(crate) fn all(eyes: &Eyes, kind: &str) -> Result<Vec<Record>> {
     let mut query = Query::of(kind, 500);
     let mut out = Vec::new();
     loop {

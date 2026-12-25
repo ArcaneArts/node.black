@@ -80,6 +80,12 @@ pub struct Kind {
     /// node during the copy.
     #[serde(default)]
     pub copy_last: Vec<String>,
+    /// For a kind that does things in other nodes, such as an automation: the
+    /// types of record that say what it does. It only does so for somebody who
+    /// [stands behind](crate::Outcome::stand) it, and only as long as these
+    /// records are exactly what they were at that moment.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub acts_by: Vec<String>,
 }
 
 /// Decides what deleting a node means.
@@ -245,6 +251,10 @@ pub struct ActionDef {
     /// Whether it may wait until a device is online again.
     #[serde(default)]
     pub can_wait: bool,
+    /// Whether whoever uses it may let the node act for them from then on, see
+    /// [`Outcome::stand`](crate::Outcome::stand). People are told first.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stands: bool,
 }
 
 /// Whether an action can be taken back.
@@ -320,6 +330,10 @@ pub enum When {
     Changed,
     /// Only when an outcome asked for it with a [`Wake`](crate::Wake).
     Asked,
+    /// Soon after something happened in one of the places the node was given, see
+    /// [`Stand`](crate::Stand). [`Cx::happened`](crate::Cx::happened) says what.
+    /// Also once when the program starts, for what it may have missed.
+    Elsewhere,
     /// All the time. It is started again whenever it ends, after a pause that
     /// grows with every error in a row. For waiting on a connection.
     Always,
@@ -458,6 +472,13 @@ impl ActionDef {
     /// Also changes the folder, and the driver can take it back.
     pub fn undone_by_driver(mut self) -> Self {
         self.undo = Undo::Driver;
+        self.can_wait = false;
+        self
+    }
+    /// Whoever uses it may let the node act for them. That cannot wait, because
+    /// they mean what is there now.
+    pub fn stands(mut self) -> Self {
+        self.stands = true;
         self.can_wait = false;
         self
     }
@@ -762,6 +783,29 @@ impl Kind {
                     a.id
                 )),
                 _ => {}
+            }
+        }
+        for by in &self.acts_by {
+            match self.record(by) {
+                None => out.push(format!("{me}: acts by {by}, which is not a record here")),
+                Some(r) if r.personal => {
+                    out.push(format!("{me}: acts by {by}, which only one person sees"));
+                }
+                Some(_) => {}
+            }
+        }
+        if self.acts_by.is_empty() {
+            for a in self.actions.iter().filter(|a| a.stands) {
+                out.push(format!(
+                    "{me}: action {} lets it act for somebody, and nothing says what it does",
+                    a.id
+                ));
+            }
+            for r in self.runners.iter().filter(|r| r.when == When::Elsewhere) {
+                out.push(format!(
+                    "{me}: runner {} waits for other places, and it is never given any",
+                    r.id
+                ));
             }
         }
         let own = self.sync == SyncWay::Own;

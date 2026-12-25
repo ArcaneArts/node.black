@@ -11,8 +11,8 @@ use crate::talks::is_ours;
 use crate::{Inner, hold, ids, not_yet};
 use nbk_core::{ConnectionKind, Hidden, Level, Result};
 use nbk_driver::{
-    Answer, Ask, Blob, Body, Caller, Change, Cx, Error, Host, ID, Is, Moved, Node, Outcome, Person,
-    Query, Record, Server, Tally, Test, Value, Wire, async_trait,
+    Answer, Ask, Behind, Blob, Body, Caller, Change, Cx, Errand, Error, Host, ID, Is, Moved, News,
+    Node, Outcome, Person, Query, Ran, Record, Server, Tally, Test, Value, Wire, async_trait,
 };
 use nbk_store::{Error as Stored, Held};
 use std::collections::BTreeSet;
@@ -34,6 +34,8 @@ pub(crate) struct Eyes {
     personal: BTreeSet<String>,
     /// The driver, by its ID.
     brought_by: String,
+    /// Whether its kind does things in other nodes.
+    is_acting: bool,
     /// The node is only being made, so there is nothing in it yet.
     new: bool,
     /// Blobs that were stored for this call.
@@ -68,6 +70,14 @@ fn for_driver(e: nbk_core::Error) -> Error {
 }
 
 impl Eyes {
+    /// An error for a kind that never does anything elsewhere.
+    fn acts(&self) -> Answered<()> {
+        match self.is_acting {
+            true => Ok(()),
+            false => Err(Error::unsupported("acting in other nodes")),
+        }
+    }
+
     /// Keeps a blob until the call is over.
     pub fn hold(&self, blob: Held) {
         hold(&self.held).push(blob);
@@ -438,6 +448,46 @@ impl Host for Eyes {
         not_yet("asking another server").map_err(for_driver)
     }
 
+    async fn behind(&self, _node: &str) -> Answered<Option<Behind>> {
+        self.acts()?;
+        if self.new {
+            return Ok(None);
+        }
+        let id = self.node.parse().map_err(for_driver)?;
+        self.tree.behind(&id).map_err(for_driver)
+    }
+
+    async fn happened(&self, _node: &str, after: Option<i64>, limit: usize) -> Answered<News> {
+        self.acts()?;
+        // Whoever uses an action may not open what the one behind it can.
+        if self.run.is_none() || self.user.is_some() {
+            return Err(Error::broken("only a runner hears of other places"));
+        }
+        let id = self.node.parse().map_err(for_driver)?;
+        self.tree
+            .heard_elsewhere(&id, after, limit)
+            .map_err(for_driver)
+    }
+
+    async fn ask(&self, _node: &str, errand: Errand) -> Answered<Ran> {
+        self.acts()?;
+        let asker = match (&self.run, &self.caller) {
+            (Some(_), None) => None,
+            (None, Some(caller)) => Some(caller.clone()),
+            // Whatever else is asked ends up in front of others, or would be done
+            // by nobody.
+            _ => return Err(Error::broken("only a runner and an action can ask")),
+        };
+        let id = self.node.parse().map_err(for_driver)?;
+        // It asks another driver, and this thread is busy with this one.
+        let tree = self.tree.clone();
+        let asking = move || tree.errand(&id, asker.as_ref(), errand);
+        let asked = tokio::task::spawn_blocking(asking).await;
+        asked
+            .map_err(|e| Error::broken(e.to_string()))?
+            .map_err(for_driver)
+    }
+
     fn new_id(&self) -> String {
         // Without random numbers nothing else works either, and the next thing
         // that can fail says so.
@@ -471,6 +521,7 @@ impl Inner {
             user: me.map(|me| me.id().to_string()),
             caller: me.map(|me| me.caller.clone()),
             brought_by: known.brought_by.clone(),
+            is_acting: !known.kind.acts_by.is_empty(),
             personal: personal.map(|r| r.id.clone()).collect(),
             new,
             held: Mutex::default(),
