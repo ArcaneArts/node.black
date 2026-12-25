@@ -124,5 +124,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
 - Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
-- There can be as many connections as the system lets a program open files, which is only 256 on some Macs. After that, new ones are turned away. `nbk serve` has to raise that limit.
+- There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
+- Work that a driver does by itself, such as fetching mail or sending a reminder, does not run yet. The tree has to start it.
+- Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
