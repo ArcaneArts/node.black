@@ -20,8 +20,10 @@ export interface Panel {
   count?: number;
   children: ReactNode;
   /** `button` puts it behind a button where there is no room, and it opens as
-   * a flyout. `gone` leaves it out, for a look at what opens anyway. */
-  narrow?: 'button' | 'gone';
+   * a flyout. `foot` does the same, and on a phone the button stands next to
+   * `History`, which leaves more room for the name. `gone` leaves it out, for a
+   * look at what opens anyway. */
+  narrow?: 'button' | 'foot' | 'gone';
   /** Closed until someone asks for it. */
   closed?: boolean;
   /** To open and close it from outside. */
@@ -80,6 +82,22 @@ export function Screen<T = void>(props: {
   const { on: menu } = useMenuOn(acts.length > 0 ? (at) => openMenu({ at, about: name, acts, on: on as T }) : undefined);
   const showsPanel = panel && isOpen && roomy;
   const PanelIcon = panel?.icon ?? PanelRight;
+  const inFoot = narrow === 'foot' && width === 'phone' && foot !== undefined && foot !== null && foot !== false;
+  const button = panel && (roomy || narrow !== 'gone') && (
+    <button
+      type="button"
+      className="nb-act nb-panel-button"
+      data-kind={inFoot ? 'button' : 'icon'}
+      data-counted={panel.count ? '' : undefined}
+      aria-label={panel.count ? `${panel.name}, ${panel.count}` : panel.name}
+      title={panel.name}
+      aria-pressed={isOpen}
+      onClick={() => setOpen(!isOpen)}
+    >
+      <PanelIcon size={18} aria-hidden />
+      {panel.count !== undefined && <Count of={panel.count} />}
+    </button>
+  );
 
   return (
     <div className="nb-screen" data-room={room} data-beside={showsPanel || undefined}>
@@ -96,21 +114,7 @@ export function Screen<T = void>(props: {
               {who && <button type="button" className="nb-who" aria-label="Who has access" onClick={who.onPress}><Faces who={who.ids} here={who.here ?? []} /></button>}
               {acts.length > 0 && <ActMenu acts={acts} on={on as T} about={name} />}
               {tools}
-              {panel && (roomy || narrow === 'button') && (
-                <button
-                  type="button"
-                  className="nb-act nb-panel-button"
-                  data-kind="icon"
-                  data-counted={panel.count ? '' : undefined}
-                  aria-label={panel.count ? `${panel.name}, ${panel.count}` : panel.name}
-                  title={panel.name}
-                  aria-pressed={isOpen}
-                  onClick={() => setOpen(!isOpen)}
-                >
-                  <PanelIcon size={18} aria-hidden />
-                  {panel.count !== undefined && <Count of={panel.count} />}
-                </button>
-              )}
+              {!inFoot && button}
               {main}
             </div>
           </header>
@@ -118,14 +122,15 @@ export function Screen<T = void>(props: {
           {children}
         </div>
         {foot && (
-          <div className="nb-foot">
+          <div className="nb-foot" data-button={inFoot || undefined}>
             <div className="nb-feather" data-up aria-hidden><i /><i /><i /></div>
             {foot}
+            {inFoot && button}
           </div>
         )}
       </div>
       {showsPanel && <aside className="nb-panel" aria-label={panel.name} data-scroll>{panel.children}</aside>}
-      {panel && !roomy && narrow === 'button' && isOpen && <Dialog title={panel.name} onClose={() => setOpen(false)}><div className="nb-panel-in">{panel.children}</div></Dialog>}
+      {panel && !roomy && narrow !== 'gone' && isOpen && <Dialog title={panel.name} onClose={() => setOpen(false)}><div className="nb-panel-in">{panel.children}</div></Dialog>}
     </div>
   );
 }
