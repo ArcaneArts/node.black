@@ -131,8 +131,9 @@ impl Notices {
         if tells_out {
             show.push(Show {
                 id: "signed out".into(),
-                title: "You are signed out".into(),
-                body: "Nothing is synced until you sign in again.".into(),
+                // Somebody may have cut this computer off, and that is another thing to hear.
+                title: tray.title.clone(),
+                body: tray.note.clone().unwrap_or_default(),
                 opens: Opens::Page("/".into()),
                 quiet,
             });
