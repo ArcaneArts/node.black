@@ -317,14 +317,15 @@ mod tests {
         serde_json::from_value(json!({
             "id": id, "who": null, "ref": "node:k29x#event/ev1", "name": "Harbor", "what": "mentioned",
             "said": {"id": "begins", "text": "{title} is about to begin", "values": {"title": "Lunch"}, "holds": {}},
-            "file": null, "at": 5, "times": 1, "seen": false
+            "file": null, "at": 5, "times": 1, "seen": false, "quiet": false
         }))
         .unwrap()
     }
 
     #[test]
     fn a_few_are_told_one_by_one_and_many_at_once() {
-        let settings = serde_json::from_value(json!({"hours": null, "until": null, "nodes": []}));
+        let settings =
+            serde_json::from_value(json!({"hours": [], "zone": "UTC", "until": null, "nodes": []}));
         let settings: NoticeSettings = settings.unwrap();
         let clock = Clock {
             now: 10,
