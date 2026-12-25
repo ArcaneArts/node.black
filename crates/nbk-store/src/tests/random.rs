@@ -231,6 +231,9 @@ struct Woken {
     handed: bool,
 }
 
+/// Node, what, before, after, what it was, whose, and when.
+type Listed = (String, String, i64, i64, Value, Option<String>, i64);
+
 #[derive(Debug, Clone, Default)]
 struct Model {
     nodes: BTreeMap<String, Node>,
@@ -240,8 +243,7 @@ struct Model {
     wakes: Vec<Woken>,
     wakes_ever: i64,
     points: BTreeMap<(String, &'static str), BTreeSet<String>>,
-    /// Node, what, before, after, what it was, whose, and when.
-    changes: Vec<(String, String, i64, i64, Value, Option<String>, i64)>,
+    changes: Vec<Listed>,
     lines: Vec<(i64, String, String)>,
     /// Requests the central database knows.
     answers: BTreeMap<String, (String, i64)>,

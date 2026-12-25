@@ -91,7 +91,10 @@ impl Disk for ThisDisk {
 
 impl NewFile for File {
     fn flush_to_disk(&mut self) -> io::Result<()> {
-        if broken!("flushes only the ordinary way") || broken!("does not flush at all") {
+        if broken!("does not flush at all") {
+            return Ok(());
+        }
+        if broken!("flushes only the ordinary way") {
             return self.flush();
         }
         self.sync_all()
