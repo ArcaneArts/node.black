@@ -3,7 +3,7 @@
 
 import { go, type KindScreen, NodeScreen, replace, toPath, toRef, useKinds, useLinks, useRoute, withQuery } from '@node-black/app';
 import { type Connection, type Entry, refOf, type Removal, useAsk, useClient, useDo } from '@node-black/client';
-import { Act, ActRow, type Acts, acts, Browse, Copy, count, Dialog, Facts, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, size, Strip, Strong, Text, Used, useWords } from '@node-black/ui';
+import { Act, ActRow, type Acts, acts, Browse, Copy, count, Dialog, Facts, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, type Row, say, Section, show, size, Strip, Strong, Text, Used, useWords } from '@node-black/ui';
 import { ArrowRight, Folder, KeyRound, Laptop, Lock, Plug, Plus, Power, SlidersHorizontal, Unplug, UserRoundPlus, UserRoundX } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { type AccountPage, useAccount } from './account.ts';
@@ -158,7 +158,7 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
         } }} />}
         {one && connectionActs.flatMap((each) => (each === '-' || each.id === 'connection.opened' ? [] : [<Act key={each.id} do={{ ...each, ...(each.id === 'connection.change' && { label: 'Change' }) }} on={one} />]))}
         {avatar && given[0] && own(given[0].id).level && <Act do={{ label: `Change access to ${given[0].name}`, icon: SlidersHorizontal, not, does: () => go(withQuery(query, { share: refOf(given[0]?.id ?? '') })) }} />}
-        {avatar && manages && <Turn page={page} />}
+        {avatar && keeps && <Turn page={page} />}
       </ActRow>
       <Reach map={map} look={look(one)} label={`What ${one?.name ?? user.name} can reach`} onPress={press} />
       {(keeps || manages) && <Undoing key={one?.id ?? 'self'} page={page} through={one?.id} />}
@@ -177,7 +177,7 @@ function Turn({ page: { user, online } }: { page: AccountPage }) {
   if (!user) return null;
   const off = user.state === 'off';
   return <Act do={{
-    label: off ? `Turn ${user.name} on` : `Turn ${user.name} off`, icon: Power, not: () => (online ? undefined : OFFLINE), command: () => `nbk op turn_user user=${quoted(user.handle)} on=${off ? 'true' : 'false'}`,
+    label: off ? `Turn ${user.name} on` : `Turn ${user.name} off`, icon: Power, not: () => (online ? undefined : OFFLINE), command: () => `nbk users ${off ? '--on' : '--off'} ${user.handle}`,
     does: () => { act('turn_user', { user: user.id, on: off }).done.then(() => say(off ? `${user.name} is on again` : `${user.name} is signed out everywhere, and nothing is deleted`, () => { act('turn_user', { user: user.id, on: !off }); }), () => {}); },
   }} />;
 }
