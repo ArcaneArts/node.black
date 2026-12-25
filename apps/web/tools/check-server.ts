@@ -289,9 +289,7 @@ try {
     await line(lee, 'Sam writes this here.').waitFor({ state: 'detached' });
     await line(lee, 'And Lee writes that there.').waitFor();
   });
-  await settingsTogether({ sam, lee, origin, step });
   await step('they hear that it was shared, and that they are mentioned', lee, async () => {
-    await sam.goto(`${origin}/at/projects/launch.md`);
     await sam.locator('.nb-compose [contenteditable=true]').click();
     await sam.keyboard.type('Can you open that day, @le');
     await sam.getByRole('option', { name: /Lee/ }).waitFor();
@@ -303,6 +301,7 @@ try {
     await heard.getByText(/shared/).waitFor();
     await heard.getByText(/Can you open that day/).waitFor();
   });
+  await settingsTogether({ sam, lee, origin, step });
   await step('the passkey lets them in again', lee, async () => {
     await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
     await lee.getByRole('button', { name: 'Sign out', exact: true }).click();
