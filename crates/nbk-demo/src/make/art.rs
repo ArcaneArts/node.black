@@ -263,6 +263,27 @@ impl Scene {
         sum
     }
 
+    fn dot(&self, x: usize, y: usize, height: u16) -> [u8; 3] {
+        let at = |n: usize| (n as f32 + 0.5) / f32::from(height);
+        let color = self.point(at(x), at(y), 1.0 / f32::from(height));
+        let grain = (hash(x as i32, y as i32, self.seed + 99) - 0.5) * 0.02;
+        color.map(|c| ((c + grain).clamp(0.0, 1.0) * 255.0) as u8)
+    }
+
+    /// Paints a strip of it over another picture: around a place from the left,
+    /// 0 to 1, and so far to both sides, where 1 is the height.
+    pub fn paint_over(&self, on: &mut Picture, at: f32, far: f32) {
+        let high = f32::from(on.height);
+        let edge = |x: f32| ((x * high) as usize).min(usize::from(on.width));
+        let strip = edge((at * WIDE - far).max(0.0))..edge(at * WIDE + far);
+        for y in 0..usize::from(on.height) {
+            for x in strip.clone() {
+                let to = (y * usize::from(on.width) + x) * 3;
+                on.rgb[to..to + 3].copy_from_slice(&self.dot(x, y, on.height));
+            }
+        }
+    }
+
     /// Paints it.
     pub fn paint(&self, height: u16) -> Picture {
         let width = (f32::from(height) * WIDE) as u16;
@@ -270,10 +291,7 @@ impl Scene {
         let mut rgb = vec![0; w * h * 3];
         let row = |y: usize, out: &mut [u8]| {
             for (x, out) in out.as_chunks_mut::<3>().0.iter_mut().enumerate() {
-                let at = |n: usize| (n as f32 + 0.5) / f32::from(height);
-                let color = self.point(at(x), at(y), 1.0 / f32::from(height));
-                let grain = (hash(x as i32, y as i32, self.seed + 99) - 0.5) * 0.02;
-                *out = color.map(|c| ((c + grain).clamp(0.0, 1.0) * 255.0) as u8);
+                *out = self.dot(x, y, height);
             }
         };
         std::thread::scope(|scope| {
@@ -292,6 +310,7 @@ impl Scene {
 }
 
 /// A picture that was painted.
+#[derive(Clone)]
 pub struct Picture {
     width: u16,
     height: u16,
@@ -303,6 +322,12 @@ impl Picture {
     /// How wide and how high it is.
     pub fn size(&self) -> (u16, u16) {
         (self.width, self.height)
+    }
+
+    /// The color of one point.
+    pub fn at(&self, x: usize, y: usize) -> [u8; 3] {
+        let from = (y * usize::from(self.width) + x) * 3;
+        [self.rgb[from], self.rgb[from + 1], self.rgb[from + 2]]
     }
 
     /// As a photograph.

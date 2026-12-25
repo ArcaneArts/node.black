@@ -25,7 +25,22 @@ fn wrong(e: std::io::Error) -> nbk_driver::Error {
 impl Driver for Boxes {
     fn manifest(&self) -> Manifest {
         let text = |id: &str| FieldDef::new(id, id, Holds::Text);
+        let takes = vec![
+            text("title"),
+            FieldDef::new("fails", "Fails", Holds::Bool),
+            FieldDef::new("first", "First file", Holds::Blob),
+            FieldDef::new("password", "Password", Holds::Secret),
+            FieldDef::new("owner", "Owner", Holds::User),
+        ];
+        // The same without a folder.
+        let card = Kind {
+            input: takes.clone(),
+            records: vec![RecordDef::new("front", takes[..1].to_vec())],
+            actions: vec![ActionDef::new("which", "Which secret")],
+            ..Kind::records("card", "Card")
+        };
         let kind = Kind {
+            input: takes,
             records: vec![RecordDef::new(
                 "file",
                 vec![text("title").required(), text("text")],
@@ -49,16 +64,32 @@ impl Driver for Boxes {
             id: "boxes".into(),
             version: "0".into(),
             contract: CONTRACT,
-            kinds: vec![kind],
+            kinds: vec![kind, card],
         }
     }
 
     async fn create(&self, cx: &Cx, input: Fields) -> Did<Outcome> {
-        std::fs::write(cx.folder().await?.join("README"), "hello").map_err(wrong)?;
+        let mut text = "hello".to_owned();
+        if let Some(first) = input.get("first").and_then(Value::as_str) {
+            let mut first = cx.open_blob(first).await?;
+            text.clear();
+            first.from.read_to_string(&mut text).await.map_err(wrong)?;
+        }
+        if let Some(owner) = input.get("owner").and_then(Value::as_str) {
+            text = format!("{text} from {owner}");
+        }
+        if input.contains_key("password") {
+            text = format!("{text}, {}", input["password"]);
+        }
+        if cx.node.kind == "card" {
+            let front = Record::new("front", "front").with("title", text);
+            return Ok(Outcome::default().put(front));
+        }
+        std::fs::write(cx.folder().await?.join("README"), &text).map_err(wrong)?;
         if input.contains_key("fails") {
             return Err(nbk_driver::Error::bad_input("fails", "on purpose"));
         }
-        let readme = file("README", "hello");
+        let readme = file("README", &text);
         Ok(Outcome::default().say("put", &readme).put(readme))
     }
 
@@ -264,6 +295,59 @@ async fn a_folder_comes_and_goes_with_its_node() {
         more.as_i64().unwrap() - total.as_i64().unwrap() >= 10_000,
         "{total} {more}"
     );
+}
+
+/// What making something takes is checked like the input of an action, so it can
+/// be made from a file that was uploaded.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_is_made_with_what_its_kind_takes() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    stage.share("/", "sam", "write").await;
+    let upload = async |who: &Caller, text: &'static str| {
+        let op = nbk_core::Op::parse("upload", json!({})).unwrap();
+        let bytes = Box::new(text.as_bytes());
+        let blob = stage.tree.send(who, op.into(), bytes).await.unwrap();
+        serde_json::to_value(blob).unwrap()["id"].clone()
+    };
+    let make =
+        |kind: &str, input: Value| json!({ "in": "/", "name": kind, "kind": kind, "input": input });
+    let theirs = upload(&stage.dana, "of Dana").await;
+    let query = |kind: &str, of: &str| json!({ "ref": format!("/{kind}"), "query": { "kind": of, "limit": 9 } });
+
+    for (kind, of, field) in [("box", "file", "text"), ("card", "front", "title")] {
+        for (input, wrong, why) in [
+            (json!({ "nope": 1 }), "nope", "there is no such field"),
+            (json!({ "title": 1 }), "title", "expected Text"),
+            (
+                json!({ "owner": "nobody" }),
+                "owner",
+                "there is no user nobody",
+            ),
+            // Its name is no secret, and what is in it may be.
+            (json!({ "first": theirs }), "blob", "upload it first"),
+        ] {
+            let answer = stage.run(&sam, "create", make(kind, input)).await;
+            assert_eq!(answer, Err(Error::bad_input(wrong, why)), "{kind}");
+            let there = stage.names(&sam, "/").await;
+            assert!(!there.contains(&kind.to_owned()), "{there:?}");
+        }
+        let first = upload(&sam, "of Sam").await;
+        let input = json!({ "first": first, "owner": "sam", "password": "hunter2" });
+        stage.ok(&sam, "create", make(kind, input)).await;
+        let found = stage.ok(&sam, "query", query(kind, of)).await;
+        let text = found["items"][0]["fields"][field]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(text.starts_with("of Sam from "), "{text}");
+        assert!(!text.contains("from sam,"), "not the ID: {text}");
+        assert!(!text.contains("hunter2"), "{text}");
+        // It is kept, and the driver can use it from now on.
+        let which = json!({ "ref": format!("/{kind}"), "action": "which" });
+        let kept = stage.ok(&sam, "call", which).await["reply"].clone();
+        assert!(kept.is_string(), "{kept}");
+    }
 }
 
 /// Actions work on one folder one after the other.

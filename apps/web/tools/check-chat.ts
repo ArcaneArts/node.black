@@ -152,21 +152,23 @@ export const CHAT: Check[] = [
   {
     name: 'chat: opens at its end, and stays there while the editor starts', at: HARBOR, on: { ...desktop, ...still },
     async run(page) {
-      // Where the last message is, right after every frame from the first one. In
-      // it, things are still being put in their place.
+      // Where the last message is in every frame, from the first one. It is looked
+      // up right before the frame is painted, after everything was put in its
+      // place, because between two frames nobody sees anything.
       await page.addInitScript(() => {
         const tops: number[] = [];
-        const { port1, port2 } = new MessageChannel();
-        port2.onmessage = () => {
-          const last = [...document.querySelectorAll('[data-message]')].at(-1);
-          if (last) tops.push(Math.round(last.getBoundingClientRect().top));
-        };
         const look = () => {
-          port1.postMessage(null);
+          // Of all that watch for sizes, the one that was made last is told last.
+          const end = new ResizeObserver(() => {
+            end.disconnect();
+            const last = [...document.querySelectorAll('[data-message]')].at(-1);
+            if (last) tops.push(Math.round(last.getBoundingClientRect().top));
+          });
+          end.observe(document.documentElement);
           requestAnimationFrame(look);
         };
         Object.assign(window, { tops });
-        look();
+        requestAnimationFrame(look);
       });
       await page.reload();
       await open(page);

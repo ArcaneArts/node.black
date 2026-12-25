@@ -1,6 +1,6 @@
 //! Both sides change, and end up the same.
 
-use crate::{Case, DANA, SAM, mail};
+use crate::{Case, DANA, SAM, driver, mail};
 use nbk_driver::*;
 use nbk_mail_testserver::{Abilities, Lie};
 use std::time::{Duration, Instant};
@@ -339,7 +339,7 @@ async fn says_when_it_does_not_work() {
     let tries = case.server.connections();
     case.rig.run("sync").await.unwrap();
     let account = &case.rig.records("account")[0];
-    assert_eq!(account.text("state"), "stuck");
+    assert_eq!(account.text("state"), "refused");
     assert!(account.text("problem").contains("password"));
     assert_eq!(case.rig.notices().len(), 1);
     // It does not hammer on the door, and tells people once.
@@ -349,6 +349,14 @@ async fn says_when_it_does_not_work() {
     case.rig.run("listen").await.unwrap();
     assert_eq!(case.rig.notices().len(), 1);
     assert_eq!(case.server.connections(), tries + 2);
+    // Nor does anybody hear of it again because something else broke meanwhile.
+    for closed in [true, false] {
+        case.server.fault(|f| f.closed = closed);
+        for _ in 0..6 {
+            case.rig.run("sync").await.unwrap();
+        }
+    }
+    assert_eq!(case.rig.notices().len(), 1);
     // Right again.
     let input = case.sign_in("changed");
     case.rig
@@ -393,6 +401,141 @@ async fn hears_of_new_mail_at_once() {
         // The whole message is here with the first look.
         assert_eq!(case.message("Hot").text("subject"), "News");
     }
+}
+
+#[tokio::test]
+async fn a_message_that_is_listed_before_it_is_handed_over() {
+    for abilities in all() {
+        let case = Case::new(abilities).await;
+        some(&case, 3);
+        case.connect().await.unwrap();
+        // One that was there before, and one that comes in later.
+        case.server.fault(|f| f.withholds = [2].into());
+        case.sync().await;
+        assert_eq!(case.rig.records("message").len(), 2);
+        let new = case.comes(
+            "INBOX",
+            &mail("n@x", &format!("Dana <{DANA}>"), "News", "", "Hot"),
+        );
+        case.server.fault(|f| f.withholds = [2, new].into());
+        case.sync().await;
+        case.comes("INBOX", &mail("o@x", DANA, "More", "", "Next"));
+        case.sync().await;
+        assert_eq!(case.message("Next").text("subject"), "More");
+        assert_eq!(case.rig.records("message").len(), 3);
+        // Nobody is told that everything is here, and it asks again soon.
+        let account = &case.rig.records("account")[0];
+        assert_eq!(account.text("state"), "fetching");
+        assert!(case.rig.wakes()["sync"] <= case.rig.now() + 10_000);
+
+        case.server.fault(|f| f.withholds.clear());
+        let told = case.rig.notices().len();
+        case.sync().await;
+        assert_eq!(case.message("Hot").text("subject"), "News");
+        assert_eq!(case.message("Text 1").text("subject"), "Subject 1");
+        assert_eq!(case.rig.records("account")[0].text("state"), "fine");
+        assert!(!case.rig.wakes().contains_key("sync"));
+        // Only the new one is news.
+        let news = case.rig.notices().split_off(told);
+        assert_eq!(news, [(To::Everyone, "Dana: News".to_owned())]);
+        case.in_step();
+    }
+}
+
+#[tokio::test]
+async fn a_message_that_is_never_handed_over() {
+    for abilities in all() {
+        let case = Case::connected(abilities).await;
+        let bad = case.comes("INBOX", &mail("b@x", DANA, "Broken", "", "Never"));
+        case.server.fault(|f| f.withholds = [bad].into());
+        let mut pauses = Vec::new();
+        for _ in 0..12 {
+            case.rig.run("sync").await.unwrap();
+            pauses.push(case.rig.wakes()["sync"] - case.rig.now());
+        }
+        // Soon at first, then less and less often, and never not at all.
+        assert_eq!(pauses[..3], [5_000, 10_000, 20_000]);
+        assert_eq!(pauses[11], 60 * 60_000);
+        let account = &case.rig.records("account")[0];
+        let why = account.text("problem");
+        assert!(why.contains("does not hand over"), "{why}");
+        // The rest of the mail goes on.
+        case.comes("INBOX", &mail("g@x", DANA, "Good", "", "Fine"));
+        case.sync().await;
+        assert_eq!(case.message("Fine").text("subject"), "Good");
+        // It is gone there, so it is owed no more.
+        case.server.remove(SAM, "INBOX", bad);
+        case.sync().await;
+        let account = &case.rig.records("account")[0];
+        assert_eq!(
+            (account.text("state"), account.text("problem")),
+            ("fine", "")
+        );
+        assert!(!case.rig.wakes().contains_key("sync"));
+        case.in_step();
+    }
+}
+
+#[tokio::test]
+async fn a_server_that_is_gone_for_a_while() {
+    let case = Case::connected(Abilities::default()).await;
+    case.rig.run("listen").await.unwrap();
+    case.sync().await;
+    let account = || case.rig.records("account")[0].clone();
+    let health = async || {
+        let cx = case.rig.cx("sam", Level::Read);
+        format!("{:?}", driver().health(&cx).await.unwrap())
+    };
+    assert_eq!(health().await, "Fine");
+    // Whoever listens notices first, and the sync says it.
+    case.server.fault(|f| f.closed = true);
+    case.rig.run("listen").await.unwrap();
+    assert!(case.rig.wakes()["sync"] <= case.rig.now());
+    case.rig.run("sync").await.unwrap();
+    assert!(health().await.contains("Working"), "{}", health().await);
+    let why = account().text("problem").to_owned();
+    assert!(why.contains("hung up"), "{why}");
+    // Nobody is woken again and again, and it stays that way.
+    let next = case.rig.wakes()["sync"];
+    assert!(next > case.rig.now());
+    for _ in 0..8 {
+        assert!(case.rig.run("listen").await.is_err());
+        case.rig.run("sync").await.unwrap();
+    }
+    assert_eq!(account().text("state"), "stuck");
+    assert!(health().await.contains("Stuck"), "{}", health().await);
+    assert_eq!(case.rig.notices(), []);
+    // It is back, and whoever listens finds out.
+    some(&case, 1);
+    case.server.fault(|f| f.closed = false);
+    case.rig.run("listen").await.unwrap();
+    assert!(case.rig.wakes()["sync"] <= case.rig.now());
+    case.sync().await;
+    assert_eq!(case.message("Text 0").text("subject"), "Subject 0");
+    assert_eq!(health().await, "Fine");
+    case.in_step();
+}
+
+#[tokio::test]
+async fn a_password_that_comes_a_moment_later() {
+    let case = Case::new(Abilities::default()).await;
+    some(&case, 1);
+    case.connect().await.unwrap();
+    case.rig.keep_secret("password", None);
+    case.rig.run("sync").await.unwrap();
+    assert_eq!(case.rig.records("account")[0].text("state"), "new");
+    assert_eq!(case.rig.wakes()["sync"], case.rig.now() + 1000);
+    case.rig.keep_secret("password", Some("one"));
+    case.sync().await;
+    assert_eq!(case.rig.records("account")[0].text("state"), "fine");
+    assert_eq!(case.rig.notices(), []);
+    // One that never comes is something to say.
+    case.rig.keep_secret("password", None);
+    for _ in 0..10 {
+        case.rig.run("sync").await.unwrap();
+    }
+    assert_eq!(case.rig.records("account")[0].text("state"), "refused");
+    assert_eq!(case.rig.notices().len(), 1);
 }
 
 #[tokio::test]
