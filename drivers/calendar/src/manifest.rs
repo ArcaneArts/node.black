@@ -426,20 +426,11 @@ pub fn manifest() -> Manifest {
                 NoticeDef::new("their_answer", "{who} said {answer} to {title}"),
             ],
             runners: vec![
-                RunnerDef {
-                    id: "remind".into(),
-                    when: When::Changed,
-                },
-                RunnerDef {
-                    id: "fetch".into(),
-                    when: When::Asked,
-                },
+                RunnerDef::new("remind", When::Changed),
+                RunnerDef::new("fetch", When::Asked),
                 // Governments change their clocks, and an update of the program
                 // brings the new rules.
-                RunnerDef {
-                    id: "rules".into(),
-                    when: When::Every(86_400),
-                },
+                RunnerDef::new("rules", When::Every(86_400)),
             ],
             provides: vec![Provides {
                 shape: "events".into(),

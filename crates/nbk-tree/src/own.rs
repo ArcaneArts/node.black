@@ -200,6 +200,7 @@ impl Inner {
 
     /// The same for whoever has the turn already.
     pub fn settle_now(&self, node: &NodeId, me: Option<&Me>) -> Result<()> {
+        let _still = self.still(node)?;
         for tries in 0.. {
             let (place, entry) = self.place(node)?;
             let known = self.drivers.get(&entry.kind)?;
