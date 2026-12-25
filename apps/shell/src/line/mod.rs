@@ -5,6 +5,7 @@ mod address;
 mod http;
 mod keys;
 pub(crate) mod live;
+pub(crate) mod together;
 
 use crate::{handed, news};
 pub(crate) use http::client;
@@ -104,6 +105,8 @@ pub(crate) fn begin(app: &AppHandle) {
     // A key that cannot be read is no key. Then somebody signs in again.
     let key = place.as_ref().and_then(|_| keys::key(app).ok()?);
     *app.state::<Line>().now.blocking_write() = Now { place, key };
+    // Also for whoever signed in before there was this.
+    together::leave(app);
 }
 
 /// Where that server is. Links to it are ours too.
@@ -242,6 +245,7 @@ pub(crate) async fn auth(
         keys::keep(&app, Some(&key)).map_err(Fail::here)?;
         line.now.write().await.key = Some(key);
         let _ = app.emit("signed-in", ());
+        together::leave(&app);
     }
     Ok(answer)
 }
@@ -250,6 +254,9 @@ pub(crate) async fn auth(
 async fn forget(app: &AppHandle, line: &Line) -> Reply<()> {
     let had = line.now.write().await.key.take();
     keys::keep(app, None).map_err(Fail::here)?;
+    if let Some(key) = &had {
+        together::over(key);
+    }
     if let Some(folder) = file(app)?.parent() {
         news::forget(folder);
     }

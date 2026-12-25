@@ -219,6 +219,44 @@ pub fn near(host: &str, port: u16) -> Near {
     }
 }
 
+/// Keeps something for our other apps on this phone, or forgets it. `ios/Sources/Together.swift` has
+/// the other half. It does nothing in a build that may not.
+#[cfg(target_os = "ios")]
+pub fn keep_together(value: Option<&str>) {
+    unsafe extern "C" {
+        fn nbk_together_keep(value: *const std::ffi::c_char);
+    }
+    let value = value.and_then(|value| std::ffi::CString::new(value).ok());
+    let value = value
+        .as_ref()
+        .map_or(std::ptr::null(), |value| value.as_ptr());
+    // SAFETY: it is there until it returns, and it only reads it.
+    unsafe { nbk_together_keep(value) }
+}
+
+/// What one of our other apps kept.
+#[cfg(target_os = "ios")]
+#[must_use]
+pub fn together() -> Option<String> {
+    unsafe extern "C" {
+        fn nbk_together() -> *mut std::ffi::c_char;
+        fn free(it: *mut std::ffi::c_void);
+    }
+    // SAFETY: it is either nothing or a text of its own that ends, and it is ours to free, once.
+    unsafe {
+        let found = nbk_together();
+        if found.is_null() {
+            return None;
+        }
+        let text = std::ffi::CStr::from_ptr(found)
+            .to_str()
+            .ok()
+            .map(str::to_owned);
+        free(found.cast());
+        text
+    }
+}
+
 /// The plugin.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("nbk-phone")

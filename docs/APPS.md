@@ -350,6 +350,8 @@ node apps/shell/app.ts main iphone --device --release --no-share   # prints the 
 <ota>/scripts/deploy-ota.sh <that .app> --name "node.black" --slug nodeblack-main
 ```
 
+For one sign-in in all of them, add `--entitlements` with a file that has `keychain-access-groups` with `<team>.black.node.shared` in it. That needs no step on Apple's site.
+
 It chooses its own identifier for the app, so links and shared folders that depend on ours have to follow it.
 
 ## Why not Capacitor

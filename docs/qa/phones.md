@@ -9,10 +9,12 @@ Only the start was done step by step so far, on 25 December, for all six apps on
 | PHONE-3 | Type the first of those addresses, without `http://` if you like, and press Continue. A real iPhone asks about devices in your network: Allow | It says that nothing protects this connection. The button is "Go on without protection" now |
 | PHONE-4 | Look at the computer | "A device at … got through", with the address of the phone |
 | PHONE-5 | Press "Go on without protection", and sign in as `dana` | The main app shows the tree. Each other app opens on its own first page: the week, the channels, the repositories, the inbox, the notes |
+| PHONE-6 | On an iPhone, open a second app | "Dana is signed in at … in another app." "Go on as Dana" is all it takes |
+| PHONE-7 | In a browser, on the page of Dana, cut off the line of the phone, and open both apps again | Both ask for a sign-in |
 
 ## Not there yet
 
-- Each app asks for the address and the password by itself.
+- On Android each app asks for the address and the password by itself.
 - Tables has no app of its own. It is in the main app.
 - Sharing into an app from another one needs a build with a profile of its own. [NEEDS-YOU.md](../NEEDS-YOU.md) says how.
 
