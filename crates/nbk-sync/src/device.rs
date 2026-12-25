@@ -1,5 +1,6 @@
 //! The device: what it is made of, and who does the work.
 
+use crate::about::Out;
 use crate::cache::Cache;
 use crate::clash::Here;
 use crate::db::{Db, Tx, all, id, one};
@@ -96,8 +97,8 @@ pub(crate) struct Inner {
 pub(crate) struct Live {
     /// Whether the server answered the last time.
     pub online: bool,
-    /// Whether it said that we are signed out. Nothing is shown then.
-    pub out: bool,
+    /// Whether it said that we are signed out or cut off. Nothing is shown then.
+    pub out: Out,
     /// Whether it told us who we are since the program started. Before that,
     /// nothing is asked or sent, because it could be in somebody else's name.
     pub sure: bool,
@@ -184,6 +185,8 @@ impl Device {
         // Its name has to be safe from losing power too.
         folder.parent().map_or(Ok(()), crate::cache::flush_folder)?;
         let db = Db::open(folder)?;
+        // If the program ended before everything was gone, the first piece of work goes
+        // on with that.
         let out = db.read(about::out)?;
         let cache = Cache::open(&folder.join("contents"))?;
         let it = Inner {
@@ -324,6 +327,7 @@ impl Device {
         #[cfg(test)]
         crate::tests::faults::trace(&job, &done);
         self.it.finished(job, done)?;
+        self.it.forget_if_cut_off()?;
         // Another thread may have waited for this one.
         self.it.bell.notify_all();
         Ok(Step::Did)
@@ -388,7 +392,7 @@ impl Inner {
         if paused {
             return Ok(Err(None));
         }
-        let unsure = live.out || !live.sure;
+        let unsure = live.out != Out::No || !live.sure;
         if !live.online && now < live.ask_at {
             return Ok(Err(Some(live.ask_at - now)));
         }
@@ -531,12 +535,19 @@ impl Inner {
         if broken!("shows everything to somebody who is signed out") {
             return Ok(());
         }
+        let now = match why {
+            Error::Server(nbk_core::Error::CutOff) => Out::CutOff,
+            _ => Out::SignedOut,
+        };
         let mut live = self.live();
         live.sure = false;
-        let was_out = std::mem::replace(&mut live.out, true);
+        let before = live.out;
+        live.out = before.max(now);
         drop(live);
-        if !was_out {
-            self.note(|tx| about::set_out(tx, true))?;
+        if now > before {
+            self.save(|tx| about::set_out(tx, now))?;
+        }
+        if before == Out::No {
             self.tell(Heard::SignedOut(true));
             if why == Error::SomebodyElse {
                 self.tell(Heard::Trouble(why));
@@ -548,8 +559,9 @@ impl Inner {
     /// Whether anything of this device may be shown.
     pub fn may_show(&self) -> Result<()> {
         match self.live().out {
-            true => Err(nbk_core::Error::SignedOut.into()),
-            false => Ok(()),
+            Out::No => Ok(()),
+            Out::SignedOut => Err(nbk_core::Error::SignedOut.into()),
+            Out::CutOff => Err(nbk_core::Error::CutOff.into()),
         }
     }
 
