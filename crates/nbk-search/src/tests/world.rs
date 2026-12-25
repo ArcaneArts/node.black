@@ -128,6 +128,7 @@ impl World {
             handle: user.into(),
             name: name.into(),
             email: Some(format!("{user}@harbor.example")),
+            off: false,
         };
         self.with(|state| state.people.push(person));
     }

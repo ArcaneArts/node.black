@@ -6,5 +6,6 @@ mod drivers;
 mod live;
 mod nodes;
 mod past;
+mod search;
 mod stage;
 mod table;

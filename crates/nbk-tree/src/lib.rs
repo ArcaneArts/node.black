@@ -23,6 +23,7 @@ mod past;
 mod people;
 mod place;
 mod records;
+mod search;
 mod stored;
 mod trash;
 mod tree;
@@ -86,6 +87,8 @@ pub(crate) struct Inner {
     live: live::Live,
     defined: acting::Defined,
     turns: acting::Turns,
+    /// What searching uses, once somebody turned that on.
+    index: OnceLock<Arc<nbk_search::Index>>,
     /// This very tree, for calls to drivers, which outlive a borrow.
     this: OnceLock<Weak<Inner>>,
     /// Held while access is taken away, so that two people cannot both be the
