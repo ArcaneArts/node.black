@@ -786,6 +786,8 @@ The rule is stronger than leaving out results: **an answer is the same, down to 
 - The order never depends on how common a word is. That is how most search engines do it, and by watching the order somebody could measure what is in texts they cannot open.
 - A guess for a mistyped word only counts if it leads to something you can open. Otherwise hidden words could push out the one you meant.
 
+**And nobody finds what something used to say.** People clean up before they share: they rename a file, change a note, delete a record. Texts are read a moment after they change, or minutes after it during a large import. So everything in the index has a stamp of what it was made from. If a node has changes that were not read yet, each thing in it is compared with what is there now, and left out if it is not the same. What did not change is found as always. What did change is found again once it was read. If a driver cannot read the new text, the old one is removed all the same.
+
 A page says where it ended with a time and a count, and with nothing about the index.
 
 | Claim | How we know |
@@ -794,10 +796,11 @@ A page says where it ended with a time and a count, and with nothing about the i
 | Hidden things change nothing | Two organizations that differ only in what one person cannot open. Their answers and suggestions are equal letter for letter, also where limits are reached and words are guessed. |
 | A change of access counts at once | The same comparison after sharing, limiting, moving and trashing, before the index did any work |
 | While the index is behind, nothing hidden is shown | Random changes with the index always late, and the tree's own check switched off |
+| Whatever is shown is what is there now | Random changes to names, texts and access with the index always late. Every title and piece of text in an answer is compared with the tree at that moment. An agent that attacked the first version found the gap this closes. |
 | Killed at any moment, it is right afterwards | A real process killed at random moments, over and over, and every answer compared with those of a fresh index |
 | What you look for comes first | A made-up company with 3,000 things and 111 searches that were written before anybody saw a result. At least 95 in 100 are first. |
 
-Time is not hidden. A word that is in very many texts takes a little longer, whoever they belong to.
+Time is not hidden. A word that is in thousands of closed texts takes about a millisecond longer than one that is nowhere, and one that is in a few does not. [KNOWN.md](KNOWN.md#search) has the numbers.
 
 ### How it knows quickly
 

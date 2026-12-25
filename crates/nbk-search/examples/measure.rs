@@ -297,7 +297,11 @@ impl Source for Tree {
             }
         };
         scraped.pieces = vec![piece];
+        scraped.stamp = "1".into();
         Ok(Some(scraped))
+    }
+    fn stamp(&self, _: &NodeId, _: Option<&Moved>) -> Result<Option<String>> {
+        Ok(Some("1".into()))
     }
     fn people(&self) -> Result<Vec<Person>> {
         let person = |user: &&str| Person {
