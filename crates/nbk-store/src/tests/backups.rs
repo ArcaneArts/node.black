@@ -281,6 +281,9 @@ fn an_old_mark_only_removes_what_was_deleted() {
     sql(
         &folder.path().join("org.db"),
         "DELETE FROM nodes WHERE id = 'kept';
+         DROP INDEX changes_of_place; DROP INDEX wakes_by_runner;
+         ALTER TABLE wakes DROP COLUMN through;
+         CREATE INDEX wakes_by_runner ON wakes (node, runner, user, number);
          DROP TABLE about; ALTER TABLE wakes DROP COLUMN handed;
          ALTER TABLE marks DROP COLUMN gone; PRAGMA user_version = 7;
          INSERT OR IGNORE INTO marks VALUES ('gone'), ('kept');",
