@@ -263,5 +263,21 @@ async fn an_invitation_an_answer_and_a_reminder() {
             "2027-01-07T18:00 Regatta"
         ]
     );
+
+    // The history keeps who it was. Whoever shows it puts in the name they have
+    // by then.
+    let gone = call(&id, &sams, "uninvite", json!({ "guests": ["Dana"] }));
+    stage.ok_as(&sam, "call", gone).await;
+    let me = stage.ok_as(dana, "me", json!({})).await["user"]["id"].clone();
+    let history = json!({ "ref": sams });
+    let history = stage.ok_as(&sam, "history", history).await;
+    for id in ["user_answer", "uninvited_user"] {
+        let all = history["items"].as_array().unwrap().iter();
+        let mut all = all.flat_map(|it| it["said"].as_array().unwrap());
+        let said = all.find(|said| said["id"] == id).expect(id);
+        let user = (&said["values"]["user"], &said["holds"]["user"]);
+        assert_eq!(user, (&me, &json!("user")), "{said}");
+        assert_eq!(said["values"]["who"], Value::Null, "{said}");
+    }
     assert!(stage.trouble().is_empty(), "{:?}", stage.trouble());
 }

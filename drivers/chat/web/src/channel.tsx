@@ -1,16 +1,16 @@
 // The page of a channel, and of a conversation between a few people.
 
-import { go, type KindScreen, NodeScreen, toSearch, useAddress, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
-import { type Entry, Unreachable, useAsk, useClient } from '@node-black/client';
-import { Act, type Acts, acts, Compose, type ComposeHandle, type Lead, Loading, Nothing, NotHere, type Panel, Screen, Thread, type ThreadHandle, useWidth } from '@node-black/ui';
+import { go, type KindScreen, NodeScreen, toRef, toSearch, useAddress, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
+import { type Entry, refToRecord, Unreachable, useAsk, useClient } from '@node-black/client';
+import { Act, acts, type Acts, Compose, type ComposeHandle, DropArea, type Lead, Loading, NotHere, Nothing, type Panel, Screen, Thread, type ThreadHandle, useWidth } from '@node-black/ui';
 import { ArrowUpToLine, Info, MessageSquare, MessageSquareDot, Search } from 'lucide-react';
 import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { About } from './about.tsx';
 import * as doing from './doing.ts';
-import { lineActs, type Line, plain, useLines, usePeople } from './lines.tsx';
-import type { Said } from './model.ts';
+import { lineActs, type Line, useLines, usePeople } from './lines.tsx';
+import { inShort, type Said } from './model.ts';
 import { outboxOf } from './outbox.ts';
-import { useBegin, useNewThread, useTalk, useWanted } from './talk.ts';
+import { useBegin, useFolder, useNewThread, useTalk, useWanted } from './talk.ts';
 import { Closed, useThreadPage } from './thread.tsx';
 
 /** Where the page is shown in the Chat app: beside the list, or after it. */
@@ -66,10 +66,11 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
   const { me } = client;
   const { ref } = node;
   const { query } = useRoute();
+  const roomy = useWidth() === 'desktop';
   const direct = node.kind === 'direct';
   const { begin, newFrom: first } = useBegin(ref, wanted);
   const talk = useTalk(ref, begin);
-  const lines = useLines(ref, talk, false);
+  const lines = useLines(node, talk, false);
   const { suggest } = usePeople(node);
   const { typing, tell, wrote } = doing.useTyping(ref);
   const reading = doing.useReading(ref);
@@ -79,6 +80,8 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
   const bar = useRef<ComposeHandle>(null);
   const [editing, setEditing] = useState<Said | null>(null);
   const [answering, setAnswering] = useState<Said | null>(null);
+  const [about, setAbout] = useState(false);
+  const into = useFolder(node);
 
   // The line above what is new stays while somebody reads. It moves when they
   // come back to a window that went on without them.
@@ -134,7 +137,11 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
   const mayWrite = node.level === 'write' || node.level === 'admin';
   const panel: Panel = thread
     ? { name: 'Thread', icon: MessageSquare, open: true, onOpen: (open) => { if (!open) go(withQuery(query, { thread: null })); }, children: <Beside key={thread} node={node} root={thread} at={threadAt} /> }
-    : { name: 'About', icon: Info, closed: true, children: <About node={node} /> };
+    : {
+      name: 'About', icon: Info, open: about, onOpen: setAbout,
+      // On a phone it lies over the talk that somebody wants to go to.
+      children: <About node={node} onMessage={(id) => { if (!roomy) setAbout(false); go(home ? `${home.to}/${id}` : toRef(refToRecord(ref, 'message', id))); }} />,
+    };
 
   const foot = node.level === 'read' ? <Compose label="" not={<Closed node={node} />} onSend={() => false} />
     : !mayWrite || draft.start === null ? undefined
@@ -143,16 +150,17 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
         ref={bar} key={editing ? `edit-${editing.id}` : 'message'} suggest={{ '@': suggest }}
         label={editing ? 'Edit' : direct ? (home ? `Message ${short(home.name)}` : 'Message') : `Message #${short(node.name)}`}
         {...(editing ? { start: editing.text, about: 'Editing', onNotAbout: () => setEditing(null) }
-          : { start: draft.start, onText: draft.keep, onTyping: tell, ...(answering && { about: plain(answering.text), onNotAbout: () => setAnswering(null) }) })}
-        onUp={() => { const own = said.findLast((one) => one.from === me && !one.gone); if (own && !editing) setEditing(own); }}
-        onSend={(text) => {
+          : { start: draft.start, onText: draft.keep, onTyping: tell, ...(answering && { about: inShort(answering), onNotAbout: () => setAnswering(null) }) })}
+        onUp={() => { const own = said.findLast((one) => one.from === me && !one.gone && !one.brought); if (own && !editing) setEditing(own); }}
+        files={!editing}
+        onSend={(text, files) => {
           if (editing) {
             if (text === '') return false;
             if (text !== editing.text) doing.edit(client, ref, editing, text);
             setEditing(null);
             return undefined;
           }
-          outboxOf(client).send(ref, text, answering ? { answers: answering.id } : {});
+          outboxOf(client).send(ref, text, answering ? { answers: answering.id } : {}, files, into);
           setAnswering(null);
           handle.current?.goToEnd();
           return undefined;
@@ -161,6 +169,7 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
     );
 
   return (
+    <DropArea says={() => (into ? 'Drop to add it to the folder and send it' : 'Drop to send it')} {...(mayWrite && !editing && { onFiles: (files: File[]) => { bar.current?.add(files); bar.current?.focus(); } })}>
     <NodeScreen
       node={node} acts={pageActs} panel={panel} foot={foot} {...(home && { title: home.name, lead: home.lead, back: home.back })}
       tools={(
@@ -184,5 +193,6 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
           />
         )}
     </NodeScreen>
+    </DropArea>
   );
 }
