@@ -327,6 +327,20 @@ export const CALENDAR: Check[] = [
     },
   },
   {
+    name: 'calendar: an invitation in a calendar one can open is answered there, without a copy', at: '/notices?invited', on: desktop,
+    async run(page) {
+      await page.getByText('invited you to Check the engines').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Yes' }).waitFor();
+      same(await dialog.getByText('Put it in').count(), 0, 'asks for a calendar');
+      await dialog.getByRole('button', { name: 'Yes' }).click();
+      await page.getByText('You said yes', { exact: true }).waitFor();
+      await page.waitForURL(/week\/2026-12-21/);
+      await event(page, 'Check the engines').waitFor();
+      same(await event(page, 'Check the engines').count(), 1, 'how often it is there');
+    },
+  },
+  {
     name: 'calendar: an invitation from a calendar one cannot open is answered from its notice', at: '/notices?invited', on: desktop,
     async run(page) {
       await page.getByText('invited you to Harbor party').click();
