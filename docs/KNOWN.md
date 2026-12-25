@@ -21,12 +21,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Each message is held in memory once while it is fetched or sent. More than 100 MB is not fetched, and more than 25 MB of files is not sent.
 - When a label that only is a mark on a message gets another name, the server keeps the old one.
 
-## Drafts
-
-- Zooming a picture with a trackpad in Safari was written and never tried there.
-
 ## Components
 
+- Zooming a picture with a trackpad in Safari was written and never tried there.
 - Only tried in Chromium. Safari and Firefox have not been looked at.
 - `Thread` draws every message it is given. It was tried with 200 at a time out of 100,000.
 - On an iPhone, adding older messages while the page still glides may stop the glide. That was not tried on a real one.
@@ -42,7 +39,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Web app
 
 - There is no server behind it yet. `apps/web` runs on made-up data in memory.
-- A user has no page of their own yet, only a look beside the list.
+- The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
+- A folder on that map shows at most twelve folders in it, and three levels.
+- Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
 - There is no preview for PDFs and office documents. They can be downloaded.
 - Comments on words are only in the list. The page does not mark the words, and new ones cannot point at any.
 - An older version of a page does not show what it changed. Code does.

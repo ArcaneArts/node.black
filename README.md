@@ -10,7 +10,7 @@ Open source and self-hostable, including on a machine that never touches the int
 
 **Status: building the foundation.** The driver contract and storage are done, and the tree is next. There is nothing to run yet beyond `cargo test`.
 
-The first screens can be opened in a browser. They use made-up data. [How to open them](drafts/README.md).
+The first screens can be opened in a browser: `pnpm install`, then `pnpm --dir apps/web dev`. They use made-up data. [More about them](packages/app/README.md).
 
 - [Decisions and notes](docs/DECISIONS.md): what is settled, what is assumed, and the open questions. Start here.
 - [Design](docs/DESIGN.md): what we build first, how it works and in what order

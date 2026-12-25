@@ -1,15 +1,15 @@
 // One account, for a person or an AI. The largest part shows what an AI can
 // reach and what it has opened, because that is what goes wrong quietly.
 
-import { go, type KindScreen, NodeScreen, replace, toPath, toRef, useRoute, withQuery } from '@node-black/app';
-import { type Connection, refOf, useAsk, useClient, useDo } from '@node-black/client';
-import { Act, ActRow, type Acts, acts, Browse, Copy, count, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, Dialog, size, Strip, Text, Used, useWords } from '@node-black/ui';
-import { ArrowRight, KeyRound, Laptop, Lock, Plug, Plus, Power, SlidersHorizontal, Unplug, UserRoundPlus, UserRoundX } from 'lucide-react';
+import { go, type KindScreen, NodeScreen, replace, toPath, toRef, useKinds, useRoute, withQuery } from '@node-black/app';
+import { type Connection, type Entry, refOf, useAsk, useClient, useDo } from '@node-black/client';
+import { Act, ActRow, type Acts, acts, Browse, Copy, count, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, Dialog, size, Strip, Text, Used, useWords } from '@node-black/ui';
+import { ArrowRight, Folder, KeyRound, Laptop, Lock, Plug, Plus, Power, SlidersHorizontal, Unplug, UserRoundPlus, UserRoundX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { type AccountPage, useAccount } from './account.ts';
 import { addressOf, Connect } from './connect.tsx';
 import { Reach } from './map.tsx';
-import { called, covers, flat, isLoose, type Spot, used, without, withIt } from './reach.ts';
+import { called, covers, flat, isLoose, keptOut, type Spot, used, wayTo, without, withIt } from './reach.ts';
 import { UndoLine } from './undo-line.tsx';
 import { isIdle, type Way, Ways } from './ways.tsx';
 
@@ -38,9 +38,9 @@ export default function User({ node }: KindScreen) {
 }
 
 function ConnectHere({ page, changing, onClose, onDone }: { page: AccountPage; changing?: Connection; onClose: () => void; onDone?: (one: Connection) => void }) {
-  const { user, locked, own, said, map, who } = page;
-  if (!user || !locked || !map) return null;
-  return <Connect user={user} map={locked} own={(id) => own(id).level} said={said} holds={flat(map).find((one) => one.id === who)?.children.map((one) => one.name) ?? []} {...(changing && { changing })} onClose={onClose} onDone={(one) => onDone?.(one)} />;
+  const { user, own, said, map, who } = page;
+  if (!user || !map) return null;
+  return <Connect user={user} map={map} own={(id) => own(id).level} said={said} holds={flat(map).find((one) => one.id === who)?.children.map((one) => one.name) ?? []} {...(changing && { changing })} onClose={onClose} onDone={(one) => onDone?.(one)} />;
 }
 
 /** What can be done with one connection. The same on its tile and in lists. */
@@ -69,7 +69,7 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
   const act = useDo();
   const { day } = useWords();
   const { query } = useRoute();
-  const { who, user, map, avatar, keeps, manages, online, now, ais, look, said, own, openedOf } = page;
+  const { who, user, users, me, map, avatar, keeps, manages, online, now, ais, look, said, own, openedOf } = page;
   const connectionActs = useConnectionActs(page);
   const ways: Way[] = avatar || !user ? [] : [...(keeps ? [] : [{ id: 'self', name: user.name, look: look(undefined) }]), ...ais.map((of) => ({ id: of.id, name: of.name, look: look(of), of }))];
   const chosen = ways.find((one) => one.id === query.get('through')) ?? ways[0];
@@ -116,11 +116,19 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
   }
   const writes = given.filter((spot) => own(spot.id).given?.level !== 'read');
   const reads = given.filter((spot) => own(spot.id).given?.level === 'read');
-  const names = (all: Spot[]) => listed(all.map((spot) => { const until = own(spot.id).given?.until; return `${spot.id === map.id ? `everything in ${map.name}` : called(map, spot.id, who)}${until ? ` until ${day(until)}` : ''}`; }), { most: 4 });
+  const names = (all: Spot[]) => listed(all.map((spot) => {
+    const until = own(spot.id).given?.until;
+    // Said once, for the outermost folder that was given.
+    const inner = given.some((up) => up.id !== spot.id && wayTo(map, spot.id).includes(up));
+    const out = inner ? [] : keptOut(spot, (id) => own(id).level !== null || id === who);
+    const except = out.length === 0 ? '' : ` except ${out.length > 2 ? count(out.length, 'folder') : listed(out.map((one) => called(map, one.id, who)))}`;
+    return `${spot.id === map.id ? `everything in ${map.name}` : called(map, spot.id, who)}${except}${until ? ` until ${day(until)}` : ''}`;
+  }), { most: 4 });
+  const gaps = avatar && !isOff ? flat(map).flatMap((spot) => own(spot.id).through.map((id) => ({ spot, id }))) : [];
   const did = times > 0 && <> In 30 days it <Mark full>opened things {count(times, 'time')}{opened?.more && ' or more'}</Mark>{opened?.by && `, in ${count(opened.by.size, 'folder')}`}.</>;
   return (
     <>
-      {manages && !keeps && <Strip title="You see this because you manage users.">What {user.name} keeps in their own folder stays closed to you.</Strip>}
+      {manages && !keeps && <Strip tone="quiet" title="You see this because you manage users.">What {user.name} keeps in their own folder stays closed to you.</Strip>}
       {ways.length > 0 && (
         <Section title={keeps ? 'What can act as you' : `${user.name}, and what can act as ${user.name}`}>
           <Ways ways={ways} map={map} chosen={chosen?.id ?? ''} now={now} acts={connectionActs} onChoose={(id) => replace(withQuery(query, { through: id }))} />
@@ -134,6 +142,11 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
           : <><b>{user.name}</b> can {writes.length > 0 && <>open and change <Mark>{names(writes)}</Mark></>}{writes.length > 0 && reads.length > 0 && ', and '}{reads.length > 0 && <>open <Mark>{names(reads)}</Mark></>}.{avatar ? did : ` What ${user.name} opens is in each folder's own log.`}</>}
       </Headline>
       {avatar && given.length === 0 && <Text quiet>Open a folder you decide about, press Share, and add {user.name} the way you would add a person.</Text>}
+      {gaps.map(({ spot, id }) => (
+        <Strip key={`${spot.id}-${id}`} tone="attention" act={{ label: 'Look', does: () => go(withQuery(query, { share: refOf(spot.id) })) }}>
+          {id === me?.user.id ? 'You are' : `${users.find((each) => each.id === id)?.name ?? 'Somebody'} is`} kept out of {spot.name}, and can get in through {user.name}.
+        </Strip>
+      ))}
       <ActRow>
         {loose && one && <Act do={{ label: `Keep only ${least.length < 3 ? nameOf(least) : `the ${least.length} folders it used`}`, not, does: () => {
           const before = one.limits.only;
@@ -249,10 +262,10 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
       {avatar && keeps && (
         <Section title={ais.length === 0 ? 'No AI connects here yet' : count(ais.length, 'connection')}>
           <List label="Connections" rows={ais.map(row)} acts={connectionActs} />
-          <Copy text={addressOf(user.handle, true)} />
-          {keepers.length > 0 && <Strip who={keepers.map((one) => one.id)}>{listed(keepers.toSorted((a, b) => Number(b.id === me?.user.id) - Number(a.id === me?.user.id)).map(nameOf))} can connect AIs to it, and see what it sees.</Strip>}
         </Section>
       )}
+      {avatar && keeps && <Copy text={addressOf(user.handle, true)} />}
+      {avatar && keepers.length > 0 && <Strip who={keepers.map((one) => one.id)}>{listed(keepers.toSorted((a, b) => Number(b.id === me?.user.id) - Number(a.id === me?.user.id)).map(nameOf))} can connect AIs to it, and see what it sees.</Strip>}
       {usage && <Used limit={usage.quota} parts={parts}><Go quiet to={`${location.pathname}?files`}>Open folder</Go></Used>}
       {usage && usage.quota !== null && total > usage.quota * 0.9 && <Strip tone="attention" title={`${size(Math.max(0, usage.quota - total))} left.`}>New files stop coming in when it is full.</Strip>}
       {devices.length > 0 && <Section title="Devices"><List label="Devices" rows={devices.map(row)} acts={connectionActs} /></Section>}
@@ -260,11 +273,31 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
         <Section title={`Managing ${user.name}`}>
           <ActRow>
             {!avatar && <Turn page={page} />}
+            <Act do={{ label: 'Quota', icon: SlidersHorizontal, not: () => (page.online ? undefined : OFFLINE), does: () => { show((close) => <Quota name={user.name} home={home} onClose={close} />); } }} />
             <Act do={{ label: `Remove ${user.name}`, icon: UserRoundX, not: () => (page.online ? undefined : OFFLINE), does: () => { show((close) => <Remove page={page} onClose={close} />); } }} />
           </ActRow>
         </Section>
       )}
     </>
+  );
+}
+
+function Quota({ name, home, onClose }: { name: string; home: string; onClose: () => void }) {
+  const act = useDo();
+  const { data } = useAsk('get_settings', { ref: home });
+  const now = data?.quota;
+  return (
+    <Dialog title={`How much ${name} may store`} onClose={onClose}>
+      <Form
+        fields={[{ id: 'gb', name: 'Quota', holds: 'number', unit: 'GB', help: 'Leave it empty for no limit.' }]} start={now ? { gb: now / 1e9 } : {}} does="Save" onCancel={onClose}
+        onSave={async ({ gb }) => {
+          const it = act('set_quota', { ref: home, bytes: typeof gb === 'number' ? Math.round(gb * 1e9) : null });
+          await it.done;
+          say(typeof gb === 'number' ? `${name} may store ${size(gb * 1e9)}` : `${name} has no limit`, it.undo);
+          onClose();
+        }}
+      />
+    </Dialog>
   );
 }
 
@@ -292,8 +325,9 @@ const MAY = { read: 'can open it', write: 'can change it', admin: 'decides who g
 
 /** Somebody else, seen by an ordinary member: who they are, and what you both
  * have. */
-function Member({ page: { user, map, own, who } }: { page: AccountPage }) {
+function Member({ page: { user, map, own, who, entries } }: { page: AccountPage }) {
   const { day } = useWords();
+  const { leadOf } = useKinds();
   if (!user || !map) return null;
   const both = flat(map).filter((spot) => spot.id !== who && own(spot.id).given && own(spot.id).level).toSorted((a, b) => Number(a.id === map.id) - Number(b.id === map.id));
   return (
@@ -301,7 +335,7 @@ function Member({ page: { user, map, own, who } }: { page: AccountPage }) {
       <Heading lead={{ face: who }} name={user.name}>Here since {day(user.made)}</Heading>
       <Section title="What you both have">
         {both.length === 0 ? <Text quiet>Nothing yet. Open a folder and press Share to add {user.name}.</Text> : (
-          <List label="What you both have" rows={both.map((spot): Row => ({ id: spot.id, name: spot.id === map.id ? map.name : called(map, spot.id, who), to: toRef(refOf(spot.id)), end: `${user.name} ${MAY[own(spot.id).level ?? 'read']}` }))} />
+          <List label="What you both have" rows={both.map((spot): Row => ({ ...(entries.get(spot.id) ? leadOf(entries.get(spot.id) as Entry) : { icon: Folder }), id: spot.id, name: spot.id === map.id ? map.name : called(map, spot.id, who), to: toRef(refOf(spot.id)), end: `${user.name} ${MAY[own(spot.id).level ?? 'read']}` }))} />
         )}
       </Section>
       <Text quiet>{user.name}'s own folder is for {user.name} only.</Text>

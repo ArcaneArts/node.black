@@ -129,7 +129,7 @@ export function tidewater(now: number = THEN): World {
     nodes: [
       { id: 'root', name: 'Tidewater', kind: 'folder', parent: null, by: 'dana', at: ago(3, MINUTE), shares: { dana: share('admin'), sam: share('write'), lee: share('read') } },
       folder('users', 'users', 'root', 'dana', ago(9, DAY)),
-      user('sam', 'Sam', 4_300_000_000, 'sam', ago(1, HOUR), { quota: 50_000_000_000 }),
+      user('sam', 'Sam', 4_300_000_000, 'sam', ago(1, HOUR), { made: Date.UTC(2024, 2, 3), quota: 50_000_000_000 }),
       folder('journal', 'journal', 'sam', 'sam', ago(1, DAY)),
       file('december', 'december.md', 'journal', 'sam', ago(1, DAY), 9_000, { text: '# December\n\nCold enough that the ropes are stiff. Nobody went out.\n' }),
       folder('scans', 'scans', 'sam', 'sam', ago(1, HOUR)),
@@ -138,9 +138,9 @@ export function tidewater(now: number = THEN): World {
       folder('taxes', 'taxes', 'sam', 'sam', ago(40, DAY)),
       file('taxes-2025', 'taxes 2025.pdf', 'taxes', 'sam', ago(40, DAY), 311_000_000),
       file('tax-letter', 'letter from the tax office.pdf', 'taxes', 'sam', ago(44, DAY), 1_000_000),
-      user('dana', 'Dana', 41_200_000_000, 'dana', ago(4, MINUTE)),
-      user('lee', 'Lee', 9_700_000_000, 'lee', ago(12, MINUTE), { quota: 20_000_000_000 }),
-      user('claude', 'Claude', 212_000_000, 'dana', ago(3, DAY), { avatar: true, quota: 5_000_000_000, shares: { dana: share('admin'), lee: share('admin') } }),
+      user('dana', 'Dana', 41_200_000_000, 'dana', ago(4, MINUTE), { made: Date.UTC(2023, 8, 11) }),
+      user('lee', 'Lee', 9_700_000_000, 'lee', ago(12, MINUTE), { made: Date.UTC(2024, 4, 20), quota: 20_000_000_000 }),
+      user('claude', 'Claude', 212_000_000, 'dana', ago(3, DAY), { made: ago(60, DAY), avatar: true, quota: 5_000_000_000, shares: { dana: share('admin'), lee: share('admin') } }),
 
       folder('projects', 'projects', 'root', 'claude', ago(3, MINUTE), { shares: { sam: share('admin') } }),
       folder('api', 'api', 'projects', 'claude', ago(3, MINUTE), { shares: { lee: share('write'), claude: share('write', { until: now + 7 * DAY }) } }),

@@ -1,5 +1,5 @@
 import type { Happened, Undone } from '@node-black/client';
-import { Act, Canvas, count, List, Section, useWords } from '@node-black/ui';
+import { Act, Canvas, count, List, Section, Strip, useWords } from '@node-black/ui';
 import { Undo2 } from 'lucide-react';
 import { type CSSProperties, useState } from 'react';
 import './users.css';
@@ -68,9 +68,10 @@ export function UndoLine({ changes, stays, end, undone, not, onUndo, onPutBack, 
         </div>
       </Canvas>
       {left.length > 0 && (
-        <Section title={undone ? 'Skipped, because others changed it since' : 'Undo skips what others changed since'} quiet>
+        <>
+          <Strip tone="attention">{undone ? 'Skipped, because others changed it since' : 'Undo skips what others changed since'}</Strip>
           <List label="What stays" rows={left.map((one) => ({ id: String(one.change), name: one.name, to: to(one.ref), note: one.why.why === 'changed_since' ? `${one.why.who.user?.name ?? 'Somebody'}, ${clock(one.why.at)}` : 'It cannot be undone' }))} />
-        </Section>
+        </>
       )}
     </Section>
   );

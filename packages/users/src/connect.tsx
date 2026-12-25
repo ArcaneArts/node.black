@@ -59,7 +59,7 @@ export function Connect({ user, map, own, said, holds, changing, onClose, onDone
       <Form
         fields={[
           { id: 'name', name: 'Name', holds: 'text', required: true, example: 'backup script', help: `History will say "${user.name}${user.avatar ? '' : `, through ${String(values.name || '…').slice(0, 60)}`}"` },
-          ...(user.avatar ? [] : [{ id: 'level', name: 'What may it do?', holds: { one_of: ['read', 'write'] }, options: { read: { name: 'Only open things' }, write: { name: 'Open and change things' } }, help: 'Either way it can never decide who has access.' } as const]),
+          ...(user.avatar ? [] : [{ id: 'level', name: 'What may it do?', holds: { one_of: ['read', 'write'] }, options: { read: { name: 'Only open things' }, write: { name: 'Also change them' } }, help: 'Either way it can never decide who has access.' } as const]),
         ]}
         start={values} does={changing ? 'Save' : 'Make the key'} onCancel={onClose} onChange={setValues}
         onSave={async (now) => {

@@ -17,6 +17,8 @@ export interface Seed {
   parent: string | null;
   by?: string | undefined;
   at?: number | undefined;
+  /** When it was made, if that was long before it last changed. */
+  made?: number | undefined;
   bytes?: number | undefined;
   text?: string | undefined;
   /** Where a browser finds its contents. */
@@ -145,7 +147,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const versions = seed.versions?.map((one, i): Version => ({ rev: i + 1, by: one.by, at: one.at, text: one.text, picture: one.picture, bytes: one.bytes ?? seed.bytes }))
       ?? [{ rev: 1, by: seed.by ?? me, at, text: seed.text, picture: seed.picture, bytes: seed.bytes ?? (seed.text === undefined ? undefined : new TextEncoder().encode(seed.text).length) }];
     const node: Node = {
-      id: seed.id, name: seed.name, kind: seed.kind, parent: seed.parent, made: versions[0]?.at ?? at, changed: at, by: seed.by ?? me, rev: versions.length, inside: seed.records ? 1 : 0,
+      id: seed.id, name: seed.name, kind: seed.kind, parent: seed.parent, made: seed.made ?? versions[0]?.at ?? at, changed: at, by: seed.by ?? me, rev: versions.length, inside: seed.records ? 1 : 0,
       shares: new Map(Object.entries(seed.shares ?? {})), limited: seed.limited ?? false, avatar: seed.avatar ?? false, called: seed.called, link: undefined, trashed: undefined,
       records: new Map((seed.records ?? []).map((one) => [`${one.kind}/${one.id}`, one])), versions, settings: seed.settings ?? {}, lists: seed.lists, quota: seed.quota ?? null, status: seed.status ?? { health: 'fine', stats: [] },
     };
@@ -531,7 +533,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return {};
     },
     get_settings: ({ ref }) => {
-      const node = need(ref, 'read');
+      const node = find1(ref);
+      if (node.kind === 'user' && levelOf(node.id) === null) looksAfter(node.id);
+      else need(ref, 'read');
       return { rev: node.rev, quota: node.quota, own: node.settings };
     },
     set_settings: ({ ref, own }) => {
@@ -669,6 +673,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const on = looksAfter(user ?? caller);
       const one: PlayedConnection = { id: `with${(made += 1)}`, user: on.id, name, kind, by: caller, level: level === 'admin' && kind !== 'device' ? 'write' : level, only: only?.map((each) => find1(each).id) ?? null, made: now(), used: null, on: true, until: until ?? null };
       connections.push(one);
+      did(on, 'account', 'connected {name}', { name }, () => { one.on = false; });
       return { connection: connectionOf(one), key: `nbk_${'4mT9wQzL7vXc2RkEo8JhYs5BnAf3UdPg'}` };
     },
     set_connection: ({ id, name, level, only, on }) => {
@@ -697,7 +702,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return userOf(node);
     },
     set_quota: ({ ref, bytes }) => {
-      const node = need(ref, 'read');
+      const node = find1(ref);
       if (node.parent === null || reach(node.parent, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
       const was = node.quota;
       node.quota = bytes ?? null;

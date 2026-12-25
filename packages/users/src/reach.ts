@@ -146,3 +146,8 @@ export function called(map: Spot, id: string, own: string | undefined): string {
   const way = wayTo(map, id);
   return way.length <= 1 ? map.name : way.slice(way[1]?.id === own ? 2 : 1).map((one) => one.name).join('/');
 }
+
+/** The outermost folders inside one that somebody has, and cannot reach. */
+export function keptOut(spot: Spot, reaches: (id: string) => boolean): Spot[] {
+  return spot.children.flatMap((one) => (reaches(one.id) ? keptOut(one, reaches) : [one]));
+}

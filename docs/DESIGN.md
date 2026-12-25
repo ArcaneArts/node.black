@@ -643,7 +643,6 @@ apps/
   web             The main app, in React and Vite
   shell           What the desktop and phone apps share
   ...             One folder per separate app
-drafts/           Throwaway screens. See UI.md.
 ```
 
 `nbk-core` and `nbk-tree` must never mention a specific kind of node. A test searches them for driver names.
@@ -652,7 +651,7 @@ drafts/           Throwaway screens. See UI.md.
 
 Each stage ends with a test we can fail.
 
-**Stage 0: the core and the first screens, side by side.** The central database, the tree, users, access, logs and storage use, running drivers through [the contract](DRIVERS.md), over CLI, HTTP and MCP. Sync is in from the start. [FOUNDATION.md](FOUNDATION.md) has the steps. The screens are [drafts with made-up data](UI.md#how-screens-get-made).
+**Stage 0: the core and the first screens, side by side.** The central database, the tree, users, access, logs and storage use, running drivers through [the contract](DRIVERS.md), over CLI, HTTP and MCP. Sync is in from the start. [FOUNDATION.md](FOUNDATION.md) has the steps. The screens are [drafted with made-up data first](UI.md#how-screens-get-made).
 *Done when* an avatar can edit a file in a shared folder and gets "no access" next door, both example drivers pass every check on the real core, and the first screens are approved.
 
 **Stage 1: people and files.** Invites, upload, preview, sharing, trash, history, search, quotas, logs, volumes, backup and export.

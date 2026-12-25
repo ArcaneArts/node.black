@@ -6,7 +6,7 @@ import { test } from 'node:test';
 // The client's index has hooks in it, which Node cannot read. This needs only
 // its refs.
 registerHooks({ resolve: (what, context, next) => (what === '@node-black/client' ? { url: new URL('../../client/src/refs.ts', import.meta.url).href, shortCircuit: true } : next(what, context)) });
-const { covers, flat, isLoose, mapOf, openedBy, throughLimits, used, without, withIt } = await import('../src/reach.ts');
+const { covers, flat, isLoose, keptOut, mapOf, openedBy, throughLimits, used, without, withIt } = await import('../src/reach.ts');
 
 const TOP = { id: 'root', name: 'Tidewater' };
 const folder = (id: string, above: string[], more: Partial<Entry> = {}): Entry => ({ ref: `node:${id}`, name: id, kind: 'folder', holds_nodes: true, level: 'write', above: ['root', ...above].map((one) => ({ ref: `node:${one}`, name: one })), facts: {}, ...more } as Entry);
@@ -29,6 +29,11 @@ test('an AI has at most what its person has, and never Admin', () => {
   assert.equal(throughLimits(null, all, map, 'legal'), null);
   const one = { level: 'read' as const, only: ['api'] };
   assert.deepEqual(['root', 'projects', 'api', 'code', 'boathouse'].map((id) => throughLimits('admin', one, map, id)), [null, null, 'read', 'read', null]);
+});
+
+test('what somebody is kept out of is said once, for the outermost folder', () => {
+  const reaches = (id: string) => !['api', 'code', 'launch', 'legal'].includes(id);
+  assert.deepEqual(names(keptOut(map, reaches)), ['api', 'legal']);
 });
 
 test('closing a folder keeps everything beside it, and opening it again is enough', () => {

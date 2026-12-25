@@ -28,7 +28,7 @@ export function useAccount(node: Entry) {
   const keeps = self || (avatar && node.level === 'admin');
 
   // The map: every kind that is a place, and not a file.
-  const places = useMemo(() => ['folder', ...(manifests ?? []).flatMap((one) => one.kinds).filter((one) => one.id !== 'file' && one.id !== 'folder' && one.id !== 'user' && one.extensions.length === 0).map((one) => one.id)], [manifests]);
+  const places = useMemo(() => ['folder', ...(manifests ?? []).flatMap((one) => one.kinds).filter((one) => one.id !== 'file' && one.id !== 'folder' && one.id !== 'user' && (one.extensions.length === 0 || one.records.length > 0)).map((one) => one.id)], [manifests]);
   const found = useAskAll('find', me ? places.map((kind) => ({ kind, limit: 400 })) : []);
   const { items: atTop } = useList('list', me?.level ? { ref: me.top.ref } : null);
   const map = useMemo((): Spot | null => {
@@ -41,11 +41,12 @@ export function useAccount(node: Entry) {
   const lists = useAskAll('get_access', asked.map((one) => ({ ref: refOf(one.id) })));
   const has = useMemo(() => new Map(asked.map((one, i) => [one.id, hasIn(lists[i]?.data, who)])), [asked, lists, who]);
   const own = (id: string): Has => has.get(id) ?? (id === who ? { ...NOTHING, level: 'admin' } : NOTHING);
-  /** The same map, with what this account cannot reach locked. */
+  const entries = useMemo(() => new Map(found.flatMap((one) => one.data?.items ?? []).map((one) => [nodeOf(one.ref), one])), [found]);
+  /** The same map, with a lock on each folder that keeps this account out. */
   const locked = useMemo((): Spot | null => {
-    const lock = (at: Spot): Spot => ({ ...at, ...(own(at.id).level === null && at.id !== map?.id && { closed: true as const }), children: at.children.map(lock) });
+    const lock = (at: Spot): Spot => ({ ...at, ...(own(at.id).level === null && at.id !== who && (at.shut || entries.get(at.id)?.limited) && { closed: true as const }), children: at.children.map(lock).toSorted((a, b) => Number(a.closed ?? false) - Number(b.closed ?? false)) });
     return map && lock(map);
-  }, [map, has]);
+  }, [map, has, entries]);
 
   const ways = useAsk('connections', user && (keeps || manages) ? { user: who } : null).data ?? NONE;
   const ais = useMemo(() => ways.filter((one) => one.kind === 'ai' || one.kind === 'key'), [ways]);
@@ -74,6 +75,6 @@ export function useAccount(node: Entry) {
     const names = only.map((id) => (flat(map).some((one) => one.id === id) ? called(map, id, who) : 'a folder you cannot see'));
     return names.length === 0 ? 'nothing' : names.length <= 3 ? new Intl.ListFormat('en').format(names) : `${names.length} folders`;
   };
-  return { who, user, users, me, self, avatar, manages, keeps, online, now, today, map, locked, own, ais, devices, openedOf, look, said, usersFolder };
+  return { who, user, users, me, self, avatar, manages, keeps, online, now, today, map: locked, entries, own, ais, devices, openedOf, look, said, usersFolder };
 }
 export type AccountPage = ReturnType<typeof useAccount>;
