@@ -35,24 +35,22 @@ impl Lock {
 impl Store {
     /// See [`Storage::disk`](crate::Storage::disk).
     pub(super) fn look_at_disk(&self) -> DiskIs {
-        let path = self.folder.join("lock");
-        let why = match self.lock.write() {
+        let wrote = self.lock.write();
+        let same = self.lock.is_at(&self.folder.join("lock"));
+        let why = match (wrote, &same) {
             // A full disk is there, and says so itself.
-            Err(e) if e.kind() == ErrorKind::StorageFull => return DiskIs::There,
-            Err(e) => e.to_string(),
-            Ok(()) => match self.lock.is_at(&path) {
-                Ok(true) => return DiskIs::There,
-                Ok(false) => "another folder is in its place".to_owned(),
-                Err(e) => e.to_string(),
-            },
+            (Err(e), Ok(true)) if e.kind() == ErrorKind::StorageFull => return DiskIs::There,
+            (Ok(()), Ok(true)) => return DiskIs::There,
+            (Err(e), _) | (Ok(()), Err(e)) => e.to_string(),
+            (Ok(()), Ok(false)) => "another folder is in its place".to_owned(),
         };
-        match self.folder.join("org.db").metadata() {
-            Ok(_) => DiskIs::Back,
-            Err(_) => {
-                let folder = self.folder.display();
-                let why = format!("{folder}: {why}");
-                DiskIs::Gone { why }
-            }
+        // If it is still the very same file, opening it once more changes nothing.
+        let other = !matches!(same, Ok(true));
+        if other && self.folder.join("org.db").exists() {
+            return DiskIs::Back;
         }
+        let folder = self.folder.display();
+        let why = format!("{folder}: {why}");
+        DiskIs::Gone { why }
     }
 }

@@ -15,7 +15,7 @@ use tokio::sync::watch;
 
 /// What was seen counts for this long, so that a crowd of errors at one moment is
 /// one look.
-const FRESH: Duration = Duration::from_secs(1);
+const FRESH: Duration = Duration::from_millis(100);
 
 pub(crate) struct Watched {
     gone: AtomicBool,

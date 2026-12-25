@@ -293,3 +293,38 @@ fn a_backup_that_goes_away_for_a_moment_leaves_nothing_out() {
     }
     assert!(tried > 3, "{tried}");
 }
+
+/// The folder of the organization goes away while it is read, as with a disk that is
+/// pulled out. Most of it only looks damaged or gone then, and nothing of that may
+/// become a state.
+#[test]
+fn an_organization_that_goes_away_leaves_no_state() {
+    struct Pulled<'a>(&'a std::path::Path, bool);
+    impl nbk_safe::StillFolders for Pulled<'_> {
+        fn while_still(&self, _: &str, read: &mut dyn FnMut()) -> Result<(), String> {
+            let away = self.0.with_extension("away");
+            if self.1 {
+                read();
+            }
+            std::fs::rename(self.0, &away).unwrap();
+            if !self.1 {
+                read();
+            }
+            Ok(())
+        }
+    }
+    let home = tempfile::tempdir().unwrap();
+    let here = home.path().join("org");
+    let store = make(&here);
+    let key = Key::read(&here.join("key")).unwrap();
+    let place = Place::new();
+    let mut backup = place.open(&key);
+    for after in [true, false] {
+        let made = backup.make(&store, &Pulled(&here, after), NOW, &GO);
+        assert!(made.is_err(), "{made:?}");
+        assert_eq!(backup.states().unwrap(), []);
+        std::fs::rename(here.with_extension("away"), &here).unwrap();
+    }
+    let made = backup.make(&store, &NoFolders, NOW, &GO).unwrap();
+    assert_eq!((made.new, made.troubles), (true, vec![]));
+}

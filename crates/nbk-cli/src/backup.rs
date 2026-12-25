@@ -4,7 +4,7 @@
 use crate::serve;
 use clap::{Args, Subcommand};
 use nbk_core::{BackupPlace, Failing};
-use nbk_safe::{Backup, Folder, Keeper, News, NoFolders, StillFolders, restore};
+use nbk_safe::{Backup, Folder, Keeper, Missing, News, NoFolders, StillFolders, restore};
 use nbk_store::{Key, Store};
 use nbk_tree::{Safekeeping, Tree};
 use std::collections::BTreeSet;
@@ -410,12 +410,19 @@ impl Restore {
         say(format!("Restoring into {}", into.display()));
         let state = self.state.as_deref();
         let restored = restore(&backup, &key, state, &into, now()).map_err(wrong)?;
-        let all = match restored.troubles.is_empty() {
-            true => "Everything",
-            false => "Not everything",
-        };
+        // Opening it settles what was on its way when the backup was made.
+        let store = Store::open(&into).map_err(wrong)?;
+        // Not only what we know of. Nobody should find out later that something is
+        // not there.
+        let missing = nbk_safe::missing(&store).map_err(wrong)?;
+        let whole = restored.troubles.is_empty() && missing == Missing::default();
         say(format!(
-            "{all} is as it was at {}: {} files, {}.",
+            "{} is as it was at {}: {} files, {}.",
+            if whole {
+                "Everything"
+            } else {
+                "Not everything"
+            },
             date(restored.state.at),
             restored.files,
             size(restored.bytes)
@@ -423,11 +430,6 @@ impl Restore {
         for trouble in &restored.troubles {
             say(format!("  Except: {trouble}"));
         }
-        // Opening it settles what was on its way when the backup was made.
-        let store = Store::open(&into).map_err(wrong)?;
-        // Not only what we know of. Nobody should find out later that something is
-        // not there.
-        let missing = nbk_safe::missing(&store).map_err(wrong)?;
         let nodes = [&restored.nodes[..], &missing.nodes].concat();
         let names = nodes.iter().map(|node| store.whereabouts(node));
         let names: std::result::Result<BTreeSet<_>, _> = names.collect();

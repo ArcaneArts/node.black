@@ -238,9 +238,7 @@ pub trait Storage: Send + Sync {
 
     /// Whether the disk still takes what is written. It really writes something, so
     /// ask after an error, and not before every change.
-    fn disk(&self) -> DiskIs {
-        DiskIs::There
-    }
+    fn disk(&self) -> DiskIs;
     /// Small upkeep, for every minute or so: writes down who opened what, tries
     /// again what did not work before, and closes files nobody uses.
     fn tidy(&self) -> Result<()>;

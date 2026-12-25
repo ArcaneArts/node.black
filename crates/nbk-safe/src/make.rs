@@ -169,7 +169,12 @@ impl Backup {
         let folders = self.folders(&mut making, folders, &old)?;
         // If the disk went away on the way, much of this only looks as if it was
         // damaged or gone.
-        if let DiskIs::Gone { why } = store.disk() {
+        let why = match store.disk() {
+            DiskIs::There => None,
+            DiskIs::Gone { why } => Some(why),
+            DiskIs::Back => Some("it is back by now, and has to be opened again".into()),
+        };
+        if let Some(why) = why {
             let why = format!("the disk with the organization went away: {why}");
             return Err(Error::Refused(why));
         }

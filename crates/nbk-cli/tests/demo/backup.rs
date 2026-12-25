@@ -84,8 +84,11 @@ impl Work<'_> {
         self.ok("write", json!({ "ref": at, "text": text("changed") }));
         match n % 4 {
             0 => {
-                let thrown = self.ok("trash", json!({ "ref": at }));
-                self.ok("undo", json!({ "changes": [thrown["change"]] }));
+                self.ok("trash", json!({ "ref": at }));
+                let last = self.ok("history", json!({ "ref": at, "limit": 1 }));
+                let last = &last["items"][0]["change"];
+                let undone = self.ok("undo", json!({ "changes": [last] }));
+                assert_eq!(undone["skipped"], json!([]), "{undone}");
                 self.is_sure(Sure::File(file, text("changed")));
             }
             1 => {
@@ -107,7 +110,7 @@ impl Work<'_> {
             let sent = agent.header("authorization", format!("Bearer {}", self.key));
             let mut got = sent.send(bytes.as_bytes()).expect("it is taken");
             let blob: Value = got.body_mut().read_json().expect("JSON");
-            input["blobs"] = json!([blob["blob"]]);
+            input["blobs"] = json!([blob["id"]]);
             input["attached"] = json!([{ "name": format!("{n}.txt") }]);
         }
         let call = json!({ "ref": format!("node:{talk}"), "action": "send", "input": input });
