@@ -1,4 +1,5 @@
 use crate::client::{Client, Server};
+use nbk_server::Web;
 use serde_json::json;
 
 const PASSWORD: &str = "a long sentence";
@@ -307,4 +308,31 @@ async fn a_key_cannot_change_how_its_owner_signs_in() {
     device.post("/auth/set_password", new).await.ok();
     let ways = sam.post("/auth/ways", json!({})).await.ok().json();
     assert_eq!(ways, json!({"password": true, "passkeys": []}));
+}
+
+/// Anybody may ask, so what is not in the answer matters as much as what is.
+#[tokio::test]
+async fn before_signing_in_a_server_says_what_it_speaks_and_not_whose_it_is() {
+    let server = Server::start().await;
+    let answer = |ways: &[&str]| {
+        let speaks = json!({ "speaks": nbk_core::SPEAKS, "since": nbk_core::SINCE });
+        json!({ "node_black": speaks, "ways": ways })
+    };
+    let mut anybody = server.stranger();
+    let got = anybody.get("/auth/about").await.ok();
+    assert_eq!(got.json(), answer(&["password", "passkey"]));
+    assert_eq!(got.headers["cache-control"], "no-store");
+    // A passkey belongs to a name, and a number is none.
+    for number in ["127.0.0.1:4747", "[::1]:4747"] {
+        anybody.set("host", number);
+        let got = anybody.get("/auth/about").await.ok();
+        assert_eq!(got.json(), answer(&["password"]), "{number}");
+    }
+
+    // A server that knows its own name is asked by whatever stands in front of it.
+    let known = Server::with(Web::default(), Some("https://files.example.org")).await;
+    let mut proxy = known.stranger();
+    proxy.set("host", "10.0.0.5:4747");
+    let got = proxy.get("/auth/about").await.ok();
+    assert_eq!(got.json(), answer(&["password", "passkey"]));
 }
