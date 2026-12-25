@@ -179,7 +179,7 @@ impl Inner {
         work: &Work,
     ) -> Result<Answer> {
         let by = me.by(request.id.as_deref());
-        if let Some(before) = self.done_before(&me, &by, &request.op)? {
+        if let Some(before) = self.done_before(me, &by, &request.op)? {
             return Ok(before);
         }
         // Only an AI is let off asking for access by itself.
