@@ -2,7 +2,7 @@
 //! it.
 
 use nbk_core::{ConnectionKind, Error, Limits, NodeId, Result, Rev, Settings, Time, UserState};
-use nbk_driver::Value;
+use nbk_driver::{Fields, Value};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -16,6 +16,9 @@ pub(crate) struct Bag {
     /// Servers in private networks that drivers may connect to. Only at the top.
     #[serde(skip_serializing_if = "is_default")]
     pub servers: Vec<String>,
+    /// What people start with, until they choose for themselves. Only at the top.
+    #[serde(skip_serializing_if = "is_default")]
+    pub defaults: Fields,
     /// What its driver uses as its settings.
     #[serde(skip_serializing_if = "is_default")]
     pub own: Value,

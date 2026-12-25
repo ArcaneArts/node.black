@@ -68,6 +68,10 @@ impl Inner {
                 self.needs_top(me)?;
                 Answer::AllowServers(self.place(&node)?.0.bag.settings(saved.rev))
             }
+            Op::SetDefaults(_) => {
+                self.needs_top(me)?;
+                Answer::SetDefaults(self.get_choices(me)?)
+            }
             Op::Share(_) => Answer::Share(self.access_now(me, &node)?),
             Op::Unshare(_) => Answer::Unshare(self.access_now(me, &node)?),
             Op::Limit(_) => Answer::Limit(self.access_now(me, &node)?),

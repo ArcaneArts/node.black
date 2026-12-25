@@ -1,6 +1,6 @@
 import { FolderInput } from 'lucide-react';
 import { useState } from 'react';
-import { Act, type Address, Addresses, type Field, Find, Form, Found, Month, OneOf, PickOne, PickPerson, PickTime, show, SomeOf, Switch, type Tint } from '../../src/index.ts';
+import { Act, type Address, Addresses, type Field, Find, Form, Found, Month, OneOf, PickColor, PickOne, PickPerson, PickTime, type Shade, show, SomeOf, Switch, type Tint } from '../../src/index.ts';
 import type { Specimen } from '../bench.ts';
 import { DAY, EVERYONE, MovePlace, NOW } from '../sample.tsx';
 
@@ -43,6 +43,7 @@ export const ASK: Specimen[] = [
   { of: 'OneOf', state: 'on one line', draw: () => <Held start={'week' as 'day' | 'week' | 'month'}>{(now, set) => <OneOf label="View" value={now} onPick={set} options={[{ id: 'day', name: 'Day' }, { id: 'week', name: 'Week' }, { id: 'month', name: 'Month' }]} />}</Held> },
   { of: 'SomeOf', state: 'with colors', draw: () => <Held start={['launch', 'boats']}>{(now, set) => <SomeOf label="Calendars" value={now} onPick={set} options={[{ id: 'launch', name: 'launch', tint: 'blue' }, { id: 'boats', name: 'boats', tint: 'teal' }, { id: 'mine', name: 'mine', tint: 'orange' }]} />}</Held> },
   { of: 'Switch', state: 'on, and not allowed', draw: () => <Held start={true}>{(now, set) => <div className="nb-panel-in"><Switch name="Always sync" note="Kept on this Mac, and works without a connection." on={now} onSwitch={set} /><Switch name="People from above" on={false} onSwitch={set} not="Needs a connection" /></div>}</Held> },
+  { of: 'PickColor', state: 'chosen, none, not allowed', draw: () => <Held start={{ hue: 250, saturation: 60 } as Shade | null}>{(now, set) => <div className="nb-panel-in"><PickColor name="Accent" note="Buttons, and what is chosen" value={now} clears="Back to the default" onPick={set} /><PickColor name="Background" value={null} clears="Back to the default" onPick={() => {}} /><PickColor name="Background" value={{ hue: 30, saturation: 80 }} clears="Back to the default" onPick={() => {}} not="Needs a connection" /></div>}</Held> },
   { of: 'PickOne', state: 'picked, empty, not allowed', draw: () => <Held start={'Doing' as string | null}>{(now, set) => <div className="nb-panel-in"><PickOne label="Status" options={STATUS} value={now} onPick={set} clears /><PickOne label="Status" options={STATUS} value={null} onPick={set} /><PickOne label="Status" options={STATUS} value="Done" onPick={set} not="Needs Write" /></div>}</Held> },
   { of: 'PickPerson', state: 'one, several', draw: () => <Held start={['dana', 'claude', 'lee']}>{(now, set) => <div className="nb-panel-in"><PickPerson label="Owner" people={EVERYONE} value={now.slice(0, 1)} onPick={set} /><PickPerson label="With" people={EVERYONE} value={now} onPick={set} several /></div>}</Held> },
   {

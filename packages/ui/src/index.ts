@@ -3,7 +3,9 @@
 // What each is for is in docs/, one file per group.
 
 // Around the app
-export { Ui, type Theme } from './ui.tsx';
+export { tryColors, Ui } from './ui.tsx';
+export { type Colors, PLAIN, type Shade, shadeOf, type Worn } from './colors.ts';
+export { keep as keepColors, kept as keptColors } from './wear.ts';
 export type { Host, WritingProps } from './host.tsx';
 export { useClock, usePerson, useWords } from './host.tsx';
 export { Shell, type Place, type PlaceGroup } from './shell.tsx';
@@ -47,6 +49,7 @@ export { type Field, Form, type Holds, type Value, type Values } from './form.ts
 export { OneOf, type Option, SomeOf, Switch } from './choose.tsx';
 export { type Address, Addresses, type Reachable, readAddresses, writeAddress, wrongAddress } from './addresses.tsx';
 export { Month, type Pickable, PickOne, PickPerson, PickPlace, PickTime, type PlaceToPick } from './pick.tsx';
+export { PickColor } from './color.tsx';
 export { type Filter, type FilterOption, Find } from './find.tsx';
 export { Found, type FoundLine } from './found.tsx';
 export { CommandBar, type Hit, type Inside, openCommandBar } from './command.tsx';

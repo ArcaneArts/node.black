@@ -391,6 +391,7 @@ impl Inner {
             Op::SetQuiet(it) => Answer::SetQuiet(self.set_quiet(me, it)?),
             Op::GetChoices(_) => Answer::GetChoices(self.get_choices(me)?),
             Op::SetChoices(it) => Answer::SetChoices(self.set_choices(me, it)?),
+            Op::SetDefaults(it) => Answer::SetDefaults(self.set_defaults(me, by, it)?),
             Op::Silence(it) => Answer::Silence(self.silence(me, &at()?, it.tell)?),
         })
     }

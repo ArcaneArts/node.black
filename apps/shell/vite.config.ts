@@ -1,4 +1,5 @@
 import { wordFrame } from '@node-black/word/vite';
+import { early } from '@node-black/ui/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
@@ -7,7 +8,7 @@ const pages = process.env['NBK_TRY'] ? ['index.html', 'try.html', 'lists.html'] 
 
 export default defineConfig({
   root: 'web',
-  plugins: [react(), wordFrame()],
+  plugins: [react(), early(), wordFrame()],
   base: '/',
   clearScreen: false,
   // An app for ourselves loads its pages from here: `src/vite.rs`.

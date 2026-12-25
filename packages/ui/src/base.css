@@ -1,5 +1,6 @@
 /* One surface, no dividers, and no color unless something is happening.
- * Every size, color and time in the product starts here. */
+ * Every size, color and time in the product starts here. Whoever chose colors of
+ * their own gets some of these from `colors.ts`, which knows the ones here. */
 
 :root {
   color-scheme: light dark;
@@ -15,6 +16,8 @@
   --on-strong: light-dark(#ffffff, #101011);
   --glass: light-dark(rgb(255 255 255 / 78%), rgb(38 38 41 / 74%));
   --shade: light-dark(rgb(0 0 0 / 16%), rgb(0 0 0 / 50%));
+  /* The edge of what floats. Only high contrast needs one. */
+  --rim: 0 0 #0000;
 
   /* Something is happening. */
   --moving: light-dark(#1769d2, #6cb0ff);
@@ -57,7 +60,7 @@ svg { flex: none; display: block; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 6px; }
 
 .nb-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.nb-glass { background: var(--glass); backdrop-filter: blur(26px) saturate(1.5); box-shadow: 0 12px 40px -8px var(--shade), 0 2px 8px -2px var(--shade); }
+.nb-glass { background: var(--glass); backdrop-filter: blur(26px) saturate(1.5); box-shadow: var(--rim), 0 12px 40px -8px var(--shade), 0 2px 8px -2px var(--shade); }
 
 /* A bar that content scrolls under. The blur gets weaker toward the edge. It is
  * counted from that edge, because on a phone the bar also has the clock in it. */

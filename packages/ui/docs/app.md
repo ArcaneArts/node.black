@@ -4,10 +4,14 @@ Once per app. Screens never touch these.
 
 ## Ui
 
-Goes around everything. It brings the theme and the places where menus, dialogs and notices appear. `host` connects the components to the app: its router, its people and its clock.
+Goes around everything. It brings the colors and the places where menus, dialogs and notices appear. `host` connects the components to the app: its router, its people and its clock.
+
+`colors` is what somebody chose: light or dark, high contrast, and a hue and a saturation for the accent and the surfaces. Every other color follows from those in [`colors.ts`](../src/colors.ts), and stays readable at every hue. Null leaves the page as it is, while that is not known yet. `tryColors` shows some for as long as somebody drags them.
+
+A page that is opened puts them on before it draws: add `early()` from `@node-black/ui/vite` to its Vite settings, and `keepColors` for the next start.
 
 ```tsx
-<Ui host={host} theme="system">
+<Ui host={host} colors={{ brightness: 'dark', contrast: true, accent: { hue: 250, saturation: 60 }, surface: null }}>
   <Text>The app</Text>
 </Ui>
 ```

@@ -266,6 +266,8 @@ export type ChangedRecords = {
 
 /** What somebody chose for themselves. */
 export type Choices = {
+  /** What an Admin chose for everybody. It holds where `values` has nothing. */
+  defaults: { [name: string]: unknown };
   /** The values, by name. What was never chosen is not in here. */
   values: { [name: string]: unknown };
 };
@@ -2771,7 +2773,7 @@ export interface Operations {
     };
     answer: NoticeSettings;
   };
-  /** What you chose for yourself, by name, the same on every device you use. Nobody else can see it. */
+  /** What you chose for yourself, by name, the same on every device you use. Nobody else can see it. Also what holds here for whoever chose nothing. */
   get_choices: {
     input: { [none: string]: never };
     answer: Choices;
@@ -2787,6 +2789,23 @@ export interface Operations {
       /**
        * The new values, by name. Null takes a choice back. A name is made of
        * lowercase letters, digits and `-_./`, such as `open/json`.
+       *
+       * Colors are `colors/accent` and `colors/surface`, each as
+       * `{"hue": 250, "saturation": 60}` with a hue up to 360 and a saturation
+       * up to 100, `colors/contrast` as `true` for pure black or white, and
+       * `colors/brightness` as `"light"` or `"dark"`. Without one it is as on
+       * the device.
+       */
+      values: { [name: string]: unknown };
+    };
+    answer: Choices;
+  };
+  /** Chooses for everybody here who has not chosen for themselves. What people chose stays, and whoever takes that back gets this. */
+  set_defaults: {
+    input: {
+      /**
+       * The new values, by name, as in `set_choices`. Null takes one back. Only
+       * `colors/accent` and `colors/surface` can have one.
        */
       values: { [name: string]: unknown };
     };
@@ -2993,6 +3012,7 @@ export const OPERATIONS = {
   silence: { does: 'changes', body: 'none' },
   get_choices: { does: 'looks', body: 'none' },
   set_choices: { does: 'changes', body: 'none' },
+  set_defaults: { does: 'changes', body: 'none' },
   here: { does: 'looks', body: 'none' },
   arrive: { does: 'changes', body: 'none' },
   leave: { does: 'changes', body: 'none' },

@@ -1006,7 +1006,7 @@ operations! {
     }
 
     /// What you chose for yourself, by name, the same on every device you use.
-    /// Nobody else can see it.
+    /// Nobody else can see it. Also what holds here for whoever chose nothing.
     GetChoices "get_choices" (Looks, Needs::SignIn) -> Choices {}
 
     /// Chooses something for yourself. Every name is a choice of its own, and the
@@ -1014,10 +1014,24 @@ operations! {
     SetChoices "set_choices" (Changes, Needs::SignIn) -> Choices {
         /// The new values, by name. Null takes a choice back. A name is made of
         /// lowercase letters, digits and `-_./`, such as `open/json`.
+        ///
+        /// Colors are `colors/accent` and `colors/surface`, each as
+        /// `{"hue": 250, "saturation": 60}` with a hue up to 360 and a saturation
+        /// up to 100, `colors/contrast` as `true` for pure black or white, and
+        /// `colors/brightness` as `"light"` or `"dark"`. Without one it is as on
+        /// the device.
         values: Fields,
         /// How long ago you chose this, in milliseconds, if it had to wait for a
         /// connection. What was chosen after that on another device stays.
         ago: Option<u64>,
+    }
+
+    /// Chooses for everybody here who has not chosen for themselves. What people
+    /// chose stays, and whoever takes that back gets this.
+    SetDefaults "set_defaults" (Changes, Needs::Top) -> Choices {
+        /// The new values, by name, as in `set_choices`. Null takes one back. Only
+        /// `colors/accent` and `colors/surface` can have one.
+        values: Fields,
     }
 
     // Right now.

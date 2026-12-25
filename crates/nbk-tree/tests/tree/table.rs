@@ -201,6 +201,7 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
         ("silence", Read, json!({ "ref": list, "tell": "nothing" })),
         ("get_choices", Anybody, json!({})),
         ("set_choices", Anybody, json!({ "values": {} })),
+        ("set_defaults", Top, json!({ "values": {} })),
         ("here", Read, at.clone()),
         ("arrive", Read, json!({ "ref": list, "screen": "1" })),
         ("leave", Anybody, json!({ "ref": list, "screen": "1" })),

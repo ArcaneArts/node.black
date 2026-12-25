@@ -17,8 +17,8 @@
 .nb-card[data-lifted] { display: none; }
 .nb-board:has(.nb-card[data-lifted]:focus) .nb-card[data-lifted] { display: grid; position: absolute; opacity: 0; pointer-events: none; }
 .nb-board-gap { border-radius: 14px; background: var(--fill-2); animation: nb-appear 200ms var(--ease); }
-.nb-card-flying { position: fixed; z-index: 30; pointer-events: none; background: light-dark(#fff, #242427); box-shadow: 0 18px 44px -12px var(--shade), 0 3px 10px -3px var(--shade); transition: none; }
-@media (hover: hover) { .nb-card:hover { background: var(--fill-2); } .nb-card-flying:hover { background: light-dark(#fff, #242427); } }
+.nb-card-flying { position: fixed; z-index: 30; pointer-events: none; background: light-dark(var(--panel), color-mix(in srgb, var(--panel), #fff 5%)); box-shadow: var(--rim), 0 18px 44px -12px var(--shade), 0 3px 10px -3px var(--shade); transition: none; }
+@media (hover: hover) { .nb-card:hover { background: var(--fill-2); } .nb-card-flying:hover { background: light-dark(var(--panel), color-mix(in srgb, var(--panel), #fff 5%)); } }
 @media (max-width: 699px) {
   .nb-board { margin: 0 -18px; padding: 0 18px 24px; scroll-snap-type: x mandatory; scroll-padding: 0 18px; scrollbar-width: none; }
   .nb-board[data-lifting] { scroll-snap-type: none; }
