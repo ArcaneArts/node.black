@@ -141,7 +141,8 @@ fn test_rows(s: &mut Script) {
             "How tall are you, in centimeters?": 175 }),
         ),
     ] {
-        let sent = call(ROWS, "fill_in", json!({ "values": values }));
+        // What the link leads to is the top for whoever has it.
+        let sent = call("/", "fill_in", json!({ "values": values }));
         s.run(s.at(days, hour, minute), "a visitor", "call", sent);
     }
     // Jo helps with the test rows, and wants to hear of new ones.
