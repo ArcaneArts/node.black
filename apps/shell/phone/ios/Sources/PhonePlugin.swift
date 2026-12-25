@@ -14,13 +14,16 @@ struct ShareArgs: Decodable {
 /// The phone, for the pages and for Rust. Reminders and background work have files of their own.
 class PhonePlugin: Plugin {
   private weak var web: WKWebView?
+  private static weak var one: PhonePlugin?
 
   override init() {
     super.init()
+    PhonePlugin.one = self
     // Both have to be in place before the app has finished launching. This runs early enough,
     // and `load` does not: it waits for a page.
     Notices.shared.listen()
     Work.shared.register()
+    QuickAdd.listen()
   }
 
   @objc public override func load(webview: WKWebView) {
@@ -79,7 +82,19 @@ class PhonePlugin: Plugin {
   }
 
   /// What other apps left for us, once. The share target puts each thing in a folder of its own.
-  @objc public func arrived(_ invoke: Invoke) { invoke.resolve(["shared": Inbox.take()]) }
+  @objc public func arrived(_ invoke: Invoke) {
+    var out: JSObject = ["shared": Inbox.take()]
+    if let link = Inbox.link { out["link"] = link }
+    Inbox.link = nil
+    invoke.resolve(out)
+  }
+
+  /// Somebody tapped a notice or an entry of the icon's menu. The page asks where to go, now or as
+  /// soon as there is one.
+  static func come(to link: String) {
+    Inbox.link = link
+    one?.trigger("arrived", data: [:])
+  }
 
   // The commands are all here, and not beside what they use. A linker leaves out a file that only adds
   // to a class, and then the command does not exist.
@@ -145,6 +160,8 @@ class PhonePlugin: Plugin {
 
 /// The folder that the share target and the app can both open.
 enum Inbox {
+  static var link: String?
+
   static var folder: URL? {
     let group = Bundle.main.object(forInfoDictionaryKey: "NBKGroup") as? String ?? ""
     return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("shared", isDirectory: true)

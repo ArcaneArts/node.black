@@ -63,6 +63,18 @@ export const CASES: readonly Case[] = [
   { id: 'tree-many', to: '/at/photos/archive?as=rows' },
   { id: 'tree-many-grid', to: '/at/photos/archive' },
   { id: 'tree-as-claude', to: '/shared?me=claude' },
+  { id: 'code-files', to: '/at/projects/api/code' },
+  { id: 'code-folder', to: '/at/projects/api/code/tide/real-water/src' },
+  { id: 'code-file', to: '/at/projects/api/code/main/src/harbor/mod.rs?line=8-15' },
+  { id: 'code-page', to: '/at/projects/api/code/main/README.md' },
+  { id: 'code-history', to: '/at/projects/api/code?show=history' },
+  { id: 'code-branches', to: '/at/projects/api/code?show=branches' },
+  { id: 'code-commit', to: '/at/projects/api/code?show=history', then: async (page) => {
+    await page.locator(row('Put three boats in the harbor')).dblclick();
+    await page.getByRole('button', { name: /^mod\.rs/ }).click();
+    await page.locator('.cm-deletedChunk').first().waitFor();
+  } },
+  { id: 'code-app', to: '/apps/code' },
   { id: 'calendar-week', to: '/apps/calendar/week/2026-12-21' },
   { id: 'calendar-event', to: '/apps/calendar/week/2026-12-21', then: async (page) => { await page.getByRole('button', { name: /^Launch call/ }).first().click(); } },
   { id: 'calendar-day', to: '/apps/calendar/day/2026-12-24' },
@@ -248,6 +260,11 @@ export const CASES: readonly Case[] = [
     await page.getByRole('menuitem', { name: 'Sort downward' }).click();
     await page.getByText('for everybody.').waitFor();
   } },
+  { id: 'table-calendar', to: `${TABLE}?view=month`, then: async (page) => { await page.locator('.tb-chip').first().waitFor(); } },
+  { id: 'table-timeline', to: `${TABLE}?view=time`, then: async (page) => { await page.locator('.tb-bar-of').first().waitFor(); } },
+  { id: 'table-gallery', to: `${TABLE}?view=gallery` },
+  { id: 'table-form', to: `${TABLE}?view=ask`, then: async (page) => { await page.getByRole('button', { name: 'Send' }).waitFor(); } },
+  { id: 'table-list', to: `${TABLE}?view=list`, then: async (page) => { await page.locator('.tb-line-of').first().waitFor(); } },
   { id: 'table-board', to: `${TABLE}?view=board`, then: async (page) => { await page.locator('.nb-card').first().waitFor(); } },
   { id: 'table-board-row', to: `${TABLE}?view=board&row=t1`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },
   { id: 'table-row', to: `${TABLE}?row=t3`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },

@@ -3,7 +3,7 @@
 // leaves out says so with "unsupported".
 
 import { openedIn, type PlayedConnection } from './accounts.ts';
-import type { Access, Answer, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
+import type { Access, Answer, CallNow, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
 import { isRef, nodeOf, partOf, refInto, refOf, refToRecord } from '../refs.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
 import { find, tally } from './query.ts';
@@ -165,6 +165,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   /** What came with a notice, by its ID. */
   const brought = new Map<string, string>();
   const present = new Map<string, Present[]>();
+  const calls = new Map<string, CallNow>();
   const watchers = new Set<{ who: () => string; on: readonly string[]; hear: (event: Event) => void }>();
   const onlineTells = new Set<() => void>();
   /** Servers in the network at home that an Admin allowed. */
@@ -624,15 +625,16 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const node = add({ id: id ?? `made${(made += 1)}`, name: free, kind: kind ?? [...kinds.values()].find((one) => one.kind.extensions.includes(ending))?.kind.id ?? 'file', parent: folder.id, by: caller, at: now(), text: bytes?.text ?? text ?? undefined, bytes: bytes?.size, picture: bytes?.picture });
       node.rev = 0;
       apply(node, kinds.get(node.kind)?.driver.create?.({ kind: node.kind, input: input ?? {} }, acting(node)).changes ?? []);
-      did(node, 'made', 'added {name}', { name: free }, () => { node.trashed = { by: caller, at: now() }; });
+      // As the real one says it: the thing is in the line itself, and never in the words.
+      did(node, 'made', 'added it', {}, () => { node.trashed = { by: caller, at: now() }; });
       return { entry: entryOf(node), reply: null };
     },
     link: ({ to, in: into, name, rename }) => {
       const target = need(to, 'read');
       const folder = need(into, 'write');
-      const node = add({ id: `made${(made += 1)}`, name: freeName(folder.id, name ?? target.name, rename ?? false), kind: target.kind, parent: folder.id, by: caller, at: now() });
+      const node = add({ id: `made${(made += 1)}`, name: freeName(folder.id, name ?? target.name, rename ?? false), kind: 'link', parent: folder.id, by: caller, at: now() });
       node.link = target.id;
-      did(node, 'made', 'linked {name}', { name: node.name });
+      did(node, 'made', 'added it');
       return entryOf(node);
     },
     move: ({ ref, to, name, base, rename }) => {
@@ -647,7 +649,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const was = { name: node.name, parent: node.parent };
       node.name = next;
       if (folder.id !== node.parent) place(node, folder.id);
-      did(node, 'place', folder.id === was.parent ? 'renamed {was} to {name}' : 'moved {name} to {to}', { was: was.name, name: next, to: folder.name }, () => {
+      did(node, 'place', folder.id === was.parent ? 'renamed it from {name}' : was.name === next ? 'moved it here' : 'moved it here, and renamed it', { name: was.name }, () => {
         node.name = was.name;
         if (was.parent !== node.parent) place(node, was.parent);
       });
@@ -658,7 +660,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (base !== undefined && base !== null && base !== node.rev) fail({ error: 'conflict', what: node.name, current: node.rev });
       if (node.parent === null || node.kind === 'user') fail({ error: 'refused', why: 'this cannot go in the trash' });
       node.trashed = { by: caller, at: now() };
-      did(node, 'trashed', 'put {name} in the trash', { name: node.name }, () => { node.trashed = undefined; });
+      did(node, 'trashed', 'put it in the trash', {}, () => { node.trashed = undefined; });
       return {};
     },
     list_trash: ({ after, limit }) => page([...nodes.values()].filter((one) => one.trashed && reach(one.id, caller) >= 2).sort((a, b) => (b.trashed?.at ?? 0) - (a.trashed?.at ?? 0)).map((one) => entryOf(one)), after, limit),
@@ -667,7 +669,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (to) place(node, need(to, 'write').id);
       node.name = freeName(node.parent ?? '', node.name, true, node.id);
       node.trashed = undefined;
-      did(node, 'restored', 'put {name} back', { name: node.name }, () => { node.trashed = { by: caller, at: now() }; });
+      did(node, 'restored', 'took it out of the trash', {}, () => { node.trashed = { by: caller, at: now() }; });
       return entryOf(node);
     },
     delete: ({ ref }) => {
@@ -720,7 +722,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const old = blob ? node.versions.find((one) => blob === `${node.id}-${one.rev}`) : undefined;
       node.versions.push({ ...(old ?? { text: next, picture: bytes?.picture, bytes: bytes?.size ?? new TextEncoder().encode(next ?? '').length }), rev: node.rev + 1, by: caller, at: now() });
       const mine = node.versions.length;
-      did(node, 'contents', 'changed {name}', { name: node.name }, () => {
+      did(node, 'contents', 'changed it', {}, () => {
         const before = node.versions[mine - 2];
         if (before) node.versions.push({ ...before, rev: (node.rev += 1), by: caller, at: now() });
       });
@@ -769,7 +771,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     },
     merge: ({ ref, changes }) => {
       const node = need(ref, 'write');
-      did(node, 'records', 'changed {name}', { name: node.name }, apply(node, changes));
+      did(node, 'records', 'changed it', {}, apply(node, changes));
       return { rev: node.inside, replaced: [], kept: [] };
     },
     get_status: ({ ref }) => {
@@ -967,7 +969,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (thread && !had) fail({ error: 'not_found', what: 'this conversation' });
       const next: Thread = had ? { ...had, remarks: [...had.remarks, remark] } : { id: `t${(made += 1)}`, ref: ref.startsWith('node:') ? (ref as Thread['ref']) : refOf(node.id), place: where ?? null, passage: passageOf(node, where), rev: node.versions.at(-1)?.rev ?? null, remarks: [remark], resolved: null };
       threads.set(node.id, had ? all.map((one) => (one === had ? next : one)) : [...all, next]);
-      did(node, 'nothing', 'commented on {name}', { name: node.name }, () => threads.set(node.id, all));
+      did(node, 'nothing', had ? 'answered a comment' : 'commented', {}, () => threads.set(node.id, all));
       return next;
     },
     set_comment: ({ ref, id, text }) => {
@@ -1044,6 +1046,37 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       tellAll({ type: 'live', ref: refOf(node.id), who: whoIs(caller), message, values: values ?? {} }, node.id);
       return {};
     },
+    calls: () => [...calls.values()].filter((one) => levelOf(nodeOf(one.ref)) !== null),
+    join_call: ({ ref, screen, id, sound, camera, sharing }) => {
+      const node = need(ref, 'read');
+      const had = calls.get(node.id);
+      if (id && had?.id !== id) return fail({ error: 'not_found', what: 'that call' });
+      const mine = had?.who.find((one) => one.user.id === caller);
+      const call: CallNow = had ?? { ref: refOf(node.id), id: `call${change}x${now()}`, turn: 0, by: caller, started: now(), rings: node.kind === 'direct' ? now() + 30_000 : null, who: [], away: [] };
+      const me = { user: userName(caller), through: null, screen, since: mine?.since ?? now(), sound: sound ?? false, camera: camera ?? false, sharing: sharing ?? false };
+      const next = { ...call, turn: call.turn + 1, rings: had && !mine ? null : call.rings, who: mine ? call.who.map((one) => (one === mine ? me : one)) : [...call.who, me], away: call.away.filter((one) => one !== caller) };
+      calls.set(node.id, next);
+      if (JSON.stringify({ ...next, turn: 0 }) !== JSON.stringify({ ...had, turn: 0 })) tellAll({ type: 'call', ref: next.ref, call: next }, node.id);
+      return { call: next, relay: null };
+    },
+    leave_call: ({ ref, screen }) => {
+      const node = find1(ref);
+      const had = calls.get(node.id);
+      if (!had) return {};
+      const who = had.who.filter((one) => one.user.id !== caller || (screen != null && one.screen !== screen));
+      const next = who.length > 0 ? { ...had, turn: had.turn + 1, who, away: [...new Set([...had.away, caller])] } : null;
+      if (next) calls.set(node.id, next);
+      else calls.delete(node.id);
+      tellAll({ type: 'call', ref: had.ref, call: next }, node.id);
+      return {};
+    },
+    signal_call: ({ ref, screen, to, values }) => {
+      const node = need(ref, 'read');
+      const them = calls.get(node.id)?.who.find((one) => one.screen === to);
+      if (!them) return fail({ error: 'not_found', what: 'that screen' });
+      tellAll({ type: 'live', ref: refOf(node.id), who: whoIs(caller), message: 'call', values: { ...values, from: screen, to } }, node.id, them.user.id);
+      return {};
+    },
   };
 
   for (const one of world.nodes) add(one);
@@ -1110,6 +1143,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const below = isRef(ref) ? partOf(ref) : undefined;
       const holder = below?.kind === 'path' ? nodes.get(nodeOf(ref)) : undefined;
       if (holder && below?.kind === 'path') blob ??= kinds.get(holder.kind)?.driver.blobAt?.(below.path, acting(holder));
+      const listed = below?.kind === 'path' ? holder?.lists?.[below.path] : undefined;
+      if (listed !== undefined) return `data:${/\.svg$/i.test(ref) ? 'image/svg+xml' : 'text/plain'};charset=utf-8,${encodeURIComponent(listed)}`;
       if (blob) return blobs.get(blob)?.picture ?? `data:text/plain;charset=utf-8,${encodeURIComponent(blobs.get(blob)?.text ?? '')}`;
       let node = isRef(ref) ? nodes.get(nodeOf(ref)) : undefined;
       if (!isRef(ref)) try { node = find1(ref); } catch { /* a picture that is not there */ }
