@@ -63,6 +63,11 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
         ),
         ("set_quota", Above, json!({ "ref": folder, "bytes": 1000 })),
         (
+            "allow_servers",
+            Top,
+            json!({ "servers": ["mail.home.arpa"] }),
+        ),
+        (
             "set_secret",
             Admin,
             json!({ "ref": list, "name": "password", "secret": "x" }),

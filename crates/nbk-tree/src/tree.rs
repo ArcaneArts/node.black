@@ -36,6 +36,7 @@ impl Tree {
             sharing: Default::default(),
             defined: Default::default(),
             runs: Default::default(),
+            reach: Default::default(),
             salt: Default::default(),
             turns: Default::default(),
             passages: Default::default(),
@@ -338,6 +339,7 @@ impl Inner {
             Op::UndoSince(it) => Answer::UndoSince(self.undo_since(me, by, &it, work)?),
 
             Op::Backlinks(it) => Answer::Backlinks(self.backlinks(me, &at()?, &it)?),
+            Op::AllowServers(it) => Answer::AllowServers(self.allow_servers(me, by, it.servers)?),
             Op::SetSecret(it) => {
                 self.type_secret(me, by, &at()?, &it)?;
                 Answer::SetSecret(Done {})
