@@ -36,6 +36,7 @@ const where = ({ spot, depth, row, rows }: Cell) => ({ gridRow: `${row} / span $
 
 /** The map without words, small enough for a tile. How much of it is lit is how
  * much the thing can reach. */
+// inside a canvas: the small maps in ways.tsx
 export function Glyph({ map, look }: { map: Spot; look: (id: string) => Lit }) {
   const all = useMemo(() => cells(map), [map]);
   return (

@@ -4,7 +4,7 @@ use super::common::{Happened, answer, changed_by, first_answer, list, row, say};
 use super::edit::apply;
 use super::tell::{blobs_are_known, forget, tell};
 use super::total::{add, total};
-use super::{save, take};
+use super::{mark_of, save, take};
 use crate::note::Note;
 use crate::seal::Seal;
 use crate::types::{Create, Delete, Rev, Saved};
@@ -26,7 +26,9 @@ pub(crate) enum Begun {
 /// Marks the node before its file is made. If the program dies, a mark without
 /// a node means that the file has to go.
 ///
-/// So a file that is there already, with no mark to say why, is never marked.
+/// Only while there is nothing in it but what it was made with, see
+/// `Store::pick_up`. So a file that is there already, with no mark to say why, is
+/// never marked.
 /// It could be the only copy of something, if an older central database was put
 /// back.
 pub(crate) fn begin(conn: &Connection, new: &Create, file_is_there: bool) -> Result<Begun> {
@@ -34,13 +36,13 @@ pub(crate) fn begin(conn: &Connection, new: &Create, file_is_there: bool) -> Res
         return Ok(Begun::Before(before));
     }
     check_place(conn, new)?;
-    let sql = "INSERT INTO marks VALUES (?1) ON CONFLICT DO NOTHING";
-    let marked = conn.prepare_cached(sql)?.execute([&new.id])?;
-    let again = marked == 0;
+    let again = mark_of(conn, &new.id)?.is_some();
     if file_is_there && !again {
         let why = format!("node {} has a file already, and nothing says why", new.id);
         return Err(Error::refused(why));
     }
+    let sql = "INSERT INTO marks (node, gone) VALUES (?1, 0) ON CONFLICT DO UPDATE SET gone = 0";
+    conn.prepare_cached(sql)?.execute([&new.id])?;
     Ok(Begun::Marked { again })
 }
 
@@ -177,7 +179,8 @@ pub(crate) fn delete(conn: &Connection, gone: Delete, on_disk: bool) -> Result<S
         add(conn, parent, (-(total.now as i64), -(total.old as i64)))?;
     }
     if on_disk {
-        let sql = "INSERT INTO marks VALUES (?1) ON CONFLICT DO NOTHING";
+        let sql = "INSERT INTO marks (node, gone) VALUES (?1, 1)
+                   ON CONFLICT DO UPDATE SET gone = 1";
         conn.execute(sql, [node])?;
     }
     for sql in [

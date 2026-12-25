@@ -130,7 +130,8 @@ export const FILE: Check[] = [
       const client = await page.context().newCDPSession(page);
       await until(page, async () => {
         await Promise.all((['touchStart', 'touchEnd', 'touchStart', 'touchEnd'] as const).map((type) => client.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? [{ x, y }] : [] })));
-        await page.waitForTimeout(350);
+        // Read it once it is drawn. Too early, and the next two taps zoom in again.
+        await page.evaluate(() => new Promise((done) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), 350)));
         return (await level(page)) === 'whole';
       }, 'two taps do not zoom out');
       same(await page.locator('[role=menu]').count(), 0, 'menus');

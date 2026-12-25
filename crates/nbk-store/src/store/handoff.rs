@@ -1,9 +1,9 @@
 //! Passing notes on, and picking up what was left halfway.
 
 use super::Store;
-use crate::central::{self, Floor};
-use crate::inside::{Alone, NodeFile};
-use crate::{Held, Result, Storage, hold};
+use crate::central::{self, Mark};
+use crate::inside::{Alone, Lease, NodeFile};
+use crate::{Error, Held, Result, Storage, hold};
 
 impl Store {
     /// Finishes what was left halfway: passes on notes, and removes files of
@@ -13,17 +13,20 @@ impl Store {
     /// is put back, files it knows nothing about are left alone.
     pub(super) fn pick_up(&self) -> Result<()> {
         let mut done = Vec::new();
-        for (node, in_the_tree) in self.central.read(central::marks)? {
-            let picked_up = if in_the_tree {
-                self.pick_up_notes(&node)
-            } else {
-                let file = self.files.alone(&node).remove();
-                file.and_then(|()| self.remove_folder(&node))
+        for (node, mark) in self.central.read(central::marks)? {
+            let picked_up = match mark {
+                Mark::Used => self.pick_up_notes(&node),
+                Mark::Making => self.remove_half_made(&mut self.files.alone(&node)),
+                Mark::Gone => {
+                    let file = self.files.alone(&node).remove();
+                    file.and_then(|()| self.remove_folder(&node))
+                }
             };
             // One damaged calendar must not keep everybody else out. Its mark
             // stays, so it is tried again next time.
             match picked_up {
                 Ok(()) => done.push(node),
+                Err(_) if mark == Mark::Gone => {}
                 Err(_) => drop(hold(&self.behind).entry(node).or_default()),
             }
         }
@@ -37,17 +40,33 @@ impl Store {
 
     fn pick_up_notes(&self, node: &str) -> Result<()> {
         let mut alone = self.files.alone(node);
-        if !alone.is_there()? && self.entry(node)?.inside.is_none() {
-            // It was marked, and then the program died before making it.
-            return Ok(());
+        if self.entry(node)?.inside.is_none() {
+            // The program may have died before it was made, or halfway.
+            self.remove_unused(&mut alone, node)?;
+            if !alone.is_there()? {
+                return Ok(());
+            }
         }
-        self.pass_on(alone.open()?, &[])?;
-        self.remove_unused(&mut alone, node)
+        self.pass_on(alone.open()?, &[])
     }
 
     /// Removes a node file that was made for a first change that never came.
     fn remove_unused(&self, alone: &mut Alone<'_>, node: &str) -> Result<()> {
-        if alone.is_there()? && self.entry(node)?.inside.is_none() && alone.open()?.is_empty()? {
+        let expected = self.entry(node)?.inside.is_some();
+        if !expected && alone.is_there()? && alone.open_new()?.noted()? == 0 {
+            alone.remove()?;
+        }
+        Ok(())
+    }
+
+    /// Removes the file of a node that was being made. Nobody was told that the
+    /// node is there, so nobody can miss it.
+    ///
+    /// Unless the mark is from a backup that was made at that very moment. Then
+    /// the node was made after all, and the file is the only copy of what is in
+    /// it. It stays, and nothing explains it from here on.
+    pub(super) fn remove_half_made(&self, alone: &mut Alone<'_>) -> Result<()> {
+        if alone.is_there()? && !self.is_older()? && alone.open_new()?.noted()? <= 1 {
             alone.remove()?;
         }
         Ok(())
@@ -66,18 +85,53 @@ impl Store {
     }
 
     /// Makes sure a node file is marked before it changes.
-    pub(super) fn mark(&self, node: &str) -> Result<Floor> {
-        if let Some(floor) = hold(&self.marked).get(node) {
-            return Ok(*floor);
-        }
-        if broken!("does not mark a file before changing it") {
-            return Ok(Floor::default());
+    pub(super) fn mark(&self, node: &str) -> Result<()> {
+        if hold(&self.marked).contains(node) || broken!("does not mark a file before changing it") {
+            return Ok(());
         }
         let name = node.to_owned();
-        let floor = self.central.write(move |conn| central::mark(conn, &name))?;
+        self.central.write(move |conn| central::mark(conn, &name))?;
         passed!("a node file is marked");
-        hold(&self.marked).insert(node.to_owned(), floor);
-        Ok(floor)
+        hold(&self.marked).insert(node.to_owned());
+        Ok(())
+    }
+
+    /// A node's file, compared with the central database.
+    pub(super) fn file(&self, node: &str) -> Result<Lease<'_>> {
+        let file = self.files.get(node)?;
+        self.meet(&file)?;
+        Ok(file)
+    }
+
+    /// Compares a file that was just opened with the central database, because an
+    /// older copy of either may have been put back.
+    pub(super) fn meet(&self, file: &NodeFile) -> Result<()> {
+        if hold(&file.heard).is_some() {
+            return Ok(());
+        }
+        let passed = self.pass_on(file, &[]);
+        // That notes could not be passed on can wait. That the two do not agree
+        // cannot.
+        match *hold(&file.heard) {
+            Some(_) => Ok(()),
+            None => passed,
+        }
+    }
+
+    /// Makes sure a node's file was compared at least once since the store was
+    /// opened. Nobody puts back a copy while it is open.
+    pub(super) fn meet_once(&self, node: &str) -> Result<()> {
+        if hold(&self.met).contains(node) {
+            return Ok(());
+        }
+        match self.file(node).map(drop) {
+            Err(Error::NotFound { .. } | Error::Missing { .. })
+                if !self.entry(node).is_ok_and(|entry| entry.inside.is_some()) =>
+            {
+                Ok(()) // It was deleted just now, or it is only half made.
+            }
+            met => met,
+        }
     }
 
     /// Passes on every note in a node file that the central database has not
@@ -86,10 +140,14 @@ impl Store {
         // Somebody else may be passing on our note right now, along with
         // theirs. Then there is nothing left to do once they are done.
         let mut heard = hold(&file.heard);
-        let passed = self.pass_on_after(file, *heard);
+        let from = match *heard {
+            Some(heard) => heard,
+            None => *heard.insert(self.settle(file)?),
+        };
+        let passed = self.pass_on_after(file, from);
         match &passed {
             Ok(last) => {
-                *heard = *last;
+                *heard = Some(*last);
                 hold(&self.behind).remove(&file.node);
             }
             Err(_) => {
@@ -99,6 +157,25 @@ impl Store {
             }
         }
         passed.map(drop)
+    }
+
+    /// Settles any difference with the central database that waiting notes do not
+    /// explain. Returns the last note that was heard.
+    fn settle(&self, file: &NodeFile) -> Result<i64> {
+        let node = file.node.clone();
+        let mut heard = self.central.read(|conn| central::heard(conn, &node))?;
+        if let Some(note) = file.meet(heard)? {
+            heard.told = note.number;
+            let name = node.clone();
+            self.central
+                .write(move |conn| central::take(conn, &name, vec![note]))?;
+            passed!("an older central database is told what it missed");
+        }
+        hold(&self.met).insert(node);
+        if broken!("counts a repeated note twice") {
+            return Ok(0);
+        }
+        Ok(heard.told)
     }
 
     fn pass_on_after(&self, file: &NodeFile, heard: i64) -> Result<i64> {
@@ -120,7 +197,8 @@ impl Store {
         let behind: Vec<String> = hold(&self.behind).keys().cloned().collect();
         let mut all = Ok(());
         for node in behind {
-            let caught_up = self.files.get(&node).and_then(|f| self.pass_on(&f, &[]));
+            let file = self.files.get(&node);
+            let caught_up = file.and_then(|file| self.pass_on(&file, &[]));
             all = all.and(caught_up);
         }
         all

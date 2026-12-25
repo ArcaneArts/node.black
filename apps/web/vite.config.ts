@@ -34,8 +34,11 @@ addEventListener('fetch', (e) => {
 });
 `;
 
-export default defineConfig({
+// `--mode made-up` is the app without a server, for trying it, for the checks
+// and for the pictures. It goes in a folder of its own, so it is never sent by
+// a server by mistake.
+export default defineConfig(({ mode }) => ({
   plugins: [react(), offline()],
-  build: { chunkSizeWarningLimit: 900 },
-  server: { proxy: Object.fromEntries(['/v1', '/auth', '/uploads'].map((path) => [path, { target: 'http://127.0.0.1:8787', changeOrigin: false, ws: true }])) },
-});
+  build: { chunkSizeWarningLimit: 900, outDir: mode === 'made-up' ? 'dist-made-up' : 'dist' },
+  server: { proxy: Object.fromEntries(['/v1', '/auth', '/uploads'].map((path) => [path, { target: 'http://127.0.0.1:4747', changeOrigin: false, ws: true }])) },
+}));
