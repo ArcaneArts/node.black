@@ -1,0 +1,156 @@
+# Fills a store with a very large made-up organization and measures `nbk serve`
+# on it, on Linux and on a Mac. Only by hand, and nothing waits for it:
+#   gh workflow run Speed --ref some/branch
+#   gh workflow run Speed -f large=nodes=20000,files=2000,rows=2000,messages=2000,events=500,mail=500,commits=500,people=5
+# docs/SPEED.md says what is measured. The table is on the page of the run.
+name: Speed
+
+on:
+  # WHILE THIS IS BEING WRITTEN. A new workflow cannot be started by hand yet.
+  push:
+    branches: [work/speed-at-scale]
+  workflow_dispatch:
+    inputs:
+      large:
+        description: What to fill the store with
+        default: nodes,files,rows,messages,events,mail,commits,people
+      minutes:
+        description: How many minutes the fifty people stay
+        default: "3"
+      only:
+        description: Measure only what has this in its name
+        default: ""
+      fresh:
+        description: Fill a new store, also if there is one
+        type: boolean
+        default: false
+      macos:
+        description: Also on a Mac
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  # To take the store from an earlier run.
+  actions: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  LARGE: ${{ inputs.large || 'nodes=20000,files=2000,rows=2000,messages=2000,events=500,mail=500,commits=500,people=5' }}
+
+jobs:
+  # The store is kept as an artifact and not in the cache. It is several GB, the
+  # cache of a repository holds 10, and everybody's builds are in there.
+  store:
+    name: Fill the store
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    outputs:
+      run: ${{ steps.known.outputs.run || github.run_id }}
+      name: ${{ steps.known.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Look for a store that was filled the same way
+        id: known
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAY: ${{ hashFiles('crates/nbk-demo/src/large/**', 'crates/nbk-store/src/**/layout.rs') }}
+          FRESH: ${{ inputs.fresh }}
+        run: |
+          name="speed-store-$(printf '%s %s' "$LARGE" "$WAY" | sha256sum | cut -c1-16)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if [ "$FRESH" != true ]; then
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=10" --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
+            echo "run=$run" >> "$GITHUB_OUTPUT"
+          fi
+      - run: rustup toolchain install 1.93.0 --profile minimal && rustup default 1.93.0
+      - run: cargo build -p nbk-cli --release --locked
+      - run: mv target/release/nbk . && rm -rf target && df -h .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: speed-nbk-linux
+          path: nbk
+          retention-days: 3
+      # Everything goes through the same operations as always. Only the disk is
+      # not asked to be sure each time, which would take hours.
+      - name: Fill it
+        if: ${{ !steps.known.outputs.run }}
+        run: |
+          sudo apt-get install --yes --quiet eatmydata zstd
+          eatmydata ./nbk demo --folder store --listen 127.0.0.1:0 --large "$LARGE" > fill.log 2>&1 &
+          filling=$!
+          until grep -q 'Tidewater is at' fill.log; do
+            sleep 5
+            kill -0 $filling || { cat fill.log; exit 1; }
+          done
+          # `eatmydata` hands over to the program, so this is the program.
+          kill -TERM $filling
+          wait $filling || true
+          sync
+          cat fill.log
+          du -sh store store/*
+          { echo '### Filling the store'; echo '```'; grep -v 'nbk_' fill.log; du -sh store; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          tar -C store -c . | zstd -T0 -3 -o store.tar.zst
+          ls -lh store.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !steps.known.outputs.run }}
+        with:
+          name: ${{ steps.known.outputs.name }}
+          path: store.tar.zst
+          compression-level: 0
+          retention-days: 14
+
+  # At the same time, so that nobody waits for it afterwards.
+  mac:
+    name: Build for macOS
+    if: ${{ inputs.macos != false }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.93.0 --profile minimal && rustup default 1.93.0
+      - run: cargo build -p nbk-cli --release --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: speed-nbk-macos
+          path: target/release/nbk
+          retention-days: 3
+
+  measure:
+    name: Measure on ${{ matrix.os }}
+    needs: [store, mac]
+    if: ${{ !cancelled() && needs.store.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.macos == false && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ runner.os == 'macOS' && 'speed-nbk-macos' || 'speed-nbk-linux' }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.store.outputs.name }}
+          run-id: ${{ needs.store.outputs.run }}
+          github-token: ${{ github.token }}
+      - run: chmod +x nbk && mkdir store && zstd -dc store.tar.zst | tar -C store -x && rm store.tar.zst && df -h .
+      - name: Measure
+        env:
+          MINUTES: ${{ inputs.minutes || '0.5' }}
+          ONLY: ${{ inputs.only }}
+        run: node packages/speed/src/measure.ts --nbk ./nbk --folder store --out results --cold --minutes "$MINUTES" --only "$ONLY"
+      - if: ${{ !cancelled() }}
+        run: cat results/speed.md >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: speed-${{ matrix.os }}
+          path: results
+          retention-days: 90
