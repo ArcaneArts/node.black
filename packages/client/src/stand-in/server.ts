@@ -559,6 +559,12 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     if (node.id !== caller && reach(node.id, caller) < 3 && (users === null || reach(users, caller) < 3)) return fail({ error: 'no_access', needs: 'admin' });
     return node;
   };
+  /** Turning an account off, and letting somebody in, is for whoever manages all of them. */
+  const managed = (user: string): Node => {
+    const node = looksAfter(user);
+    if (node.parent === null || reach(node.parent, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
+    return node;
+  };
   const played = (id: string): PlayedConnection => {
     const one = connections.find((each) => each.id === id) ?? fail({ error: 'not_found', what: id });
     looksAfter(one.user);
@@ -909,7 +915,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       place(node, null);
       return { ...answer, folder: folder ? entryOf(folder) : null };
     },
-    invite: ({ user, days }) => ({ user: userOf(looksAfter(user)), code: 'q7m2-hx9c-41vt-zr8k', until: now() + (days ?? 7) * 86_400_000 }),
+    invite: ({ user, days }) => ({ user: userOf(managed(user)), code: 'q7m2-hx9c-41vt-zr8k', until: now() + (days ?? 7) * 86_400_000 }),
     set_user: ({ user, name, handle, zone }) => {
       const node = nodes.get(user ?? caller) ?? fail({ error: 'not_found', what: 'this user' });
       if (node.id !== caller && levelOf(node.id) !== 'admin') fail({ error: 'no_access', needs: 'admin' });
@@ -924,7 +930,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return userOf(node);
     },
     turn_user: ({ user, on }) => {
-      const node = looksAfter(user);
+      const node = managed(user);
       node.off = !on;
       did(node, 'account', on ? 'turned the account on' : 'turned the account off', {}, () => { node.off = on; });
       return userOf(node);

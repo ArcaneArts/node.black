@@ -165,7 +165,8 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
         } }} />}
         {one && connectionActs.flatMap((each) => (each === '-' || each.id === 'connection.opened' ? [] : [<Act key={each.id} do={{ ...each, ...(each.id === 'connection.change' && { label: 'Change' }) }} on={one} />]))}
         {avatar && given[0] && own(given[0].id).level && <Act do={{ label: `Change access to ${given[0].name}`, icon: SlidersHorizontal, not, does: () => go(withQuery(query, { share: refOf(given[0]?.id ?? '') })) }} />}
-        {avatar && keeps && <Turn page={page} />}
+        {avatar && manages && <Turn page={page} />}
+        {avatar && keeps && !manages && <CutAll page={page} />}
       </ActRow>
       <Reach map={map} look={look(one)} label={`What ${one?.name ?? user.name} can reach`} onPress={press} />
       {(keeps || manages) && <Undoing key={one?.id ?? 'self'} page={page} through={one?.id} />}
@@ -186,6 +187,19 @@ function Turn({ page: { user, online } }: { page: AccountPage }) {
   return <Act do={{
     label: off ? `Turn ${user.name} on` : `Turn ${user.name} off`, icon: Power, not: () => (online ? undefined : OFFLINE), command: () => `nbk users ${off ? '--on' : '--off'} ${user.handle}`,
     does: () => { act('turn_user', { user: user.id, on: off }).done.then(() => say(off ? `${user.name} is on again` : `${user.name} is signed out everywhere, and nothing is deleted`, () => { act('turn_user', { user: user.id, on: !off }); }), () => {}); },
+  }} />;
+}
+
+/** For whoever looks after an avatar and not after accounts: nothing acts as it
+ * any more, at one press. */
+function CutAll({ page: { user, ais, online } }: { page: AccountPage }) {
+  const act = useDo();
+  const on = ais.filter((one) => one.on);
+  if (!user || user.state === 'off' || on.length === 0) return null;
+  const set = (to: boolean) => Promise.all(on.map((one) => act('set_connection', { id: one.id, on: to }).done));
+  return <Act do={{
+    label: `Cut off ${user.name}`, icon: Unplug, not: () => (online ? undefined : OFFLINE),
+    does: () => { set(false).then(() => say(`Nothing can act as ${user.name} any more`, () => { set(true).catch(() => {}); }), () => {}); },
   }} />;
 }
 
@@ -287,7 +301,7 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
           <ActRow>
             {!avatar && <Turn page={page} />}
             <Act do={{ label: 'Quota', icon: SlidersHorizontal, not: () => (page.online ? undefined : OFFLINE), does: () => { show((close) => <Quota name={user.name} home={home} onClose={close} />); } }} />
-            <Act do={{ label: `Remove ${user.name}`, icon: UserRoundX, not: () => (page.online ? undefined : OFFLINE), does: () => { show((close) => <Remove page={page} onClose={close} />); } }} />
+            <Act do={{ label: `Remove ${user.name}`, icon: UserRoundX, not: () => (!page.online ? OFFLINE : me?.level === 'admin' ? undefined : `Needs an Admin of ${me?.top.name ?? 'the top'}`), does: () => { show((close) => <Remove page={page} onClose={close} />); } }} />
           </ActRow>
         </Section>
       )}
