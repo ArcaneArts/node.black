@@ -335,6 +335,7 @@ If two people change the same node at once, the second one is worked out again f
 
 With a password or a passkey. Whoever is in becomes a **connection**: a browser, a device, a key for a script or an AI. They are all in one list on the account, and each can be cut off, which counts from the next request on.
 
+- Before anybody signs in, `GET /auth/about` says that this is node.black, which versions of our own language it understands, and how to sign in: `{ "node_black": { "speaks": 1, "since": 1 }, "ways": ["password", "passkey"] }`. An app sees from that whether it or the server is too old. The numbers go up only when something breaks for the other side. It never says whose server it is.
 - An invitation is a link that works once. The new person sets a password or a passkey with it.
 - A passkey is enough by itself, and nobody types a name. It belongs to the name of the server, so there are none at an address made of numbers.
 - Passwords have at least 10 characters and no other rules. They are kept as Argon2id hashes, with 48 MB of memory for each check.
@@ -617,9 +618,14 @@ A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/s
 | Moved something | Moved it too | The later one stays |
 | Moved A into B | Moved B into A | The first one stays, and the other goes back |
 | Changed a file with Read | | Ours goes beside it and stays on this device until we may write there |
-| Changed something | Took our access away | The device lets go of everything, and keeps what we had not sent in a list |
+| Changed something that is closed to others | Changed it too, threw it away, or lets us only read it | Theirs stays. Ours stays on this device, in the list of notes. A copy next to it would be open to everybody who can open the folder. |
+| Changed something | Took our access away | The device lets go of everything, also of the contents on its disk, and keeps what we had not sent in the list of notes |
 
 Throwing away a folder nobody opened on that device means everything in it, seen or not. It is in the trash either way.
+
+**When nobody is signed in,** because the key does not work any more, nothing is shown, asked or sent. Everything stays on the disk, also what was not sent, and is back once the same person signs in. If it is somebody else, the folder stays closed to them, so every person needs one of their own on a device.
+
+Contents that only this device has are never cleared to make room: what waits to go out, with the files that a record or an action in it mentions, what an app handed over a moment ago, and what a note keeps. Everything else goes when nothing mentions it any more.
 
 People see what happened in a list of notes: both versions were kept, something was not thrown away, a change was refused and why, work that has no place any more.
 
