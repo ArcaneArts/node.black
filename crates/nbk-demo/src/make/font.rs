@@ -106,10 +106,17 @@ fn outline(letter: &Letter) -> Vec<u8> {
         let all = all.iter().copied();
         i32::from(if least { all.min() } else { all.max() }.unwrap_or(0))
     };
-    let size = [edge(&x, true), edge(&y, true), edge(&x, false), edge(&y, false)];
+    let size = [
+        edge(&x, true),
+        edge(&y, true),
+        edge(&x, false),
+        edge(&y, false),
+    ];
     let mut out = words(&[count as i32]);
     out.extend(words(&size));
-    out.extend(words(&(1..=count as i32).map(|n| n * 4 - 1).collect::<Vec<_>>()));
+    out.extend(words(
+        &(1..=count as i32).map(|n| n * 4 - 1).collect::<Vec<_>>(),
+    ));
     out.extend(words(&[0]));
     // Every point is a corner.
     out.extend(vec![1; count * 4]);
@@ -135,7 +142,15 @@ fn characters(at: &BTreeMap<u32, usize>) -> Vec<u8> {
     let away: Vec<i32> = at.iter().map(|(c, n)| *n as i32 - *c as i32).collect();
     let long = 16 + count * 8;
     let mut out = words(&[0, 1, 3, 1, 0, 12]);
-    out.extend(words(&[4, long, 0, count * 2, reach, more, count * 2 - reach]));
+    out.extend(words(&[
+        4,
+        long,
+        0,
+        count * 2,
+        reach,
+        more,
+        count * 2 - reach,
+    ]));
     out.extend(words(&ends));
     out.extend(words(&[0]));
     out.extend(words(&ends));
@@ -185,7 +200,10 @@ pub fn bow() -> Vec<u8> {
     let mut at = BTreeMap::from([(32, 1), (0xa0, 1)]);
     for line in LETTERS.lines() {
         let (name, rows) = line.split_once(' ').unwrap_or_default();
-        for c in name.chars().flat_map(|c| [c].into_iter().chain(c.to_lowercase())) {
+        for c in name
+            .chars()
+            .flat_map(|c| [c].into_iter().chain(c.to_lowercase()))
+        {
             at.insert(u32::from(c), letters.len());
         }
         letters.push(read(rows));
@@ -208,7 +226,7 @@ pub fn bow() -> Vec<u8> {
     head.extend(words(&[55, 0, right, top, 0, 8, 2, 1, 0]));
     let mut hhea = longs(&[0x10000]);
     hhea.extend(words(&[high, low, 90, wide, 55, 0, right, 1]));
-    hhea.extend(words(&[0; 8]));
+    hhea.extend(words(&[0; 7]));
     hhea.extend(words(&[count]));
     let mut maxp = longs(&[0x10000]);
     maxp.extend(words(&[count, most * 4, most, 0, 0, 2]));
