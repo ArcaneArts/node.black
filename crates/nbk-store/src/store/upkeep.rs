@@ -72,6 +72,7 @@ impl Store {
             );
             return Err(Error::refused(why));
         }
+        passed!("everybody was heard");
         let mentioned = |hash| self.central.read(|conn| central::mentions(conn, hash));
         self.blobs.clean_up(mentioned)
     }

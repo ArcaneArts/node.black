@@ -4,6 +4,7 @@
 //! given, so the other tests, which share a process, never notice.
 
 use crate::{Error, Result};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -25,6 +26,66 @@ pub const BROKEN: &str = "NBK_BROKEN";
 /// Not wrong for a program that is only killed: the system keeps running and
 /// finishes its writes. Full flushes would take nine tenths of the time.
 pub const QUICK: (&str, &str) = (BROKEN, "flushes only the ordinary way");
+
+type Act = Box<dyn FnOnce()>;
+
+thread_local! {
+    /// What this thread does when it next comes to a place, and which steps
+    /// fail. Other tests in the same process are on other threads.
+    static NEXT: RefCell<Vec<(&'static str, u32, Act)>> = RefCell::default();
+    static FAILS: RefCell<Vec<(&'static str, u32, u32)>> = RefCell::default();
+}
+
+/// Does something when this thread comes to a place for the `nth` time from now,
+/// counted from 1. Once.
+pub fn when(place: &'static str, nth: u32, act: impl FnOnce() + 'static) {
+    NEXT.with_borrow_mut(|next| next.push((place, nth, Box::new(act))));
+}
+
+/// Lets a step fail when this thread comes to it for the `nth` time from now,
+/// and every time after that, until [`works_again`].
+pub fn fails_from(place: &'static str, nth: u32) {
+    FAILS.with_borrow_mut(|fails| fails.push((place, nth, u32::MAX)));
+}
+
+/// The same, only that one time.
+pub fn fails_once(place: &'static str, nth: u32) {
+    FAILS.with_borrow_mut(|fails| fails.push((place, nth, 1)));
+}
+
+pub fn works_again() {
+    FAILS.with_borrow_mut(Vec::clear);
+}
+
+/// Whether a step fails for this thread.
+fn fails(name: &'static str) -> bool {
+    FAILS.with_borrow_mut(|fails| {
+        let mut failed = false;
+        for (_, nth, times) in fails.iter_mut().filter(|(place, ..)| *place == name) {
+            if *nth > 1 {
+                *nth -= 1;
+            } else if *times > 0 {
+                *times -= 1;
+                failed = true;
+            }
+        }
+        failed
+    })
+}
+
+/// What this thread wanted to do here, if this is the time.
+fn wanted(name: &'static str) -> Option<Act> {
+    NEXT.with_borrow_mut(|next| {
+        let mut now = None;
+        for (i, (_, nth, _)) in next.iter_mut().enumerate().filter(|(_, n)| n.0 == name) {
+            *nth -= 1;
+            if *nth == 0 {
+                now = Some(i);
+            }
+        }
+        now.map(|i| next.remove(i).2)
+    })
+}
 
 struct Plan {
     full_at: Option<String>,
@@ -59,6 +120,10 @@ fn plan() -> &'static Plan {
 
 pub fn step(name: &'static str) -> Result<()> {
     let here = reached(name);
+    if fails(name) {
+        let file = format!("the disk, at {name}");
+        return Err(Error::Full { file });
+    }
     let plan = plan();
     if let (Some(steps), Some(here)) = (&plan.steps, &here) {
         writeln!(steps.lock().unwrap(), "{here}").unwrap();
@@ -86,6 +151,9 @@ pub fn passed(name: &'static str) {
 /// Notes that this place was reached, and dies if that is the plan. Returns the
 /// place with how many times it was reached.
 fn reached(name: &'static str) -> Option<String> {
+    if let Some(act) = wanted(name) {
+        act();
+    }
     let plan = plan();
     if let Some(after) = plan.die_after
         && plan.passed.fetch_add(1, Ordering::SeqCst) + 1 == after

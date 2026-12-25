@@ -8,11 +8,14 @@ mod db;
 mod disk;
 mod dump;
 pub(crate) mod faults;
+mod holes;
 mod kill;
 mod kinds;
 mod logs;
 mod many;
 mod more;
+#[cfg(target_os = "macos")]
+mod power;
 mod random;
 mod saving;
 pub(crate) mod settings;

@@ -33,7 +33,12 @@ pub(super) fn open(path: &Path, missing: IfMissing) -> Result<Connection> {
 pub(super) fn prepare(conn: &Connection) -> Result<()> {
     conn.busy_timeout(Duration::from_secs(10))?;
     // Before the mode, because changing the mode writes to a new file.
-    conn.pragma_update(None, "synchronous", "full")?;
+    let how = if broken!("does not flush at all") {
+        "off"
+    } else {
+        "full"
+    };
+    conn.pragma_update(None, "synchronous", how)?;
     let full = !broken!("flushes only the ordinary way");
     conn.pragma_update(None, "fullfsync", full)?;
     conn.pragma_update(None, "checkpoint_fullfsync", full)?;
