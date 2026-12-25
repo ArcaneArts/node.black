@@ -3,7 +3,9 @@
 
 use super::{Apart, wire};
 use crate::component::Components;
-use crate::{Result, Source, html, ics, mail, mbox, text, vcf};
+use crate::{
+    Result, Source, archive, doc, html, ics, kind, mail, markdown, mbox, office, table, text, vcf,
+};
 use serde::{Deserialize, Serialize};
 
 /// Bytes in an answer, such as an attachment. They travel as they are.
@@ -49,6 +51,11 @@ macro_rules! questions {
 }
 
 questions! {
+    /// See [`kind::of`].
+    kind(name: String) -> kind::Kind { |file, _limits| kind::of(file.parts(), &name) }
+    /// See [`markdown::read`].
+    markdown(name: String) -> String { |file, _limits| markdown::read(file, &name) }
+
     /// See [`text::decode`].
     text() -> text::Text { |file, limits| Ok(text::decode(&file.bytes(limits.input)?)) }
 
@@ -74,6 +81,24 @@ questions! {
     html(width: u32) -> html::Clean {
         |file, limits| html::clean(&html::decode(&file.bytes(limits.input)?), width)
     }
+
+    /// See [`html::document`].
+    html_document(width: u32) -> doc::Document {
+        |file, limits| html::document(&html::decode(&file.bytes(limits.input)?), width)
+    }
+    /// See [`table::read`].
+    table(from: usize, most: usize) -> table::Rows {
+        |file, limits| table::read(&file.bytes(limits.input)?, from, most)
+    }
+
+    /// See [`archive::list`].
+    archive() -> archive::Listing { |file, _limits| archive::list(file.parts()) }
+    /// See [`archive::one`].
+    archive_one(index: usize) -> Bytes {
+        |file, limits| archive::one(file.parts(), index, limits.output).map(Bytes)
+    }
+    /// See [`office::read`].
+    office() -> doc::Document { |file, _limits| office::read(file.parts()) }
 
     /// See [`mbox::list`].
     mbox(from: u64, most: usize) -> mbox::Page { |file, _limits| mbox::list(file.parts(), from, most) }
