@@ -1,0 +1,304 @@
+//! `nbk` as somebody uses it in a terminal, against a server that is `nbk` too.
+
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+
+struct Server {
+    child: Child,
+    address: String,
+    /// The key of Sam, who runs everything.
+    sam: String,
+    folder: tempfile::TempDir,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// What a command said, and whether it worked.
+#[derive(Debug)]
+struct Said {
+    fine: bool,
+    out: String,
+    err: String,
+}
+
+impl Server {
+    fn start() -> Self {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut command = Command::new(env!("CARGO_BIN_EXE_nbk"));
+        command.args(["serve", "--listen", "127.0.0.1:0", "--person", "Sam"]);
+        command.arg("--folder").arg(folder.path().join("server"));
+        command.env("NBK_ALLOW_ROOT", "1");
+        command.stdin(Stdio::null()).stdout(Stdio::piped());
+        let mut child = command.spawn().expect("nbk starts");
+        let out = child.stdout.take().expect("piped");
+        let mut lines = BufReader::new(out).lines().map_while(Result::ok);
+        let link = lines.find(|line| line.contains("/invite/"));
+        let link = link.expect("a link for Sam").trim().to_owned();
+        let (address, code) = link.split_once("/invite/").expect("just looked");
+        std::thread::spawn(move || lines.for_each(drop));
+        let accept = json!({"code": code, "password": "a long sentence", "app": "A test"});
+        let mut got = ureq::post(format!("{address}/auth/accept"))
+            .send_json(accept)
+            .expect("let in");
+        let got: Value = got.body_mut().read_json().expect("JSON");
+        Self {
+            child,
+            address: address.to_owned(),
+            sam: got["key"].as_str().expect("a key").to_owned(),
+            folder,
+        }
+    }
+
+    fn logins(&self) -> PathBuf {
+        self.folder.path().join("own/logins.json")
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_nbk"));
+        command.args(args).current_dir(self.folder.path());
+        command.env("NBK_LOGINS", self.logins()).env("TZ", "UTC");
+        command.env_remove("NBK_SERVER").env_remove("NBK_KEY");
+        command.stdin(Stdio::null());
+        command
+    }
+
+    fn say(&self, args: &[&str]) -> Said {
+        let out = self.command(args).output().expect("nbk runs");
+        Said {
+            fine: out.status.success(),
+            out: String::from_utf8(out.stdout).expect("text"),
+            err: String::from_utf8(out.stderr).expect("text"),
+        }
+    }
+
+    #[track_caller]
+    fn ok(&self, args: &[&str]) -> String {
+        let said = self.say(args);
+        assert!(said.fine, "{args:?}: {said:?}");
+        said.out
+    }
+
+    #[track_caller]
+    fn no(&self, args: &[&str]) -> String {
+        let said = self.say(args);
+        assert!(
+            !said.fine && said.err.starts_with("nbk: "),
+            "{args:?}: {said:?}"
+        );
+        said.err
+    }
+
+    /// Signs in with Sam's key, the way a script does.
+    fn sign_in(&self) {
+        let mut command = self.command(&["login", "--key", &self.address]);
+        command.stdin(Stdio::piped()).stdout(Stdio::piped());
+        let mut child = command.spawn().expect("nbk runs");
+        let mut to = child.stdin.take().expect("piped");
+        writeln!(to, "{}", self.sam).expect("it listens");
+        drop(to);
+        let out = child.wait_with_output().expect("it ends");
+        let said = String::from_utf8(out.stdout).expect("text");
+        assert!(said.contains("as Sam"), "{said}");
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        std::fs::write(self.folder.path().join(name), text).expect("a file");
+    }
+}
+
+#[test]
+fn files_go_there_and_come_back() {
+    let server = Server::start();
+    assert!(server.no(&["ls"]).contains("nbk login"));
+    server.sign_in();
+    server.write("plan.md", "# Plan\n");
+    assert_eq!(server.ok(&["mkdir", "/projects"]), "Made /projects\n");
+    // Into a folder, with its own name, and a second time over the first.
+    server.ok(&["put", "plan.md", "/projects"]);
+    server.write("plan.md", "# Better\n");
+    server.ok(&["put", "plan.md", "/projects/plan.md"]);
+    assert_eq!(server.ok(&["cat", "/projects/plan.md"]), "# Better\n");
+    let past = server.ok(&["op", "history", "ref=/projects/plan.md"]);
+    let past: Value = serde_json::from_str(&past).expect("JSON");
+    assert_eq!(past["items"].as_array().map(Vec::len), Some(2), "{past}");
+
+    let list = server.ok(&["ls", "/projects"]);
+    assert!(
+        list.starts_with("plan.md  ") && list.contains("  9 B  ") && list.contains("Sam"),
+        "{list}"
+    );
+    let list: Value = serde_json::from_str(&server.ok(&["ls", "/projects", "--json"])).unwrap();
+    assert_eq!(list[0]["name"], "plan.md");
+
+    server.ok(&["mv", "/projects/plan.md", "/projects/launch.md"]);
+    server.ok(&["get", "/projects/launch.md", "back.md"]);
+    let back = std::fs::read_to_string(server.folder.path().join("back.md"));
+    assert_eq!(back.expect("a file"), "# Better\n");
+    let again = server.no(&["get", "/projects/launch.md", "back.md"]);
+    assert!(again.contains("--force"), "{again}");
+    server.ok(&["get", "/projects/launch.md", "back.md", "--force"]);
+
+    server.ok(&["op", "add_user", "--name", "Dana"]);
+    let who = server.ok(&[
+        "share",
+        "/projects",
+        "dana",
+        "--as",
+        "write",
+        "--until",
+        "friday",
+    ]);
+    assert!(
+        who.contains("Dana  write") && who.contains("Sam   admin"),
+        "{who}"
+    );
+    assert_eq!(server.ok(&["share", "/projects"]), who);
+    let who = server.ok(&["unshare", "/projects", "dana"]);
+    assert!(!who.contains("Dana"), "{who}");
+    assert!(
+        server
+            .no(&["share", "/projects", "dana", "--until", "soon"])
+            .contains("no day")
+    );
+
+    let gone = server.ok(&["rm", "/projects/launch.md"]);
+    assert!(gone.contains("restore"), "{gone}");
+    let no = server.no(&["cat", "/projects/launch.md"]);
+    assert!(no.contains("not found"), "{no}");
+}
+
+#[test]
+fn what_a_node_can_do_comes_from_the_node() {
+    let server = Server::start();
+    server.sign_in();
+    server.ok(&["op", "create", "in=/", "name=Team", "kind=calendar"]);
+    let about = server.ok(&["do", "/Team"]);
+    assert!(
+        about.contains("add  Add event") && about.contains("title="),
+        "{about}"
+    );
+    let missing = server.no(&["do", "/Team", "add", "title=Launch"]);
+    assert!(missing.contains("needs start"), "{missing}");
+    let wrong = server.no(&["do", "/Team", "add", "colour=red"]);
+    assert!(
+        wrong.contains("takes no colour") && wrong.contains("title="),
+        "{wrong}"
+    );
+    assert!(
+        server
+            .no(&["do", "/Team", "fly"])
+            .contains("there is no fly here")
+    );
+    server.ok(&[
+        "do",
+        "/Team",
+        "add",
+        "title=Launch",
+        "start=2027-01-08 09:00",
+    ]);
+    // The way it is in the design, too.
+    let start = "2027-01-09T10:00:00Z";
+    server.ok(&["do", "/Team", "add", "--title", "Party", "--start", start]);
+    let query = r#"query={"kind":"event","only":[],"sort":[],"after":null,"limit":10}"#;
+    let events = server.ok(&["op", "query", "ref=/Team", query]);
+    assert!(
+        events.contains("Launch") && events.contains("Party"),
+        "{events}"
+    );
+
+    // Every operation says what it takes.
+    let all = server.ok(&["op"]);
+    assert!(nbk_core::OPERATIONS.iter().all(|op| all.contains(op.id)));
+    let one = server.ok(&["op", "share"]);
+    assert!(one.contains("user=") && one.contains("needed"), "{one}");
+    assert!(server.no(&["op", "fly"]).contains("no operation fly"));
+    for shell in ["bash", "zsh", "fish"] {
+        assert!(server.ok(&["completion", shell]).contains("nbk"), "{shell}");
+    }
+}
+
+#[test]
+fn a_key_is_for_its_owner_alone() {
+    let server = Server::start();
+    server.sign_in();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |at: &Path| std::fs::metadata(at).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&server.logins()), 0o600);
+        assert_eq!(mode(server.logins().parent().unwrap()), 0o700);
+    }
+    let out = server.ok(&["logout"]);
+    assert!(out.contains("signed out"), "{out}");
+    let kept = std::fs::read_to_string(server.logins()).expect("a file");
+    assert!(!kept.contains(&server.sam), "{kept}");
+    // And the server does not take it any more either.
+    let mut command = server.command(&["ls"]);
+    command
+        .env("NBK_SERVER", &server.address)
+        .env("NBK_KEY", &server.sam);
+    let said = command.output().expect("nbk runs");
+    let said = String::from_utf8(said.stderr).expect("text");
+    assert!(said.contains("cut off"), "{said}");
+}
+
+/// Everything but the browser itself, which is played here.
+#[test]
+fn somebody_signs_in_through_the_browser() {
+    let server = Server::start();
+    let agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .build()
+        .new_agent();
+    let mut command = server.command(&["login", "--no-browser", &server.address]);
+    let mut child = command.stdout(Stdio::piped()).spawn().expect("nbk runs");
+    let mut said = BufReader::new(child.stdout.take().expect("piped"));
+    let mut link = String::new();
+    while !link.starts_with("http") {
+        link.clear();
+        said.read_line(&mut link).expect("a link");
+    }
+
+    // Sam is signed in there, and says yes.
+    let bearer = format!("Bearer {}", server.sam);
+    let got = agent.get(link.trim()).call().expect("an answer");
+    let to = got.headers()["location"].to_str().expect("text").to_owned();
+    let id = to
+        .strip_prefix("/connect?request=")
+        .expect("the page that asks");
+    let post = |path: &str, body: Value| -> Value {
+        let ask = agent.post(format!("{}{path}", server.address));
+        let ask = ask.header("authorization", &bearer);
+        let mut got = ask.send_json(body).expect("an answer");
+        got.body_mut().read_json().expect("JSON")
+    };
+    let asked = post("/auth/connect_request", json!({"id": id}));
+    assert_eq!(
+        (&asked["kind"], &asked["goes_to"]),
+        (&json!("device"), &Value::Null)
+    );
+    let go = post("/auth/connect_answer", json!({"id": id, "yes": true}));
+    let go = go["go"].as_str().expect("an address").to_owned();
+    assert!(go.starts_with("http://127.0.0.1:"), "{go}");
+    // Something else on this computer knocks first, and is not heard.
+    let wrong = go.split("code=").next().expect("a start").to_owned() + "code=x&state=y";
+    let _ = agent.get(wrong).call();
+    let mut page = agent.get(go).call().expect("an answer");
+    let page = page.body_mut().read_to_string().expect("a page");
+    assert!(page.contains("You are signed in"), "{page}");
+
+    let mut rest = String::new();
+    said.read_to_string(&mut rest).expect("text");
+    assert!(child.wait().expect("it ends").success(), "{rest}");
+    assert!(rest.contains("as Sam"), "{rest}");
+    let me: Value = serde_json::from_str(&server.ok(&["op", "me"])).expect("JSON");
+    assert_eq!(me["through"]["kind"], "device");
+}

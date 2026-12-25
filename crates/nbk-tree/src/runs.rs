@@ -25,6 +25,9 @@ const PATIENCE: Duration = Duration::from_secs(10 * 60);
 const SOON: Time = 1000;
 /// The longest pause between tries, however often something fails.
 const LONGEST_PAUSE: Time = 60 * 60 * 1000;
+/// How often a run that depends on the whole node is worked out again at once,
+/// while others keep changing it. After that it waits like one that failed.
+const FASTER: u32 = 30;
 /// How many changed records to look through at a time.
 const PAGE: usize = 500;
 /// How often something has to fail in a row before people are told.
@@ -97,6 +100,8 @@ enum Done {
     /// The folder has to be still. That is no mistake of the runner, and it is
     /// asked again.
     Later,
+    /// Somebody changed something it depends on. It has to work it out again.
+    Faster,
 }
 
 impl Job {
@@ -123,6 +128,8 @@ pub(crate) struct Run {
     asked: Option<(nbk_core::Caller, Level)>,
     /// For one beside the turns at a folder: set once it has to end.
     end: Option<watch::Sender<bool>>,
+    /// It depends on everything in the node.
+    whole: bool,
 }
 
 impl Run {
@@ -502,7 +509,17 @@ impl Inner {
                 _ => {}
             }
         }
-        let done = self.try_job(job);
+        let mut tries = 0;
+        let done = loop {
+            match self.try_job(job) {
+                Ok(Done::Faster) if tries < FASTER => tries += 1,
+                Ok(Done::Faster) => {
+                    let what = "a node that keeps changing".into();
+                    break Err(Error::Unavailable { what });
+                }
+                done => break done,
+            }
+        };
         let now = (self.clock)();
         let whose = job.whose();
         let mut failed = hold(&self.runs.failed);
@@ -521,7 +538,7 @@ impl Inner {
                 hold(&self.runs.chores).remove(&(job.node.clone(), job.runner.clone()));
             }
             // What somebody asked for is still on the list of what is due.
-            Ok(Done::Later) => {
+            Ok(Done::Later | Done::Faster) => {
                 if let Some(when) = job.often {
                     let key = (job.node.clone(), job.runner.clone());
                     let next = now + SOON;
@@ -598,6 +615,7 @@ impl Inner {
             contents: AtomicI64::new(contents),
             seen: Mutex::default(),
             end: beside.then(|| watch::Sender::new(false)),
+            whole: def.is_some_and(|def| def.whole),
             node: nbk_driver::Node {
                 id: entry.id.clone(),
                 kind: entry.kind.clone(),
@@ -659,6 +677,9 @@ impl Inner {
         let saved = self.save_run(&id, known, &eyes, &cx, &run, outcome, job.number);
         if saved.is_err() && run.has_to_end() {
             return Ok(Done::Later);
+        }
+        if run.whole && matches!(saved, Err(Error::Conflict { .. })) {
+            return Ok(Done::Faster);
         }
         if own && !beside {
             match &saved {
@@ -728,12 +749,14 @@ impl Inner {
         let nobody = run.by.user.is_none();
         let writes = |c: &nbk_driver::Change| matches!(c, nbk_driver::Change::Contents(_));
         let writes = vetted.outcome.changes.iter().any(writes);
-        // It may have taken long, and does not depend on everything.
-        let base = Base::Touched(if writes {
-            run.contents.load(Ordering::Acquire)
+        let base = if writes {
+            Base::Touched(run.contents.load(Ordering::Acquire))
+        } else if run.whole {
+            Base::Whole(run.base)
         } else {
-            self.nothing_new(run, &vetted.outcome.changes)?
-        });
+            // It may have taken long, and does not depend on everything.
+            Base::Touched(self.nothing_new(run, &vetted.outcome.changes)?)
+        };
         let touched = vetted.outcome.changes.iter().filter_map(record_of);
         let touched: Vec<_> = touched
             .map(|(kind, id)| (kind.to_owned(), id.to_owned()))
@@ -774,6 +797,10 @@ impl Inner {
 
     /// Saves something in the middle of a run.
     pub fn save_halfway(&self, eyes: &Arc<Eyes>, run: &Arc<Run>, outcome: Outcome) -> Result<()> {
+        if run.whole {
+            let why = "a runner that depends on the whole node saves only at its end";
+            return Err(Error::broken(why));
+        }
         let id = stored::id(&run.node.id)?;
         let known = self.drivers.get(&run.node.kind)?;
         let cx = self.run_cx(run, eyes);
