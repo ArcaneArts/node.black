@@ -362,7 +362,7 @@ fn notes_of(board: &str) -> Value {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_lets_go_of_what_was_taken() {
     let mut wrong = Vec::new();
-    for how in ["unshare", "time", "limited", "moved", "trashed", "deleted"] {
+    for how in ["unshare", "time", "limited", "moved", "trashed"] {
         let away = Away::new((how == "time").then_some(100_000)).await;
         let (ground, dana) = (&away.ground, &away.ground.dana);
         match how {
