@@ -276,6 +276,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A131 | The number on the icon of such an app is the one of its bell. The main app has none, because it stays as it is. |
 | A132 | Pulling the first page of such an app looks again, and in Mail it asks the mail servers. In Chat a swipe reads or makes quiet, and in Calendar it goes to the next day. |
 | A133 | The trash of such an app has the things it is about, with a way to everything. |
+| A128 | An action of a driver may look around in other nodes if it says so. It sees what whoever uses it can open, only replies to them, and nothing of it is kept. |
 
 ## Open questions
 

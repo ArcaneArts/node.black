@@ -220,7 +220,11 @@ impl Model {
     pub fn total(&self, seat: &Seat, id: &str) -> Option<u64> {
         let below = self.below(id);
         let all = below.iter().all(|one| self.opens(seat, one));
-        all.then(|| below.iter().map(|one| self.nodes[one].bytes).sum())
+        // What is in the trash is gone for whoever cannot put it back.
+        let reads = self.level(seat, id) < Some(Level::Write);
+        let there = |one: &&Id| !reads || !self.in_trash(one);
+        let there = below.iter().filter(there);
+        all.then(|| there.map(|one| self.nodes[one].bytes).sum())
     }
 
     /// Something in a folder by its name.
