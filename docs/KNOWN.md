@@ -77,6 +77,14 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Without a connection, search and the lists that were never opened are empty.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
 
+## Search
+
+- Of one text, 16 MB are indexed. What comes after that is not found.
+- Two words that are more than 32 KB apart in a long text do not find it together, unless one of them is in its name.
+- Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
+- A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
+- `before:` and `after:` read years, months and days. `last week` is looked for as text.
+
 ## The tree
 
 - Not built yet, and says so: search, what points at a node, comments, notices, runners, secrets, asking for access, removing a user, protocols of a node's own, and connecting to other servers.
