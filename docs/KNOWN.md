@@ -112,7 +112,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Photos in HEIC, as iPhones take them, have no small copy, and only Safari shows them.
 - The server keeps 32 MB of small copies in memory, about a thousand. The others are made again when somebody asks, and all of them after a restart.
 - `about.json` of a video over 128 MB does not say how long it is.
-- On a phone, a PDF shows its text and not its pages.
+- On a phone or tablet we draw the pages of a PDF ourselves. Forms cannot be filled in there, and notes in the margin are not shown. It was tried in Chromium and WebKit at the size of a phone, and not on a real one.
 - Rich text can be read and not changed yet.
 - A table on the screen cannot be sorted, searched or changed. A CSV can be changed as text.
 - Every hundred rows of a table take the whole file apart again. Every file that is opened in an archive reads the whole archive again.
@@ -149,7 +149,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
-- There is no preview for PDFs and office documents. They can be downloaded.
 - An older version of a page does not show what it changed. Code does.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
 - Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
