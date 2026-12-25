@@ -2625,6 +2625,7 @@ dependencies = [
  "mail-parser",
  "nbk-driver",
  "nix",
+ "percent-encoding",
  "pulldown-cmark",
  "quick-xml",
  "rustix",

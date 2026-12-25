@@ -362,43 +362,111 @@ fn mark<'a>(mark: char, last: char, after: &'a str, names: &Names) -> Step<'a> {
     Some((format!("{around}{inside}{around}"), &after[end + 1..]))
 }
 
+/// Where a link leads instead.
+pub(super) enum Leads {
+    /// Here, as it stands in the text.
+    To(String),
+    /// Nowhere. It is taken apart, and is only text then.
+    Nowhere,
+}
+
 /// Markdown that somebody else wrote, with every link in it that leads anywhere
 /// but to the web taken apart. The rest stays as it was written.
 pub(super) fn outside(text: &str) -> String {
+    linked(text, |_| Leads::Nowhere)
+}
+
+/// The same, but `ask` can say for a link that it leads somewhere else, also for
+/// one to the web. It gets the address the way a browser would read it.
+pub(super) fn linked(text: &str, mut ask: impl FnMut(&str) -> Leads) -> String {
     let mut text = unpointed(&plain(text)).trim().to_owned();
     // Taking one apart can make another one of what is around it.
-    for _ in 0..5 {
-        let bad = Parser::new_ext(&text, Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS)
+    for round in 0..6 {
+        let links = Parser::new_ext(&text, Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS)
             .into_offset_iter()
             .filter_map(|(event, at)| match event {
                 Event::Start(Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. }) => {
-                    address(&dest_url).is_none().then_some(at)
+                    Some((dest_url.into_string(), at))
                 }
                 _ => None,
             });
-        let mut out = String::with_capacity(text.len());
-        let mut done = 0;
-        for at in bad {
+        // What to put where, from the start of the text to its end.
+        let mut changes: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+        let (mut apart, mut end) = (false, 0);
+        for (to, at) in links {
             // One in another was taken apart with it.
-            if at.start < done {
+            if at.start < end {
                 continue;
             }
-            out += &text[done..at.start];
-            for c in text[at.clone()].chars() {
-                if matches!(c, '[' | ']' | '<' | '(' | '!') {
-                    out.push('\\');
+            let new = match round {
+                0 => ask(&to),
+                _ => Leads::Nowhere,
+            };
+            // Only one that stands in the text as `[label](address)` can be led
+            // elsewhere, and what was led elsewhere is not looked at again.
+            let place = text[at.clone()].rfind("](").map(|n| at.start + n + 2);
+            let place = place.filter(|_| text[at.clone()].ends_with(')'));
+            match (new, place) {
+                (Leads::To(to), Some(from)) => changes.push((from..at.end - 1, to)),
+                _ if address(&to).is_some() || to.starts_with(LED) => {}
+                _ => {
+                    (apart, end) = (true, at.end);
+                    let mut out = String::new();
+                    for c in text[at.clone()].chars() {
+                        if matches!(c, '[' | ']' | '<' | '(' | '!') {
+                            out.push('\\');
+                        }
+                        out.push(c);
+                    }
+                    changes.push((at, out));
                 }
-                out.push(c);
             }
+        }
+        changes.sort_by_key(|(at, _)| at.start);
+        let mut out = String::with_capacity(text.len());
+        let mut done = 0;
+        for (at, new) in changes {
+            out += &text[done..at.start];
+            out += &new;
             done = at.end;
         }
-        if done == 0 {
+        text = out + &text[done..];
+        if !apart {
             return text;
         }
-        text = out + &text[done..];
     }
     // Made to be endless work. Then it is only text.
     words_only(&text)
+}
+
+/// What the address begins with of a link that was led elsewhere. Whoever leads
+/// one puts something behind it that nobody can guess.
+pub(super) const LED: &str = "led-";
+
+/// Plain text as Markdown that shows just that, line by line.
+pub(super) fn as_plain_markdown(text: &str) -> String {
+    let names = Names::default();
+    let mut out = String::new();
+    for (n, line) in text.split('\n').enumerate() {
+        if n > 0 {
+            out.push('\n');
+        }
+        let bare = line.trim_start();
+        let odd = bare.starts_with(['#', '>', '+', '-', '=']) || bare.starts_with("• ");
+        match odd {
+            // The same rules as for a line from Slack, which has no marks here.
+            true => one(
+                &bare
+                    .replace('&', "&amp;")
+                    .replace('<', "&lt;")
+                    .replace('*', "\u{2217}"),
+                &names,
+                &mut out,
+            ),
+            false => out += &words_only(line),
+        }
+    }
+    out
 }
 
 #[cfg(test)]

@@ -114,7 +114,7 @@ fn limited(from: impl Read, most: u64) -> Result<Vec<u8>> {
 }
 
 /// `../../etc/passwd` becomes `etc/passwd`.
-fn safe_path(raw: &str) -> String {
+pub(crate) fn safe_path(raw: &str) -> String {
     let parts = raw
         .split(['/', '\\'])
         .filter(|p| !matches!(*p, "" | "." | ".."));

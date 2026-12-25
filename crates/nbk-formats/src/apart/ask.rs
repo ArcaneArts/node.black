@@ -113,6 +113,28 @@ questions! {
     }
     /// See [`export::service`].
     export_service() -> export::Service { |file, _limits| export::service(file.parts()) }
+    /// See [`export::files`].
+    export_files() -> archive::Listing { |file, _limits| export::files(file.parts()) }
+    /// See [`export::part`].
+    export_part(entry: usize, from: u64, most: u64) -> Bytes {
+        |file, limits| export::part(file.parts(), entry, from, most.min(limits.output)).map(Bytes)
+    }
+    /// See [`export::notion::pages`].
+    notion_pages(wanted: Vec<export::notion::Wanted>, mark: String)
+        -> Vec<std::result::Result<export::notion::Page, crate::Error>>
+    {
+        |file, _limits| export::notion::pages(file.parts(), &wanted, &mark)
+    }
+    /// See [`export::notion::table`].
+    notion_table(entry: usize) -> String {
+        |file, _limits| export::notion::table(file.parts(), entry)
+    }
+    /// See [`export::google::notes`].
+    keep_notes(entries: Vec<usize>)
+        -> Vec<std::result::Result<export::google::Note, crate::Error>>
+    {
+        |file, _limits| export::google::notes(file.parts(), &entries)
+    }
     /// See [`export::slack::read`].
     slack() -> export::slack::Workspace { |file, _limits| export::slack::read(file.parts()) }
     /// See [`export::slack::count`].
