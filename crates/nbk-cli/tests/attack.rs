@@ -125,6 +125,8 @@ fn start_in(folder: tempfile::TempDir, at: &std::path::Path) -> (Server, Person)
     command.args(["serve", "--listen", "127.0.0.1:0", "--name", "Tidewater"]);
     command.args(["--person", "Sam Reed", "--folder"]).arg(at);
     command.stdin(Stdio::null()).stdout(Stdio::piped());
+    // A test is a place where running as root is nobody's mistake.
+    command.env("NBK_ALLOW_ROOT", "1");
     let mut child = command.spawn().expect("nbk starts");
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let mut hear = |start: &str| loop {

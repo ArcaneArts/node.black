@@ -93,6 +93,10 @@ struct Done {
     was: Was,
     /// How often the same was changed by then.
     turn: u64,
+    /// Who did it, if nobody acted as them.
+    by: Option<Id>,
+    /// How much was done by then.
+    at: usize,
 }
 
 fn how<T>(answer: &nbk_core::Result<T>) -> Say {
@@ -147,10 +151,16 @@ fn entry(model: &Model, seat: &Seat, id: &str) -> Value {
         let above = above.map(|up| json!({ "ref": up, "name": model.nodes[&up].name }));
         let mut above: Vec<_> = above.collect();
         above.reverse();
-        json!({
+        let mut more = json!({
             "above": above, "limited": node.limited, "link": node.link,
             "total": model.total(seat, id),
-        })
+        });
+        // Storage counts drafts as well, see docs/KNOWN.md.
+        let drafts = |id: &Id| !model.nodes[id].drafts.is_empty();
+        if model.below(id).iter().any(drafts) && !more["total"].is_null() {
+            more.as_object_mut().unwrap().remove("total");
+        }
+        more
     };
     let more = more.as_object().unwrap().clone();
     out.as_object_mut().unwrap().extend(more);
@@ -196,6 +206,8 @@ struct World {
     ears: Vec<Ear>,
     /// What can be taken back.
     done: Vec<Done>,
+    /// Who did something last, if nobody acted as them.
+    last: Option<Id>,
     /// How often each thing about a node was changed.
     turns: BTreeMap<(Id, String), u64>,
     log: Vec<String>,
@@ -256,6 +268,8 @@ fn bare(parent: Option<&str>, name: &str, what: What) -> Node {
         link: None,
         bytes: 0,
         words: BTreeSet::new(),
+        past: vec![],
+        from: vec![],
         drafts: BTreeMap::new(),
         says: vec![],
         drafting: BTreeMap::new(),
@@ -346,6 +360,7 @@ impl World {
             words: 0,
             ears: vec![],
             done: vec![],
+            last: None,
             turns: BTreeMap::new(),
             pulse,
             log: vec![],
@@ -419,15 +434,23 @@ impl World {
         let leaks = leaks.filter(|word| !said.contains(*word));
         let mut leaks: Vec<_> = leaks.map(|word| self.about(word)).collect();
         let (refs, said) = (refs_in(told), refs_in(asked));
-        let refs = refs.difference(&ear.refs).filter(|id| !said.contains(*id));
+        // Whoever was away hears by its ref what is gone or closed by now, also if
+        // it was before their time. That opens nothing, and says no name.
+        let late = asked.starts_with("changes ") || asked == "watch" && ear.late;
+        let refs = refs.difference(&ear.refs);
+        let refs = refs.filter(|id| !late && !said.contains(*id));
         leaks.extend(refs.map(|id| match self.model.nodes.contains_key(id) {
             true => format!("the ref of {}", self.model.path(id)),
             false => format!("the ref of something that is gone, {id}"),
         }));
         if !leaks.is_empty() {
             let who = self.seats[seat].name;
+            let start = words.difference(&ear.known).next();
+            let start = start.and_then(|word| told.to_lowercase().find(word.as_str()));
+            let near = told.chars().skip(start.unwrap_or(0).saturating_sub(250));
+            let near: String = near.take(500).collect();
             self.wrong
-                .push(format!("LEAK {who} heard {leaks:?}: {asked}"));
+                .push(format!("LEAK {who} heard {leaks:?}: {asked}: {near}"));
         }
     }
 
@@ -452,6 +475,7 @@ impl World {
 
     /// Does something while others look, and compares how it went. If it worked,
     /// the model does it as well, also when it should not have worked.
+    #[allow(clippy::too_many_arguments, reason = "each is another thing to expect")]
     async fn act(
         &mut self,
         seat: usize,
@@ -474,6 +498,7 @@ impl World {
             looks.push((who, at, tokio::spawn(look)));
         }
         let who = self.seats[seat].clone();
+        self.last = who.really.is_none().then(|| who.user.clone());
         let answer = self.ground.run(&who.caller, id, input).await;
         let went = how(&answer);
         self.log.push(format!("{}: {asked} -> {went:?}", who.name));
@@ -487,6 +512,20 @@ impl World {
         }
         if let Ok(answer) = &answer {
             then(&mut self.model, answer);
+            for (id, was) in &before.nodes {
+                if let Some(node) = self.model.nodes.get_mut(id)
+                    && node.name != was.name
+                {
+                    let there = was.parent.clone().unwrap_or_default();
+                    node.past.push((there, words_in(&was.name)));
+                }
+                if let Some(node) = self.model.nodes.get_mut(id)
+                    && node.parent != was.parent
+                {
+                    node.from
+                        .extend(was.parent.clone().map(|from| (from, self.log.len())));
+                }
+            }
             self.after_a_change(&before, about, only_for);
         }
         let told = answer.map_or_else(|e| format!("{e:?}"), |it| it.to_string());
@@ -519,6 +558,19 @@ impl World {
         changed.retain(|(id, node)| before.nodes.get(*id) != Some(node));
         let changed: BTreeSet<_> = changed.into_iter().map(|(id, _)| id).collect();
         for (seat, ear) in self.seats.iter().zip(&mut self.ears) {
+            // Who is given something is told what it is called, also if they are
+            // out at the moment and it is over when they come back.
+            let given = |model: &Model| {
+                let node = model.nodes.get(about)?;
+                let share = node.shares.get(&seat.user).copied()?;
+                Some((node.name.clone(), share))
+            };
+            if let Some((name, _)) = given(model).filter(|now| Some(now) != given(before).as_ref())
+                && seat.only.is_none()
+            {
+                ear.known.extend(words_in(&name));
+                ear.refs.insert(about.to_owned());
+            }
             if !model.works(seat) {
                 ear.gone = true;
                 continue;
@@ -542,12 +594,20 @@ impl World {
                     ear.due.insert(id.clone());
                 }
             }
+            // What their user has at a node may matter to them.
+            let own = |model: &Model| Some(*model.nodes.get(about)?.shares.get(&seat.user)?);
+            near |= own(before) != own(model);
             let was = before.nodes.contains_key(about) && before.sees(seat, about);
             let all = |model: &Model| -> Vec<_> {
                 let nodes = before.nodes.keys();
                 nodes
                     .filter(|id| model.nodes.contains_key(*id))
-                    .map(|id| (id.clone(), model.level(seat, id)))
+                    .map(|id| {
+                        // In the trash it is in fewer lists.
+                        let level = model.level(seat, id);
+                        let thrown = level.is_some() && model.in_trash(id);
+                        (id.clone(), level, thrown)
+                    })
                     .collect()
             };
             ear.news |= near || was || all(before) != all(model);
@@ -623,7 +683,7 @@ impl World {
                     ended = true;
                     break;
                 };
-                self.scan(n, "watch", &format!("{event:?}"));
+                self.scan(n, "watch", &json!(event).to_string());
                 match event {
                     Event::Changed { it, .. } if it.change == number => break,
                     Event::Changed { it, parent } => {

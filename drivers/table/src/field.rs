@@ -382,9 +382,10 @@ impl Field {
     }
 }
 
-/// Colors for choices that were made without one.
+/// Colors for choices that were made without one, in the order of the theme. Any
+/// other word, such as `gray`, is shown without a color.
 pub(crate) const COLORS: &[&str] = &[
-    "blue", "green", "yellow", "red", "purple", "teal", "orange", "pink", "brown", "gray",
+    "blue", "orange", "teal", "yellow", "pink", "green", "purple", "red",
 ];
 
 /// Reads a list of choices: plain names, or names with a color and a group.

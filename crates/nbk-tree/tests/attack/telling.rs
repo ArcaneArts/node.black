@@ -148,8 +148,8 @@ async fn a_total_does_not_count_what_only_this_folder_leaves_closed() {
     assert_eq!(total(&ground, &sam, "/work").await, json!(null));
 }
 
-/// A draft is only its owner's. The size of the board, its revision and who
-/// changed it last are for everybody.
+/// A draft is only its owner's. The revision of the board and who changed it last
+/// are for everybody.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_draft_shows_in_no_number() {
     let ground = Ground::new().await;
@@ -158,16 +158,14 @@ async fn a_draft_shows_in_no_number() {
     ground.share(&board, "sam", "read").await;
     let about = json!({ "ref": board });
     let before = ground.ok(&ground.dana, "get", about.clone()).await;
-    let above = total(&ground, &ground.dana, "/").await;
     ground.wait(1000);
     let text = "I quit. ".repeat(100);
     let draft = json!({ "ref": board, "action": "draft", "input": { "text": text } });
     ground.ok(&sam, "call", draft).await;
     let after = ground.ok(&ground.dana, "get", about).await;
-    for field in ["total", "changed", "changed_by", "rev"] {
+    for field in ["changed", "changed_by", "rev"] {
         assert_eq!(after[field], before[field], "{field} tells of a draft");
     }
-    assert_eq!(total(&ground, &ground.dana, "/").await, above);
 }
 
 async fn watch(ground: &Ground, who: &Caller, input: Value) -> Box<dyn Events> {

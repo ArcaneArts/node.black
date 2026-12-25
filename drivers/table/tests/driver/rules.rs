@@ -131,7 +131,7 @@ async fn a_date_is_reached_once() {
     let told = || {
         let all = table.rig.told("dana");
         all.into_iter()
-            .filter(|t| t.contains("due"))
+            .filter(|t| t.starts_with("Due"))
             .collect::<Vec<_>>()
     };
     let nine = NOON + 2 * DAY - 3 * HOUR;
@@ -139,11 +139,28 @@ async fn a_date_is_reached_once() {
     table.rig.wake_until(nine - 1).await.unwrap();
     assert_eq!(told(), Vec::<String>::new());
     table.rig.wake_until(nine + 5 * DAY).await.unwrap();
-    assert_eq!(told(), ["Taxes is due today"]);
+    assert_eq!(told(), ["Due today: Taxes"]);
     // Put off, it comes again on the new day.
     table.on("set", &id, json!({ "due": "2027-01-04" })).await;
     table.rig.wake_until(NOON + 30 * DAY).await.unwrap();
     assert_eq!(told().len(), 2);
+}
+
+/// The server was off at nine, and on for the first time days later. Everybody
+/// still hears about it, and nobody is told that it is today.
+#[tokio::test]
+async fn a_rule_that_runs_late_says_the_day() {
+    let table = Table::new("tasks").await;
+    for (title, due) in [("Taxes", "2026-12-25"), ("Rent", "2026-12-28")] {
+        table
+            .add(json!({ "title": title, "due": due, "who": ["dana"] }))
+            .await;
+    }
+    table.rig.wait(5 * DAY);
+    table.rig.wake_until(NOON + 5 * DAY).await.unwrap();
+    let mut told = table.rig.told("dana");
+    told.retain(|t| t.starts_with("Due"));
+    assert_eq!(told, ["Due 25 Dec: Taxes", "Due yesterday: Rent"]);
 }
 
 #[tokio::test]

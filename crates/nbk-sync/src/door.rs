@@ -66,29 +66,30 @@ impl Device {
     /// once, and what it can change is changed at once. Everything else goes to
     /// the server, and needs a connection.
     pub fn run(&self, request: Request) -> nbk_core::Result<Ran> {
-        Ok(self.it.run(request, None)?)
+        Ok(self.it.at_the_door(|it| it.run(request, None))?)
     }
 
     /// The same with bytes, for something that takes them.
     pub fn send(&self, request: Request, bytes: Bytes) -> nbk_core::Result<Ran> {
-        Ok(self.it.run(request, Some(bytes))?)
+        Ok(self.it.at_the_door(|it| it.run(request, Some(bytes)))?)
     }
 
     /// The same with contents that are in a file. If this works, the file belongs to
     /// the device from then on and is gone from where it was, without anything of it
     /// in memory. If it does not work, the file is still there.
     pub fn send_file(&self, request: Request, file: &std::path::Path) -> nbk_core::Result<Ran> {
-        Ok(self.it.run_with_file(request, file)?)
+        Ok(self.it.at_the_door(|it| it.run_with_file(request, file))?)
     }
 
     /// Opens contents to read them bit by bit.
     pub fn open_contents(&self, read: op::Read) -> nbk_core::Result<(Contents, Bytes)> {
-        Ok(self.it.open(read)?)
+        Ok(self.it.at_the_door(|it| it.open(read))?)
     }
 
     /// Chooses whether to always sync a node, with everything in it. What was
     /// synced stays for now, and may be cleared to make room.
     pub fn always(&self, node: &Target, on: bool) -> nbk_core::Result<()> {
+        self.it.may_show()?;
         let id = self.it.learn(node)?;
         self.it.save(|tx| {
             let mut it = nodes::get(tx, &id)?;
@@ -106,6 +107,7 @@ impl Device {
     /// The nodes that somebody chose to always sync on this device, by name. What
     /// is in them is not listed.
     pub fn chosen(&self) -> nbk_core::Result<Vec<Entry>> {
+        self.it.may_show()?;
         let chosen = self.it.db.read(|c| {
             let sql = "SELECT id FROM nodes WHERE chosen = 1 AND gone = 0 ORDER BY key, id";
             let mut out = Vec::new();
@@ -122,6 +124,7 @@ impl Device {
 
     /// How much of a node this device keeps.
     pub fn keeps(&self, node: &NodeId) -> nbk_core::Result<Keep> {
+        self.it.may_show()?;
         let find = |c: &Connection| find(c, &nodes::resolve(c, node)?);
         let found = self.it.db.read(find)?;
         Ok(found.map_or(Keep::Online, |node| node.keep))
@@ -129,6 +132,18 @@ impl Device {
 }
 
 impl Inner {
+    /// Does something that somebody asked for, unless nobody is signed in.
+    fn at_the_door<T>(&self, work: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
+        self.may_show()?;
+        let done = work(self);
+        if let Err(e) = &done
+            && e.is_out()
+        {
+            self.signed_out(e.clone())?;
+        }
+        done
+    }
+
     fn run(&self, request: Request, bytes: Option<Bytes>) -> Result<Ran> {
         let Request { op, id } = request;
         let done = match op {
@@ -181,7 +196,7 @@ impl Inner {
         // Where a disk can share the bytes of two files, this takes no room.
         let (hash, size) = self.cache.put_file(file, &mut from)?;
         drop(from);
-        self.save(|tx| self.keep_contents(tx, &hash, size))?;
+        self.save(|tx| self.keep_handed(tx, &hash, size))?;
         drop(storing);
         let blob = Some(hash.clone());
         match &mut request.op {
@@ -502,7 +517,7 @@ impl Inner {
     fn store(&self, bytes: &mut dyn Read) -> Result<Blob> {
         let storing = self.storing.read();
         let (hash, size) = self.cache.put(bytes)?;
-        self.save(|tx| self.keep_contents(tx, &hash, size))?;
+        self.save(|tx| self.keep_handed(tx, &hash, size))?;
         drop(storing);
         Ok(Blob {
             id: hash,
@@ -767,17 +782,16 @@ impl Inner {
                 op: op.clone(),
                 id: Some(id.clone()),
             };
-            let answer = match bytes {
-                Some(bytes) => self.server.send(request, bytes),
-                None => self.server.run(request),
-            };
+            let answer = self.upload_handed(&op).and_then(|()| match bytes {
+                Some(bytes) => Ok(self.server.send(request, bytes)?),
+                None => Ok(self.server.run(request)?),
+            });
             match answer {
                 Ok(answer) => {
                     self.learn_from(&answer)?;
                     return Ok(Ran::Done(answer));
                 }
                 Err(e) => {
-                    let e = Error::from(e);
                     if !e.is_offline() || !can_wait {
                         return Err(e);
                     }
@@ -799,6 +813,22 @@ impl Inner {
         })?;
         self.ring();
         Ok(Ran::Waits(id))
+    }
+
+    /// Files that were given to this device are only here until something mentions
+    /// them. An operation that goes to the server at once needs them there.
+    fn upload_handed(&self, op: &Op) -> Result<()> {
+        let mut found = Vec::new();
+        waiting::hashes(&op.input()?, &mut found);
+        for hash in found {
+            let sql = "SELECT 1 FROM handed WHERE hash = ?1";
+            let handed = self.db.read(|c| one(c, sql, &[&hash], |_| Ok(())))?;
+            if let (Some(()), Some(bytes)) = (handed, self.held(&hash)?) {
+                let moving = self.moving("", crate::Way::Up, bytes, 0);
+                self.upload("", &hash, bytes, &moving)?;
+            }
+        }
+        Ok(())
     }
 
     /// An answer that passes through says what something is now.
@@ -888,6 +918,7 @@ impl Device {
     /// Whether everything in a node can be opened without a connection: its
     /// contents, or its records.
     pub fn is_here(&self, node: &NodeId) -> nbk_core::Result<bool> {
+        self.it.may_show()?;
         let here = self.it.db.read(|c| {
             let Some(node) = find(c, &nodes::resolve(c, node)?)? else {
                 return Ok(false);

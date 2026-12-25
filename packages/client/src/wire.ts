@@ -61,6 +61,8 @@ export function inWords(wrong: Wrong): string {
       return 'You are signed out';
     case 'cut_off':
       return 'This was cut off from your account';
+    case 'prove':
+      return 'Show that it is you first';
     case 'not_found':
       return `${capital(wrong.what)} is not there any more`;
     case 'no_access':

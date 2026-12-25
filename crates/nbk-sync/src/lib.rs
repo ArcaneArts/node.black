@@ -40,7 +40,7 @@ pub use device::{Clock, Device, Settings, Step};
 pub use door::Ran;
 pub use error::{Error, Result};
 pub use nodes::Keep;
-pub use notes::Note;
+pub use notes::{NoPlace, Note};
 pub use server::Server;
 pub use status::{Heard, Moving, Status, Stuck, Way};
 

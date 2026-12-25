@@ -123,17 +123,47 @@ impl World {
         self.act(seat, "link", new, say, &at, None, then).await;
     }
 
-    /// Whether a node may go to another folder. Nobody may get further than they
-    /// are now, in anything that goes along, unless an Admin of it says so.
-    fn may_go(&self, seat: usize, id: &str, to: &str) -> Say {
-        let mut after = self.model.clone();
+    /// Whether somebody may take a node to another folder. Nobody gets more by
+    /// moving, in anything that goes along or is made in it later, now or after
+    /// something they have has ended. An Admin of all of it has everything
+    /// already. What is limited opens to the Admins of the new folder, so that
+    /// always takes an Admin. `back` is for whoever takes back their own move:
+    /// they had this, as long as nothing in it was closed to them since.
+    fn may_go(&self, seat: usize, id: &str, to: &str, back: bool) -> Say {
+        let who = &self.seats[seat];
+        let mut before = self.model.clone();
+        let there = before.below(id);
+        if back && !there.iter().all(|one| before.opens(who, one)) {
+            return Never;
+        }
+        if before.holds_nodes(id) {
+            let later = bare(Some(id), "made later", What::Folder);
+            before.nodes.insert("node:later".into(), later);
+        }
+        let mut after = before.clone();
         after.nodes.get_mut(id).unwrap().parent = Some(to.to_owned());
-        let users = self.model.nodes.keys().filter(|id| self.model.is_user(id));
-        let users: Vec<_> = users.collect();
-        for one in self.model.below(id) {
-            let more = |user: &&Id| after.level_of(user, &one) > self.model.level_of(user, &one);
-            let decides = self.model.level(&self.seats[seat], &one) == Some(Level::Admin);
-            if !decides && users.iter().any(more) {
+        let below = before.below(id);
+        let is_admin = |one: &Id| before.level(who, one) == Some(Level::Admin);
+        let limited = |one: &&Id| before.nodes[*one].limited;
+        if !below.iter().filter(limited).all(is_admin) {
+            return Never;
+        }
+        if back || below.iter().all(is_admin) {
+            return Yes;
+        }
+        let shares = self
+            .model
+            .nodes
+            .values()
+            .flat_map(|node| node.shares.values());
+        let mut moments: Vec<_> = shares.filter_map(|share| share.until).collect();
+        moments.retain(|end| *end > self.model.now);
+        moments.push(self.model.now);
+        for moment in moments {
+            (before.now, after.now) = (moment, moment);
+            let user = &who.user;
+            let more = |one: &Id| after.level_of(user, one) > before.level_of(user, one);
+            if below.iter().any(more) {
                 return Never;
             }
         }
@@ -172,7 +202,7 @@ impl World {
             }
         }
         if say == Yes && from.as_deref() != Some(&goes) {
-            say = self.may_go(seat, &id, &goes);
+            say = self.may_go(seat, &id, &goes, false);
         }
         if say == Yes {
             say = self.fits(&goes, &name, Some(&id));
@@ -220,6 +250,8 @@ impl World {
             node,
             was,
             turn,
+            by: self.last.clone(),
+            at: self.log.len(),
         });
     }
 
@@ -280,7 +312,7 @@ impl World {
             }
         }
         if say == Yes && goes != from {
-            say = self.may_go(seat, &id, &goes);
+            say = self.may_go(seat, &id, &goes, false);
         }
         let input = json!({ "ref": id, "to": to });
         let place = id.clone();
@@ -294,6 +326,9 @@ impl World {
         let was = self.model.nodes[&place].clone();
         self.act(seat, "restore", input, say, &place, None, then)
             .await;
+        if self.model.nodes[&place] == was {
+            return;
+        }
         let was_at = Was::Place(was.parent.unwrap_or_default(), was.name);
         self.count(&place, &was_at);
         self.count(&place, &Was::Trashed(was.trashed));
@@ -336,6 +371,10 @@ impl World {
         if turn != done.turn {
             return false;
         }
+        let mine = done.by.as_ref() == Some(&who.user);
+        if !mine && model.before_their_time(who, &done.node, done.at) {
+            return false;
+        }
         match &done.was {
             Was::Place(parent, _) => {
                 let there = model.nodes.contains_key(parent);
@@ -345,7 +384,7 @@ impl World {
                     && !model.in_trash(parent)
                     && !model.is_in(parent, &done.node)
                     && (node.parent.as_ref() == Some(parent)
-                        || self.may_go(seat, &done.node, parent) == Yes)
+                        || self.may_go(seat, &done.node, parent, mine) == Yes)
             }
             Was::Share(user, was) => {
                 let steady = was.is_some_and(|was| {
@@ -401,9 +440,11 @@ impl World {
             Level::Read,
             false,
         );
+        let looks = self.seats[seat].most < Level::Write;
         if self.model.works(&self.seats[seat]) {
-            say = Yes;
+            say = if looks { No(Level::Write) } else { Yes };
         }
+        let can = can && !looks;
         let input = json!({ "changes": [done.number] });
         let place = id.clone();
         let mut did = false;
@@ -562,6 +603,10 @@ impl World {
             "add" => json!({ "ref": at, "action": "add", "input": { "title": word } }),
             _ => json!({ "ref": at, "action": "draft", "input": { "text": word } }),
         };
+        // What was only given Read changes nothing, also not what is its owner's.
+        if say == Yes && self.seats[seat].most < Level::Write {
+            say = No(Level::Write);
+        }
         let user = self.seats[seat].user.clone();
         let only_for = (which == "draft").then(|| user.clone());
         let place = id.clone();

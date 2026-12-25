@@ -41,6 +41,11 @@ pub struct Node {
     pub bytes: u64,
     /// The words that whoever can open it may know.
     pub words: BTreeSet<String>,
+    /// What it was called before, and the folder it was in then. History tells
+    /// that to whoever can open that folder.
+    pub past: Vec<(Id, BTreeSet<String>)>,
+    /// The folders it was moved from, and when: how much was done by then.
+    pub from: Vec<(Id, usize)>,
     /// The words only one user may know, by user.
     pub drafts: BTreeMap<Id, BTreeSet<String>>,
     /// What is in it right now: its text, or its notes.
@@ -163,6 +168,20 @@ impl Model {
         self.up(id).iter().any(|above| self.nodes[above].trashed)
     }
 
+    /// Whether something that was done to a node is part of a past that they do not
+    /// hear of: later it was moved, or a folder it is in, from where they cannot
+    /// look.
+    pub fn before_their_time(&self, seat: &Seat, id: &str, at: usize) -> bool {
+        let up = self.up(id);
+        up.iter().any(|one| {
+            let node = &self.nodes[one];
+            node.from.iter().any(|(from, then)| {
+                let here = node.parent.as_ref() == Some(from);
+                *then > at && !here && self.nodes.contains_key(from) && !self.opens(seat, from)
+            })
+        })
+    }
+
     /// Whether they may know that it is there, and what it is called.
     pub fn sees(&self, seat: &Seat, id: &str) -> bool {
         let above = self.nodes[id].parent.as_ref();
@@ -250,7 +269,7 @@ impl Model {
         let all: Vec<_> = node.shares.iter().collect();
         let mut left = all.iter().filter(|(user, _)| *user != without);
         let holds = |(user, share): &(&Id, &Share)| self.holds_the_key(user, share);
-        all.iter().any(|one| holds(one)) && !left.any(|one| holds(one))
+        all.iter().any(&holds) && !left.any(holds)
     }
 
     /// Every word somebody may know right now: names, texts and drafts. Each is
@@ -262,6 +281,14 @@ impl Model {
                 out.extend(words_in(&node.name));
             }
             if self.sees(seat, id) && self.opens(seat, id) {
+                for (there, name) in &node.past {
+                    let stayed = node.parent.as_ref() == Some(there);
+                    let there = self.nodes.contains_key(there).then_some(there);
+                    // If that folder is gone, whoever ran the one above could look.
+                    if stayed || there.is_none_or(|there| self.opens(seat, there)) {
+                        out.extend(name.iter().cloned());
+                    }
+                }
                 out.extend(node.words.iter().cloned());
                 out.extend(node.drafts.get(&seat.user).into_iter().flatten().cloned());
             }
