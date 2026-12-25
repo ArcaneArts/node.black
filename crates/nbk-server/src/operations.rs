@@ -1,5 +1,7 @@
 //! Every operation over HTTP, from the one list: `POST /v1/list` with the input
-//! as JSON, or `GET /v1/list?ref=/projects` for one that only looks.
+//! as JSON, or `GET /v1/list?ref=/projects` for one that only looks. The answer
+//! is always the one from the list, apart from `GET /v1/read`, which gives the
+//! contents themselves.
 //!
 //! Where contents go along, the input is in the address and the body is the
 //! contents: `POST /v1/write?ref=/notes.md`. If something it cannot do without
@@ -102,6 +104,9 @@ pub(crate) async fn operation(
     }
     match op.body {
         Body::None => run(&door, &caller, asked).await,
+        // The contents are what an address is for. Anything else gets the answer
+        // from the list, with the text in it if that is short.
+        Body::BytesOut if !get => run(&door, &caller, asked).await,
         Body::BytesOut => {
             let download = asked.download;
             match asked.request()?.op {

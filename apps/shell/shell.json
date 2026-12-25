@@ -14,6 +14,21 @@
             "core:default",
             "core:window:allow-start-dragging"
           ]
+        },
+        {
+          "identifier": "tray",
+          "description": "What the window of the tray may ask of the app",
+          "windows": [
+            "tray"
+          ],
+          "platforms": [
+            "macOS",
+            "windows",
+            "linux"
+          ],
+          "permissions": [
+            "desktop:default"
+          ]
         }
       ]
     }
@@ -35,7 +50,8 @@
       "template": "../shell/ios/project.yml"
     },
     "macOS": {
-      "minimumSystemVersion": "12.0"
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": "-"
     },
     "android": {
       "minSdkVersion": 28
