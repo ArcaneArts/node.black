@@ -11,6 +11,8 @@ export interface ComposeHandle {
   focus: () => void;
   /** Puts something where the cursor is, such as an emoji. */
   put: (text: string) => void;
+  /** Adds files, such as those dropped on the page around it. */
+  add: (files: Iterable<File>) => void;
 }
 
 /** A bar for writing: a comment, a reply, a chat message. For a whole document
@@ -75,6 +77,7 @@ export function Compose({ label, onSend, start = '', onText, onTyping, onUp, ent
       write(el.value.slice(0, from) + some + el.value.slice(to));
       el.focus();
     },
+    add: (all) => setAdded((now) => [...now, ...all]),
   }));
   const offers = (cut && suggest?.[cut.sign]?.(cut.typed).slice(0, 7)) || [];
   const chosen = offers[Math.min(at, offers.length - 1)];

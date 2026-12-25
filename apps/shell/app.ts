@@ -4,6 +4,7 @@
 //   node apps/shell/app.ts main iphone            for the simulator, needs no account
 //   node apps/shell/app.ts main iphone --device   for a real phone, unsigned
 //   node apps/shell/app.ts main android
+//   node apps/shell/app.ts main android --x86     also for an emulator on a computer with another chip
 //
 // Add --release for a small and fast build. The last line it prints is the file it made.
 
@@ -19,7 +20,17 @@ const device = flags.includes('--device');
 const profile = release ? 'release' : 'debug';
 
 const app = join(shell, '..', name);
-const config = JSON.parse(readFileSync(join(app, 'tauri.conf.json'), 'utf8')) as { productName: string; build: { frontendDist: string } };
+
+/** What an app says about itself. The Rust half reads the same words, in `src/lib.rs`. */
+interface Words {
+  only?: string;
+  takes?: string[];
+  exact?: boolean;
+}
+const config = JSON.parse(readFileSync(join(app, 'tauri.conf.json'), 'utf8')) as { productName: string; build: { frontendDist: string }; plugins?: { 'node-black'?: Words } };
+const { takes = [], exact = false } = config.plugins?.['node-black'] ?? {};
+/** The main app also takes `nodeblack:` in front of any link to a server, as on a computer. */
+const schemes = [`nbk-${name}`, ...(name === 'main' ? ['nodeblack'] : [])];
 const target = process.env['CARGO_TARGET_DIR'] ?? join(shell, '..', 'target');
 const env: NodeJS.ProcessEnv = { ...process.env, CARGO_TARGET_DIR: target };
 
@@ -28,6 +39,12 @@ function run(command: string, args: string[], cwd = app) {
   const done = spawnSync(command, args, { cwd, env, stdio: ['inherit', 2, 2], shell: windows });
   if (done.error) throw done.error;
   if (done.status !== 0) process.exit(done.status ?? 1);
+}
+
+/** The page, the same one for every app. */
+function page() {
+  if (!release) env['NBK_TRY'] = 'yes';
+  run('node', [join(shell, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--logLevel', 'warn'], shell);
 }
 
 const cli = join(shell, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
@@ -66,7 +83,7 @@ function pretend() {
 
 function iphone(): string {
   pretend();
-  tauri('ios', 'init', '--skip-targets-install', ...shared);
+  tauri('ios', 'init', '--skip-targets-install', ...shared, '--config', JSON.stringify({ bundle: { iOS: { template: template() } } }));
   icons();
   const project = `nbk-${name}`;
   const out = join(target, 'xcode', name);
@@ -89,9 +106,45 @@ function android(): string {
   env['NDK_HOME'] ??= newest(join(env['ANDROID_HOME'], 'ndk'));
   tauri('android', 'init', '--skip-targets-install', ...shared);
   callTauri(join(app, 'gen', 'android', 'buildSrc'));
+  manifest(join(app, 'gen', 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));
   icons();
-  tauri('android', 'build', '--apk', '--target', 'aarch64', ...shared, ...(release ? [] : ['--debug']));
+  tauri('android', 'build', '--apk', '--target', 'aarch64', ...(flags.includes('--x86') ? ['x86_64'] : []), ...shared, ...(release ? [] : ['--debug']));
   return newestFile(join(app, 'gen', 'android', 'app', 'build', 'outputs', 'apk'), '.apk');
+}
+
+/** The Xcode project of this app: the one for all apps, with what the share sheet offers to it. */
+function template(): string {
+  const any = takes.includes('*/*');
+  const rules = [
+    ...(any || takes.some((one) => one.startsWith('text/')) ? ['NSExtensionActivationSupportsText: true', 'NSExtensionActivationSupportsWebURLWithMaxCount: 1'] : []),
+    ...(any || takes.includes('image/*') ? ['NSExtensionActivationSupportsImageWithMaxCount: 50'] : []),
+    ...(any || takes.includes('video/*') ? ['NSExtensionActivationSupportsMovieWithMaxCount: 20'] : []),
+    ...(any || takes.some((one) => !one.endsWith('/*') && one !== 'text/plain') ? ['NSExtensionActivationSupportsFileWithMaxCount: 50'] : []),
+  ];
+  const file = join(target, 'xcode', `${name}.yml`);
+  mkdirSync(join(target, 'xcode'), { recursive: true });
+  writeFileSync(file, readFileSync(join(shell, 'ios', 'project.yml'), 'utf8').replace('[SCHEMES]', () => `[${schemes.join(', ')}]`).replace('{ TAKES }', () => `{ ${rules.join(', ')} }`));
+  return file;
+}
+
+/** What an Android app declares: its links, and what the share sheet offers to it. */
+function manifest(file: string) {
+  const filter = (actions: string[], rest: string[]) =>
+    `<intent-filter>${[...actions.map((one) => `<action android:name="android.intent.action.${one}" />`), '<category android:name="android.intent.category.DEFAULT" />', ...rest].join('')}</intent-filter>`;
+  const mine = [
+    filter(['VIEW'], ['<category android:name="android.intent.category.BROWSABLE" />', ...schemes.map((one) => `<data android:scheme="${one}" />`)]),
+    ...(takes.length > 0 ? [filter(['SEND', 'SEND_MULTIPLE'], takes.map((one) => `<data android:mimeType="${one}" />`))] : []),
+  ];
+  const permission = exact ? '<uses-permission android:name="android.permission.USE_EXACT_ALARM" />' : '';
+  const block = (text: string) => `<!-- app.ts -->${text}<!-- /app.ts -->`;
+  const before = readFileSync(file, 'utf8').replaceAll(/<!-- app\.ts -->.*?<!-- \/app\.ts -->/gs, '');
+  let after = before.replace('</activity>', () => `${block(mine.join(''))}</activity>`).replace('<application', () => `${block(permission)}<application`);
+  // Without this Android starts the screen again, and with it the page, whenever one of these changes:
+  // the size of the text, the language, or a phone network that has just come up.
+  const all = 'orientation|screenSize|smallestScreenSize|screenLayout|density|colorMode|uiMode|keyboard|keyboardHidden|navigation|touchscreen|locale|layoutDirection|grammaticalGender|fontScale|fontWeightAdjustment|mcc|mnc';
+  after = after.replace(/android:configChanges="[^"]*"/, `android:configChanges="${all}"`);
+  if (!after.includes(all) || !after.includes(mine[0] ?? '')) throw new Error(`Tauri changed ${file}, so app.ts has to change with it`);
+  writeFileSync(file, after);
 }
 
 // Gradle calls Tauri back to build the Rust half. What Tauri writes there only works when a package
@@ -119,4 +172,5 @@ if (!build) {
   console.error('Usage: node apps/shell/app.ts <app> <desktop | iphone | android> [--device] [--release]');
   process.exit(2);
 }
+page();
 console.log(build());
