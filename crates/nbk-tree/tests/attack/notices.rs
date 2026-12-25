@@ -13,9 +13,9 @@ async fn mentioned() -> (Ground, Caller, Caller) {
     let board = ground.make("/", "letting people go", "board").await;
     ground.share(&board, "sam", "read").await;
     ground
-        .make_as(&sam, "/users/sam", "for the AI", "folder")
+        .make_as(&sam, "/avatars/sam", "for the AI", "folder")
         .await;
-    let new = json!({ "name": "Claude", "kind": "ai", "level": "read", "only": ["/users/sam/for the AI"] });
+    let new = json!({ "name": "Claude", "kind": "ai", "level": "read", "only": ["/avatars/sam/for the AI"] });
     let (_, ai) = ground.connect(&sam, new).await.unwrap();
     let text = "we let Lee go on Friday";
     let mention =
@@ -78,7 +78,7 @@ async fn an_ai_with_read_does_not_keep_its_owner_from_hearing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_small_ai_does_not_hide_what_its_owner_was_told() {
     let (ground, sam, _) = mentioned().await;
-    let only = ["/users/sam/for the AI"];
+    let only = ["/avatars/sam/for the AI"];
     let new = json!({ "name": "Small", "kind": "ai", "level": "write", "only": only });
     let (_, ai) = ground.connect(&sam, new).await.unwrap();
     let unseen = async || ground.ok(&sam, "me", json!({})).await["unseen"].clone();
@@ -108,7 +108,7 @@ async fn acting_as_somebody_does_not_hide_that() {
     let unseen = ground.ok(&sam, "me", json!({})).await["unseen"].clone();
     assert_eq!(unseen, 1);
     let _ = ground.run(&as_sam, "see_notices", json!({})).await;
-    let arrive = json!({ "ref": "/users/sam", "screen": "1" });
+    let arrive = json!({ "ref": "/avatars/sam", "screen": "1" });
     let _ = ground.run(&as_sam, "arrive", arrive).await;
     let unseen = ground.ok(&sam, "me", json!({})).await["unseen"].clone();
     assert_eq!(unseen, 1, "Dana marked it as seen");
@@ -162,7 +162,7 @@ async fn a_run_does_not_outlast_access() {
             ground.unshare(&board, "sam").await;
         } else {
             let off = json!({ "user": "sam", "on": false });
-            ground.ok(&ground.dana, "turn_user", off).await;
+            ground.ok(&ground.dana, "turn_avatar", off).await;
         }
         ground.door.open.add_permits(5);
         running.await.unwrap().unwrap();

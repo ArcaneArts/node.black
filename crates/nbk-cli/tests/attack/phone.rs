@@ -381,7 +381,7 @@ fn a_slow_phone_does_not_outlast_access() {
     let [dana, lee, kim, max] = &people;
     dana.ok("set_connection", json!({ "id": phones[0].1, "on": false }));
     sam.ok("unshare", json!({ "ref": at, "user": lee.id }));
-    sam.ok("turn_user", json!({ "user": kim.id, "on": false }));
+    sam.ok("turn_avatar", json!({ "user": kim.id, "on": false }));
     sam.share(&at, max, "read");
     for (name, mut line, rest) in slow {
         line.write_all(rest.as_bytes()).unwrap();

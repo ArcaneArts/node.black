@@ -100,7 +100,7 @@ impl State {
         id(at)
     }
 
-    fn add_user(&mut self, handle: &str, name: &str, avatar: bool) -> NodeId {
+    fn add_avatar(&mut self, handle: &str, name: &str, avatar: bool) -> NodeId {
         let user = self.put(&format!("u-{handle}"), Some("users"), handle, true);
         self.nodes.get_mut(&user).expect("just made").owner = Some(user.clone());
         let new = User {
@@ -487,14 +487,14 @@ impl StandIn {
     pub fn organization() -> Self {
         let mut state = State::default();
         state.put("top", None, "", true);
-        state.put("users", Some("top"), "users", true);
+        state.put("users", Some("top"), "avatars", true);
         state.put("projects", Some("top"), "projects", true);
         state.put("legal", Some("top"), "legal", true);
         for (handle, name) in [("sam", "Sam"), ("dana", "Dana")] {
-            let user = state.add_user(handle, name, false);
+            let user = state.add_avatar(handle, name, false);
             state.invites.insert(format!("invite-{handle}"), user);
         }
-        state.add_user("claude", "Claude", true);
+        state.add_avatar("claude", "Claude", true);
         for (at, user, level) in [
             ("top", "u-sam", Level::Admin),
             ("projects", "u-dana", Level::Write),

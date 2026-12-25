@@ -57,10 +57,7 @@ impl Place {
     /// What the rules have to know about this one node.
     fn spot(&self) -> Spot<'_> {
         let gate = match &self.bag.user {
-            Some(account) => Gate::Personal {
-                owner: &self.id,
-                avatar: account.avatar,
-            },
+            Some(_) => Gate::Personal { owner: &self.id },
             None if self.limited => Gate::Limited,
             None => Gate::Open,
         };

@@ -173,7 +173,7 @@ fn accept(address: &str, code: &str) -> Person {
 
 /// Invites somebody, who comes at once.
 fn person(sam: &Person, name: &str) -> Person {
-    let made = sam.ok("add_user", json!({ "name": name }));
+    let made = sam.ok("add_avatar", json!({ "name": name }));
     let code = sam.ok("invite", json!({ "user": made["id"] }))["code"].clone();
     accept(&sam.address, code.as_str().unwrap())
 }
@@ -250,11 +250,11 @@ fn asking_whether_a_file_changed_tells_nothing() {
 fn only_somebody_who_runs_everything_acts_as_others() {
     let (_server, sam) = start();
     let (eve, max) = (person(&sam, "Eve"), person(&sam, "Max"));
-    sam.share("/users", &max, "admin");
+    sam.share("/avatars", &max, "admin");
     let new = json!({ "in": eve.home(), "name": "diary.txt", "text": "Dear diary" });
     eve.ok("create", new);
     let ai = sam.connect("ai", "admin");
-    let diary = "ref=/users/eve/diary.txt&act_as=eve";
+    let diary = "ref=/avatars/eve/diary.txt&act_as=eve";
     let read = sam.get(&format!("/v1/read?{diary}"), &[]);
     assert_eq!((read.status, read.text.as_str()), (200, "Dear diary"));
     for (who, name) in [(&max, "Max"), (&ai, "Sam's AI")] {
@@ -407,7 +407,7 @@ fn a_conversation_is_only_for_the_people_in_it() {
                 "undo_since",
                 json!({ "since": 0, "user": "lee", "preview": true }),
             ),
-            ("get_usage", json!({ "ref": "/users" })),
+            ("get_usage", json!({ "ref": "/avatars" })),
         ] {
             let got = who.run(op, input);
             // Their own mistakes come back in an error, so only answers count.

@@ -69,7 +69,7 @@ fn a_file_becomes_a_folder_from_the_terminal() {
     );
     let made = names(&demo, &mika, "/launch/Boat show Slack");
     assert_eq!(made, ["boat-show", "general", "wood"]);
-    let mine = names(&demo, &mika, "/users/mika");
+    let mine = names(&demo, &mika, "/avatars/mika");
     let sent = mine.iter().filter(|name| name.ends_with(".zip"));
     assert_eq!(sent.count(), 1, "{mine:?}");
 
@@ -100,7 +100,7 @@ fn over_http_it_is_like_everything_else() {
     let above = tempfile::tempdir().unwrap();
     let demo = Demo::start(&above.path().join("demo"), &[]);
     let (dana, jo) = (demo.sign_in("dana"), demo.sign_in("jo"));
-    let slack = format!("/users/dana/from before/{}", exports::SLACK);
+    let slack = format!("/avatars/dana/from before/{}", exports::SLACK);
     let ask = json!({ "ref": slack });
     assert_eq!(demo.post("/v1/read_export", &jo, &ask).0, 403);
     let mut seen = demo.ok("/v1/read_export", &dana, ask);

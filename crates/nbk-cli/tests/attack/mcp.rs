@@ -61,7 +61,7 @@ impl Ai {
 
 /// An avatar, and something that works as it.
 fn avatar(sam: &Person, name: &str, at: &'static str) -> Ai {
-    sam.ok("add_user", json!({ "name": name, "avatar": true }));
+    sam.ok("add_avatar", json!({ "name": name, "avatar": true }));
     Ai::new(sam, at, json!({ "user": name.to_lowercase() }))
 }
 
@@ -73,7 +73,7 @@ fn a_key_opens_only_its_own_address() {
     let eve = person(&sam, "Eve");
     let claude = avatar(&sam, "Claude", "/mcp/claude");
     let gemma = avatar(&sam, "Gemma", "/mcp/gemma");
-    let ids = sam.ok("users", json!({}));
+    let ids = sam.ok("avatars", json!({}));
     let id = |handle: &str| {
         let mut all = ids["items"].as_array().unwrap().iter();
         let one = all.find(|one| one["handle"] == handle).unwrap();
@@ -141,18 +141,18 @@ fn a_key_opens_only_its_own_address() {
 fn a_name_that_is_free_again_brings_no_key_along() {
     let (_server, sam) = start();
     let first = avatar(&sam, "Claude", "/mcp/claude");
-    sam.ok("set_user", json!({ "user": "claude", "handle": "older" }));
+    sam.ok("set_avatar", json!({ "user": "claude", "handle": "older" }));
     let second = avatar(&sam, "Claude", "/mcp/claude");
-    let new = json!({ "in": "/users/claude", "name": "mine.txt", "text": "okapi" });
+    let new = json!({ "in": "/avatars/claude", "name": "mine.txt", "text": "okapi" });
     let made = second.does("create", &new);
     assert!(!made.text.contains("isError"), "{made:?}");
-    let read = first.uses("node_read", &json!({ "ref": "/users/claude/mine.txt" }));
+    let read = first.uses("node_read", &json!({ "ref": "/avatars/claude/mine.txt" }));
     assert_eq!(read.status, 401, "{read:?}");
     let old = Ai {
         at: "/mcp/older",
         ..first
     };
-    let read = old.uses("node_read", &json!({ "ref": "/users/claude/mine.txt" }));
+    let read = old.uses("node_read", &json!({ "ref": "/avatars/claude/mine.txt" }));
     assert!(!read.text.contains("okapi"), "{read:?}");
 }
 
@@ -164,7 +164,7 @@ fn a_slow_message_does_not_outlast_access() {
     sam.make("/", "open", "folder", json!({}));
     let new = json!({ "in": "/open", "name": "plan.md", "text": "okapi" });
     sam.ok("create", new);
-    sam.ok("add_user", json!({ "name": "Gemma", "avatar": true }));
+    sam.ok("add_avatar", json!({ "name": "Gemma", "avatar": true }));
     let on_sam = Ai::new(&sam, "/mcp", json!({ "only": ["/open"] }));
     let less = Ai::new(&sam, "/mcp", json!({}));
     let gemma = Ai::new(&sam, "/mcp/gemma", json!({ "user": "gemma" }));
@@ -203,7 +203,7 @@ fn a_slow_message_does_not_outlast_access() {
     let only = json!({ "id": less.id, "only": ["/other"] });
     sam.ok("set_connection", only);
     sam.ok("unshare", json!({ "ref": "/open", "user": "gemma" }));
-    sam.ok("turn_user", json!({ "user": "claude", "on": false }));
+    sam.ok("turn_avatar", json!({ "user": "claude", "on": false }));
     let mut wrong = Vec::new();
     for (n, (mut line, rest)) in slow.into_iter().enumerate() {
         line.write_all(rest.as_bytes()).unwrap();
@@ -302,7 +302,7 @@ fn picture(sam: &Person, closed: &Closed) -> Vec<(String, Value)> {
         see("record_changes", json!({ "ref": at, "after": 0 }));
     }
     see("get_access", json!({ "ref": "/" }));
-    for op in ["me", "users", "connections"] {
+    for op in ["me", "avatars", "connections"] {
         see(op, json!({}));
     }
     out
@@ -328,7 +328,7 @@ fn inputs(op: &Operation, at: &str, closed: &Closed, own: &str) -> Vec<Value> {
             "ref" | "under" => at.into(),
             "in" if other => "/open".into(),
             "in" => at.into(),
-            "to" if op.id == "remove_user" => "claude".into(),
+            "to" if op.id == "remove_avatar" => "claude".into(),
             "to" if op.id == "read" => return None,
             "to" if other => at.into(),
             "to" => "/open".into(),
@@ -338,7 +338,7 @@ fn inputs(op: &Operation, at: &str, closed: &Closed, own: &str) -> Vec<Value> {
             "preview" | "gone" => other.into(),
             _ if boolean => true.into(),
             "text" => "okapi".into(),
-            "name" if op.id == "remove_user" => return None,
+            "name" if op.id == "remove_avatar" => return None,
             "name" => "taken by a robot".into(),
             "handle" => "robot".into(),
             "action" => if other { "edit" } else { "send" }.into(),

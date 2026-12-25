@@ -1,6 +1,5 @@
-//! An AI's way in, over the [Model Context Protocol][mcp]: `/mcp` for an AI on
-//! somebody's account, and `/mcp/claude` for one that has an account of its own,
-//! an avatar.
+//! An AI's way in, over the [Model Context Protocol][mcp], at `/mcp`. The key says
+//! which avatar it is, and it can do what that avatar can.
 //!
 //! This is the protocol. Every request stands alone, so there are no sessions and
 //! nothing to remember. Programs that still begin with `initialize` are answered
@@ -16,7 +15,7 @@ use crate::connect;
 use crate::door::Door;
 use crate::origin;
 use crate::reply::{Fail, is_out, json};
-use axum::extract::{Path, Request, State};
+use axum::extract::{Request, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -106,20 +105,8 @@ impl From<Error> for Refusal {
 }
 
 /// `/mcp`
-pub(crate) async fn on_an_account(State(door): State<Arc<Door>>, request: Request) -> Response {
-    answer(&door, None, request).await
-}
-
-/// `/mcp/claude`
-pub(crate) async fn as_an_avatar(
-    State(door): State<Arc<Door>>,
-    Path(avatar): Path<String>,
-    request: Request,
-) -> Response {
-    answer(&door, Some(&avatar), request).await
-}
-
-async fn answer(door: &Door, avatar: Option<&str>, request: Request) -> Response {
+pub(crate) async fn mcp(State(door): State<Arc<Door>>, request: Request) -> Response {
+    let door = &*door;
     let (parts, body) = request.into_parts();
     if parts.method != Method::POST {
         let only = [(header::ALLOW, "POST")];
@@ -133,12 +120,12 @@ async fn answer(door: &Door, avatar: Option<&str>, request: Request) -> Response
         return Refusal::new(StatusCode::FORBIDDEN, -32600, why).send(None);
     }
     // Before anything is read, so that strangers cannot make us read a lot.
-    let (caller, me) = match enter(door, avatar, &parts).await {
+    let (caller, me) = match enter(door, &parts).await {
         Ok(found) => found,
         Err(no) => {
             let mut out = no.send(None);
             if out.status() == StatusCode::UNAUTHORIZED {
-                let how = connect::how_to_get_in(door, &parts, avatar);
+                let how = connect::how_to_get_in(door, &parts);
                 out.headers_mut().insert(header::WWW_AUTHENTICATE, how);
             }
             return out;
@@ -174,9 +161,9 @@ async fn answer(door: &Door, avatar: Option<&str>, request: Request) -> Response
     }
 }
 
-/// Finds out who is calling. A browser's cookie never counts here, and a key only
-/// works at its own address.
-async fn enter(door: &Door, avatar: Option<&str>, parts: &Parts) -> Result<(Caller, Me), Refusal> {
+/// Finds out who is calling. A browser's cookie never counts here, and neither does
+/// the key of an app that somebody is signed in with.
+async fn enter(door: &Door, parts: &Parts) -> Result<(Caller, Me), Refusal> {
     // The door looks at what was sent first, and at a cookie only without it.
     if !parts.headers.contains_key(header::AUTHORIZATION) {
         return Err(Refusal::signed_out("Connect with a key first."));
@@ -184,26 +171,10 @@ async fn enter(door: &Door, avatar: Option<&str>, parts: &Parts) -> Result<(Call
     let caller = door.enter(parts, None).await.map_err(Fail::into_error)?;
     let me = nbk_core::ask(&*door.core, &caller, GetMe {}).await?;
     let kind = me.through.as_ref().map(|through| through.kind);
-    if !matches!(kind, Some(ConnectionKind::Ai | ConnectionKind::Key)) {
+    if !matches!(kind, Some(ConnectionKind::Mcp | ConnectionKind::Key)) {
         let why =
-            "This key belongs to a browser or an app. Connect an AI on the page of your account.";
+            "This key belongs to a browser or an app. Connect an AI on the page of your avatar.";
         return Err(Refusal::signed_out(why));
-    }
-    let user = &me.user;
-    let here = match avatar {
-        None => !user.avatar,
-        Some(name) => {
-            let named = name.eq_ignore_ascii_case(&user.handle) || name == user.id.as_str();
-            user.avatar && named
-        }
-    };
-    if !here {
-        let place = match user.avatar {
-            true => format!("/mcp/{}", user.handle),
-            false => "/mcp".into(),
-        };
-        let why = format!("This key belongs to {}, and works at {place}.", user.name);
-        return Err(Refusal::signed_out(&why));
     }
     Ok((caller, me))
 }

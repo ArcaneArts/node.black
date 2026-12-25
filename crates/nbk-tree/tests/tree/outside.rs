@@ -163,7 +163,7 @@ async fn a_private_server_takes_an_admin_of_everything() {
     let claude = stage.connected(&stage.dana, None, "admin", None).await;
     let (port, heard) = server().await;
     // Sam is Admin of a phone, and still cannot look around in the network.
-    let new = json!({ "in": "/users/sam", "name": "phone", "kind": "phone" });
+    let new = json!({ "in": "/avatars/sam", "name": "phone", "kind": "phone" });
     let phone = stage.ok(&sam, "create", new).await["entry"]["ref"].clone();
     let phone = phone.as_str().unwrap();
     let to = |host: &str| {

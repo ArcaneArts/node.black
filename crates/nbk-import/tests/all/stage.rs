@@ -176,7 +176,7 @@ impl Stage {
     }
 
     pub async fn person(&self, name: &str) -> Caller {
-        self.ok(&self.dana, "add_user", json!({ "name": name }))
+        self.ok(&self.dana, "add_avatar", json!({ "name": name }))
             .await;
         let user = json!({ "user": name.to_lowercase() });
         let code = self.ok(&self.dana, "invite", user).await["code"].clone();

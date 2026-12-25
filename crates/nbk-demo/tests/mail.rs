@@ -113,7 +113,7 @@ async fn letters_are_there_and_new_ones_arrive() {
         (&json!("waiting"), &json!(true))
     );
     // Dana's own inbox is nobody else's business, and that of Tidewater is.
-    let own = json!({ "ref": "/users/sam/mail" });
+    let own = json!({ "ref": "/avatars/sam/mail" });
     let own = Op::parse("get", own).unwrap().into();
     assert!(tree.run(&dana, own).await.is_err());
 
@@ -124,18 +124,18 @@ async fn letters_are_there_and_new_ones_arrive() {
         "to": ["lee@tidewater.example"], "subject": "The blue gloves", "text": "I have them.",
         "at": 0,
     });
-    let send = json!({ "ref": "/users/sam/mail", "action": "send", "input": letter });
+    let send = json!({ "ref": "/avatars/sam/mail", "action": "send", "input": letter });
     ok(&tree, &sam, "call", send).await;
-    arrives(&tree, &lee, "/users/lee/mail", "The blue gloves").await;
+    arrives(&tree, &lee, "/avatars/lee/mail", "The blue gloves").await;
     // Nobody outside can be reached, and Sam is told.
     let letter = json!({
         "to": ["somebody@example.com"], "subject": "Hello out there", "text": "?", "at": 0,
     });
-    let send = json!({ "ref": "/users/sam/mail", "action": "send", "input": letter });
+    let send = json!({ "ref": "/avatars/sam/mail", "action": "send", "input": letter });
     ok(&tree, &sam, "call", send).await;
     let mut state = Value::Null;
     for _ in 0..600 {
-        let all = records(&tree, &sam, "/users/sam/mail", "outgoing").await;
+        let all = records(&tree, &sam, "/avatars/sam/mail", "outgoing").await;
         let one = all.iter().find(|out| out["subject"] == "Hello out there");
         state = one.map(|out| out["state"].clone()).unwrap_or_default();
         if state == "failed" {
@@ -156,10 +156,10 @@ async fn letters_are_there_and_new_ones_arrive() {
     let runs = tree.clone();
     let runs = tokio::spawn(async move { runs.tend().await });
     let lee = enter(&tree, "lee").await;
-    let check = json!({ "ref": "/users/lee/mail", "action": "check_now" });
+    let check = json!({ "ref": "/avatars/lee/mail", "action": "check_now" });
     ok(&tree, &lee, "call", check).await;
     tokio::time::sleep(Duration::from_secs(3)).await;
-    let all = records(&tree, &lee, "/users/lee/mail", "thread").await;
+    let all = records(&tree, &lee, "/avatars/lee/mail", "thread").await;
     assert!(
         all.iter()
             .any(|thread| thread["subject"] == "The blue gloves")

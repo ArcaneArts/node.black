@@ -181,11 +181,7 @@ impl Tree {
                 .get(node)
                 .cloned()
                 .unwrap_or_default(),
-            gate: if user {
-                Gate::Personal { avatar: false }
-            } else {
-                Gate::Open
-            },
+            gate: if user { Gate::Personal } else { Gate::Open },
             trashed: false,
             changed: NOW - (mix(n, 8) % 30_000) as Time * HOUR,
             people: if kind == "file" {

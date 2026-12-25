@@ -29,7 +29,7 @@ export function useLines(node: Entry, { said, signs, outs }: { said: readonly Sa
   const { me, now } = useClient();
   const { moment } = useWords();
   const answered = useAnswered(node.ref, said);
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const nameOf = (id: string) => users.find((one) => one.id === id)?.name ?? 'somebody';
   const quote = (id: string | undefined) => {
     const of = id === undefined ? undefined : answered(id);

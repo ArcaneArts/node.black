@@ -190,8 +190,8 @@ function Turn({ page: { user, online } }: { page: AccountPage }) {
   if (!user) return null;
   const off = user.state === 'off';
   return <Act do={{
-    label: off ? `Turn ${user.name} on` : `Turn ${user.name} off`, icon: Power, not: () => (online ? undefined : OFFLINE), command: () => `nbk op turn_user user=${quoted(user.handle)} on=${off}`,
-    does: () => { act('turn_user', { user: user.id, on: off }).done.then(() => say(off ? `${user.name} is on again` : `${user.name} is signed out everywhere, and nothing is deleted`, () => { act('turn_user', { user: user.id, on: !off }); }), () => {}); },
+    label: off ? `Turn ${user.name} on` : `Turn ${user.name} off`, icon: Power, not: () => (online ? undefined : OFFLINE), command: () => `nbk op turn_avatar user=${quoted(user.handle)} on=${off}`,
+    does: () => { act('turn_avatar', { user: user.id, on: off }).done.then(() => say(off ? `${user.name} is on again` : `${user.name} is signed out everywhere, and nothing is deleted`, () => { act('turn_avatar', { user: user.id, on: !off }); }), () => {}); },
   }} />;
 }
 
@@ -360,7 +360,7 @@ function Remove({ page: { user, users, me }, onClose }: { page: AccountPage; onC
     setPlan(null);
     if (!id || !to) return;
     let wanted = true;
-    client.ask('remove_user', { user: id, to, preview: true }).then((it) => { if (wanted) setPlan(it); }, (e: Error) => { if (wanted) setPlan(e); });
+    client.ask('remove_avatar', { user: id, to, preview: true }).then((it) => { if (wanted) setPlan(it); }, (e: Error) => { if (wanted) setPlan(e); });
     return () => { wanted = false; };
   }, [client, id, to]);
   if (!user) return null;
@@ -370,7 +370,7 @@ function Remove({ page: { user, users, me }, onClose }: { page: AccountPage; onC
       <>
         <Act do={{ label: 'Cancel', does: onClose }} />
         <Act main do={{ label: `Remove ${user.name}`, not: () => not, does: () => {
-          const it = client.do('remove_user', { user: user.id, to: to ?? '' });
+          const it = client.do('remove_avatar', { user: user.id, to: to ?? '' });
           it.done.then((did) => { say(did.things > 0 ? `${user.name} is gone, and ${did.to.name} has their things` : `${user.name} is gone`, it.undo); onClose(); go(me ? toRef(me.users) : toPath('/')); }, () => {});
         } }} />
       </>

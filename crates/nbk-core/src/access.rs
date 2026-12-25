@@ -124,13 +124,10 @@ pub enum Gate<'a> {
     Open,
     /// Only Admins from above. For everybody else it has its own list.
     Limited,
-    /// Nobody. This is the folder of one user, who always has it.
+    /// Nobody. This is the folder of one avatar, which always has it.
     Personal {
-        /// The user.
+        /// The avatar.
         owner: &'a NodeId,
-        /// Whether that is an avatar. It can change what is in its folder, and
-        /// not share it or connect another AI to itself.
-        avatar: bool,
     },
 }
 
@@ -171,10 +168,7 @@ impl Reach {
         let below = match spot.gate {
             Gate::Open => from_above,
             Gate::Limited => from_above.admins_only(),
-            Gate::Personal { owner, avatar } if owner == user => {
-                let level = if avatar { Level::Write } else { Level::Admin };
-                Grant::new(level, Lasts::Always)
-            }
+            Gate::Personal { owner } if owner == user => Grant::new(Level::Admin, Lasts::Always),
             Gate::Personal { .. } => Grant::NONE,
         };
         let (mut below, mut beside) = (below, Grant::NONE);
@@ -206,8 +200,9 @@ impl Reach {
     }
 }
 
-/// What someone chose for one of their connections: an AI, a script or a
-/// device. It never has more than the account it belongs to.
+/// What someone chose for a key of theirs, for a script or another program. It
+/// never has more than the avatar it belongs to. What comes over MCP has no limits
+/// of its own: for less, there is another avatar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Limits {
     /// The most it may do anywhere.
@@ -226,21 +221,16 @@ impl Limits {
     };
 
     /// What is left of a level. `way` is every node from the top down to the one
-    /// in question, itself included. An AI that acts as a person never gets
-    /// Admin, whatever was chosen.
+    /// in question, itself included.
     pub fn cap<'a>(
         &self,
         level: Option<Level>,
-        ai: bool,
         way: impl IntoIterator<Item = &'a NodeId>,
     ) -> Option<Level> {
         let let_in = match &self.only {
             None => true,
             Some(only) => way.into_iter().any(|node| only.contains(node)),
         };
-        let most = if ai { Level::Write } else { Level::Admin };
-        level
-            .filter(|_| let_in)
-            .map(|level| level.min(self.level).min(most))
+        level.filter(|_| let_in).map(|level| level.min(self.level))
     }
 }

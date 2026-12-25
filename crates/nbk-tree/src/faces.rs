@@ -1,5 +1,5 @@
 //! What the page of an account and every list of people need: a face, who can
-//! connect AIs to an avatar, and where somebody opened things.
+//! look after an avatar, and where somebody opened things.
 
 use crate::find::Found;
 use crate::people::{Me, Person, Rights};
@@ -49,7 +49,7 @@ impl Inner {
     pub fn user(&self, person: &Person) -> User {
         let mut user = person.user();
         let now = (self.clock)();
-        if user.avatar {
+        if !user.person {
             user.connects = self.admins_of(now, &person.id);
         }
         if user.state == UserState::On {
@@ -182,7 +182,7 @@ impl Inner {
 /// What somebody says about themselves, and when they want to have quiet.
 const STATUS: &str = "status";
 
-/// An AI that may only look, or only use some folders, does not speak for whoever
+/// A key that may only look, or only use some folders, does not speak for whoever
 /// it belongs to.
 fn speaks_for_them(me: &Me) -> Result<()> {
     let limits = me.connection.as_ref().map(|one| &one.limits);

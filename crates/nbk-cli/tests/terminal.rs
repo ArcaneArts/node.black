@@ -146,7 +146,7 @@ fn files_go_there_and_come_back() {
     assert!(again.contains("--force"), "{again}");
     server.ok(&["get", "/projects/launch.md", "back.md", "--force"]);
 
-    server.ok(&["op", "add_user", "--name", "Dana"]);
+    server.ok(&["op", "add_avatar", "--name", "Dana"]);
     let who = server.ok(&[
         "share",
         "/projects",

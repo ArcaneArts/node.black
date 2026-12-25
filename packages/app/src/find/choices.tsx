@@ -30,7 +30,7 @@ export function useChoices({ on, under }: Narrowed, change: (to: { on?: Typed['o
   const { leadOf, nameOf } = useKinds();
   const me = useMe();
   const { data: manifests } = useAsk('kinds', {});
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const words = useWords();
   return useMemo(() => {
     const set = (choice: Choice, part: string) => change({ on: { ...on, [choice]: part }, ...(choice === 'in' && { under: null }) });

@@ -438,7 +438,7 @@ impl Visit {
         };
         let try_it = self.door.guard.may_try(&counted, Instant::now());
         try_it.map_err(Fail::wait)?;
-        if let Some(user) = user.filter(|user| user.state == UserState::On && !user.avatar)
+        if let Some(user) = user.filter(|user| user.state == UserState::On)
             && let Some(shown) = self.try_code(&user.id, typed, known).await?
         {
             self.door.guard.was_right(&counted);
@@ -849,7 +849,7 @@ impl Visit {
         let kinds = [ConnectionKind::Browser, ConnectionKind::Device];
         let through = me.through.filter(|through| kinds.contains(&through.kind));
         match through {
-            Some(through) if me.really.is_none() && !me.user.avatar => Ok(Person {
+            Some(through) if me.really.is_none() => Ok(Person {
                 user: me.user,
                 caller,
                 through,

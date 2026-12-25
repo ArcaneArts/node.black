@@ -26,19 +26,17 @@ const SINCE_1973: i64 = 100_000_000_000;
 /// What an AI hears before anything else.
 pub(super) fn instructions(me: &Me) -> String {
     let user = &me.user;
-    let through = me.through.as_ref().map(|through| through.name.as_str());
-    let who = match (user.avatar, through) {
-        (true, _) => format!(
-            "You are {}, with an account of your own. You can open what has been shared with you, \
-             and your own folder.",
-            user.name,
+    let who = format!(
+        "You are {}. You can do here what {} can.",
+        user.name, user.name
+    );
+    let who = match user.person {
+        true => format!(
+            "{who} A person signs in as {} as well, and what you do stands in the history as \
+             theirs. So do nothing in their name that they would not expect.",
+            user.name
         ),
-        (false, through) => format!(
-            "You are working on the account of {}. What you do is marked \"{}, through {}\".",
-            user.name,
-            user.name,
-            through.unwrap_or("an AI"),
-        ),
+        false => who,
     };
     format!(
         "This is node.black, where an organization keeps its files and everything else it works \
@@ -436,17 +434,17 @@ pub(super) fn what_now(wrong: &Wrong, me: &Me) -> String {
         }
         Error::NoAccess {
             needs: Level::Admin,
-        } => "An AI is never Admin. A person has to do this.".into(),
-        Error::NoAccess { .. } if me.user.avatar => {
+        } => "Only an Admin can do this. Go on without it, and say so.".into(),
+        Error::NoAccess { .. } if me.user.person => {
+            "Nobody has been told that you wanted this. The operation ask_access asks whoever \
+             decides, in the name of the person who signs in here. Ask them first."
+                .into()
+        }
+        Error::NoAccess { .. } => {
             "Whoever can give you access has been told that you wanted this, so do not try it again \
              now. Go on without it, and say so to the person you work for."
                 .into()
         }
-        Error::NoAccess { .. } => format!(
-            "You have what {} picked for you, and never more than they have. If they can open it \
-             themselves, they have been told that you wanted this. Go on without it, and say so.",
-            me.user.name,
-        ),
         Error::BadInput { .. } if is("call") => {
             "node_describe says which actions there are and what each one takes.".into()
         }
@@ -474,7 +472,9 @@ pub(super) fn what_now(wrong: &Wrong, me: &Me) -> String {
         Error::Broken { .. } => {
             "It is not your fault, and nothing was done. Tell the person you work for.".into()
         }
-        Error::Prove => "Only a person can do that, on a page of node.black.".into(),
+        Error::Prove => "This asks for proof that a person is there, with a passkey or a code. \
+                         They have to do it on a page of node.black."
+            .into(),
         Error::Refused { .. } | Error::SignedOut | Error::CutOff => String::new(),
     };
     let error = match error {

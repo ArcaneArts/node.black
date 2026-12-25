@@ -28,7 +28,7 @@ function useTalks() {
   const { me } = useClient();
   const channels = useEvery('channel');
   const directs = useEvery('direct');
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const nodes = useMemo(() => [...channels.items, ...directs.items].filter((one) => one.level !== null), [channels.items, directs.items]);
   const abouts = useAskAll('get_record', nodes.map(({ ref }) => ({ ref: refToRecord(ref, 'about', 'about') })));
   const statuses = useAskAll('get_status', nodes.map(({ ref }) => ({ ref })));

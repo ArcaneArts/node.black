@@ -21,14 +21,18 @@ async fn no_operation_tells_whether_a_path_is_there() {
     ground.text("/closed", "file", "secret").await;
     let link = json!({ "in": "/closed", "to": "/closed/folder", "name": "link" });
     ground.ok(&ground.dana, "link", link).await;
-    let diary = json!({ "in": "/users/sam", "name": "folder", "kind": "folder" });
+    let diary = json!({ "in": "/avatars/sam", "name": "folder", "kind": "folder" });
     ground.ok(&sam, "create", diary).await;
     // Something of their own, to do things with.
-    ground.make_as(&nora, "/users/nora", "board", "board").await;
-    ground.make_as(&nora, "/users/nora", "file", "folder").await;
+    ground
+        .make_as(&nora, "/avatars/nora", "board", "board")
+        .await;
+    ground
+        .make_as(&nora, "/avatars/nora", "file", "folder")
+        .await;
 
     let mut told = Vec::new();
-    for folder in ["/closed", "/users/sam"] {
+    for folder in ["/closed", "/avatars/sam"] {
         for name in ["folder", "board", "file", "link", "folder/x", "file/x"] {
             let there = questions(&format!("{folder}/{name}"));
             let missing = questions(&format!("{folder}/nothing"));
@@ -56,7 +60,7 @@ fn questions(at: &str) -> Vec<(&'static str, Value)> {
         input_fields.extend(more.as_object().unwrap().clone());
         input
     };
-    let mine = "/users/nora/board";
+    let mine = "/avatars/nora/board";
     let mut out: Vec<_> = [
         "get",
         "describe",
@@ -81,10 +85,10 @@ fn questions(at: &str) -> Vec<(&'static str, Value)> {
     .into();
     out.extend([
         ("create", json!({ "in": at, "name": "x", "text": "x" })),
-        ("link", json!({ "in": at, "to": "/users/nora" })),
+        ("link", json!({ "in": at, "to": "/avatars/nora" })),
         (
             "link",
-            json!({ "in": "/users/nora", "to": at, "name": "x" }),
+            json!({ "in": "/avatars/nora", "to": at, "name": "x" }),
         ),
         ("move", with(json!({ "name": "x" }))),
         ("move", json!({ "ref": mine, "to": at })),
@@ -266,7 +270,7 @@ async fn no_name_has_something_invisible_in_it() {
     ] {
         let user = json!({ "name": "Dana", "handle": format!("dana{hidden}") });
         let file = json!({ "in": "/", "name": format!("plan{hidden}.txt"), "text": "x" });
-        for (id, input) in [("add_user", user), ("create", file)] {
+        for (id, input) in [("add_avatar", user), ("create", file)] {
             if ground.run(&ground.dana, id, input).await.is_ok() {
                 allowed.push(format!("{id} with U+{:04X}", u32::from(hidden)));
             }

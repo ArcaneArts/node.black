@@ -97,25 +97,28 @@ async fn a_limited_folder_lets_only_admins_in_from_above() {
 async fn personal_folders_are_personal() {
     let stage = office().await;
     let sam = stage.person("Sam").await;
-    let new = json!({ "in": "/users/sam", "name": "diary.txt", "text": "Dear diary" });
+    let new = json!({ "in": "/avatars/sam", "name": "diary.txt", "text": "Dear diary" });
     stage.ok(&sam, "create", new).await;
     assert_eq!(
-        stage.level(&sam, "/users/sam/diary.txt").await.as_deref(),
+        stage.level(&sam, "/avatars/sam/diary.txt").await.as_deref(),
         Some("admin")
     );
     // Dana runs the whole organization, and still cannot look.
-    assert_eq!(stage.level(&stage.dana, "/users/sam").await, None);
-    assert_eq!(stage.level(&stage.dana, "/users/sam/diary.txt").await, None);
+    assert_eq!(stage.level(&stage.dana, "/avatars/sam").await, None);
     assert_eq!(
-        stage.names(&stage.dana, "/users").await,
+        stage.level(&stage.dana, "/avatars/sam/diary.txt").await,
+        None
+    );
+    assert_eq!(
+        stage.names(&stage.dana, "/avatars").await,
         ["dana", "sam (closed)"]
     );
     // Sam decides.
-    let share = json!({ "ref": "/users/sam", "user": "dana", "level": "read" });
+    let share = json!({ "ref": "/avatars/sam", "user": "dana", "level": "read" });
     stage.ok(&sam, "share", share).await;
     assert_eq!(
         stage
-            .level(&stage.dana, "/users/sam/diary.txt")
+            .level(&stage.dana, "/avatars/sam/diary.txt")
             .await
             .as_deref(),
         Some("read")
@@ -225,7 +228,7 @@ async fn moving_a_folder_opens_nothing_limited_in_it() {
     let limit = json!({ "ref": "/work/legal", "on": true });
     stage.ok(&stage.dana, "limit", limit).await;
 
-    let steal = json!({ "ref": "/work", "to": "/users/sam" });
+    let steal = json!({ "ref": "/work", "to": "/avatars/sam" });
     let refused = stage.run(&sam, "move", steal).await;
     assert!(matches!(refused, Err(Error::Refused { .. })), "{refused:?}");
     assert_eq!(stage.level(&sam, "/work/legal").await, None);
@@ -238,7 +241,7 @@ async fn nobody_gets_more_by_moving() {
     let stage = office().await;
     let sam = stage.person("Sam").await;
     stage.share("/work", "sam", "write").await;
-    let home = json!({ "ref": "/work/plan.txt", "to": "/users/sam" });
+    let home = json!({ "ref": "/work/plan.txt", "to": "/avatars/sam" });
     let refused = stage.run(&sam, "move", home.clone()).await;
     assert!(matches!(refused, Err(Error::Refused { .. })), "{refused:?}");
     // Where they have the same, it can go.
@@ -258,7 +261,7 @@ async fn nobody_gets_more_by_moving() {
 
     let admin = json!({ "ref": moved["ref"], "user": "sam", "level": "admin" });
     stage.ok(&stage.dana, "share", admin).await;
-    let home = json!({ "ref": moved["ref"], "to": "/users/sam" });
+    let home = json!({ "ref": moved["ref"], "to": "/avatars/sam" });
     stage.ok(&sam, "move", home).await;
 }
 
@@ -269,11 +272,11 @@ async fn ones_own_move_can_be_taken_back() {
     let stage = office().await;
     let sam = stage.person("Sam").await;
     stage.share("/work", "sam", "write").await;
-    let new = json!({ "in": "/users/sam", "name": "mine.txt", "text": "x" });
+    let new = json!({ "in": "/avatars/sam", "name": "mine.txt", "text": "x" });
     stage.ok(&sam, "create", new).await;
-    let there = json!({ "ref": "/users/sam/mine.txt", "to": "/work" });
+    let there = json!({ "ref": "/avatars/sam/mine.txt", "to": "/work" });
     let moved = stage.ok(&sam, "move", there).await;
-    let home = json!({ "ref": moved["ref"], "to": "/users/sam" });
+    let home = json!({ "ref": moved["ref"], "to": "/avatars/sam" });
     let refused = stage.run(&sam, "move", home).await;
     assert!(matches!(refused, Err(Error::Refused { .. })), "{refused:?}");
     let last = json!({ "ref": moved["ref"], "limit": 1 });
@@ -282,7 +285,7 @@ async fn ones_own_move_can_be_taken_back() {
     let undo = json!({ "changes": [last["change"]] });
     let undone = stage.ok(&sam, "undo", undo).await;
     assert_eq!(undone["changes"], json!([last["change"]]), "{undone}");
-    assert_eq!(stage.names(&sam, "/users/sam").await, ["mine.txt"]);
+    assert_eq!(stage.names(&sam, "/avatars/sam").await, ["mine.txt"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -319,12 +322,12 @@ async fn there_is_always_an_admin() {
         ("unshare", &away),
         ("share", &down),
         ("share", &until),
-        ("turn_user", &off),
+        ("turn_avatar", &off),
     ] {
         let answer = stage.run(&stage.dana, id, input.clone()).await;
         assert!(refused(&answer), "{id} {input}: {answer:?}");
     }
-    let bot = json!({ "ref": "/users/bot", "user": "dana" });
+    let bot = json!({ "ref": "/avatars/bot", "user": "dana" });
     assert!(refused(&stage.run(&stage.dana, "unshare", bot).await));
 
     stage.share("/", "ada", "admin").await;

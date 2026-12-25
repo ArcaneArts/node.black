@@ -46,7 +46,7 @@ pub struct Suggestion {
     pub name: String,
     /// The kind of node. Empty for a person.
     pub kind: String,
-    /// Whether this is a person or an avatar.
+    /// Whether this is an avatar.
     pub person: bool,
     /// Where in the name the letters are that were typed, as in
     /// [`Found::marks`](crate::Found::marks).

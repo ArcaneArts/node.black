@@ -125,7 +125,9 @@ async fn on_the_real_tree() {
         tree,
         trouble: trouble.clone(),
     };
-    stage.ok(&dana, "add_user", json!({ "name": "Lee" })).await;
+    stage
+        .ok(&dana, "add_avatar", json!({ "name": "Lee" }))
+        .await;
     let code = stage.ok(&dana, "invite", json!({ "user": "lee" })).await["code"].clone();
     let lee = enter(&stage.tree, code.as_str().unwrap()).await;
 
@@ -283,7 +285,9 @@ async fn three_cells_are_undone_one_after_the_other() {
     let code = tree.found("Tidewater", "Dana").await.unwrap().code;
     let dana = enter(&tree, &code).await;
     let stage = Stage { tree, trouble };
-    stage.ok(&dana, "add_user", json!({ "name": "Lee" })).await;
+    stage
+        .ok(&dana, "add_avatar", json!({ "name": "Lee" }))
+        .await;
     let code = stage.ok(&dana, "invite", json!({ "user": "lee" })).await["code"].clone();
     let lee = enter(&stage.tree, code.as_str().unwrap()).await;
     let tasks = stage.table(&dana, "Tasks", "tasks").await;

@@ -10,7 +10,7 @@ Channels and direct messages. Two kinds of node, `channel` and `direct`, which h
   design                   another
   chat                     marked as `main`: the channel of the folder itself
   plan.md
-/users/sam/
+/avatars/sam/
   Messages/                Sam's direct messages
     Dana                   shared with Dana
 ```

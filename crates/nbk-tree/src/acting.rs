@@ -236,7 +236,7 @@ impl Inner {
                 return Err(trouble(Error::NoAccess { needs }));
             }
             let known = self.drivers.get(&at.entry.kind)?;
-            let doer = (!me.ai).then(|| me.id());
+            let doer = Some(me.id());
             let mut tell = self
                 .tells(doer, &at.place, &cx.node, known, &kind, &notices, work)
                 .map_err(trouble)?;

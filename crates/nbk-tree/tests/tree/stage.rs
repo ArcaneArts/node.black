@@ -190,7 +190,7 @@ impl Stage {
 
     /// Adds a person who is signed in.
     pub async fn person(&self, name: &str) -> Caller {
-        self.ok(&self.dana, "add_user", json!({ "name": name }))
+        self.ok(&self.dana, "add_avatar", json!({ "name": name }))
             .await;
         let user = json!({ "user": name.to_lowercase() });
         let code = self.ok(&self.dana, "invite", user).await["code"].clone();
@@ -200,7 +200,7 @@ impl Stage {
     /// Adds an avatar with an AI connected to it.
     pub async fn avatar(&self, name: &str) -> Caller {
         let new = json!({ "name": name, "avatar": true });
-        self.ok(&self.dana, "add_user", new).await;
+        self.ok(&self.dana, "add_avatar", new).await;
         self.connected(&self.dana, Some(&name.to_lowercase()), "admin", None)
             .await
     }

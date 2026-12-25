@@ -412,10 +412,10 @@ async fn a_device_of_somebody_who_is_out_shows_nothing() {
         let ground = &away.ground;
         if how == "turned off" {
             let off = json!({ "user": "sam", "on": false });
-            ground.ok(&ground.dana, "turn_user", off).await;
+            ground.ok(&ground.dana, "turn_avatar", off).await;
         } else if how == "removed" {
             let remove = json!({ "user": "sam", "to": "dana" });
-            ground.ok(&ground.dana, "remove_user", remove).await;
+            ground.ok(&ground.dana, "remove_avatar", remove).await;
         } else {
             let off = json!({ "id": away.laptop.connection, "on": false });
             ground.ok(&away.sam, "set_connection", off).await;

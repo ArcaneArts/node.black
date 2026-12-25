@@ -216,11 +216,9 @@ pub struct Share {
     pub until: Option<Time>,
 }
 
-/// A user of the organization.
+/// An avatar of the organization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Account {
-    /// Whether this is an avatar, the account of an AI.
-    pub avatar: bool,
     /// When it was disabled, if it is.
     pub disabled: Option<Time>,
 }

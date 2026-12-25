@@ -49,7 +49,7 @@ export function Invite({ onClose }: { onClose: () => void }) {
           const called = String(now.name ?? '').trim();
           const handle = String(now.handle ?? '').trim() || handleOf(called);
           if (!handle) return { handle: 'Needs at least one letter or number' };
-          const user = await act('add_user', { name: called, handle, avatar: is === 'avatar' }, { quiet: true }).done;
+          const user = await act('add_avatar', { name: called, handle, avatar: is === 'avatar' }, { quiet: true }).done;
           if (is === 'avatar') return setMade({ id: user.id, name: called, handle });
           const { code, until } = await act('invite', { user: user.id }, { quiet: true }).done;
           setMade({ id: user.id, name: called, handle, code, until });

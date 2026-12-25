@@ -148,7 +148,7 @@ async fn a_line_ends_with_access() {
             move || match how_ {
                 "unshare" => sam.ok("unshare", json!({ "ref": at_, "user": lee.id })),
                 "cut off" => lee.ok("set_connection", json!({ "id": id, "on": false })),
-                _ => sam.ok("turn_user", json!({ "user": lee.id, "on": false })),
+                _ => sam.ok("turn_avatar", json!({ "user": lee.id, "on": false })),
             }
         })
         .await;

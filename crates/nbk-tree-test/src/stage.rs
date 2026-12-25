@@ -112,7 +112,7 @@ impl Stage {
             ("lee", Some(Level::Read)),
             ("nora", None),
         ] {
-            run(&tree, &dana, "add_user", json!({ "name": name })).await?;
+            run(&tree, &dana, "add_avatar", json!({ "name": name })).await?;
             let made = run(&tree, &dana, "invite", json!({ "user": name })).await?;
             others.push(come_in(&tree, made["code"].as_str().unwrap_or_default()).await?);
             if let Some(level) = level {

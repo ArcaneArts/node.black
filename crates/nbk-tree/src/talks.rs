@@ -892,8 +892,7 @@ impl Inner {
         let others = it.others.iter().map(|user| (user, true, in_it));
         let maker = it.maker.iter().map(|user| (user, false, "commented"));
         for (user, personal, text) in mentioned.chain(others).chain(maker) {
-            // What an AI writes on somebody's account was not them.
-            let doer = !me.ai && me.id() == user;
+            let doer = me.id() == user;
             let everybody = self.everybody();
             let person = everybody.all.get(user);
             let on = person.is_some_and(|person| person.account.state == UserState::On);

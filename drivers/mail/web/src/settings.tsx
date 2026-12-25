@@ -24,7 +24,7 @@ export function MailSettings({ inboxes, back, strip }: { inboxes: readonly Entry
 function InboxSettings({ inbox, alone }: { inbox: Entry; alone: boolean }) {
   const client = useClient();
   const { kind } = useKinds();
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const { data: status } = useAsk('get_status', { ref: inbox.ref });
   const of = (type: string) => ({ kind: type, limit: 500 });
   const account = useRecords(inbox.ref, of('account')).records[0];

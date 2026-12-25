@@ -63,7 +63,7 @@ function Panel({ node, access, me, admin, person, onEdit, onDid }: {
   const act = useDo();
   const { online } = useGoing();
   const { ago } = useWords();
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const [text, setText] = useState('');
   const [adding, setAdding] = useState<{ user: Pick<User, 'id' | 'name' | 'avatar'>; level: Level } | null>(null);
   const edits = admin && online;

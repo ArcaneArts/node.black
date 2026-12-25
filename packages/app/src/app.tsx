@@ -85,7 +85,7 @@ function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now:
   const client = useClient();
   const device = useDevice();
   // Also those who were removed, because history still speaks of them.
-  const { items: users } = useList('users', { gone: true });
+  const { items: users } = useList('avatars', { gone: true });
   const visit = useVisit();
   const { origin } = useSetup();
   const words = useMemo(() => writing({ ...textHosts(client, undefined, visit, origin), Card: NodeCard }), [client, visit, origin]);

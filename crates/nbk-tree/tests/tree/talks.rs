@@ -202,12 +202,12 @@ async fn comments_go_by_the_access_of_what_they_are_about() {
     say(&stage, &stage.dana, "/work/plan.txt", "about the plan").await;
     say(&stage, &stage.dana, "/work", "about the folder").await;
     say(&stage, &stage.dana, deep, "about the deal").await;
-    let diary = json!({ "in": "/users/sam", "name": "diary.txt" });
+    let diary = json!({ "in": "/avatars/sam", "name": "diary.txt" });
     stage.ok(&sam, "create", diary).await;
-    say(&stage, &sam, "/users/sam/diary.txt", "about me").await;
+    say(&stage, &sam, "/avatars/sam/diary.txt", "about me").await;
 
     // `r` for reading, `w` for writing as well, on four things.
-    let places = ["/work", "/work/plan.txt", deep, "/users/sam/diary.txt"];
+    let places = ["/work", "/work/plan.txt", deep, "/avatars/sam/diary.txt"];
     let may = async |who: &Caller| {
         let mut out = String::new();
         for at in places {
@@ -262,7 +262,7 @@ async fn comments_go_by_the_access_of_what_they_are_about() {
 
     // Something from another node is not found here, and nothing tells where it
     // is.
-    let other = say(&stage, &sam, "/users/sam/diary.txt", "secret").await;
+    let other = say(&stage, &sam, "/avatars/sam/diary.txt", "secret").await;
     let id = text(&other["remarks"][0]["id"]);
     for (op, input) in [
         (
@@ -300,7 +300,7 @@ async fn whoever_is_mentioned_hears_of_it_if_they_can_look() {
     stage.share("/work", "ada", "read").await;
     let id = async |name: &str| {
         let found = stage
-            .ok(&stage.dana, "users", json!({ "text": name }))
+            .ok(&stage.dana, "avatars", json!({ "text": name }))
             .await;
         text(&found["items"][0]["id"])
     };
@@ -653,7 +653,7 @@ async fn a_comment_that_is_sent_twice_is_there_once() {
     // They are there after a start, and somebody who left is still named.
     let stage = stage.again();
     let off = json!({ "user": "sam", "on": false });
-    stage.ok(&stage.dana, "turn_user", off).await;
+    stage.ok(&stage.dana, "turn_avatar", off).await;
     let all = said(&stage, &stage.dana, "/work/plan.txt").await;
     assert_eq!(all[0], ["Sam: Once"]);
     assert!(stage.tree.account("sam").await.is_ok());

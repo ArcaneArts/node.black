@@ -54,7 +54,7 @@ pub fn write(s: &mut Script) {
         "Edge on the office computer",
     );
     // From here on, somebody else can add people.
-    let manage = json!({ "ref": "/users", "user": "ines", "level": "admin" });
+    let manage = json!({ "ref": "/avatars", "user": "ines", "level": "admin" });
     s.run(s.at(-61, 9, 31), "dana", "share", manage);
     s.join(
         s.at(-60, 8, 10),
@@ -71,15 +71,15 @@ pub fn write(s: &mut Script) {
     // over, because Sam does not manage users.
     let at = s.at(-20, 9, 30);
     let avatar = json!({ "name": "Claude", "avatar": true });
-    s.run(at, "dana", "add_user", avatar);
+    s.run(at, "dana", "add_avatar", avatar);
     s.share(
         s.at(-20, 9, 32),
         "dana",
-        "/users/claude",
+        "/avatars/claude",
         "sam",
         Level::Admin,
     );
-    let mine = json!({ "ref": "/users/claude", "user": "dana" });
+    let mine = json!({ "ref": "/avatars/claude", "user": "dana" });
     s.run(s.at(-20, 9, 41), "sam", "unshare", mine);
     let avatar = Ai {
         user: Some("claude"),

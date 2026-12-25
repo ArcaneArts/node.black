@@ -216,9 +216,9 @@ impl Inner {
             item: part.map(|_| at.to_string()),
             by: me.by(None),
         });
-        // What an AI opens on somebody's account says nothing about what they
+        // Where a person signs in, what an AI opens says nothing about what they
         // like to open themselves. Neither does what a driver looks at for them.
-        let themselves = me.really.is_none() && !me.looking && (!me.ai || me.person.account.avatar);
+        let themselves = me.really.is_none() && !me.looking && !me.beside_a_person();
         if let Some(index) = self.index.get().filter(|_| themselves) {
             index.opened(me.id(), &at, me.now);
         }
@@ -243,9 +243,7 @@ impl Reading<'_> {
         let place = tree.place_of(entry)?;
         let account = place.bag.user.as_ref();
         let gate = match account {
-            Some(account) => Gate::Personal {
-                avatar: account.avatar,
-            },
+            Some(_) => Gate::Personal,
             None if place.limited => Gate::Limited,
             None => Gate::Open,
         };

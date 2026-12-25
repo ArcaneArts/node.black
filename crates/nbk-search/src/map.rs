@@ -48,8 +48,8 @@ pub(crate) enum Mark {
         id: NodeId,
         shares: BTreeMap<UserId, Share>,
         limited: bool,
-        /// Whose folder it is not, or whether they are an avatar.
-        personal: Option<bool>,
+        /// Whether it is somebody's folder.
+        personal: bool,
     },
     /// One person's own part of the node it is in.
     Of(UserId),
@@ -65,10 +65,7 @@ impl Mark {
             id: spot.id.clone(),
             shares: spot.shares.clone(),
             limited: spot.gate == Gate::Limited,
-            personal: match spot.gate {
-                Gate::Personal { avatar } => Some(avatar),
-                Gate::Open | Gate::Limited => None,
-            },
+            personal: spot.gate == Gate::Personal,
         })
     }
 
@@ -80,7 +77,7 @@ impl Mark {
                 shares,
                 personal,
                 ..
-            } => (Some(shares.keys()), personal.map(|_| id)),
+            } => (Some(shares.keys()), personal.then_some(id)),
             Self::Of(user) => (None, Some(user)),
         };
         shares.into_iter().flatten().chain(own)
@@ -351,12 +348,9 @@ impl<'a> Sight<'a> {
                 personal,
             }) => {
                 let gate = match (personal, limited) {
-                    (Some(avatar), _) => nbk_core::Gate::Personal {
-                        owner: id,
-                        avatar: *avatar,
-                    },
-                    (None, true) => nbk_core::Gate::Limited,
-                    (None, false) => nbk_core::Gate::Open,
+                    (true, _) => nbk_core::Gate::Personal { owner: id },
+                    (false, true) => nbk_core::Gate::Limited,
+                    (false, false) => nbk_core::Gate::Open,
                 };
                 let spot = nbk_core::Spot {
                     shares,

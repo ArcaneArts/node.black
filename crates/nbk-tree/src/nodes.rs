@@ -444,7 +444,7 @@ impl Inner {
         let vetted = self.vet(&cx, &host, known, &known.kind, outcome, From::Driver, work)?;
         let more = weight(&vetted.outcome, &host.held());
         self.has_room(me, &folder.place, more)?;
-        let doer = (!me.ai).then(|| me.id());
+        let doer = Some(me.id());
         let kind = &vetted.kind;
         let notices = &vetted.notices;
         let tell = self.tells(doer, &folder.place, &cx.node, known, kind, notices, work)?;

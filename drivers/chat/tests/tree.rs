@@ -152,11 +152,11 @@ async fn whoever_comes_second_gets_the_next_number() {
 async fn everybody_sees_a_conversation_under_the_names_of_the_others() {
     let stage = Stage::new().await;
     let new = json!({
-        "in": "/users/sam", "name": "lee, Dana", "kind": "direct", "input": { "people": ["lee", "dana"] }
+        "in": "/avatars/sam", "name": "lee, Dana", "kind": "direct", "input": { "people": ["lee", "dana"] }
     });
     let made = stage.ok(&stage.sam, "create", new).await;
     let at = made["entry"]["ref"].as_str().unwrap().to_owned();
-    let dana = stage.ok(&stage.sam, "users", json!({})).await["items"]
+    let dana = stage.ok(&stage.sam, "avatars", json!({})).await["items"]
         .as_array()
         .unwrap()
         .iter()
@@ -194,7 +194,9 @@ async fn everybody_sees_a_conversation_under_the_names_of_the_others() {
 async fn a_direct_message_is_closed_to_whoever_runs_the_organization() {
     let stage = Stage::new().await;
     let people = json!({ "people": ["lee"] });
-    let at = stage.make(&stage.sam, "/users/sam", "direct", people).await;
+    let at = stage
+        .make(&stage.sam, "/avatars/sam", "direct", people)
+        .await;
     stage.share(&stage.sam, &at, "lee", "write").await;
     stage
         .ok(&stage.sam, "call", send(&at, "Just between us"))

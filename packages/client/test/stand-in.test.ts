@@ -221,17 +221,17 @@ test('what is personal is given to its owner, and told to nobody else', async ()
 test('somebody who is removed leaves their things to somebody else, and can come back', async () => {
   const wire = standIn({ me: 'dana' });
   const input = { user: 'lee', to: 'sam' };
-  const plan = await wire.run('remove_user', { ...input, preview: true });
+  const plan = await wire.run('remove_avatar', { ...input, preview: true });
   assert.equal(plan.folder, null);
-  assert.equal(await wrong(wire.run('remove_user', { user: 'dana', to: 'sam' })), 'refused');
-  assert.equal(await wrong(wire.run('remove_user', { user: 'lee', to: 'claude' })), 'bad_input');
-  assert.equal(await wrong(wire.other('sam', 'remove_user', input)), 'no_access');
-  const names = async (more = {}) => (await wire.run('users', more)).items.map((one) => `${one.name} ${one.state}`);
+  assert.equal(await wrong(wire.run('remove_avatar', { user: 'dana', to: 'sam' })), 'refused');
+  assert.equal(await wrong(wire.run('remove_avatar', { user: 'lee', to: 'claude' })), 'bad_input');
+  assert.equal(await wrong(wire.other('sam', 'remove_avatar', input)), 'no_access');
+  const names = async (more = {}) => (await wire.run('avatars', more)).items.map((one) => `${one.name} ${one.state}`);
   const before = await names();
   assert.ok(before.includes('Lee on'), 'a preview changes nothing');
   const opens = () => wire.other('lee', 'get', { ref: 'node:api' }).then((one) => one.level);
   const had = await opens();
-  const { folder, ...did } = await wire.run('remove_user', input, { request: 'r1' });
+  const { folder, ...did } = await wire.run('remove_avatar', input, { request: 'r1' });
   const { folder: _, ...would } = plan;
   assert.deepEqual(did, would, 'what the preview said');
   assert.equal(folder?.name, plan.things > 0 ? 'From Lee' : undefined);

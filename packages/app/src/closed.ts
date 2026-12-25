@@ -10,7 +10,7 @@ export function useClosed(target: string | null): Entry | undefined {
   const client = useClient();
   const me = useMe();
   const { data: people } = useNode(target && me ? me.users : null);
-  const { items: users, loading: asking } = useList('users', target ? {} : null);
+  const { items: users, loading: asking } = useList('avatars', target ? {} : null);
   const path = target?.startsWith('/') ? target : null;
   const folder = path && (path.slice(0, path.lastIndexOf('/')) || '/');
   const inside = useAsk('list', folder ? { ref: folder, limit: 1000 } : null);

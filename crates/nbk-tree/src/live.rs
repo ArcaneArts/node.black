@@ -525,9 +525,9 @@ impl Inner {
         };
         drop(here);
         // Whoever looks at something has seen what they were told about it. An AI
-        // that looks for them has not, and neither has somebody who acts as them.
-        let on_a_person = me.ai && !me.person.account.avatar;
-        if news && !on_a_person && !me.only_looks() && me.really.is_none() {
+        // that looks has not shown it to them, and neither has somebody who acts as
+        // them.
+        if news && !me.beside_a_person() && !me.only_looks() && me.really.is_none() {
             let which = nbk_store::Which::Node(node.to_string());
             let _ = self.storage.see(me.id().as_str(), which, me.now);
         }

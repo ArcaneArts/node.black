@@ -46,7 +46,7 @@ impl World {
 
     /// Whether something can get a name in a folder. `me` may have it already.
     fn fits(&self, folder: &str, name: &str, me: Option<&str>) -> Say {
-        let users = self.model.nodes[folder].name == "users";
+        let users = self.model.nodes[folder].name == "avatars";
         if !self.model.holds_nodes(folder) || users || self.model.in_trash(folder) {
             return Cannot;
         }
@@ -494,7 +494,7 @@ impl World {
     }
 
     fn users(&self) -> Id {
-        self.model.child(&self.model.top, "users").unwrap()
+        self.model.child(&self.model.top, "avatars").unwrap()
     }
 
     async fn share(&mut self, seat: usize, give: bool) {
@@ -665,7 +665,7 @@ impl World {
                 false => model.off.insert(user),
             };
         };
-        self.act(seat, "turn_user", input, say, &place, None, then)
+        self.act(seat, "turn_avatar", input, say, &place, None, then)
             .await;
     }
 

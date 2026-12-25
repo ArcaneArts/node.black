@@ -2403,7 +2403,7 @@ export interface Operations {
     answer: UserPage;
   };
   /** Adds a person, or an avatar for an AI. Both get a folder of their own and nothing else. A person needs an invitation next. */
-  add_user: {
+  add_avatar: {
     input: {
       /** Whether this is an avatar. */
       avatar?: boolean | undefined;
@@ -2418,7 +2418,7 @@ export interface Operations {
     answer: User;
   };
   /** Changes a user's name, picture or time zone. What is left out stays. */
-  set_user: {
+  set_avatar: {
     input: {
       /** The name of their folder. */
       handle?: string | null | undefined;
@@ -2463,7 +2463,7 @@ export interface Operations {
     answer: Invitation;
   };
   /** Turns an account off or back on. Nothing they have is lost. */
-  turn_user: {
+  turn_avatar: {
     input: {
       /** Whether they can use it. */
       on: boolean;
@@ -2473,7 +2473,7 @@ export interface Operations {
     answer: User;
   };
   /** Removes a user and gives what they have to someone else. Their folder arrives as "From Sam", and where they were Admin the other person is. Their connections, their keys and everything shared with them end at once. History keeps their name. `undo` brings them back. */
-  remove_user: {
+  remove_avatar: {
     input: {
       /** Only say what would happen. */
       preview?: boolean | undefined;
@@ -2955,12 +2955,12 @@ export const OPERATIONS = {
   shared: { does: 'looks', body: 'none' },
   me: { does: 'looks', body: 'none' },
   users: { does: 'looks', body: 'none' },
-  add_user: { does: 'changes', body: 'none' },
-  set_user: { does: 'changes', body: 'none' },
+  add_avatar: { does: 'changes', body: 'none' },
+  set_avatar: { does: 'changes', body: 'none' },
   set_status: { does: 'changes', body: 'none' },
   invite: { does: 'changes', body: 'none' },
-  turn_user: { does: 'changes', body: 'none' },
-  remove_user: { does: 'changes', body: 'none' },
+  turn_avatar: { does: 'changes', body: 'none' },
+  remove_avatar: { does: 'changes', body: 'none' },
   connections: { does: 'looks', body: 'none' },
   connect: { does: 'changes', body: 'none' },
   set_connection: { does: 'changes', body: 'none' },

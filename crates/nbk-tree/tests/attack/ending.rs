@@ -94,7 +94,7 @@ async fn an_action_does_not_finish_after_access_ended() {
             "unshare" => ground.unshare("/work", "sam").await,
             "turned off" => {
                 let off = json!({ "user": "sam", "on": false });
-                ground.ok(&ground.dana, "turn_user", off).await;
+                ground.ok(&ground.dana, "turn_avatar", off).await;
             }
             "cut off" => {
                 let off = json!({ "id": made["connection"]["id"], "on": false });
@@ -136,7 +136,7 @@ async fn an_old_invitation_does_not_turn_an_account_back_on() {
     for user in ["sam", "ivy"] {
         let code = ground.code(&ground.dana, user).await.unwrap();
         let off = json!({ "user": user, "on": false });
-        ground.ok(&ground.dana, "turn_user", off).await;
+        ground.ok(&ground.dana, "turn_avatar", off).await;
         if ground
             .tree
             .accept(&code, nbk_core::WayIn::with_codes(vec!["kept".into()]))
@@ -187,15 +187,15 @@ async fn whoever_loses_an_avatar_loses_what_it_sees() {
         ground.avatar("Claude").await;
         ground.make("/", "legal", "folder").await;
         ground.share("/legal", "claude", "read").await;
-        ground.share("/users/claude", "eve", "admin").await;
+        ground.share("/avatars/claude", "eve", "admin").await;
         let new = json!({ "user": "claude", "name": "x", "kind": "ai", "level": "read" });
         let (_, ai) = ground.connect(&eve, new).await.unwrap();
         assert!(ground.level(&ai, "/legal").await.is_some());
         if how == "unshare" {
-            ground.unshare("/users/claude", "eve").await;
+            ground.unshare("/avatars/claude", "eve").await;
         } else {
             let off = json!({ "user": "eve", "on": false });
-            ground.ok(&ground.dana, "turn_user", off).await;
+            ground.ok(&ground.dana, "turn_avatar", off).await;
         }
         let legal = ground
             .ok(&ground.dana, "get_access", json!({ "ref": "/legal" }))
@@ -224,7 +224,7 @@ async fn somebody_who_never_came_is_not_the_last_admin() {
     let away = json!({ "ref": "/", "user": "dana" });
     let off = json!({ "user": "dana", "on": false });
     let mut wrong = Vec::new();
-    for (id, input) in [("unshare", away), ("turn_user", off)] {
+    for (id, input) in [("unshare", away), ("turn_avatar", off)] {
         if ground.run(&ground.dana, id, input).await.is_ok() {
             wrong.push(id);
             break;
@@ -265,7 +265,9 @@ async fn nobody_can_hold_on_to_access_by_being_busy() {
     let ground = Arc::new(Ground::new().await);
     let sam = ground.person("Sam").await;
     let work = ground.make("/", "work", "folder").await;
-    let home = ground.ok(&sam, "get", json!({ "ref": "/users/sam" })).await;
+    let home = ground
+        .ok(&sam, "get", json!({ "ref": "/avatars/sam" }))
+        .await;
     let home = home["ref"].clone();
     let done = Arc::new(AtomicBool::new(false));
     let mut busy = Vec::new();
@@ -276,7 +278,7 @@ async fn nobody_can_hold_on_to_access_by_being_busy() {
         busy.push(keep_on(&ground, &sam, &done, "move", rename));
         let home = home.clone();
         let handle = move |n| json!({ "user": home.as_str().unwrap()[5..], "handle": format!("sam-{script}-{n}") });
-        busy.push(keep_on(&ground, &sam, &done, "set_user", handle));
+        busy.push(keep_on(&ground, &sam, &done, "set_avatar", handle));
     }
     let user = json!(sam.user);
     let mut failed = Vec::new();
@@ -289,8 +291,8 @@ async fn nobody_can_hold_on_to_access_by_being_busy() {
         }
     }
     let off = json!({ "user": user, "on": false });
-    if let Err(e) = ground.run(&ground.dana, "turn_user", off).await {
-        failed.push(format!("turn_user: {e}"));
+    if let Err(e) = ground.run(&ground.dana, "turn_avatar", off).await {
+        failed.push(format!("turn_avatar: {e}"));
     }
     done.store(true, Ordering::SeqCst);
     for one in busy {
@@ -318,12 +320,12 @@ async fn being_turned_off_is_not_written_over() {
             let user = user.clone();
             let handle =
                 move |n| json!({ "user": user, "handle": format!("sam-{round}-{script}-{n}") });
-            busy.push(keep_on(&ground, &sam, &done, "set_user", handle));
+            busy.push(keep_on(&ground, &sam, &done, "set_avatar", handle));
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
         let turn = |on: bool| json!({ "user": user, "on": on });
         while ground
-            .run(&ground.dana, "turn_user", turn(false))
+            .run(&ground.dana, "turn_avatar", turn(false))
             .await
             .is_err()
         {}
@@ -344,7 +346,7 @@ async fn being_turned_off_is_not_written_over() {
             back.push(format!("round {round}: on again after a restart"));
         }
         while ground
-            .run(&ground.dana, "turn_user", turn(true))
+            .run(&ground.dana, "turn_avatar", turn(true))
             .await
             .is_err()
         {}
@@ -360,7 +362,9 @@ async fn sending_an_account_change_again_does_not_lie() {
     let ground = Ground::new().await;
     ground.person("Sam").await;
     let both = json!({ "user": "sam", "name": "Samuel", "handle": "samuel" });
-    let set = ground.send(&ground.dana, "set_user", both, Some("1")).await;
+    let set = ground
+        .send(&ground.dana, "set_avatar", both, Some("1"))
+        .await;
     assert_eq!(set.unwrap()["name"], "Samuel");
 
     ground.newcomer("Ivy").await;

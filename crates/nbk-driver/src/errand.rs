@@ -26,8 +26,8 @@ pub enum Stand {
         /// Write there, and finds out now and not at the first run.
         #[serde(default)]
         changes: Vec<String>,
-        /// An avatar to act as, in place of whoever uses the action. They have to
-        /// be an Admin of it, the same as for connecting an AI to it.
+        /// Another avatar to act as, in place of whoever uses the action. It has to
+        /// be one they look after, the same as for connecting an AI to it.
         #[serde(default)]
         avatar: Option<String>,
     },

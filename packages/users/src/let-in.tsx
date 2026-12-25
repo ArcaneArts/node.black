@@ -94,7 +94,7 @@ function OurApp({ name, me, known, no, yes }: Answers & { name: string; me: stri
 
 /** An AI uses the account of the person, or it is an avatar. */
 function Ai({ asking, me, ...answers }: Answers & { asking: Asking; me: string }) {
-  const { items: users, loading } = useList('users', {});
+  const { items: users, loading } = useList('avatars', {});
   const avatar = users.find((one) => one.avatar && (one.handle === asking.avatar || one.id === asking.avatar));
   const { data: node, error } = useNode(asking.avatar === null ? refOf(me) : avatar ? refOf(avatar.id) : null);
   if (asking.avatar !== null && !loading && !avatar) {

@@ -892,7 +892,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       }))).filter((one) => !since || one.last >= since).sort((a, b) => b.last - a.last);
       return page(all, after, limit);
     },
-    add_user: ({ name, handle, avatar }) => {
+    add_avatar: ({ name, handle, avatar }) => {
       const folder = [...nodes.values()].find((one) => one.kind === 'folder' && listOf(one.id).some((id) => nodes.get(id)?.kind === 'user')) as Node;
       if (reach(folder.id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
       checkName(name);
@@ -901,7 +901,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       did(node, 'made', 'made the account {name}', { name });
       return userOf(node);
     },
-    remove_user: ({ user, to: other, preview }) => {
+    remove_avatar: ({ user, to: other, preview }) => {
       const [node, to] = [looksAfter(user), looksAfter(other)];
       if (reach(top().id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
       if (node.id === caller) fail({ error: 'refused', why: 'somebody else has to remove you' });
@@ -936,7 +936,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return { ...answer, folder: folder ? entryOf(folder) : null };
     },
     invite: ({ user, days }) => ({ user: userOf(managed(user)), code: 'q7m2-hx9c-41vt-zr8k', until: now() + (days ?? 7) * 86_400_000 }),
-    set_user: ({ user, name, handle, zone }) => {
+    set_avatar: ({ user, name, handle, zone }) => {
       const node = nodes.get(user ?? caller) ?? fail({ error: 'not_found', what: 'this user' });
       if (node.id !== caller && levelOf(node.id) !== 'admin') fail({ error: 'no_access', needs: 'admin' });
       if (zone) {
@@ -949,7 +949,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       did(node, 'nothing', 'changed their account');
       return userOf(node);
     },
-    turn_user: ({ user, on }) => {
+    turn_avatar: ({ user, on }) => {
       const node = managed(user);
       node.off = !on;
       did(node, 'account', on ? 'turned the account on' : 'turned the account off', {}, () => { node.off = on; });

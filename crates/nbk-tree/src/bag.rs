@@ -30,13 +30,12 @@ fn is_default<T: Default + PartialEq>(it: &T) -> bool {
     *it == T::default()
 }
 
-/// Somebody's account.
+/// An avatar.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Account {
     pub name: String,
-    pub avatar: bool,
     pub state: UserState,
-    /// Whether they were turned off before they ever came.
+    /// Whether it was turned off before it ever had a way in.
     #[serde(default)]
     pub never_came: bool,
     /// When they were removed, if they were. Only their name is left then.

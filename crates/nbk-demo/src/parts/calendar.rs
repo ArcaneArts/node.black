@@ -247,7 +247,7 @@ fn events() -> Vec<Event> {
         one(
             (-20, 18),
             "sam",
-            "/users/sam/calendar",
+            "/avatars/sam/calendar",
             "Choir",
             -17,
             Some(("19:30", "PT1H30M")),
@@ -256,7 +256,7 @@ fn events() -> Vec<Event> {
         one(
             (-4, 18),
             "sam",
-            "/users/sam/calendar",
+            "/avatars/sam/calendar",
             "Row with Jo",
             2,
             Some(("12:15", "PT45M")),
@@ -265,7 +265,7 @@ fn events() -> Vec<Event> {
         one(
             (-15, 18),
             "dana",
-            "/users/dana/calendar",
+            "/avatars/dana/calendar",
             "Bank",
             2,
             Some(("14:00", "PT45M")),
@@ -274,7 +274,7 @@ fn events() -> Vec<Event> {
         one(
             (-9, 18),
             "dana",
-            "/users/dana/calendar",
+            "/avatars/dana/calendar",
             "Away",
             27,
             None,
@@ -291,8 +291,8 @@ pub fn write(s: &mut Script) {
             (-60, "dana", COMPANY),
             (-50, "lee", WORKSHOP),
             (-28, "sam", ROWS),
-            (-20, "sam", "/users/sam/calendar"),
-            (-15, "dana", "/users/dana/calendar"),
+            (-20, "sam", "/avatars/sam/calendar"),
+            (-15, "dana", "/avatars/dana/calendar"),
         ],
     };
     for (days, who, path) in calendars {

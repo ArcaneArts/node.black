@@ -28,7 +28,7 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: with no AI the optional map shows your own access', at: '/at/users/dana?me=dana', on: phone,
+    name: 'user: with no AI the optional map shows your own access', at: '/at/avatars/dana?me=dana', on: phone,
     async run(page) {
       await page.getByText('No AI can use your account.').waitFor();
       const tree = page.getByRole('tree', { name: 'Your folders' });
@@ -41,7 +41,7 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: each AI shows what it can reach, and the address remembers which', at: '/at/users/sam', on: desktop,
+    name: 'user: each AI shows what it can reach, and the address remembers which', at: '/at/avatars/sam', on: desktop,
     async run(page) {
       await map(page, 'Claude on my laptop').waitFor();
       must((await lit(page, 'Claude on my laptop')).includes('scans'), 'the laptop cannot reach scans');
@@ -57,7 +57,7 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: a folder is closed to one AI on the map, and undo opens it again', at: '/at/users/sam?through=laptop', on: desktop,
+    name: 'user: a folder is closed to one AI on the map, and undo opens it again', at: '/at/avatars/sam?through=laptop', on: desktop,
     async run(page) {
       const tree = map(page, 'Claude on my laptop');
       await tree.getByRole('treeitem', { name: /^taxes/ }).click();
@@ -73,7 +73,7 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: keeping only what it used, and cutting it off', at: '/at/users/sam?through=laptop', on: desktop,
+    name: 'user: keeping only what it used, and cutting it off', at: '/at/avatars/sam?through=laptop', on: desktop,
     async run(page) {
       await page.getByRole('button', { name: 'Keep only the 4 folders it used' }).click();
       await page.waitForFunction(() => document.querySelector('[data-id=journal]:not(i)')?.getAttribute('data-lit') === null);
@@ -86,7 +86,7 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: a morning is undone from a moment on, and put back', at: '/at/users/sam?through=laptop', on: desktop,
+    name: 'user: a morning is undone from a moment on, and put back', at: '/at/avatars/sam?through=laptop', on: desktop,
     async run(page) {
       await page.getByRole('slider', { name: 'Undo back to' }).focus();
       await page.getByRole('button', { name: 'Undo all since 8:52' }).waitFor();
@@ -100,7 +100,7 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: a key for one folder is shown once, and reaches nothing else', at: '/at/users/sam', on: desktop,
+    name: 'user: a key for one folder is shown once, and reaches nothing else', at: '/at/avatars/sam', on: desktop,
     async run(page) {
       await page.getByRole('button', { name: 'Connect an AI' }).click();
       const dialog = page.getByRole('dialog');
@@ -120,7 +120,7 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: an avatar says who gets into a folder through it, and can be turned off', at: '/at/users/claude?me=dana', on: desktop,
+    name: 'user: an avatar says who gets into a folder through it, and can be turned off', at: '/at/avatars/claude?me=dana', on: desktop,
     async run(page) {
       await page.getByText('Lee is kept out of contracts, and can get in through Claude.').waitFor();
       await page.getByText('You and Lee can connect AIs to it, and see what it sees.').waitFor();
@@ -132,7 +132,7 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: who looks after an avatar cuts it off without managing accounts, and can take it back', at: '/at/users/claude?me=lee', on: desktop,
+    name: 'user: who looks after an avatar cuts it off without managing accounts, and can take it back', at: '/at/avatars/claude?me=lee', on: desktop,
     async run(page) {
       const cut = page.getByRole('button', { name: 'Cut off Claude' });
       await cut.waitFor();
@@ -145,7 +145,7 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: removing somebody says first what will happen, and can be taken back', at: '/at/users/lee?me=dana', on: desktop,
+    name: 'user: removing somebody says first what will happen, and can be taken back', at: '/at/avatars/lee?me=dana', on: desktop,
     async run(page) {
       await page.getByRole('button', { name: 'Remove Lee' }).click();
       const dialog = page.getByRole('dialog', { name: 'Remove Lee' });
@@ -167,7 +167,7 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: the time zone follows the device until somebody chooses one, and goes back to it', at: '/at/users/sam', on: { ...desktop, timezoneId: 'Europe/Berlin' },
+    name: 'user: the time zone follows the device until somebody chooses one, and goes back to it', at: '/at/avatars/sam', on: { ...desktop, timezoneId: 'Europe/Berlin' },
     async run(page) {
       const field = page.getByRole('button', { name: /^Like your device|^Time zone/ });
       same(await field.innerText(), 'Like your device: Berlin, Europe', 'at first');
@@ -181,7 +181,7 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: who manages users sees the account and not the files', at: '/at/users/lee?me=dana', on: desktop,
+    name: 'user: who manages users sees the account and not the files', at: '/at/avatars/lee?me=dana', on: desktop,
     async run(page) {
       await page.getByText('You see this because you manage users.').waitFor();
       await page.getByText('everything in Tidewater except projects/api/contracts and legal').waitFor();
@@ -191,7 +191,7 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: anyone else sees who Lee is and what they share, and no more', at: '/at/users/lee', on: desktop,
+    name: 'user: anyone else sees who Lee is and what they share, and no more', at: '/at/avatars/lee', on: desktop,
     async run(page) {
       await page.getByRole('heading', { name: 'What you both have' }).waitFor();
       await page.getByText('Lee can change it').first().waitFor();
@@ -202,7 +202,7 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: nothing can be cut off without a connection, and the page says so', at: '/at/users/sam?through=laptop', on: desktop,
+    name: 'user: nothing can be cut off without a connection, and the page says so', at: '/at/avatars/sam?through=laptop', on: desktop,
     async run(page) {
       await map(page, 'Claude on my laptop').waitFor();
       await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
@@ -211,7 +211,7 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: on a phone the round button still says what it does', at: '/at/users/sam', on: phone,
+    name: 'user: on a phone the round button still says what it does', at: '/at/avatars/sam', on: phone,
     async run(page) {
       await page.getByRole('button', { name: 'Connect an AI', exact: true }).tap();
       await page.getByRole('dialog').getByRole('button', { name: 'Make a key instead' }).tap();
@@ -219,7 +219,7 @@ export const USER: Check[] = [
       await page.getByText('It can open photos.').waitFor();
     },
   },
-  ...['/at/users/sam', '/at/users/claude?me=dana', '/at/users/lee?me=dana', '/at/users/lee', '/at/users/sam?through=laptop&opened'].map((at): Check => ({
+  ...['/at/avatars/sam', '/at/avatars/claude?me=dana', '/at/avatars/lee?me=dana', '/at/avatars/lee', '/at/avatars/sam?through=laptop&opened'].map((at): Check => ({
     name: `fits a small phone: ${at}`, at, on: { ...phone, viewport: { width: 320, height: 568 } },
     async run(page) {
       await page.waitForTimeout(400);

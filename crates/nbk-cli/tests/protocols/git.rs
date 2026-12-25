@@ -158,10 +158,7 @@ fn only_a_key_that_works_lets_git_in() {
         ..sam.clone()
     };
     let refused = no(folder, &["ls-remote", &at(&password, there)]);
-    assert!(
-        refused.contains("Nothing else works here"),
-        "{refused}"
-    );
+    assert!(refused.contains("Nothing else works here"), "{refused}");
     assert!(refused.contains("Authentication failed"), "{refused}");
     let nobody = format!("{}/git{there}.git", server.address);
     no(folder, &["ls-remote", &nobody]);

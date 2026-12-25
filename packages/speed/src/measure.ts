@@ -463,7 +463,7 @@ async function main(): Promise<void> {
   notes.push(`Memory after the start: ${server.memory()} MB.`);
   const enter = (handle: string) => Person.enter(server, handle);
   const [dana, vera] = [await enter('dana'), await enter('vera')];
-  const { items: users } = await dana.ask('users', { limit: 1000 });
+  const { items: users } = await dana.ask('avatars', { limit: 1000 });
   const known = ['dana', 'sam', 'lee', 'mika', 'ines', 'jo', 'noor', 'vera'];
   const people: Person[] = [];
   for (const user of users.filter((one: Answer) => !one.avatar && !known.includes(one.handle))) people.push(await enter(user.handle));

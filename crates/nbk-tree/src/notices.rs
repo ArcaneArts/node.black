@@ -41,7 +41,6 @@ pub(crate) struct Choices {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Wish {
     user: NodeId,
-    connection: Option<String>,
     level: Level,
     message: String,
     at: Time,
@@ -448,11 +447,12 @@ impl Inner {
         Ok(Done {})
     }
 
-    /// An AI ran into something it cannot open. Whoever can change that hears of
-    /// it once, and the AI goes on with something else.
+    /// An AI ran into something that its avatar cannot open. Whoever can change
+    /// that hears of it once, and the AI goes on with something else. Where a person
+    /// signs in as well, asking is for them to decide.
     pub fn ran_into(&self, me: &Me, op: &Op, needs: Level) {
-        // Admin is never given to an AI by asking.
-        if !me.ai || needs == Level::Admin {
+        // Admin is never given by running into something.
+        if !me.ai || me.beside_a_person() || needs == Level::Admin {
             return;
         }
         let Some(target) = op.target() else { return };
@@ -471,17 +471,11 @@ impl Inner {
             Some(above) if !at.place.holds_nodes && me.level(above) < Some(level) => above,
             _ => &at.place,
         };
-        let on_a_person = me.ai && !me.person.account.avatar;
-        let connection = me.connection.as_ref().filter(|_| on_a_person);
-        let key = {
-            let connection = connection.map_or("", |one| one.id.as_str());
-            format!("{}/{}/{connection}", place.id, me.id())
-        };
+        let key = format!("{}/{}/", place.id, me.id());
         let before = self.storage.kept(ASKED, &key).map_err(|e| self.wrong(e))?;
         let before = before.and_then(|kept| serde_json::from_value::<Wish>(kept.value).ok());
         let wish = Wish {
             user: me.id().clone(),
-            connection: connection.map(|one| one.id.clone()),
             level: before.as_ref().map_or(level, |wish| wish.level.max(level)),
             message: match (message, &before) {
                 ("", Some(before)) => before.message.clone(),
@@ -490,59 +484,38 @@ impl Inner {
             at: me.now,
             times: before.map_or(1, |wish| wish.times.saturating_add(1)),
         };
-        // An AI on somebody's account has at most what they have. If they can
-        // open it, they are the one to ask. If they cannot, it is no business of
-        // the AI to ask for them.
-        let to: Vec<NodeId> = if on_a_person {
-            let own = place.reach(me.id()).here.level(me.now);
-            Vec::from_iter((own >= Some(level)).then(|| me.id().clone()))
-        } else {
-            self.admins(place, me.now)
-        };
+        let to = self.admins(place, me.now);
         if to.is_empty() {
             return Ok(());
         }
-        // Everybody's page of notices begins a line with who it was. For a program
-        // on their own account that would be themselves, so its name comes first.
-        let program = connection.map(|one| one.name.as_str());
-        let to_do = match wish.level {
-            Level::Read => "open",
-            Level::Write | Level::Admin => "change",
+        let text = match wish.level {
+            Level::Read => "would like to open this",
+            Level::Write | Level::Admin => "would like to change this",
         };
-        let text = match program {
-            Some(_) => format!("{{title}} would like to {to_do} this, on your account"),
-            None => format!("would like to {to_do} this"),
-        };
-        let mut values = json!({ "level": wish.level, "message": wish.message });
-        if let Some(program) = program {
-            values["title"] = program.into();
-        }
+        let values = json!({ "level": wish.level, "message": wish.message });
         let wrong = |e| Error::broken(format!("a wish cannot be written: {e}"));
         let value = serde_json::to_value(&wish).map_err(wrong)?;
         self.keep(ASKED, key, Some(&place.id), Some(value))?;
         let mut tells = Vec::new();
         for admin in &to {
-            let mut tell = self.core_tells(NoticeKind::Asked, admin, &text, values.clone())?;
-            let who = connection.map_or(me.id().as_str(), |one| one.id.as_str());
-            tell.group = Some(format!("asked {who}"));
+            let mut tell = self.core_tells(NoticeKind::Asked, admin, text, values.clone())?;
+            tell.group = Some(format!("asked {}", me.id()));
             tells.push(tell);
         }
         self.tell_now(&place.id, &me.by(None), tells)
     }
 
-    /// Everybody who decides who can open a node: people, not AIs.
+    /// Everybody who decides who can open a node.
     pub fn admins(&self, place: &Place, now: Time) -> Vec<NodeId> {
         let everybody = self.everybody();
         let people = everybody.all.values().filter(|person| {
-            !person.account.avatar
-                && person.account.state == UserState::On
+            person.account.state == UserState::On
                 && place.reach(&person.id).here.level(now) == Some(Level::Admin)
         });
         people.map(|person| person.id.clone()).collect()
     }
 
-    /// Who asked for access to a node. Not the programs on somebody's account: what
-    /// those may do is for that person to say, on the page of their account.
+    /// Who asked for access to a node.
     pub fn asked(&self, node: &NodeId) -> Result<Vec<Asked>> {
         let everybody = self.everybody();
         let kept = self.storage.kept_by(ASKED, Some(node.as_str()));
@@ -554,9 +527,6 @@ impl Inner {
             let Some(person) = everybody.all.get(&wish.user) else {
                 continue;
             };
-            if wish.connection.is_some() {
-                continue;
-            }
             out.push(Asked {
                 user: person.name(),
                 level: wish.level,
@@ -592,7 +562,7 @@ impl Inner {
         let Some(share) = share.filter(|share| before < Some(share.level)) else {
             return Ok(vec![]);
         };
-        if me.id() == user && !me.ai {
+        if me.id() == user {
             return Ok(vec![]);
         }
         // Its own app shows it, and what is said in it is the notice.

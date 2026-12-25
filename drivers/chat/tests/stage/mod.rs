@@ -89,7 +89,7 @@ impl Stage {
         let mut people = Vec::new();
         for name in ["sam", "lee"] {
             let ok = async |op, input| run(&tree, &dana, op, input).await.unwrap();
-            ok("add_user", json!({ "name": name, "handle": name })).await;
+            ok("add_avatar", json!({ "name": name, "handle": name })).await;
             let code = ok("invite", json!({ "user": name })).await["code"].clone();
             people.push(enter(&tree, code.as_str().unwrap()).await);
         }

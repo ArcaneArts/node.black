@@ -272,7 +272,7 @@ async fn asking_tells_nobody_what_is_there() {
     // An AI on Sam's account that runs into the limits Sam set. Sam can change
     // that, and it is nobody else's business.
     let ai = stage
-        .connected(&sam, None, "read", Some(&["/users/sam"]))
+        .connected(&sam, None, "read", Some(&["/avatars/sam"]))
         .await;
     stage.make("/", "open", "folder").await;
     stage.share("/open", "sam", "read").await;

@@ -124,7 +124,7 @@ export default function MailApp({ at, open }: AppScreen) {
     }).catch(() => {});
   }, [client, begin]);
 
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const { items: lists } = useList('find', { shape: 'tasks' });
   const { items: calendars } = useList('find', { shape: 'events' });
   const all = useMemo(() => talkActs({

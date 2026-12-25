@@ -14,7 +14,7 @@ export interface People {
 export function usePeople(node: Entry): People {
   const client = useClient();
   const { data } = useAsk('get_access', { ref: node.ref });
-  const { items } = useList('users', {});
+  const { items } = useList('avatars', {});
   return useMemo(() => {
     const names = new Map([...items.map((one) => [one.id, one.name] as const), ...(data?.users ?? []).map(({ user }) => [user.id, user.name] as const)]);
     const all = (data?.users ?? []).map(({ user }) => ({ id: user.id, name: user.name }));

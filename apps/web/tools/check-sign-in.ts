@@ -100,7 +100,7 @@ export const SIGN_IN: Check[] = [
     },
   },
   {
-    name: 'sign in: changing the way in asks who it is first, once', at: '/at/users/sam', on: desktop,
+    name: 'sign in: changing the way in asks who it is first, once', at: '/at/avatars/sam', on: desktop,
     async run(page) {
       await page.getByRole('button', { name: 'More for Phone' }).last().click();
       await page.getByRole('menuitem', { name: 'Remove' }).click();
@@ -146,7 +146,7 @@ export const SIGN_IN: Check[] = [
     },
   },
   {
-    name: 'sign in: who manages users makes a person a link, and an AI an address', at: '/at/users?me=dana', on: desktop,
+    name: 'sign in: who manages users makes a person a link, and an AI an address', at: '/at/avatars?me=dana', on: desktop,
     async run(page) {
       await page.getByRole('button', { name: 'Add', exact: true }).click();
       await page.getByRole('menuitem', { name: 'Person or AI' }).click();

@@ -34,7 +34,7 @@ async fn an_ai_on_an_account_has_only_what_was_picked() {
     );
     assert_eq!(stage.level(&ai, "/legal").await, None);
     assert_eq!(stage.level(&ai, "/").await, None);
-    assert_eq!(stage.level(&ai, "/users/dana").await, None);
+    assert_eq!(stage.level(&ai, "/avatars/dana").await, None);
 }
 
 /// An AI that could connect another one, or make itself a key, could never be
@@ -53,14 +53,14 @@ async fn an_ai_cannot_make_more_of_itself() {
             assert_eq!(stage.run(ai, "connect", new).await, no, "for {user}");
         }
         let new = json!({ "name": "Another", "avatar": true });
-        assert_eq!(stage.run(ai, "add_user", new).await, no);
+        assert_eq!(stage.run(ai, "add_avatar", new).await, no);
     }
     // Its own folder is there to work in, and not to share.
     assert_eq!(
-        stage.level(&bot, "/users/bot").await.as_deref(),
+        stage.level(&bot, "/avatars/bot").await.as_deref(),
         Some("write")
     );
-    let share = json!({ "ref": "/users/bot", "user": "dana", "level": "read" });
+    let share = json!({ "ref": "/avatars/bot", "user": "dana", "level": "read" });
     assert_eq!(stage.run(&bot, "share", share).await, no);
 }
 
@@ -104,9 +104,9 @@ async fn cutting_off_works_at_once() {
     let key = made["key"].as_str().unwrap();
     stage.tree.enter(key, None).await.unwrap();
     let turn = |on| json!({ "user": "lee", "on": on });
-    stage.ok(&stage.dana, "turn_user", turn(false)).await;
+    stage.ok(&stage.dana, "turn_avatar", turn(false)).await;
     assert_eq!(stage.tree.enter(key, None).await, Err(Error::CutOff));
-    stage.ok(&stage.dana, "turn_user", turn(true)).await;
+    stage.ok(&stage.dana, "turn_avatar", turn(true)).await;
     stage.tree.enter(key, None).await.unwrap();
 }
 
@@ -149,7 +149,7 @@ async fn what_was_typed_before_a_connection_ended_is_still_its_own() {
     // Nor does it bring an account back that was turned off.
     stage.share("/a", "sam", "write").await;
     let turn = json!({ "user": "sam", "on": false });
-    stage.ok(&stage.dana, "turn_user", turn).await;
+    stage.ok(&stage.dana, "turn_avatar", turn).await;
     let out = Err(Error::SignedOut);
     assert_eq!(write(&ai, "/a/x.txt", "4").await.map(|_| ()), out);
     // And whoever never had this connection has nothing.
@@ -165,7 +165,7 @@ async fn only_somebody_who_runs_everything_acts_as_others() {
     let stage = Stage::new().await;
     stage.person("Sam").await;
     let max = stage.person("Max").await;
-    stage.share("/users", "max", "admin").await;
+    stage.share("/avatars", "max", "admin").await;
     stage.make("/", "x", "folder").await;
     let key = |who: &nbk_core::Caller| {
         let user = who.user.clone();
@@ -182,7 +182,7 @@ async fn only_somebody_who_runs_everything_acts_as_others() {
         (&me["user"]["name"], &me["really"]["name"]),
         (&json!("Sam"), &json!("Dana"))
     );
-    let new = json!({ "in": "/users/sam", "name": "a", "kind": "folder" });
+    let new = json!({ "in": "/avatars/sam", "name": "a", "kind": "folder" });
     stage.ok(&as_sam, "create", new).await;
     // They have what Sam has, and not both.
     assert_eq!(stage.level(&as_sam, "/x").await, None);
@@ -213,7 +213,7 @@ async fn only_somebody_who_runs_everything_acts_as_others() {
 async fn an_invitation_works_once_and_not_forever() {
     let stage = Stage::new().await;
     stage
-        .ok(&stage.dana, "add_user", json!({ "name": "Mika Holm" }))
+        .ok(&stage.dana, "add_avatar", json!({ "name": "Mika Holm" }))
         .await;
     let invite = |days: u32| json!({ "user": "mika-holm", "days": days });
     let first = stage.ok(&stage.dana, "invite", invite(1)).await;
@@ -247,7 +247,7 @@ async fn an_invitation_works_once_and_not_forever() {
 
     // From now on a link would open everything Mika has.
     let max = stage.person("Max").await;
-    stage.share("/users", "max", "admin").await;
+    stage.share("/avatars", "max", "admin").await;
     let no = Err(Error::NoAccess {
         needs: Level::Admin,
     });
@@ -284,13 +284,13 @@ async fn accounts_survive_a_restart_and_secrets_stay_secret() {
 
     // Nothing anybody can ask for has the secret or the hash of a key in it.
     for (id, input) in [
-        ("get", json!({ "ref": "/users/sam" })),
-        ("get_settings", json!({ "ref": "/users/sam" })),
-        ("describe", json!({ "ref": "/users/sam" })),
+        ("get", json!({ "ref": "/avatars/sam" })),
+        ("get_settings", json!({ "ref": "/avatars/sam" })),
+        ("describe", json!({ "ref": "/avatars/sam" })),
         ("connections", json!({})),
         ("me", json!({})),
-        ("users", json!({})),
-        ("get_access", json!({ "ref": "/users/sam" })),
+        ("avatars", json!({})),
+        ("get_access", json!({ "ref": "/avatars/sam" })),
     ] {
         let answer = stage.ok(&sam, id, input).await.to_string();
         assert!(
@@ -305,11 +305,11 @@ async fn two_people_never_share_a_handle() {
     let stage = Stage::new().await;
     stage.person("Sam").await;
     let again = stage
-        .run(&stage.dana, "add_user", json!({ "name": "Sam" }))
+        .run(&stage.dana, "add_avatar", json!({ "name": "Sam" }))
         .await;
     assert!(matches!(again, Err(Error::Taken { .. })), "{again:?}");
     let users = stage
-        .ok(&stage.dana, "users", json!({ "text": "sa" }))
+        .ok(&stage.dana, "avatars", json!({ "text": "sa" }))
         .await;
     assert_eq!(users["items"].as_array().unwrap().len(), 1);
 }
@@ -474,7 +474,7 @@ async fn a_passkey_opens_one_account() {
         );
     }
     let gone = json!({ "user": "sam", "to": "dana" });
-    stage.ok(&stage.dana, "remove_user", gone).await;
+    stage.ok(&stage.dana, "remove_avatar", gone).await;
     assert_eq!(tree.with_way_in("a").await.unwrap_err(), Error::SignedOut);
 }
 

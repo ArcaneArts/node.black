@@ -124,11 +124,8 @@ pub enum Gate {
     Open,
     /// Only Admins.
     Limited,
-    /// Nobody. It is the folder of the user with the same ID.
-    Personal {
-        /// Whether that is an avatar.
-        avatar: bool,
-    },
+    /// Nobody. It is the folder of the avatar with the same ID.
+    Personal,
 }
 
 /// What moved in a node since the last time.

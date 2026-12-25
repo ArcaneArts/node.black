@@ -237,7 +237,7 @@ try {
   });
   await step('somebody is removed, and comes back', sam, async () => {
     // Not from their folder, because that one is closed to Sam.
-    const id = await sam.evaluate(async () => ((await (await fetch('/v1/users')).json()) as { items: { id: string; name: string }[] }).items.find((one) => one.name === 'Lee')?.id);
+    const id = await sam.evaluate(async () => ((await (await fetch('/v1/avatars')).json()) as { items: { id: string; name: string }[] }).items.find((one) => one.name === 'Lee')?.id);
     await sam.goto(`${origin}/node/${id}`);
     await sam.getByRole('button', { name: 'Remove Lee' }).click();
     const dialog = sam.getByRole('dialog', { name: 'Remove Lee' });
@@ -360,9 +360,9 @@ try {
     await sam.keyboard.press('Enter');
     await sam.keyboard.type('and [[Rules for guests');
     await sam.locator('.ed-offers li', { hasText: 'New note' }).click();
-    await has('/users/sam/notes/Winter storage.md', '# Winter storage\n\nTwelve boats, see [launch](node:');
-    await has('/users/sam/notes/Winter storage.md', 'and [Rules for guests](node:');
-    await has('/users/sam/notes/Rules for guests.md', '# Rules for guests');
+    await has('/avatars/sam/notes/Winter storage.md', '# Winter storage\n\nTwelve boats, see [launch](node:');
+    await has('/avatars/sam/notes/Winter storage.md', 'and [Rules for guests](node:');
+    await has('/avatars/sam/notes/Rules for guests.md', '# Rules for guests');
   });
   await step('the other one knows about it', sam, async () => {
     await sam.locator(row('launch')).click();
@@ -379,7 +379,7 @@ try {
       await sam.keyboard.press('Shift+N');
       await sam.getByRole('dialog').getByRole('textbox').fill(thought);
       await sam.keyboard.press('Enter');
-      await has(`/users/sam/journal/${today}.md`, thought);
+      await has(`/avatars/sam/journal/${today}.md`, thought);
     }
   });
   await step('a note that is written offline arrives, with its name', sam, async () => {
@@ -391,7 +391,7 @@ try {
     await sam.keyboard.type('On the train\nNo signal here.');
     await sam.locator(row('On the train')).waitFor();
     await sam.context().setOffline(false);
-    await has('/users/sam/notes/On the train.md', '# On the train\n\nNo signal here.');
+    await has('/avatars/sam/notes/On the train.md', '# On the train\n\nNo signal here.');
   });
   await step('what is typed offline in a page that is closed again arrives by itself', sam, async () => {
     await sam.locator(row('Winter storage')).click();
@@ -408,7 +408,7 @@ try {
     await sam.locator(row('On the train')).click();
     await sam.locator('.nb-canvas .cm-line', { hasText: 'No signal here.' }).waitFor();
     await sam.context().setOffline(false);
-    await has('/users/sam/notes/Winter storage.md', 'Nobody saw this yet');
+    await has('/avatars/sam/notes/Winter storage.md', 'Nobody saw this yet');
   });
   await step('what is typed right before leaving arrives too', sam, async () => {
     await sam.locator(row('Winter storage')).click();
@@ -416,7 +416,7 @@ try {
     await sam.keyboard.press('End');
     await sam.keyboard.type(', and gone.');
     await sam.locator(row('On the train')).click();
-    await has('/users/sam/notes/Winter storage.md', 'Nobody saw this yet, and gone.');
+    await has('/avatars/sam/notes/Winter storage.md', 'Nobody saw this yet, and gone.');
   });
   await step('without the server it says so, and still shows what was open', sam, async () => {
     await sam.goto(`${origin}/at/projects`);

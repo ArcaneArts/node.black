@@ -59,7 +59,7 @@ export function callAction({ client, kind, action, node, on, people = [], start 
 export function useCallActs(): Action<Entry>[] {
   const client = useClient();
   const { data: manifests } = useAsk('kinds', {});
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const { drivers } = useSetup();
   return useMemo(() => {
     const people = users.map((one) => one.id);

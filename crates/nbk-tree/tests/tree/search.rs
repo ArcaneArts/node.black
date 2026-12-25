@@ -86,7 +86,7 @@ async fn it_finds_nodes_texts_and_records() {
     );
     assert_eq!((&hit["marks"], &hit["at"]), (&json!([[20, 25]]), &json!(0)));
     // Only below a folder, and only one kind.
-    let under = json!({ "text": "harbor", "under": "/users" });
+    let under = json!({ "text": "harbor", "under": "/avatars" });
     assert_eq!(stage.ok(dana, "search", under).await["items"], json!([]));
     let kind = json!({ "text": "pier", "kind": "list" });
     assert_eq!(stage.ok(dana, "search", kind).await["items"], json!([]));
@@ -96,7 +96,7 @@ async fn it_finds_nodes_texts_and_records() {
 async fn nobody_finds_what_they_cannot_open() {
     let (stage, _folder) = stage().await;
     let sam = stage.person("Sam").await;
-    let diary = json!({ "in": "/users/sam", "name": "Sams harbor diary.note" });
+    let diary = json!({ "in": "/avatars/sam", "name": "Sams harbor diary.note" });
     stage.ok(&sam, "create", diary).await;
     settle(&stage).await;
     assert!(find(&stage, &sam, "harbor").await == ["Sams harbor diary.note"]);

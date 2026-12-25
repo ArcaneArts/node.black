@@ -107,10 +107,10 @@ async fn nothing_goes_where_it_cannot_be() {
         ("/a", "/a"),
         ("/a", "/a/b"),
         ("/a", "/note.txt"),
-        ("/a", "/users"),
+        ("/a", "/avatars"),
         ("/", "/a"),
-        ("/users", "/a"),
-        ("/users/dana", "/a"),
+        ("/avatars", "/a"),
+        ("/avatars/dana", "/a"),
     ] {
         let answer = stage
             .run(&stage.dana, "move", json!({ "ref": what, "to": to }))
@@ -120,7 +120,7 @@ async fn nothing_goes_where_it_cannot_be() {
             "{what} to {to}: {answer:?}"
         );
     }
-    let new = json!({ "in": "/users", "name": "x", "kind": "folder" });
+    let new = json!({ "in": "/avatars", "name": "x", "kind": "folder" });
     let answer = stage.run(&stage.dana, "create", new).await;
     assert!(matches!(answer, Err(Error::Refused { .. })), "{answer:?}");
     let new = json!({ "in": "/", "name": "x", "kind": "person" });

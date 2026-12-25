@@ -176,7 +176,7 @@ try {
   await step('an inbox is shared, and both see the same mail', async () => {
     const { items } = await op('find', { kind: 'inbox' }) as { items: { ref: string }[] };
     const inbox = items[0]?.ref ?? '';
-    await op('add_user', { name: 'Lee' });
+    await op('add_avatar', { name: 'Lee' });
     const { code } = await op('invite', { user: 'lee' }) as { code: string };
     await comeIn(lee, `${origin}/invite/${code}`, 'Lee');
     await op('share', { ref: inbox, user: 'lee', level: 'write' });

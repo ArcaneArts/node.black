@@ -419,7 +419,7 @@ impl Stage {
             match what {
                 "ref" => self.refs.get(name).cloned(),
                 "user" => {
-                    let found = self.refs.get(&format!("/users/{name}"))?;
+                    let found = self.refs.get(&format!("/avatars/{name}"))?;
                     found.strip_prefix("node:").map(str::to_owned)
                 }
                 "got" => {
@@ -469,7 +469,7 @@ impl Stage {
     async fn play(&mut self, who: &str, what: What) -> Did<Value> {
         let answer = match what {
             What::Join { by, name, browser } => {
-                let new = op::AddUser {
+                let new = op::AddAvatar {
                     name,
                     handle: None,
                     avatar: false,
@@ -535,7 +535,7 @@ impl Stage {
         // An avatar is made in one step, without signing in.
         if let (Some(handle), Some(id)) = (answer["handle"].as_str(), answer["id"].as_str()) {
             self.refs
-                .insert(format!("/users/{handle}"), format!("node:{id}"));
+                .insert(format!("/avatars/{handle}"), format!("node:{id}"));
         }
         Ok(answer)
     }
@@ -557,7 +557,7 @@ impl Stage {
         let caller = self.tree.enter(&key, None).await?;
         self.callers.insert(who.into(), caller);
         self.refs.insert(
-            format!("/users/{}", user.handle),
+            format!("/avatars/{}", user.handle),
             format!("node:{}", user.id),
         );
         Ok(())

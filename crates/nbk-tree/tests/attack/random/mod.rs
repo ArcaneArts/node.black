@@ -245,7 +245,7 @@ impl Ear {
     fn learn(&mut self, model: &Model, seat: &Seat) {
         self.known.extend(model.words(seat));
         for (id, node) in &model.nodes {
-            if model.is_user(id) || *id == model.top || node.name == "users" {
+            if model.is_user(id) || *id == model.top || node.name == "avatars" {
                 self.refs.insert(id.clone());
             }
             if model.sees(seat, id) {
@@ -301,14 +301,14 @@ impl World {
         let (dana, sams, lees) = (id(&ground.dana.user), id(&sam.user), id(&lee.user));
         ground.avatar("Claude").await;
         let claude = json!({ "text": "claude" });
-        let claude = ground.ok(&ground.dana, "users", claude).await;
+        let claude = ground.ok(&ground.dana, "avatars", claude).await;
         let claude = format!("node:{}", claude["items"][0]["id"].as_str().unwrap());
 
         let mut nodes = BTreeMap::new();
         let mut first = bare(None, "Tidewater", What::Folder);
         first.shares.insert(dana.clone(), FOR_GOOD);
         nodes.insert(top.clone(), first);
-        nodes.insert(users.clone(), bare(Some(&top), "users", What::Folder));
+        nodes.insert(users.clone(), bare(Some(&top), "avatars", What::Folder));
         for (user, name, what) in [
             (&dana, "dana", What::Person),
             (&sams, "sam", What::Person),

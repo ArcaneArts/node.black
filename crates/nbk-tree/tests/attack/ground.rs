@@ -162,7 +162,7 @@ impl Ground {
     /// Adds a person who has not come yet.
     pub async fn newcomer(&self, name: &str) {
         let new = json!({ "name": name });
-        self.ok(&self.dana, "add_user", new).await;
+        self.ok(&self.dana, "add_avatar", new).await;
     }
 
     pub async fn code(&self, by: &Caller, user: &str) -> Result<String> {
@@ -181,7 +181,7 @@ impl Ground {
     /// Adds an avatar.
     pub async fn avatar(&self, name: &str) {
         let new = json!({ "name": name, "avatar": true });
-        self.ok(&self.dana, "add_user", new).await;
+        self.ok(&self.dana, "add_avatar", new).await;
     }
 
     /// Makes a connection, and gives its key.

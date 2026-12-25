@@ -122,7 +122,7 @@ export const CASES: readonly Case[] = [
   { id: 'share-own-list', to: '/at/projects/api?share=node:contracts' },
   { id: 'share-read', to: '/at/projects/boathouse?share=node:boathouse&me=lee' },
   { id: 'share-no-access', to: '/at?share=node:legal' },
-  { id: 'share-alone', to: '/at/users/sam?share=node:sam' },
+  { id: 'share-alone', to: '/at/avatars/sam?share=node:sam' },
   { id: 'file-picture', to: HERO },
   { id: 'file-words', to: BRIEF },
   { id: 'file-past', to: `${HERO}?rev=1` },
@@ -142,28 +142,28 @@ export const CASES: readonly Case[] = [
   { id: 'file-no-preview', to: '/at/projects/api/contracts/lease%202026.pdf' },
   { id: 'file-long-name', to: encode(`/projects/boathouse/${LONG}`) },
   { id: 'file-offline', to: BRIEF, then: async (page) => { await page.locator('.cm-content').first().waitFor(); await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false)); await page.getByText('No connection.').waitFor(); } },
-  { id: 'user', to: '/at/users/sam' },
-  { id: 'user-avatar', to: '/at/users/claude?me=dana' },
-  { id: 'user-avatar-watched', to: '/at/users/claude' },
-  { id: 'user-managed', to: '/at/users/lee?me=dana' },
-  { id: 'user-managed-ai', to: '/at/users/lee?me=dana&through=mail-helper' },
-  { id: 'user-member', to: '/at/users/lee' },
-  { id: 'user-connect-address', to: '/at/users/sam', then: async (page) => { await page.getByRole('button', { name: 'Connect an AI' }).click(); } },
-  { id: 'user-connect', to: '/at/users/sam', then: async (page) => {
+  { id: 'user', to: '/at/avatars/sam' },
+  { id: 'user-avatar', to: '/at/avatars/claude?me=dana' },
+  { id: 'user-avatar-watched', to: '/at/avatars/claude' },
+  { id: 'user-managed', to: '/at/avatars/lee?me=dana' },
+  { id: 'user-managed-ai', to: '/at/avatars/lee?me=dana&through=mail-helper' },
+  { id: 'user-member', to: '/at/avatars/lee' },
+  { id: 'user-connect-address', to: '/at/avatars/sam', then: async (page) => { await page.getByRole('button', { name: 'Connect an AI' }).click(); } },
+  { id: 'user-connect', to: '/at/avatars/sam', then: async (page) => {
     await page.getByRole('button', { name: 'Connect an AI' }).click();
     await page.getByRole('button', { name: 'Make a key instead' }).click();
     await page.getByRole('textbox', { name: 'Name' }).fill('backup script');
     await page.getByRole('dialog').getByRole('treeitem', { name: /^api/ }).click();
   } },
-  { id: 'user-narrow', to: '/at/users/sam?through=editor' },
-  { id: 'user-idle', to: '/at/users/sam?through=phone-ai' },
-  { id: 'user-undone', to: '/at/users/sam', then: async (page) => {
+  { id: 'user-narrow', to: '/at/avatars/sam?through=editor' },
+  { id: 'user-idle', to: '/at/avatars/sam?through=phone-ai' },
+  { id: 'user-undone', to: '/at/avatars/sam', then: async (page) => {
     await page.getByRole('button', { name: /^Undo all since/ }).click();
     await page.getByRole('button', { name: 'Put it all back' }).scrollIntoViewIfNeeded();
   } },
-  { id: 'user-menu', to: '/at/users/sam', then: async (page) => { await page.getByRole('button', { name: 'More for Claude on my laptop' }).first().click(); } },
-  { id: 'user-opened', to: '/at/users/sam?through=laptop&opened' },
-  { id: 'user-offline', to: '/at/users/sam', then: async (page) => {
+  { id: 'user-menu', to: '/at/avatars/sam', then: async (page) => { await page.getByRole('button', { name: 'More for Claude on my laptop' }).first().click(); } },
+  { id: 'user-opened', to: '/at/avatars/sam?through=laptop&opened' },
+  { id: 'user-offline', to: '/at/avatars/sam', then: async (page) => {
     await page.getByRole('tree').waitFor();
     await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
     await page.getByText('No connection.').waitFor();
@@ -224,7 +224,7 @@ export const CASES: readonly Case[] = [
   { id: 'sign-in-organization', to: '/invite/welcome?new' },
   { id: 'sign-in-codes', to: '/invite/welcome', then: async (page) => { await page.getByRole('button', { name: 'Make a passkey' }).click(); } },
   { id: 'let-in', to: '/let-in?code=K7QF-93MD' },
-  { id: 'user-invite', to: '/at/users?me=dana', then: async (page) => {
+  { id: 'user-invite', to: '/at/avatars?me=dana', then: async (page) => {
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Person or AI' }).click();
   } },

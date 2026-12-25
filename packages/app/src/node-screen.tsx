@@ -23,7 +23,7 @@ export function usePath(node: Entry, at?: Part): readonly PathPart[] {
 export function useSaid(): (said: Said) => string {
   const { moment } = useWords();
   // Also those who were removed, because history still speaks of them.
-  const { items: users } = useList('users', { gone: true });
+  const { items: users } = useList('avatars', { gone: true });
   return useCallback((said) => {
     const words = said.text.replace(/\{(\w+)\}/g, (_, name: string) => {
       const value = said.values[name];

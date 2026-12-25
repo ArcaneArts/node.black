@@ -74,7 +74,7 @@ const MAY: &[&str] = &[
 pub(crate) struct Grant {
     /// Whom it acts as.
     user: NodeId,
-    /// Who said so. The same, unless it acts as an avatar.
+    /// Who said so. The same, unless it acts as another avatar.
     by: NodeId,
     /// The AI or script they said it through. It ends with that.
     through: Option<String>,
@@ -218,10 +218,6 @@ impl Inner {
             None => me.id().clone(),
             Some(avatar) => {
                 let person = self.person(&avatar)?;
-                if !person.account.avatar {
-                    let why = "only an avatar can stand in for you";
-                    return Err(Error::bad_input("avatar", why));
-                }
                 // The same as for connecting an AI to it.
                 if self.rights(me, &person.id)? != Rights::Full {
                     let needs = Level::Admin;
@@ -483,7 +479,7 @@ impl Inner {
             connection: Some(Conn {
                 id: format!("{NODE}{}", way.node),
                 name: entry.name,
-                kind: ConnectionKind::Ai,
+                kind: ConnectionKind::Mcp,
                 limits,
                 key: String::new(),
                 made_by: grant.by,

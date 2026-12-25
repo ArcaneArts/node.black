@@ -319,17 +319,18 @@ pub(crate) async fn text(
 /// the same difference.
 fn by_hand(me: &Me) -> bool {
     me.through.as_ref().is_none_or(|one| {
-        let speaks = matches!(one.kind, ConnectionKind::Ai | ConnectionKind::Key);
+        let speaks = matches!(one.kind, ConnectionKind::Mcp | ConnectionKind::Key);
         !speaks && one.limits == Limits::NONE
     })
 }
 
-/// "Sam", "Sam, through Claude" or "Dana, as Sam".
+/// "Sam", "Sam, through a script" or "Dana, as Sam". What comes over MCP is what the
+/// avatar does, so there is nothing to add.
 fn name(me: &Me) -> String {
     let user = &me.user.name;
     match (&me.really, &me.through) {
         (Some(really), _) => format!("{}, as {user}", really.name),
-        (None, Some(through)) if !by_hand(me) && !me.user.avatar => {
+        (None, Some(through)) if !by_hand(me) && through.kind != ConnectionKind::Mcp => {
             format!("{user}, through {}", through.name)
         }
         _ => user.clone(),

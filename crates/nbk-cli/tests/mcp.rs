@@ -129,7 +129,7 @@ fn newest() -> ClientLifecycleMode {
 async fn an_avatar_works_where_it_was_let_in_and_nowhere_else() {
     let server = Server::start();
     server.furnish();
-    server.sam("add_user", json!({"name": "Claude", "avatar": true}));
+    server.sam("add_avatar", json!({"name": "Claude", "avatar": true}));
     server.sam(
         "share",
         json!({"ref": "/booking", "user": "claude", "level": "write"}),

@@ -289,7 +289,7 @@ impl World {
                 "kinds"
                 | "shared"
                 | "me"
-                | "users"
+                | "avatars"
                 | "notices"
                 | "get_notice_settings"
                 | "imports"

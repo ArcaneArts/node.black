@@ -360,8 +360,8 @@ async fn run(
     Ok(vec![say(words::answer(&answer, &times, &top))])
 }
 
-/// Where somebody can begin who cannot open the top: what they were given. Nearly
-/// every avatar is one. Trying the top would only bother its Admins with a notice
+/// Where an avatar can begin that cannot open the top: what it was given. Nearly
+/// every one made for an AI is like that. Trying the top would only bother its Admins with a notice
 /// that means nothing.
 async fn places(door: &Door, caller: &Caller, me: &Me) -> Result<String> {
     let get = async |id: &NodeId| {

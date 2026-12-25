@@ -46,7 +46,7 @@ pub(crate) struct BroughtBack {
 }
 
 impl Inner {
-    pub fn remove_user(&self, me: &Me, by: &By, ask: &op::RemoveUser) -> Result<Removal> {
+    pub fn remove_avatar(&self, me: &Me, by: &By, ask: &op::RemoveAvatar) -> Result<Removal> {
         if let Some(before) = self.removed_before(by, &ask.user)? {
             return Ok(before);
         }
@@ -54,8 +54,8 @@ impl Inner {
         if user.id == *me.id() || Some(&user.id) == me.really.as_ref() {
             return Err(Error::refused("somebody else has to remove you"));
         }
-        if to.id == user.id || to.account.avatar || to.account.state == UserState::Off {
-            let why = "choose another person, who can use their account";
+        if to.id == user.id || to.account.state == UserState::Off {
+            let why = "choose another avatar, which is not turned off";
             return Err(Error::bad_input("to", why));
         }
         let _alone = self.alone();
@@ -304,8 +304,8 @@ impl Inner {
             edits.push(edit(&place, entry.rev, gets, line));
         }
 
-        // Every way in they have, also the AIs they connected to an avatar. They
-        // still have the keys of those.
+        // Every way in they have, also what they connected to avatars they looked
+        // after. They still have the keys of those.
         let everybody = self.everybody();
         for other in everybody.all.values().filter(|other| other.id != user.id) {
             let theirs = |one: &crate::bag::Conn| one.on && one.made_by == user.id;
@@ -341,7 +341,6 @@ impl Inner {
             account.email = None;
         }
         let off = nbk_store::Account {
-            avatar: user.account.avatar,
             disabled: Some(by.at),
         };
         for to in [
@@ -364,10 +363,11 @@ impl Inner {
             return false;
         }
         let everybody = self.everybody();
-        // In the folder of another person there is an Admin already, and what is
-        // in it is theirs to share. An avatar cannot do that.
-        let is_avatar = |id: &NodeId| everybody.all.get(id).is_some_and(|p| p.account.avatar);
-        if place.owner().is_some_and(|o| o == from || !is_avatar(o)) {
+        // In the folder of somebody else there is an Admin already, and what is in it
+        // is theirs to share. An avatar that nobody signs in to needs somebody who
+        // looks after it.
+        let signs_in = |id: &NodeId| everybody.all.get(id).is_none_or(|p| p.can_sign_in());
+        if place.owner().is_some_and(|o| o == from || signs_in(o)) {
             return false;
         }
         if place.reach(to).here.admin == Lasts::Always {
@@ -478,11 +478,7 @@ impl Inner {
                 .iter_mut()
                 .for_each(|one| one.on = false);
         }
-        let avatar = bag.user.as_ref().is_some_and(|account| account.avatar);
-        let back = nbk_store::Account {
-            avatar,
-            disabled: None,
-        };
+        let back = nbk_store::Account { disabled: None };
         let mut edits = vec![
             edit(&theirs, entry.rev, To::Settings(bag.write()?)),
             edit(&theirs, entry.rev, To::Account(Some(back))),

@@ -490,7 +490,6 @@ impl Host for Eyes {
             id: person.id.to_string(),
             name: person.account.name.clone(),
             email: person.email(),
-            ai: person.account.avatar,
             zone: person.zone(),
         });
         Ok(shown.collect())
@@ -737,7 +736,7 @@ impl Inner {
     /// Somebody, as a driver knows them.
     pub fn driver_caller(&self, me: &Me, level: Level) -> Caller {
         let named =
-            |c: &&nbk_core::Connection| matches!(c.kind, ConnectionKind::Ai | ConnectionKind::Key);
+            |c: &&nbk_core::Connection| matches!(c.kind, ConnectionKind::Mcp | ConnectionKind::Key);
         let connection = me.connection.as_ref();
         let connection = connection.map(|one| self.connection(&me.person, one));
         Caller {

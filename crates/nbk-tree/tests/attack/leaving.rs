@@ -9,7 +9,7 @@ use std::time::Duration;
 /// Removes Sam. Dana gets what Sam had.
 async fn remove(ground: &Ground) -> Value {
     let remove = json!({ "user": "sam", "to": "dana" });
-    ground.ok(&ground.dana, "remove_user", remove).await
+    ground.ok(&ground.dana, "remove_avatar", remove).await
 }
 
 /// Sam has a browser, a script, an AI on an avatar, and listens. None of it works
@@ -21,7 +21,7 @@ async fn whoever_was_removed_has_no_way_in() {
     ground.make("/", "work", "folder").await;
     ground.share("/work", "sam", "write").await;
     ground.avatar("Claude").await;
-    ground.share("/users/claude", "sam", "admin").await;
+    ground.share("/avatars/claude", "sam", "admin").await;
     ground.share("/work", "claude", "read").await;
     let script = json!({ "name": "x", "kind": "key", "level": "write" });
     let (script_key, script) = ground.connect(&sam, script).await.unwrap();
@@ -56,7 +56,7 @@ async fn whoever_was_removed_has_no_way_in() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Another Sam comes and gets the same name in `/users`. They have nothing of
+/// Another Sam comes and gets the same name in `/avatars`. They have nothing of
 /// what the first one had, and find nothing of it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_person_with_the_same_name_has_nothing_of_the_old_one() {
@@ -66,13 +66,15 @@ async fn a_new_person_with_the_same_name_has_nothing_of_the_old_one() {
     ground.share(&board, "sam", "write").await;
     let draft = json!({ "ref": board, "action": "draft", "input": { "text": "my okapi" } });
     ground.ok(&sam, "call", draft).await;
-    ground.make_as(&sam, "/users/sam", "zebra", "folder").await;
+    ground
+        .make_as(&sam, "/avatars/sam", "zebra", "folder")
+        .await;
     remove(&ground).await;
     let other = ground.person("Sam").await;
     assert_ne!(other.user, sam.user);
     let mut told = Vec::new();
     for (op, input) in [
-        ("list", json!({ "ref": "/users/sam" })),
+        ("list", json!({ "ref": "/avatars/sam" })),
         ("get", json!({ "ref": board })),
         ("shared", json!({})),
         ("notices", json!({})),
@@ -104,8 +106,10 @@ async fn a_new_person_with_the_same_name_has_nothing_of_the_old_one() {
 async fn what_somebody_had_does_not_open_to_friends_of_the_next() {
     let ground = Ground::new().await;
     let (sam, lee) = (ground.person("Sam").await, ground.person("Lee").await);
-    ground.share("/users/dana", "lee", "read").await;
-    let diary = ground.make_as(&sam, "/users/sam", "diary", "folder").await;
+    ground.share("/avatars/dana", "lee", "read").await;
+    let diary = ground
+        .make_as(&sam, "/avatars/sam", "diary", "folder")
+        .await;
     remove(&ground).await;
     assert_eq!(
         ground.level(&ground.dana, &diary).await.as_deref(),
@@ -122,9 +126,9 @@ async fn only_whoever_runs_everything_brings_somebody_back() {
     let (sam, kim) = (ground.person("Sam").await, ground.person("Kim").await);
     ground.make("/", "closed", "folder").await;
     ground.share("/closed", "sam", "write").await;
-    ground.share("/users", "kim", "admin").await;
+    ground.share("/avatars", "kim", "admin").await;
     let remove = json!({ "user": "sam", "to": "dana" });
-    let sent = ground.send(&ground.dana, "remove_user", remove, Some("bye"));
+    let sent = ground.send(&ground.dana, "remove_avatar", remove, Some("bye"));
     sent.await.unwrap();
     let history = ground
         .ok(&ground.dana, "activity", json!({ "limit": 100 }))
@@ -141,7 +145,7 @@ async fn only_whoever_runs_everything_brings_somebody_back() {
         .run(&kim, "undo", json!({ "changes": numbers }))
         .await;
     let users = ground
-        .ok(&ground.dana, "users", json!({}))
+        .ok(&ground.dana, "avatars", json!({}))
         .await
         .to_string();
     assert!(

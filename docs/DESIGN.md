@@ -79,9 +79,9 @@ A door translates a protocol. It never holds logic of its own. If `git push` and
   support                  an inbox
 ```
 
-**A user is a node.** `/users` is a folder run by the users driver, and each user in it opens as their own folder. Inviting someone creates a node there. Their picture, sign-in methods, devices and connected AIs are on that node, and disabling an account is an action on it.
+**A user is a node.** `/avatars` is a folder run by the users driver, and each user in it opens as their own folder. Inviting someone creates a node there. Their picture, sign-in methods, devices and connected AIs are on that node, and disabling an account is an action on it.
 
-There is no separate admin panel. Someone with Admin on `/users` manages people. Someone with Admin on `/` runs the organization. Managing users alone does not allow impersonating, or it would mean owning everything.
+There is no separate admin panel. Someone with Admin on `/avatars` manages people. Someone with Admin on `/` runs the organization. Managing users alone does not allow impersonating, or it would mean owning everything.
 
 The core keeps the list of accounts, because access checks need it. The users driver is how those accounts appear in the tree.
 
@@ -94,8 +94,8 @@ The core keeps the list of accounts, because access checks need it. The users dr
 
 - "From Sam" is limited, so it does not open to those with whom the new person shares their own folder. Whoever could open all of Sam's folder still can.
 - Everything that was shared with Sam ends. Browsers, devices, keys and AIs are cut off at once, also AIs that Sam connected to an avatar, because Sam still has those keys. A laptop of Sam's is told so the next time it asks, and removes what it has. What Sam asked to run later does not run.
-- The new person does not become Admin at the top or of `/users`. Who runs the organization is decided by sharing it. In the folder of another person nothing is passed on either, since that person is its Admin.
-- The account stays in the trash of `/users`, where nobody can open it. That is where history gets the name from. `users` lists it if asked for those who are gone.
+- The new person does not become Admin at the top or of `/avatars`. Who runs the organization is decided by sharing it. In the folder of another person nothing is passed on either, since that person is its Admin.
+- The account stays in the trash of `/avatars`, where nobody can open it. That is where history gets the name from. `users` lists it if asked for those who are gone.
 - **Undo** brings all of it back that nobody has changed since. It lets nothing in by itself: Sam signs in again, and AIs are switched on again one by one.
 
 **What time it is for somebody.** Each call says the time zone of the device it comes from, so "tomorrow" is the day after the one that device shows. An account keeps one as well, for what happens while nobody is there: a reminder, a rule at nine. It follows the device on which a person last did something, until they choose one. Looking at something, a screen that was left open, an AI, a script and somebody who acts as them do not move it. A zone that nobody knows is refused when it is set, and does not count in a call.
@@ -198,7 +198,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `read`, `write`, `upload`, `upload_part`, `query`, `tally`, `get_record`, `record_changes`, `merge`, `call`, `call_all`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, `record_changes` is how a device catches up, `call` uses an action, and `call_all` several in one step: all or none. |
 | `read_export`, `imports`, `run_import`, `stop_import` | Bring in what another service gave somebody. [IMPORT.md](IMPORT.md) says what comes over. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
-| `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `set_status`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
+| `me`, `users`, `add_avatar`, `invite`, `turn_avatar`, `remove_avatar`, `set_status`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
 | `allow_servers` | Say which servers in your own network may be reached |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `opened_in`, `get_usage`, `changes` | See what happened, and take it back |
 | `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
@@ -481,7 +481,7 @@ Both are MCP. They differ in whose access is used.
 | | On your account | As an avatar |
 | --- | --- | --- |
 | Address | `https://your-server/mcp` | `https://your-server/mcp/claude` |
-| It is | You, through an app you named | Its own user in `/users` |
+| It is | You, through an app you named | Its own user in `/avatars` |
 | Can reach | What you can, or the part you pick | Only what has been shared with it |
 | Needs an Admin | No | Yes, to be added to a folder |
 | History says | "Sam, through Claude" | "Claude" |
@@ -491,7 +491,7 @@ Both are MCP. They differ in whose access is used.
 
 **As an avatar.** Someone who manages users makes the account and names it. Admins then add it to folders as they would a person. It starts with nothing except its own folder. Several AI apps can connect to one avatar, and each connection is listed and can be cut off alone.
 
-An avatar's node in `/users` has its own access list. Whoever is Admin there can connect AIs to it, and so can see what it sees. The sharing dialog names them.
+An avatar's node in `/avatars` has its own access list. Whoever is Admin there can connect AIs to it, and so can see what it sees. The sharing dialog names them.
 
 Scripts work both ways too. A program that cannot open a browser uses a key made on the account's page.
 

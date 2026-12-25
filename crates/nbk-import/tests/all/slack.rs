@@ -60,7 +60,12 @@ fn holds(import: &nbk_core::Import, what: &str) -> u64 {
 pub async fn a_workspace_becomes_a_folder_of_channels() {
     let stage = Stage::new().await;
     let file = stage
-        .put(&stage.dana, "/users/dana", exports::SLACK, exports::slack())
+        .put(
+            &stage.dana,
+            "/avatars/dana",
+            exports::SLACK,
+            exports::slack(),
+        )
         .await;
     let seen = stage.look(&stage.dana, &file).await;
     assert_eq!(seen.state, ImportState::Ready, "{seen:?}");
@@ -169,7 +174,7 @@ pub async fn what_was_closed_only_comes_to_whoever_asks() {
     let sam = stage.person("Sam").await;
     stage.share("/shared", "sam", "admin").await;
     let file = stage
-        .put(&sam, "/users/sam", "export.zip", exports::slack())
+        .put(&sam, "/avatars/sam", "export.zip", exports::slack())
         .await;
     let seen = stage.look(&sam, &file).await;
     let closed: Vec<_> = seen.parts.iter().filter(|part| part.closed).collect();
@@ -189,7 +194,7 @@ pub async fn what_was_closed_only_comes_to_whoever_asks() {
         stage.names(&sam, "/shared/Slack").await,
         ["boat-show", "general"]
     );
-    let home = "/users/sam/Slack, only for you";
+    let home = "/avatars/sam/Slack, only for you";
     assert_eq!(
         stage.names(&sam, home).await,
         ["money", "Rosa Lindqvist, Tom Beck"]
@@ -232,11 +237,11 @@ pub async fn a_shared_home_takes_nothing_that_was_closed() {
     let stage = Stage::new().await;
     let sam = stage.person("Sam").await;
     stage.person("Lee").await;
-    let share = json!({ "ref": "/users/sam", "user": "lee", "level": "admin" });
+    let share = json!({ "ref": "/avatars/sam", "user": "lee", "level": "admin" });
     stage.ok(&sam, "share", share).await;
     stage.share("/shared", "sam", "write").await;
     let file = stage
-        .put(&sam, "/users/sam", "export.zip", exports::slack())
+        .put(&sam, "/avatars/sam", "export.zip", exports::slack())
         .await;
     let seen = stage.look(&sam, &file).await;
     let ended = stage
@@ -248,7 +253,7 @@ pub async fn a_shared_home_takes_nothing_that_was_closed() {
         why.contains("Lee can open everything in your own folder"),
         "{why}"
     );
-    let home = stage.names(&sam, "/users/sam/Slack, only for you").await;
+    let home = stage.names(&sam, "/avatars/sam/Slack, only for you").await;
     assert!(home.is_empty(), "{home:?}");
 }
 
@@ -256,12 +261,12 @@ pub async fn nobody_is_told_and_nobody_is_taken_for_somebody() {
     let stage = Stage::new().await;
     // Somebody here has the very name of somebody in the file.
     let add = json!({ "name": "Rosa Lindqvist", "handle": "rosa" });
-    let added = stage.ok(&stage.dana, "add_user", add).await;
+    let added = stage.ok(&stage.dana, "add_avatar", add).await;
     let rosa = added["id"].as_str().unwrap().to_owned();
     let sam = stage.person("Sam").await;
     stage.share("/shared", "sam", "write").await;
     let file = stage
-        .put(&stage.dana, "/users/dana", "export.zip", exports::slack())
+        .put(&stage.dana, "/avatars/dana", "export.zip", exports::slack())
         .await;
     let seen = stage.look(&stage.dana, &file).await;
     stage.ok(&sam, "see_notices", json!({})).await;
@@ -310,7 +315,7 @@ pub async fn it_goes_on_after_a_stop_and_after_a_crash() {
     const ALL: usize = 6_000;
     let mut stage = Stage::new().await;
     let file = stage
-        .put(&stage.dana, "/users/dana", "export.zip", large(ALL))
+        .put(&stage.dana, "/avatars/dana", "export.zip", large(ALL))
         .await;
     let seen = stage.look(&stage.dana, &file).await;
     assert_eq!(seen.total, ALL as u64, "{seen:?}");
@@ -384,7 +389,7 @@ pub async fn it_goes_on_after_a_stop_and_after_a_crash() {
 pub async fn one_step_takes_it_back() {
     let stage = Stage::new().await;
     let file = stage
-        .put(&stage.dana, "/users/dana", "export.zip", large(2_000))
+        .put(&stage.dana, "/avatars/dana", "export.zip", large(2_000))
         .await;
     let seen = stage.look(&stage.dana, &file).await;
     let run = json!({ "id": seen.id, "to": "/shared" });
@@ -626,7 +631,7 @@ pub async fn a_large_workspace() {
     const ALL: usize = 20_000;
     let stage = Stage::new().await;
     let file = stage
-        .put(&stage.dana, "/users/dana", "export.zip", large(ALL))
+        .put(&stage.dana, "/avatars/dana", "export.zip", large(ALL))
         .await;
     let start = std::time::Instant::now();
     let seen = stage.look(&stage.dana, &file).await;

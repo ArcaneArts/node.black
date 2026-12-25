@@ -191,9 +191,9 @@ fn every_door_says_the_same() {
     server.ok("limit", json!({"ref": "/work/pay", "on": true}));
     // Ghost is only there to be given something.
     for name in ["Dana", "Lee", "Eve", "Ghost"] {
-        server.ok("add_user", json!({"name": name}));
+        server.ok("add_avatar", json!({"name": name}));
     }
-    server.ok("add_user", json!({"name": "Bot", "avatar": true}));
+    server.ok("add_avatar", json!({"name": "Bot", "avatar": true}));
     for (at, user, level) in [
         ("/work", "dana", "write"),
         ("/work/pay", "lee", "admin"),

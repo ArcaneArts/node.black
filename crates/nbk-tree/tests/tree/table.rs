@@ -136,22 +136,26 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
         ),
         ("shared", Anybody, json!({})),
         ("me", Anybody, json!({})),
-        ("users", Anybody, json!({})),
+        ("avatars", Anybody, json!({})),
         (
-            "add_user",
+            "add_avatar",
             Manager,
             json!({ "name": format!("Nobody {n}") }),
         ),
-        ("set_user", Manager, json!({ "user": "lee", "name": "Lee" })),
+        (
+            "set_avatar",
+            Manager,
+            json!({ "user": "lee", "name": "Lee" }),
+        ),
         ("set_status", Anybody, json!({ "text": "here" })),
         ("invite", Manager, json!({ "user": "newcomer" })),
         (
-            "turn_user",
+            "turn_avatar",
             Manager,
             json!({ "user": "newcomer", "on": true }),
         ),
         (
-            "remove_user",
+            "remove_avatar",
             Top,
             json!({ "user": "newcomer", "to": "lee" }),
         ),
@@ -252,7 +256,7 @@ async fn every_operation_asks_for_its_level() {
     stage.person("Lee").await;
     for name in ["Newcomer", "Helper"] {
         let new = json!({ "name": name, "avatar": name == "Helper" });
-        stage.ok(&stage.dana, "add_user", new).await;
+        stage.ok(&stage.dana, "add_avatar", new).await;
     }
     stage.make("/", "other", "folder").await;
 
@@ -275,7 +279,7 @@ async fn every_operation_asks_for_its_level() {
         people.push((name, level, caller));
     }
     // Max looks after the accounts and nothing else.
-    stage.share("/users", "max", "admin").await;
+    stage.share("/avatars", "max", "admin").await;
     people.push(("Dana", Some(Level::Admin), stage.dana.clone()));
 
     let rows_for = |n| rows("/shared/inner", &list, &thing, n);
@@ -316,7 +320,7 @@ async fn no_operation_works_for_somebody_who_was_turned_off() {
     let lee = stage.person("Lee").await;
     stage.share("/", "lee", "admin").await;
     let off = json!({ "user": "lee", "on": false });
-    stage.ok(&stage.dana, "turn_user", off).await;
+    stage.ok(&stage.dana, "turn_avatar", off).await;
     for (id, _, input) in rows("/x", "/", "/", 0) {
         let answer = stage.run(&lee, id, input).await;
         assert_eq!(answer, Err(Error::SignedOut), "{id}");
@@ -325,7 +329,7 @@ async fn no_operation_works_for_somebody_who_was_turned_off() {
 
 /// Three folders with the same in them: an ordinary one, one that is closed to
 /// whoever can open what is above it, and one of somebody's own.
-const PLACES: [&str; 3] = ["/shared/inner", "/shared/closed", "/users/sam/mine"];
+const PLACES: [&str; 3] = ["/shared/inner", "/shared/closed", "/avatars/sam/mine"];
 
 /// Everybody who came to a level, or to none, in one way, and tries everything
 /// in the three places.
@@ -349,7 +353,7 @@ impl Ways {
         for (who, above, name) in [
             (&stage.dana, "/shared", "inner"),
             (&stage.dana, "/shared", "closed"),
-            (&sam, "/users/sam", "mine"),
+            (&sam, "/avatars/sam", "mine"),
         ] {
             there.push(fill(&stage, who, above, name).await);
         }
@@ -375,7 +379,7 @@ impl Ways {
             for (field, value) in more.as_object().into_iter().flatten() {
                 share[field] = value.clone();
             }
-            let theirs = at.starts_with("/users/sam");
+            let theirs = at.starts_with("/avatars/sam");
             let giver = if theirs { &self.sam } else { &self.stage.dana };
             self.stage.ok(giver, "share", share).await;
         }
@@ -482,7 +486,7 @@ async fn a_level_is_the_same_however_somebody_came_to_it() {
             ),
             (
                 "to look after accounts",
-                vec![("/users", level, plain())],
+                vec![("/avatars", level, plain())],
                 [None; 3],
             ),
         ] {

@@ -80,7 +80,7 @@ async fn nobody_hears_who_is_there_after_access_ended() {
             }
             "turned off" => {
                 let off = json!({ "user": "sam", "on": false });
-                ground.ok(dana, "turn_user", off).await;
+                ground.ok(dana, "turn_avatar", off).await;
             }
             "cut off" => {
                 let off = json!({ "id": made["connection"]["id"], "on": false });
@@ -134,10 +134,14 @@ async fn listening_as_somebody_ends_with_ones_own_rights() {
     let (_, key) = ground.tree.admit(&kim.user, browser()).await.unwrap();
     let as_sam = ground.tree.enter(&key, Some("sam")).await.unwrap();
     let mut events = watch(&ground, &as_sam, json!({})).await.unwrap();
-    ground.make_as(&sam, "/users/sam", "zebra", "folder").await;
+    ground
+        .make_as(&sam, "/avatars/sam", "zebra", "folder")
+        .await;
     assert_ne!(has(&heard(&mut events).await, "zebra"), 0);
     ground.unshare("/", "kim").await;
-    ground.make_as(&sam, "/users/sam", "okapi", "folder").await;
+    ground
+        .make_as(&sam, "/avatars/sam", "okapi", "folder")
+        .await;
     assert_eq!(has(&heard(&mut events).await, "okapi"), 0);
 }
 

@@ -140,7 +140,7 @@ const SHOTS: &[Shot] = &[
 /// What Tidewater took along from the services it used before. The one from Slack
 /// has private conversations in it, so Dana keeps it to herself.
 fn from_before(s: &mut Script) {
-    let home = "/users/dana/from before";
+    let home = "/avatars/dana/from before";
     s.folder(s.at(-56, 9, 0), "dana", home);
     let slack = format!("{home}/{}", exports::SLACK);
     s.file(s.at(-56, 9, 2), "dana", &slack, exports::slack());

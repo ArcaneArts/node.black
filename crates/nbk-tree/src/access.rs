@@ -70,19 +70,19 @@ impl Inner {
     }
 
     /// An error if nobody would be Admin of something any more. Below the top
-    /// there is always an Admin above, except in the folder of an avatar.
+    /// there is always an Admin above, except in the folder of an avatar that nobody
+    /// signs in to. Then somebody has to look after it.
     pub fn keeps_an_admin(&self, place: &Place, stays: impl Fn(&NodeId) -> bool) -> Result<()> {
-        let is_avatar = place.bag.user.as_ref().is_some_and(|a| a.avatar);
-        if place.above.is_some() && !is_avatar {
+        let everybody = self.everybody();
+        let person = everybody.all.get(&place.id);
+        let looked_after = person.is_some_and(|person| !person.can_sign_in());
+        if place.above.is_some() && !looked_after {
             return Ok(());
         }
-        let everybody = self.everybody();
         let is_admin = |(user, share): (&NodeId, &Share)| {
+            // Without a person who signs in to it, it cannot let anybody in again.
             let person = everybody.all.get(user);
-            // An avatar cannot let anybody in again, and neither can somebody
-            // who was turned off, never came or has no way to sign in.
-            let can = person.is_some_and(|p| !p.account.avatar && p.can_sign_in());
-            can && is_steady_admin(*share)
+            person.is_some_and(|person| person.can_sign_in()) && is_steady_admin(*share)
         };
         let now = |(user, _): &(&NodeId, &Share)| stays(user);
         // If there is none now, it cannot get worse.
@@ -158,7 +158,7 @@ impl Inner {
         let level = place.reach(user).here.level(me.now);
         let here = place.shares.get(user).copied();
         let above = self.best_above(me, place, user, level.is_none());
-        let connects = person.account.avatar.then(|| self.admins_of(me.now, user));
+        let connects = (!person.can_sign_in()).then(|| self.admins_of(me.now, user));
         let has = |level: Level, above| Has {
             user: person.name(),
             level,
@@ -189,12 +189,8 @@ impl Inner {
         let mut admins_only = false;
         for (steps, up) in above.up().enumerate() {
             let account = up.bag.user.as_ref().filter(|_| own && up.id == *user);
-            let theirs = account.map(|account| Share {
-                level: if account.avatar {
-                    Level::Write
-                } else {
-                    Level::Admin
-                },
+            let theirs = account.map(|_| Share {
+                level: Level::Admin,
                 only_here: false,
                 until: None,
             });
@@ -219,21 +215,16 @@ impl Inner {
         })
     }
 
-    /// Who can connect AIs to an avatar.
+    /// Who looks after an avatar that nobody signs in to.
     pub fn admins_of(&self, now: Time, avatar: &NodeId) -> Vec<UserName> {
         let Ok((place, _)) = self.place(avatar) else {
             return vec![];
         };
         let everybody = self.everybody();
-        let admins = place
-            .shares
-            .keys()
-            .filter(|user| place.reach(user).here.level(now) == Some(Level::Admin));
-        let people = admins.filter_map(|user| everybody.all.get(user));
-        people
-            .filter(|p| !p.account.avatar)
-            .map(|p| p.name())
-            .collect()
+        let others = place.shares.keys().filter(|user| *user != avatar);
+        let admins = others.filter(|user| place.reach(user).here.level(now) == Some(Level::Admin));
+        let found = admins.filter_map(|user| everybody.all.get(user));
+        found.map(|p| p.name()).collect()
     }
 }
 

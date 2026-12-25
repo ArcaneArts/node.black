@@ -70,7 +70,7 @@ pub fn share(level: Level) -> Share {
 }
 
 impl World {
-    /// The top of a tree and `/users`, with nobody in it.
+    /// The top of a tree and `/avatars`, with nobody in it.
     pub fn new() -> Self {
         let world = Self::default();
         hold(&world.0).now = NOW - 400 * DAY;

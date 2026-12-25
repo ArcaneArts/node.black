@@ -19,7 +19,7 @@ export function useAccount(node: Entry) {
   const { data: manifests } = useAsk('kinds', {});
   const now = since || Date.now();
   const today = midnight(now);
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const user = users.find((one) => one.id === who);
   const { data: usersFolder } = useNode(me ? me.users : null);
   const self = me?.user.id === who;

@@ -48,9 +48,10 @@ pub struct Caller {
     /// Their time zone, such as `Europe/Berlin`, for "today" and "at nine". For a
     /// runner it is `UTC`.
     pub zone: String,
-    /// The app or AI they are using, if it has a name.
+    /// The program they are using, if it has a name.
     pub through: Option<String>,
-    /// Whether an AI is doing this, on somebody's account or on its own.
+    /// Whether this came over MCP, so an AI is doing it and nobody is there to ask.
+    /// It may do what its avatar may, so never say no because of this.
     pub ai: bool,
     /// Their level on this node.
     pub level: Level,
@@ -75,7 +76,7 @@ impl Caller {
     }
 }
 
-/// A user of the organization, as everyone here may know them.
+/// An avatar of the organization, as everyone here may know it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Person {
     /// Their ID.
@@ -84,8 +85,6 @@ pub struct Person {
     pub name: String,
     /// See [`Caller::email`].
     pub email: String,
-    /// Whether it is an avatar, the account of an AI.
-    pub ai: bool,
     /// The time zone of their account, as in [`Caller::zone`]. For a runner that
     /// works for everybody and does something at an hour of their day.
     pub zone: String,

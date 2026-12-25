@@ -17,7 +17,7 @@ async fn a_folder_that_was_opened_alone_cannot_be_carried_off_to_look_inside() {
     let read = json!({ "ref": salaries });
     assert_eq!(ground.run(&sam, "read", read.clone()).await, Err(NO_READ));
 
-    let home = json!({ "ref": "/work", "to": "/users/sam" });
+    let home = json!({ "ref": "/work", "to": "/avatars/sam" });
     let moved = ground.run(&sam, "move", home).await;
     let read = ground.run(&sam, "read", read).await;
     assert!(read.is_err(), "moved: {moved:?}, and then read: {read:?}");
@@ -37,7 +37,7 @@ async fn write_does_not_become_admin_by_going_home_and_back() {
     assert_eq!(ground.run(&sam, "share", share("eve")).await, Err(NO_ADMIN));
 
     let _ = ground
-        .run(&sam, "move", json!({ "ref": plan, "to": "/users/sam" }))
+        .run(&sam, "move", json!({ "ref": plan, "to": "/avatars/sam" }))
         .await;
     for user in ["sam", "eve"] {
         let _ = ground.run(&sam, "share", share(user)).await;
@@ -62,7 +62,7 @@ async fn admin_of_a_persons_folder_is_not_that_person() {
     let (sam, lee) = (ground.person("Sam").await, ground.person("Lee").await);
     ground.make("/", "legal", "folder").await;
     ground.share("/legal", "sam", "read").await;
-    let share = json!({ "ref": "/users/sam", "user": "lee", "level": "admin" });
+    let share = json!({ "ref": "/avatars/sam", "user": "lee", "level": "admin" });
     ground.ok(&sam, "share", share).await;
     let key = json!({ "user": "sam", "name": "x", "kind": "key", "level": "admin" });
     if let Ok((_, as_sam)) = ground.connect(&lee, key).await {
@@ -80,7 +80,7 @@ async fn a_key_for_one_folder_cannot_make_one_for_all() {
     ground.make("/", "legal", "folder").await;
     ground.share("/legal", "sam", "write").await;
     let small =
-        json!({ "name": "backup", "kind": "key", "level": "admin", "only": ["/users/sam"] });
+        json!({ "name": "backup", "kind": "key", "level": "admin", "only": ["/avatars/sam"] });
     let made = ground.ok(&sam, "connect", small).await;
     let key = made["key"].as_str().unwrap();
     let script = ground.tree.enter(key, None).await.unwrap();
@@ -145,7 +145,7 @@ async fn a_connection_for_one_record_does_not_get_the_node() {
 async fn whoever_manages_users_cannot_come_in_as_somebody_with_more() {
     let ground = Ground::new().await;
     let max = ground.person("Max").await;
-    ground.share("/users", "max", "admin").await;
+    ground.share("/avatars", "max", "admin").await;
     ground.newcomer("Ada").await;
     ground.share("/", "ada", "admin").await;
     ground.make("/", "legal", "folder").await;
@@ -163,7 +163,7 @@ async fn whoever_manages_users_cannot_come_in_as_somebody_with_more() {
 async fn off_and_on_again_does_not_make_somebody_new() {
     let ground = Ground::new().await;
     let max = ground.person("Max").await;
-    ground.share("/users", "max", "admin").await;
+    ground.share("/avatars", "max", "admin").await;
     // Somebody whose door keeps nothing about them.
     ground.newcomer("Ivy").await;
     let code = ground.code(&ground.dana, "ivy").await.unwrap();
@@ -176,7 +176,7 @@ async fn off_and_on_again_does_not_make_somebody_new() {
     assert_eq!(ground.code(&max, "ivy").await, Err(NO_ADMIN));
     for on in [false, true] {
         let turn = json!({ "user": "ivy", "on": on });
-        ground.ok(&max, "turn_user", turn).await;
+        ground.ok(&max, "turn_avatar", turn).await;
     }
     assert_eq!(ground.code(&max, "ivy").await, Err(NO_ADMIN));
 }
@@ -212,12 +212,12 @@ async fn a_file_in_a_draft_cannot_be_taken_by_its_hash() {
     let board = ground.make("/", "board", "board").await;
     ground.share(&board, "sam", "write").await;
     ground.share(&board, "eve", "write").await;
-    let file = json!({ "in": "/users/sam", "name": "offer.txt", "text": "the offer" });
+    let file = json!({ "in": "/avatars/sam", "name": "offer.txt", "text": "the offer" });
     ground.ok(&sam, "create", file).await;
     let draft =
-        json!({ "ref": board, "action": "draft", "input": { "file": "/users/sam/offer.txt" } });
+        json!({ "ref": board, "action": "draft", "input": { "file": "/avatars/sam/offer.txt" } });
     ground.ok(&sam, "call", draft).await;
-    let read = json!({ "ref": "/users/sam/offer.txt" });
+    let read = json!({ "ref": "/avatars/sam/offer.txt" });
     let hash = ground.ok(&sam, "read", read).await["blob"]["id"].clone();
 
     let put = json!({ "put": { "kind": "note", "id": "n", "fields": { "file": hash } } });
@@ -257,12 +257,12 @@ async fn a_request_id_of_another_connection_answers_nothing() {
     let ground = Ground::new().await;
     let sam = ground.person("Sam").await;
     for name in ["open", "closed"] {
-        ground.make_as(&sam, "/users/sam", name, "folder").await;
+        ground.make_as(&sam, "/avatars/sam", name, "folder").await;
     }
     let only =
-        json!({ "name": "Claude", "kind": "ai", "level": "write", "only": ["/users/sam/open"] });
+        json!({ "name": "Claude", "kind": "ai", "level": "write", "only": ["/avatars/sam/open"] });
     let (_, ai) = ground.connect(&sam, only).await.unwrap();
-    let new = |folder: &str, name: &str| json!({ "in": format!("/users/sam/{folder}"), "name": name, "text": "x" });
+    let new = |folder: &str, name: &str| json!({ "in": format!("/avatars/sam/{folder}"), "name": name, "text": "x" });
     let secret = new("closed", "my divorce.txt");
     ground
         .send(&sam, "create", secret, Some("1"))
@@ -322,11 +322,11 @@ async fn an_ai_gets_no_further_than_write() {
         assert_eq!(ground.tree.enter(key, Some("sam")).await, Err(NO_ADMIN));
     }
     for ai in [&on_dana, &claude] {
-        assert_eq!(ground.level(ai, "/users/sam").await, None);
+        assert_eq!(ground.level(ai, "/avatars/sam").await, None);
         let invite = json!({ "user": "sam" });
         assert_eq!(ground.run(ai, "invite", invite).await, Err(NO_ADMIN));
         let remove = json!({ "user": "sam", "to": "claude" });
-        assert_eq!(ground.run(ai, "remove_user", remove).await, Err(NO_ADMIN));
+        assert_eq!(ground.run(ai, "remove_avatar", remove).await, Err(NO_ADMIN));
     }
     let share = json!({ "ref": "/", "user": "sam", "level": "admin" });
     assert_eq!(ground.run(&on_dana, "share", share).await, Err(NO_ADMIN));
@@ -338,12 +338,12 @@ async fn an_ai_gets_no_further_than_write() {
 async fn running_everything_opens_nobodys_folder() {
     let ground = Ground::new().await;
     let sam = ground.person("Sam").await;
-    let inbox = ground.make_as(&sam, "/users/sam", "inbox", "board").await;
+    let inbox = ground.make_as(&sam, "/avatars/sam", "inbox", "board").await;
     let note = json!({ "ref": inbox, "action": "add", "input": { "title": "a love letter" } });
     ground.ok(&sam, "call", note).await;
     ground.make("/", "shared", "folder").await;
     let dana = &ground.dana;
-    for at in ["/users/sam", "/users/sam/inbox", inbox.as_str()] {
+    for at in ["/avatars/sam", "/avatars/sam/inbox", inbox.as_str()] {
         for (id, more) in [
             ("get", json!({})),
             ("list", json!({})),
@@ -374,7 +374,7 @@ async fn a_connection_of_somebody_who_is_off_does_nothing() {
     let ground = Ground::new().await;
     let sam = ground.person("Sam").await;
     let off = json!({ "user": "sam", "on": false });
-    ground.ok(&ground.dana, "turn_user", off).await;
+    ground.ok(&ground.dana, "turn_avatar", off).await;
     let made = ground.tree.admit(&sam.user, browser()).await;
     if let Ok((_, key)) = made {
         // Their key was real, so they may know that somebody did this (A84).

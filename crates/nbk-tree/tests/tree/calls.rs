@@ -136,7 +136,7 @@ async fn losing_access_ends_a_call_for_them_and_nobody_else() {
     stage.share("/work", "sam", "read").await;
     stage.ok(&sam, "join_call", screen(&list, "s1")).await;
     let off = json!({ "user": "sam", "on": false });
-    stage.ok(&stage.dana, "turn_user", off).await;
+    stage.ok(&stage.dana, "turn_avatar", off).await;
     stage.tree.tend_once().await.unwrap();
     assert_eq!(calls(&stage, &stage.dana).await, ["Dana"]);
     stage.ok(&stage.dana, "trash", json!({ "ref": list })).await;
