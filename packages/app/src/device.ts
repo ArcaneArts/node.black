@@ -12,6 +12,11 @@ export interface Device {
   kept: () => readonly string[];
   /** Missing where nothing can be kept. */
   keep?: ((ref: string, sync: Sync) => void) | undefined;
+  /** Asks for a folder of this computer and keeps it in step with a new one in
+   * here. The folder stays where it is. Only a computer has folders. */
+  bring?: ((into: string) => void) | undefined;
+  /** What is on the disk as ordinary files, and the way to see it there. */
+  files?: { has: (ref: string) => boolean; show: (ref: string) => void } | undefined;
   subscribe: (tell: () => void) => () => void;
   /** Goes up with every change. */
   round: () => number;

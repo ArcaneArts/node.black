@@ -1,5 +1,6 @@
 //! Keeping the records and the folder in line.
 
+use super::access::Rules;
 use super::kind::{ABOUT, TIP};
 use super::{open, pulls, wait};
 use crate::git::{self, Id, Move, RefChange, Repo};
@@ -38,8 +39,7 @@ pub struct Moved {
 impl Moved {
     /// The user who moved it last, if Git knows.
     pub fn by(&self) -> Option<&str> {
-        let by = self.moves.last().map(|last| last.by.as_str());
-        by.filter(|by| *by != "nobody")
+        self.moves.last().and_then(|last| last.by.as_deref())
     }
 }
 
@@ -189,9 +189,11 @@ pub async fn settle(cx: &Cx, repo: Repo) -> Result<Outcome> {
             values = values.with("count", one.commits);
         }
         out = out.say(line, &values);
-        // Two people can push before the first of them is written down here.
+        // Two people can push before the first of them is written down here. And
+        // if Git knows that it was none of our users, it was not the caller.
         let other = one.by().filter(|by| Some(*by) != me);
-        if let (Some(other), Some(line)) = (other, out.activity.last_mut()) {
+        let nobody = (one.by().is_none() && !one.moves.is_empty()).then_some("");
+        if let (Some(other), Some(line)) = (other.or(nobody), out.activity.last_mut()) {
             line.by = Some(other.to_owned());
         }
     }
@@ -250,7 +252,8 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
     }
 }
 
-/// Puts branches and tags back where they were, unless they have moved on.
+/// Puts branches and tags back where they were, unless they have moved on. That
+/// moves a branch like anything else, so what protects it counts here too.
 pub async fn undo(cx: &Cx, back: Vec<Change>) -> Result<Outcome> {
     let (mut moves, mut main) = (Vec::new(), None);
     for change in &back {
@@ -278,8 +281,9 @@ pub async fn undo(cx: &Cx, back: Vec<Change>) -> Result<Outcome> {
     }
     let first = moves.first().map(|m: &RefChange| short(&m.name).to_owned());
     let name = first.or(main.clone()).unwrap_or_default();
-    let repo = open(cx).await?;
+    let (repo, rules) = (open(cx).await?, Rules::of(cx).await?);
     wait(move || {
+        rules.check(&repo, &moves)?;
         repo.change(&moves, "undo")?;
         main.map_or(Ok(()), |main| repo.set_default_branch(&main))
     })

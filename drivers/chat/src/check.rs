@@ -1,7 +1,8 @@
 //! What must hold for every change, also for one that a device made by itself.
 //!
 //! The one that matters most: nobody can say something in somebody else's name,
-//! or change what somebody else said.
+//! or change what somebody else said. An AI on somebody's account can say things
+//! for them, and then everybody sees that it was the AI.
 //!
 //! Whether the number of a new message is free is not looked at here. Somebody
 //! else can be saved between choosing one and this. For an action the core then
@@ -15,7 +16,9 @@ use nbk_driver::*;
 use std::collections::BTreeSet;
 
 /// Fields nobody can change once a message is there.
-const FIXED: &[&str] = &["from", "through", "ai", "at", "n", "line", "thread", "spot"];
+const FIXED: &[&str] = &["from", "at", "n", "line", "thread", "spot"];
+/// Who really wrote it. They change only when an AI puts it in other words.
+const SIGNED: &[&str] = &["ai", "through"];
 /// Fields that change when others do something with a message.
 const SHARED: &[&str] = &[
     "replies",
@@ -27,6 +30,8 @@ const SHARED: &[&str] = &[
 ];
 /// Fields a new message cannot have yet.
 const LATER: &[&str] = &["closed", "edited", "gone", "gone_by"];
+/// Fields that change without anything being said.
+const SILENT: &[&str] = &["closed", "until", "at", "why"];
 /// Fields of a channel that only an Admin changes.
 const ADMINS: &[&str] = &["section", "position", "main", "lines", "people"];
 
@@ -35,11 +40,26 @@ const ADMINS: &[&str] = &["section", "position", "main", "lines", "people"];
 struct Asking<'a> {
     user: Option<&'a str>,
     admin: bool,
+    /// Set if an AI is doing this: the name it has to sign with.
+    ai: Option<&'a str>,
 }
 
 impl Asking<'_> {
     fn is(&self, user: &str) -> bool {
         self.user.is_none_or(|me| me == user)
+    }
+    /// Whether something says that it is from the AI that is doing this.
+    fn signed(&self, record: &Record) -> Result<()> {
+        let Some(name) = self.ai else {
+            return Ok(());
+        };
+        if !record.yes("ai") {
+            return wrong("ai", "must say that an AI wrote this");
+        }
+        if record.text("through") != name {
+            return wrong("through", "must be the name of this AI");
+        }
+        Ok(())
     }
     fn admin(&self) -> Result<()> {
         if self.admin || self.user.is_none() {
@@ -65,6 +85,7 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
     let asking = Asking {
         user: cx.caller.user.as_deref(),
         admin: cx.caller.level >= Level::Admin,
+        ai: (cx.caller.ai).then(|| cx.caller.through.as_deref().unwrap_or_default()),
     };
     for edit in edits {
         let kind = edit.record().map_or("", |r| r.kind.as_str());
@@ -94,9 +115,11 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
                     same_number(after, &message)?;
                 }
                 own(&asking, after)?;
+                by_ai(&asking, after)?;
             }
             ("vote", _, Some(after)) => {
                 own(&asking, after)?;
+                by_ai(&asking, after)?;
                 if after.id != vote_id(after.text("message"), after.text("user")) {
                     return wrong("vote", "has the wrong ID");
                 }
@@ -106,6 +129,7 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
                     good_vote(&poll, &picks(&after.fields), cx.now)?;
                 }
             }
+            ("later", before, Some(after)) => later(&asking, before.as_ref(), after)?,
             ("reaction" | "vote", Some(before), None) => {
                 if !asking.is(before.text("user")) {
                     asking.admin()?;
@@ -145,6 +169,28 @@ fn own(asking: &Asking<'_>, record: &Record) -> Result<()> {
         return Ok(());
     }
     wrong("user", "must be you")
+}
+
+/// A reaction or a vote of somebody that an AI made for them.
+fn by_ai(asking: &Asking<'_>, record: &Record) -> Result<()> {
+    if asking.ai.is_none() || record.yes("ai") {
+        return Ok(());
+    }
+    wrong("ai", "must say that an AI did this")
+}
+
+/// A message for later is sent as whoever it belongs to, so the same holds for it
+/// as for a message.
+fn later(asking: &Asking<'_>, before: Option<&Record>, after: &Record) -> Result<()> {
+    let nothing = Record::new("later", &after.id);
+    let changed = changed(before.unwrap_or(&nothing), after);
+    if before.is_some_and(|before| before.yes("ai")) && !after.yes("ai") {
+        return wrong("ai", "cannot change");
+    }
+    if before.is_some() && changed.iter().all(|f| SILENT.contains(f)) {
+        return Ok(());
+    }
+    asking.signed(after)
 }
 
 /// What holds for any message, whoever sees to it.
@@ -195,14 +241,28 @@ fn change(asking: &Asking<'_>, before: &Record, after: &Record) -> Result<()> {
     if let Some(field) = FIXED.iter().find(|f| changed.contains(*f)) {
         return wrong(field, "cannot change");
     }
+    let (own, gone) = (
+        asking.is(before.text("from")),
+        after.fields.contains_key("gone"),
+    );
+    // Who wrote it changes only when an AI puts it in other words. What an AI
+    // wrote stays marked, whoever changes it.
+    let may_sign = asking.user.is_none() || (asking.ai.is_some() && own && !gone);
+    if let Some(field) = SIGNED.iter().find(|f| !may_sign && changed.contains(*f)) {
+        return wrong(field, "cannot change");
+    }
     if asking.user.is_none() || changed.iter().all(|f| SHARED.contains(f)) {
         return Ok(());
     }
-    if asking.is(before.text("from")) {
+    if own {
         // Editing is allowed, and never without a trace.
-        let quiet = changed.contains("text") && !after.fields.contains_key("gone");
-        if quiet && !changed.contains("edited") {
+        if changed.contains("text") && !gone && !changed.contains("edited") {
             return wrong("edited", "must say when");
+        }
+        // Closing a poll and deleting say nothing for anybody.
+        let says = |f: &&str| !SHARED.contains(f) && !SILENT.contains(f);
+        if !gone && changed.iter().any(says) {
+            asking.signed(after)?;
         }
         return Ok(());
     }
@@ -218,9 +278,7 @@ async fn new(cx: &Cx, asking: &Asking<'_>, after: &Record) -> Result<()> {
     if !asking.is(after.text("from")) {
         return wrong("from", "must be you");
     }
-    if cx.caller.ai && !after.yes("ai") {
-        return wrong("ai", "must say that an AI wrote this");
-    }
+    asking.signed(after)?;
     let mut early = SHARED.iter().chain(LATER);
     if let Some(field) = early.find(|f| after.fields.contains_key(**f)) {
         return wrong(field, "cannot be there from the start");

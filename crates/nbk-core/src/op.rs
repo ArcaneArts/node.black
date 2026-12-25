@@ -105,6 +105,18 @@ macro_rules! operations {
             }
         }
 
+        impl Answer {
+            /// Reads the answer to an operation, for whoever talks to a server.
+            /// Something else than it should be is [`Broken`](Error::Broken).
+            pub fn from_json(id: &str, answer: Value) -> Result<Self> {
+                let wrong = |e| Error::broken(format!("the answer to {id} is not one: {e}"));
+                match id {
+                    $( $id => serde_json::from_value(answer).map(Self::$name).map_err(wrong), )+
+                    _ => Err(Error::not_found(format!("operation {id}"))),
+                }
+            }
+        }
+
         impl Serialize for Answer {
             fn serialize<S: Serializer>(&self, to: S) -> std::result::Result<S::Ok, S::Error> {
                 match self { $( Self::$name(it) => it.serialize(to), )+ }
