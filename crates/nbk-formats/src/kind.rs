@@ -85,7 +85,7 @@ pub fn of(mut file: impl ReadSeek, name: &str) -> Result<Kind> {
         .unwrap_or_default()
         .to_ascii_lowercase();
     if start.starts_with(b"PK\x03\x04") || start.starts_with(b"PK\x05\x06") {
-        return Ok(zipped(file));
+        return Ok(zipped(file, &name));
     }
     if let Some((group, media)) = magic(&start) {
         return Ok(kind(group, media));
@@ -197,7 +197,7 @@ fn magic(start: &[u8]) -> Option<(Group, &'static str)> {
 }
 
 /// Many formats are a zip underneath.
-fn zipped(file: impl ReadSeek) -> Kind {
+fn zipped(file: impl ReadSeek, name: &str) -> Kind {
     let Ok(mut zip) = Zip::open(file) else {
         return kind(Group::Archive, "application/zip");
     };
@@ -211,6 +211,15 @@ fn zipped(file: impl ReadSeek) -> Kind {
         if media == "application/epub+zip" {
             return kind(Group::Archive, &media);
         }
+    }
+    // Apple's own. We cannot read them, but most have a picture inside.
+    if zip.find("Index/Document.iwa").is_some() {
+        let media = match name.rsplit('.').next() {
+            Some("numbers") => "application/vnd.apple.numbers",
+            Some("key") => "application/vnd.apple.keynote",
+            _ => "application/vnd.apple.pages",
+        };
+        return kind(Group::Other, media);
     }
     let office = "application/vnd.openxmlformats-officedocument";
     for (part, what) in [

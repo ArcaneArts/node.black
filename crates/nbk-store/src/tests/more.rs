@@ -591,6 +591,53 @@ fn a_wake_can_be_somebodys_own() {
     }
 }
 
+/// An AI may be allowed less than whoever it works for. So what it asked for
+/// stays apart from what they asked for themselves.
+#[test]
+fn a_wake_remembers_through_what_it_was_asked_for() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    for node in ["list", "page"] {
+        let ask = |through: Option<&str>, at: i64, mine: bool| {
+            on(&store, node, 10, |save| {
+                save.by.user = Some("sam".into());
+                save.by.through = through.map(Into::into);
+                save.outcome.wakes = vec![Wake {
+                    runner: "send".into(),
+                    at,
+                    mine,
+                }];
+            });
+        };
+        let due = || {
+            let due = store.due(1000, 9).unwrap();
+            let due = due.into_iter().map(|d| ((d.through, d.at), d.number));
+            due.collect::<Vec<_>>()
+        };
+        ask(Some("claude"), 100, true);
+        ask(None, 200, true);
+        // Sooner than its own, and no reason for Sam's to go.
+        ask(Some("claude"), 50, true);
+        // What the node asked for is nobody's, whoever it was that led to it.
+        ask(Some("claude"), 300, false);
+        let found = due();
+        let who: Vec<_> = found.iter().map(|(who, _)| who.clone()).collect();
+        let claude = Some("claude".to_owned());
+        assert_eq!(who, [(claude, 50), (None, 200), (None, 300)]);
+        on(&store, node, 1000, |save| {
+            save.runner = Some("send".into());
+            save.woken = Some(found[0].1);
+        });
+        assert_eq!(due(), found[1..]);
+        for (_, number) in &found[1..] {
+            on(&store, node, 1000, |save| {
+                save.runner = Some("send".into());
+                save.woken = Some(*number);
+            });
+        }
+    }
+}
+
 #[test]
 fn a_file_stays_as_long_as_the_notice_does() {
     let folder = tempfile::tempdir().unwrap();

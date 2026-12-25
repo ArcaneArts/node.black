@@ -231,6 +231,9 @@ importers:
       '@node-black/client':
         specifier: workspace:*
         version: link:../../../packages/client
+      '@node-black/editor':
+        specifier: workspace:*
+        version: link:../../../packages/editor
       '@node-black/ui':
         specifier: workspace:*
         version: link:../../../packages/ui

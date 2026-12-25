@@ -4,14 +4,16 @@
 import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, TextPage, useAddress, useDevice, useKinds, useRoute, useVersions, versionAt, WhoHas } from '@node-black/app';
 import { type Entry, type Thread, useAsk, useClient, useGoing, useInside, useList } from '@node-black/client';
 import { Act, type ComposeHandle, History, Loading, Nothing, Picture, size, Steps, Text, useWidth, useWords } from '@node-black/ui';
-import { Crosshair, Download, MessageSquare } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Code, Crosshair, Download, Globe, MessageSquare } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Boxed } from './boxed.tsx';
 import { ICONS } from './icons.ts';
 import { type Place, placeOf } from './places.ts';
 import { Player } from './player.tsx';
+import { Reading } from './reading.tsx';
 import { isText, type What, whatIs } from './what.ts';
 
-const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF' };
+const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page' };
 /** How far to look for a picture in its folder, for going to the next. */
 const FAR = 5000;
 
@@ -20,14 +22,17 @@ export default function File({ node }: KindScreen) {
   const named = whatIs(node.name);
   // A name that says nothing: the server knows if it is text.
   const probe = useAsk('read', named === 'other' && (node.bytes ?? Infinity) < 400_000 ? { ref: node.ref } : null);
-  const what = named === 'other' && typeof probe.data?.text === 'string' ? 'plain' : named;
-  if (isText(what)) return <TextPage key={node.ref} node={node} what={what} called={WHAT[what] ?? nameOf(node)} />;
-  return <Media node={node} what={what} probing={named === 'other' && probe.loading} />;
+  const [written, setWritten] = useState(false);
+  // A web page can be looked at, and it can be changed like any other text.
+  const what = named === 'other' && typeof probe.data?.text === 'string' ? 'plain' : named === 'web' && written ? 'code' : named;
+  const tools = named === 'web' && <Act quiet do={written ? { label: 'Show the page', icon: Globe, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} />;
+  if (isText(what)) return <TextPage key={node.ref} node={node} what={what} called={WHAT[named] ?? nameOf(node)} {...(tools && { tools })} />;
+  return <Media node={node} what={what} probing={named === 'other' && probe.loading} tools={tools} />;
 }
 
 /** Everything that is not text: pictures, video, sound, and what only other
  * programs open. */
-function Media({ node, what, probing }: { node: Entry; what: What; probing: boolean }) {
+function Media({ node, what, probing, tools }: { node: Entry; what: What; probing: boolean; tools: ReactNode }) {
   const client = useClient();
   const address = useAddress();
   const { day } = useWords();
@@ -94,6 +99,11 @@ function Media({ node, what, probing }: { node: Entry; what: What; probing: bool
     replace(address(next));
   };
 
+  const nothing = (why: string) => (
+    <Nothing icon={ICONS[what]} title={why || (past ? 'No preview of an earlier version' : 'No preview for this kind of file yet')} act={{ label: 'Download', icon: Download, does: () => download(client.wire.address({ ref: node.ref, rev: past?.rev }, { download: true }), node.name) }}>
+      It opens in whatever {device.name} uses for it.
+    </Nothing>
+  );
   const src = client.wire.address({ ref: node.ref, rev: past?.rev ?? versions.at(-1)?.rev });
   const body = what === 'picture' ? (looking ? <Loading /> : (
       <Picture
@@ -104,11 +114,16 @@ function Media({ node, what, probing }: { node: Entry; what: What; probing: bool
     ))
     : probing ? <Loading />
     : what === 'video' || what === 'sound' ? <Player src={src} name={node.name} sound={what === 'sound'} />
-    : <Nothing icon={ICONS[what]} title={what === 'pdf' ? 'No preview for PDFs yet' : 'No preview for this kind of file yet'} act={{ label: 'Download', icon: Download, does: () => download(client.wire.address({ ref: node.ref, rev: past?.rev }, { download: true }), node.name) }}>It opens in whatever {device.name} uses for it.</Nothing>;
+    : what === 'web' || (what === 'pdf' && roomy) ? <Boxed key={src} src={src} name={node.name} as={what} />
+    // Phones show the first page of a PDF, or nothing. Its text is better. The
+    // text is always that of the newest version.
+    : (what === 'reading' || what === 'pdf') && !past ? <Reading node={node} not={nothing} />
+    : nothing('');
 
   return (
     <NodeScreen
-      node={node} room={what === 'picture' || what === 'video' ? 'full' : 'normal'}
+      node={node} room={what === 'reading' || (what === 'pdf' && !roomy) ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' ? 'full' : 'normal'}
+      {...(tools ? { tools } : {})}
       {...(what === 'picture' && spot >= 0 && pictures.length > 1 && { tools: <Steps at={spot} of={beside.more ? undefined : pictures.length} what="picture" onStep={step} /> })}
       foot={versions.length > 0 && <History versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online} />}
       panel={{
