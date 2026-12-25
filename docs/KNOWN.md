@@ -419,6 +419,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - An answer with the same photo twice shows it once.
 - Answers do not become rows of a table, tasks or events yet.
 - The pages of one form cannot be split into steps.
+- Dragging questions with a finger was only tried in Chromium, and not on a real phone.
 
 ## Sync
 
