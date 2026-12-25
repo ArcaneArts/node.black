@@ -18,6 +18,7 @@ nbk-driver-test = { path = "crates/nbk-driver-test" }
 nbk-formats = { path = "crates/nbk-formats" }
 nbk-import = { path = "crates/nbk-import" }
 nbk-live = { path = "crates/nbk-live" }
+nbk-reach = { path = "crates/nbk-reach" }
 nbk-remote = { path = "crates/nbk-remote" }
 nbk-search = { path = "crates/nbk-search" }
 nbk-server = { path = "crates/nbk-server" }
