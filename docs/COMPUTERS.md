@@ -209,6 +209,84 @@ Jobs that are over are kept for 90 days, and at most 2,000 for each node.
 | `job_output` | Read there. It can wait for more | `nbk job log` |
 | `stop_job`, `run_job_again` | Write there | `nbk job stop`, `nbk job again` |
 
+## Workflows
+
+A repository can hold workflows: files that say what to run when something happens to it, such as the tests after a push. They are written the way GitHub Actions wants them, so a project that has some keeps them. They are in `.github/workflows`, or in `.node.black/workflows` for those that should run here and not at GitHub. Each job of one is a [job](#jobs) of the repository, and everything above holds for it.
+
+**Nothing runs until an Admin of the repository turns it on**, on its page under Runs. A project that was brought here from GitHub may have a workflow that publishes something, and it must not do that twice.
+
+### Whose access a run has
+
+This decides nearly everything else, so it comes first.
+
+| Question | Answer |
+| --- | --- |
+| Who does a run belong to? | Whoever caused it: who pushed, opened the pull request, or pressed the button. Its jobs only go to computers where that person has Write, and that person has to be on the list of the computer. |
+| What may somebody with Read start? | Nothing. They cannot push, open a pull request or press the button. A run is made when its time has come, with the access that person has then, so somebody who pushed and lost Write starts nothing either. |
+| And somebody with Write? | Everything a workflow can do here, because they can push one. Write uses all of a repository, as everywhere. |
+| May somebody else let a run go on? | Yes, by pressing "Run again". From then on it is theirs, with their access. That is all there is to approving. |
+| Who does a schedule run for? | Whoever pushed the schedule to the main branch last. The page says who that is. When they lose access it stops, the page says so, and somebody else can take it over. |
+| What happens when that person loses access in the middle? | Its jobs end within seconds, and the run says why. |
+
+A computer in somebody's own folder takes no job of a repository that is elsewhere, unless the job names it. So nobody's laptop runs what others wrote because it happens to be connected.
+
+### What a pull request can do
+
+Whoever pushes to a branch writes the workflow that runs there. That is so on GitHub too, and it means that the file in a pull request cannot be trusted more than the rest of it.
+
+- `pull_request` runs the file **of the pull request**, on its newest commit.
+- `pull_request_target` runs the file **of the branch it goes into**, and that branch is what gets checked out. On GitHub it also gets every secret, and projects that then ran something from the pull request gave them all away. Here it gets **no secrets, and a key that only reads**.
+- A check that a protected branch needs has to be there and to pass under that name, wherever it came from. With two of the same name, both have to pass. Nobody can report one by hand that a run has reported already. A pull request can still change the file so that the check does nothing. The changed file is in the pull request for whoever reviews it, and the page of the run says that it was changed.
+
+### Secrets
+
+An Admin types them in, and nobody ever sees one again. Each says **which branches it is for**, and without a word it is only for the main one. A run gets a secret if the branch it runs for is one of those. For a pull request that is the branch it comes from. So a pull request from `fix/typo` cannot print the key that publishes the project, whatever it does to the workflow, and a branch that only changes through pull requests keeps its secrets as safe as its reviews.
+
+A secret that a run does not get is empty in there, as on GitHub, and the run says which ones those were. What prints one shows `***`. Everything else about secrets is [the same as for any job](#secrets).
+
+### The key of a run
+
+Checking out needs to read the repository. For that each try of a job gets a key of its own:
+
+- It works at one door, and only through the line of the computer that runs the job. That door is not on the internet. Somebody who finds the key in a log can do nothing with it.
+- It opens this one repository and nothing else in the organization, whatever else that person can open.
+- It is over the moment the job is.
+- It reads. `permissions: contents: write` lets it push as well, if the person has Write and the rules of the branch allow it. **`permissions` can only take away**: no word in a file gives anybody more than they have. Everything else in there has nothing to give here.
+- What a job pushes with it starts no other run, or two workflows could keep each other going for ever.
+
+### Text that somebody else wrote
+
+`run: echo "${{ github.event.pull_request.title }}"` puts the title into the script before the shell reads it. With a title such as `$(curl …)`, whoever wrote it runs what they like, with the secrets of the job. This has happened to a great many projects, through titles, names of branches and messages of commits.
+
+Here such a text **never becomes a part of a script**. In `bash` and `sh` it is put in a variable, and the script gets the name of that variable, in quotes that fit the place. The step does what whoever wrote it meant. In any other shell it is put in as it is if it only has letters, digits and signs that mean nothing. Otherwise the step stops, and says how to pass it as a variable.
+
+What comes from somebody else is everything in `github` that a person can type: titles, texts, names of branches and tags, messages and authors of commits. What it cannot know is a script that hands such a variable to another language, such as `node -e "… $TITLE …"`, or a step that copies it to an output.
+
+### Code from GitHub
+
+`uses: actions/checkout@v4` is code from somebody else. The same Admin decides whether this repository may get such code from github.com. If not, a workflow that needs it says so and does not start. `actions/checkout` works without that, because we know what it does.
+
+- The server gets it, never the computer, and keeps it.
+- **It is pinned the first time.** `v4` is a tag, and whoever owns the project can move it. In March 2025 somebody moved all tags of a well-known action to code that printed secrets. Here the page shows which commit `v4` was, and it stays that one until somebody presses "Update".
+- What an action uses itself is found and pinned with it.
+
+### Where a job runs
+
+| `runs-on` | Runs |
+| --- | --- |
+| `ubuntu-latest` and the like | In a container, on any computer that has them. An Admin can say which image, for each such name. |
+| Anything with `container:` | In that image, on a computer that has the other tags |
+| `self-hosted`, your own tags | On the computer itself, only for those in `commands` there |
+| `macos-latest` and the like | On a Mac itself, only for those in `commands` there |
+
+So whoever may only run containers gets nearly every workflow of a normal project done, and never touches the computer itself.
+
+**In a container**, a job has a container for its steps, one for each of its services, and one for each step that is a Docker action. They share a folder and a network that only they have. None of them has a folder of the computer, or a way to Docker. A workflow that asks for one of those, with `--privileged` or `/var/run/docker.sock`, does not start and says why.
+
+**What is left afterwards**: nothing, from a job in a container. The containers, the folder and the network are removed, also after a crash, at the next start of the worker. The images stay, and so do those that were built for Docker actions. On the computer itself, the folder of the job goes, and what a command put anywhere else stays, as [for any command](#without-one).
+
+**Caches** are kept on the server and belong to a branch. A run reads those of its own branch, of the one a pull request goes into, and of the main one. It only writes its own. Otherwise a pull request could leave something in the cache that the main branch builds into the next release.
+
 ## Adding something a computer can give
 
 Terminal, files, desktop and jobs are the same four steps.
