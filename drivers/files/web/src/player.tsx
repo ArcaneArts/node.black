@@ -6,10 +6,27 @@ import { download } from '@node-black/app';
 import { type Entry, useAsk, useClient, useGoing } from '@node-black/client';
 import { Canvas, Loading, Nothing, Status } from '@node-black/ui';
 import { Clapperboard, Download, FileAudio, FileVideo } from 'lucide-react';
-import { type CSSProperties, useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import './player.css';
 import './whole.css';
 import { aboutOf, codecOf } from './plays.ts';
+
+/** Says when a film or a sound turns out not to play here, and what shape a film
+ * has. The browser can know that before anybody listens, because a page is put
+ * together some moments before it is shown. So it is also asked. */
+export function usePlaying(src: string, cannot: () => void, shape?: (ratio: number) => void) {
+  const it = useRef<HTMLVideoElement & HTMLAudioElement>(null);
+  const look = () => {
+    const el: HTMLMediaElement | null = it.current;
+    if (!el) return;
+    const [w, h] = el instanceof HTMLVideoElement ? [el.videoWidth, el.videoHeight] : [1, 1];
+    // Some play the sound of a film whose picture they do not know.
+    if (el.error || (el.readyState >= el.HAVE_CURRENT_DATA && w === 0)) cannot();
+    else if (w && h) shape?.(w / h);
+  };
+  useEffect(look, [src]);
+  return { ref: it, onError: look, onLoadedMetadata: look, onLoadedData: look };
+}
 
 export function Player({ src, name, sound, node }: {
   src: string;
@@ -25,19 +42,14 @@ export function Player({ src, name, sound, node }: {
   const [copy, setCopy] = useState<{ of: string; src: string } | null>(null);
   const shown = copy?.of === src ? copy.src : src;
   const [ratio, setRatio] = useState(16 / 9);
-  if (silent === src && shown === src) return <Unplayed name={name} sound={sound} node={node} onCopy={(to) => setCopy({ of: src, src: to })} />;
   // Without a connection nothing plays, and that is not the browser's fault.
-  const cannot = () => { if (online) setSilent(src); };
+  const playing = usePlaying(shown, () => { if (online) setSilent(src); }, setRatio);
+  if (silent === src && shown === src) return <Unplayed name={name} sound={sound} node={node} onCopy={(to) => setCopy({ of: src, src: to })} />;
   return (
     <Canvas reason="The browser plays these itself" label={name} tall={!sound}>
-      {sound ? <audio key={shown} src={shown} controls onError={cannot} style={{ width: '100%' }} /> : (
+      {sound ? <audio key={shown} {...playing} src={shown} controls style={{ width: '100%' }} /> : (
         <div className="ply fil-whole" style={{ '--ratio': ratio } as CSSProperties}>
-          <video
-            key={shown} src={shown} controls playsInline onError={cannot}
-            onLoadedMetadata={({ currentTarget: { videoWidth: w, videoHeight: h } }) => { if (w && h) setRatio(w / h); }}
-            // Some play the sound of a film whose picture they do not know.
-            onLoadedData={({ currentTarget: film }) => { if (film.videoWidth === 0) cannot(); }}
-          />
+          <video key={shown} {...playing} src={shown} controls playsInline />
         </div>
       )}
     </Canvas>

@@ -269,8 +269,8 @@ let mail = formats.mail(bytes).await?;
 | A file that | Gives |
 | --- | --- |
 | Crashes the reader | An error. The reader's last words are kept for a log. |
-| Keeps it busy | An error after 10 seconds of work, or a minute if the computer is busy with something else |
-| Fills the memory | An error at 512 MB |
+| Keeps it busy | An error after 10 seconds of work, or a minute if the computer is busy with something else. A copy of a picture may take three times as long |
+| Fills the memory | An error at 512 MB, for a copy of a picture at 768 MB. A photo of 48 megapixels takes 430 MB and 1.4 seconds |
 | Has an endless answer | An error at 64 MB |
 | Tries to open files, use the network or start a program | Nothing to reach. The reader gives those up before it looks at the file. |
 

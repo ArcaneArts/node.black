@@ -67,6 +67,9 @@ opt-level = 3
 # Goes through whole logs.
 [profile.dev.package.miniz_oxide]
 opt-level = 3
+# Reads whole photos.
+[profile.dev.package.heic]
+opt-level = 3
 [profile.dev.package.argon2]
 opt-level = 3
 [profile.dev.package.blake2]
