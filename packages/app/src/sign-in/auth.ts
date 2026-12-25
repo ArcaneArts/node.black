@@ -1,7 +1,11 @@
 import type { signIn } from '@node-black/client';
 
 /** Everything about getting in. `signIn()` of the client is the real one. */
-export type Auth = ReturnType<typeof signIn>;
+export type Auth = ReturnType<typeof signIn> & {
+  /** Opens an address in the browser of the device. Only an app has this, because
+   * a passkey belongs to an address and an app has none. */
+  outside?: (link: string) => Promise<void>;
+};
 
 /** Why something with a passkey did not work, in words for people, or null if
  * they only changed their mind. The browser gives the same error for

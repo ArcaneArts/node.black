@@ -526,6 +526,27 @@ answers! {
         pub kept_out: Vec<Has>,
         /// Who asked for access. Only told to Admins.
         pub asked: Vec<Asked>,
+        /// Links that show this to anybody who has them. Only told to Admins.
+        pub links: Vec<OpenLink>,
+    }
+
+    /// A link that shows something to anybody who has it.
+    struct OpenLink {
+        /// Its ID. The link itself was only shown once.
+        pub id: String,
+        /// The name it was given.
+        pub name: String,
+        /// What it leads to: this node, or a folder that this is in. Null for a
+        /// folder above that whoever asks cannot open.
+        pub to: Option<Crumb>,
+        /// Who made it. It ends when they are not an Admin there any more.
+        pub by: UserName,
+        /// When.
+        pub made: Time,
+        /// When somebody last used it.
+        pub used: Option<Time>,
+        /// When it ends by itself.
+        pub until: Option<Time>,
     }
 
     /// Someone who has access.
@@ -713,6 +734,9 @@ answers! {
         Device,
         /// Someone signed in with a browser.
         Browser,
+        /// A link that shows one thing to anybody who has it. Only `make_link`
+        /// makes one.
+        Link,
     }
 
     /// A new connection, with the key to use it.
@@ -1012,6 +1036,10 @@ answers! {
         pub r#ref: Option<Ref>,
         /// What that is called.
         pub name: Option<String>,
+        /// The kind of node that is. Null for what is about no kind in particular: who asks for access, and what you cannot open any
+        /// more. An app for one job shows those of its own kinds, and the app with
+        /// everything shows all.
+        pub kind: Option<String>,
         /// What happened.
         pub what: NoticeKind,
         /// The same in words.
@@ -1039,6 +1067,12 @@ answers! {
         pub until: Option<Time>,
         /// Nodes with a choice of their own.
         pub nodes: Vec<Silenced>,
+    }
+
+    /// What somebody chose for themselves.
+    struct Choices {
+        /// The values, by name. What was never chosen is not in here.
+        pub values: Fields,
     }
 
     /// Hours that are quiet every week.
@@ -1401,6 +1435,9 @@ answers! {
         /// A user has another name, picture or status, came or left. Ask again for
         /// `users`.
         People,
+        /// You chose something for yourself, on this device or another one. Ask
+        /// again for `get_choices`.
+        Choices,
         /// Too much happened at once and some of it was left out. Ask again for
         /// everything you show.
         Behind,

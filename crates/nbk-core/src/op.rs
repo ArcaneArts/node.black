@@ -186,6 +186,9 @@ operations! {
         under: Option<Target>,
         /// Only in this kind of node.
         kind: Option<String>,
+        /// Only in these kinds of node, with the comments there. `kind` leaves
+        /// comments out.
+        kinds: Option<Vec<String>>,
         /// Only what this user wrote, sent or made.
         by: Option<String>,
         /// Only what comes with something: `file`, `link`, `picture`.
@@ -217,6 +220,8 @@ operations! {
         under: Option<Target>,
         /// Only this kind of node.
         kind: Option<String>,
+        /// Only one of these kinds of node.
+        kinds: Option<Vec<String>>,
         /// How many at most. Left out, 8.
         limit: Option<usize>,
     }
@@ -303,6 +308,8 @@ operations! {
     ListTrash "list_trash" (Looks, Needs::SignIn) -> Page<Entry> {
         /// Only what was somewhere below this.
         under: Option<Target>,
+        /// Only these kinds.
+        kinds: Option<Vec<String>>,
         /// Where the last page ended.
         after: Option<String>,
         /// How many at most.
@@ -617,6 +624,28 @@ operations! {
         r#ref: Target,
         /// Whether it is limited.
         on: bool,
+    }
+
+    /// Makes a link that shows a node, and what is in it, to anybody who has the
+    /// link. They need no account, and can look and download. A folder in it with a
+    /// list of its own stays closed. The answer has the secret part of the link,
+    /// once: `/open/` and the key.
+    MakeLink "make_link" (Changes, Needs::Level(Level::Admin), of r#ref) -> Connected {
+        /// The node.
+        r#ref: Target,
+        /// A name to recognize it by. Admins of anything in the node read it. Left
+        /// out, "A link".
+        name: Option<String>,
+        /// When it ends by itself, in milliseconds since 1970. Left out, never.
+        until: Option<Time>,
+    }
+
+    /// Ends a link, whoever made it. Which ones there are is in `get_access`.
+    EndLink "end_link" (Changes, Needs::Level(Level::Admin), of r#ref) -> Done {
+        /// The node it leads to.
+        r#ref: Target,
+        /// The ID of the link.
+        id: String,
     }
 
     /// Asks the Admins of something for access to it. However often this is
@@ -969,6 +998,9 @@ operations! {
         /// Only the ones you have not seen.
         #[serde(default)]
         unseen: bool,
+        /// Only those with one of these as their `kind`, for an app that is about
+        /// one thing.
+        kinds: Option<Vec<String>>,
         /// Where the last page ended.
         after: Option<String>,
         /// How many at most.
@@ -979,6 +1011,9 @@ operations! {
     SeeNotices "see_notices" (Changes, Needs::SignIn) -> Done {
         /// Which ones. Left out, all of them.
         ids: Option<Vec<String>>,
+        /// Only those with one of these as their `kind`. All others stay as they
+        /// are.
+        kinds: Option<Vec<String>>,
     }
 
     /// The file that came with a notice, as text. You may read it even if you
@@ -1007,6 +1042,21 @@ operations! {
         r#ref: Target,
         /// What still gets through. Null goes back to what applies above.
         tell: Option<Tell>,
+    }
+
+    /// What you chose for yourself, by name, the same on every device you use.
+    /// Nobody else can see it.
+    GetChoices "get_choices" (Looks, Needs::SignIn) -> Choices {}
+
+    /// Chooses something for yourself. Every name is a choice of its own, and the
+    /// ones you leave out stay as they are.
+    SetChoices "set_choices" (Changes, Needs::SignIn) -> Choices {
+        /// The new values, by name. Null takes a choice back. A name is made of
+        /// lowercase letters, digits and `-_./`, such as `open/json`.
+        values: Fields,
+        /// How long ago you chose this, in milliseconds, if it had to wait for a
+        /// connection. What was chosen after that on another device stays.
+        ago: Option<u64>,
     }
 
     // Right now.

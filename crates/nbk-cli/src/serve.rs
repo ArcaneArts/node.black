@@ -1,11 +1,13 @@
 //! `nbk serve`: the store, the tree, every driver and the doors, in one process.
 
 use crate::backup::Keeping;
+use crate::names::{self, Names};
 use crate::programs::Between;
+use crate::reach::Others;
 use crate::{drivers, keep, limits, reach};
 use bytes::Bytes;
 use clap::Args;
-use nbk_core::Error;
+use nbk_core::{Accounts, Error};
 use nbk_dial::Dials;
 use nbk_formats::Apart;
 use nbk_import::Importing;
@@ -15,7 +17,7 @@ use nbk_server::{Door, Settings, Web};
 use nbk_store::Store;
 use nbk_tree::{Setup, Tree};
 use std::collections::BTreeSet;
-use std::io::Write as _;
+use std::io::{IsTerminal as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -51,15 +53,28 @@ pub struct Serve {
     /// proxy in front
     #[arg(long, env = "NBK_ADDRESS")]
     address: Option<Url>,
+    /// Answer the world about the domains that are kept here, as a name server.
+    /// 0.0.0.0:53 is for everybody, and no other port works for real domains
+    #[arg(long, env = "NBK_DNS", value_name = "ADDRESS")]
+    dns: Option<SocketAddr>,
+    /// Ask this name server about names, in place of the one this computer uses
+    #[arg(long, env = "NBK_RESOLVER", value_name = "ADDRESS")]
+    resolver: Option<SocketAddr>,
     /// Use the web app in this folder, and not the one in the program
     #[arg(long)]
     web: Option<PathBuf>,
-    /// The first time: what to call the organization
+    /// The first time: what to call the organization, until you name it in the
+    /// browser
     #[arg(long, default_value = "Home")]
     name: String,
-    /// The first time: your name. Left out, the one you have on this computer
+    /// The first time: your name, until you change it there. Left out, the one you
+    /// have on this computer
     #[arg(long)]
     person: Option<String>,
+    /// Print a link that lets this person in, by the name of their folder. For
+    /// somebody who lost every way in, and has nobody to invite them again
+    #[arg(long, value_name = "NAME")]
+    let_in: Option<String>,
 }
 
 fn now() -> i64 {
@@ -109,19 +124,37 @@ impl Serve {
         };
         let (address, web) = (self.address.clone(), self.web.as_deref());
         let listen = for_whom(self.listen, self.lan);
-        let place = Place::take(&folder, listen, address, web, Arc::new(now)).await?;
+        let ways = Ways {
+            dns: self.dns,
+            dns_elsewhere: false,
+            resolver: self.resolver,
+        };
+        let place = Place::take(&folder, listen, address, web, ways, Arc::new(now)).await?;
         let house = place.open()?;
-        let first = self.first(&house.tree).await?;
+        let first = match &self.let_in {
+            Some(who) => {
+                let made = house.tree.let_in(who).await.map_err(|e| e.to_string())?;
+                let about = format!(
+                    "This link lets {} in, once and until tomorrow:",
+                    made.user.name
+                );
+                Some((about, made.code))
+            }
+            None => self.first(&house.tree).await?,
+        };
         let (address, folder) = (house.address(), house.folder().to_owned());
-        let others = house.others().await;
+        let mut others = house.others().await;
+        others.text += &house.names();
         house
-            .serve(|| greet(&address, &folder, first.as_deref(), &others))
+            .serve(|| greet(&address, &folder, first.as_ref(), &others))
             .await
     }
 
-    /// The code for the first person, as long as nobody has signed in yet. The
-    /// tree knows whether that is so, and says no if it is not.
-    async fn first(&self, tree: &Tree) -> Result<Option<String>> {
+    /// The code for the first person, as long as nobody can sign in who is Admin of
+    /// everything, and what it is for. The tree knows whether that is so, and says
+    /// no if it is not.
+    async fn first(&self, tree: &Tree) -> Result<Option<(String, String)>> {
+        let before = !tree.is_new() && !Accounts::is_new(tree).await;
         let on_this_computer = || {
             let names = ["USER", "USERNAME"].iter();
             names.filter_map(|name| std::env::var(name).ok()).next()
@@ -129,7 +162,19 @@ impl Serve {
         let person = self.person.clone().or_else(on_this_computer);
         let person = person.unwrap_or_else(|| "Admin".into());
         match tree.found(&self.name, &person).await {
-            Ok(invitation) => Ok(Some(invitation.code)),
+            // Such as one from when there were passwords.
+            Ok(made) if before => {
+                let about = format!(
+                    "Nobody who is Admin of everything can sign in. This link lets {} in, once:",
+                    made.user.name
+                );
+                Ok(Some((about, made.code)))
+            }
+            Ok(made) => {
+                let about = "Nobody has signed in yet. Whoever opens this link makes the \
+                             organization, so keep it to yourself:";
+                Ok(Some((about.into(), made.code)))
+            }
             Err(Error::Refused { .. }) => Ok(None),
             Err(e) => Err(format!("making the organization: {e}")),
         }
@@ -144,7 +189,21 @@ pub(crate) fn for_whom(listen: SocketAddr, lan: bool) -> SocketAddr {
     }
 }
 
-fn greet(address: &str, folder: &Path, first: Option<&str>, others: &str) -> Result<()> {
+/// A link as a picture that a phone reads. Nothing if this goes to a file.
+pub(crate) fn for_a_phone(link: &str) -> String {
+    if !std::io::stdout().is_terminal() {
+        return String::new();
+    }
+    let picture = nbk_server::picture_for_a_terminal(link).unwrap_or_default();
+    format!("\nOn a phone, point the camera at this:\n\n{picture}")
+}
+
+fn greet(
+    address: &str,
+    folder: &Path,
+    first: Option<&(String, String)>,
+    others: &Others,
+) -> Result<()> {
     let mut out = std::io::stdout().lock();
     let mut say = || {
         writeln!(out, "node.black is at {address}")?;
@@ -157,14 +216,14 @@ fn greet(address: &str, folder: &Path, first: Option<&str>, others: &str) -> Res
                 folder.display()
             )?;
         }
-        if let Some(code) = first {
-            writeln!(
-                out,
-                "\nNobody has signed in yet. This link lets you in, once:"
-            )?;
-            writeln!(out, "{address}/invite/{code}")?;
+        if let Some((about, code)) = first {
+            writeln!(out, "\n{about}\n{address}/invite/{code}")?;
+            writeln!(out, "Or type this code on the first page: {code}")?;
+            if let Some(best) = &others.best {
+                write!(out, "{}", for_a_phone(&format!("{best}/invite/{code}")))?;
+            }
         }
-        write!(out, "{others}")?;
+        write!(out, "{}", others.text)?;
         out.flush()
     };
     // Started without a terminal, there is nobody to tell.
@@ -174,6 +233,17 @@ fn greet(address: &str, folder: &Path, first: Option<&str>, others: &str) -> Res
     }
 }
 
+/// How it gets to names, in both directions.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct Ways {
+    /// Where to answer as a name server.
+    pub dns: Option<SocketAddr>,
+    /// Whether any other port is as good, if that one is taken.
+    pub dns_elsewhere: bool,
+    /// Whom to ask about names.
+    pub resolver: Option<SocketAddr>,
+}
+
 type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
 /// A port, and a folder for an organization. It is not open yet.
@@ -181,6 +251,8 @@ pub(crate) struct Place {
     folder: PathBuf,
     listener: TcpListener,
     at: SocketAddr,
+    dns: Option<names::Sockets>,
+    resolver: Option<SocketAddr>,
     settings: Settings,
     formats: Apart,
     clock: Clock,
@@ -194,6 +266,7 @@ impl Place {
         listen: SocketAddr,
         address: Option<Url>,
         web: Option<&Path>,
+        ways: Ways,
         clock: Clock,
     ) -> Result<Self> {
         let web = self::web(web)?;
@@ -201,18 +274,30 @@ impl Place {
         let listener = TcpListener::bind(listen).await;
         let listener = listener.map_err(|e| format!("it cannot listen on {listen}: {e}"))?;
         let at = listener.local_addr().map_err(|e| e.to_string())?;
+        let dns = match ways.dns {
+            Some(dns) => Some(match names::Sockets::open(dns).await {
+                Err(_) if ways.dns_elsewhere => {
+                    names::Sockets::open(SocketAddr::new(dns.ip(), 0)).await?
+                }
+                opened => opened?,
+            }),
+            None => None,
+        };
         keep::make(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let formats = Apart::this_program().map_err(|e| format!("reading files: {e}"))?;
         Ok(Self {
             folder: folder.to_owned(),
             listener,
             at,
+            dns,
+            resolver: ways.resolver,
             settings: Settings {
                 address,
                 uploads: folder.join("uploads"),
                 texts: folder.join("texts"),
                 web,
                 connections: limits::connections(),
+                demo: false,
             },
             formats,
             clock,
@@ -223,7 +308,7 @@ impl Place {
     pub fn grow(&self, store: Arc<Store>) -> nbk_core::Result<Tree> {
         Tree::open(Setup {
             storage: store,
-            drivers: drivers::all(&self.formats),
+            drivers: drivers::all(&self.formats, self.dns.as_ref().map(|dns| dns.at)),
             kinds: drivers::kinds(),
             clock: self.clock.clone(),
             patience: PATIENCE,
@@ -237,12 +322,18 @@ impl Place {
         let store = Store::open(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let store = Arc::new(store);
         let tree = self.grow(store.clone()).map_err(|e| e.to_string())?;
+        if let Some(resolver) = self.resolver {
+            let through = nbk_reach::Through::new(resolver);
+            let through = through.map_err(|e| format!("the name server {resolver}: {e}"))?;
+            let reach = nbk_reach::Reach::new().names(Arc::new(through));
+            tree.reach_through(reach).map_err(|e| e.to_string())?;
+        }
         // Can be removed at any time. It is made again from everything else.
         let index = Index::open(&folder.join("search.db"));
         let index = index.map_err(|e| format!("the search index: {e}"))?;
         tree.search_with(index).map_err(|e| e.to_string())?;
         let imports = folder.join("imports");
-        let clock = self.clock;
+        let clock = self.clock.clone();
         let core = Importing::new(
             Arc::new(tree.clone()),
             &self.formats,
@@ -273,6 +364,7 @@ impl Place {
             folder: self.folder,
             listener: self.listener,
             at: self.at,
+            dns: self.dns,
             settings: self.settings,
         })
     }
@@ -288,10 +380,17 @@ pub(crate) struct House {
     folder: PathBuf,
     listener: TcpListener,
     at: SocketAddr,
+    dns: Option<names::Sockets>,
     settings: Settings,
 }
 
 impl House {
+    /// Everybody in it is made up. See [`Settings::demo`].
+    pub fn made_up(mut self) -> Self {
+        self.settings.demo = true;
+        self
+    }
+
     pub fn folder(&self) -> &Path {
         &self.folder
     }
@@ -312,10 +411,23 @@ impl House {
 
     /// How phones and other computers get here, as something to read. Nothing if there
     /// is a proxy in front, because then only that matters.
-    pub async fn others(&self) -> String {
+    pub async fn others(&self) -> Others {
         match self.settings.address {
-            Some(_) => String::new(),
+            Some(_) => Others::default(),
             None => reach::tell(self.at).await,
+        }
+    }
+
+    /// Where it answers as a name server, if it does.
+    pub fn answers_at(&self) -> Option<SocketAddr> {
+        self.dns.as_ref().map(|dns| dns.at)
+    }
+
+    /// The same as something to read.
+    pub fn names(&self) -> String {
+        match &self.dns {
+            Some(dns) => format!("\nIt answers for the domains kept here, at {}.\n", dns.at),
+            None => String::new(),
         }
     }
 
@@ -332,6 +444,10 @@ impl House {
         // What has to happen with nobody asking, for as long as the doors are
         // open.
         let keeping = Keeping::begin(&self.folder, self.store, tended.clone());
+        let naming = self.dns.map(|dns| {
+            let names = Names::over(tended.clone());
+            tokio::spawn(names.serve(dns))
+        });
         let tending =
             tokio::spawn(async move { tokio::join!(tended.tend(), dials.tend(), jobs.tend()) });
         // Only a device that gets through proves that others can.
@@ -343,6 +459,7 @@ impl House {
         });
         let served = served.await;
         tending.abort();
+        naming.inspect(|naming| naming.abort());
         // Off this thread, because it waits for the end of a piece.
         let _ = tokio::task::spawn_blocking(move || drop(keeping)).await;
         // Whatever was still running is cut off by then.

@@ -8,7 +8,11 @@ nbk demo --reset    # starts over
 nbk demo --lan      # also for phones and computers in the same network, and says where
 ```
 
-It prints the address, who can sign in, and a key for the avatar. Everything is in a folder of its own, beside the one of `nbk serve`, and it uses another port. So it never touches a real organization.
+It prints a link for each person, such as `http://localhost:4748/in/dana-k7qf93`, and a key for the avatar. Opening a link is all it takes to be that person, as often as you like and until you start over. On another device or in an app, type only the end of it as the code. With `--lan` the terminal also shows a picture that the camera of a phone reads.
+
+Nobody here has an authenticator app, and nobody needs one. Where a real organization asks whether it is still you, the demo has a button for that. You can add a passkey or an app to one of these people, and it works like a real one. A demo from before 25 December 2026, when there were passwords, has to be made again with `--reset`.
+
+ Everything is in a folder of its own, beside the one of `nbk serve`, and it uses another port. So it never touches a real organization.
 
 `--reset` only clears a folder that was empty when the demo took it and has the demo's mark in it. Anything else is left alone, and so is a demo that is running.
 
@@ -28,6 +32,8 @@ Six people build small rowing boats. In three weeks they open orders for a new o
 | Claude | Write in `booking` and `launch`, Read in `workshop`, nothing else | An avatar. A second AI works on Lee's own account, in the workshop only |
 
 **Mail** works between these people and whoever is in their inboxes. A small mail server of the demo's own holds the accounts and keeps the letters. It listens on this computer only and refuses every address it does not have, so nothing can leave. There is a shared inbox, `support`, and one each for Dana, Sam and Lee. Its ports are 4749 for IMAP and 4750 for SMTP, or two others if one of these is taken on the first start.
+
+**A domain** of the new boat, `plover.example`, in the launch folder. The demo is its name server, at `127.0.0.1:4753` or at a free port if that is taken, and only this computer can ask: `dig @127.0.0.1 -p 4753 www.plover.example`.
 
 Also in there: the code of the booking service with two pull requests that were merged and two that are open, a list of tasks where something is late, a list of bugs with a form to report one, a table with a formula and a rule, somebody who waits for access, two limited folders, a share that has ended, notes that lead to each other, Sam's journal and two templates, links from one place to another, things in the trash, a change that was taken back, a file that five people changed, and a picture folder with a quota.
 

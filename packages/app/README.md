@@ -166,13 +166,13 @@ The same `App` with `only`, and the drivers it needs:
 <App wire={wire} me={me} drivers={[calendar, users]} only="calendar" />
 ```
 
-It begins with that app instead of the tree. What the app finds opens in it, also from a link or a notice. Everything else still opens by its address. `/?only=notes` tries one on the made-up organization.
+It begins with that app instead of the tree. Its bell, its search and its trash are about the kinds that the driver of the app brings, and on a phone it has no tabs. An app whose list has a field for searching says `seeks: true`, and offers `useEverywhere()` below what it found. What the app finds opens in it, also from a link or a notice. Everything else still opens by its address. `/?only=notes` tries one on the made-up organization.
 
-An app for a phone or a computer says three more things. `origin` is the address of its server, for links that somebody copies or sends. `share` opens the sheet of the phone, and with it every menu has "Send link". `device` says what is kept there. Where the app moves the page under a finger to go back, it calls `backStill()` in the end, so nothing moves a second time.
+An app for a phone or a computer says three more things. `origin` is the address of its server, for links that somebody copies or sends. `share` opens the sheet of the phone, and with it every menu has "Send link". `leads` opens an address in another app and says whether that worked, `tells` asks whether the phone may show notices, and `onWaiting` hears the number for the icon. `device` says what is kept there. Where the app moves the page under a finger to go back, it calls `backStill()` in the end, so nothing moves a second time.
 
 ## Signing in
 
-`Start` is `App` with what comes before it: signing in with a password or a passkey, and accepting an invitation at `/invite/<code>`. It takes an `auth`, which is `signIn()` from `@node-black/client` for a server. `proven(auth, does)` does something that needs a password or a passkey from the last ten minutes, and asks for it if need be.
+`Start` is `App` with what comes before it: signing in, making the organization on a new server, accepting an invitation at `/invite/<code>`, and the links of a demo at `/in/<code>`. It takes an `auth`, which is `signIn()` from `@node-black/client` for a server. `proven(auth, does)` does something that the server only does for somebody who showed a moment ago who they are, and asks for a passkey or a code if need be. Use it for a driver's action that calls `cx.proved` too.
 
 ## Trying it
 
@@ -188,4 +188,4 @@ pnpm --dir apps/web check:server       # uses the app on a new server of its own
 
 `check:server` needs `cargo build -p nbk-cli` first. The build without `--mode made-up` has nothing made up in it. It is the one that goes into the program.
 
-In the made-up organization the address can ask for an awkward case: `?me=dana`, `?me=claude`, `?plug=off`, `?slow`, `?out` (the password is `harbor`), `/invite/welcome`. In the console, `wire.plug(false)` pulls the plug, and `wire.other('dana', 'create', {…})` acts as somebody else.
+In the made-up organization the address can ask for an awkward case: `?me=dana`, `?me=claude`, `?plug=off`, `?slow`, `?out` (the code of the app is `123456`, and `harbor` is one that somebody kept), `?out&number` where passkeys do not work, `?new` for a server nobody has been to, `?made-up` for a demo, `/invite/welcome`, `/let-in?code=K7QF-93MD`. In the console, `wire.plug(false)` pulls the plug, and `wire.other('dana', 'create', {…})` acts as somebody else.

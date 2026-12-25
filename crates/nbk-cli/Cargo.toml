@@ -26,6 +26,7 @@ nbk-computer = { path = "../../drivers/computer" }
 nbk-core.workspace = true
 nbk-demo.workspace = true
 nbk-dial.workspace = true
+nbk-domain = { path = "../../drivers/domain" }
 nbk-driver.workspace = true
 nbk-files = { path = "../../drivers/files" }
 nbk-formats.workspace = true
@@ -34,6 +35,7 @@ nbk-jobs.workspace = true
 nbk-link.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
 nbk-notes = { path = "../../drivers/notes" }
+nbk-reach.workspace = true
 nbk-remote.workspace = true
 nbk-repository = { path = "../../drivers/repository" }
 nbk-safe.workspace = true
@@ -57,6 +59,7 @@ rustix = { workspace = true, features = ["system"] }
 [dev-dependencies]
 base64 = "0.23.1"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+hickory-proto = { version = "0.26.4", default-features = false, features = ["std"] }
 nbk-mail-testserver = { path = "../../drivers/mail/testserver" }
 rmcp = { version = "3.15.0", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
 tempfile.workspace = true

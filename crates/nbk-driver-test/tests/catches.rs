@@ -139,6 +139,14 @@ impl Driver for List {
         Ok(Body::of(at))
     }
 
+    async fn read_from(&self, cx: &Cx, at: &str, from: u64) -> Result<Body> {
+        let mut body = self.read(cx, at).await?;
+        if self.0 != "starts anywhere" {
+            body.skip(from).await?;
+        }
+        Ok(body)
+    }
+
     async fn act(&self, cx: &Cx, call: &Call) -> Result<Outcome> {
         if let Some(item) = &call.on {
             let seen = Outcome::default().put(Record::new("seen", &item.id));
@@ -259,6 +267,7 @@ async fn catches_each_flaw() {
         ("invents a shape", "not a shape anybody knows"),
         ("forgets the page", "is different when listed page by page"),
         ("reads anything", "read something at"),
+        ("starts anywhere", "is different when read from the middle"),
         (
             "tells everyone what you saw",
             "tells everyone about something personal",

@@ -214,6 +214,23 @@ export const CALENDAR: Check[] = [
     },
   })),
   ...([['week', '2026-12-21', '2026-12-28'], ['month', '2026-12-01', '2027-01-01']] as const).map(([view, from, to]): Check => ({
+    name: `calendar: a glide that goes on after a ${view} has arrived leads nowhere`, at: `/apps/calendar/${view}/${from}`, on: { ...desktop, reducedMotion: 'reduce' },
+    async run(page) {
+      await page.locator('.cal-event').first().waitFor();
+      await page.waitForTimeout(300);
+      await page.keyboard.press('ArrowRight');
+      await page.waitForURL(new RegExp(`${to}$`));
+      // It is there, and has seen that it is.
+      await page.waitForTimeout(250);
+      await page.evaluate((name) => {
+        const by = document.querySelector(name === 'week' ? '.cal-column' : '.cal-week')!.getBoundingClientRect();
+        document.querySelector(name === 'week' ? '.cal-hours' : '.cal-month')!.scrollBy(name === 'week' ? { left: by.width * 2 } : { top: by.height * 2 });
+      }, view);
+      await page.waitForTimeout(600);
+      same(page.url().slice(-10), to, 'where it is');
+    },
+  })),
+  ...([['week', '2026-12-21', '2026-12-28'], ['month', '2026-12-01', '2027-01-01']] as const).map(([view, from, to]): Check => ({
     name: `calendar: a browser that goes too far does not take the ${view} along`, at: `/apps/calendar/${view}/${from}`, on: desktop,
     async run(page) {
       await page.locator('.cal-event').first().waitFor();

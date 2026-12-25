@@ -40,6 +40,8 @@
 
 @media (max-width: 699px) {
   .nb-notices { inset: auto 16px calc(78px + env(safe-area-inset-bottom)); justify-items: stretch; }
+  :root:has(.nb-shell[data-alone]) .nb-notices { bottom: calc(20px + env(safe-area-inset-bottom)); }
+  :root:has(.nb-shell[data-alone] :is(.nb-float, .nb-foot)) .nb-notices { bottom: calc(86px + env(safe-area-inset-bottom)); }
   .nb-notice { max-width: none; }
   .nb-notice > span { flex: 1; }
   .nb-nothing { padding: 0 22px 60px; }
@@ -58,3 +60,4 @@
 .nb-front .nb-form-foot > .nb-act { flex: 1; }
 .nb-front > div > .nb-act:not([data-kind='plain']) { width: 100%; }
 .nb-front > div > .nb-act[data-kind='plain'] { justify-self: start; }
+@media (max-width: 699px) { .nb-front > div > .nb-act:not([data-kind='plain']), .nb-front .nb-codes .nb-act { height: 44px; } }

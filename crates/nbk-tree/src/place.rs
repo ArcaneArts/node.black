@@ -81,6 +81,21 @@ impl Place {
         std::iter::successors(Some(self), |place| place.above.as_deref())
     }
 
+    /// This and all it is in that has a list of its own: what is limited, and the
+    /// folders of people.
+    pub fn lists(&self) -> impl Iterator<Item = &NodeId> {
+        let own = self.up().filter(|p| p.limited || p.bag.user.is_some());
+        own.map(|place| &place.id)
+    }
+
+    /// Whether somebody who is let in at a node gets in here as well. Something on
+    /// the way with a list of its own keeps them out, and so does the folder of a
+    /// person.
+    pub fn is_open_from(&self, node: &NodeId) -> bool {
+        let mut way = self.up().take_while(|place| place.id != *node);
+        self.is_in(node) && way.all(|place| !place.limited && place.bag.user.is_none())
+    }
+
     /// Whether this is a node or somewhere below it.
     pub fn is_in(&self, node: &NodeId) -> bool {
         self.up().any(|place| place.id == *node)

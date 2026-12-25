@@ -40,6 +40,8 @@ struct Memory {
     here: Mutex<BTreeSet<String>>,
     /// The time zones of people who are not in UTC.
     zones: Mutex<BTreeMap<String, String>>,
+    /// When somebody last showed who they are.
+    proved: Mutex<BTreeMap<String, Time>>,
     /// By runner, and by the person it runs as.
     wakes: Mutex<BTreeMap<(String, Option<String>), Time>>,
     /// The revision that last touched each record, and whether it is gone.
@@ -54,6 +56,10 @@ struct Memory {
     folder: Mutex<Option<tempfile::TempDir>>,
     answers: Mutex<Vec<Answer>>,
     asked: Mutex<Vec<String>>,
+    /// What the name servers of the world say, by type and name.
+    world: Mutex<BTreeMap<String, Vec<String>>>,
+    /// Records of shapes in other nodes, with the shape.
+    elsewhere: Mutex<Vec<(String, Known)>>,
     /// Who stands behind the node, and everything it went by then.
     behind: Mutex<Option<(Behind, Vec<Record>)>>,
     /// What happened somewhere else.
@@ -63,6 +69,7 @@ struct Memory {
     ran: Mutex<Vec<Ran>>,
     acts_by: Mutex<Vec<String>>,
     personal: Mutex<BTreeSet<String>>,
+    provides: std::sync::OnceLock<Vec<Provides>>,
     ids: AtomicU64,
 }
 
@@ -133,6 +140,7 @@ impl Rig {
         let host = Arc::new(Memory::default());
         let mine = kind.records.iter().filter(|r| r.personal);
         hold(&host.personal).extend(mine.map(|r| r.id.clone()));
+        let _ = host.provides.set(kind.provides.clone());
         hold(&host.acts_by).extend(kind.acts_by.iter().cloned());
         let rig = Self {
             driver,
@@ -160,8 +168,16 @@ impl Rig {
             email: format!("{user}@example.com"),
             level,
             zone: self.host.zone(user),
+            proved: hold(&self.host.proved).get(user).copied(),
             ..Caller::nobody()
         })
+    }
+
+    /// Somebody shows who they are now, with a passkey or a code. Until then they
+    /// have not, and what asks for [`Cx::proved`] says no.
+    pub fn proves(&self, user: &str) {
+        let now = *hold(&self.now);
+        hold(&self.host.proved).insert(user.into(), now);
     }
 
     /// Sets the time zone of somebody's account. It is UTC until then.
@@ -311,6 +327,25 @@ impl Rig {
         let cx = self.cx(user, Level::Read);
         let found = cx.records(query).await?;
         self.driver.show(&cx, found).await
+    }
+
+    /// What the name servers of the world say from now on: `MX example.org` is
+    /// `["10 mail.example.org."]`. Until something was set, nobody can be asked,
+    /// as without the internet.
+    pub fn world_says(&self, kind: &str, name: &str, answers: &[&str]) {
+        let answers = answers.iter().map(|a| (*a).to_owned()).collect();
+        hold(&self.host.world).insert(format!("{kind} {name}"), answers);
+    }
+
+    /// Puts a record of a shape in another node, for [`Cx::known`].
+    pub fn elsewhere(&self, shape: &str, node: &str, id: &str, fields: Value) -> Result<()> {
+        let known = Known {
+            node: node.into(),
+            id: id.into(),
+            fields: as_fields(fields)?,
+        };
+        hold(&self.host.elsewhere).push((shape.into(), known));
+        Ok(())
     }
 
     /// Gives somebody access to the node, or takes it away. Notices for everyone
@@ -1241,6 +1276,16 @@ impl Host for Eyes {
         }
     }
 
+    async fn contents_from(&self, node: &str, from: u64) -> Result<Option<(Blob, Body)>> {
+        let Some(blob) = hold(&self.of.state).contents.clone() else {
+            return Ok(None);
+        };
+        let mut body = self.blob(node, &blob.id).await?;
+        body.skip(from).await?;
+        body.bytes = Some(blob.bytes.saturating_sub(from));
+        Ok(Some((blob, body)))
+    }
+
     async fn put_blob(&self, _node: &str, label: &str, mut body: Body) -> Result<Blob> {
         let mut bytes = Vec::new();
         let read = tokio::io::copy(&mut body.from, &mut bytes).await;
@@ -1300,6 +1345,64 @@ impl Host for Eyes {
         crate::wire::open(to, secrets)
             .await
             .map_err(|_| Error::Unavailable { what })
+    }
+
+    async fn lookup(&self, _node: &str, name: &str, kind: &str) -> Result<Vec<String>> {
+        let asked = format!("{kind} {}", name.trim_end_matches('.').to_lowercase());
+        hold(&self.of.asked).push(asked.clone());
+        let what = "the name servers of the internet".to_owned();
+        let world = hold(&self.of.world);
+        if world.is_empty() {
+            return Err(Error::Unavailable { what });
+        }
+        Ok(world.get(&asked).cloned().unwrap_or_default())
+    }
+
+    async fn known(&self, shape: &str, field: &str, value: &Value) -> Result<Vec<Known>> {
+        let fits =
+            |known: &&(String, Known)| known.0 == shape && known.1.fields.get(field) == Some(value);
+        let mut out: Vec<_> = hold(&self.of.elsewhere)
+            .iter()
+            .filter(fits)
+            .cloned()
+            .collect();
+        let state = hold(&self.of.state);
+        for provides in self.of.provides.get().into_iter().flatten() {
+            let Some(ours) = provides
+                .fields
+                .get(field)
+                .filter(|_| provides.shape == shape)
+            else {
+                continue;
+            };
+            let records = state.records.values();
+            let records = records.filter(|r| r.kind == provides.record);
+            for record in records.filter(|r| r.fields.get(ours) == Some(value)) {
+                let value = |(theirs, ours): (&String, &String)| {
+                    Some((theirs.clone(), record.fields.get(ours)?.clone()))
+                };
+                let known = Known {
+                    node: "node1".into(),
+                    id: record.id.clone(),
+                    fields: provides.fields.iter().filter_map(value).collect(),
+                };
+                out.push((shape.to_owned(), known));
+            }
+        }
+        Ok(out.into_iter().map(|(_, known)| known).collect())
+    }
+
+    async fn mac(&self, _node: &str, secret: &str, bytes: &[u8]) -> Result<Vec<u8>> {
+        use base64::Engine as _;
+        use hmac::{Hmac, KeyInit, Mac};
+        let real = hold(&self.of.secrets).get(secret).cloned();
+        let real = real.ok_or_else(|| Error::not_found(secret))?;
+        let key = base64::engine::general_purpose::STANDARD.decode(real.trim());
+        let key = key.unwrap_or_else(|_| real.into_bytes());
+        let mac = Hmac::<sha2::Sha256>::new_from_slice(&key);
+        let mut mac = mac.map_err(|e| Error::broken(e.to_string()))?;
+        mac.update(bytes);
+        Ok(mac.finalize().into_bytes().to_vec())
     }
 
     async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Result<Answer> {

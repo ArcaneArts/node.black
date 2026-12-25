@@ -98,12 +98,26 @@ async fn answers(way: &Way, port: u16) -> bool {
     matches!(tokio::time::timeout(PATIENCE, connect).await, Ok(Ok(_)))
 }
 
+/// How others get to a server.
+#[derive(Default)]
+pub struct Others {
+    /// To read.
+    pub text: String,
+    /// The best address, if there is one.
+    pub best: Option<String>,
+}
+
 /// Says how others get to a server that listens at `at`.
-pub async fn tell(at: SocketAddr) -> String {
+pub async fn tell(at: SocketAddr) -> Others {
+    let only = |text: &str| Others {
+        text: text.into(),
+        best: None,
+    };
     if at.ip().is_loopback() {
-        return "\nOnly this computer can reach it. With --lan, phones and computers in the same \
-                network can as well.\n"
-            .into();
+        return only(
+            "\nOnly this computer can reach it. With --lan, phones and computers in the same \
+                network can as well.\n",
+        );
     }
     let port = at.port();
     let ways = match at.ip().is_unspecified() {
@@ -123,7 +137,7 @@ pub async fn tell(at: SocketAddr) -> String {
         }
     }
     if good.is_empty() {
-        return "\nThis computer is in no network right now, so no phone can reach it.\n".into();
+        return only("\nThis computer is in no network right now, so no phone can reach it.\n");
     }
     let mut out = "\nOn a phone or another computer, open one of these, or type it into an app. \
                    The first is the best:\n"
@@ -136,14 +150,18 @@ pub async fn tell(at: SocketAddr) -> String {
     for way in &bad {
         out += &format!("  (nothing answers at {}, {})\n", link(way), way.about);
     }
-    out + "This computer gets an answer at each. If a phone does not:\n  \
+    out += "This computer gets an answer at each. If a phone does not:\n  \
            - It has to be in the same Wi-Fi. A guest network often keeps devices apart.\n  \
            - An iPhone asks once whether an app may find devices in your network. Allow it, or \
            turn it on in Settings, Privacy & Security, Local Network.\n  \
            - A VPN on the phone, or a firewall on this computer, can be in the way.\n  \
            - This computer must not be asleep.\n\
            Nothing protects this on its way, so use it only in a network you trust.\n\
-           It says here when another device gets through.\n"
+           It says here when another device gets through.\n";
+    Others {
+        text: out,
+        best: good.first().map(link),
+    }
 }
 
 /// Whether an address is one of this computer's own.
@@ -183,6 +201,7 @@ mod tests {
         assert!(
             tell("127.0.0.1:4747".parse().unwrap())
                 .await
+                .text
                 .contains("--lan")
         );
     }

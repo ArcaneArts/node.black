@@ -1,7 +1,7 @@
 //! A small organization on real storage, and computers that do what a test tells
 //! them.
 
-use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Limits, Op, Result};
+use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Limits, Op, Result, WayIn};
 use nbk_dial::Dials;
 use nbk_driver::*;
 use nbk_jobs::Jobs;
@@ -83,7 +83,10 @@ fn open(folder: &Path, clock: &Arc<AtomicI64>) -> (Dials, Jobs) {
 }
 
 async fn enter(tree: &Tree, code: &str) -> Caller {
-    let user = tree.accept(code).await.unwrap();
+    let user = tree
+        .accept(code, WayIn::with_codes(vec!["kept".into()]))
+        .await
+        .unwrap();
     let browser = Admit {
         name: "A browser".into(),
         kind: ConnectionKind::Browser,

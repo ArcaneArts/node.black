@@ -19,6 +19,7 @@ mod list;
 mod names;
 pub mod op;
 mod refs;
+mod way_in;
 
 pub use access::{Gate, Grant, Lasts, Limits, Reach, Share, Spot};
 pub use answers::*;
@@ -30,6 +31,7 @@ pub use names::{LONGEST_NAME, check_name, free_name, has_invisible, name_key};
 pub use nbk_driver::{JobState, Level, Time};
 pub use op::{Answer, Ask, OPERATIONS, Op};
 pub use refs::{NodeId, Part, Ref, Target, TreePath, UserId};
+pub use way_in::{Authenticator, Passkey, WayIn, plain_code};
 
 /// The version of what a server and an app say to each other: the operations,
 /// signing in, uploads and live changes. A server tells it to anybody who asks,
@@ -41,11 +43,11 @@ pub use refs::{NodeId, Part, Ref, Target, TreePath, UserId};
 /// release. A new operation or a new field in an answer breaks nobody. Taking one
 /// away does, and so does asking for a new field in an input. An app that asks for
 /// an operation its server does not have yet gets `not_found` and can cope.
-pub const SPEAKS: u32 = 1;
+pub const SPEAKS: u32 = 2;
 
 /// The oldest [version](SPEAKS) this still understands. It goes up when the code
-/// for an old one is removed.
-pub const SINCE: u32 = 1;
+/// for an old one is removed. 2 is when passwords went away.
+pub const SINCE: u32 = 2;
 
 /// Whether this side and another one understand each other. The other one says
 /// what it [`SPEAKS`] and [since](SINCE) when.

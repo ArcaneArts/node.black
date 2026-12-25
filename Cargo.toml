@@ -68,6 +68,9 @@ opt-level = 1
 opt-level = 3
 [profile.dev.package.sha2]
 opt-level = 3
+# Goes through whole logs.
+[profile.dev.package.miniz_oxide]
+opt-level = 3
 [profile.dev.package.argon2]
 opt-level = 3
 [profile.dev.package.blake2]

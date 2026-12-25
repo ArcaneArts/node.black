@@ -17,6 +17,8 @@ export type Access = {
   kept_out: Has[];
   /** Whether only Admins come in from above. */
   limited: boolean;
+  /** Links that show this to anybody who has them. Only told to Admins. */
+  links: OpenLink[];
   /** The node. */
   ref: Ref;
   /** Its revision. */
@@ -275,6 +277,12 @@ export type ChangedRecords = {
   rev: number;
 };
 
+/** What somebody chose for themselves. */
+export type Choices = {
+  /** The values, by name. What was never chosen is not in here. */
+  values: { [name: string]: unknown };
+};
+
 /** A code that lets a program join. */
 export type CodeToJoin = {
   /** The code, such as `7K3Q-M2ZD-81VX-R9TA-CW5E`. It is not shown again. */
@@ -318,7 +326,7 @@ export type Connection = {
 };
 
 /** What a connection is. */
-export type ConnectionKind = "ai" | "key" | "device" | "browser";
+export type ConnectionKind = "ai" | "key" | "device" | "browser" | "link";
 
 /** The contents of a node, or of something in one. */
 export type Contents = {
@@ -488,6 +496,8 @@ export type Event = {
   type: "access";
 } | {
   type: "people";
+} | {
+  type: "choices";
 } | {
   type: "behind";
 };
@@ -1112,6 +1122,12 @@ export type Notice = {
   file: StoredBlob | null;
   /** Its ID. */
   id: string;
+  /**
+   * The kind of node that is. Null for what is about no kind in particular: who asks for access, and what you cannot open any
+   * more. An app for one job shows those of its own kinds, and the app with
+   * everything shows all.
+   */
+  kind: string | null;
   /** What that is called. */
   name: string | null;
   /** It came while you wanted to have quiet. Show it, and make no sound. */
@@ -1237,6 +1253,27 @@ export type OpenedPage = {
   items: Opened[];
   /** Send this as `after` to get the next page. Null at the end. */
   next: string | null;
+};
+
+/** A link that shows something to anybody who has it. */
+export type OpenLink = {
+  /** Who made it. It ends when they are not an Admin there any more. */
+  by: UserName;
+  /** Its ID. The link itself was only shown once. */
+  id: string;
+  /** When. */
+  made: number;
+  /** The name it was given. */
+  name: string;
+  /**
+   * What it leads to: this node, or a folder that this is in. Null for a
+   * folder above that whoever asks cannot open.
+   */
+  to: Crumb | null;
+  /** When it ends by itself. */
+  until: number | null;
+  /** When somebody last used it. */
+  used: number | null;
 };
 
 /** Words in a text that somebody wrote about. */
@@ -2059,6 +2096,11 @@ export interface Operations {
       has?: string | null | undefined;
       /** Only in this kind of node. */
       kind?: string | null | undefined;
+      /**
+       * Only in these kinds of node, with the comments there. `kind` leaves
+       * comments out.
+       */
+      kinds?: string[] | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /**
@@ -2082,6 +2124,8 @@ export interface Operations {
     input: {
       /** Only this kind of node. */
       kind?: string | null | undefined;
+      /** Only one of these kinds of node. */
+      kinds?: string[] | null | undefined;
       /** How many at most. Left out, 8. */
       limit?: number | null | undefined;
       /**
@@ -2187,6 +2231,8 @@ export interface Operations {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
+      /** Only these kinds. */
+      kinds?: string[] | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /** Only what was somewhere below this. */
@@ -2545,6 +2591,31 @@ export interface Operations {
       ref: Target;
     };
     answer: Access;
+  };
+  /** Makes a link that shows a node, and what is in it, to anybody who has the link. They need no account, and can look and download. A folder in it with a list of its own stays closed. The answer has the secret part of the link, once: `/open/` and the key. */
+  make_link: {
+    input: {
+      /**
+       * A name to recognize it by. Admins of anything in the node read it. Left
+       * out, "A link".
+       */
+      name?: string | null | undefined;
+      /** The node. */
+      ref: Target;
+      /** When it ends by itself, in milliseconds since 1970. Left out, never. */
+      until?: number | null | undefined;
+    };
+    answer: Connected;
+  };
+  /** Ends a link, whoever made it. Which ones there are is in `get_access`. */
+  end_link: {
+    input: {
+      /** The ID of the link. */
+      id: string;
+      /** The node it leads to. */
+      ref: Target;
+    };
+    answer: Done;
   };
   /** Asks the Admins of something for access to it. However often this is used, they get one notice. */
   ask_access: {
@@ -2932,6 +3003,11 @@ export interface Operations {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
+      /**
+       * Only those with one of these as their `kind`, for an app that is about
+       * one thing.
+       */
+      kinds?: string[] | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /** Only the ones you have not seen. */
@@ -2944,6 +3020,11 @@ export interface Operations {
     input: {
       /** Which ones. Left out, all of them. */
       ids?: string[] | null | undefined;
+      /**
+       * Only those with one of these as their `kind`. All others stay as they
+       * are.
+       */
+      kinds?: string[] | null | undefined;
     };
     answer: Done;
   };
@@ -2979,6 +3060,27 @@ export interface Operations {
       tell?: Tell | null | undefined;
     };
     answer: NoticeSettings;
+  };
+  /** What you chose for yourself, by name, the same on every device you use. Nobody else can see it. */
+  get_choices: {
+    input: { [none: string]: never };
+    answer: Choices;
+  };
+  /** Chooses something for yourself. Every name is a choice of its own, and the ones you leave out stay as they are. */
+  set_choices: {
+    input: {
+      /**
+       * How long ago you chose this, in milliseconds, if it had to wait for a
+       * connection. What was chosen after that on another device stays.
+       */
+      ago?: number | null | undefined;
+      /**
+       * The new values, by name. Null takes a choice back. A name is made of
+       * lowercase letters, digits and `-_./`, such as `open/json`.
+       */
+      values: { [name: string]: unknown };
+    };
+    answer: Choices;
   };
   /** Who is looking at a node right now. */
   here: {
@@ -3317,6 +3419,8 @@ export const OPERATIONS = {
   share: { does: 'changes', body: 'none' },
   unshare: { does: 'changes', body: 'none' },
   limit: { does: 'changes', body: 'none' },
+  make_link: { does: 'changes', body: 'none' },
+  end_link: { does: 'changes', body: 'none' },
   ask_access: { does: 'changes', body: 'none' },
   refuse_access: { does: 'changes', body: 'none' },
   shared: { does: 'looks', body: 'none' },
@@ -3351,6 +3455,8 @@ export const OPERATIONS = {
   get_notice_settings: { does: 'looks', body: 'none' },
   set_quiet: { does: 'changes', body: 'none' },
   silence: { does: 'changes', body: 'none' },
+  get_choices: { does: 'looks', body: 'none' },
+  set_choices: { does: 'changes', body: 'none' },
   here: { does: 'looks', body: 'none' },
   arrive: { does: 'changes', body: 'none' },
   leave: { does: 'changes', body: 'none' },

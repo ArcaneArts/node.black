@@ -8,6 +8,7 @@ import { Activity, useMemo, useRef, useState } from 'react';
 import { useClosed } from '../closed.ts';
 import { toPath } from '../route.ts';
 import { useKinds, useMe } from '../setup.tsx';
+import { LinkList, MakeLink } from './links.tsx';
 import { called, LEVEL, letIn, levelsFor, RANK } from './words.ts';
 
 const DAY = 86_400_000;
@@ -67,12 +68,17 @@ function Panel({ node, access, me, admin, person, onEdit, onDid }: {
   const [text, setText] = useState('');
   const [adding, setAdding] = useState<{ user: Pick<User, 'id' | 'name' | 'avatar'>; level: Level } | null>(null);
   const edits = admin && online;
+  const [linking, setLinking] = useState(false);
+  const { web } = useKinds();
+  // What a stranger would find empty is not offered. The top is everything there is.
+  const opens = node.ref !== TOP && node.kind !== 'user' && (node.holds_nodes || web(node.kind)?.opened !== undefined);
   const open = useMemo(() => new Set(access.users.map((one) => one.user.id)), [access]);
   const like = text.trim().toLowerCase();
   const fits = (name: string) => name.toLowerCase().split(' ').some((_, i, all) => all.slice(i).join(' ').startsWith(like));
 
   const give = (user: string, share: Share | null) => onDid(share ? act('share', { ref: node.ref, user, ...share }).undo : act('unshare', { ref: node.ref, user }).undo);
 
+  if (linking) return <MakeLink node={node} onClose={() => setLinking(false)} />;
   if (adding) {
     return (
       <Adding
@@ -139,6 +145,7 @@ function Panel({ node, access, me, admin, person, onEdit, onDid }: {
           {people(above.filter((one) => (one.above?.from?.ref ?? '') === ref).map((one) => rowOf(one)), `From ${name}`)}
         </Section>
       ))}
+      {!like && admin && <LinkList node={node} access={access} me={me} onMake={online && opens ? () => setLinking(true) : undefined} />}
       {!like && edits && access.kept_out.length > 0 && (
         <Section title="Kept out" quiet>
           <List label="Kept out" rows={access.kept_out.map((one): Row => ({ id: one.user.id, face: one.user.id, name: one.user.name, dim: true, note: `${LEVEL[one.level]} on ${one.above?.from?.name ?? 'a folder above'} stops here`, end: 'Add' }))} onOpen={(row) => { const one = access.kept_out.find((each) => each.user.id === row.id); if (one) setAdding({ user: one.user, level: one.level }); }} />

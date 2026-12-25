@@ -538,6 +538,7 @@ pub(crate) fn caller(who: &Asker) -> nbk_core::Caller {
         connection: who.through.clone(),
         really: None,
         zone: None,
+        proved: None,
     }
 }
 

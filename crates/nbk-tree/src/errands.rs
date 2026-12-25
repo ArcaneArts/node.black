@@ -503,6 +503,8 @@ impl Inner {
                 really: None,
                 // There is no device. It goes by the zone of the account.
                 zone: None,
+                // Nobody is there to show anything.
+                proved: None,
             },
             connection: Some(Conn {
                 id: format!("{NODE}{}", way.node),
@@ -514,6 +516,7 @@ impl Inner {
                 made: grant.at,
                 until: None,
                 on: true,
+                within: BTreeSet::new(),
             }),
             // What it does was not them, so they hear of it.
             ai: true,

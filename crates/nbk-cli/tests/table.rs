@@ -2,6 +2,8 @@
 //! the rules, and then asked over HTTP, over a connection that stays open, and
 //! over MCP. A door that lets in more than the others, or less, is found here.
 
+mod common;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 use std::net::TcpStream;
@@ -54,8 +56,7 @@ impl Server {
         let link = link.expect("a link for Sam").trim().to_owned();
         let (address, code) = link.split_once("/invite/").expect("just looked");
         std::thread::spawn(move || lines.for_each(drop));
-        let accept = json!({"code": code, "password": "a long sentence", "app": "A test"});
-        let got = post(&format!("{address}/auth/accept"), "", &[], &accept).1;
+        let got = common::let_in(address, code);
         Self {
             child,
             address: address.to_owned(),
@@ -204,12 +205,8 @@ fn every_door_says_the_same() {
     // in first and does it themselves.
     let own = |user: &str, kind: &str, level: &str, only: Value| {
         let code = server.ok("invite", json!({"user": user}))["code"].clone();
-        let accept = json!({"code": code, "password": "a long sentence", "app": "A test"});
-        let url = format!("{}/auth/accept", server.address);
-        let key = post(&url, "", &[], &accept).1["key"]
-            .as_str()
-            .expect("a key")
-            .to_owned();
+        let came = common::let_in(&server.address, code.as_str().expect("a code"));
+        let key = came["key"].as_str().expect("a key").to_owned();
         let new = json!({"name": "x", "kind": kind, "level": level, "only": only});
         let made = post(&format!("{}/v1/connect", server.address), &key, &[], &new).1;
         made["key"].as_str().expect("a key").to_owned()

@@ -27,6 +27,7 @@ function Contents({ folder }: { folder: string }) {
 | `useRecords(ref, query)` | Records, such as the events in a calendar |
 | `useHere(ref, place)` | Who else is looking at a node, and says that you are |
 | `useSignals(ref, hear)` | Messages that are not kept, such as typing. Returns what sends one. |
+| `useChoice(name, read)` | One thing somebody chose for themselves, on all of their devices: `value`, `known`, `choose` |
 | `useGoing()` | `online`, `since`, and what is still on its way |
 
 - What is on screen keeps itself up to date. Do not ask again after a change, and do not poll.
@@ -52,6 +53,22 @@ act('call', { ref, action: 'remove', on: event.id }, {
   guess: (op, input, answer) => (op === 'query' && input.ref === ref ? { ...answer, items: answer.items.filter((one) => one.id !== event.id) } : answer),
 });
 ```
+
+## What somebody chose for themselves
+
+Colors, what is pinned, how somebody likes to open a format: a name and a small value, kept with the account. All of their devices have it, nobody else sees it, and what is chosen without a connection waits.
+
+```tsx
+const { value: view, choose } = useChoice('open/json', (value) => (value === 'code' ? 'code' : 'form'));
+// …
+<OneOf label="Open as" value={view} of={[…]} set={choose} />
+```
+
+- `read` turns what is kept into something to use, and decides what holds without a choice. Never trust what comes in. An older app or a script may have written it.
+- Give each thing a name of its own, such as `open/json` and `open/yaml`, and not one list under one name. Two devices without a connection then never overwrite each other.
+- For the same name the later choice stays, by when it was made and not by when it arrived.
+- `choose(null)` takes it back.
+- What only makes sense on one device, such as how wide a column is, belongs in `client.place(name)`.
 
 ## Without a server
 

@@ -1,6 +1,8 @@
 //! Backups with the real program: while the server runs, when it is killed, and
 //! back onto an empty machine.
 
+mod common;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -129,11 +131,9 @@ fn an_organization_comes_back_on_an_empty_machine() {
         home.path().join("other disk/tidewater"),
     );
     let server = Server::start(&first);
-    let accept = json!({"code": server.invite, "password": "a long sentence", "app": "A test"});
-    let key = server.ok("/auth/accept", "", &accept)["key"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let invite = server.invite.as_deref().expect("a link");
+    let came = common::let_in(&server.address, invite);
+    let key = came["key"].as_str().unwrap().to_owned();
     let new = json!({"in": "/", "name": "Work", "kind": "calendar"});
     server.ok("/v1/create", &key, &new);
     for n in 0..20 {
@@ -288,12 +288,12 @@ fn an_organization_comes_back_on_an_empty_machine() {
     );
     assert!(!said.contains("Except") && !said.contains("Lost"), "{said}");
 
-    // It starts, the key of Sam's app still works, and so does the password.
+    // It starts, the key of Sam's app still works, and so do the codes on paper.
     let server = Server::start(&second);
     assert_eq!(server.invite, None, "Sam is in already");
     assert_eq!(server.everything(&key), expected);
-    let sign_in = json!({"user": "sam-reed", "password": "a long sentence", "app": "Another"});
-    assert!(server.ok("/auth/password", "", &sign_in)["key"].is_string());
+    let again = common::with_code(&server.address, &came["codes"][0], "Another");
+    assert!(again["key"].is_string());
     server.write(&key, "later.md", "It goes on.\n");
 }
 

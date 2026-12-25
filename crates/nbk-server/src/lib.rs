@@ -8,7 +8,9 @@
 //! - `operations` is every operation over HTTP, made from the one list.
 //! - `contents` sends files, in a way that they cannot act as the app.
 //! - `uploads` lets a large one go on after a break.
-//! - `sign_in` has passwords, passkeys, invitations and cookies.
+//! - `sign_in` has passkeys, codes, invitations and cookies. There are no
+//!   passwords.
+//! - `beside` lets a phone sign in the device next to it.
 //! - `protocols` lets in Git and calendar apps, with a key for each.
 //! - `live` is a connection that stays open, and `texts` one for each text that
 //!   several people write in.
@@ -16,11 +18,15 @@
 //!   computer, and passes streams between them and people.
 //! - `connect` lets a program in through the browser, once a person said yes.
 //! - `mcp` is the way in for an AI, with a few tools made from the same list.
+//! - `open` shows one thing to anybody who has the link.
 //! - `guard` slows down guessing.
 //! - `crowd` decides who leaves when too many are connected.
 //! - `left` takes the rest of a request that was answered early.
 
 mod arriving;
+mod authenticator;
+mod beside;
+mod codes;
 mod connect;
 mod contents;
 mod cookies;
@@ -32,10 +38,11 @@ mod kinds;
 mod left;
 mod live;
 mod mcp;
+mod open;
 mod operations;
 mod origin;
 mod passkeys;
-mod password;
+mod picture;
 mod programs;
 mod protocols;
 mod reply;
@@ -45,19 +52,14 @@ mod texts;
 mod uploads;
 mod web;
 
+pub use authenticator::code_at;
+pub use codes::hash as code_hash;
 pub use door::{Door, Settings};
 pub use input::{needs_some as needs_input, read_input};
+pub use picture::for_a_terminal as picture_for_a_terminal;
 pub use programs::{Opened, Programs};
 pub use serve::{serve, serve_and_tell};
 pub use web::Web;
-
-/// What the doors keep for a password, under the name `password` in
-/// [`Accounts`](nbk_core::Accounts). For programs that set up an account
-/// without anybody typing one, such as the demo.
-pub async fn password_hash(password: &str) -> nbk_core::Result<String> {
-    password::check_new(password)?;
-    password::Passwords::default().hash(password).await
-}
 
 /// Does something that waits for the disk or the processor, on a thread that
 /// may.

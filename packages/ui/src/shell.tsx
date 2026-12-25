@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import './shell.css';
+import { Alone, type OneApp } from './alone.tsx';
 import { keySigns } from './acts.tsx';
 import { useLink } from './host.tsx';
 import { Count, type Lead, LeadMark, SyncMark } from './marks.tsx';
@@ -26,10 +27,13 @@ export interface PlaceGroup {
 
 /** The window around every screen: places on the left, or tabs at the bottom
  * where it is narrow. One per app. */
-export function Shell({ groups, tabs, at, titlebar = 'browser', onFind, children }: {
+export function Shell({ groups, tabs = [], one = null, at, titlebar = 'browser', onFind, children }: {
   groups: readonly PlaceGroup[];
-  /** The three to five that matter most, for a phone. */
-  tabs: readonly Place[];
+  /** The three to five that matter most, for a phone. Left out in an app for
+   * one job. */
+  tabs?: readonly Place[];
+  /** An app for one job. On a phone its first page has what `tabs` would. */
+  one?: OneApp | null;
   /** The ID of the place this screen belongs to. */
   at: string;
   /** Leaves room for the three buttons a Mac draws on top of the page. */
@@ -70,7 +74,8 @@ export function Shell({ groups, tabs, at, titlebar = 'browser', onFind, children
     };
   }, []);
   return (
-    <div ref={shell} className="nb-shell" data-titlebar={titlebar}>
+    <Alone value={one}>
+    <div ref={shell} className="nb-shell" data-titlebar={titlebar} data-alone={one ? '' : undefined}>
       <nav className="nb-side" aria-label="Places">
         {titlebar === 'mac' && <span className="nb-titlebar" aria-hidden />}
         {onFind && (
@@ -95,7 +100,7 @@ export function Shell({ groups, tabs, at, titlebar = 'browser', onFind, children
         ))}
       </nav>
       <main className="nb-main">{children}</main>
-      <nav className="nb-tabbar" aria-label="Places" style={{ '--tabs': tabs.length }}>
+      {tabs.length > 0 && <nav className="nb-tabbar" aria-label="Places" style={{ '--tabs': tabs.length }}>
         <div className="nb-feather" data-up aria-hidden><i /><i /><i /></div>
         {tabs.map((one) => (
           <a key={one.id} {...link(one.to)} aria-current={at === one.id ? 'page' : undefined}>
@@ -106,7 +111,8 @@ export function Shell({ groups, tabs, at, titlebar = 'browser', onFind, children
             <span>{one.name}</span>
           </a>
         ))}
-      </nav>
+      </nav>}
     </div>
+    </Alone>
   );
 }

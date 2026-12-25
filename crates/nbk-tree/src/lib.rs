@@ -14,6 +14,7 @@ mod acting;
 mod ahead;
 mod bag;
 mod calls;
+mod choices;
 mod contents;
 mod dials;
 mod drivers;
@@ -43,6 +44,7 @@ mod safe;
 mod search;
 mod several;
 mod stored;
+mod strangers;
 mod talks;
 mod trash;
 mod tree;
@@ -52,6 +54,7 @@ mod zones;
 pub use dials::{Asker, Dialer, Passed};
 pub use jobs::Asked;
 pub use safe::Safekeeping;
+pub use strangers::{News, Served};
 pub use tree::Tree;
 
 use drivers::Drivers;
@@ -122,6 +125,8 @@ pub(crate) struct Inner {
     turns: acting::Turns,
     passages: talks::Passages,
     statuses: faces::Statuses,
+    /// One at a time looks which of two choices is the later one.
+    choosing: Mutex<()>,
     /// What searching uses, once somebody turned that on.
     index: OnceLock<Arc<nbk_search::Index>>,
     /// Who makes backups, if somebody does.

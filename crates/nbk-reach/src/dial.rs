@@ -24,20 +24,17 @@ pub trait Names: Send + Sync {
     /// All of them, the best one first.
     async fn find(&self, host: &str, port: u16) -> io::Result<Vec<IpAddr>>;
 
+    /// What the name servers of the world say about a name, as a zone file writes
+    /// it: `10 mail.example.org.` for an `MX`. Empty if there is nothing. An error
+    /// if nobody could be asked, which is what this says by itself.
+    async fn ask(&self, _name: &str, _kind: &str) -> io::Result<Vec<String>> {
+        Err(io::ErrorKind::NotConnected.into())
+    }
+
     /// Where to connect for an address that was checked. A test that plays the
     /// internet on this computer says so here.
     fn door(&self, at: SocketAddr) -> SocketAddr {
         at
-    }
-}
-
-pub(crate) struct System;
-
-#[async_trait]
-impl Names for System {
-    async fn find(&self, host: &str, port: u16) -> io::Result<Vec<IpAddr>> {
-        let found = tokio::net::lookup_host((host, port)).await?;
-        Ok(found.map(|at| at.ip()).collect())
     }
 }
 

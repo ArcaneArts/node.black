@@ -1,6 +1,6 @@
 // The examples from the README, so they keep compiling. Nothing runs this.
 
-import { type Entry, useDo, useInside } from '../src/index.ts';
+import { type Entry, useChoice, useDo, useInside } from '../src/index.ts';
 import { DRIVERS, standIn } from '../src/stand-in/index.ts';
 
 const say = (text: string, undo: () => void) => void [text, undo];
@@ -23,6 +23,12 @@ export function Remove({ ref, event }: { ref: string; event: { id: string } }) {
     guess: (op, input, answer) => (op === 'query' && 'ref' in input && input.ref === ref && 'items' in answer ? { ...answer, items: (answer.items as { id: string }[]).filter((one) => one.id !== event.id) } : answer),
   });
   void does;
+  return null;
+}
+
+export function OpenAs() {
+  const { value: view, choose } = useChoice('open/json', (value) => (value === 'code' ? 'code' : 'form'));
+  void [view, () => choose('code'), () => choose(null)];
   return null;
 }
 

@@ -73,6 +73,12 @@ pub const SHAPES: &[Shape] = &[
             ("memory", false),
         ],
     },
+    // A name on the internet that is looked after here, such as `example.org`.
+    // Small letters, the way it goes over the wire, and no dot at the end.
+    Shape {
+        id: "domains",
+        fields: &[("name", true)],
+    },
     // A proposed change to code. `state` is `open`, `merged` or `closed`.
     Shape {
         id: "changes",
