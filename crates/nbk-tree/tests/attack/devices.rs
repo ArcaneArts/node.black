@@ -375,12 +375,8 @@ async fn a_device_lets_go_of_what_was_taken() {
                 let to = json!({ "ref": "/work/deep", "to": "/closed" });
                 ground.ok(dana, "move", to).await;
             }
-            "trashed" | "deleted" => {
-                let work = json!({ "ref": ground.at("/work").await });
-                ground.ok(dana, "trash", work.clone()).await;
-                if how == "deleted" {
-                    ground.ok(dana, "delete", work).await;
-                }
+            "trashed" => {
+                ground.ok(dana, "trash", json!({ "ref": "/work" })).await;
             }
             _ => ground.wait(100_000),
         }
@@ -390,6 +386,20 @@ async fn a_device_lets_go_of_what_was_taken() {
         wrong.extend(away.shows().iter().map(|what| format!("{how}: {what}")));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Dana throws a folder away and deletes it for good, or its time in the trash
+/// is over, before the laptop is back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_hears_of_what_was_deleted_for_good() {
+    let away = Away::new(None).await;
+    let (ground, dana) = (&away.ground, &away.ground.dana);
+    let work = json!({ "ref": ground.at("/work").await });
+    ground.ok(dana, "trash", work.clone()).await;
+    ground.ok(dana, "delete", work).await;
+    away.laptop.come_back();
+    away.laptop.catch_up();
+    assert_eq!(away.shows(), [""; 0]);
 }
 
 /// Sam's account was turned off, or this laptop was cut off. The server says so
