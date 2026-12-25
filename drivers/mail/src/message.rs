@@ -208,8 +208,11 @@ pub(crate) fn heard(message: &mut Record, now: &There, folders: &Folders) {
     set_there(message, now);
 }
 
-/// Longer lists of addresses are cut. The whole message still has them.
+/// Longer lists of addresses and files are cut. The whole message still has
+/// them, and every list and every device holds this record.
 const MANY: usize = 200;
+/// No real address or message ID is longer, in bytes.
+const LONG: usize = 500;
 
 /// A new record for a message, from its headers.
 pub(crate) fn from_head(mail: &Mail, got: &Got, now: Time) -> Record {
@@ -239,10 +242,18 @@ pub(crate) fn head(out: &mut Record, mail: &Mail) {
         ("reply_to", &mail.reply_to),
     ];
     for (field, people) in lists {
-        let all: Vec<_> = people.iter().take(MANY).map(address::write).collect();
+        let real = people.iter().filter(|p| p.address.len() <= LONG);
+        let short = real.take(MANY).map(|p| {
+            address::write(&nbk_formats::mail::Person {
+                name: p.name.as_deref().map(|n| cut(n, 200)),
+                address: p.address.clone(),
+            })
+        });
+        let all: Vec<_> = short.collect();
         out.set(field, (!all.is_empty()).then_some(all));
     }
     let mut refs: Vec<_> = mail.references.iter().chain(&mail.in_reply_to).collect();
+    refs.retain(|r| r.len() <= LONG);
     refs.dedup();
     // The first says which conversation it is, and the last what it answers.
     if refs.len() > 20 {
@@ -267,11 +278,12 @@ pub(crate) fn fill(out: &mut Record, mail: &Mail) {
         .attachments()
         // An invitation is shown as one, and not as a file.
         .filter(|p| p.name.is_some() || p.media != "text/calendar")
+        .take(MANY)
         .map(|p| {
             json!({
                 "index": p.index,
                 "name": file_name(p),
-                "media": p.media,
+                "media": cut(&p.media, 200),
                 "bytes": p.bytes,
             })
         })
