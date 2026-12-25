@@ -344,8 +344,12 @@ impl Cx {
     pub async fn secret(&self, name: &str) -> Result<Option<String>> {
         self.host.secret(&self.node.id, name).await
     }
-    /// Opens a connection to another server. The core does the TLS, and logs
-    /// where the node connects to.
+    /// Opens a connection to another server that somebody with Admin on the node
+    /// chose. The core does the TLS. One in a private network has to be allowed by
+    /// an Admin of the organization, and an error says so. A secret goes to the
+    /// servers it was tried with while it was typed, and to no others, so try it
+    /// before saving anything. If the server repeats it,
+    /// you read `(hidden)`. Never show a stand-in to anybody.
     pub async fn connect(&self, to: &Server) -> Result<Box<dyn Wire>> {
         self.host.connect(&self.node.id, to).await
     }
