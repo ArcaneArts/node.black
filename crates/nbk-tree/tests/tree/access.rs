@@ -1,7 +1,7 @@
 //! Who can open what, at different depths and in every special case.
 
 use crate::stage::Stage;
-use nbk_core::{Error, Level};
+use nbk_core::{Core, Error, Level, Op};
 use nbk_driver::json;
 
 const ALL: [&str; 6] = [
@@ -411,4 +411,36 @@ async fn a_total_does_not_tell_what_is_hidden() {
         }
     }
     assert_eq!(total(lee, "/work").await, 1010);
+}
+
+/// Somebody looks into a folder in the very moment in which something in it gets
+/// limited. What they read before that is old by the time they have it. If it was
+/// remembered, whatever is in there would stay open to everybody who could open it
+/// before, although whoever limited it was told that it is done.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_looked_up_before_a_change_is_not_remembered() {
+    let stage = office().await;
+    let sam = stage.person("Sam").await;
+    stage.share("/", "sam", "read").await;
+    let plan = stage.ok(&stage.dana, "get", json!({ "ref": "/work/plan.txt" }));
+    let plan = plan.await["ref"].as_str().unwrap().to_owned();
+    for (id, input) in [
+        ("list", json!({ "ref": "/" })),
+        ("get", json!({ "ref": "/work/plan.txt" })),
+    ] {
+        assert_eq!(stage.level(&sam, &plan).await.as_deref(), Some("read"));
+        let (tree, dana) = (stage.tree.clone(), stage.dana.clone());
+        let limit = Op::parse("limit", json!({ "ref": "/work", "on": true })).unwrap();
+        let here = tokio::runtime::Handle::current();
+        let hook = move || {
+            let done = here.block_on(tree.run(&dana, limit.into()));
+            done.unwrap_or_else(|e| panic!("{e}"));
+        };
+        *stage.after_look.lock().unwrap() = Some(Box::new(hook));
+        stage.ok(&stage.dana, id, input).await;
+        assert!(stage.after_look.lock().unwrap().is_none());
+        assert_eq!(stage.level(&sam, &plan).await, None, "after {id}");
+        let open = json!({ "ref": "/work", "on": false });
+        stage.ok(&stage.dana, "limit", open).await;
+    }
 }

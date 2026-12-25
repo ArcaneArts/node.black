@@ -8,6 +8,7 @@ mod live;
 mod mcp;
 mod operations;
 mod passkeys;
+mod protocols;
 mod rude;
 mod sign_in;
 mod stand_in;

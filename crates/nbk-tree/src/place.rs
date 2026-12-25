@@ -161,22 +161,26 @@ impl Inner {
         // undo that change.
         let place = match kept.filter(|kept| kept.rev == entry.rev) {
             Some(place) => place,
-            None => self.look(turn, id, &entry)?,
+            None => self.look(turn, id, &entry, true)?,
         };
         Ok((place, entry))
     }
 
-    /// The same, for a node that storage has just listed.
+    /// The same, for a node that storage has listed. That was a moment ago, and it
+    /// may have been limited or moved since. So the answer is for whoever asked
+    /// then, and is not kept. Else everything in it would go by the old state from
+    /// now on, because nobody looks at the revision of a folder above.
     pub fn place_of(&self, entry: &Entry) -> Result<Arc<Place>> {
         let id = stored::id(&entry.id)?;
         match self.places.get(&id) {
             (_, Some(place)) if place.rev == entry.rev => Ok(place),
-            (turn, _) => self.look(turn, &id, entry),
+            (turn, _) => self.look(turn, &id, entry, false),
         }
     }
 
-    /// Reads a node, and every folder above it that is not known.
-    fn look(&self, turn: u64, id: &NodeId, entry: &Entry) -> Result<Arc<Place>> {
+    /// Reads a node, and every folder above it that is not known. `fresh` says
+    /// whether the entry was read after `turn`, like everything that is read here.
+    fn look(&self, turn: u64, id: &NodeId, entry: &Entry, fresh: bool) -> Result<Arc<Place>> {
         let mut unknown = vec![(id.clone(), entry.clone())];
         let mut next = entry.parent.clone();
         let mut above = None;
@@ -191,14 +195,17 @@ impl Inner {
             unknown.push((id, entry));
         }
         while let Some((id, entry)) = unknown.pop() {
-            above = Some(self.read_place(turn, &id, &entry, above)?);
+            let place = self.read_place(&id, &entry, above)?;
+            if place.holds_nodes && (fresh || !unknown.is_empty()) {
+                self.places.keep(turn, &place);
+            }
+            above = Some(place);
         }
         above.ok_or_else(|| Error::broken("a node that is nowhere"))
     }
 
     fn read_place(
         &self,
-        turn: u64,
         id: &NodeId,
         entry: &Entry,
         above: Option<Arc<Place>>,
@@ -213,7 +220,7 @@ impl Inner {
             true => self.storage.settings(id.as_str()),
             false => Ok(Value::Null),
         };
-        let place = Arc::new(Place {
+        Ok(Arc::new(Place {
             id: id.clone(),
             rev: entry.rev,
             name: entry.name.clone(),
@@ -225,11 +232,7 @@ impl Inner {
             shares: stored::shares(shares.map_err(|e| self.wrong(e))?)?,
             bag: Bag::read(bag.map_err(|e| self.wrong(e))?)?,
             reaches: Mutex::default(),
-        });
-        if place.holds_nodes {
-            self.places.keep(turn, &place);
-        }
-        Ok(place)
+        }))
     }
 
     /// Something in a folder, by its name, or by one that counts as the same.

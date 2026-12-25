@@ -14,6 +14,19 @@ pub type AfterEdit = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 pub struct Hooked {
     pub store: Store,
     pub after_edit: AfterEdit,
+    /// The same after something was looked up in a folder, before whoever asked
+    /// has it.
+    pub after_look: AfterEdit,
+}
+
+impl Hooked {
+    fn looked<T>(&self, found: T) -> T {
+        let then = self.after_look.lock().unwrap().take();
+        if let Some(then) = then {
+            then();
+        }
+        found
+    }
 }
 
 impl Storage for Hooked {
@@ -50,7 +63,7 @@ impl Storage for Hooked {
         self.store.entry(node)
     }
     fn children(&self, node: &str, after: Option<&str>, limit: usize) -> Result<Vec<Entry>> {
-        self.store.children(node, after, limit)
+        self.looked(self.store.children(node, after, limit))
     }
     fn all_children(&self, node: &str, after: Option<&str>, limit: usize) -> Result<Vec<Entry>> {
         self.store.all_children(node, after, limit)
@@ -65,7 +78,7 @@ impl Storage for Hooked {
         self.store.ids_in(node, kinds, after, limit)
     }
     fn child(&self, node: &str, name: &str) -> Result<Option<Entry>> {
-        self.store.child(node, name)
+        self.looked(self.store.child(node, name))
     }
     fn trashed(&self, before: Option<(Time, String)>, limit: usize) -> Result<Vec<Entry>> {
         self.store.trashed(before, limit)
