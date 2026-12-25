@@ -507,7 +507,11 @@ async fn the_list_of_what_was_opened_ends() {
         (&sam, "opened_by", json!({})),
         (&ground.dana, "opened", json!({ "ref": "/work" })),
         // They can open nothing of it, so nothing ever fills their page.
-        (&ground.dana, "opened_by", json!({ "user": "sam", "through": "x" })),
+        (
+            &ground.dana,
+            "opened_by",
+            json!({ "user": "sam", "through": "x" }),
+        ),
     ] {
         let asked = ground.run(who, id, input);
         let answer = tokio::time::timeout(std::time::Duration::from_secs(20), asked).await;
