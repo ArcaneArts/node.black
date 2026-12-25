@@ -7,7 +7,8 @@ import { Canvas, Loading, NotHere, Nothing, say } from '@node-black/ui';
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { placeOf } from '../find/place.ts';
 import { useMe, useSetup, useVisit } from '../setup.tsx';
-import { NodeCard, textHosts } from '../text.tsx';
+import { NodeEmbed } from '../embed/embed.tsx';
+import { textHosts } from '../text.tsx';
 import { Changes } from './changes.tsx';
 import { lettersOf, useLetters } from './letters.ts';
 import { connectTo, sendWaiting, WAITING } from './together.ts';
@@ -112,8 +113,8 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
     return (
       <Canvas reason="A page as it looks when it is done" label={`${node.name}, as it was`} tall={!flows}>
         {what === 'page' && typeof older?.text === 'string'
-          ? <PageChanges before={older.text} after={old.text} show={hosts} Card={NodeCard} />
-          : <TextEditor id={`${node.ref}@${past.rev}`} file={old.text} show={show} locked Card={NodeCard} />}
+          ? <PageChanges before={older.text} after={old.text} show={hosts} Card={NodeEmbed} />
+          : <TextEditor id={`${node.ref}@${past.rev}`} file={old.text} show={show} locked Card={NodeEmbed} />}
       </Canvas>
     );
   }
@@ -125,7 +126,7 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
     <Canvas reason="Text is changed right where it is read" label={node.name} tall={!flows}>
       <div style={{ height: flows ? undefined : '100%' }} onFocus={() => can && onEditor(made.current)}>
         <TextEditor
-          id={alone ? `${node.ref} alone` : node.ref} file={resumed.current ?? start} show={show} locked={!can} focus={focus} Card={NodeCard}
+          id={alone ? `${node.ref} alone` : node.ref} file={resumed.current ?? start} show={show} locked={!can} focus={focus} Card={NodeEmbed}
           onSave={alone ? save : saved} {...(!alone && { live: together, onLive })}
           onChange={(one) => { if (alone) change(); onText?.(one.text, true); }}
           onTheirs={(one) => onText?.(one.text, false)}

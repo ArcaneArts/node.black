@@ -268,6 +268,11 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - "Save as a web page" was not tried with a page of hundreds of pictures. They are all in the one file.
 - Offline, search looks at titles and the first words of the latest 200 notes.
 - The list reads all notes somebody can open. With 5,000 of them it scrolls without a stutter in Chromium. More were not tried.
+- Only files, folders and notes show themselves in the middle of a note. Tables, calendars, channels, repositories and inboxes are a card with their name and what is going on. A driver changes that with `embed` in its `web/index.ts`.
+- A page of a PDF, a heading or some lines are chosen by writing `#page/3`, `#heading/What%20it%20is` or `#lines/10-24` behind the address in the file. There is no menu for it.
+- A checklist in a note that is shown in another one is not ticked there. It is opened first.
+- Whoever writes `![Lease](node:k29x)` puts the word "Lease" into the file. The page hides it from somebody who cannot open the lease, and the file itself, and an AI that reads it, still have it.
+- An AI that reads a note gets the file as it is, with the address of what is shown in it and not its contents.
 
 ## Repositories
 

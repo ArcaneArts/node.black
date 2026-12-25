@@ -48,7 +48,7 @@ export default function Pages({ src, name, not, at = 1 }: {
   );
 }
 
-interface Size { width: number; height: number }
+export interface Size { width: number; height: number }
 
 // inside a canvas: all pages, and how large they are
 function Sheets({ file, size, name, from }: { file: PDFDocumentProxy; size: Size; name: string; from: number }) {
@@ -162,7 +162,7 @@ function Sheets({ file, size, name, from }: { file: PDFDocumentProxy; size: Size
 }
 
 // inside a canvas: one page, drawn while it is near the screen
-function Sheet({ file, number, size: usual, wide, onGo }: { file: PDFDocumentProxy; number: number; size: Size; wide: number; onGo: (page: number) => void }) {
+export function Sheet({ file, number, size: usual, wide, onGo }: { file: PDFDocumentProxy; number: number; size: Size; wide: number; onGo: (page: number) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const words = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);

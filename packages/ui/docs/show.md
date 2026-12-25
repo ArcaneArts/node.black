@@ -52,6 +52,32 @@ A handful of rows, each with a name and at most one more line. In a panel, a pag
 />
 ```
 
+## Embed
+
+Something that lives elsewhere, in the middle of a text and alive. Its name leads to the thing itself, `note` says which part of it this is, and something long scrolls in its own frame. A driver says how its kinds look there with `embed` in its `web/index.ts`. Keep it to what somebody reading the text wants to see, and to one or two small things to do.
+
+```tsx
+<Embed name="holds.rs" note="lines 10 to 24" to="/at/code/holds.rs" lead={{ icon: NotebookText }}>
+  <Text>What is in it</Text>
+</Embed>
+```
+
+## EmbedPicture
+
+A picture in a text, with nothing around it. `instead` is for one that the browser cannot draw.
+
+```tsx
+<EmbedPicture src="/harbor.png" name="Harbor at dusk" to="/at/harbor.png" instead={<Text>harbor.png</Text>} />
+```
+
+## EmbedEmpty
+
+What stands in the text when the thing itself does not. `closed` is the same for something without access and something that is gone, and never says what it was. `waiting` calls `onNear` when it comes near the screen, so a page with fifty of them asks for the ones in sight.
+
+```tsx
+<EmbedEmpty why="closed" />
+```
+
 ## Checklist
 
 Things to tick off. For settings use `Switch`.

@@ -2,7 +2,7 @@
 // gives Markdown, so Word, a sheet, a mail and a web page all look like a page
 // here. How they look in the program that made them stays there.
 
-import { type FoundAt, NodeCard, placeOf, textHosts } from '@node-black/app';
+import { type FoundAt, NodeEmbed, placeOf, textHosts } from '@node-black/app';
 import { type Entry, useAsk, useClient } from '@node-black/client';
 import { TextEditor } from '@node-black/editor';
 import { Canvas, Loading } from '@node-black/ui';
@@ -30,7 +30,7 @@ export function Reading({ node, found, not }: {
   if (data.text.trim() === '') return not('There is no text in it.');
   return (
     <Canvas reason="The text of a file from another program" label={node.name}>
-      <TextEditor id={`${node.ref}/text.md`} file={data.text} show={show} locked Card={NodeCard} talks={marks} chosenTalk={marks[0]?.id ?? null} onTalk={() => found?.done()} />
+      <TextEditor id={`${node.ref}/text.md`} file={data.text} show={show} locked Card={NodeEmbed} talks={marks} chosenTalk={marks[0]?.id ?? null} onTalk={() => found?.done()} />
     </Canvas>
   );
 }
