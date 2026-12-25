@@ -192,6 +192,30 @@ impl Whole {
         }
     }
 
+    /// Takes one part out and leaves the others, with everything that is theirs.
+    pub fn remove_part(&mut self, part: usize) {
+        if self.series.parts.len() == 1 {
+            self.series.parts.clear();
+            self.series.own.clear();
+            self.guests.clear();
+            self.answers.clear();
+            self.details.clear();
+            self.reminder = None;
+            return;
+        }
+        let mine: Vec<Key> = self
+            .series
+            .own
+            .keys()
+            .filter(|key| self.series.part_of(**key) == Some(part))
+            .copied()
+            .collect();
+        self.series.own.retain(|key, _| !mine.contains(key));
+        // The part before must not take over what this one had.
+        self.series.cut(part.saturating_sub(1));
+        self.series.parts.remove(part);
+    }
+
     /// Hides what it is about, so others see only that somebody is busy.
     pub fn hide(&mut self) {
         if self.is_private() {

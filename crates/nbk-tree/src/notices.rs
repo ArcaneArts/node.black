@@ -210,7 +210,7 @@ impl Inner {
             id: it.number.to_string(),
             who: Some(self.who(&it.by)).filter(|who| who.user.is_some()),
             r#ref: about.parse().ok().or(Some(node.into())),
-            name: open.map(|(_, entry)| entry.name),
+            name: open.map(|(place, entry)| self.called(me, &place, &entry)),
             what: told.what,
             said: self.sentence(kind.as_deref().unwrap_or_default(), &line),
             file: it.blob,
@@ -569,6 +569,10 @@ impl Inner {
             return Ok(vec![]);
         };
         if me.id() == user && !me.ai {
+            return Ok(vec![]);
+        }
+        // Its own app shows it, and what is said in it is the notice.
+        if self.is_tucked(stored) {
             return Ok(vec![]);
         }
         let values = json!({ "name": stored.name, "level": share.level });
