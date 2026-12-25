@@ -60,7 +60,13 @@ pub(super) fn beside(git: &Git, other: &Path, folder: &Path) -> Result<Repo> {
     let new = tempfile::Builder::new().prefix("new-").tempdir_in(above);
     let new = new.map_err(|e| Error::disk(above, &e))?;
     let there = new.path().join("repository");
-    drop(make(git, &there, "main")?);
+    let made = make(git, &there, "main")?;
+    // Whoever is done takes their last branch away. Git keeps the one it thinks
+    // people start on, and here nobody starts on any.
+    let run = made
+        .run("config")
+        .args(["receive.denyDeleteCurrent", "ignore"]);
+    run.output()?;
     let objects = std::path::absolute(other.join("objects")).map_err(|e| Error::disk(other, &e))?;
     let from = std::path::absolute(folder.join("objects")).map_err(|e| Error::disk(folder, &e))?;
     let file = there.join("objects/info/alternates");
