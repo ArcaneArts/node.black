@@ -120,6 +120,8 @@ export function Facts({ facts }: { facts: readonly { name: string; value: ReactN
 export interface Did {
   id: string;
   who: string;
+  /** The AI or script that did it on their account, by its name. */
+  through?: string | undefined;
   /** After their name: `changed the title`. */
   did: string;
   at: number;
@@ -152,7 +154,7 @@ export function Feed<D extends Did>({ happened, title = 'Lately', most = 4, chos
         const inner = (
           <>
             <FaceAt who={one.who} px={20} here={one.now ?? false} />
-            <span>{person(one.who).name} {one.did}{one.about && <small>{one.about}</small>}</span>
+            <span>{person(one.who).name}{one.through && <small>, through {one.through},</small>} {one.did}{one.about && <small data-about>{one.about}</small>}</span>
             {!one.now && <Ago at={one.at} />}
           </>
         );

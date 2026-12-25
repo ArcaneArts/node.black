@@ -9,7 +9,7 @@ One page. The bar at the top says where you are, and everything scrolls under it
 - `main` is the one thing the page is for. On a phone it becomes a round button with only its icon, so give it one.
 - `tools` are up to three icons used all the time.
 - `panel` stands beside the page. Where there is no room it opens as a flyout. Use `narrow: 'gone'` for a look at something that opens anyway, and `narrow: 'foot'` for comments on a page with `History` at the bottom: on a phone their button stands next to it, which leaves more room for the name.
-- `foot` stays at the bottom: `Compose` or `History`.
+- `foot` stays at the bottom: `Compose` or `History`. For the same inside a panel there is `WithFoot`.
 - `room="reading"` for text and forms, `room="full"` for `Split` and `Canvas`.
 
 ```tsx
@@ -45,6 +45,16 @@ With a `title` it is the other way round: it stands around the `Screen`. The lis
     <Text>The messages</Text>
   </Screen>
 </Split>
+```
+
+## WithFoot
+
+For the contents of a panel, when something in it has to stay in sight: `foot` keeps its place at the bottom while the rest scrolls. It does the same where the panel opens as a flyout.
+
+```tsx
+<WithFoot foot={<Compose label="Reply" onSend={() => {}} />}>
+  <Text>A long thread</Text>
+</WithFoot>
 ```
 
 ## Section
