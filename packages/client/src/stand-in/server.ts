@@ -434,24 +434,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
         if (title < 0 && at < 0) return [];
         const from = Math.max(0, at - 40);
         const around = at < 0 ? '' : words.slice(from, at + like.length + 60).replace(/\s+/g, ' ');
-        return [{ ref: refOf(one.id), entry: entryOf(one), title: one.name, title_marks: title < 0 ? [] : [[title, title + like.length]], text: around, marks: at < 0 ? [] : [[at - from, at - from + like.length]], at: words ? (at < 0 ? 0 : from) : null, when: one.changed }];
+        return [{ ref: refOf(one.id), entry: entryOf(one), title: one.name, text: around, marks: at < 0 ? [] : [[at - from, at - from + like.length]], when: one.changed }];
       });
       return page(hits.sort((a, b) => a.title.toLowerCase().indexOf(like) - b.title.toLowerCase().indexOf(like) || names.compare(a.title, b.title)), after, limit);
-    },
-    suggest: ({ text, what, under, kind, limit }) => {
-      const like = text.trim().toLowerCase();
-      const offer = (one: Node, name: string, person: boolean): Answer<'suggest'> => {
-        const at = name.toLowerCase().indexOf(like);
-        if (at < 0) return [];
-        const { ref, above } = entryOf(one);
-        return [{ ref, name, kind: person ? '' : one.kind, user: person ? { id: one.id, name, avatar: one.avatar ?? false } : null, above: person ? [] : above, marks: like ? [[at, at + like.length]] : [] }];
-      };
-      const all = what ?? 'all';
-      const people = all === 'all' || all === 'people' ? [...nodes.values()].filter((one) => one.kind === 'user').flatMap((one) => offer(one, one.called ?? one.name, true)) : [];
-      const inTree = all === 'people' ? [] : readable(under).filter((one) => one.kind !== 'user' && (!kind || one.kind === kind) && (all !== 'folders' || holds(one))).flatMap((one) => offer(one, one.name, false));
-      // Whatever starts with it comes first, and then the shorter name.
-      const first = (one: { marks: [number, number][] }) => one.marks[0]?.[0] ?? 0;
-      return [...people, ...inTree].sort((a, b) => first(a) - first(b) || a.name.length - b.name.length).slice(0, limit ?? 8);
     },
     kinds: () => world.drivers.map((one) => one.manifest),
     create: ({ in: into, name, kind, text, rename }, _, bytes) => {

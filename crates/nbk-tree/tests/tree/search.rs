@@ -15,7 +15,9 @@ async fn stage() -> (Stage, TempDir) {
     let folder = tempfile::tempdir().unwrap();
     search(&stage, folder.path());
     stage.make("/", "Projects", "folder").await;
-    let plan = stage.make("/Projects", "Harbor plan.md", "note").await;
+    let plan = stage
+        .make("/Projects", "Harbor plan.md", "example_note")
+        .await;
     let text = "Paint the pier.\nThe crane comes in spring, says Zoë.";
     stage
         .ok(&stage.dana, "write", json!({ "ref": plan, "text": text }))
@@ -80,11 +82,9 @@ async fn it_finds_nodes_texts_and_records() {
     let hit = &page["items"][0];
     assert_eq!(
         hit["text"],
-        "The crane comes in spring, says Zoë."
-            .to_owned()
-            .replace("The", "…The")
+        "Paint the pier. The crane comes in spring, says Zoë."
     );
-    assert_eq!((&hit["marks"], &hit["at"]), (&json!([[5, 10]]), &json!(16)));
+    assert_eq!((&hit["marks"], &hit["at"]), (&json!([[20, 25]]), &json!(0)));
     // Only below a folder, and only one kind.
     let under = json!({ "text": "harbor", "under": "/users" });
     assert_eq!(stage.ok(dana, "search", under).await["items"], json!([]));
@@ -96,11 +96,10 @@ async fn it_finds_nodes_texts_and_records() {
 async fn nobody_finds_what_they_cannot_open() {
     let (stage, _folder) = stage().await;
     let sam = stage.person("Sam").await;
-    let secret = stage
-        .make("/users/sam", "Sams harbor diary.md", "note")
-        .await;
+    let diary = json!({ "in": "/users/sam", "name": "Sams harbor diary.note" });
+    stage.ok(&sam, "create", diary).await;
     settle(&stage).await;
-    assert!(find(&stage, &sam, "harbor").await == ["Sams harbor diary.md"]);
+    assert!(find(&stage, &sam, "harbor").await == ["Sams harbor diary.note"]);
     assert_eq!(
         find(&stage, &stage.dana, "diary").await,
         [""; 0],
@@ -141,7 +140,6 @@ async fn nobody_finds_what_they_cannot_open() {
             .await
             .is_empty()
     );
-    let _ = secret;
 }
 
 #[tokio::test(flavor = "multi_thread")]

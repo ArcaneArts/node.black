@@ -268,7 +268,7 @@ fn folders_kinds_people_and_times_narrow_it_down() {
 #[test]
 fn by_a_person_and_with_a_file() {
     let world = office();
-    let mut said = |part: &str, from: &str, has: nbk_driver::Value| {
+    let said = |part: &str, from: &str, has: nbk_driver::Value| {
         let facts = json!({ "from": from, "has": has });
         let piece = Piece {
             title: format!("crane {part}"),

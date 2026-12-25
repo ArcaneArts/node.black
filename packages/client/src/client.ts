@@ -71,9 +71,9 @@ export interface ClientOptions {
  * among them: a change that arrives hours late is worse than an error. */
 const WAITS: ReadonlySet<OpId> = new Set<OpId>(['create', 'link', 'move', 'trash', 'restore', 'write', 'merge', 'comment', 'set_comment', 'resolve', 'see_notices']);
 /** These look at everything, so any change may matter to them. */
-const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'suggest', 'backlinks', 'activity', 'changes', 'shared', 'list_trash', 'opened', 'opened_by', 'get_usage', 'users', 'connections', 'undo_since']);
+const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'backlinks', 'activity', 'changes', 'shared', 'list_trash', 'opened', 'opened_by', 'get_usage', 'users', 'connections', 'undo_since']);
 /** Not worth keeping on the device, or wrong as soon as it is old. */
-const FLEETING: ReadonlySet<OpId> = new Set<OpId>(['here', 'search', 'suggest', 'opened', 'opened_by', 'changes', 'connections']);
+const FLEETING: ReadonlySet<OpId> = new Set<OpId>(['here', 'search', 'opened', 'opened_by', 'changes', 'connections']);
 const FAST = 40;
 const SLOW = 400;
 const FRESH = 30_000;
