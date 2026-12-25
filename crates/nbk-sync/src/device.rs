@@ -3,13 +3,15 @@
 use crate::cache::Cache;
 use crate::clash::Here;
 use crate::db::{Db, Tx, all, id, one};
+use crate::folder::disk::{Disk, ThisDisk};
+use crate::folder::{self, Tended};
 use crate::server::Server;
 use crate::status::Moving;
 use crate::waiting::{self, Slot};
 use crate::{Error, Heard, Result, about, hold};
 use nbk_core::{NodeId, Time};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, RwLock};
 use std::time::Duration;
@@ -31,6 +33,9 @@ pub struct Settings {
     pub folder: String,
     /// See [`folder`](Settings::folder).
     pub file: String,
+    /// How often to look at a connected folder if nobody says that something
+    /// changed there.
+    pub look_often: Duration,
 }
 
 impl Default for Settings {
@@ -41,6 +46,7 @@ impl Default for Settings {
             part: 4 * 1024 * 1024,
             folder: "folder".into(),
             file: "file".into(),
+            look_often: Duration::from_secs(10),
         }
     }
 }
@@ -81,6 +87,10 @@ pub(crate) struct Inner {
     pub server: Arc<dyn Server>,
     pub db: Db,
     pub cache: Cache,
+    /// The folder with all of this.
+    pub place: PathBuf,
+    pub disk: Arc<dyn Disk>,
+    pub folders: Mutex<HashMap<i64, Tended>>,
     pub clock: Arc<dyn Clock>,
     pub settings: Settings,
     /// Taken for reading while contents are stored and not yet written down, and
@@ -118,6 +128,9 @@ pub(crate) struct Live {
     pub moving: BTreeMap<u64, Moving>,
     /// When to try again what the server did not take.
     pub unstick_at: Duration,
+    /// When to remove what nothing needs, and up to which tick.
+    pub clear_at: Duration,
+    pub cleared: i64,
     pub stop: bool,
 }
 
@@ -130,6 +143,8 @@ pub(crate) enum Job {
     Again,
     /// Send a change, by its number.
     Send(i64),
+    /// Bring a folder on this computer in step.
+    Tend(i64),
     /// Something about one node: `check`, `look`, `kind`, `records` or `fetch`.
     Node(&'static str, NodeId),
 }
@@ -155,13 +170,14 @@ impl Device {
     /// first time.
     pub fn open(folder: &Path, server: Arc<dyn Server>, settings: Settings) -> Result<Self> {
         let clock = Arc::new(ThisClock(std::time::Instant::now()));
-        Self::open_with(folder, server, settings, clock)
+        Self::open_with(folder, server, Arc::new(ThisDisk), settings, clock)
     }
 
-    /// The same with other clocks.
+    /// The same with another disk and other clocks.
     pub fn open_with(
         folder: &Path,
         server: Arc<dyn Server>,
+        disk: Arc<dyn Disk>,
         settings: Settings,
         clock: Arc<dyn Clock>,
     ) -> Result<Self> {
@@ -172,6 +188,9 @@ impl Device {
             server,
             db,
             cache,
+            place: folder.to_owned(),
+            disk,
+            folders: Mutex::default(),
             clock,
             settings,
             storing: RwLock::default(),
@@ -188,6 +207,13 @@ impl Device {
             crate::db::run(tx, "UPDATE waiting SET stuck = NULL", &[])?;
             Ok(())
         })?;
+        for root in it.db.read(folder::roots)? {
+            let new = Tended {
+                put: true,
+                ..Tended::default()
+            };
+            it.tended().insert(root.id, new);
+        }
         Ok(Self { it: Arc::new(it) })
     }
 
@@ -320,6 +346,7 @@ impl Inner {
     /// See [`Db::save`].
     pub fn save<T>(&self, work: impl FnOnce(&Tx<'_>) -> Result<T>) -> Result<T> {
         let (done, touched) = self.db.save(work)?;
+        self.stir(!touched.is_empty());
         touched
             .into_iter()
             .for_each(|it| self.tell(Heard::Node(it)));
@@ -329,6 +356,7 @@ impl Inner {
     /// See [`Db::note`].
     pub fn note<T>(&self, work: impl FnOnce(&Tx<'_>) -> Result<T>) -> Result<T> {
         let (done, touched) = self.db.note(work)?;
+        self.stir(!touched.is_empty());
         touched
             .into_iter()
             .for_each(|it| self.tell(Heard::Node(it)));
@@ -353,8 +381,24 @@ impl Inner {
         if paused {
             return Ok(Err(None));
         }
+        // Folders on this computer do not need a connection.
+        let mut soonest: Option<Duration> = None;
+        for (id, one) in self.tended().iter() {
+            let job = Job::Tend(*id);
+            let at = live.later.get(&job).map_or(Duration::ZERO, |(_, at)| *at);
+            let at = at.max(if one.put { one.rest } else { one.look_at });
+            if live.busy.contains(&job) {
+                continue;
+            }
+            if at <= now {
+                live.busy.insert(job.clone());
+                return Ok(Ok(job));
+            }
+            soonest = Some(soonest.map_or(at, |s| s.min(at)));
+        }
         if !live.online && now < live.ask_at {
-            return Ok(Err(Some(live.ask_at - now)));
+            let at = soonest.map_or(live.ask_at, |at| at.min(live.ask_at));
+            return Ok(Err(Some(at.saturating_sub(now))));
         }
         // Also now and then for no reason, in case nobody tells us.
         let late = now >= live.heard_at + LISTEN;
@@ -364,7 +408,6 @@ impl Inner {
             live.busy.insert(Job::CatchUp);
             return Ok(Ok(Job::CatchUp));
         }
-        let mut soonest: Option<Duration> = None;
         let waits = |soonest: &mut Option<Duration>, live: &Live, job: &Job| {
             let at = live.later.get(job).map(|(_, at)| *at);
             let Some(at) = at.filter(|at| *at > now) else {
@@ -419,6 +462,7 @@ impl Inner {
             Job::CatchUp => self.catch_up(),
             Job::Again => self.look_again(),
             Job::Send(seq) => self.send(*seq),
+            Job::Tend(folder) => self.tend(*folder),
             Job::Node("check", node) => self.check(node).map(|_| ()),
             Job::Node("look", node) => self.look(node),
             Job::Node("kind", node) => self.learn_kind(node),
@@ -439,8 +483,12 @@ impl Inner {
         let was_online = live.online;
         let e = match done {
             Ok(()) => {
-                (live.online, live.silent) = (true, 0);
                 live.later.remove(&job);
+                if let Job::Tend(_) = job {
+                    // That says nothing about the connection.
+                    return Ok(());
+                }
+                (live.online, live.silent) = (true, 0);
                 if job == Job::CatchUp {
                     live.heard = live.asked;
                     live.heard_at = now;
@@ -500,8 +548,9 @@ impl Inner {
 
     /// Stores contents on this device and writes down that they are here.
     pub fn keep_contents(&self, tx: &Tx<'_>, hash: &str, bytes: u64) -> Result<()> {
-        let sql = "INSERT OR IGNORE INTO contents (hash, bytes) VALUES (?1, ?2)";
-        crate::db::run(tx, sql, &[&hash, &(bytes as i64)])?;
+        let sql = "INSERT INTO contents (hash, bytes, stored) VALUES (?1, ?2, ?3)
+                   ON CONFLICT (hash) DO UPDATE SET stored = ?3";
+        crate::db::run(tx, sql, &[&hash, &(bytes as i64), &tx.tick()?])?;
         Ok(())
     }
 
@@ -509,7 +558,14 @@ impl Inner {
     pub fn held(&self, hash: &str) -> Result<Option<u64>> {
         let sql = "SELECT bytes FROM contents WHERE hash = ?1";
         let read = |r: &rusqlite::Row<'_>| Ok(r.get::<_, i64>(0)? as u64);
-        self.db.read(|c| one(c, sql, &[&hash], read))
+        if let Some(bytes) = self.db.read(|c| one(c, sql, &[&hash], read))? {
+            return Ok(Some(bytes));
+        }
+        let Some(path) = self.find_contents(hash)? else {
+            return Ok(None);
+        };
+        let seen = self.disk.look(&path).map_err(|e| Error::io(&path, &e))?;
+        Ok(seen.map(|seen| seen.bytes))
     }
 }
 

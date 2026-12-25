@@ -74,6 +74,8 @@ pub struct Actor {
     folder: PathBuf,
     room: Option<u64>,
     device: Option<Device>,
+    /// How often time passes until everything has come to rest.
+    pub naps: u32,
 }
 
 impl Actor {
@@ -88,6 +90,7 @@ impl Actor {
             Device::open_with(
                 &self.folder,
                 self.line.clone(),
+                Arc::new(crate::ThisDisk),
                 settings,
                 self.clock.clone(),
             )
@@ -127,7 +130,7 @@ impl Actor {
     pub fn settle(&mut self) -> Result<(), String> {
         self.device().nudge();
         // Whatever failed is tried again after a while, so time passes twice.
-        let mut naps = 2;
+        let mut naps = self.naps;
         for _ in 0..5000 {
             if self.step()? {
                 continue;
@@ -145,9 +148,11 @@ impl Actor {
 
 /// Something that was saved on a device, and may not get lost.
 #[derive(Debug, Clone)]
-enum Saved {
+pub enum Saved {
     /// Contents, and what somebody saw before they wrote over it.
     Contents(String, Option<String>),
+    /// The same for a file on a disk. It was only seen if it stayed for a while.
+    OnDisk(String, Option<String>),
     /// One value of a field.
     Field(String),
 }
@@ -156,9 +161,9 @@ pub struct Play {
     pub dice: Dice,
     pub world: Arc<Mutex<World>>,
     pub actors: Vec<Actor>,
-    saved: Vec<(&'static str, Saved)>,
+    pub saved: Vec<(&'static str, Saved)>,
     /// Contents that somebody saw in something they threw away.
-    thrown: BTreeSet<String>,
+    pub thrown: BTreeSet<String>,
     /// Folders that somebody threw away without having looked into them. That
     /// means everything in them.
     unseen: BTreeSet<NodeId>,
@@ -210,6 +215,7 @@ impl Play {
             folder: folder.path().join(name),
             room,
             device: None,
+            naps: 2,
         };
         let actors = vec![
             actor("Sam's Mac", "sam", None),
@@ -590,8 +596,19 @@ impl Play {
         Ok(())
     }
 
+    /// Whether somebody can open something right now.
+    pub fn may_open(&self, who: usize, node: &NodeId) -> bool {
+        let world = crate::hold(&self.world);
+        world.level(&self.actors[who].user, node).is_some()
+    }
+
     /// Everybody has a connection again and all the time they need.
     pub fn end(&mut self) -> Result<(), String> {
+        self.settle_all()?;
+        self.look()
+    }
+
+    pub fn settle_all(&mut self) -> Result<(), String> {
         self.tell("everything calms down".into());
         for actor in &mut self.actors {
             actor.line.plug(true);
@@ -612,7 +629,7 @@ impl Play {
                 actor.settle()?;
             }
         }
-        self.look()
+        Ok(())
     }
 
     /// Whether everything is the same everywhere, and nothing is lost.
@@ -667,16 +684,28 @@ impl Play {
             .saved
             .iter()
             .filter_map(|(_, saved)| match saved {
-                Saved::Contents(_, on) => on.as_ref(),
+                Saved::Contents(_, on) | Saved::OnDisk(_, on) => on.as_ref(),
                 Saved::Field(..) => None,
             })
             .collect();
         for (who, saved) in &self.saved {
-            if let Saved::Contents(hash, _) = saved
+            if let Saved::Contents(hash, _) | Saved::OnDisk(hash, _) = saved
                 && !over.contains(hash)
                 && !seen.contains(hash)
             {
-                return Err(format!("{who} saved {hash}, and nobody would find it"));
+                let holds = |node: &&super::world::Node| node.versions.iter().any(|v| v.1 == *hash);
+                let place = world.nodes.iter().filter(|(_, node)| holds(node));
+                let place = place.map(|(id, node)| {
+                    let way: Vec<_> = world.way(id).iter().map(NodeId::to_string).collect();
+                    let short = |hash: &String| hash[..6].to_owned();
+                    let versions: Vec<_> = node.versions.iter().map(|v| short(&v.1)).collect();
+                    format!("{way:?} {} {versions:?} {:?}", node.name, node.trashed)
+                });
+                let place: Vec<_> = place.collect();
+                let short = &hash[..6];
+                return Err(format!(
+                    "{who} saved {short}, and nobody would find it in {place:?}"
+                ));
             }
         }
         let versions = world.nodes.values().flat_map(|node| &node.versions);
@@ -685,6 +714,8 @@ impl Play {
         for (who, saved) in &self.saved {
             let there = match saved {
                 Saved::Contents(hash, _) => found.contains(hash),
+                // Checked above.
+                Saved::OnDisk(..) => true,
                 Saved::Field(value) => fields.contains(value),
             };
             if !there {
@@ -811,6 +842,11 @@ impl Play {
         }
     }
 
+    /// Writes something into the story.
+    pub fn also(&mut self, what: Vec<String>) {
+        self.story.extend(what);
+    }
+
     /// The last things that happened, for whoever has to find out why.
     pub fn story(&self) -> String {
         let from = self.story.len().saturating_sub(40);
@@ -852,7 +888,7 @@ pub fn play(seed: u64, rounds: usize, trouble: Trouble) -> Result<(), String> {
     done.map_err(|e| format!("seed {seed}, {rounds} rounds: {e}\n{}", play.story()))
 }
 
-fn number(name: &str, or: usize) -> usize {
+pub fn number(name: &str, or: usize) -> usize {
     std::env::var(name)
         .ok()
         .and_then(|n| n.parse().ok())
@@ -868,6 +904,15 @@ fn play_many(
     trouble: Trouble,
     flaw: Option<&'static str>,
 ) -> Result<u64, String> {
+    side_by_side(seeds, flaw, |seed| play(seed, rounds, trouble))
+}
+
+/// Plays anything with many seeds, a few at a time.
+pub fn side_by_side(
+    seeds: std::ops::Range<u64>,
+    flaw: Option<&'static str>,
+    play: impl Fn(u64) -> Result<(), String> + Sync,
+) -> Result<u64, String> {
     let next = AtomicU64::new(seeds.start);
     let played = AtomicU64::new(0);
     let failed = Mutex::new(None);
@@ -882,7 +927,7 @@ fn play_many(
                     if seed >= seeds.end || over {
                         return;
                     }
-                    match faults::with_flaw(flaw, || play(seed, rounds, trouble)) {
+                    match faults::with_flaw(flaw, || play(seed)) {
                         Ok(()) => played.fetch_add(1, Ordering::Relaxed),
                         Err(e) => {
                             crate::hold(&failed).get_or_insert(e);

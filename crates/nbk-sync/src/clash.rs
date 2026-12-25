@@ -231,6 +231,7 @@ fn adopt(tx: &Tx<'_>, here: &Here, ours: &Node, theirs: &Node) -> Result<()> {
         "UPDATE nodes SET parent = ?2 WHERE parent = ?1",
         &[&old, &new],
     )?;
+    crate::folder::adopt(tx, &ours.id, &theirs.id)?;
     nodes::forget(tx, &ours.id)?;
     let mut now = nodes::get(tx, &theirs.id)?;
     now.chosen |= ours.chosen;
@@ -318,7 +319,7 @@ fn replace_with_copy(
 
 /// A folder that is there, for something that has to go into this one. If
 /// somebody threw it away, there is a new one with the same name where it was.
-fn live_folder(tx: &Tx<'_>, here: &Here, folder: &NodeId) -> Result<Option<NodeId>> {
+pub(crate) fn live_folder(tx: &Tx<'_>, here: &Here, folder: &NodeId) -> Result<Option<NodeId>> {
     if is_live(tx, folder)? {
         return Ok(Some(folder.clone()));
     }
@@ -561,7 +562,7 @@ fn copy_out(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
             || node
                 .hash
                 .as_ref()
-                .is_some_and(|h| nodes::is_held(tx, h) == Ok(true))
+                .is_some_and(|h| nodes::is_near(tx, h) == Ok(true))
         {
             waiting::add(tx, None, Some(&copy), Some(&folder), &make, here.now)?;
             let mut new = Node::new(copy.clone(), Some(folder), "", "", node.holds);

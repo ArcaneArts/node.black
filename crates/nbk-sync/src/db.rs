@@ -118,8 +118,53 @@ CREATE TABLE notes (
 
 -- Contents in the folder next to this file.
 CREATE TABLE contents (
-  hash  TEXT PRIMARY KEY,
-  bytes INTEGER NOT NULL
+  hash   TEXT PRIMARY KEY,
+  bytes  INTEGER NOT NULL,
+  -- The tick at which they were stored.
+  stored INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+-- The hashes of contents that the server has or had. So they are safe there.
+CREATE TABLE versions (
+  hash TEXT PRIMARY KEY
+) STRICT, WITHOUT ROWID;
+
+-- Folders on this computer that are kept in step with a node.
+CREATE TABLE folders (
+  id    INTEGER PRIMARY KEY AUTOINCREMENT,
+  node  TEXT NOT NULL,
+  path  TEXT NOT NULL UNIQUE,
+  -- We put it there.
+  made  INTEGER NOT NULL,
+  -- Is also in a file inside it, so we know it again.
+  mark  TEXT NOT NULL,
+  state TEXT NOT NULL
+) STRICT;
+
+-- What was on the disk when we last looked, or put it there.
+CREATE TABLE files (
+  folder    INTEGER NOT NULL,
+  node      TEXT NOT NULL,
+  -- The node of the folder it is in. Null if it is not there yet.
+  parent    TEXT,
+  name      TEXT NOT NULL,
+  is_folder INTEGER NOT NULL,
+  hash      TEXT,
+  seen      TEXT,
+  -- What is about to be done with it.
+  next      TEXT,
+  PRIMARY KEY (folder, node)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX files_in ON files (folder, parent);
+CREATE INDEX files_with ON files (hash) WHERE hash IS NOT NULL;
+
+-- What is not kept in step in a folder, and why.
+CREATE TABLE problems (
+  folder INTEGER NOT NULL,
+  path   TEXT NOT NULL,
+  why    TEXT NOT NULL,
+  at     INTEGER NOT NULL,
+  PRIMARY KEY (folder, path)
 ) STRICT, WITHOUT ROWID;
 
 -- What there is to do, apart from what waits to go out.

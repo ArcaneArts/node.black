@@ -479,7 +479,9 @@ impl Inner {
             }
         }
         for hash in found {
-            if let Some(bytes) = self.held(hash)?.filter(|_| is_hash(hash)) {
+            if is_hash(hash)
+                && let Some(bytes) = self.held(hash)?
+            {
                 self.upload("", hash, bytes)?;
             }
         }
@@ -488,13 +490,20 @@ impl Inner {
 
     fn upload(&self, name: &str, hash: &str, bytes: u64) -> Result<()> {
         let server = &*self.server;
-        let mut file = self.cache.read(hash)?;
-        let place = self.cache.place(hash);
+        // It can be in somebody's folder, where it may change while we read. The
+        // server checks the hash of the whole, and so do we.
+        let Some(place) = self.find_contents(hash)? else {
+            return Err(Error::Busy { file: name.into() });
+        };
+        let mut file = std::fs::File::open(&place).map_err(|e| Error::io(&place, &e))?;
         let about = |e: std::io::Error| Error::io(&place, &e);
         let moving = self.moving(name, Way::Up, bytes, 0);
         let mut part = Vec::new();
         if bytes <= self.settings.part {
             file.read_to_end(&mut part).map_err(about)?;
+            if crate::cache::hash_of(&part) != hash {
+                return Err(Error::Busy { file: name.into() });
+            }
             let blob = send(server, op::Upload { label: None }, part)?;
             if blob.id != hash {
                 return Err(Error::Damaged { file: name.into() });

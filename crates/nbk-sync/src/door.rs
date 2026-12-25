@@ -191,7 +191,7 @@ impl Inner {
     }
 
     /// The same, and asks the server if this device does not know it yet.
-    fn learn(&self, target: &Target) -> Result<NodeId> {
+    pub(crate) fn learn(&self, target: &Target) -> Result<NodeId> {
         if let Some(node) = self.known(target)? {
             return Ok(node.id);
         }
@@ -440,8 +440,8 @@ impl Inner {
         if self.held(&hash)?.is_none() {
             return Ok(self.server.open(read)?);
         }
-        let mut file = self.cache.read(&hash)?;
-        let place = self.cache.place(&hash);
+        let place = self.find_contents(&hash)?.ok_or_else(offline)?;
+        let mut file = std::fs::File::open(&place).map_err(|e| Error::io(&place, &e))?;
         let about = |e: std::io::Error| Error::io(&place, &e);
         let size = file.metadata().map_err(about)?.len();
         let from = read.from.unwrap_or(0).min(size);
@@ -553,7 +553,7 @@ impl Inner {
         Ok(Ran::Done(Answer::Create(Made { entry, reply })))
     }
 
-    fn kind_by_name(&self, conn: &Connection, name: &str) -> Result<String> {
+    pub(crate) fn kind_by_name(&self, conn: &Connection, name: &str) -> Result<String> {
         let ending = name
             .rsplit_once('.')
             .map(|(_, ending)| ending.to_lowercase());
@@ -857,7 +857,7 @@ impl Device {
             let inside = node.told.as_ref().and_then(|told| told.inside);
             let records = node.whole || inside.is_none();
             Ok(match &node.hash {
-                Some(hash) => nodes::is_held(c, hash)? && records,
+                Some(hash) => nodes::is_near(c, hash)? && records,
                 None => records && (!node.holds || node.listed),
             })
         })?;

@@ -19,7 +19,6 @@ pub(crate) struct Cache {
 }
 
 /// The hash of some bytes, as text.
-#[cfg(test)]
 pub(crate) fn hash_of(bytes: &[u8]) -> String {
     text(Sha256::digest(bytes).as_slice())
 }

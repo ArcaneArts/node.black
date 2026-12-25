@@ -80,6 +80,9 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, entry: Entry, from: From) -> Result
     };
     // If we threw it away as well, it does not matter who was first.
     let by_us = from == From::Us || waits.iter().any(|w| matches!(w.what, What::Trash { .. }));
+    if let Some(hash) = &entry.hash {
+        crate::folder::put::note_version(tx, hash)?;
+    }
     if before.as_ref().is_none_or(|_| changed) {
         node.since = entry.rev.unwrap_or(0);
     }

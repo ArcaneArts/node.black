@@ -27,8 +27,10 @@ pub struct Status {
     pub stuck: Vec<Stuck>,
     /// What people should know, by number.
     pub notes: Vec<(i64, Note)>,
-    /// The bytes on this device.
+    /// The bytes on this device, without what is in connected folders.
     pub bytes: u64,
+    /// Folders on this computer that are kept in step.
+    pub folders: Vec<crate::Folder>,
 }
 
 /// Something on its way.
@@ -78,6 +80,9 @@ pub enum Heard {
     Online(bool),
     /// There is a new notice for whoever this device belongs to.
     Notice(Box<nbk_core::Notice>),
+    /// A folder on this computer is doing something else than before. See
+    /// [`Device::folders`].
+    Folder(i64),
     /// Something did not work, and is tried again.
     Trouble(Error),
 }
@@ -134,6 +139,7 @@ impl Device {
             let live = self.it.live();
             (live.online, live.moving.values().cloned().collect())
         };
+        let folders = self.folders().map_err(Error::Server)?;
         self.it.db.read(|c| {
             let count = |sql: &str| -> Result<i64> {
                 Ok(one(c, sql, &[], |r| Ok(r.get(0)?))?.unwrap_or_default())
@@ -162,6 +168,7 @@ impl Device {
                 coming: count("SELECT count(*) FROM todo WHERE what IN ('fetch', 'records')")?
                     as usize,
                 moving,
+                folders,
                 stuck,
                 notes: notes::list(c)?,
                 bytes: count("SELECT ifnull(sum(bytes), 0) FROM contents")? as u64,

@@ -9,9 +9,13 @@
 //! happens when two sides did something different, and `docs/DESIGN.md` explains
 //! it.
 //!
+//! A real folder on this computer can be [connected](Device::connect) to a node,
+//! and is kept in step both ways.
+//!
 //! This runs inside the desktop app and inside every phone app. So it has no
-//! window and no server, and reaches the server through one trait, [`Server`].
-//! It waits for the disk and the network, and brings its own threads.
+//! window and no server, and reaches the server through one trait, [`Server`],
+//! and folders through another, [`Disk`]. It waits for both, and brings its own
+//! threads.
 
 #[macro_use]
 mod faults;
@@ -19,10 +23,12 @@ mod faults;
 mod about;
 mod cache;
 mod clash;
+mod command;
 mod db;
 mod device;
 mod door;
 mod error;
+mod folder;
 mod hear;
 mod nodes;
 mod notes;
@@ -36,9 +42,12 @@ mod tests;
 mod waiting;
 mod work;
 
+pub use command::{Line, Sync, sync};
 pub use device::{Clock, Device, Settings, Step};
 pub use door::Ran;
 pub use error::{Error, Result};
+pub use folder::disk::{Disk, NewFile, Seen, Shape, Source, ThisDisk};
+pub use folder::{Away, Connect, Decision, Folder, FolderState, Problem, Why};
 pub use nodes::Keep;
 pub use notes::Note;
 pub use server::Server;

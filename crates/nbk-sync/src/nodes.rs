@@ -351,7 +351,7 @@ fn want(tx: &Tx<'_>, node: &Node) -> Result<()> {
     }
     if let Some(hash) = &told.hash
         && node.hash.as_ref() == Some(hash)
-        && !is_held(tx, hash)?
+        && !is_near(tx, hash)?
     {
         todo(tx, "fetch", &node.id)?;
     }
@@ -365,6 +365,11 @@ fn want(tx: &Tx<'_>, node: &Node) -> Result<()> {
 pub(crate) fn is_held(conn: &Connection, hash: &str) -> Result<bool> {
     let sql = "SELECT 1 FROM contents WHERE hash = ?1";
     Ok(one(conn, sql, &[&hash], |_| Ok(()))?.is_some())
+}
+
+/// Whether contents are on this device, also if only in somebody's folder.
+pub(crate) fn is_near(conn: &Connection, hash: &str) -> Result<bool> {
+    Ok(is_held(conn, hash)? || !crate::folder::with_hash(conn, hash)?.is_empty())
 }
 
 /// Notes something to do about a node.

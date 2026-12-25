@@ -63,7 +63,47 @@ impl Inner {
                 break;
             }
         }
-        self.unstick()
+        self.unstick()?;
+        self.clear_useless()
+    }
+
+    /// Removes contents that nothing needs any more: old versions that went out,
+    /// uploads that nobody used. Only what was already there the last time, so
+    /// that nothing goes that somebody is about to mention.
+    fn clear_useless(&self) -> Result<()> {
+        let now = self.clock.running();
+        let before = {
+            let mut live = self.live();
+            if now < live.clear_at {
+                return Ok(());
+            }
+            live.clear_at = now + std::time::Duration::from_secs(10 * 60);
+            live.cleared
+        };
+        let Ok(_alone) = self.storing.try_write() else {
+            return Ok(());
+        };
+        let (gone, tick) = self.note(|tx| {
+            let needed = self.unsent(tx)?;
+            // Where a copy takes no room, it stays, because it is safer than a file
+            // that anybody can change.
+            let near = match cfg!(target_vendor = "apple") {
+                true => "",
+                false => "OR hash IN (SELECT hash FROM files WHERE parent IS NOT NULL)",
+            };
+            let sql = format!(
+                "SELECT hash FROM contents WHERE stored <= ?1
+                 AND (hash NOT IN (SELECT hash FROM nodes WHERE hash IS NOT NULL) {near})"
+            );
+            let all: Vec<String> = all(tx, &sql, &[&before], |r| Ok(r.get(0)?))?;
+            let gone: Vec<String> = all.into_iter().filter(|h| !needed.contains(h)).collect();
+            for hash in &gone {
+                run(tx, "DELETE FROM contents WHERE hash = ?1", &[hash])?;
+            }
+            Ok((gone, tx.tick()?))
+        })?;
+        self.live().cleared = tick;
+        gone.iter().try_for_each(|hash| self.cache.remove(hash))
     }
 
     /// Now and then, what the server did not take is tried again.
@@ -512,9 +552,14 @@ impl Inner {
     /// The hashes of contents that may not be cleared.
     fn needed(&self, conn: &rusqlite::Connection) -> Result<HashSet<String>> {
         let sql = "SELECT DISTINCT hash FROM nodes WHERE keep = 2 AND hash IS NOT NULL";
-        let mut out: HashSet<String> = all(conn, sql, &[], |r| Ok(r.get(0)?))?
-            .into_iter()
-            .collect();
+        let mut out = self.unsent(conn)?;
+        out.extend(all(conn, sql, &[], |r| Ok(r.get::<_, String>(0)?))?);
+        Ok(out)
+    }
+
+    /// The hashes of contents that are nowhere else.
+    pub(crate) fn unsent(&self, conn: &rusqlite::Connection) -> Result<HashSet<String>> {
+        let mut out = HashSet::new();
         if !broken!("clears what the server does not have") {
             for wait in crate::waiting::everything(conn)? {
                 out.extend(wait.contents().map(|(hash, _)| hash.to_owned()));
