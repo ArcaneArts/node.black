@@ -18,6 +18,8 @@ export async function find(query: string, want: 'anything' | 'people'): Promise<
   await new Promise((done) => setTimeout(done, 20));
   const words = query.toLowerCase().split(' ').filter(Boolean);
   const fits = NODES.filter((one) => words.every((word) => one.name.toLowerCase().split(/[\s.]/).some((part) => part.startsWith(word))));
+  // Nothing is called that yet, so it can be made. That takes a moment.
+  if (want === 'anything' && fits.length === 0 && /^[A-Z]\w{3}/.test(query)) return [{ address: '', name: query, about: 'New page', make: () => new Promise((made) => setTimeout(() => made({ address: 'node:made', name: query }), 300)) }];
   return want === 'people' ? fits.toSorted((a, b) => Number(b.person ?? false) - Number(a.person ?? false)) : fits;
 }
 

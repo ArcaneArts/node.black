@@ -607,6 +607,12 @@ impl Storage for Store {
     }
 
     fn point(&self, from: &str, to: Vec<String>) -> Result<()> {
+        // Texts are read again after every change, and few of them point somewhere
+        // else then. Most point nowhere.
+        let points = |conn: &_| central::points_there(conn, from, Found::Text, &to);
+        if self.central.read(points)? {
+            return Ok(());
+        }
         let from = from.to_owned();
         self.central
             .write(move |conn| central::point(conn, &from, Found::Text, &to))

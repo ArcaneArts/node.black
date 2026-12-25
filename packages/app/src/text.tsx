@@ -1,11 +1,12 @@
 // What text may ask of the app, in a page as well as in a comment: things to
 // link to, pictures, and where a link goes.
 
-import { type Client, type Entry, hasPath, isRef, pathOf, useNode } from '@node-black/client';
+import { type Client, type Entry, hasPath, isRef, newId, pathOf, useNode } from '@node-black/client';
 import type { Kind } from '@node-black/editor';
 import { List, say } from '@node-black/ui';
 import { go, toPath, toRef } from './route.ts';
-import { useKinds } from './setup.tsx';
+import { useKinds, useWay } from './setup.tsx';
+import { nameFor, titleOf } from './text/names.ts';
 
 export type TextHosts = Pick<Extract<Kind, { kind: 'page' }>, 'find' | 'open' | 'picture' | 'add'>;
 
@@ -37,10 +38,11 @@ export const plainly = (markdown: string): string => markdown
   .replace(/\s+/g, ' ')
   .trim();
 
-/** For `TextEditor`, and without a node for comments and messages. Links and
+/** For `TextEditor`, and without a node for comments and messages. `visit` is
+ * `useVisit()`. Links and
  * pictures with a plain path start at the folder the node is in, and files that
  * are dropped into the text go there. */
-export function textHosts(client: Client, node?: Pick<Entry, 'above'>): TextHosts {
+export function textHosts(client: Client, node?: Pick<Entry, 'above'>, visit: (ref: string) => void = (ref) => go(toRef(ref))): TextHosts {
   const into = node?.above.at(-1);
   const parent = node && into && { ...into, above: node.above.slice(0, -1) };
   // Without a path to it, nothing beside this page can be named.
@@ -48,20 +50,29 @@ export function textHosts(client: Client, node?: Pick<Entry, 'above'>): TextHost
   return {
     find: async (query, want) => {
       if (want === 'people') return (await client.ask('users', { text: query, limit: 8 })).items.map((one) => ({ address: `node:${one.id}`, name: one.name, about: one.avatar ? 'AI' : one.handle, person: true }));
-      if (!query) return [];
-      return (await client.ask('search', { text: query, limit: 8 })).items.map((one) => ({ address: one.ref, name: one.title, about: pathOf(one.entry) }));
+      const found = (await client.ask('suggest', { text: query, limit: 8 }).catch(() => [])).map((one) => (one.user
+        ? { address: `node:${one.user.id}`, name: one.name, about: one.user.avatar ? 'AI' : 'Person', person: true }
+        : { address: one.ref, name: titleOf(one.name), about: one.above.map((each) => each.name).join(' / ') }));
+      // A link can come before what it leads to.
+      const name = query.trim();
+      if (!parent || client.entry(parent.ref)?.level === 'read' || name.length < 2 || found.some((one) => one.name.toLowerCase() === name.toLowerCase())) return found;
+      return [...found, { address: '', name, about: 'New note', make: async () => {
+        const id = newId();
+        client.do('create', { in: parent.ref, id, name: nameFor(name), kind: 'note', text: `# ${name}\n\n`, rename: true });
+        return { address: `node:${id}`, name };
+      } }];
     },
     open: (to) => {
       if ('name' in to) {
         void client.ask('search', { text: to.name, limit: 5 }).then(({ items }) => {
           const found = items.find((one) => one.title.toLowerCase().replace(/\.\w+$/, '') === to.name.toLowerCase()) ?? items[0];
-          if (found) go(toRef(found.ref));
+          if (found) visit(found.ref);
           else say(`There is nothing called ${to.name}`);
         });
         return;
       }
       const path = pathFrom(folder, to.address);
-      if (isRef(to.address)) go(toRef(to.address));
+      if (isRef(to.address)) visit(to.address);
       else if (/^(https?|mailto|tel):/i.test(to.address)) window.open(to.address, '_blank', 'noopener,noreferrer');
       else if (path) go(toPath(path));
     },
@@ -85,5 +96,6 @@ export function textHosts(client: Client, node?: Pick<Entry, 'above'>): TextHost
 export function NodeCard({ address, words }: { address: string; words: string }) {
   const { data } = useNode(isRef(address) ? address : null);
   const { leadOf, nameOf } = useKinds();
-  return <List label={words} rows={[{ id: address, name: data?.name ?? words, note: data ? nameOf(data) : undefined, to: toRef(address), ...(data && leadOf(data)) }]} />;
+  const way = useWay();
+  return <List label={words} rows={[{ id: address, name: data?.name ?? words, note: data ? nameOf(data) : undefined, to: way(address, data?.kind), ...(data && leadOf(data)) }]} />;
 }
