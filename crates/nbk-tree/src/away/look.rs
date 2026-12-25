@@ -11,7 +11,7 @@ use crate::find::Found;
 use crate::people::Me;
 use crate::place::Place;
 use crate::{Inner, Tree, hold, ids, stored};
-use nbk_core::{Error, NodeId, Result, Time, name_key};
+use nbk_core::{Error, NodeId, Result, Time, check_name, name_key};
 use nbk_driver::{Blob, Change, FileThere, Outcome, There, Undo};
 use nbk_store::{Base, Create, Edit, Entry as Stored, Held, Keep, Line, Save, To};
 use serde::{Deserialize, Serialize};
@@ -67,6 +67,8 @@ struct Looking<'a> {
     at: &'a str,
     /// Nobody has ever looked into it.
     first: bool,
+    /// It is in the trash here, and about to be removed over there.
+    thrown: bool,
     /// When it began.
     start: Time,
     /// Limited folders in here, with what was known to be in each.
@@ -193,6 +195,7 @@ impl Inner {
             way,
             at,
             first,
+            thrown: self.place(folder)?.0.in_trash().is_some(),
             start: (self.clock)(),
             closed,
         })
@@ -265,7 +268,7 @@ impl Inner {
         }
         let (mut next, mut count) = (None::<String>, 0);
         let (mut fresh, mut gone) = (Vec::new(), Vec::new());
-        let mut changed = Vec::new();
+        let (mut changed, mut called) = (Vec::new(), Vec::new());
         loop {
             let list = it.way.there()?.list(&it.way.cx, it.at, next.as_deref());
             let page = self.ask_there(it.way, work, list)?;
@@ -282,6 +285,9 @@ impl Inner {
                         fresh.push(thing);
                     }
                     Some((id, known)) => {
+                        if known.shown.is_some() {
+                            called.push((id.clone(), known.clone()));
+                        }
                         let news = known.file.as_ref().zip(thing.file);
                         if let Some((was, is)) = news.filter(|(was, is)| was.version != is.version)
                         {
@@ -325,7 +331,37 @@ impl Inner {
             self.is_gone(it, &id, &known)?;
         }
         self.bring_in(it, fresh, work)?;
+        for (id, known) in called {
+            self.gets_its_name(it, &id, &known)?;
+        }
         self.tell();
+        Ok(())
+    }
+
+    /// Something had to be called something else here, because another thing had its
+    /// name. Once that is free, it gets it.
+    fn gets_its_name(&self, it: &Looking<'_>, id: &NodeId, known: &Known) -> Result<()> {
+        let entry = match self.place(id) {
+            Err(Error::NotFound { .. }) => return Ok(()),
+            found => found?.1,
+        };
+        let is_free = check_name(&known.name).is_ok()
+            && self
+                .child(it.folder, &known.name)?
+                .is_none_or(|other| other.id == entry.id);
+        if !is_free || !known.is_in_place(&entry) || entry.trashed.is_some() {
+            return Ok(());
+        }
+        let to = To::Place {
+            parent: it.folder.to_string(),
+            name: known.name.clone(),
+        };
+        self.edit_there(&entry, to, vec![])?;
+        // As it is known by now, and not when this look began.
+        if let Some(known) = self.known(id)? {
+            let shown = None;
+            self.note_known(vec![(id.clone(), Some(Known { shown, ..known }))])?;
+        }
         Ok(())
     }
 }
@@ -691,7 +727,8 @@ impl Inner {
         let mut taken = HashSet::new();
         let mut new = Vec::new();
         for thing in fresh {
-            if self.comes_back(it, &gone, &thing)? || self.is_here(it, &thing)? {
+            // Whatever somebody made here since goes before what was there once.
+            if self.is_here(it, &thing)? || self.comes_back(it, &gone, &thing)? {
                 continue;
             }
             if thing.file.is_none() && self.is_a_closed_one(it, &thing, work)? {
@@ -888,13 +925,15 @@ impl Inner {
             return Ok(false);
         }
         if let Some(known) = self.known(&id)? {
-            // It is on its way to this name, and part of it may have arrived.
-            return Ok(!known.is_in_place(&entry));
+            // Or it is on its way to this name, or arrived after this look began.
+            let arrived = known.folder == *it.folder && known.name == thing.name;
+            return Ok(arrived || !known.is_in_place(&entry) && !it.thrown);
         }
         let file = match (&thing.file, self.drivers.holds_nodes(&entry.kind)) {
             (None, true) => None,
             // The one here is on its way there. Whoever carries it finds this one.
-            (Some(_), false) if entry.lies == nbk_store::Lies::Here => return Ok(true),
+            // In the trash it stays here, and the other one is another thing.
+            (Some(_), false) if entry.lies == nbk_store::Lies::Here => return Ok(!it.thrown),
             (Some(_), false) => Some(KnownFile {
                 // Not known, so the contents are compared by the next look.
                 version: String::new(),

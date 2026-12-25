@@ -4,7 +4,7 @@
 
 use crate::stage::Did;
 use nbk_driver::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
@@ -38,6 +38,10 @@ pub struct Inside {
     pub page: usize,
     pub reads: usize,
     pub lists: usize,
+    /// Every text that was ever in here.
+    pub ever: BTreeSet<String>,
+    /// Every text that node.black replaced or removed.
+    pub taken: BTreeSet<String>,
 }
 
 impl Inside {
@@ -51,6 +55,7 @@ impl Inside {
         if let Some(keeps) = &mut self.keeps {
             keeps.insert((at.into(), self.count), text.into());
         }
+        self.ever.insert(text.into());
         let new = Some((text.as_bytes().to_vec(), self.count));
         self.things.insert(at.into(), new);
     }
@@ -84,6 +89,20 @@ impl Inside {
             None => format!("{path}/"),
         };
         self.things.iter().map(one).collect()
+    }
+
+    /// Every path, and whether it is a folder.
+    pub fn paths(&self) -> Vec<(String, bool)> {
+        let all = self.things.iter();
+        all.map(|(path, it)| (path.clone(), it.is_none())).collect()
+    }
+
+    /// Notes what is about to go because we said so.
+    fn takes(&mut self, at: &str) {
+        if let Some(Some((bytes, _))) = self.things.get(at) {
+            self.taken
+                .insert(String::from_utf8_lossy(bytes).into_owned());
+        }
     }
 
     fn there(&self, path: &str) -> Option<There> {
@@ -301,6 +320,7 @@ impl Elsewhere for Sheds {
         if !fits {
             return Err(Error::conflict("the file"));
         }
+        shed.takes(&put.at);
         shed.put(&put.at, &String::from_utf8(bytes).unwrap());
         shed.answered()?;
         Ok(shed.there(&put.at).unwrap())
@@ -310,6 +330,9 @@ impl Elsewhere for Sheds {
         let shed = enter(cx).await?;
         let mut shed = shed.now();
         shed.may_write(at)?;
+        if !shed.has_folder(at.rsplit_once('/').map_or("", |(folder, _)| folder)) {
+            return Err(Error::not_found("the folder"));
+        }
         match shed.things.get(at) {
             Some(Some(_)) => return Err(Error::conflict("the folder")),
             Some(None) => {}
@@ -327,7 +350,12 @@ impl Elsewhere for Sheds {
             (false, true) => {}
             (false, false) => return Err(Error::not_found("it")),
             (true, true) => return Err(Error::conflict("it")),
-            (true, false) => shed.rename(from, to),
+            (true, false) => {
+                if !shed.has_folder(to.rsplit_once('/').map_or("", |(folder, _)| folder)) {
+                    return Err(Error::not_found("the folder"));
+                }
+                shed.rename(from, to);
+            }
         }
         shed.answered()
     }
@@ -351,6 +379,7 @@ impl Elsewhere for Sheds {
                     file: Some(file), ..
                 }),
             ) if file.version == version => {
+                shed.takes(at);
                 shed.remove(at);
             }
             _ => return Err(Error::conflict("the file")),

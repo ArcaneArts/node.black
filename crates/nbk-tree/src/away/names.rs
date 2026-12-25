@@ -45,11 +45,14 @@ fn shortened(name: &str, most: usize) -> String {
 }
 
 /// What ours is called next to theirs, if both were changed: `plan (from
-/// Sam).md`.
+/// Sam).md`. If it is called that already, only another number helps.
 pub(super) fn beside(name: &str, who: &str) -> String {
     let who: String = who.chars().filter(|c| *c != '/').take(60).collect();
     let dot = name.rfind('.').filter(|at| *at > 0 && *at + 1 < name.len());
     let (stem, ending) = name.split_at(dot.unwrap_or(name.len()));
+    if stem.ends_with(')') && stem.contains(" (from ") {
+        return name.to_owned();
+    }
     let tail = format!(" (from {who}){ending}");
     let mut end = stem.len().min(LONGEST_NAME.saturating_sub(tail.len()));
     while !stem.is_char_boundary(end) {
@@ -82,6 +85,7 @@ mod tests {
     fn ours_stands_beside_theirs() {
         assert_eq!(beside("plan.md", "Sam"), "plan (from Sam).md");
         assert_eq!(beside(".env", "Sam"), ".env (from Sam)");
+        assert_eq!(beside("plan (from Sam).md", "Lee"), "plan (from Sam).md");
         assert_eq!(beside("a", "S/m"), "a (from Sm)");
         let long = beside(&format!("{}.md", "é".repeat(200)), "Sam");
         assert!(long.len() <= LONGEST_NAME && long.ends_with("é (from Sam).md"));

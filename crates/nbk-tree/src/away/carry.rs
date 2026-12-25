@@ -121,12 +121,18 @@ impl Inner {
             after = last.number;
             let mut found = Vec::new();
             let mut seen = HashSet::new();
+            let back: HashSet<_> = page
+                .iter()
+                .filter(|changed| changed.what == "trashed")
+                .map(|changed| changed.node.clone())
+                .collect();
             for changed in page {
                 let theirs = changed.by.through.as_deref() == Some(THERE);
                 let matters = matches!(&*changed.what, "made" | "contents" | "place" | "trashed");
                 if theirs || !matters || !seen.insert(changed.node.clone()) {
                     continue;
                 }
+                let back = back.contains(&changed.node);
                 let id = stored::id(&changed.node)?;
                 let place = match self.place(&id) {
                     Err(Error::NotFound { .. }) => continue,
@@ -134,10 +140,12 @@ impl Inner {
                 };
                 if place.is_away().is_some() || self.known(&id)?.is_some_and(|k| k.root != id) {
                     let user = changed.by.user;
+                    let back = back || self.waits(&id)?.is_some_and(|waits| waits.back);
                     found.push((
                         id,
                         Some(Waits {
                             user,
+                            back,
                             ..Waits::default()
                         }),
                     ));
@@ -362,6 +370,7 @@ impl Inner {
             tries,
             until: now + wait.min(LONGEST_PAUSE),
             why: why.map(|why| in_words(&why)),
+            back: now_noted.back || before.back,
             user: now_noted.user.or(before.user),
             so_far: now_noted.so_far,
         };
@@ -373,12 +382,14 @@ impl Inner {
     fn is_done(&self, id: &NodeId) -> Result<()> {
         self.notice_changes()?;
         if let Ok((place, entry)) = self.place(id)
-            && place.in_trash().is_none()
-            && place.is_away().is_some()
             && let Some(known) = self.known(id)?
-            && !(known.is_in_place(&entry) && (known.is_folder() || known.is_written(&entry)))
         {
-            return Ok(());
+            let is_there = known.is_in_place(&entry)
+                && place.is_away().is_some()
+                && (known.is_folder() || known.is_written(&entry));
+            if place.in_trash().is_some() || !is_there {
+                return Ok(());
+            }
         }
         self.note_waits(vec![(id.clone(), None)])
     }
@@ -480,6 +491,9 @@ impl Inner {
         work: &Work,
     ) -> Going {
         if known.as_ref().is_some_and(|known| known.is_in_place(entry)) {
+            // Somebody may have found it there before whoever made it heard of that.
+            let deep = self.waits(id)?.is_some_and(|waits| waits.back);
+            self.wait_for_all(id, deep)?;
             return Ok(Went::Well);
         }
         let Some((_, folder)) = self.folder_there(place)? else {
@@ -494,6 +508,7 @@ impl Inner {
         match self.ask_there(&way, work, made) {
             // There is a file with that name.
             Err(Error::Conflict { .. }) => return self.step_aside(id, entry),
+            Err(Error::NotFound { .. }) => return self.folder_is_gone(entry),
             made => made?,
         }
         let folder = self.folder_of(entry)?;
@@ -509,9 +524,16 @@ impl Inner {
                 looked: None,
             }),
         )])?;
-        // Everything in it goes after it.
-        self.wait_for_all(id)?;
-        Ok(Went::Well)
+        Ok(Went::Again)
+    }
+
+    /// Where something should go, there is no folder any more. Looking at the one that
+    /// was above it finds out what became of it.
+    fn folder_is_gone(&self, entry: &Stored) -> Going {
+        let folder = self.folder_of(entry)?;
+        let above = self.known(&folder)?.map(|known| known.folder);
+        self.look_soon(&above.unwrap_or(folder));
+        Ok(Went::Later)
     }
 
     fn folder_of(&self, entry: &Stored) -> Result<NodeId> {
@@ -519,27 +541,32 @@ impl Inner {
         stored::id(entry.parent.as_deref().ok_or_else(missing)?)
     }
 
-    /// Notes everything in a folder that is not over there.
-    fn wait_for_all(&self, folder: &NodeId) -> Result<()> {
-        let mut after: Option<String> = None;
-        loop {
-            let page = self
-                .storage
-                .all_children(folder.as_str(), after.as_deref(), 500);
-            let page = page.map_err(|e| self.wrong(e))?;
-            let Some(last) = page.last() else {
-                return Ok(());
-            };
-            after = Some(last.id.clone());
-            let mut all = Vec::new();
-            for child in page {
-                let id = stored::id(&child.id)?;
-                if child.trashed.is_none() && self.known(&id)?.is_none() {
-                    all.push((id, Some(Waits::default())));
+    /// Notes everything in a folder that is not over there, to go after it. `deep`
+    /// also looks into the folders that are there.
+    fn wait_for_all(&self, folder: &NodeId, deep: bool) -> Result<()> {
+        let mut open = vec![folder.clone()];
+        while let Some(folder) = open.pop() {
+            let mut after: Option<String> = None;
+            loop {
+                let page = self
+                    .storage
+                    .all_children(folder.as_str(), after.as_deref(), 500);
+                let page = page.map_err(|e| self.wrong(e))?;
+                let Some(last) = page.last() else { break };
+                after = Some(last.id.clone());
+                let mut all = Vec::new();
+                for child in page.into_iter().filter(|child| child.trashed.is_none()) {
+                    let id = stored::id(&child.id)?;
+                    match self.known(&id)? {
+                        None => all.push((id, Some(Waits::default()))),
+                        Some(known) if deep && known.is_folder() => open.push(id),
+                        Some(_) => {}
+                    }
                 }
+                self.note_waits(all)?;
             }
-            self.note_waits(all)?;
         }
+        Ok(())
     }
 
     /// Moves or renames something over there.
@@ -584,7 +611,7 @@ impl Inner {
     /// one, and the other shows up beside it.
     fn step_aside(&self, id: &NodeId, entry: &Stored) -> Going {
         let folder = self.folder_of(entry)?;
-        let who = self.who(&entry.changed_by).user.map(|user| user.name);
+        let who = self.who(&self.who_wrote(id)?).user.map(|user| user.name);
         let name = match self.drivers.holds_nodes(&entry.kind) {
             // Free here, and most likely there as well.
             true => entry.name.clone(),
@@ -702,10 +729,7 @@ impl Inner {
                 return self.both_changed(id, entry, &way, &at, known.as_ref(), &now.blob, work);
             }
             // The folder is gone over there.
-            Err(Error::NotFound { .. }) => {
-                self.look_soon(&self.folder_of(entry)?);
-                return Ok(Went::Later);
-            }
+            Err(Error::NotFound { .. }) => return self.folder_is_gone(entry),
             written => written?.file,
         };
         let file = file.ok_or_else(|| Error::broken("a file became a folder"))?;
@@ -885,7 +909,8 @@ impl Inner {
     /// Makes a second file next to one, with what somebody wrote here.
     fn put_beside(&self, id: &NodeId, entry: &Stored, ours: &Blob) -> Result<()> {
         let folder = self.folder_of(entry)?;
-        let who = self.who(&entry.changed_by).user.map(|user| user.name);
+        let wrote = self.who_wrote(id)?;
+        let who = self.who(&wrote).user.map(|user| user.name);
         let name = beside(&entry.name, who.as_deref().unwrap_or("here"));
         let name = self.name_in(&folder, &name, true, None)?;
         let from = self.storage.read_blob(&ours.id);
@@ -897,7 +922,7 @@ impl Inner {
         let by = nbk_store::By {
             at: (self.clock)(),
             request: Some(request),
-            ..entry.changed_by.clone()
+            ..wrote
         };
         let _along = self.along();
         let made = self.storage.create(Create {
@@ -924,7 +949,27 @@ impl Inner {
             }],
             tell: vec![],
         });
-        made.map(|_| ()).map_err(|e| self.wrong(e))
+        let made = stored::id(&made.map_err(|e| self.wrong(e))?.node)?;
+        self.note_waits(vec![(made, Some(Waits::default()))])
+    }
+
+    /// Who wrote what is in a file now, and not whoever moved it since.
+    fn who_wrote(&self, id: &NodeId) -> Result<nbk_store::By> {
+        let mut before = None;
+        loop {
+            let page = self.storage.changes_of(id.as_str(), before, 200);
+            let page = page.map_err(|e| self.wrong(e))?;
+            let wrote = |c: &&nbk_store::Changed| {
+                matches!(&*c.what, "contents" | "made") && c.by.through.as_deref() != Some(THERE)
+            };
+            if let Some(changed) = page.iter().find(wrote) {
+                return Ok(changed.by.clone());
+            }
+            before = page.last().map(|last| last.number);
+            if before.is_none() {
+                return Ok(self.nobody());
+            }
+        }
     }
 }
 
@@ -962,7 +1007,11 @@ impl Inner {
                 self.lies_now(id, version.rev, Settled::Here(held))?;
             }
         }
-        self.remove_there(id, entry, known, work)
+        Ok(match self.remove_there(id, entry, known, work)? {
+            // It may have to go to another server from here.
+            Went::Well => Went::Again,
+            other => other,
+        })
     }
 
     /// What somebody took away was changed over there at the last moment. So the
@@ -989,7 +1038,7 @@ impl Inner {
     }
 
     /// Removes something over there whose contents are safe here, or that nobody
-    /// wants any more.
+    /// wants any more. Only [`Went::Well`] means that it is gone.
     fn remove_there(&self, id: &NodeId, entry: &Stored, known: &Known, work: &Work) -> Going {
         if let Some((root, at)) = self.way_there(id)? {
             let way = self.way(&root, Lane::Held)?;
@@ -1010,7 +1059,7 @@ impl Inner {
             }
         }
         self.note_known(vec![(id.clone(), None)])?;
-        Ok(Went::Again)
+        Ok(Went::Well)
     }
 
     /// Somebody put something in the trash. A copy of all that is in it comes here,
@@ -1084,8 +1133,9 @@ impl Inner {
             if place.in_trash().is_none() {
                 return Ok(Went::Again);
             }
-            if self.remove_there(id, &entry, known, work)? == Went::Later {
-                return Ok(Went::Later);
+            match self.remove_there(id, &entry, known, work)? {
+                Went::Well => {}
+                other => return Ok(other),
             }
         }
         Ok(Went::Well)

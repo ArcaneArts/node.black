@@ -133,6 +133,10 @@ struct Waits {
     /// Who changed it, to tell them if it does not work.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     user: Option<String>,
+    /// Whether it came out of the trash. Then everything in it is looked at, because
+    /// some of it may have been removed over there meanwhile.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    back: bool,
     /// How often it did not work.
     #[serde(default)]
     tries: u32,
