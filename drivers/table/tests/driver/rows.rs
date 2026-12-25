@@ -31,6 +31,25 @@ async fn the_order_is_made_by_hand() {
 }
 
 #[tokio::test]
+async fn a_new_row_can_bring_its_own_id() {
+    let table = Table::new("empty").await;
+    let id = table.add(json!({ "id": "abcdef0123", "title": "A" })).await;
+    assert_eq!(
+        (id.as_str(), table.row(&id).text("title")),
+        ("abcdef0123", "A")
+    );
+    for wrong in ["abcdef0123", "short", "with a space", "#row/1234567"] {
+        let refused = table
+            .try_act("add", json!({ "id": wrong, "title": "B" }))
+            .await;
+        assert!(
+            matches!(refused, Err(Error::BadInput { field, .. }) if field == "id"),
+            "{wrong}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn two_moves_at_the_same_time_both_count() {
     let table = Table::new("empty").await;
     let mut ids = Vec::new();

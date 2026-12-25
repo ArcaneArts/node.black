@@ -421,7 +421,16 @@ impl<'a> Step<'a> {
 
     /// Adds a row with what every new row in this table starts with.
     pub(crate) async fn add(&mut self, parent: Option<&str>, pos: String) -> Result<String> {
-        let id = self.cx.new_id();
+        self.add_as(self.cx.new_id(), parent, pos).await
+    }
+
+    /// The same with an ID that was chosen already.
+    pub(crate) async fn add_as(
+        &mut self,
+        id: String,
+        parent: Option<&str>,
+        pos: String,
+    ) -> Result<String> {
         let mut row = Fields::new();
         row.insert("pos".into(), pos.into());
         row.insert("made_at".into(), self.cx.now.into());
