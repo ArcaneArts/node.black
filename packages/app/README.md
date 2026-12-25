@@ -69,6 +69,8 @@ export default function Repository({ node, at }: KindScreen) {
 
 `panel` replaces the comments beside it, and `null` leaves the panel out. `Lately`, `WhoHas`, `KeepHere` and `NodeComments` are the parts of that panel, for a panel of your own.
 
+A comment can point at a place in the contents. `NodeComments` takes it as `place`, the core keeps it without knowing what it means, and [the page of a file](../../drivers/files/web/src/file.tsx) shows how to draw it.
+
 ## Also here
 
 | | |
@@ -78,6 +80,8 @@ export default function Repository({ node, at }: KindScreen) {
 | `useAddress()` | The address of a node or a part of it, for a link on this screen |
 | `useKinds()` | The icon, the name and the manifest of any node |
 | `callAction(…)` | Runs an action from a manifest, and asks for its input first |
+| `textHosts(client, node)`, `NodeCard` | What `TextEditor` needs from the app: people and things to link to, pictures, dropped files |
+| `download(address, name)` | Has the browser keep a file |
 | `pickFolder(…)` | "Where to?", with what does not fit shown and why |
 | `chooseIn(folder, ref)` | Has a folder open with one of its things chosen |
 

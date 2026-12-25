@@ -19,3 +19,15 @@ Things that stop at an account, a signature, money or a real address. Each says 
 3. DNS records: `MX` for receiving, `SPF`, `DKIM` and `DMARC` so that others believe it is you, and a name for the server's address that leads back to it.
 4. Reputation. A new address lands in spam for weeks. A paid relay for sending avoids that, and receiving works without one.
 5. The driver then connects to it like to any other server.
+
+## Apps on real phones and other people's computers
+
+Everything builds without an account. [APPS.md](APPS.md#real-phones) has the details.
+
+- **Your iPhone.** Ask for the `ota` skill with `apps/main/gen/apple/nbk-main.xcodeproj`, after `node apps/shell/app.ts main iphone --device --release`. Not tried yet.
+- **An Android phone.** A signing key has to be made once and kept safe. Every update needs the same one.
+- **Sharing into an app, widgets and push on an iPhone.** One explicit profile per app, made once.
+- **Push.** An Apple key and a Firebase project. Without them, a phone hears about news when it is opened, or when the system lets the app look.
+- **Links that open an app without asking.** A real domain with two small files on it.
+- **Macs and Windows computers of other people.** An Apple developer account to notarize, and a Windows certificate. Without them the system warns.
+- **Simulators.** Xcode 27.3 is installed here with an iOS 27.0 simulator. Installing the 27.3 one in Xcode's settings makes Tauri's own commands work too.
