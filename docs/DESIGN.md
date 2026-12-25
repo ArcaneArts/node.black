@@ -370,7 +370,7 @@ The access log is not that safe. Who opened what is kept in memory and written d
 
 **Saving safely.** Forcing each change to disk by itself allowed about 230 changes a second, against about 26,000 without. So changes that arrive together share one trip to the disk, and none is confirmed before that trip is done.
 
-Whoever wants to save joins a queue for that file. If nobody is saving, they take the whole queue, save it as one group and tell the others. While they wait for the disk, the next group forms. The busier it gets, the more changes share a flush.
+Whoever wants to save joins a queue for that file. If nobody is saving, they take the whole queue, save it as one group and tell the others. While they wait for the disk, the next group forms. The busier it gets, the more changes share a flush. Each change in a group can still be refused by itself. What SQLite needs for that is kept in memory and not in a file, which made creating many nodes at once 5 to 7 times faster.
 
 **What an error means.** If a disk error comes back, the change was not confirmed. It is almost certainly not saved, but it can still turn up if the very last flush failed and the program then died, because the change was already in SQLite's log. This is why a save has a request ID. Sending it again is safe either way.
 
