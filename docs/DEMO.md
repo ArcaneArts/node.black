@@ -1,6 +1,6 @@
 # The demo
 
-Status: `nbk demo` starts and is filled with people, access, files, chat and calendars. Repositories, notices, comments, mail and tables are added as the core and their drivers can take them. The code is [`crates/nbk-demo`](../crates/nbk-demo/src/lib.rs).
+Status: `nbk demo` starts and is filled with people, access, files, chat, tables, comments and notices. Calendars and repositories are written, and appear as soon as `nbk` has their drivers. Mail follows. The code is [`crates/nbk-demo`](../crates/nbk-demo/src/lib.rs).
 
 ```sh
 nbk demo            # starts it, and keeps what you do there
@@ -26,7 +26,7 @@ Six people build small rowing boats. In three weeks they open orders for a new o
 | Noor | From outside, one folder, until a week after the launch | How little a guest sees |
 | Claude | Write in `booking` and `launch`, Read in `workshop`, nothing else | An avatar. A second AI works on Lee's own account, in the workshop only |
 
-Also in there: two limited folders, a share that has ended, links from one place to another, things in the trash, a change that was taken back, a file that five people changed, and a picture folder with a quota.
+Also in there: a list of tasks where something is late, a list of bugs with a form to report one, a table with a formula and a rule, somebody who waits for access, two limited folders, a share that has ended, links from one place to another, things in the trash, a change that was taken back, a file that five people changed, and a picture folder with a quota.
 
 **Every date counts from the day it is first started.** The launch is always three weeks away, and there is always something this week. What happened before today happened on working days.
 

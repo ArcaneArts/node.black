@@ -18,6 +18,7 @@ fn open(folder: &Path, clock: &Clock) -> Tree {
             Arc::new(nbk_users::Users),
             Arc::new(nbk_chat::Chat),
             Arc::new(nbk_calendar::Calendars::default()),
+            Arc::new(nbk_table::Tables),
         ],
         kinds: Kinds {
             top: "folder".into(),
@@ -170,6 +171,8 @@ async fn a_normal_one_is_believable() {
     let stage = Stage::new(Size::Normal).await;
     it_happened_over_months(&stage).await;
     every_calendar_has_something_soon(&stage).await;
+    tables_show_what_is_going_on(&stage).await;
+    people_talk_and_have_something_to_read(&stage).await;
     somebody_from_outside_sees_one_folder(&stage).await;
     what_claude_did_today_can_be_taken_back(&stage).await;
 }
@@ -258,6 +261,53 @@ async fn every_calendar_has_something_soon(stage: &Stage) {
         let events = seen["reply"]["events"].as_array().unwrap();
         assert!(!events.is_empty(), "{} is empty", calendar["name"]);
     }
+}
+
+async fn tables_show_what_is_going_on(stage: &Stage) {
+    let sam = stage.enter("sam").await;
+    let rows = async |at: &str, view: &str| {
+        let input = json!({ "view": view, "as_text": true });
+        let look = json!({ "ref": at, "action": "look", "input": input });
+        let seen = stage.ok(&sam, "call", look).await;
+        seen["reply"]["rows"].as_array().unwrap().clone()
+    };
+    // Something is late, on whatever day it is started.
+    assert!(!rows("/launch/tasks", "Late").await.is_empty());
+    assert!(rows("/launch/tasks", "Table").await.len() >= 12);
+    let open = rows("/booking/bugs", "Open").await;
+    let titles: Vec<_> = open.iter().map(|row| row["title"].clone()).collect();
+    assert!(open.len() >= 3, "{titles:?}");
+    assert!(!titles.contains(&json!("Two people get the same boat")));
+}
+
+async fn people_talk_and_have_something_to_read(stage: &Stage) {
+    let dana = stage.enter("dana").await;
+    let about = async |at: &str, resolved: bool| {
+        let ask = json!({ "ref": at, "resolved": resolved });
+        stage.all(&dana, "comments", ask).await.len()
+    };
+    let brief = "/launch/launch brief.md";
+    assert_eq!(
+        (about(brief, false).await, about(brief, true).await),
+        (2, 3)
+    );
+    // Everybody has something new, and nobody has three months of it.
+    for person in PEOPLE {
+        let who = stage.enter(person.handle).await;
+        let unseen = json!({ "unseen": true, "limit": 100 });
+        let new = stage.all(&who, "notices", unseen).await.len();
+        assert!(new <= 8, "{} has {new} notices", person.name);
+        assert!(
+            new > 0 || person.handle == "noor",
+            "{} has none",
+            person.name
+        );
+    }
+    // Lee waits for an answer from whoever runs that folder.
+    let ines = stage.enter("ines").await;
+    let invoices = json!({ "ref": "/money/invoices" });
+    let asked = stage.ok(&ines, "get_access", invoices).await["asked"].clone();
+    assert_eq!(asked[0]["user"]["name"], "Lee", "{asked}");
 }
 
 async fn somebody_from_outside_sees_one_folder(stage: &Stage) {
