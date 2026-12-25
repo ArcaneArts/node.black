@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
-import { httpWire, query } from '../src/http.ts';
+import { httpWire, query, zoneHere } from '../src/http.ts';
 import type { Socket } from '../src/line.ts';
 import { signIn } from '../src/sign-in.ts';
 import { Problem, Unreachable } from '../src/wire.ts';
@@ -284,4 +284,19 @@ test('too many tries say how long to wait', async (t) => {
   const { asked, base } = await serve(t, (_, to) => json(to, 429, { error: 'refused', why: 'too many tries. Wait 8 seconds and try again', message: 'x' }));
   await assert.rejects(signIn({ base }).password('sam', 'x'), (e) => e instanceof Problem && e.message === 'Too many tries. Wait 8 seconds and try again');
   assert.deepEqual([asked[0]?.path, JSON.parse(String(asked[0]?.body))], ['/auth/password', { user: 'sam', password: 'x' }]);
+});
+
+test('every call says the time zone of the device, and the lasting connection once', async (t) => {
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  assert.equal(zoneHere(), here);
+  const { base, asked } = await serve(t, (_, to) => json(to, 200, {}));
+  let address = '';
+  const wire = httpWire({ base, socket: (at) => { address = at; return new Played(); } });
+  await wire.run('me', {});
+  await wire.run('create', { in: '/', name: 'a.md' }, { bytes: new Blob(['hi']) });
+  const stop = wire.watch({ on: [], after: null }, () => {});
+  stop();
+  assert.equal(asked.length, 2);
+  for (const one of asked) assert.equal(one.headers['nbk-zone'], here, one.path);
+  assert.equal(new URL(address).searchParams.get('zone'), here);
 });

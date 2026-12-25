@@ -234,6 +234,9 @@ answers! {
         pub rev: Rev,
         /// The most that may be in it, in bytes. Null for no limit of its own.
         pub quota: Option<u64>,
+        /// Servers in private networks that drivers may connect to. Only the top
+        /// of the organization has them, and only its Admins see them.
+        pub servers: Vec<String>,
         /// What its driver uses.
         pub own: Value,
     }
@@ -572,6 +575,12 @@ answers! {
         pub users: Ref,
         /// Notices you have not seen.
         pub unseen: u64,
+        /// The time zone of your account, such as `Europe/Berlin`. It counts for
+        /// what happens while you are away, such as reminders. For what you do
+        /// yourself, that of your device counts.
+        pub zone: String,
+        /// Whether you chose it. If not, it follows the device you used last.
+        pub zone_chosen: bool,
     }
 
     /// A way in for someone who cannot sign in yet.

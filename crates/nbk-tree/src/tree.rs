@@ -34,6 +34,7 @@ impl Tree {
             sharing: Default::default(),
             defined: Default::default(),
             runs: Default::default(),
+            reach: Default::default(),
             salt: Default::default(),
             turns: Default::default(),
             passages: Default::default(),
@@ -136,6 +137,7 @@ impl Inner {
                     picture: None,
                     email: None,
                     zone: None,
+                    zone_chosen: false,
                     invited: None,
                     connections: vec![],
                     secrets: BTreeMap::new(),
@@ -169,7 +171,11 @@ impl Inner {
         bytes: Option<Bytes>,
         work: &Work,
     ) -> Result<Answer> {
-        self.run_as(&self.me(caller)?, request, bytes, work)
+        let mut me = self.me(caller)?;
+        if self.follow_zone(&me, &request.op) {
+            me = self.me(caller)?;
+        }
+        self.run_as(&me, request, bytes, work)
     }
 
     fn run_as(
@@ -333,6 +339,7 @@ impl Inner {
             Op::UndoSince(it) => Answer::UndoSince(self.undo_since(me, by, &it, work)?),
 
             Op::Backlinks(it) => Answer::Backlinks(self.backlinks(me, &at()?, &it)?),
+            Op::AllowServers(it) => Answer::AllowServers(self.allow_servers(me, by, it.servers)?),
             Op::SetSecret(it) => {
                 self.type_secret(me, by, &at()?, &it)?;
                 Answer::SetSecret(Done {})
