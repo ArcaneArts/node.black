@@ -8,7 +8,7 @@
 //! page of the account, with its name, and can be cut off there.
 //!
 //! Our own apps and `nbk` sign somebody in the same way, with `/auth/app`, so that
-//! no password is ever typed into them. They get everything the person can do.
+//! nothing is ever typed into them that opens an account. They get everything the person can do.
 //!
 //! Anybody can write any name into a request. So the page shows where the answer
 //! goes, and the answer only goes where the program said before that it lives.
@@ -156,7 +156,7 @@ impl Connecting {
 }
 
 /// How this server is reached, without a slash at the end.
-fn here(door: &Door, parts: &Parts) -> Result<String, Error> {
+pub(crate) fn here(door: &Door, parts: &Parts) -> Result<String, Error> {
     if let Some(address) = door.address() {
         return Ok(address.origin().ascii_serialization());
     }
@@ -425,6 +425,17 @@ struct App {
     #[serde(rename = "client_name")]
     name: String,
     redirect_uris: Vec<String>,
+}
+
+/// The name that a program gives itself, without anything hidden in it.
+pub(crate) fn said_name(name: String) -> Result<String, Error> {
+    let redirect_uris = Vec::new();
+    Ok(App {
+        name,
+        redirect_uris,
+    }
+    .checked()?
+    .name)
 }
 
 impl App {
@@ -803,8 +814,8 @@ struct AppKey {
     verifier: String,
 }
 
-/// `/auth/app_key`: the same for an app of ours, which gets what it would after a
-/// password.
+/// `/auth/app_key`: the same for an app of ours, which gets what it would after
+/// signing in by itself.
 pub(crate) async fn app_key(State(door): State<Arc<Door>>, request: Request) -> Reply {
     let body = Arriving(request.into_body())
         .small(crate::sign_in::LARGEST)

@@ -1,0 +1,168 @@
+//! The one place that decides whether somebody gets something.
+
+use crate::settings::{EVERYBODY, Settings};
+use crate::{Home, Result};
+use nbk_link::words::{Facts, Gives, Open, Who, what};
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
+
+/// Decides by the settings, which can change at any time.
+#[derive(Debug)]
+pub struct Rules {
+    home: Home,
+    now: Mutex<Now>,
+}
+
+#[derive(Debug)]
+struct Now {
+    settings: Result<Settings>,
+    /// Which ID was behind a handle when it first asked for something. Somebody
+    /// else who is called the same later is somebody else.
+    people: BTreeMap<String, String>,
+}
+
+/// What somebody may do, for as long as the settings stay as they are.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Allowed {
+    /// The settings that allowed it.
+    pub settings: Settings,
+    /// Whether they may run commands without a container.
+    pub commands: bool,
+}
+
+/// How somebody is shown who asked.
+fn called(who: &Who) -> String {
+    nbk_link::words::tidy(&who.handle)
+}
+
+impl Rules {
+    /// Reads the settings. An error in them is one here only at the start: later
+    /// on, everything is closed until it is gone.
+    pub fn open(home: &Home) -> Result<Self> {
+        Ok(Self {
+            now: Mutex::new(Now {
+                settings: Ok(Settings::read(&home.settings())?),
+                people: home.people(),
+            }),
+            home: home.clone(),
+        })
+    }
+
+    fn now(&self) -> std::sync::MutexGuard<'_, Now> {
+        self.now.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Reads the file again. Whether something is different now.
+    pub fn read_again(&self) -> bool {
+        let new = Settings::read(&self.home.settings());
+        let mut now = self.now();
+        let different = now.settings != new;
+        now.settings = new;
+        different
+    }
+
+    /// What is wrong with the settings, if something is.
+    pub fn trouble(&self) -> Option<String> {
+        self.now().settings.as_ref().err().cloned()
+    }
+
+    /// The settings, or nothing at all if they cannot be read.
+    pub fn settings(&self) -> Settings {
+        self.now().settings.clone().unwrap_or_default()
+    }
+
+    /// Remembers who somebody is before they first ask, such as whoever let this
+    /// computer in.
+    pub fn knows(&self, who: &Who) -> Result<()> {
+        let mut now = self.now();
+        now.people.insert(who.handle.to_lowercase(), who.id.clone());
+        self.home.set_people(&now.people)
+    }
+
+    /// Whether somebody is on a list. A handle can be given to somebody else, and
+    /// an ID never is.
+    fn is_on(now: &mut Now, home: &Home, list: &[String], who: &Who) -> Result<bool> {
+        if who.id.is_empty() || who.handle.is_empty() {
+            return Err("nobody said who asks".into());
+        }
+        if list.iter().any(|one| one == EVERYBODY || *one == who.id) {
+            return Ok(true);
+        }
+        let handle = who.handle.to_lowercase();
+        if !list.iter().any(|one| one.to_lowercase() == handle) {
+            return Ok(false);
+        }
+        match now.people.get(&handle) {
+            Some(known) if *known == who.id => Ok(true),
+            Some(_) => Err(format!(
+                "{} was somebody else here before. If this is right, put {} in the settings of \
+                 this computer",
+                called(who),
+                nbk_link::words::tidy(&who.id)
+            )),
+            None => {
+                now.people.insert(handle, who.id.clone());
+                home.set_people(&now.people)?;
+                Ok(true)
+            }
+        }
+    }
+
+    /// Whether somebody gets what they ask for. If not, the answer says why, for
+    /// them to read.
+    pub fn may(&self, open: &Open) -> Result<Allowed> {
+        let mut now = self.now();
+        let settings = match &now.settings {
+            Ok(settings) => settings.clone(),
+            // What is wrong is for whoever sits here, and has paths in it.
+            Err(_) => return Err("the settings of this computer have a mistake in them".into()),
+        };
+        let (on, to) = match &*open.what {
+            what::JOBS => (settings.jobs.on, &settings.jobs.to),
+            what::TERMINAL => (settings.terminal.on, &settings.terminal.to),
+            what::FILES => (settings.files.on, &settings.files.to),
+            what::DESKTOP => (settings.desktop.on, &settings.desktop.to),
+            _ => return Err("this computer does not know what that is".into()),
+        };
+        let name = &open.what;
+        if !on {
+            return Err(format!("{name} is switched off on this computer"));
+        }
+        if !Self::is_on(&mut now, &self.home, to, &open.who)? {
+            let who = called(&open.who);
+            return Err(format!("this computer does not give {name} to {who}"));
+        }
+        let commands = open.what == what::JOBS
+            && Self::is_on(&mut now, &self.home, &settings.jobs.commands, &open.who)?;
+        Ok(Allowed { settings, commands })
+    }
+
+    /// What is told to the server, for people to see.
+    pub fn gives(&self, facts: &Facts) -> Gives {
+        let settings = match &self.now().settings {
+            Ok(settings) => settings.clone(),
+            Err(_) => return Gives::default(),
+        };
+        let mut to = BTreeMap::new();
+        for (what, on, who) in [
+            (what::JOBS, settings.jobs.on, &settings.jobs.to),
+            (what::TERMINAL, settings.terminal.on, &settings.terminal.to),
+            (what::FILES, settings.files.on, &settings.files.to),
+            (what::DESKTOP, settings.desktop.on, &settings.desktop.to),
+        ] {
+            if on && !who.is_empty() {
+                to.insert(what.to_owned(), who.clone());
+            }
+        }
+        Gives {
+            cores: settings.cores.unwrap_or(facts.cores).min(facts.cores),
+            memory: match settings.memory {
+                Some(some) => some.0.min(facts.memory),
+                None => facts.memory / 2,
+            },
+            commands: !settings.jobs.commands.is_empty(),
+            tags: settings.tags,
+            to,
+        }
+    }
+}

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 
 /// Where a call is happening and who is behind it. The only way a driver can
@@ -51,8 +52,14 @@ pub struct Caller {
     pub through: Option<String>,
     /// Whether an AI is doing this, on somebody's account or on its own.
     pub ai: bool,
+    /// Whether a node does this for them, such as an automation. Nobody has seen
+    /// what it does, so what reaches people outside waits for somebody who has.
+    pub by_itself: bool,
     /// Their level on this node.
     pub level: Level,
+    /// When they last showed who they are, if that was within the last hour. Use
+    /// [`Cx::proved`].
+    pub proved: Option<Time>,
 }
 
 impl Caller {
@@ -65,8 +72,25 @@ impl Caller {
             zone: "UTC".into(),
             through: None,
             ai: false,
+            by_itself: false,
             level: Level::Write,
+            proved: None,
         }
+    }
+}
+
+impl Caller {
+    /// Somebody without an account, who has a link that leads to this node. See
+    /// [`ActionDef::by_link`](crate::ActionDef::by_link).
+    pub fn stranger() -> Self {
+        Self {
+            level: Level::Read,
+            ..Self::nobody()
+        }
+    }
+    /// Whether this is somebody without an account, and not a runner.
+    pub fn is_stranger(&self) -> bool {
+        self.user.is_none() && self.level == Level::Read
     }
 }
 
@@ -107,6 +131,47 @@ pub enum Tls {
     Later,
     /// Never. Only for a server on the same computer or network.
     Never,
+    /// Never, also on the internet. Only for what everybody may read along and
+    /// does not work otherwise, such as asking a name server. No secret goes out
+    /// on it, and it says nothing about who is at the other end. That stays so
+    /// after [`Wire::protect`], which then only keeps others on the way from
+    /// reading along.
+    Open,
+}
+
+/// A record of a [`shape`](crate::shapes) in some node, for [`Cx::known`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Known {
+    /// The node it is in, by ID.
+    pub node: String,
+    /// Its own ID in there.
+    pub id: String,
+    /// Its values, by the names the shape has for them.
+    pub fields: crate::Fields,
+}
+
+/// Something that came in from outside, for a runner that runs when something
+/// [arrives](crate::When::Arrives). A stranger wrote all of it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+pub struct Arrival {
+    /// Who sent it, as far as they said. For a mail, where to say that it did not
+    /// arrive, and empty if that is what it is about.
+    pub from: String,
+    /// The address here that it was for.
+    pub to: String,
+    /// The thing itself, by the ID of its blob.
+    pub blob: String,
+    /// Why the door does not believe it, if it does not.
+    #[serde(default)]
+    pub doubt: Option<String>,
+}
+
+impl Arrival {
+    /// Reads what a runner got.
+    pub fn read(memo: Value) -> Result<Self> {
+        let wrong = |e| Error::broken(format!("something arrived that cannot be read: {e}"));
+        serde_json::from_value(memo).map_err(wrong)
+    }
 }
 
 /// How to sign in at a server over SSH, for [`Cx::connect_ssh`]. The texts are
@@ -160,6 +225,10 @@ pub trait Host: Send + Sync {
     ) -> Result<Vec<Tally>>;
     /// Another node of the same driver, for a caller who can open it.
     async fn other(&self, node: &str) -> Result<(Node, Level, Arc<dyn Host>)>;
+    /// What a node is, for a caller who can open it.
+    async fn peek(&self, node: &str) -> Result<Node> {
+        Err(Error::not_found(node))
+    }
     /// Any operation that only looks, as the caller. See [`Cx::look`].
     async fn look(&self, _operation: &str, _input: Value) -> Result<Value> {
         Err(Error::unsupported("looking around in other nodes"))
@@ -173,6 +242,8 @@ pub trait Host: Send + Sync {
     async fn save(&self, node: &str, outcome: Outcome) -> Result<()>;
     /// The node's contents, or `None` if it has none yet.
     async fn contents(&self, node: &str) -> Result<Option<Body>>;
+    /// The node's contents from a byte on, and which they are.
+    async fn contents_from(&self, node: &str, from: u64) -> Result<Option<(Blob, Body)>>;
     /// Saves bytes under a label that storage use is broken down by.
     async fn put_blob(&self, node: &str, label: &str, bytes: Body) -> Result<Blob>;
     /// Saved bytes.
@@ -194,8 +265,8 @@ pub trait Host: Send + Sync {
         to: &Server,
         sign_in: &SignIn,
     ) -> Result<(Box<dyn Wire>, String)>;
-    /// The HMAC-SHA256 of a message, with a secret as the key.
-    async fn sign(
+    /// The HMAC with SHA-256 of a message, for a server that a secret belongs to.
+    async fn mac_for(
         &self,
         node: &str,
         secret: &str,
@@ -203,6 +274,22 @@ pub trait Host: Send + Sync {
         before: &str,
         message: &[u8],
     ) -> Result<[u8; 32]>;
+    /// Asks the name servers of the world about a name.
+    async fn lookup(&self, node: &str, name: &str, kind: &str) -> Result<Vec<String>>;
+    /// Records of a shape with a value in a field, in any node.
+    async fn known(&self, shape: &str, field: &str, value: &Value) -> Result<Vec<Known>>;
+    /// Signs bytes with a secret, as HMAC with SHA-256.
+    async fn mac(&self, node: &str, secret: &str, bytes: &[u8]) -> Result<Vec<u8>>;
+    /// The public half of a pair of keys, which is made if there is none.
+    async fn key(&self, node: &str, name: &str) -> Result<Vec<u8>>;
+    /// Signs bytes with the other half.
+    async fn sign(&self, node: &str, name: &str, bytes: &[u8]) -> Result<Vec<u8>>;
+    /// Another node that names this one in a shape, for its keys and secrets.
+    async fn lent(&self, node: &str) -> Result<(Node, Arc<dyn Host>)>;
+    /// Brings something to an address that a node has.
+    async fn leave(&self, node: &str, arrival: Arrival, bytes: Vec<u8>) -> Result<()>;
+    /// What a runner of this node remembers.
+    async fn memo(&self, node: &str, runner: &str) -> Result<Value>;
     /// Asks another server something over HTTP. With `most`, only on the public
     /// internet, and at most that many bytes.
     async fn fetch(&self, node: &str, ask: Ask, most: Option<u64>) -> Result<Answer>;
@@ -306,6 +393,17 @@ impl Cx {
         };
         Ok(Self::new(node, caller, self.now, host))
     }
+    /// What another node is and what it is called, whoever's driver it belongs to.
+    /// For something that whoever is asking has chosen, such as one of their
+    /// calendars. Takes its ID or a ref. An error if they cannot open it, and
+    /// always for a caller who is nobody.
+    pub async fn peek(&self, node: &str) -> Result<Node> {
+        if self.caller.user.is_none() {
+            let needs = Level::Read;
+            return Err(Error::NoAccess { needs });
+        }
+        self.host.peek(node).await
+    }
     /// Does an operation from the one list, such as `query` or `describe`, on any
     /// node, as whoever is asking and with what they may open. Only what looks
     /// works here, and `call` for an action that changes nothing. Takes and gives
@@ -368,6 +466,13 @@ impl Cx {
     pub async fn open_contents(&self) -> Result<Option<Body>> {
         self.host.contents(&self.node.id).await
     }
+    /// The node's contents from a byte on, and which they are, for a driver that
+    /// needs only a part of something large. [`Blob::bytes`] is how long all of it
+    /// is, and [`Body::bytes`] how much follows. Damage is only noticed by whoever
+    /// reads it from the start to the end.
+    pub async fn contents_from(&self, from: u64) -> Result<Option<(Blob, Body)>> {
+        self.host.contents_from(&self.node.id, from).await
+    }
     /// Saves bytes, to be named in a [`Change`](crate::Change) or a field.
     /// Bytes that end up in neither are cleaned up. The label is what people
     /// see when they ask what is using the space, such as `attachments`.
@@ -406,6 +511,24 @@ impl Cx {
     pub async fn still(&self, needs: Level) -> Result<()> {
         self.host.still(&self.node.id, needs).await
     }
+    /// Makes sure that the person who is asking showed who they are within this
+    /// time, with a passkey or a code from their app, and gives [`Error::Prove`]
+    /// if not. For what somebody at an unlocked computer that is not theirs must
+    /// not get, such as a password in a vault. Ask in every call that gives it
+    /// out, and not only in the one that opens a screen.
+    ///
+    /// The core remembers it for an hour, so a longer time is the same as an
+    /// hour. It counts for the browser or the app they did it in and for no other.
+    /// An AI, a script and a runner never showed anything, and neither did
+    /// somebody who acts as someone else.
+    pub fn proved(&self, within: Duration) -> Result<()> {
+        let within = Time::try_from(within.as_millis()).unwrap_or(Time::MAX);
+        let ago = |at: Time| self.now.saturating_sub(at);
+        match self.caller.proved.map(ago) {
+            Some(ago) if (0..=within).contains(&ago) && !self.caller.ai => Ok(()),
+            _ => Err(Error::Prove),
+        }
+    }
     /// A stand-in for a secret somebody typed in a field that holds a
     /// [`Secret`](crate::Holds::Secret), by that field's ID. It is text that
     /// means nothing. Sent through [`connect`](Cx::connect) or
@@ -436,11 +559,12 @@ impl Cx {
     ) -> Result<(Box<dyn Wire>, String)> {
         self.host.connect_ssh(&self.node.id, to, sign_in).await
     }
-    /// Signs a message with a secret, for protocols that never send it. The key of the
-    /// HMAC-SHA256 is `before` and then the secret, which `secret` is the stand-in for.
-    /// `host` is the server that hears of it, and has to be one that the secret is for.
-    /// S3 wants `AWS4` before it and the day as the message.
-    pub async fn sign(
+    /// The same as [`mac`](Cx::mac) for a secret that belongs to a server, such as the
+    /// password of a bucket: `secret` is its stand-in, and `host` the server that hears
+    /// of it, which has to be one that the secret is for. The key is `before` and then
+    /// the secret, just as somebody typed it. S3 wants `AWS4` before it and the day as
+    /// the message.
+    pub async fn mac_for(
         &self,
         secret: &str,
         host: &str,
@@ -448,8 +572,82 @@ impl Cx {
         message: &[u8],
     ) -> Result<[u8; 32]> {
         self.host
-            .sign(&self.node.id, secret, host, before, message)
+            .mac_for(&self.node.id, secret, host, before, message)
             .await
+    }
+    /// What the name servers of the world say about a name: `MX` of `example.org`,
+    /// each answer written the way a zone file has it, with names that end in a
+    /// dot. Empty if there is nothing, [`Error::Unavailable`] if nobody could be
+    /// asked, which is also what happens without the internet.
+    ///
+    /// Whoever runs the name servers sees what is asked, so ask only when somebody
+    /// wanted that.
+    pub async fn lookup(&self, name: &str, kind: &str) -> Result<Vec<String>> {
+        self.host.lookup(&self.node.id, name, kind).await
+    }
+    /// Records of a [`shape`](crate::shapes) with this value in one of its
+    /// fields, in any node of the organization that is not in the trash, this one
+    /// included. It is how kinds of different drivers meet, and how something is
+    /// found that there may be only one of, such as who looks after a domain.
+    /// Those in the node that was made first are in front. If there are two after
+    /// all, that one counts, or anybody could take a name from somebody else.
+    ///
+    /// It does not ask who may open those nodes. So never show anybody more of it
+    /// than they have to know, and never where it is.
+    pub async fn known(
+        &self,
+        shape: &str,
+        field: &str,
+        value: impl Into<Value>,
+    ) -> Result<Vec<Known>> {
+        self.host.known(shape, field, &value.into()).await
+    }
+    /// Signs bytes with a secret somebody typed, by the name [`secret`](Cx::secret)
+    /// has for it: HMAC with SHA-256. If the secret is Base64, as such keys are,
+    /// what it stands for is the key. For protocols where both sides prove that
+    /// they know a key and neither says it.
+    pub async fn mac(&self, secret: &str, bytes: &[u8]) -> Result<Vec<u8>> {
+        self.host.mac(&self.node.id, secret, bytes).await
+    }
+    /// The public half of a pair of keys that belongs to this node, by a name of
+    /// your choice. The core makes the pair if there is none and keeps the other
+    /// half, which nobody ever gets. In an action it is there once that has
+    /// worked. RSA with 2048 bits, written as `SubjectPublicKeyInfo` in DER, the
+    /// one that every mail server can check.
+    pub async fn key(&self, name: &str) -> Result<Vec<u8>> {
+        self.host.key(&self.node.id, name).await
+    }
+    /// Signs bytes with the half that stays with the core, as RSA with SHA-256
+    /// (PKCS #1 v1.5). [`Error::NotFound`] if there are no such keys.
+    pub async fn sign(&self, name: &str, bytes: &[u8]) -> Result<Vec<u8>> {
+        self.host.sign(&self.node.id, name, bytes).await
+    }
+    /// Another node that gives something to this one, by its ID: one with a record
+    /// of a [`shape`](crate::shapes) that names this node, such as a domain with an
+    /// address that leads here. Whoever wrote that record wanted it so.
+    ///
+    /// What works there is [`connect`](Cx::connect) with its
+    /// [`secret`](Cx::secret)s, [`sign`](Cx::sign) with its keys, and
+    /// [`leave`](Cx::leave). There seems to be nothing else in it.
+    pub async fn lent(&self, node: &str) -> Result<Self> {
+        let (node, host) = self.host.lent(node).await?;
+        Ok(Self::new(node, Caller::nobody(), self.now, host))
+    }
+    /// Brings something to an address of the shape `addresses` that this node has,
+    /// as [`Arrival::to`]. Whoever it leads to gets it the way they get everything
+    /// from [outside](crate::When::Arrives), and it is saved when this returns.
+    /// [`Error::NotFound`] if nobody has that address.
+    ///
+    /// For something from one address of a domain to another one, which has no
+    /// reason to go over the internet. Works for a node that was
+    /// [`lent`](Cx::lent).
+    pub async fn leave(&self, arrival: Arrival, bytes: Vec<u8>) -> Result<()> {
+        self.host.leave(&self.node.id, arrival, bytes).await
+    }
+    /// What another runner of this node [remembers](Outcome::memo), or null. Only for
+    /// a runner.
+    pub async fn memo(&self, runner: &str) -> Result<Value> {
+        self.host.memo(&self.node.id, runner).await
     }
     /// Asks another server something over HTTP, following redirects.
     /// [`Ask::path`] is the whole address. A stand-in for a secret may be in the

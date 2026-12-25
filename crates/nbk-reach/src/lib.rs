@@ -18,19 +18,21 @@ mod address;
 mod allowed;
 mod dial;
 mod http;
+mod mac;
+mod names;
 mod pipe;
 mod secrets;
-mod sign;
 mod ssh;
 mod wire;
 
 pub use address::is_public;
 pub use allowed::Allowed;
 pub use dial::Names;
+pub use mac::mac_for;
+pub use names::{System, Through};
 pub use secrets::{How, Nothing, Place, Secrets};
-pub use sign::sign;
 
-use nbk_driver::{Answer, Ask, Result, Server, SignIn, Wire};
+use nbk_driver::{Answer, Ask, Error, Result, Server, SignIn, Wire};
 use rustls::pki_types::CertificateDer;
 use std::sync::Arc;
 use std::time::Duration;
@@ -84,7 +86,7 @@ pub struct Reach {
 impl Default for Reach {
     fn default() -> Self {
         Self {
-            names: Arc::new(dial::System),
+            names: Arc::new(System::default()),
             limits: Limits::default(),
             tls: Arc::default(),
             strangers: Arc::new(Semaphore::new(STRANGERS)),
@@ -117,6 +119,20 @@ impl Reach {
     pub fn limits(mut self, limits: Limits) -> Self {
         self.limits = limits;
         self
+    }
+
+    /// Asks the name servers of the world about a name: `MX` of `example.org`. Each
+    /// answer is written as in a zone file. Empty if there is nothing.
+    pub async fn lookup(&self, name: &str, kind: &str) -> Result<Vec<String>> {
+        let gone = || Error::Unavailable {
+            what: "the name servers of the internet".into(),
+        };
+        let asked = self.names.ask(name, kind);
+        let answer = tokio::time::timeout(self.limits.connect, asked).await;
+        answer.map_err(|_| gone())?.map_err(|e| match e.kind() {
+            std::io::ErrorKind::InvalidInput => Error::bad_input("name", e.to_string()),
+            _ => gone(),
+        })
     }
 
     /// Opens a connection to a server that somebody chose. One in a private

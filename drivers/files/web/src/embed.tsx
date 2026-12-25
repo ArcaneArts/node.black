@@ -2,13 +2,14 @@
 // words. What only another program opens stays a card.
 
 import { EmbedCode, EmbedText, type KindEmbed, NodeCard, readLines, sayLines, useOfNode } from '@node-black/app';
-import { type Entry, partOf, refInto, useAsk, useClient, useNode } from '@node-black/client';
+import { type Entry, partOf, refInto, useAsk, useClient, useGoing, useNode } from '@node-black/client';
 import { Canvas, Embed, EmbedEmpty, EmbedPicture, Loading, Text } from '@node-black/ui';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Contents } from './folder-embed.tsx';
 import { PeopleIn } from './people.tsx';
-import { Player } from './player.tsx';
-import { whatIs, writtenAs } from './what.ts';
+import { usePlaying } from './player.tsx';
+import { codecOf } from './plays.ts';
+import { draws, isPacked, whatIs, writtenAs } from './what.ts';
 
 /** pdf.js is large, and only for this. */
 const PdfPage = lazy(() => import('./pdf-page.tsx'));
@@ -33,22 +34,17 @@ function File({ node, holder, part }: { node: Entry; holder?: Entry; part: KindE
   if (node.holds_nodes) return <Contents of={of} folder={node.ref} holder={holder} />;
   switch (what) {
     case 'picture':
-      return <EmbedPicture src={src} name={node.name} to={of.to} instead={<Embed {...of} />} />;
-    case 'sound':
-      return <Embed {...of}><Player src={src} name={node.name} sound /></Embed>;
-    case 'video':
-      return (
-        <Embed {...of}>
-          {/* From a moment in, or Safari shows nothing until somebody presses play. */}
-          <Canvas reason="The browser plays these itself" label={node.name}><video src={`${src}#t=0.01`} controls playsInline preload="metadata" style={{ display: 'block', width: '100%', maxHeight: 420, borderRadius: 10 }} /></Canvas>
-        </Embed>
-      );
+      return <EmbedPicture src={draws(node.name) ? src : client.wire.address({ ref: `${node.ref}/preview.jpg` })} name={node.name} to={of.to} instead={<Embed {...of} />} />;
+    case 'sound': case 'video':
+      return <Embed {...of}><Plays src={src} name={node.name} sound={what === 'sound'} /></Embed>;
     case 'pdf':
       return <Suspense fallback={<Embed {...of}><Loading as="page" /></Embed>}><PdfPage of={of} src={src} at={part?.type === 'page' ? Number.parseInt(part.id, 10) : 1} /></Suspense>;
     case 'page':
       return <Embed {...of} note={part?.type === 'heading' ? part.id : undefined}><EmbedText node={holder ?? node} from={node.ref} heading={part?.type === 'heading' ? part.id : undefined} /></Embed>;
     case 'code': case 'plain':
       return <Lines node={node} of={of} part={part} />;
+    case 'log':
+      return part?.type === 'lines' ? <Lines node={node} of={of} part={part} /> : isPacked(node.name) ? <Embed {...of} /> : <Latest node={node} of={of} />;
     case 'people':
       return <Embed {...of}><PeopleIn node={node} not={(why) => <Text quiet>{why}</Text>} /></Embed>;
     case 'archive':
@@ -69,5 +65,31 @@ function Lines({ node, of, part }: { node: Entry; of: ReturnType<typeof useOfNod
     <Embed {...of} note={sayLines(lines)}>
       {error || data?.text === null ? <Text quiet>It cannot be shown here.</Text> : !data ? <Loading as="page" /> : <EmbedCode name={node.name} text={data.text} lines={lines} />}
     </Embed>
+  );
+}
+
+/** The end of a log, which is what happened last. */
+function Latest({ node, of }: { node: Entry; of: ReturnType<typeof useOfNode> }) {
+  const from = Math.max(0, (node.bytes ?? 0) - 6000);
+  const { data, error } = useAsk('read', { ref: node.ref, from });
+  const text = data?.text?.slice(from > 0 ? data.text.indexOf('\n') + 1 : 0).trimEnd().split('\n').slice(-12).join('\n');
+  return (
+    <Embed {...of} note="its last lines">
+      {error || data?.text === null ? <Text quiet>It cannot be shown here.</Text> : text === undefined ? <Loading as="page" /> : <EmbedCode name={node.name} text={text} lines={null} />}
+    </Embed>
+  );
+}
+
+function Plays({ src, name, sound }: { src: string; name: string; sound: boolean }) {
+  const { online } = useGoing();
+  const [silent, setSilent] = useState(false);
+  const playing = usePlaying(src, () => { if (online) setSilent(true); });
+  if (silent) return <Text quiet>This browser does not play {codecOf(name, sound, undefined).name}. Its own page says what does.</Text>;
+  return (
+    <Canvas reason="The browser plays these itself" label={name}>
+      {sound ? <audio {...playing} src={src} controls style={{ display: 'block', width: '100%' }} />
+        // From a moment in, or Safari shows nothing until somebody presses play.
+        : <video {...playing} src={`${src}#t=0.01`} controls playsInline preload="metadata" style={{ display: 'block', width: '100%', maxHeight: 420, borderRadius: 10 }} />}
+    </Canvas>
   );
 }

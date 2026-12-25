@@ -28,8 +28,9 @@ export interface Field {
   example?: string | undefined;
   /** Text of more than one line. */
   long?: boolean | undefined;
-  /** What a password manager may put in. */
-  fills?: 'username' | 'current-password' | 'new-password' | undefined;
+  /** What a password manager may put in. `one-time-code` is what an authenticator
+   * app shows, and gets the keys for digits. */
+  fills?: 'username' | 'one-time-code' | undefined;
   /** Shown, and not to be changed. */
   locked?: boolean | undefined;
   /** After a number: `GB`, `minutes`. */
@@ -48,6 +49,9 @@ export interface Field {
    * later. A button beside the name lists them. `text` goes in where the cursor
    * is. */
   puts?: readonly { text: string; name: string; group?: string }[] | undefined;
+  /** What counts and is shown as chosen until somebody chooses something else. It is
+   * not among the values that `onSave` gets. */
+  usual?: Value | undefined;
   /** Shown only when this is true of what was filled in so far. */
   when?: ((values: Values) => boolean) | undefined;
 }
@@ -60,7 +64,8 @@ const texts = (value: Value | undefined): string[] => (Array.isArray(value) ? va
 
 /** The first thing wrong with a field, or nothing. */
 export function wrongWith(field: Field, value: Value | undefined): string | undefined {
-  if (field.required && isEmpty(value)) return `${field.name} is needed`;
+  // `Do you come? is needed` is no sentence.
+  if (field.required && isEmpty(value) && isEmpty(field.usual)) return /[?!.:]$/.test(field.name.trim()) ? 'This needs an answer' : `${field.name} is needed`;
   const wrong = typeof field.holds === 'object' && 'many' in field.holds && field.holds.many === 'address' ? texts(value).flatMap(readAddresses).find((one) => wrongAddress(one.address)) : undefined;
   if (wrong) return `${wrong.address} is not an address`;
   if (field.holds === 'number' && !isEmpty(value) && typeof value !== 'number') return 'This is not a number';
@@ -134,7 +139,7 @@ export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel
     <form ref={box} className="nb-form" noValidate onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (!busy) void go(); }}>
       {step && <p className="nb-form-step"><b>{step.name}</b><span>{at + 1} of {steps?.length}</span></p>}
       <div className="nb-fields" key={at} data-step={step ? '' : undefined}>
-        {shown.map((one, i) => <FieldView key={one.id} field={one} value={values[one.id]} wrong={wrong[one.id]} first={i === 0} onSet={(to) => set(one.id, to)} />)}
+        {shown.map((one, i) => <FieldView key={one.id} field={one} value={values[one.id] ?? one.usual} wrong={wrong[one.id]} first={i === 0} onSet={(to) => set(one.id, to)} />)}
       </div>
       {children}
       {wrong[''] && <p className="nb-field-wrong" role="alert">{wrong['']}</p>}
@@ -208,7 +213,7 @@ function Input({ id, field, value, onSet }: { id: string; field: Field; value: V
     case 'date':
       return <PickTime label={name} value={typeof value === 'string' ? fromDate(value) : null} clears={!field.required} onPick={(at) => onSet(at === null ? null : date(at))} />;
     case 'secret':
-      return <input id={id} type="password" name={field.id} autoComplete={field.fills ?? 'new-password'} defaultValue={typeof value === 'string' ? value : ''} placeholder={example} onChange={(e) => onSet(e.target.value)} />;
+      return <input id={id} type="password" name={field.id} autoComplete="new-password" defaultValue={typeof value === 'string' ? value : ''} placeholder={example} onChange={(e) => onSet(e.target.value)} />;
     case 'user':
       return <PickPerson label={name} people={field.people ?? [me]} value={texts(value)} onPick={([one]) => onSet(one ?? null)} />;
     case 'node': {
@@ -243,7 +248,7 @@ function Input({ id, field, value, onSet }: { id: string; field: Field; value: V
       const text = typeof value === 'string' ? value : '';
       return field.long
         ? <span className="nb-long" data-value={text}><textarea id={id} rows={3} value={text} placeholder={example} onChange={(e) => onSet(e.target.value)} /></span>
-        : <input id={id} type="text" name={field.fills && field.id} autoComplete={field.fills ?? 'off'} {...(field.fills && { autoCapitalize: 'none', spellCheck: false })} readOnly={field.locked} value={text} placeholder={example} onChange={(e) => onSet(e.target.value)} />;
+        : <input id={id} type="text" name={field.fills && field.id} autoComplete={field.fills ?? 'off'} {...(field.fills && { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false })} {...(field.fills === 'one-time-code' && { inputMode: 'numeric' as const, maxLength: 9 })} readOnly={field.locked} value={text} placeholder={example} onChange={(e) => onSet(e.target.value)} />;
     }
     default: {
       const never: never = holds;
@@ -261,7 +266,7 @@ function Files({ id, value, several = false, onSet }: { id: string; value: Value
   };
   return (
     <div className="nb-files" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.stopPropagation(); } }} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); add(e.dataTransfer.files); }}>
-      {files.map((one, i) => <p key={`${one.name}${i}`}><Paperclip size={15} aria-hidden /><b>{one.name}</b><small>{size(one.size)}</small><button type="button" className="nb-act" data-kind="icon" aria-label={`Leave out ${one.name}`} onClick={() => onSet(several ? files.filter((other) => other !== one) : null)}><X size={14} /></button></p>)}
+      {files.map((one, i) => <p key={`${one.name}${i}`}><Paperclip size={15} aria-hidden /><b>{one.name}</b>{one.size > 0 && <small>{size(one.size)}</small>}<button type="button" className="nb-act" data-kind="icon" aria-label={`Leave out ${one.name}`} onClick={() => onSet(several ? files.filter((other) => other !== one) : null)}><X size={14} /></button></p>)}
       {(several || files.length === 0) && <button id={id} type="button" className="nb-pick" data-empty onClick={() => input.current?.click()}><Paperclip size={16} aria-hidden /><span>{several ? 'Add files' : 'Choose a file'}, or drop {several ? 'them' : 'it'} here</span></button>}
       <input ref={input} type="file" hidden multiple={several} onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
     </div>

@@ -3,11 +3,35 @@
 // leaves out says so with "unsupported".
 
 import { openedIn, type PlayedConnection } from './accounts.ts';
-import type { Access, Answer, CallNow, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
+import type { Access, Answer, CallNow, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpenLink, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
 import { isRef, nodeOf, partOf, refInto, refOf, refToRecord } from '../refs.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
 import { find, tally } from './query.ts';
 import { type Findable, search } from './search.ts';
+
+/** Some bytes of a text. They may begin or end in the middle of a letter. */
+function partAddress(text: string, from: number, to: number | undefined): string {
+  const bytes = new TextEncoder().encode(text).subarray(from, to);
+  return `data:application/octet-stream,${Array.from(bytes, (byte) => `%${byte.toString(16).padStart(2, '0')}`).join('')}`;
+}
+
+/** What the driver of files says about a log, see `drivers/files/src/log.rs`. */
+function logBelow(path: string, text: string): string | undefined {
+  const long = (part: string) => new TextEncoder().encode(part).length;
+  if (path === 'log.json') return JSON.stringify({ bytes: long(text), done: true, packed: null, wrong: null });
+  const found = /^log\/find(-exact)?\/(\d+)\/(\d+)\/(.+)$/.exec(path);
+  if (!found) return undefined;
+  const words = decodeURIComponent(found[4] ?? '');
+  const as = (part: string) => (found[1] ? part : part.toLowerCase());
+  const hits: number[] = [];
+  let at = 0;
+  for (const line of text.split('\n')) {
+    const hit = as(line).indexOf(as(words));
+    if (hit >= 0 && at >= Number(found[2]) && at < Number(found[3])) hits.push(at + long(line.slice(0, hit)));
+    at += long(line) + 1;
+  }
+  return JSON.stringify({ hits, looked: Number(found[3]) });
+}
 
 const RANK: Record<Level, number> = { read: 1, write: 2, admin: 3 };
 
@@ -79,7 +103,7 @@ export interface World {
   happened?: readonly { on: string; who: string; through?: string; at: number; said: string }[];
   threads?: readonly { on: string; id: string; place?: unknown; rev?: number; remarks: readonly { who: string; at: number; text: string }[] }[];
   here?: readonly { on: string; who: string; place?: unknown }[];
-  notices?: readonly { to: string; what: Notice['what']; on?: string; who?: string; at: number; said: string; times?: number; seen?: boolean; /** Which sentence of its driver it is. */ id?: string; /** What came with it, as text. */ file?: string }[];
+  notices?: readonly { to: string; what: Notice['what']; on?: string; /** Which part of it: `#event/call`. */ about?: string; /** For one in a node that is closed to them, the kind that is. */ kind?: string; who?: string; at: number; said: string; times?: number; seen?: boolean; /** Which sentence of its driver it is. */ id?: string; /** What came with it, as text. */ file?: string }[];
   /** What acts as somebody: AIs, scripts and devices. */
   connections?: readonly PlayedConnection[];
   /** Makes what is in a node when somebody first looks, for very large ones. */
@@ -171,6 +195,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   /** Servers in the network at home that an Admin allowed. */
   let allowed: string[] = [];
   const settings = new Map<string, NoticeSettings>();
+  /** What each of them chose for themselves, and when. */
+  const choices = new Map<string, Map<string, { value: unknown; at: number }>>();
+  const chosenBy = (who: string) => Object.fromEntries([...(choices.get(who) ?? [])].flatMap(([name, { value }]) => (value === null ? [] : [[name, value]])));
   const listens = (who: string): NoticeSettings => settings.get(who) ?? { hours: [], zone: zoneOf(who).zone, until: null, nodes: [] };
   /** The time zones people chose. The others follow their device. */
   const zones = new Map<string, string>();
@@ -284,7 +311,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (part.kind === 'path') into = part.path;
     }
     // A driver that is played with `read` says itself what it has.
-    const reads = node !== undefined && kinds.get(node.kind)?.driver.read !== undefined;
+    const reads = node !== undefined && (kinds.get(node.kind)?.driver.read !== undefined || (node.kind === 'file' && /^log(?:\.json$|\/)/.test(into)));
     if (!node || !seen(node) || (into && !reads && !(node.lists && Object.keys(node.lists).some((path) => path === into || path.startsWith(`${into}/`))))) return fail({ error: 'not_found', what: target });
     return { node, into };
   };
@@ -339,13 +366,13 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const level = levelOf(node.id, user);
     const way = chain(node.id).slice(0, -1);
     const from = way.findIndex((one) => levelOf(one.id, user) !== null);
-    const empty = { rev: null, inside: null, bytes: null, hash: null, made: null, changed: null, changed_by: null, link: null, trashed: null, total: null };
+    const empty = { rev: null, inside: null, bytes: null, hash: null, made: null, changed: null, changed_by: null, link: null, trashed: null, total: null, away: null };
     const base = { ref: refOf(node.id), name: node.name, kind: node.kind, holds_nodes: holds(node), level, above: from < 0 ? [] : way.slice(from).map(crumb), limited: node.limited, facts: {} };
     if (level === null) return { ...base, ...empty };
     return {
       ...base, name: calledFor(node, user), rev: node.rev, inside: node.records.size > 0 || node.inside > 0 ? node.inside : null, bytes: holds(node) ? null : (node.versions.at(-1)?.bytes ?? null), total: totals(node),
       hash: holds(node) || node.versions.at(-1)?.bytes === undefined ? null : `${node.id}-${node.versions.at(-1)?.rev}`,
-      made: node.made, changed: node.changed, changed_by: whoIs(node.by), link: node.link ? refOf(node.link) : null, trashed: node.trashed ? { by: whoIs(node.trashed.by), at: node.trashed.at } : null,
+      made: node.made, changed: node.changed, changed_by: whoIs(node.by), link: node.link ? refOf(node.link) : null, trashed: node.trashed ? { by: whoIs(node.trashed.by), at: node.trashed.at } : null, away: null,
     };
   };
 
@@ -395,6 +422,13 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     if (what === 'access') for (const watcher of watchers) queueMicrotask(() => plugged && watcher.hear({ type: 'access' }));
     return change;
   };
+  /** The kind of node a notice is about, for the app that is about that kind. */
+  const aboutKind = (one: Notice & { to: string }): string | null => {
+    if (one.kind !== null) return one.kind;
+    const node = one.ref === null ? undefined : nodes.get(nodeOf(one.ref));
+    return node && one.what !== 'asked' && (one.what === 'driver' || reach(node.id, one.to) > 0) ? node.kind : null;
+  };
+  const tells = (one: Notice & { to: string }, unseen: boolean | undefined, of: string[] | null | undefined) => one.to === caller && !(unseen && one.seen) && (!of || of.includes(aboutKind(one) ?? ''));
   const tellSomebody = (to: string, what: Notice['what'], text: string, node: Node | undefined, times = 1) => {
     const had = notices.find((one) => !one.seen && one.to === to && one.what === what && one.ref === (node ? refOf(node.id) : null) && one.who?.user?.id === caller);
     if (had) {
@@ -402,9 +436,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       had.at = now();
       return;
     }
-    const notice = { to, id: `n${(made += 1)}`, who: whoIs(caller), ref: node ? refOf(node.id) : null, name: node?.name ?? null, what, said: { id: what, text, values: {}, holds: {} }, at: now(), times, seen: false, file: null, quiet: false };
+    const notice = { to, id: `n${(made += 1)}`, who: whoIs(caller), ref: node ? refOf(node.id) : null, name: node?.name ?? null, kind: null, what, said: { id: what, text, values: {}, holds: {} }, at: now(), times, seen: false, file: null, quiet: false };
     notices.unshift(notice);
-    for (const watcher of watchers) if (watcher.who() === to && watcher.on.length === 0) queueMicrotask(() => plugged && watcher.hear({ type: 'notice', it: notice }));
+    for (const watcher of watchers) if (watcher.who() === to && watcher.on.length === 0) queueMicrotask(() => plugged && watcher.hear({ type: 'notice', it: { ...notice, kind: aboutKind(notice) } }));
   };
 
   const checkName = (name: string) => {
@@ -496,8 +530,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       else if (above && node.limited) keptOut.push({ ...has, level: above.share.level });
     }
     out.sort((a, b) => RANK[b.level] - RANK[a.level]);
-    return { ref: refOf(node.id), rev: node.rev, users: out, limited: node.limited, kept_out: keptOut, asked: levelOf(node.id) === 'admin' ? (askedAccess.get(node.id) ?? []) : [] };
+    return { ref: refOf(node.id), rev: node.rev, users: out, limited: node.limited, kept_out: keptOut, asked: levelOf(node.id) === 'admin' ? (askedAccess.get(node.id) ?? []) : [], links: levelOf(node.id) === 'admin' ? openLinks.filter((one) => one.on && way.some((up) => refOf(up.id) === one.to?.ref)).map(({ on: _, ...one }) => one) : [] };
   };
+  const openLinks: (OpenLink & { on: boolean })[] = [];
   const statuses = new Map<string, NonNullable<Answer<'me'>['user']['status']>>();
   const userOf = (node: Node): Answer<'me'>['user'] => {
     const status = statuses.get(node.id);
@@ -613,7 +648,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     },
     find: ({ kind, shape, under, after, limit }) => page(sorted(readable(under).filter((one) => (!kind || one.kind === kind) && (!shape || kinds.get(one.kind)?.kind.provides.some((each) => each.shape === shape)))).map((one) => entryOf(one)), after, limit),
     search: (input) => ({ ...page(search(findable(input.under), input, now()), input.after, input.limit ?? 50), reading }),
-    suggest: ({ text, what, under, kind, limit }) => {
+    suggest: ({ text, what, under, kind, kinds: of, limit }) => {
       const like = text.trim().toLowerCase();
       const all = what ?? 'all';
       const offer = (one: Node, name: string, person: boolean): Answer<'suggest'> => {
@@ -623,7 +658,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
         return [{ ref, name, kind: person ? '' : one.kind, user: person ? userName(one.id) : null, above: person ? [] : above, marks: like ? [[at, at + like.length]] : [] }];
       };
       const people = all === 'all' || all === 'people' ? [...nodes.values()].filter((one) => one.kind === 'user').flatMap((one) => offer(one, one.called ?? one.name, true)) : [];
-      const inTree = all === 'people' ? [] : readable(under).filter((one) => one.kind !== 'user' && (!kind || one.kind === kind) && (all !== 'folders' || holds(one))).flatMap((one) => offer(one, one.name, false));
+      const inTree = all === 'people' ? [] : readable(under).filter((one) => one.kind !== 'user' && (!kind || one.kind === kind) && (!of || of.includes(one.kind)) && (all !== 'folders' || holds(one))).flatMap((one) => offer(one, one.name, false));
       const last = lately(caller);
       const used = (one: Answer<'suggest'>[number]) => { const at = last.indexOf(nodeOf(one.ref)); return at < 0 ? last.length : at; };
       if (!like) return [...people, ...inTree].filter((one) => used(one) < last.length).sort((a, b) => used(a) - used(b)).slice(0, limit ?? 8);
@@ -685,7 +720,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       did(node, 'trashed', 'put it in the trash', {}, () => { node.trashed = undefined; });
       return {};
     },
-    list_trash: ({ after, limit }) => page([...nodes.values()].filter((one) => one.trashed && reach(one.id, caller) >= 2).sort((a, b) => (b.trashed?.at ?? 0) - (a.trashed?.at ?? 0)).map((one) => entryOf(one)), after, limit),
+    list_trash: ({ kinds: of, after, limit }) => page([...nodes.values()].filter((one) => one.trashed && reach(one.id, caller) >= 2 && (!of || of.includes(one.kind))).sort((a, b) => (b.trashed?.at ?? 0) - (a.trashed?.at ?? 0)).map((one) => entryOf(one)), after, limit),
     restore: ({ ref, to }) => {
       const node = need(ref, 'write');
       if (to) place(node, need(to, 'write').id);
@@ -730,6 +765,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (file !== undefined) return { name: into.split('/').at(-1) ?? '', rev: 1, blob: { id: `${node.id}-${into}`, bytes: file.length }, bytes: file.length, text: file.slice(from ?? 0, to ?? undefined) };
       const played = into ? kinds.get(node.kind)?.driver.read?.(into, acting(node)) : undefined;
       if (played !== undefined) return { name: into.split('/').at(-1) ?? '', rev: null, blob: null, bytes: played.length, text: played };
+      const log = into && node.kind === 'file' ? logBelow(into, node.versions.at(-1)?.text ?? '') : undefined;
+      if (log !== undefined) return { name: into.split('/').at(-1) ?? '', rev: null, blob: null, bytes: log.length, text: log };
       if (into || (isRef(ref) && partOf(ref).kind === 'record')) fail({ error: 'unsupported', what: 'reading a part of something here' });
       const version = rev ? node.versions.findLast((one) => one.rev <= rev) : node.versions.at(-1);
       if (!version) return fail({ error: 'not_found', what: `revision ${rev} of ${node.name}` });
@@ -791,6 +828,12 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const number = did(node, 'records', out.said ?? def.name.toLowerCase(), out.values, def.undo === 'automatic' ? undo : undefined, on && def.on ? refToRecord(node.id, def.on, on) : refOf(node.id), own);
       return { reply: out.reply ?? null, rev: node.inside, change: number };
     },
+    // One after the other. One request takes all of them back, as with a real one.
+    // It knows nothing of `@name`, and one that fails leaves the ones before it.
+    call_all: ({ ref, calls }, options, bytes) => {
+      const all = calls.map(({ action, on, input }) => does.call!({ ref, action, on, input }, options, bytes));
+      return { replies: all.map((one) => one.reply), rev: need(ref, 'read').inside, change: all.findLast((one) => one.change !== null)?.change ?? null };
+    },
     merge: ({ ref, changes }) => {
       const node = need(ref, 'write');
       did(node, 'records', 'changed it', {}, apply(node, changes));
@@ -830,6 +873,19 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       node.limited = on;
       did(node, 'access', on ? 'limited {name} to its own list' : 'opened {name} to people from above', { name: node.name }, () => { node.limited = !on; });
       return accessOf(node);
+    },
+    make_link: ({ ref, name, until }) => {
+      const node = need(ref, 'admin');
+      const one = { id: `open${(made += 1)}`, name: name ?? 'A link', to: crumb(node), by: userName(caller), made: now(), used: null, until: until ?? null, on: true };
+      openLinks.push(one);
+      return { connection: { id: one.id, name: one.name, kind: 'link', user: one.by, made: one.made, made_by: one.by, used: null, until: one.until, on: true, limits: { level: 'read', only: [refOf(node.id)] } }, key: `link_${'7hQ2nVx9TzKp4WcR8sLb3YdMf6GjEa5U'}` };
+    },
+    end_link: ({ ref, id }) => {
+      const node = need(ref, 'admin');
+      const one = openLinks.find((each) => each.id === id && each.to?.ref === refOf(node.id));
+      if (!one) return fail({ error: 'not_found', what: 'that link' });
+      one.on = false;
+      return {};
     },
     ask_access: ({ ref, level, message }) => {
       const node = find1(ref);
@@ -1029,15 +1085,27 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       did(node, 'nothing', on ? 'marked a comment as done' : 'opened a comment again', {}, () => threads.set(node.id, all));
       return next;
     },
-    notices: ({ unseen, after, limit }) => page(notices.filter((one) => one.to === caller && !(unseen && one.seen)).map(({ to: _, ...one }) => one), after, limit),
+    notices: ({ unseen, kinds: of, after, limit }) => page(notices.filter((one) => tells(one, unseen, of)).map((one) => { const { to: _, ...its } = one; return { ...its, kind: aboutKind(one) }; }), after, limit),
     read_notice: ({ id }) => {
       const text = notices.some((one) => one.to === caller && one.id === id) ? brought.get(id) : undefined;
       if (text === undefined) return fail({ error: 'refused', why: 'nothing came with this notice' });
       return { name: 'file', rev: null, blob: { id: `${id}-file`, bytes: text.length }, bytes: text.length, text };
     },
-    see_notices: ({ ids }) => {
-      for (const one of notices) if (one.to === caller && (!ids || ids.includes(one.id))) one.seen = true;
+    see_notices: ({ ids, kinds: of }) => {
+      for (const one of notices) if (tells(one, true, of) && (!ids || ids.includes(one.id))) one.seen = true;
       return {};
+    },
+    get_choices: () => ({ values: chosenBy(caller) }),
+    set_choices: ({ values, ago }) => {
+      const mine = choices.get(caller) ?? new Map<string, { value: unknown; at: number }>();
+      choices.set(caller, mine);
+      for (const [name, value] of Object.entries(values)) {
+        const at = now() - (ago ?? 0);
+        if (ago == null || at >= (mine.get(name)?.at ?? 0)) mine.set(name, { value, at });
+      }
+      const whose = caller;
+      for (const watcher of watchers) if (watcher.who() === whose) queueMicrotask(() => plugged && watcher.hear({ type: 'choices' }));
+      return { values: chosenBy(caller) };
     },
     get_notice_settings: () => listens(caller),
     set_quiet: ({ hours, until }) => { settings.set(caller, { ...listens(caller), hours: hours ?? [], until: until ?? null }); peopleChanged(); did(nodes.get(caller) as Node, 'nothing', 'changed what they hear about'); return listens(caller); },
@@ -1112,7 +1180,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   for (const one of world.nodes) add(one);
   for (const one of world.happened ?? []) log.push({ it: { change: null, ref: refOf(one.on), name: nodes.get(one.on)?.name ?? one.on, who: whoIs(one.who, one.through), at: one.at, what: 'nothing', rev: null, said: [{ id: 'seed', text: one.said, values: {}, holds: {} }], can_undo: false }, request: undefined, undo: undefined, touches: one.on, who: one.who });
   for (const [i, one] of (world.notices ?? []).entries()) if (one.file !== undefined) brought.set(`seed${i}`, one.file);
-  for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? refOf(one.on) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, what: one.what, said: { id: one.id ?? one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false, quiet: false, file: one.file === undefined ? null : { id: `seed${i}-file`, bytes: one.file.length } });
+  for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? (`${refOf(one.on)}${one.about ?? ''}` as Notice['ref']) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, kind: one.kind ?? null, what: one.what, said: { id: one.id ?? one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false, quiet: false, file: one.file === undefined ? null : { id: `seed${i}-file`, bytes: one.file.length } });
   for (const one of world.threads ?? []) {
     // About the node, or a record in it: `code#pull/12`.
     threads.set(nodeOf(one.on), [...(threads.get(nodeOf(one.on)) ?? []), { id: one.id, ref: refOf(one.on), place: one.place ?? null, passage: null, rev: one.rev ?? null, remarks: one.remarks.map((each, i) => ({ id: `${one.id}-${i}`, who: whoIs(each.who), at: each.at, edited: null, text: each.text, cannot_open: [], reactions: [] })), resolved: null }]);
@@ -1170,7 +1238,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       await wait();
       return answer(user, op, input, {}, undefined);
     },
-    address({ ref, rev, blob }) {
+    address({ ref, rev, blob, from, to }) {
       const below = isRef(ref) ? partOf(ref) : undefined;
       const holder = below?.kind === 'path' ? nodes.get(nodeOf(ref)) : undefined;
       if (holder && below?.kind === 'path') blob ??= kinds.get(holder.kind)?.driver.blobAt?.(below.path, acting(holder));
@@ -1180,6 +1248,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       let node = isRef(ref) ? nodes.get(nodeOf(ref)) : undefined;
       if (!isRef(ref)) try { node = find1(ref); } catch { /* a picture that is not there */ }
       const version = rev ? node?.versions.findLast((one) => one.rev <= rev) : node?.versions.at(-1);
+      if (from !== undefined || to !== undefined) return partAddress(version?.text ?? '', from ?? 0, to ?? undefined);
       return version?.picture ?? `data:text/plain;charset=utf-8,${encodeURIComponent(version?.text ?? '')}`;
     },
     watch(input, hear) {

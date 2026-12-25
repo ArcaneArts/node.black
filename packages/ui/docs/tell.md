@@ -14,7 +14,7 @@ return <Act do={{ label: 'Move to trash', icon: Trash2, does: trash }} />;
 One line at the top of a page: something it needs (`attention`), something that went wrong (`trouble`), or why the page is the way it is (`quiet`). Goes in the `strip` of a `Screen`. For what just happened use `say`.
 
 ```tsx
-<Strip tone="trouble" title="Mail is not coming in." act={{ label: 'Sign in again', does: () => {} }}>The password was refused.</Strip>
+<Strip tone="trouble" title="Mail is not coming in." act={{ label: 'Sign in again', does: () => {} }}>The mail server refused the password.</Strip>
 ```
 
 ## Offline
@@ -65,6 +65,22 @@ A page with nothing around it: signing in, an invitation, or a program that want
 
 ```tsx
 <Front title="Sign in" note="Welcome back.">
-  <Form fields={[{ id: 'user', name: 'Name', holds: 'text', fills: 'username' }, { id: 'password', name: 'Password', holds: 'secret', fills: 'current-password' }]} does="Sign in" onSave={() => {}} />
+  <Form fields={[{ id: 'user', name: 'Name', holds: 'text', fills: 'username' }, { id: 'digits', name: 'Code', holds: 'text', fills: 'one-time-code' }]} does="Sign in" onSave={() => {}} />
 </Front>
+```
+
+## Scan
+
+A picture that a phone reads with its camera. The server makes the rows. With `code`, the same thing to type is under it, for a device that has no camera.
+
+```tsx
+<Scan rows={['101', '010', '101']} label="Signs this browser in" code="K7QF-93MD" />
+```
+
+## Codes
+
+Codes that somebody keeps on paper or in a file, shown once.
+
+```tsx
+<Codes codes={['K7QF-93MD-XWPT-2HVA', '8RTC-0N5E-JQ4B-YS6G']} file="codes.txt" about="Codes for files.example.org" />
 ```

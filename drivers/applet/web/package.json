@@ -1,0 +1,43 @@
+{
+  "name": "@node-black/applet-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "exports": {
+    ".": "./index.ts",
+    "./build": "./tools/build.ts"
+  },
+  "scripts": {
+    "types": "tsc --noEmit",
+    "kit": "node tools/kit.ts",
+    "test": "node tools/kit.ts --check && node --test --test-timeout=60000 test/*.test.ts",
+    "check": "node tools/check.ts",
+    "check:webkit": "node tools/check.ts webkit",
+    "pictures": "node tools/pictures.ts"
+  },
+  "dependencies": {
+    "@node-black/app": "workspace:*",
+    "@node-black/client": "workspace:*",
+    "@node-black/ui": "workspace:*",
+    "acorn": "8.19.2",
+    "acorn-jsx": "5.3.2",
+    "lucide-react": "catalog:",
+    "react-reconciler": "0.34.0"
+  },
+  "peerDependencies": {
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "playwright": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

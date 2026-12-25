@@ -102,7 +102,7 @@ impl Inner {
         node: &NodeId,
         blob: &str,
     ) -> Result<Option<(NodeId, String, String)>> {
-        let known = self.known(node)?.and_then(|known| known.file);
+        let known = self.known_there(node)?.and_then(|known| known.file);
         if let Some(file) = known.filter(|file| file.is(blob) && !file.version.is_empty()) {
             let way = self.way_there(node)?;
             return Ok(way.map(|(root, at)| (root, at, file.version)));
@@ -114,7 +114,7 @@ impl Inner {
     }
 
     /// Remembers where a version of a file is, on a server that keeps them all.
-    pub(super) fn note_was(
+    pub(super) fn write_was(
         &self,
         node: &NodeId,
         blob: &str,
@@ -166,7 +166,7 @@ impl Inner {
             }
             Err(Error::Conflict { .. } | Error::NotFound { .. }) => {
                 // Somebody changed it there. The tree hears of it in a moment.
-                if let Some(folder) = self.known(node)?.map(|known| known.folder) {
+                if let Some(folder) = self.known_there(node)?.map(|known| known.folder) {
                     self.look_soon(&folder);
                 }
                 let what = self.place(node)?.1.name;
@@ -213,7 +213,7 @@ impl Inner {
     /// Looks into the folder of a file that was not what it should be. `None` if
     /// that finds nothing new.
     pub fn look_at_it_again(&self, node: &NodeId, was: &Blob, work: &Work) -> Result<Option<Blob>> {
-        let Some(known) = self.known(node)? else {
+        let Some(known) = self.known_there(node)? else {
             return Ok(None);
         };
         self.look_into(&known.folder, Lane::Front, work)?;

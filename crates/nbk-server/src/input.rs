@@ -194,6 +194,7 @@ mod tests {
             "create.input",
             "merge.changes",
             "query.query",
+            "set_choices.values",
             "set_quiet.hours",
             "set_settings.own",
             "signal.values",

@@ -151,6 +151,8 @@ export function search(all: Iterable<Findable>, input: Input<'search'>, now: num
     const at = one.when ?? one.changed;
     if (at < asked.from || at >= asked.to) continue;
     if (input.kind != null && one.entry.kind !== input.kind) continue;
+    // With what people say there, unlike `kind`.
+    if (input.kinds != null && !input.kinds.includes(one.entry.kind)) continue;
     if (input.by != null && one.by?.id !== input.by) continue;
     // A comment on a file is not a file.
     if (one.facts.comment === true && (input.kind != null || asked.kinds.length > 0)) continue;

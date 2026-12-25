@@ -2,9 +2,10 @@
 
 import { type Entry, TOP, useClient } from '@node-black/client';
 import { CommandBar, type Hit, type Inside } from '@node-black/ui';
-import { FolderSearch, Search } from 'lucide-react';
+import { FolderSearch, Globe, Search } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { toSearch, useRoute } from '../route.ts';
+import { useHome, useKinds } from '../setup.tsx';
 import { ahead, once, useLines } from './lines.ts';
 
 /** Said when an answer may be missing something. */
@@ -24,18 +25,23 @@ export function FindBar() {
   const client = useClient();
   const { suggested, inside: insideOf } = useLines();
   const here = useHere();
+  // An app for one job looks at what belongs to it.
+  const { own } = useKinds();
+  const { name } = useHome();
+  const of = useMemo(() => (own ? { kinds: own } : {}), [own]);
   const names = useCallback(async (text: string): Promise<readonly Hit[]> => {
-    const found = await client.ask('suggest', { text, limit: 7 });
+    const found = await client.ask('suggest', { text, limit: 7, ...of, ...(own && { what: 'nodes' as const }) });
     // Before anything is typed, where somebody is already is no help.
     return found.map(suggested).filter((one) => text !== '' || !location.pathname.startsWith(one.to));
-  }, [client, suggested]);
+  }, [client, suggested, of, own]);
   const inside = useCallback(async (text: string): Promise<Inside> => {
-    const { items, reading } = await client.ask('search', { text, ahead: ahead(), limit: 10 });
+    const { items, reading } = await client.ask('search', { text, ahead: ahead(), limit: 10, ...of });
     return { hits: once(items).map(insideOf), says: reading ? NOT_YET : undefined };
-  }, [client, insideOf]);
+  }, [client, insideOf, of]);
   const all = useMemo(() => (text: string): readonly Hit[] => [
-    { id: 'all', name: `All results for "${text}"`, icon: Search, to: toSearch(text) },
+    { id: 'all', name: `All results for "${text}"${own ? ` in ${name}` : ''}`, icon: Search, to: toSearch(text) },
+    ...(own ? [{ id: 'everywhere', name: `Look everywhere for "${text}"`, icon: Globe, to: toSearch(text, null, true) }] : []),
     ...(here ? [{ id: 'all-here', name: `Only in ${here.name}`, icon: FolderSearch, to: toSearch(text, here.ref) }] : []),
-  ], [here?.ref, here?.name]);
+  ], [here?.ref, here?.name, own, name]);
   return <CommandBar names={names} inside={inside} all={all} />;
 }

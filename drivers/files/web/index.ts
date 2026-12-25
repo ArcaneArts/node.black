@@ -1,7 +1,7 @@
 import { driver } from '@node-black/app';
 import { File, Folder } from 'lucide-react';
 import { ICONS } from './src/icons.ts';
-import { smallOf, whatIs } from './src/what.ts';
+import { isOurs, smallOf, whatIs } from './src/what.ts';
 
 export default driver({
   id: 'files',
@@ -15,9 +15,11 @@ export default driver({
         return picture ? { picture } : undefined;
       },
       cover: smallOf,
+      unsaid: isOurs,
       look: () => import('./src/look.tsx'),
       embed: () => import('./src/embed.tsx'),
       screen: () => import('./src/file.tsx'),
+      opened: { screen: () => import('./src/opened.tsx'), room: ({ name }) => (['picture', 'video', 'web', 'pdf'].includes(whatIs(name)) ? 'full' : 'normal') },
     },
   },
 });

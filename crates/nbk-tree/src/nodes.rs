@@ -43,7 +43,7 @@ impl Inner {
             name: stored.name.clone(),
             kind: stored.kind.clone(),
             holds_nodes: place.holds_nodes,
-            level,
+            level: me.could(place),
             above: vec![],
             rev: None,
             inside: None,
@@ -67,8 +67,11 @@ impl Inner {
         let above = place.up().skip(1).take_while(|p| me.level(p).is_some());
         entry.above = above.map(Place::crumb).collect();
         entry.above.reverse();
-        entry.rev = Some(stored.rev);
-        entry.inside = stored.inside;
+        // Whoever only has a link learns nobody's name, and not how often something
+        // changed.
+        let told = !me.is_link();
+        entry.rev = Some(stored.rev).filter(|_| told);
+        entry.inside = stored.inside.filter(|_| told);
         entry.bytes = stored.bytes;
         // A mark is no hash, and whoever took it for one would find the contents
         // damaged.
@@ -85,7 +88,7 @@ impl Inner {
         entry.total = Some(stored.total.now.saturating_sub(gone)).filter(|_| !hides);
         entry.made = Some(stored.made);
         entry.changed = Some(stored.changed);
-        entry.changed_by = Some(self.who(&stored.changed_by));
+        entry.changed_by = told.then(|| self.who(&stored.changed_by));
         entry.limited = place.limited;
         entry.link = place.link.clone();
         entry
@@ -206,7 +209,7 @@ impl Inner {
             name,
             kind,
             holds_nodes,
-            level: at.level,
+            level: me.could(&at.place),
             above,
             rev: None,
             inside: None,
@@ -301,14 +304,36 @@ impl Inner {
             return Ok(Page { items, next });
         }
         at.whole()?;
+        // What is in the trash is there only for whoever can put it back. In a folder
+        // that is not, whoever opens it sees that there is something else, and closed.
+        // Somebody who only has a link does not. A page with a gap in it would say so
+        // too, so it is filled up.
+        let thrown = at.place.in_trash().is_some();
         self.look_there_for(at, after, limit)?;
-        let found = self.storage.children(at.place.id.as_str(), after, limit);
-        let found = found.map_err(|e| self.wrong(e))?;
-        let full = found.len() == limit;
-        let next = found.last().filter(|_| full).map(|last| last.name.clone());
-        let entry = |stored: &Stored| Ok(self.entry(me, &*self.place_of(stored)?, stored));
-        let items = found.iter().map(entry).collect::<Result<_>>()?;
-        Ok(Page { items, next })
+        let (mut items, mut after) = (Vec::new(), ask.after.clone());
+        loop {
+            let found = self
+                .storage
+                .children(at.place.id.as_str(), after.as_deref(), limit);
+            let found = found.map_err(|e| self.wrong(e))?;
+            for stored in &found {
+                let place = self.place_of(stored)?;
+                let entry = self.entry(me, &place, stored);
+                let closed = me.is_link() && entry.level.is_none();
+                if closed || thrown && !me.sees(&place) {
+                    continue;
+                }
+                items.push(entry);
+                if items.len() == limit {
+                    let next = Some(stored.name.clone());
+                    return Ok(Page { items, next });
+                }
+            }
+            if found.len() < limit {
+                return Ok(Page { items, next: None });
+            }
+            after = found.last().map(|last| last.name.clone());
+        }
     }
 
     /// An error unless nothing ever had this ID. What was deleted keeps its own,

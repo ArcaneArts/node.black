@@ -53,7 +53,7 @@ Then it answers questions. Only the manifest is required.
 | `stats` | Someone looks at the node's numbers |
 | `health` | Monitoring asks whether it is working |
 | `kind` | People define the fields themselves, as in a table |
-| `list`, `read` | Someone looks below the node at things that are not stored, such as branches and files in a repository |
+| `list`, `read`, `read_from` | Someone looks below the node at things that are not stored, such as branches and files in a repository |
 | `past` | Someone wants the history of one of those, such as the commits that changed a file. Whoever did it may have no account here. |
 | `answers`, `answer` | A request arrives in a protocol of its own, such as Git |
 | `settle` | A folder of its own may have changed, and the records have not heard |
@@ -73,6 +73,10 @@ Most drivers use none of these.
 **Records about one person, for everyone to see.** Whether you come, a vote, a reaction, a review. A type of record can name the field with that person. They may add, change and remove it with no more than Read, as long as it stays theirs.
 
 **People without access.** An action can be marked for anyone. Once an Admin of the node switches it on, people here who cannot open the node may use it. It may only reply, such as with when somebody is free, or add one type of record, such as an answer to a form.
+
+**People without an account.** An action can be marked `by_link`. Then somebody who has a link that leads straight to the node can use it, such as to fill in a form. The caller has no user, `is_stranger()` says so, and personal records are empty. The action can reply, and it can add or change records of the type in `adds`. The core does not know which of those are theirs, so the driver has to, such as from a secret that it replied with and only keeps the hash of. Nobody is said to have done it, and everybody hears of it who would. The kit tries every such action as a stranger. [`drivers/form`](../drivers/form/README.md) is the example.
+
+**What somebody chose.** `cx.peek` says what another node is and what it is called, if whoever is asking can open it. For a field in which people choose one of their calendars.
 
 **Something to make one with.** A kind can say what making one takes, in `input`, the same way an action does. It is checked and drawn like that, and AIs and programs read it in the list of kinds. A field can hold an uploaded file, so a repository is made from a Git bundle, or a password. A kind that says nothing gets whatever somebody sent, as they sent it.
 
@@ -98,6 +102,13 @@ Most drivers use none of these.
 
 [`tests/beside.rs`](../crates/nbk-driver-test/tests/beside.rs) has an example.
 
+**Only for somebody who is really there.** A vault must not open for whoever sits down at an unlocked computer. `cx.proved(Duration::from_secs(60))?` lets the call go on if the person showed who they are within the last minute, with a passkey or a code, through what they are using now. If not, it gives `Error::Prove`. The screen asks them then, with `proven(auth, …)` from `@node-black/app`, and does the same call again. In a terminal that is `nbk prove`.
+
+- Ask in every call that gives something out: opening, copying and exporting. A screen that asked once protects nothing.
+- The time is yours to choose, or whoever makes the node chooses it in the settings. The core remembers it for an hour, so that is the most.
+- An AI, a script with a key and a runner never can, and neither can somebody who acts as someone else. Say so in the text of the action.
+- In the kit, nobody has shown anything until `rig.proves("sam")`, and `rig.wait(…)` lets it get old. [`tests/more.rs`](../crates/nbk-driver-test/tests/more.rs) has an example.
+
 **A request that takes long.** In a protocol of the driver's own, whoever asks decides how long the request takes. Somebody can start a push, lose their access, and send the rest hours later. So before something that cannot be taken back, ask `cx.still(Level::Write)`. It answers with what is true now: the account and the connection still work, the level is high enough, and the node is not in the trash. The latest moment is the best one. For a push that is right before the first branch moves. [`tests/still.rs`](../crates/nbk-driver-test/tests/still.rs) has an example, and in the kit `rig.give("sam", None)` takes access away in the middle. Actions need none of this, because the core looks again by itself before it saves an outcome.
 
 **Calls.** A kind with `calls` lets people talk to each other at its nodes, with sound and pictures. The core does all of it, and the driver only hears that a call is over, in a runner of its own, with who was there and how long. A client cannot run that one, so nobody can make up a call. The rules are the same on every kind:
@@ -121,13 +132,30 @@ Whoever turns it on sends the revision of what they have seen, as `base`, and no
 
 The core keeps who stands behind a node, and [decides everything about access](DESIGN.md#nodes-that-act-for-somebody). A driver can write none of it.
 
-What a node was refused can have something in its words that not everybody here may know. So it is for whoever stands behind the node, and not for a record that everybody can read.
+What a node was refused can have something in its words that not everybody here may know. So it is for whoever stands behind the node, and not for a record that everybody can read. The same goes for how many things there were.
+
+A runner belongs to the time in which somebody turned the node on. If they turn it off, or on again, while it works, `behind` says that it stopped and `ask` refuses. Look at `behind` before anything that goes out without asking, such as a notice.
+
+On the other side, `Caller::by_itself` says that such a node is calling. Nobody has seen what it does. So a driver that writes to people outside keeps it until somebody sends it, as the mail does.
 
 **A folder of its own.** A repository is a real folder on the server that Git works on. That folder and the records cannot be saved in one step, so the driver has `settle`: look at the folder, and return what the records have not heard. It runs after a push, after an action that went wrong, at every start and after a restore, and doing it twice changes nothing. Whoever pushed gets the end of the answer when the records are in line, or after ten seconds. Actions, runners and `settle` take turns on such a node. Two things never wait for a turn: requests in its own protocol, because one can take as long as a slow connection, and actions that need only Read and change nothing. Actions and pushes that changed the folder are taken back by the driver, in `undo`.
 
 **A folder on another server.** A kind that says `elsewhere` holds ordinary files and folders, and the core does nearly everything: it looks what is there, makes nodes, carries over what people changed, keeps copies for undo and tells people what went wrong. The driver speaks the protocol. It has nine small questions to answer, such as `list`, `read` and `write`, in [`Elsewhere`](../crates/nbk-driver/src/elsewhere.rs). Two things matter most in there. `write`, `rename` and `remove` take what somebody has seen, and refuse if it is something else by now. And every one of them can come twice, because the last answer may have been lost. Making such a node takes its settings, and they are tried in `meet` before anything is saved. How the core does its part is in [ELSEWHERE.md](ELSEWHERE.md). [`tests/tree/shed.rs`](../crates/nbk-tree/tests/tree/shed.rs) is the smallest example, a server in memory.
 
-**Other servers.** The core opens every connection. When someone types a password, the core keeps it and gives the driver a stand-in, a text that means nothing. Sent through the connection, it turns into the real one on the way out, also inside Base64, and only once the connection is protected. A driver can use a password and never see it. For SSH, `connect_ssh` signs in and gives a channel. For protocols that want a signature and not the secret, `sign` makes one. An address that a stranger wrote, such as a picture in a mail, is fetched in another way that never reaches this network. How this is kept is in [DESIGN.md](DESIGN.md#other-servers).
+**Other servers.** The core opens every connection. When someone types a password, the core keeps it and gives the driver a stand-in, a text that means nothing. Sent through the connection, it turns into the real one on the way out, also inside Base64, and only once the connection is protected. A driver can use a password and never see it. For SSH, `connect_ssh` signs in and gives a channel. An address that a stranger wrote, such as a picture in a mail, is fetched in another way that never reaches this network. How this is kept is in [DESIGN.md](DESIGN.md#other-servers).
+
+**A part of something large.** `cx.contents_from(at)` reads a node's contents from a byte on, and says which contents these are, so a driver can notice that they changed in between. What a driver lists can be read from the middle as well: `read_from` is for that, and without it the core reads up to there. The test compares both. [`drivers/files/src/packs.rs`](../drivers/files/src/packs.rs) reads the end of a packed log that way.
+**Names on the internet.** `cx.lookup("example.org", "MX")` asks the name servers of the world, through the same way out as everything else. Whoever runs those servers sees the question, so ask only when somebody wanted that. A protocol that everybody may read along, such as asking a name server, takes a connection with `Tls::Open`. No secret ever goes out on one.
+
+**Proving that one knows a key.** Some protocols never send a key, and sign with it. `cx.mac("key", bytes)` does that with a secret somebody typed. The driver gets the signature and never the key. `mac_for` is the same for a password that belongs to one server, such as the secret key of a bucket.
+
+**Signing with a key of its own.** `cx.key("dkim")` gives the public half of a pair of keys that belongs to the node, and makes the pair the first time. `cx.sign("dkim", bytes)` signs. The other half stays with the core. It is not even given to a server that a driver writes its stand-in to.
+
+**Something that arrives.** A runner with `When::Arrives` gets what somebody left at a door of the server where nobody signs in, such as a mail. It gets an `Arrival` with the bytes as a blob. Whoever brought it hears that it is here once the outcome is saved, and brings it again after an error, so the same thing may come twice. Which node it is for is in the shapes `domains` and `addresses`.
+
+**Working with what another node lends.** A domain names an inbox in an address. That lets the inbox use the keys of the domain, and nothing else in it: `cx.lent(id)` gives a context in which `connect`, `secret`, `sign` and `leave` work, and in which there seems to be nothing. It is refused unless a record of a shape in that node names this one.
+
+**Finding a shape in other nodes.** `cx.known("domains", "name", "example.org")` finds every record of a shape with that value, wherever it is. That is how kinds of different drivers meet, and how a driver finds out that there is one of something already. It does not ask who may open those nodes, so an answer to a person says no more than "there is one already", and never where.
 
 **Other forms of a file.** A driver can list them below the node, with `list` and `read`: `text.md` is the same as Markdown, for AIs and for search. Whoever reads the node and asks for `md` gets that one, through every door. For something it lists itself, the form is below its path, as `main/report.docx/text.md`. For a record it is `event/ev1/text.md`. A record without one is given as its file on disk, inside a block of code.
 
@@ -185,12 +213,12 @@ Facts are what people narrow a search with. Any name works, as in `status:done`.
 - looking at something changes nothing
 - search can find something in it
 - what belongs to one person is not told to everyone, and Read changes nothing else
-- everything it lists can be read, page by page too, and a path cannot climb out
+- everything it lists can be read, page by page and from the middle too, and a path cannot climb out
 - the history of what it lists comes to an end, and is the same page by page
 - settling twice changes nothing the second time
 - a runner beside everything else changes nothing in the folder
 
-The test is tested too. It is run against twenty-five drivers that are each broken in one way, and it has to catch them all.
+The test is tested too. It is run against twenty-six drivers that are each broken in one way, and it has to catch them all.
 
 That one is a stand-in. [`nbk-tree-test`](../crates/nbk-tree-test/src/lib.rs) is the second half, on the real core with a real store on a disk. It takes the same sample actions, and four people: one with each level, and one with none. It checks that:
 

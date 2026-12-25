@@ -4,16 +4,21 @@
 
 import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollFrames, start, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
+import { ALONE } from './check-alone.ts';
 import { CALENDAR } from './check-calendar.ts';
 import { CHAT } from './check-chat.ts';
 import { CODE_CHECKS } from './check-code.ts';
+import { DOMAIN } from './check-domain.ts';
 import { EMBED } from './check-embed.ts';
 import { FILE } from './check-file.ts';
+import { LOG } from './check-log.ts';
 import { MAIL } from './check-mail.ts';
 import { NOTES } from './check-notes.ts';
 import { SEARCH } from './check-search.ts';
 import { SIGN_IN } from './check-sign-in.ts';
+import { AUTOMATION } from './check-automation.ts';
 import { TABLE } from './check-table.ts';
+import { FORM } from './check-form.ts';
 import { USER } from './check-user.ts';
 import { WAY_BACK } from './check-way-back.ts';
 
@@ -371,6 +376,23 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'sharing: a link for anybody is made, shown once, listed and ended', at: '/at/projects/boathouse?share=node:boathouse', on: desktop,
+    async run(page) {
+      await dialog(page).getByRole('button', { name: 'Make a link' }).click();
+      await dialog(page).getByText('nbk link /projects/boathouse').waitFor();
+      await dialog(page).getByRole('textbox', { name: 'What it is for' }).fill('For the press');
+      await dialog(page).getByRole('button', { name: 'Make the link' }).click();
+      await dialog(page).getByText(/\/open\/link_/).waitFor();
+      await dialog(page).getByRole('button', { name: 'Done' }).click();
+      const mine = dialog(page).getByText('For the press', { exact: true });
+      await mine.waitFor();
+      same(await dialog(page).getByText(/link_/).count(), 0, 'the key, a second time');
+      await mine.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'End it' }).click();
+      await mine.waitFor({ state: 'detached' });
+    },
+  },
+  {
     name: 'sharing: a folder that is closed while it is open says so, and does not look empty', at: '/at/projects/boathouse?me=lee', on: desktop,
     async run(page) {
       await heading(page, 'boathouse');
@@ -590,4 +612,25 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...WAY_BACK, ...SEARCH, ...CALENDAR, ...FILE, ...EMBED, ...MAIL, ...NOTES, ...CHAT, ...CODE_CHECKS, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));
+// One in a line, so that two people who add one do not meet here.
+const ALL = [
+  CHECKS,
+  ALONE,
+  WAY_BACK,
+  SEARCH,
+  CALENDAR,
+  FILE,
+  LOG,
+  EMBED,
+  MAIL,
+  NOTES,
+  CHAT,
+  CODE_CHECKS,
+  TABLE,
+  FORM,
+  DOMAIN,
+  AUTOMATION,
+  USER,
+  SIGN_IN,
+];
+await runChecks(ALL.flat(), await start((to) => to.slice(1), { mode: 'made-up' }));

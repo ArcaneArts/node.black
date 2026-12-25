@@ -8,10 +8,18 @@ import { type ComponentType, createContext, type LazyExoticComponent, lazy, type
 import type { Device } from './device.ts';
 import type { Auth } from './sign-in/auth.ts';
 import type { AddressOf, AppWeb, DriverWeb, FileBody, FileOffer, KindWeb, Lazy } from './driver.ts';
-import { go, toApp, toPath, toRef, useRoute } from './route.ts';
+import { goWith, type Leads } from './elsewhere.ts';
+import { go, toApp, toPath, toRef, toSearch, useRoute } from './route.ts';
 
 /** The phone's own sheet, for sending something to anybody. */
 export type ShareTo = (what: { text?: string; url?: string }) => void;
+
+/** What a phone says about notices while the app is closed. `ask` is before anybody
+ * was asked. */
+export interface Tells {
+  may: () => Promise<'yes' | 'no' | 'ask'>;
+  ask: () => Promise<'yes' | 'no' | 'ask'>;
+}
 
 interface Setup {
   drivers: readonly DriverWeb[];
@@ -23,14 +31,18 @@ interface Setup {
   /** Where links lead that leave the app. */
   origin: string;
   share: ShareTo | undefined;
+  /** Into another app of ours. Missing where there are none beside this one. */
+  leads: Leads | undefined;
+  /** Whether this phone may show notices, and asking for it. */
+  tells: Tells | undefined;
   /** Everything here belongs to somebody who has just left. */
   signedOut: (why?: string) => void;
 }
 const Context = createContext<Setup | null>(null);
 
 export function SetupProvider({ children, ...setup }: Setup & { children: ReactNode }) {
-  const { drivers, device, only, auth, origin, share, signedOut } = setup;
-  return <Context value={useMemo(() => ({ drivers, device, only, auth, origin, share, signedOut }), [drivers, device, only, auth, origin, share])}>{children}</Context>;
+  const { drivers, device, only, auth, origin, share, leads, tells, signedOut } = setup;
+  return <Context value={useMemo(() => ({ drivers, device, only, auth, origin, share, leads, tells, signedOut }), [drivers, device, only, auth, origin, share, leads, tells])}>{children}</Context>;
 }
 export function useSetup(): Setup {
   const setup = useContext(Context);
@@ -71,6 +83,9 @@ export interface Kinds {
   /** The app that shows this kind. */
   appOf: (kind: string) => AppWeb | undefined;
   apps: readonly AppWeb[];
+  /** In an app for one job, the kinds it is about: those of the driver that brings
+   * it. Its bell, its search and its trash are only about them. */
+  own: string[] | undefined;
   /** What a driver draws for a file with this name, in place of a preview. */
   viewerOf: (name: string) => ComponentType<FileBody> | undefined;
   /** What else can be made of a file. */
@@ -85,7 +100,7 @@ export const endingOf = (name: string): string => (name.lastIndexOf('.') > 0 ? n
 
 /** How every kind of node looks. */
 export function useKinds(): Kinds {
-  const { drivers } = useSetup();
+  const { drivers, only } = useSetup();
   const client = useClient();
   const { data: manifests } = useAsk('kinds', {});
   return useMemo(() => {
@@ -98,6 +113,7 @@ export function useKinds(): Kinds {
     return {
       kind,
       apps,
+      own: only === undefined ? undefined : Object.keys(drivers.find((one) => one.apps?.some((app) => app.id === only))?.kinds ?? {}),
       web: (id) => webs.get(id),
       viewerOf: (name) => {
         const body = files.get(endingOf(name));
@@ -130,7 +146,7 @@ export function useKinds(): Kinds {
       },
       appOf: (id) => apps.find(({ finds }) => ('kind' in finds ? finds.kind === id : kind(id)?.provides.some((one) => one.shape === finds.shape))),
     };
-  }, [drivers, manifests, client]);
+  }, [drivers, only, manifests, client]);
 }
 
 const WHOLE: Part = { kind: 'node' };
@@ -163,6 +179,27 @@ export function useWay(): (ref: string, kind: string | undefined) => string {
   const route = useRoute();
   const here = only ?? (route.is === 'app' ? route.app : undefined);
   return useCallback((ref, kind) => (here !== undefined && kind !== undefined && appOf(kind)?.id === here ? `${toApp(here)}?open=${encodeURIComponent(ref)}` : toRef(ref)), [appOf, here]);
+}
+
+/** The first page: the top of the tree, or the app if it is for one job. */
+export function useHome(): { to: string; name: string } {
+  const { apps } = useKinds();
+  const { only } = useSetup();
+  return useMemo(() => (only === undefined ? { to: toPath('/'), name: 'the top' } : { to: toApp(only), name: apps.find((one) => one.id === only)?.name ?? 'the start' }), [apps, only]);
+}
+
+/** Goes to an address, also one that is for another app. */
+export function useGo(): (to: string) => void {
+  const { leads } = useSetup();
+  return useMemo(() => goWith(leads), [leads]);
+}
+
+/** For the list of an app that has its own field for searching: goes on with the
+ * same words in everything. Null in the app with everything, which has a search for
+ * that. */
+export function useEverywhere(): ((text: string) => void) | null {
+  const { only } = useSetup();
+  return useMemo(() => (only === undefined ? null : (text) => go(toSearch(text.trim(), null, true))), [only]);
 }
 
 /** Follows a link to a node. The same function for as long as it is on screen. */

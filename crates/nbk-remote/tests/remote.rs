@@ -83,7 +83,10 @@ impl Office {
         let (runtime, tree, at) = start(folder.path(), any);
         let key = runtime.block_on(async {
             let code = tree.found("Tidewater", "Dana").await.unwrap().code;
-            let user = tree.accept(&code).await.unwrap();
+            let user = tree
+                .accept(&code, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+                .await
+                .unwrap();
             let new = Admit {
                 name: "Dana's Mac".into(),
                 kind: ConnectionKind::Device,
@@ -353,7 +356,7 @@ fn a_large_file_goes_on_after_cuts() {
     mac.device.always(&"/".parse().unwrap(), true).unwrap();
     mac.work(&office);
     mac.make("film.mp4", &bytes);
-    for cut in [5 << 20, 9 << 20, 7 << 20] {
+    for cut in [5 << 20, 8 << 20, 5 << 20] {
         office.line.breaks_after(cut);
         mac.work(&office);
         assert!(office.line.down.load(Ordering::SeqCst), "it was cut");

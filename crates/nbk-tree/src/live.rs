@@ -61,8 +61,12 @@ pub(crate) enum Bell {
     Between(Arc<Message>, Caller),
     /// A call at a node, or that it is over.
     Call(NodeId, Arc<Option<CallNow>>),
+    /// The program that stands for a node came or left, or is used by others now.
+    Program(NodeId),
     /// These users were told something.
     Told(Arc<Vec<String>>),
+    /// This user chose something for themselves.
+    Chose(NodeId),
 }
 
 pub(crate) struct Message {
@@ -258,7 +262,7 @@ impl Inner {
             }
         } else if watched(&place)
             && parent.is_some()
-            && place.trashed.is_none()
+            && place.in_trash().is_none()
             && matches!(what, What::Made | What::Place)
         {
             // They see that it is there, and nothing else about it.
@@ -291,7 +295,10 @@ impl Inner {
     fn may_open(&self, me: &Me, changed: &Changed, place: &Place) -> Result<bool> {
         let was = |field: &str| changed.was.get(field).and_then(Value::as_str);
         let near = || {
+            // Something closed is only there for them in a folder that is not in the
+            // trash.
             let above = place.above.as_ref();
+            let above = above.filter(|above| above.in_trash().is_none());
             me.sees(place) || above.is_some_and(|above| me.sees(above))
         };
         let left = || {
@@ -304,7 +311,9 @@ impl Inner {
         };
         Ok(match &*changed.what {
             "place" => place.holds_nodes && (near() || left()?),
-            "limited" => near(),
+            // What is in the trash is there only for whoever can put it back, and not
+            // for everybody who can open the folder it is in.
+            "limited" => me.sees(place) || place.in_trash().is_none() && near(),
             // Something in it may have been given to them by itself.
             "trashed" => near() || self.has_within(me, place)?,
             // Something that is over already makes no difference.
@@ -459,13 +468,23 @@ impl Inner {
                 Ok(_) | Err(Error::NotFound { .. }) => vec![],
                 Err(e) => return Err(e),
             },
+            Bell::Program(node) => match self.place(node) {
+                Ok((place, _)) if me.sees(&place) => vec![Event::Program {
+                    r#ref: node.clone().into(),
+                }],
+                Ok(_) | Err(Error::NotFound { .. }) => vec![],
+                Err(e) => return Err(e),
+            },
             Bell::Told(users) if users.iter().any(|user| user == me.id().as_str()) => {
                 let (news, last) = self.news(&me, *noticed)?;
                 *noticed = last;
                 let event = |it| Event::Notice { it: Box::new(it) };
                 news.into_iter().map(event).collect()
             }
-            Bell::Here(..) | Bell::Live(_) | Bell::Between(..) | Bell::Told(_) => vec![],
+            Bell::Chose(user) if user == me.id() && !me.is_small() => vec![Event::Choices],
+            Bell::Here(..) | Bell::Live(_) | Bell::Between(..) | Bell::Told(_) | Bell::Chose(_) => {
+                vec![]
+            }
         })
     }
 
@@ -718,7 +737,7 @@ pub(crate) async fn watch(tree: Tree, caller: Caller, ask: op::Watch) -> Result<
                 call: Some(call),
             }));
         }
-        let newest = tree.storage.notices(me.id().as_str(), false, None, 1);
+        let newest = tree.storage.notices(me.id().as_str(), false, None, None, 1);
         let newest = newest.map_err(|e| tree.wrong(e))?;
         let noticed = newest.first().map_or(0, |it| it.number);
         Ok((on, waiting, told, noticed))

@@ -235,11 +235,13 @@ impl Model {
     }
 
     /// Where a link leads for somebody. A link they cannot open leads nowhere, and
-    /// `None` is one to something that was deleted.
+    /// neither does one in the trash that they cannot take out again. `None` is one
+    /// to something that was deleted.
     pub fn follow(&self, seat: &Seat, id: &str) -> Option<Id> {
         let mut at = id.to_owned();
         while let Some(to) = &self.nodes.get(&at)?.link {
-            if !self.opens(seat, &at) {
+            let gone = self.in_trash(&at) && self.level(seat, &at) < Some(Level::Write);
+            if !self.opens(seat, &at) || gone {
                 break;
             }
             at = to.clone();
