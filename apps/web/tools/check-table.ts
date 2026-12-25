@@ -527,6 +527,39 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'table: the list is walked, ticked off and added to with the keyboard', at: `${TASKS}?view=list`, on: desktop,
+    async run(page) {
+      const one = (name: string) => page.locator('.tb-line-of', { hasText: name });
+      await one('Call Noor about the six people').waitFor();
+      await one('Call Noor about the six people').locator('[data-row]').focus();
+      await page.keyboard.press('ArrowDown');
+      same(await page.evaluate(() => document.activeElement?.textContent), 'Order new fenders', 'the line below');
+      await page.keyboard.press('Space');
+      await has(page, 'Order new fenders', 'status', 'done');
+      await page.locator('.tb-line-of[data-done]', { hasText: 'Order new fenders' }).waitFor();
+      await add(page, 1).fill('Oil the winch');
+      await page.keyboard.press('Enter');
+      await has(page, 'Oil the winch', 'status', 'doing');
+      await one(CRANE).locator('[data-row]').focus();
+      await page.keyboard.press('ArrowRight');
+      await one('Tell the fishing boats').waitFor();
+      await page.keyboard.press('Enter');
+      await page.locator('.tb-one').waitFor();
+      same(await page.getByRole('textbox', { name: 'Task', exact: true }).inputValue(), CRANE, 'the row that opened');
+    },
+  },
+  {
+    name: 'table: on a phone a task is ticked off and opened with a finger', at: `${TASKS}?view=list`, on: phone,
+    async run(page) {
+      const one = page.locator('.tb-line-of', { hasText: 'Order new fenders' });
+      await one.getByRole('checkbox').tap();
+      await has(page, 'Order new fenders', 'done', true);
+      await page.locator('.tb-line-of', { hasText: 'Invite the harbor office' }).locator('[data-row]').tap();
+      await page.locator('.tb-one').waitFor();
+      same(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'fits');
+    },
+  },
+  {
     name: 'table: a link leads to one row by itself', at: `${TASKS}?on=row/t3`, on: phone,
     async run(page) {
       await page.locator('.tb-one').waitFor();

@@ -62,6 +62,7 @@ export function tasks(now: number): NodeRecord[] {
     { kind: 'view', id: 'by_status', fields: { name: 'By status', type: 'grid', pos: place(2), group: 'status', totals: { cost: 'sum', hours: 'sum' } } },
     { kind: 'rule', id: 'due_today', fields: { name: 'Due today', on: true, when: 'date', field: 'due', days: 0, at: '09:00', only: { field: 'done', is: 'is', value: false }, do: [{ tell: 'owner', text: 'Due {when}: {title}' }], pos: place(1) } as unknown as NodeRecord['fields'] },
     { kind: 'view', id: 'open', fields: { name: 'Open and late', type: 'grid', pos: place(4), sort: [{ field: 'due' }], filter: { all: [{ field: 'status', is: 'none_of', value: ['done'] }, { field: 'due', is: 'before', value: '2026-12-30' }] } } },
+    { kind: 'view', id: 'list', fields: { name: 'List', type: 'list', pos: place(2) + 'm', group: 'status' } },
     { kind: 'view', id: 'board', fields: { name: 'Board', type: 'board', pos: place(3), group: 'status' } },
   ];
 }

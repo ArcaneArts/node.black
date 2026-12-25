@@ -8,11 +8,12 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { columnActs, keptColumns, rowActs } from './acts.tsx';
 import { startsIn } from './adds.ts';
 import { addColumn } from './column-dialogs.tsx';
-import { addRow, dropRows } from './change.ts';
+import { addRow, dropRows, setCells } from './change.ts';
 import { BoardView } from './board-view.tsx';
 import { Grid } from './grid.tsx';
 import type { Field, Value } from './model.ts';
 import { QuickAdd, type QuickHandle } from './quick-add.tsx';
+import { ListView } from './list-view.tsx';
 import { RowView } from './row-view.tsx';
 import { openRules } from './rules-dialog.tsx';
 import type { Names } from './say.ts';
@@ -106,6 +107,11 @@ function TablePage({ node }: { node: Entry }) {
     name: 'Row', icon: PanelRight, open: true, onOpen: (to: boolean) => { if (!to) open(null); },
     children: <RowView key={opened} node={node} id={opened} table={table} fields={fields} names={names} people={people} steps={steps} may={may} onAdd={add} />,
   };
+  const adds = (group: number) => <QuickAdd ref={group === (lines.groups.length > 0 ? lines.groups.length - 1 : 0) ? quick : undefined} fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group } : {})} />;
+  const tick = (id: string, done: boolean) => {
+    const to = table.status?.options.find((one) => (one.group === 'done') === done);
+    if (table.status && to) steps.do(() => setCells(table, [{ row: id, field: table.status!, value: to.id }]));
+  };
   const problem = error ?? failed;
   const total = looked?.count ?? 0;
   return (
@@ -128,6 +134,11 @@ function TablePage({ node }: { node: Entry }) {
           key={view.id} label={node.name} table={table} fields={fields} columns={columns} view={view} grouped={grouped} looked={looked} store={store} names={names} steps={steps}
           people={people.all} now={people.now} may={may} onOpen={open} onAdd={add} drop={drop}
         />
+      ) : view?.type === 'list' ? (
+        <ListView
+          key={view.id} label={node.name} lines={lines} store={store} columns={columns} grouped={grouped} names={names} now={people.now} may={may} ticks={table.status !== undefined} phone={phone}
+          onTick={tick} onOpen={open} onFold={fold} onRows={onRows} adds={adds}
+        />
       ) : (
         <Grid
           key={view?.id ?? ''} label={node.name} table={table} columns={columns} frozen={phone ? 1 : Number(view?.fields.frozen ?? 1)} height={HEIGHTS[(view?.fields.height as keyof typeof HEIGHTS | undefined) ?? 'short']}
@@ -141,7 +152,7 @@ function TablePage({ node }: { node: Entry }) {
             quietly({ columns: [...rest.slice(0, at), ...moved, ...rest.slice(at)] });
           }}
           onInsert={(after) => add({}, after === undefined ? {} : { after })}
-          adds={(group) => <QuickAdd ref={group === (lines.groups.length > 0 ? lines.groups.length - 1 : 0) ? quick : undefined} fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group } : {})} />}
+          adds={adds}
         >
           {may && <Act quiet do={{ label: 'Add a column', icon: Plus, does: whole.column }} />}
         </Grid>
