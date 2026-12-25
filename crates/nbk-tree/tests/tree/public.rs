@@ -136,7 +136,8 @@ async fn a_link_can_do_nothing_else() {
 async fn a_link_asks_no_driver() {
     let stage = office().await;
     let list = stage.make("/work", "list", "list").await;
-    let call = |action: &str, input: Value| json!({ "ref": list, "action": action, "input": input });
+    let call =
+        |action: &str, input: Value| json!({ "ref": list, "action": action, "input": input });
     let add = call("add", json!({ "title": "lawyer" }));
     let made = stage.ok(&stage.dana, "call", add).await;
     let mark = call("read_to", json!({ "at": 3 }));
