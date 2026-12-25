@@ -86,6 +86,6 @@ Its Admins get a notice 60, 30, 14, 7, 3 and 1 days before, and on the day. For 
 - Two whole programs on one computer, the way a server at home and a rented one work together: a key that is wrong, a change that travels (in 1.3 seconds), an undo, the first one gone and back, the trash. The only name server they could ask was one of the test's own, which wrote down every question. The test fails if one of them is about anything but the made-up domain.
 - The name server over real sockets: every bit of a question flipped, half questions, answers sent as questions, somebody who sends one byte and waits, too many connections, too many questions, everything about [names that stand for others](../drivers/domain/src/zone.rs).
 - Signatures: a wrong key, a wrong name, an old message, every byte changed, a message left out in the middle.
-- The page in Chromium, on a computer and a phone. `pnpm --dir apps/web check domain` does it.
+- The page in Chromium and WebKit, on a computer and a phone. `pnpm --dir apps/web check domain` does it, and with `BROWSER=webkit` in front in the engine of Safari.
 
 BIND, NSD and Knot were not tried. What the page says for the first two was written from their manuals.
