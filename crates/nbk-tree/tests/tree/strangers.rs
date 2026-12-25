@@ -7,6 +7,7 @@ use nbk_driver::{
     ActionDef, CONTRACT, Call, Cx, Driver, FieldDef, Fields, Holds, Kind, Manifest, Outcome,
     Provides, Record, RecordDef, Result, Value, async_trait, json,
 };
+use std::sync::atomic::Ordering;
 
 /// Has a name that the world may ask for, and a key.
 pub struct Posts;
@@ -82,6 +83,8 @@ async fn a_shape_is_found_wherever_it_is_and_not_in_the_trash() {
     let stage = Stage::new().await;
     let folder = stage.make("/", "attic", "folder").await;
     let one = post(&stage, "/", "one", "a.test").await;
+    // The clock stands still here, and the one that was made first is in front.
+    stage.clock.fetch_add(1000, Ordering::SeqCst);
     let two = post(&stage, &folder, "two", "b.test").await;
     let id = |at: &str| at.trim_start_matches("node:").to_owned();
     let has = |found: &Value| found.as_array().unwrap().len();
