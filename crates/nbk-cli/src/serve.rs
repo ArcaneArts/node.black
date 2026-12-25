@@ -236,6 +236,7 @@ impl House {
                 uploads: folder.join("uploads"),
                 texts: folder.join("texts"),
                 web,
+                connections: limits::connections(),
             },
         })
     }

@@ -235,6 +235,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 - More than 500,000 files that differ are not compared, merged or put in an archive.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
+- Somebody who may write can still keep half of the processor cores busy, by pushing something that is nothing but work again and again. Each push is stopped after ten minutes.
 - A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
 - Someone who can read a repository and knows the ID of a commit can fetch it, even if no branch they can see leads to it. Git works this way. What nobody else may see belongs in a repository of its own.
 - A repository that already has two branches with almost the same name, such as `fix` and `Fix`, cannot be imported on a Mac. The import names them.
@@ -251,13 +252,17 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Server
 
 - A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
-- Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
+- Someone can fill the disk with uploads that are not finished, 50 at most. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
-- There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
+- At most half of the open files the system allows are connections; the other half is for the store and for uploads and downloads. When that many are open and all belong to people who are signed in, a new one is turned away. When some are strangers who have not signed in, the stranger who has been connected longest makes room.
+- When many people from many networks guess passwords at once, a person signing in for the first time from a new browser may be told to wait a few seconds and try again, because password checks use a lot of memory and only a few run at once. A browser that signed in before, and anybody already signed in, has a lane of its own and is never held up by guessing.
+- Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
+- A connection that takes nothing of what the server sends for five minutes is closed. Bytes in either direction count, so a slow download, a long clone or a long push is fine as long as something keeps moving.
+- Reading the text of a crafted office file (a tiny `.docx` whose XML is enormous) can take up to half a gigabyte in the reader, and the few readers that run at once can be busy with it for several seconds. Somebody with Read on a folder that holds such a file could ask for its text many times and make everyone's file reads wait a few seconds. The readers are limited in number and memory, so it ends. This is in `nbk-formats`.
 - SSH keys that are on a security key, such as `sk-ssh-ed25519`, and SSH certificates do not work.
 - Nobody is told when somebody adds an SSH key to their account. It is in the list of connections.
 - Whoever adds an SSH key to their account first has it. Somebody could add the public half of yours before you do. You would then get in as them, with what they can open, and could not add it yourself. Adding a key asks for no proof that the other half is there.
-- Whoever starts a download and never reads it keeps that connection until they leave.
+- Connections over SSH are not counted with those of the web. At most 200 that have not signed in are open at once, and 10 from one network.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
@@ -281,11 +286,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A status stays a status. Turning another column into one means adding a status and moving the values.
 - Commas in the name of somebody break the name in two when it is pasted.
 - After every change, the grid asks for the order of all rows again. With 100,000 rows that is 0.9 MB each time.
-- The server does not know anybody's time zone yet and works in UTC. A single day typed into a cell is worked out on the screen and right. Pasted times, and views such as "Late", are off by the difference.
 - Copying rows that were never in sight brings them first, and has to be done a second time.
 - A board draws the first 100 cards of a lane and does not say that there are more.
-- A row on the screen has no history of its own yet, and its links, files and relations are changed in the grid or by the command line.
-- A list, a calendar, a timeline, a gallery and a form have a tab on the screen, and are drawn as a grid until their own screens are there.
+- A row on the screen has no history of its own yet, and its links and relations are changed in the grid or by the command line.
+- On a phone, a calendar and a timeline show rows and open them. Moving them to another day is done in the row itself.
+- A form asks for no files and for no rows of other tables.
 - A rule with several steps, or one that is only for some rows, is shown and can be switched off. The form cannot change it.
 - A filter with groups in groups is shown as "written by hand" and changed by the command line or an AI.
 - A column cannot be made a relation, a sum, a formula or a status afterwards. A new column can.

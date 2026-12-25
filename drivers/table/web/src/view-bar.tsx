@@ -3,7 +3,8 @@
 
 import { ActMenu, type Acts, Canvas, Dialog, Find, Form, show, Tabs, useWords } from '@node-black/ui';
 import { CalendarDays, ClipboardList, Columns2, Columns3, FileInput, Filter, GalleryHorizontalEnd, GanttChart, List, Pencil, Plus, SlidersHorizontal, Table2, Trash2, UserRound, X, Zap } from 'lucide-react';
-import { askFilter, filterFrom, formOf, type Filters, type OneFilter, readFilters, sayFilter, writeFilters } from './filters.ts';
+import { useEffect, useRef } from 'react';
+import { askFilter, asksAbout, filterFrom, formOf, type Filters, type OneFilter, readFilters, sayFilter, writeFilters } from './filters.ts';
 import type { Field, View, ViewType } from './model.ts';
 import './table.css';
 
@@ -34,9 +35,9 @@ export function askFilterOf(fields: readonly Field[], people: readonly string[],
   show((close) => (
     <Dialog title={old ? 'Change the filter' : 'Only rows where'} stays onClose={close}>
       <Form
-        fields={askFilter(fields, people)} start={old ? formOf(old, fields) : on ? { field: on.id } : {}} does={old ? 'Save' : 'Filter'} onCancel={close}
+        fields={askFilter(asksAbout(fields), people)} start={old ? formOf(old, asksAbout(fields)) : on ? { field: on.id } : {}} does={old ? 'Save' : 'Filter'} onCancel={close}
         onSave={(values) => {
-          const one = filterFrom(values, fields);
+          const one = filterFrom(values, asksAbout(fields));
           if (!one) return { '': 'Something is missing' };
           close();
           done(one);
@@ -81,6 +82,9 @@ export function ViewBar({ views, view, fields, people, person, may, does, whole,
   found: string;
 }) {
   const words = useWords();
+  // With many views, or on a phone, the one in front may be out of sight.
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => { bar.current?.querySelector('[role=tab][aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [view?.id, views.length]);
   const day = (date: string) => { const at = words.fromDate(date); return at === null ? date : words.day(at); };
   const filters = readFilters(view?.fields.filter);
   const keep = (next: Filters, said: string) => does.change({ filter: writeFilters(next) }, said);
@@ -106,7 +110,7 @@ export function ViewBar({ views, view, fields, people, person, may, does, whole,
   return (
     <Canvas reason="Views, the search and what is left out stand in line with the page, over a grid that uses all of its width" label="View">
       <div className="tb-bar">
-        <div className="tb-views">
+        <div className="tb-views" ref={bar}>
           {views.length > 0 && <Tabs label="Views" at={view?.id ?? ''} onGo={onGo} tabs={views.map((one) => ({ id: one.id, name: one.name }))} />}
           <ActMenu acts={acts} on={undefined} icon={SlidersHorizontal} about={view?.name ?? 'View'} />
         </div>

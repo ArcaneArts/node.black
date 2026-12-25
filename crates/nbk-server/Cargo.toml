@@ -9,10 +9,12 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-base64 = "0.23.1"
 argon2 = { version = "0.6.0", features = ["password-hash"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "tokio", "ws"] }
+base64 = "0.23.1"
+brotli = "9"
 bytes = "1"
+flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
 getrandom.workspace = true
 http-body-util = "0.1"
