@@ -242,10 +242,7 @@ fn window(app: &AppHandle) -> tauri::Result<()> {
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
     let window = match driven::is() {
-        true => window
-            .focused(false)
-            .always_on_bottom(true)
-            .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled),
+        true => driven::awake(window.focused(false).always_on_bottom(true)),
         false => window,
     };
     window.build()?;

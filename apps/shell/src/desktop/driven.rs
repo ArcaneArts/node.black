@@ -7,7 +7,9 @@
 
 use nbk_desktop::Show;
 use std::{fs, path::PathBuf, thread, time::Duration};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Wry, utils::config::BackgroundThrottlingPolicy};
+
+type Window<'a> = tauri::WebviewWindowBuilder<'a, Wry, AppHandle>;
 
 fn folder() -> Option<PathBuf> {
     cfg!(debug_assertions).then(|| std::env::var_os("NBK_DRIVE").map(PathBuf::from))?
@@ -16,6 +18,14 @@ fn folder() -> Option<PathBuf> {
 /// Whether a script is at work, and nobody may notice.
 pub(super) fn is() -> bool {
     folder().is_some()
+}
+
+/// Lets a page go on at full speed where nobody sees it.
+pub(super) fn awake<'a>(window: Window<'a>) -> Window<'a> {
+    match is() {
+        true => window.background_throttling(BackgroundThrottlingPolicy::Disabled),
+        false => window,
+    }
 }
 
 /// The folder a script chooses, in place of a person: what is written in `pick`.

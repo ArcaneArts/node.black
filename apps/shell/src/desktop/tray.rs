@@ -152,7 +152,7 @@ fn window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .hidden_title(true);
     #[cfg(not(target_os = "macos"))]
     let window = window.decorations(false).shadow(true);
-    let window = window.build()?;
+    let window = super::driven::awake(window).build()?;
     window.set_zoom(ZOOM)?;
     #[cfg(target_os = "macos")]
     without_buttons(&window)?;
