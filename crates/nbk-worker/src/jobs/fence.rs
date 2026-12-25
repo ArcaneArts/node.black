@@ -25,7 +25,7 @@ pub(super) fn is_there() -> bool {
 
 /// From now on, neither this process nor anything it starts gets into a folder. The
 /// path has no links in it.
-pub(super) fn keep_out(folder: &Path) -> Result<()> {
+pub(crate) fn keep_out(folder: &Path) -> Result<()> {
     let wrong = |why: String| format!("the key of this computer cannot be hidden: {why}");
     let mut open = Vec::new();
     let mut at = PathBuf::from("/");

@@ -28,6 +28,8 @@ pub struct Allowed {
     pub settings: Settings,
     /// Whether they may run commands without a container.
     pub commands: bool,
+    /// Whether nothing is hidden from them in a terminal.
+    pub full: bool,
 }
 
 /// How somebody is shown who asked.
@@ -134,7 +136,13 @@ impl Rules {
         }
         let commands = open.what == what::JOBS
             && Self::is_on(&mut now, &self.home, &settings.jobs.commands, &open.who)?;
-        Ok(Allowed { settings, commands })
+        let full = open.what == what::TERMINAL
+            && Self::is_on(&mut now, &self.home, &settings.terminal.full, &open.who)?;
+        Ok(Allowed {
+            settings,
+            commands,
+            full,
+        })
     }
 
     /// What is told to the server, for people to see.
