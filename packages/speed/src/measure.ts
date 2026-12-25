@@ -38,12 +38,18 @@ const say = (text: string) => console.log(`${new Date().toISOString().slice(11, 
 /** What opens something, to be tried again with nothing in memory. */
 const opens: { row: Row; who: string; run: Measure['run'] }[] = [];
 
+class Took {
+  readonly ms: number;
+  constructor(ms: number) { this.ms = ms; }
+}
+
 interface Measure {
   what: string;
   size: string;
   limit: Limit;
   who: Person;
-  /** Gives how long it took, if that is not until it ends. */
+  /** Gives how long it took, if that is not until it ends. As `Took` and not as
+   * a number, or a step that counts something gives its count for a time. */
   run: (who: Person, n: number) => Promise<unknown>;
   times?: number;
   /** Also right after a start. */
@@ -64,7 +70,7 @@ async function measure({ what, size, limit, who, run, times = TIMES, cold = fals
     for (let n = 1; n <= times && (performance.now() - began < PATIENCE || n <= 3); n += 1) {
       const start = performance.now();
       const took = await run(who, n);
-      row.times.push(typeof took === 'number' ? took : performance.now() - start);
+      row.times.push(took instanceof Took ? took.ms : performance.now() - start);
     }
     if (cold) opens.push({ row, who: who.handle, run });
   } catch (e) {
@@ -214,6 +220,19 @@ async function openings(who: Person, large: Large, size: Record<keyof Large, str
   await open('Open a file in a repository', size.code, (me) => me.ask('read', { ref: `${code}/main/dir1/sub1/file1.rs` }), { times: 50, cold: false });
 }
 
+/** What somebody from outside sees, who was given one folder. Almost everything
+ * that happens is none of their business, and has to be passed over. */
+async function outside(noor: Person): Promise<void> {
+  const open = (what: string, size: string, run: Measure['run'], more: Partial<Measure> = {}) => measure({ what, size, limit: 'open', who: noor, run, cold: true, times: 20, ...more });
+  await open('Start the web app', 'all of it', (me) => me.screen([['me'], ['users'], ['kinds'], ['find', { kind: 'inbox' }], ['find', { kind: 'channel' }], ['find', { kind: 'direct' }]]));
+  await open('Open what was shared with me', 'one folder', (me) => me.ask('shared', {}));
+  await open('Open the activity of everything', 'the newest 30', (me) => me.ask('activity', { limit: 30 }));
+  await open('Open the notices', 'the newest 100', (me) => me.ask('notices', { limit: 100 }));
+  const { last } = await noor.ask('changes', {});
+  await open('A device was away for 1,000 changes', 'nothing of it is for them', (me) => me.ask('changes', { after: last - 1000, limit: 500 }), { cold: false });
+  await open('Find every file', 'one page', (me) => me.ask('find', { kind: 'file' }), { cold: false, times: 3 });
+}
+
 // ---- searching
 
 async function searching(dana: Person, vera: Person, abel: Person | undefined, closed: string): Promise<void> {
@@ -240,11 +259,11 @@ async function searching(dana: Person, vera: Person, abel: Person | undefined, c
 // ---- changing things
 
 /** From the click until another browser has heard. */
-async function heard(watch: Watch, is: (event: Answer) => boolean, act: () => Promise<unknown>): Promise<number> {
+async function heard(watch: Watch, is: (event: Answer) => boolean, act: () => Promise<unknown>): Promise<Took> {
   const start = performance.now();
   const there = watch.next(is);
   await Promise.all([act(), there]);
-  return (await there) - start;
+  return new Took((await there) - start);
 }
 
 async function changing(dana: Person, vera: Person, large: Large, size: Record<keyof Large, string>, listeners: string): Promise<void> {
@@ -302,7 +321,7 @@ async function wholeFolders(dana: Person, vera: Person, large: Large): Promise<v
   const own = (what: string, run: Measure['run'], limit: Limit = 'press') => measure({ what, size, limit, who: dana, run, times: 20 });
   const give = () => dana.ask('share', { ref: area.ref, user: 'vera', level: 'read' });
   const take = () => dana.ask('unshare', { ref: area.ref, user: 'vera' });
-  const timed = async (act: () => Promise<unknown>) => { const start = performance.now(); await act(); return performance.now() - start; };
+  const timed = async (act: () => Promise<unknown>) => { const start = performance.now(); await act(); return new Took(performance.now() - start); };
 
   await own('Share a large folder', async () => { const took = await timed(give); await take(); return took; });
   await own('Share a large folder until the other one hears', async () => { const took = await heard(watch, isAccess, give); await take(); return took; });
@@ -452,6 +471,7 @@ async function main(): Promise<void> {
   say(JSON.stringify(size));
 
   for (const who of [dana, vera]) await openings(who, large, size);
+  await outside(await enter('noor'));
   // A word from the name of something Vera cannot open.
   const { items: [area] } = await dana.ask('list', { ref: large.nodes, limit: 1 });
   await searching(dana, vera, people[0], String(area.name).split(' ')[1] ?? 'nothing');
