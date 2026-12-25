@@ -36,6 +36,7 @@ nbk-driver-test.workspace = true
 nbk-files = { path = "../files" }
 nbk-store.workspace = true
 nbk-tree.workspace = true
+nbk-tree-test.workspace = true
 nbk-users = { path = "../users" }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 
