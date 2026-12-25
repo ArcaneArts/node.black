@@ -101,7 +101,7 @@ pub(super) async fn rows(yard: &Yard, count: usize) -> Result<String> {
             "rate": 20 + n % 60,
             "place": (PLACES[mix(n, 25) % 4]),
             "tags": (TAGS[n % 4..n % 4 + 2]),
-            "paid": n % 2 == 0,
+            "paid": n.is_multiple_of(2),
             "customer": format!("{} {}", rare(n, 26), rare(n, 27)),
             "email": format!("{}@example.com", rare(n, 26)),
             "page": format!("https://example.com/{n}"),
@@ -291,7 +291,7 @@ fn history(folder: &Path, count: usize, start: Time) -> Result<Vec<u8>> {
         if n > 1 {
             out += &format!("from :{}\n", n - 1);
         }
-        if n % 10 == 0 {
+        if n.is_multiple_of(10) {
             out += &format!(
                 "merge :{}\n",
                 n - 1 - mix(n, 53) % n.min(9).saturating_sub(1).max(1)

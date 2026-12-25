@@ -100,7 +100,11 @@ async fn pools(yard: &Yard, count: usize) -> Result<Arc<Vec<Pool>>> {
             let (hand, to) = (from.clone(), to.clone());
             async move {
                 // Most are a few lines, and some are pages.
-                let words = if n % 20 == 0 { 400 } else { 20 + n % 40 };
+                let words = if n.is_multiple_of(20) {
+                    400
+                } else {
+                    20 + n % 40
+                };
                 let id = hand.upload(prose(n, 100, words).into_bytes()).await?;
                 to.lock().unwrap_or_else(PoisonError::into_inner)[n] = id;
                 Ok(())
@@ -266,13 +270,14 @@ pub(super) async fn people(
         dana.share(at, "vera", level, *what == "files").await?;
     }
     for (n, file) in spread.files.iter().take(SMALL_SHARES * 2 / 5).enumerate() {
-        let level = if n % 3 == 0 { "write" } else { "read" };
+        let level = if n.is_multiple_of(3) { "write" } else { "read" };
         dana.share(file, "vera", level, false).await?;
     }
     let every = (spread.folders.len() / (SMALL_SHARES * 3 / 5)).max(1);
     let folders = spread.folders.iter().step_by(every);
     for (n, folder) in folders.take(SMALL_SHARES * 3 / 5).enumerate() {
-        dana.share(folder, "vera", "read", n % 3 == 0).await?;
+        dana.share(folder, "vera", "read", n.is_multiple_of(3))
+            .await?;
     }
     // Something new for Dana in many places.
     let text = format!("[@Dana](node:{}) is this still right?", dana.who.user);
