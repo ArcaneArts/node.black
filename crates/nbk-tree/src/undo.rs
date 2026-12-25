@@ -95,9 +95,8 @@ impl Inner {
         }
         let mut all = Vec::new();
         for number in numbers {
-            let found = self.storage.changes(number.saturating_sub(1), 1);
-            let found = found.map_err(|e| self.wrong(e))?.pop();
-            all.extend(found.filter(|changed| changed.number == number));
+            let found = self.storage.change(number);
+            all.extend(found.map_err(|e| self.wrong(e))?);
         }
         self.take_back(me, by, all, ask.preview, work)
     }
@@ -310,7 +309,7 @@ impl Inner {
             return Ok(Err(Skip::NoAccess));
         }
         for changed in changes {
-            if self.lasts(changed)? {
+            if changed.undo != nbk_driver::Undo::Automatic {
                 return Ok(Err(Skip::CannotBeUndone));
             }
         }
@@ -454,6 +453,7 @@ impl Inner {
             blobs: held,
             tell: vec![],
             only_for: personal.then(|| me.id().to_string()),
+            undo: nbk_driver::Undo::Automatic,
         });
         let saved = saved.map_err(|e| self.wrong(e))?;
         self.tell();

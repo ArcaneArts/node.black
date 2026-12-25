@@ -165,6 +165,7 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
         ),
         ("notices", Anybody, json!({})),
         ("see_notices", Anybody, json!({})),
+        ("read_notice", Anybody, json!({ "id": "1" })),
         ("get_notice_settings", Anybody, json!({})),
         ("set_quiet", Anybody, json!({})),
         ("silence", Read, json!({ "ref": list, "tell": "nothing" })),

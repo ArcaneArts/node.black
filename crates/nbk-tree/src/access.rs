@@ -56,8 +56,20 @@ impl Inner {
             user: user.to_string(),
             share: share.map(crate::stored::share),
         };
-        self.edit(&place, by, entry.rev, to)?;
+        let before = place.reach(user).here.level(me.now);
+        let tell = self.shared_notice(me, user, &entry, share, before)?;
+        let told: Vec<_> = tell.iter().map(|tell| tell.user.clone()).collect();
+        self.edit_told(&place, by, entry.rev, to, tell)?;
+        self.live.told(told);
+        // Whatever they had asked for, this is the answer.
+        self.answered(&place.id, user)?;
         self.access_now(me, &place.id)
+    }
+
+    pub fn refuse(&self, me: &Me, at: &Found, user: &str) -> Result<Access> {
+        at.whole()?;
+        self.answered(&at.place.id, &self.person(user)?.id)?;
+        self.access_now(me, &at.place.id)
     }
 
     /// An error if nobody would be Admin of something any more. Below the top
@@ -137,7 +149,10 @@ impl Inner {
             users,
             limited: place.limited,
             kept_out,
-            asked: vec![],
+            asked: match at.level {
+                Some(Level::Admin) => self.asked(&place.id)?,
+                _ => vec![],
+            },
         })
     }
 

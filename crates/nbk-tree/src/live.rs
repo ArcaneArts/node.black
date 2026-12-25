@@ -25,6 +25,8 @@ pub(crate) struct Live {
     /// The last change that everybody heard of.
     last: Mutex<i64>,
     here: Mutex<HashMap<NodeId, Vec<Guest>>>,
+    /// Who is watching right now, and how often.
+    online: Mutex<HashMap<NodeId, usize>>,
 }
 
 /// Something to look into.
@@ -35,6 +37,8 @@ enum Bell {
     Accounts,
     Here(NodeId, Vec<Present>),
     Live(Arc<Message>),
+    /// These users were told something.
+    Told(Arc<Vec<String>>),
 }
 
 struct Message {
@@ -59,7 +63,21 @@ impl Live {
             bells: broadcast::channel(BEHIND).0,
             last: Mutex::default(),
             here: Mutex::default(),
+            online: Mutex::default(),
         }
+    }
+
+    /// Rings for users who were told something.
+    pub fn told(&self, users: Vec<String>) {
+        if !users.is_empty() {
+            let _ = self.bells.send(Bell::Told(Arc::new(users)));
+        }
+    }
+
+    /// Whether somebody is using node.black right now.
+    pub fn is_online(&self, user: &NodeId) -> bool {
+        let here = |guests: &Vec<Guest>| guests.iter().any(|g| g.present.user.id == *user);
+        hold(&self.online).contains_key(user) || hold(&self.here).values().any(here)
     }
 
     pub fn accounts_changed(&self) {
@@ -107,6 +125,7 @@ impl Inner {
             };
             for changed in page {
                 *last = changed.number;
+                self.after_change(&changed);
                 let _ = self.live.bells.send(Bell::Changed(Arc::new(changed)));
             }
         }
@@ -204,7 +223,8 @@ impl Inner {
             _ => None,
         };
         let mut it = self.event(changed, id.into(), name, what(&changed.what));
-        it.can_undo = needs.is_some_and(|needs| level >= Some(needs)) && !self.lasts(changed)?;
+        it.can_undo = needs.is_some_and(|needs| level >= Some(needs))
+            && changed.undo == nbk_driver::Undo::Automatic;
         if changed.what == "trashed" && !changed.was["trashed"].is_null() {
             it.what = What::Restored;
         }
@@ -212,7 +232,13 @@ impl Inner {
     }
 
     /// What somebody hears when a bell rings.
-    fn heard(&self, caller: &Caller, on: &[NodeId], bell: &Bell) -> Result<Vec<Event>> {
+    fn heard(
+        &self,
+        caller: &Caller,
+        on: &[NodeId],
+        bell: &Bell,
+        noticed: &mut i64,
+    ) -> Result<Vec<Event>> {
         let me = self.me(caller)?;
         // Only for nodes that were named, and that they can still open.
         let opens = |node: &NodeId| -> Result<bool> {
@@ -231,7 +257,13 @@ impl Inner {
                 message: it.message.clone(),
                 values: it.values.clone(),
             }],
-            Bell::Here(..) | Bell::Live(_) => vec![],
+            Bell::Told(users) if users.iter().any(|user| user == me.id().as_str()) => {
+                let (news, last) = self.news(&me, *noticed)?;
+                *noticed = last;
+                let event = |it| Event::Notice { it: Box::new(it) };
+                news.into_iter().map(event).collect()
+            }
+            Bell::Here(..) | Bell::Live(_) | Bell::Told(_) => vec![],
         })
     }
 
@@ -285,6 +317,11 @@ impl Inner {
             }
         };
         drop(here);
+        if news {
+            // Whoever looks at something has seen what they were told about it.
+            let which = nbk_store::Which::Node(node.to_string());
+            let _ = self.storage.see(me.id().as_str(), which, me.now);
+        }
         match news {
             true => self.ring_here(node),
             false => self.guests(node),
@@ -362,24 +399,47 @@ impl Inner {
 }
 
 impl Tree {
-    /// Does what has to happen with nobody asking, for as long as the program
-    /// runs. Start it once, next to the doors.
-    pub async fn tend(&self) {
-        const EVERY: u64 = 10;
-        for round in 1_u64.. {
-            tokio::time::sleep(std::time::Duration::from_secs(EVERY)).await;
-            let done = self.wait(move |tree, _| {
-                tree.sweep_everywhere();
-                if round.is_multiple_of(60 / EVERY) {
-                    tree.storage.tidy().map_err(|e| tree.wrong(e))?;
-                }
-                if round.is_multiple_of(24 * 60 * 60 / EVERY) {
-                    tree.storage.clean_up().map_err(|e| tree.wrong(e))?;
-                }
-                Ok(())
-            });
-            // Whoever runs the server has heard, and there is a next round.
-            let _ = done.await;
+    /// Small upkeep, once a second.
+    pub(crate) async fn keep_tidy(&self, second: u64) {
+        if !second.is_multiple_of(10) {
+            return;
+        }
+        let done = self.wait(move |tree, _| {
+            tree.sweep_everywhere();
+            if second.is_multiple_of(60) {
+                tree.storage.tidy().map_err(|e| tree.wrong(e))?;
+            }
+            if second.is_multiple_of(24 * 60 * 60) {
+                tree.storage.clean_up().map_err(|e| tree.wrong(e))?;
+            }
+            Ok(())
+        });
+        // Whoever runs the server has heard, and there is a next time.
+        let _ = done.await;
+    }
+}
+
+/// Somebody who watches is using node.black right now.
+struct Online {
+    tree: Tree,
+    user: NodeId,
+}
+
+impl Online {
+    fn new(tree: Tree, user: NodeId) -> Self {
+        *hold(&tree.0.live.online).entry(user.clone()).or_default() += 1;
+        Self { tree, user }
+    }
+}
+
+impl Drop for Online {
+    fn drop(&mut self) {
+        let mut online = hold(&self.tree.0.live.online);
+        if let Some(times) = online.get_mut(&self.user) {
+            *times -= 1;
+            if *times == 0 {
+                online.remove(&self.user);
+            }
         }
     }
 }
@@ -392,7 +452,10 @@ struct Watching {
     bells: broadcast::Receiver<Bell>,
     /// Changes up to this number were told already.
     told: i64,
+    /// The last notice they know.
+    noticed: i64,
     waiting: VecDeque<Event>,
+    _online: Online,
 }
 
 /// The most changes to catch up on one by one.
@@ -426,16 +489,22 @@ pub(crate) async fn watch(tree: Tree, caller: Caller, ask: op::Watch) -> Result<
                 }
             }
         }
-        Ok((on, waiting, told))
+        let newest = tree.storage.notices(me.id().as_str(), false, None, 1);
+        let newest = newest.map_err(|e| tree.wrong(e))?;
+        let noticed = newest.first().map_or(0, |it| it.number);
+        Ok((on, waiting, told, noticed))
     };
-    let (on, waiting, told) = tree.wait(start).await?;
+    let (on, waiting, told, noticed) = tree.wait(start).await?;
+    let online = Online::new(tree.clone(), caller.user.clone());
     Ok(Box::new(Watching {
         tree,
         caller,
         on,
         bells,
         told,
+        noticed,
         waiting,
+        _online: online,
     }))
 }
 
@@ -453,11 +522,16 @@ impl Events for Watching {
                 Err(RecvError::Closed) => return None,
             };
             let (caller, on) = (self.caller.clone(), self.on.clone());
-            let heard = self
-                .tree
-                .wait(move |tree, _| tree.heard(&caller, &on, &bell));
+            let mut noticed = self.noticed;
+            let heard = self.tree.wait(move |tree, _| {
+                let events = tree.heard(&caller, &on, &bell, &mut noticed)?;
+                Ok((events, noticed))
+            });
             match heard.await {
-                Ok(events) => self.waiting.extend(events),
+                Ok((events, noticed)) => {
+                    self.waiting.extend(events);
+                    self.noticed = noticed;
+                }
                 // Cut off, or turned off.
                 Err(Error::SignedOut | Error::NoAccess { .. }) => return None,
                 // It could not be looked up. Then it is not known either

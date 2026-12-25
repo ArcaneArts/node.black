@@ -621,6 +621,9 @@ answers! {
         pub what: NoticeKind,
         /// The same in words.
         pub said: Said,
+        /// A file that came with it, such as an invitation. Read it with
+        /// `read_notice`.
+        pub file: Option<Blob>,
         /// When it last happened.
         pub at: Time,
         /// How often. Ten times the same is one notice.
