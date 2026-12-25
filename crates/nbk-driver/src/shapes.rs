@@ -60,10 +60,23 @@ pub const SHAPES: &[Shape] = &[
         ],
     },
     // A name on the internet that is looked after here, such as `example.org`.
-    // Small letters, the way it goes over the wire, and no dot at the end.
+    // Small letters, the way it goes over the wire, and no dot at the end. `mail`
+    // is there if it has mail here, and says how that is sent: the `host` that it
+    // comes from, the `selector` of the key `dkim` that signs it, `daily` for how
+    // many people one inbox may write to, and `relay_host`, `relay_port`,
+    // `relay_tls`, `relay_user` with the secret `relay_password` if another server
+    // sends it.
     Shape {
         id: "domains",
-        fields: &[("name", true)],
+        fields: &[("name", true), ("mail", false)],
+    },
+    // An address on one of them, such as `sam@example.org`, and the node that takes
+    // what is sent there and may write from it. In small letters. `*@example.org`
+    // is everything that nobody else has. It only counts in the node that has the
+    // domain.
+    Shape {
+        id: "addresses",
+        fields: &[("address", true), ("to", true)],
     },
     // A proposed change to code. `state` is `open`, `merged` or `closed`.
     Shape {

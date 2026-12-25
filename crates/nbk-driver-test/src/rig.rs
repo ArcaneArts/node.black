@@ -384,10 +384,31 @@ impl Rig {
         }
     }
 
-    /// Runs, and saves what the runner wants saved on the way.
+    /// Brings something in from outside, for the runner that takes that.
+    pub async fn arrives(&self, arrival: Arrival, bytes: &[u8]) -> Result<()> {
+        let mut runners = self.kind.runners.iter();
+        let runner = runners.find(|def| def.when == When::Arrives);
+        let runner = runner.ok_or_else(|| Error::unsupported("bringing something"))?;
+        let cx = self.cx_for(Caller::nobody());
+        let blob = cx.put_blob("arrived", bytes.to_vec()).await?;
+        let arrival = Arrival {
+            blob: blob.id,
+            ..arrival
+        };
+        let told = json!(arrival);
+        self.run_told(Caller::nobody(), &runner.id, Some(told))
+            .await
+    }
+
     async fn run_with(&self, caller: Caller, runner: &str) -> Result<()> {
+        self.run_told(caller, runner, None).await
+    }
+
+    /// Runs, and saves what the runner wants saved on the way.
+    async fn run_told(&self, caller: Caller, runner: &str, told: Option<Value>) -> Result<()> {
         let of_node = caller.user.is_none().then_some(runner);
         let memo = of_node.and_then(|r| hold(&self.host.state).memos.get(r).cloned());
+        let memo = told.or(memo);
         let (saves, mut halfway) = unbounded_channel();
         let cx = self.cx_that_saves(caller, Some(saves));
         let mut seen = Seen {
@@ -1353,6 +1374,36 @@ impl Host for Eyes {
         let mut mac = mac.map_err(|e| Error::broken(e.to_string()))?;
         mac.update(bytes);
         Ok(mac.finalize().into_bytes().to_vec())
+    }
+
+    async fn key(&self, _node: &str, name: &str) -> Result<Vec<u8>> {
+        let half = || "the half that signs".to_owned();
+        hold(&self.of.secrets)
+            .entry(name.into())
+            .or_insert_with(half);
+        Ok(format!("the public half of {name}").into_bytes())
+    }
+
+    async fn sign(&self, node: &str, name: &str, bytes: &[u8]) -> Result<Vec<u8>> {
+        self.mac(node, name, bytes).await
+    }
+
+    async fn lent(&self, _node: &str) -> Result<(Node, Arc<dyn Host>)> {
+        Err(Error::not_found("a node that gives something to this one"))
+    }
+
+    async fn leave(&self, _node: &str, arrival: Arrival, _: Vec<u8>) -> Result<()> {
+        Err(Error::not_found(format!("anybody at {}", arrival.to)))
+    }
+
+    async fn memo(&self, _node: &str, runner: &str) -> Result<Value> {
+        if self.saves.is_none() {
+            return Err(Error::broken(
+                "only a runner may ask what another one knows",
+            ));
+        }
+        let state = hold(&self.of.state);
+        Ok(state.memos.get(runner).cloned().unwrap_or_default())
     }
 
     async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Result<Answer> {

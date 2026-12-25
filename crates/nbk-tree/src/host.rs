@@ -10,11 +10,12 @@ use crate::own::Typed;
 use crate::people::Me;
 use crate::runs::Run;
 use crate::talks::is_ours;
-use crate::{Inner, Tree, hold, ids, stored};
+use crate::{Inner, Tree, hold, ids, keys, stored};
 use nbk_core::{ConnectionKind, Hidden, Level, Op, Result};
 use nbk_driver::{
-    Answer, Ask, Behind, Blob, Body, Caller, Change, Cx, Errand, Error, Host, ID, Is, Known, Moved,
-    News, Node, Outcome, Person, Query, Ran, Record, Server, Tally, Test, Value, Wire, async_trait,
+    Answer, Arrival, Ask, Behind, Blob, Body, Caller, Change, Cx, Errand, Error, Host, ID, Is,
+    Known, Moved, News, Node, Outcome, Person, Query, Ran, Record, Server, Tally, Test, Value,
+    Wire, async_trait,
 };
 use nbk_store::{Error as Stored, Held};
 use std::collections::BTreeSet;
@@ -42,6 +43,9 @@ pub(crate) struct Eyes {
     said: Mutex<Option<BTreeSet<String>>>,
     /// The node is only being made, so there is nothing in it yet.
     new: bool,
+    /// They are for a driver that works for another node, which this one gives
+    /// something to. It only gets as far as keys and secrets, and to servers.
+    lent: bool,
     /// What earlier calls of the same step have changed.
     ahead: Mutex<Ahead>,
     /// Blobs that were stored for this call.
@@ -149,7 +153,7 @@ impl Eyes {
     /// What this node's secrets are called, with their stand-ins.
     pub fn stand_ins(&self) -> Result<Vec<(String, String)>> {
         let mut names: BTreeSet<_> = hold(&self.typed).iter().map(|t| t.name.clone()).collect();
-        if !self.new {
+        if !self.new || self.lent {
             let kept = self.tree.storage.secrets(&self.node);
             names.extend(kept.map_err(|e| self.tree.wrong(e))?);
         }
@@ -628,6 +632,61 @@ impl Host for Eyes {
         crate::strangers::mac(&key, bytes).map_err(for_driver)
     }
 
+    async fn key(&self, _node: &str, name: &str) -> Answered<Vec<u8>> {
+        self.only_replies()?;
+        let known = self.owned(name).map_err(for_driver)?.secret;
+        if let Some(known) = known {
+            return keys::public(&known).map_err(for_driver);
+        }
+        // Only what comes of an action is kept together with a secret.
+        if self.lent || self.run.is_some() {
+            return Err(Error::not_found(format!("the key {name}")));
+        }
+        // It takes a moment, and others wait for this thread.
+        let made = tokio::task::spawn_blocking(keys::make).await;
+        let made = made.map_err(|e| Error::broken(e.to_string()))?;
+        let made = made.map_err(for_driver)?;
+        let public = keys::public(&made).map_err(for_driver)?;
+        hold(&self.typed).push(Typed {
+            name: name.to_owned(),
+            secret: made,
+            servers: vec![],
+        });
+        Ok(public)
+    }
+
+    async fn sign(&self, _node: &str, name: &str, bytes: &[u8]) -> Answered<Vec<u8>> {
+        let key = self.owned(name).map_err(for_driver)?.secret;
+        let missing = || Error::not_found(format!("the key {name}"));
+        keys::sign(&key.ok_or_else(missing)?, bytes).map_err(for_driver)
+    }
+
+    async fn lent(&self, node: &str) -> Answered<(Node, Arc<dyn Host>)> {
+        self.tree.lent(node, &self.node).map_err(for_driver)
+    }
+
+    async fn leave(&self, _node: &str, arrival: Arrival, bytes: Vec<u8>) -> Answered<()> {
+        self.only_replies()?;
+        // It asks another driver, and this thread is busy with this one.
+        let (tree, node) = (self.tree.clone(), self.node.clone());
+        let bytes = Arc::new(bytes);
+        let leaving = move || tree.leave_at(&node, &arrival, &bytes);
+        let left = tokio::task::spawn_blocking(leaving).await;
+        left.map_err(|e| Error::broken(e.to_string()))?
+            .map_err(for_driver)
+    }
+
+    async fn memo(&self, _node: &str, runner: &str) -> Answered<Value> {
+        // It is about everybody's work, and an action answers one person.
+        if self.run.is_none() || self.user.is_some() {
+            return Err(Error::broken(
+                "only a runner may ask what another one knows",
+            ));
+        }
+        let memo = self.tree.storage.memo(&self.node, runner);
+        memo.map_err(|e| for_driver(self.tree.wrong(e)))
+    }
+
     async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Answered<Answer> {
         self.only_replies()?;
         let reach = self.tree.reach();
@@ -707,12 +766,31 @@ impl Host for Eyes {
 impl Inner {
     /// What a call to a driver can reach.
     pub fn host(&self, node: &str, known: &Kinds, me: Option<&Me>, new: bool) -> Arc<Eyes> {
-        self.eyes_for(node, known, me, new, None)
+        self.eyes_for(node, known, me, new, None, false)
+    }
+
+    /// Another node, for a driver that works for one which that node gives
+    /// something to. It looks empty, and nothing can be saved in it.
+    fn lent(&self, node: &str, to: &str) -> Result<(Node, Arc<dyn Host>)> {
+        // The same answer if it is not there, or anybody could try.
+        let no = || nbk_core::Error::not_found("a node that gives something to this one");
+        let (place, entry) = self.place(&stored::id(node)?).map_err(|_| no())?;
+        if place.in_trash().is_some() || !self.names(&entry, to)? {
+            return Err(no());
+        }
+        let known = self.drivers.get(&entry.kind)?;
+        let host = self.eyes_for(&entry.id, known, None, true, None, true);
+        let node = Node {
+            id: entry.id,
+            kind: entry.kind,
+            name: entry.name,
+        };
+        Ok((node, host))
     }
 
     /// The same for a runner.
     pub fn host_for(&self, node: &str, known: &Kinds, me: Option<&Me>, run: Arc<Run>) -> Arc<Eyes> {
-        self.eyes_for(node, known, me, false, Some(run))
+        self.eyes_for(node, known, me, false, Some(run), false)
     }
 
     fn eyes_for(
@@ -722,6 +800,7 @@ impl Inner {
         me: Option<&Me>,
         new: bool,
         run: Option<Arc<Run>>,
+        lent: bool,
     ) -> Arc<Eyes> {
         let personal = known.kind.records.iter().filter(|r| r.personal);
         Arc::new_cyclic(|this| Eyes {
@@ -734,6 +813,7 @@ impl Inner {
             said: Mutex::default(),
             personal: personal.map(|r| r.id.clone()).collect(),
             new,
+            lent,
             ahead: Mutex::default(),
             held: Mutex::default(),
             typed: Mutex::default(),

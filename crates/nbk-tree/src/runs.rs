@@ -9,13 +9,13 @@ use crate::own::QUEUE;
 use crate::people::Me;
 use crate::{Inner, Tree, hold, stored};
 use nbk_core::{Error, Level, NodeId, Result, Rev, Time};
-use nbk_driver::{Change, Cx, Outcome, Undo, Value, When};
+use nbk_driver::{Arrival, Change, Cx, Outcome, Undo, Value, When};
 use nbk_store::{Base, By, Changed, Save};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
@@ -29,6 +29,9 @@ const LONGEST_PAUSE: Time = 60 * 60 * 1000;
 /// How often a run that depends on the whole node is worked out again at once,
 /// while others keep changing it. After that it waits like one that failed.
 const FASTER: u32 = 30;
+/// How long something that comes in waits for its turn at a node. Whoever brings
+/// it tries again later.
+const LINE: Duration = Duration::from_secs(60);
 /// How many changed records to look through at a time.
 const PAGE: usize = 500;
 /// How often something has to fail in a row before people are told.
@@ -90,9 +93,17 @@ struct Job {
     number: Option<i64>,
     often: Option<Often>,
     /// What to tell it in place of its memo.
-    told: Option<Value>,
+    told: Option<Told>,
     /// What must not run twice at once.
     slot: Whose,
+}
+
+/// What a run is about, for one that is not about what it did before.
+enum Told {
+    /// A call is over.
+    Over(Value),
+    /// Something came in. Its bytes are not saved yet.
+    Came(Arrival, Arc<Vec<u8>>),
 }
 
 /// How a run went.
@@ -406,7 +417,7 @@ impl Inner {
             let when = match def.when {
                 When::Every(seconds) => Often::Every(Time::from(seconds.max(1)) * 1000),
                 When::Always => Often::Always,
-                When::Changed | When::Asked | When::Elsewhere => continue,
+                When::Changed | When::Asked | When::Elsewhere | When::Arrives => continue,
             };
             let mut chores = hold(&self.runs.chores);
             let known = chores.entry((node.to_owned(), def.id.clone()));
@@ -578,6 +589,52 @@ impl Inner {
         hold(&self.runs.running).remove(&job.slot);
     }
 
+    /// Gives something to a node that came in for it from outside. It is saved
+    /// when this returns.
+    pub fn arrives(&self, node: &str, arrival: &Arrival, bytes: &Arc<Vec<u8>>) -> Result<()> {
+        let entry = self.storage.entry(node).map_err(|e| self.wrong(e))?;
+        let kind = &self.drivers.get(&entry.kind)?.kind;
+        let runner = kind.runners.iter().find(|def| def.when == When::Arrives);
+        let nothing = || Error::unsupported(format!("bringing something to {}", kind.name));
+        let mut job = Job {
+            node: entry.id.clone(),
+            runner: runner.ok_or_else(nothing)?.id.clone(),
+            user: None,
+            through: None,
+            number: None,
+            often: None,
+            told: Some(Told::Came(arrival.clone(), bytes.clone())),
+            slot: Whose::default(),
+        };
+        job.slot = job.whose();
+        let until = Instant::now() + LINE;
+        let busy = || Error::Unavailable {
+            what: "a node that is busy".into(),
+        };
+        loop {
+            // One after the other, or two of a conversation would not see each
+            // other.
+            if !hold(&self.runs.running).insert(job.slot.clone()) {
+                if Instant::now() > until {
+                    return Err(busy());
+                }
+                std::thread::sleep(Duration::from_millis(20));
+                continue;
+            }
+            let done = self.try_job(&job);
+            hold(&self.runs.running).remove(&job.slot);
+            match done {
+                Ok(Done::Ran) => return Ok(()),
+                Ok(Done::Nothing) => return Err(Error::not_found(format!("node {node}"))),
+                // Somebody changed the same thing at that moment.
+                Ok(Done::Later | Done::Faster) | Err(Error::Conflict { .. })
+                    if Instant::now() < until => {}
+                Ok(_) => return Err(busy()),
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
     /// Tells the driver of a node that a call there is over.
     pub fn end_call(&self, over: Over) {
         let told = match serde_json::to_value(&over.it) {
@@ -591,7 +648,7 @@ impl Inner {
             through: None,
             number: None,
             often: None,
-            told: Some(told),
+            told: Some(Told::Over(told)),
             slot: Whose::default(),
         };
         job.slot = job.whose();
@@ -687,7 +744,19 @@ impl Inner {
             let memo = match job.user {
                 Some(_) => Value::Null,
                 None => match &job.told {
-                    Some(told) => told.clone(),
+                    Some(Told::Over(told)) => told.clone(),
+                    Some(Told::Came(arrival, bytes)) => {
+                        let mut bytes = bytes.as_slice();
+                        let held = self.storage.put_blob("messages", &mut bytes);
+                        let held = held.map_err(|e| self.wrong(e))?;
+                        let arrival = Arrival {
+                            blob: held.blob().id.clone(),
+                            ..arrival.clone()
+                        };
+                        eyes.hold(held);
+                        let told = serde_json::to_value(arrival);
+                        told.map_err(|e| Error::broken(e.to_string()))?
+                    }
                     None => {
                         let memo = self.storage.memo(&job.node, &job.runner);
                         memo.map_err(|e| self.wrong(e))?
