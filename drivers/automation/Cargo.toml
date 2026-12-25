@@ -1,0 +1,30 @@
+[package]
+name = "nbk-automation"
+description = "node.black driver: when this happens, do these things"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nbk-driver.workspace = true
+jiff = "1.1.1"
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+nbk-chat = { path = "../chat" }
+nbk-core.workspace = true
+nbk-driver-test.workspace = true
+nbk-files = { path = "../files" }
+nbk-store.workspace = true
+nbk-table = { path = "../table" }
+nbk-tree.workspace = true
+nbk-users = { path = "../users" }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true
