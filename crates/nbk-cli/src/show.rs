@@ -29,6 +29,36 @@ pub fn moment(text: &str) -> Option<Time> {
     Some(zoned.timestamp().as_millisecond())
 }
 
+/// The end of something, for `--until`: a moment, or a day with all of it.
+pub fn end(text: &str) -> Option<Time> {
+    if let Some(moment) = moment(text).filter(|_| text.contains(':')) {
+        return Some(moment);
+    }
+    let today = jiff::ZonedDateTime::now().date();
+    let day = match text.parse::<jiff::civil::Date>() {
+        Ok(day) => day,
+        // The next day of that name. On a Friday, friday is today.
+        Err(_) => {
+            let names = [
+                "monday",
+                "tuesday",
+                "wednesday",
+                "thursday",
+                "friday",
+                "saturday",
+                "sunday",
+            ];
+            let text = text.to_lowercase();
+            let wanted = names.iter().position(|name| *name == text)?;
+            let now = today.weekday().to_monday_zero_offset();
+            let days = (wanted as i64 - i64::from(now)).rem_euclid(7);
+            today.checked_add(jiff::Span::new().days(days)).ok()?
+        }
+    };
+    let next = day.tomorrow().ok()?.at(0, 0, 0, 0);
+    moment(&next.to_string())
+}
+
 fn time(at: Time) -> String {
     let at = jiff::Timestamp::from_millisecond(at).unwrap_or_default();
     let here = at.to_zoned_datetime(jiff::tz::TimeZone::system());
@@ -252,6 +282,17 @@ mod tests {
         assert_eq!(moment("1970-01-02T01:00:00+01:00"), Some(86_400_000));
         assert!(moment("2027-01-08 09:00").is_some());
         assert_eq!(moment("tomorrow"), None);
+    }
+
+    #[test]
+    fn an_end_can_be_a_day() {
+        let day = |text| end(text).unwrap();
+        assert_eq!(day("2027-01-08"), moment("2027-01-09 00:00").unwrap());
+        assert_eq!(day("2027-01-08 09:00"), moment("2027-01-08 09:00").unwrap());
+        let now = jiff::Timestamp::now().as_millisecond();
+        let week = 7 * 86_400_000 + 3_600_000;
+        assert!((now..=now + week).contains(&day("Friday")));
+        assert_eq!(end("someday"), None);
     }
 
     #[test]

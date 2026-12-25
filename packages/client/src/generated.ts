@@ -471,14 +471,20 @@ export type Hit = {
    * the same way. Null if it has no text.
    */
   at: number | null;
+  /** Who wrote or sent it, or changed it last, if that is somebody here. */
+  by: UserName | null;
   /** The node it is in, or is. */
   entry: Entry;
+  /** Who it is from, if that is nobody here: a name, an address, or both. */
+  from: string | null;
   /**
    * Where in that text the words are: the first character of each, and
    * the one after its last. Counted in units of UTF-16, as browsers do.
    */
   marks: [number, number][];
-  /** Where it is. */
+  /** Which page, slide or sheet the words are on, if it has any. */
+  page: OnPage | null;
+  /** Where it is. For a comment, the conversation it is in. */
   ref: Ref;
   /** The text around what was found, in one line. */
   text: string;
@@ -490,12 +496,18 @@ export type Hit = {
   when: number | null;
 };
 
-/** One part of a long list. */
-export type HitPage = {
-  /** What is on this page. */
+/** What a search found. */
+export type Hits = {
+  /** Best first. */
   items: Hit[];
   /** Send this as `after` to get the next page. Null at the end. */
   next: string | null;
+  /**
+   * Whether something that you can open, in the place you asked about, was
+   * not read yet. Then nothing found does not mean that nothing is there.
+   * Ask again in a moment.
+   */
+  reading: boolean;
 };
 
 /** What a field can hold. */
@@ -776,6 +788,14 @@ export type Only = {
   value?: unknown | undefined;
 };
 
+/** A page, slide or sheet of something long. */
+export type OnPage = {
+  /** What it is called, such as `Page 4` or `Costs`. */
+  name: string;
+  /** Counted from 1. */
+  number: number;
+};
+
 /**
  * Someone opened something. Opening it again within a few minutes counts
  * in the same line.
@@ -950,6 +970,39 @@ export type Remark = {
   who: Who;
 };
 
+/** What removing a user did, or would do. */
+export type Removal = {
+  /**
+   * Where they were Admin, and the other person is now. Not at the top and
+   * not in the folders of other people.
+   */
+  admin_of: Crumb[];
+  /** The avatars that lost an AI that way. */
+  avatars: UserName[];
+  /** What all of it takes up. */
+  bytes: number;
+  /** How many more of those there are that you cannot open. */
+  closed: number;
+  /**
+   * How many browsers, devices, keys and AIs were cut off. Also the AIs
+   * they had connected to avatars, because they still have those keys.
+   */
+  connections: number;
+  /**
+   * The folder with their things. Null if there were none, and in a
+   * preview.
+   */
+  folder: Entry | null;
+  /** How many things had been shared with them. All of that has ended. */
+  shares: number;
+  /** How many things are straight in it. */
+  things: number;
+  /** Who has their things now. */
+  to: UserName;
+  /** Who was removed. */
+  user: UserName;
+};
+
 /** A value that gave way to a later one. */
 export type Replaced = {
   /** Who had set it. */
@@ -972,6 +1025,20 @@ export type Resolved = {
 
 /** Work a node does by itself. */
 export type RunnerDef = {
+  /**
+   * For `SyncWay::Own`: runs beside everything else on the folder, in place
+   * of keeping everybody waiting until it is done. For something long that
+   * only reads the folder, such as copying it to another server.
+   *
+   * It must not change anything in the folder. What it returns, or saves on
+   * the way, is saved between two turns, and refused if somebody changed one
+   * of those records since the run began. Then it is asked again.
+   *
+   * It is cut off wherever it is, and asked again soon, when the node is
+   * settled. In the trash it rests. For any other way of syncing this changes
+   * nothing, because nobody takes turns there.
+   */
+  beside?: boolean | undefined;
   /** Unique inside the kind, such as `fetch`. */
   id: string;
   /** When it runs. */
@@ -1315,7 +1382,7 @@ export type UserPage = {
 };
 
 /** Whether someone can use their account. */
-export type UserState = "new" | "on" | "off";
+export type UserState = "new" | "on" | "off" | "gone";
 
 /** What a change changed. */
 export type What = "made" | "contents" | "records" | "place" | "settings" | "access" | "account" | "trashed" | "restored" | "deleted" | "nothing";
@@ -1393,7 +1460,7 @@ export type Wrong = {
 
 /** Every operation, with what it takes and what it answers. */
 export interface Operations {
-  /** One node: what it is, where it is, and what you may do with it. */
+  /** One node, or something a driver lists in one: what it is, where it is, and what you may do with it. */
   get: {
     input: {
       /** The node. */
@@ -1437,7 +1504,7 @@ export interface Operations {
     };
     answer: EntryPage;
   };
-  /** Nodes and records by their names and their text, best first. Finds only what you can open. */
+  /** Nodes, records and comments by their names and their text, best first. Finds only what you can open. */
   search: {
     input: {
       /** Where the last page ended. */
@@ -1474,7 +1541,7 @@ export interface Operations {
       /** Only what is somewhere below this. */
       under?: Target | null | undefined;
     };
-    answer: HitPage;
+    answer: Hits;
   };
   /** Names that fit what was typed so far, best first, with what you used lately before the rest. For a link, a path, or choosing somebody. */
   suggest: {
@@ -1896,6 +1963,8 @@ export interface Operations {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
+      /** Also those who were removed, for the names in history. */
+      gone?: boolean | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /** Only names with this in them. */
@@ -1952,15 +2021,17 @@ export interface Operations {
     };
     answer: User;
   };
-  /** Removes a user and gives what they have to someone else. Their folder arrives as "From Sam", and where they were Admin the other person is. */
+  /** Removes a user and gives what they have to someone else. Their folder arrives as "From Sam", and where they were Admin the other person is. Their connections, their keys and everything shared with them end at once. History keeps their name. `undo` brings them back. */
   remove_user: {
     input: {
+      /** Only say what would happen. */
+      preview?: boolean | undefined;
       /** Who gets what they have. */
       to: string;
       /** Who to remove. */
       user: string;
     };
-    answer: Entry;
+    answer: Removal;
   };
   /** The AIs, scripts, devices and browsers that act as a user. */
   connections: {

@@ -145,6 +145,29 @@ fn files_go_there_and_come_back() {
     assert!(again.contains("--force"), "{again}");
     server.ok(&["get", "/projects/launch.md", "back.md", "--force"]);
 
+    server.ok(&["op", "add_user", "--name", "Dana"]);
+    let who = server.ok(&[
+        "share",
+        "/projects",
+        "dana",
+        "--as",
+        "write",
+        "--until",
+        "friday",
+    ]);
+    assert!(
+        who.contains("Dana  write") && who.contains("Sam   admin"),
+        "{who}"
+    );
+    assert_eq!(server.ok(&["share", "/projects"]), who);
+    let who = server.ok(&["unshare", "/projects", "dana"]);
+    assert!(!who.contains("Dana"), "{who}");
+    assert!(
+        server
+            .no(&["share", "/projects", "dana", "--until", "soon"])
+            .contains("no day")
+    );
+
     let gone = server.ok(&["rm", "/projects/launch.md"]);
     assert!(gone.contains("restore"), "{gone}");
     let no = server.no(&["cat", "/projects/launch.md"]);
@@ -180,9 +203,15 @@ fn what_a_node_can_do_comes_from_the_node() {
         "title=Launch",
         "start=2027-01-08 09:00",
     ]);
+    // The way it is in the design, too.
+    let start = "2027-01-09T10:00:00Z";
+    server.ok(&["do", "/Team", "add", "--title", "Party", "--start", start]);
     let query = r#"query={"kind":"event","only":[],"sort":[],"after":null,"limit":10}"#;
     let events = server.ok(&["op", "query", "ref=/Team", query]);
-    assert!(events.contains("Launch"), "{events}");
+    assert!(
+        events.contains("Launch") && events.contains("Party"),
+        "{events}"
+    );
 
     // Every operation says what it takes.
     let all = server.ok(&["op"]);

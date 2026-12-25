@@ -50,8 +50,10 @@ enum What {
     Rm(acts::Rm),
     /// Finds things by their names and what is in them
     Find(acts::Find),
-    /// Lets somebody in, or takes that back
+    /// Lets somebody in, or says who has access
     Share(acts::Share),
+    /// Takes that back
+    Unshare(acts::Unshare),
     /// Uses an action of a node, such as adding an event to a calendar. With only
     /// the node, it says what there is
     Do(acts::Do),
@@ -83,6 +85,7 @@ fn main() -> ExitCode {
         What::Rm(it) => it.run(),
         What::Find(it) => it.run(),
         What::Share(it) => it.run(),
+        What::Unshare(it) => it.run(),
         What::Do(it) => it.run(),
         What::Op(it) => it.run(),
         What::Completion { shell } => {

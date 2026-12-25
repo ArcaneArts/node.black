@@ -14,26 +14,28 @@ export interface PickFolder {
   top: string | undefined;
   title?: string;
   does?: string;
+  /** Nothing is put there, so being able to read it is enough. */
+  reads?: boolean;
   onPick: (folder: Entry) => void;
 }
 
 /** Why something cannot go in a folder. */
-function whyNot(to: Entry, node: Entry | null): string | undefined {
+function whyNot(to: Entry, node: Entry | null, reads: boolean): string | undefined {
   if (to.level === null) return 'No access';
   if (node && to.ref === node.ref) return 'Moving this';
   if (node && to.above.some((one) => one.ref === node.ref)) return 'Cannot go inside itself';
   if (!to.holds_nodes) return to.bytes === null ? 'Not a folder' : 'A file';
-  if (to.level === 'read') return 'Needs Write';
+  if (to.level === 'read' && !reads) return 'Needs Write';
   if (node && node.above.at(-1)?.ref === to.ref) return 'It is here now';
   return undefined;
 }
 
 /** Opens the picker for a folder. */
-export function pickFolder({ client, node, lead, leadOf, top, title, does = 'Move here', onPick }: PickFolder): void {
+export function pickFolder({ client, node, lead, leadOf, top, title, does = 'Move here', reads = false, onPick }: PickFolder): void {
   const seen = new Map<string, Entry>();
   const placeOf = (one: Entry): PlaceToPick => {
     seen.set(one.ref, one);
-    return { id: one.ref, name: one.name, holds: one.holds_nodes, not: whyNot(one, node), ...leadOf(one) };
+    return { id: one.ref, name: one.name, holds: one.holds_nodes, not: whyNot(one, node, reads), ...leadOf(one) };
   };
   void (async () => {
     const here = node?.above.at(-1)?.ref ?? top;

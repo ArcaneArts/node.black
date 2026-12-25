@@ -1,16 +1,47 @@
 //! What every node.black app shares: its window, its tray, and the Rust that keeps working when
-//! no window is open. An app adds a name, an icon and a page. See `docs/APPS.md`.
+//! no window is open. An app adds a name, an icon and a few words about itself. See `docs/APPS.md`.
 
 #[cfg(desktop)]
 mod desktop;
+mod handed;
+mod line;
+mod links;
+#[cfg(debug_assertions)]
+mod ours;
+#[cfg_attr(desktop, allow(dead_code))]
+pub mod work;
 
-/// What the page shows about the app it runs in.
+use tauri::Manager;
+
+/// What an app says about itself, under `plugins` in its `tauri.conf.json`.
+#[derive(Debug, Default, Clone, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+struct App {
+    /// The one app that this is, such as `calendar`. The main app has none, and shows everything.
+    only: Option<String>,
+    /// What the share sheet of a phone offers to it, as kinds of files: `text/plain`, `image/*`.
+    /// Read while building.
+    #[allow(dead_code)]
+    takes: Vec<String>,
+    /// Reminders to the minute. Android's store allows this for calendars. Read while building.
+    #[allow(dead_code)]
+    exact: bool,
+}
+
+/// What the page needs to know about the app it runs in.
 #[derive(serde::Serialize)]
 struct About {
     name: String,
     version: String,
+    only: Option<String>,
+    /// `ios`, `android`, `macos`, `windows` or `linux`.
+    system: &'static str,
+    /// Whether this is a build for ourselves.
+    debug: bool,
     /// Asked of SQLite itself, so an answer means that it is in the app and works.
     sqlite: String,
+    /// When the phone last let us work in the background.
+    looked: Vec<work::Looked>,
 }
 
 #[tauri::command]
@@ -19,10 +50,19 @@ fn about(app: tauri::AppHandle) -> Result<About, String> {
         .and_then(|db| db.query_row("select sqlite_version()", [], |row| row.get(0)))
         .map_err(|error| error.to_string())?;
     let config = app.config();
+    let words: App = match config.plugins.0.get("node-black") {
+        Some(words) => serde_json::from_value(words.clone()).map_err(|e| e.to_string())?,
+        None => App::default(),
+    };
+    let folder = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let about = About {
         name: config.product_name.clone().unwrap_or_default(),
         version: config.version.clone().unwrap_or_default(),
+        only: words.only,
+        system: std::env::consts::OS,
+        debug: cfg!(debug_assertions),
         sqlite,
+        looked: work::looked(&folder),
     };
     // Proof that a page came up and reached Rust. The checks on GitHub look for this line.
     println!(
@@ -38,22 +78,74 @@ fn about(app: tauri::AppHandle) -> Result<About, String> {
 ///
 /// If the app cannot start at all, for example because the system has no web view.
 pub fn run(context: tauri::Context) {
-    let builder = tauri::Builder::default().invoke_handler(tauri::generate_handler![about]);
+    let builder = tauri::Builder::default()
+        .manage(links::Waiting::default())
+        .manage(line::Line::default())
+        .manage(line::live::Lives::default())
+        .register_asynchronous_uri_scheme_protocol("nbk", |cx, request, answer| {
+            let app = cx.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                answer.respond(line::contents(app, request).await);
+            });
+        })
+        .invoke_handler(tauri::generate_handler![
+            about,
+            handed::hand,
+            #[cfg(debug_assertions)]
+            handed::handed_is,
+            links::arrived,
+            links::share,
+            line::place,
+            line::find_server,
+            line::belong,
+            line::auth,
+            line::run,
+            line::live::live_open,
+            line::live::live_say,
+            line::live::live_close,
+            #[cfg(debug_assertions)]
+            ours::said,
+            #[cfg(debug_assertions)]
+            ours::try_secret,
+        ]);
+
+    #[cfg(debug_assertions)]
+    let builder = ours::serve(builder);
 
     #[cfg(desktop)]
-    let builder = desktop::plugins(builder).setup(|app| desktop::start(app).map_err(Into::into));
+    let builder = desktop::plugins(builder).setup(|app| {
+        handed::tidy(&handed::folder(app.handle())?);
+        line::begin(app.handle());
+        desktop::start(app).map_err(Into::into)
+    });
 
     #[cfg(mobile)]
-    let builder = builder.setup(|app| {
-        tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default()).build()?;
-        Ok(())
-    });
+    let builder = builder
+        .plugin(tauri_plugin_haptics::init())
+        .plugin(tauri_plugin_nbk_phone::init())
+        .setup(|app| {
+            work::lives_in(app.path().app_data_dir()?);
+            handed::tidy(&handed::folder(app.handle())?);
+            line::begin(app.handle());
+            let page = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default());
+            // The bar with arrows above the keyboard belongs to web pages, not to apps.
+            #[cfg(target_os = "ios")]
+            let page = page.with_input_accessory_view_builder(|_| None);
+            page.build()?;
+            Ok(())
+        });
 
     #[allow(unused_mut)]
     let mut app = builder.build(context).expect("the app starts");
     #[cfg(desktop)]
     desktop::before(&mut app);
     app.run(|app, event| {
+        #[cfg(target_os = "ios")]
+        if let tauri::RunEvent::Opened { urls } = &event
+            && let Some(url) = urls.last()
+        {
+            links::come(app, url.as_str());
+        }
         #[cfg(desktop)]
         desktop::on(app, &event);
         #[cfg(mobile)]

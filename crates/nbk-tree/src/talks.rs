@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex};
 /// A conversation.
 pub(crate) const TALK: &str = "_talk";
 /// One thing that was said in one.
-const REMARK: &str = "_remark";
+pub(crate) const REMARK: &str = "_remark";
 /// An emoji on one of those.
 const REACTION: &str = "_reaction";
 
@@ -209,7 +209,25 @@ impl Inner {
         Ok(found.ok_or_else(missing)?.into())
     }
 
-    fn remark_of(&self, node: &NodeId, id: &str) -> Result<Record> {
+    /// The conversation that one of our records is in, to show in its place.
+    pub fn talk_with(
+        &self,
+        node: &NodeId,
+        kind: &str,
+        id: &str,
+    ) -> Result<Option<(String, String)>> {
+        let talk = match kind {
+            TALK => Some(id.to_owned()),
+            REMARK => {
+                let remark = self.our_record(node, REMARK, id)?;
+                remark.map(|remark| remark.text("talk").to_owned())
+            }
+            _ => None,
+        };
+        Ok(talk.map(|talk| (TALK.to_owned(), talk)))
+    }
+
+    pub fn remark_of(&self, node: &NodeId, id: &str) -> Result<Record> {
         let missing = || Error::not_found(format!("remark {id}"));
         self.our_record(node, REMARK, id)?.ok_or_else(missing)
     }
@@ -833,7 +851,7 @@ struct Hears<'a> {
 /// Telling people about conversations.
 impl Inner {
     /// The users a text mentions.
-    fn mentioned(&self, text: &str) -> BTreeSet<NodeId> {
+    pub fn mentioned(&self, text: &str) -> BTreeSet<NodeId> {
         let everybody = self.everybody();
         let all = Ref::all_in(text).into_iter();
         let all = all.filter(|at| at.part.is_none() && everybody.all.contains_key(&at.node));

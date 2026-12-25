@@ -2,7 +2,7 @@
   "app": {
     "withGlobalTauri": true,
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'",
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob: nbk: http://nbk.localhost; media-src 'self' blob: nbk: http://nbk.localhost; frame-src 'self' blob: nbk: http://nbk.localhost; style-src 'self' 'unsafe-inline'",
       "capabilities": [
         {
           "identifier": "shell",
@@ -28,6 +28,23 @@
           ],
           "permissions": [
             "desktop:default"
+          ]
+        },
+        {
+          "identifier": "phone",
+          "description": "What the page of a phone app may ask of the phone",
+          "windows": [
+            "*"
+          ],
+          "platforms": [
+            "iOS",
+            "android"
+          ],
+          "permissions": [
+            "nbk-phone:default",
+            "haptics:allow-impact-feedback",
+            "haptics:allow-notification-feedback",
+            "haptics:allow-selection-feedback"
           ]
         }
       ]

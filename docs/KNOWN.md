@@ -25,6 +25,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
 - Emoji of your own are not there yet.
 - A thread shows its latest 1,000 replies.
+- A message whose files were still on their way when the app was closed keeps its text and asks for the files again. Without a connection, files between two people wait only as long as the app is open.
+- A message has cards for the first three things it leads to.
 - A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 - The menu of a channel lists everything its driver can do, also what the page does by itself.
@@ -66,10 +68,19 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Apps
 
-- On the Android emulator a long list scrolled at about 20 frames a second. The Mac was too busy for a fair test. Try it on a real phone first.
-- The page of a phone app on Android runs under the clock, and in dark mode the clock is black on black. The phone plugin in [APPS.md](APPS.md#the-plugins-we-write) fixes both and is not written yet.
+- Nobody has scrolled a long list on a real Android phone. On GitHub's emulator, which has no graphics card, our own work takes 1 to 7 ms of a frame, and drawing takes the rest.
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
+- Every app asks for the server and the password by itself, also when another one of ours on the same phone is signed in.
+- An app signs in with a password only. Passkeys need the system's browser, and the server has no page for that yet.
+- An app trusts the certificates that browsers trust. A server with a certificate from a company's own authority cannot be reached.
+- On an iPhone, a link that *starts* the app opens its first page and not the place it leads to. Tauri's window library gets the link and loses it. A link into the app while it runs works, and so does a tapped notice.
+- A web view from 144 on tells a page about the edges of the screen, and older ones do not. On Android only the older kind was tried. The emulators with a newer one lost their own system services on GitHub and here.
+- When Android ends the only screen of an app and somebody opens the app in the same moment, it closes again and has to be opened once more. Tauri ends an app with its last screen.
+- What another app shares before anybody has signed in waits only until the app is closed.
+- A shared thing is always saved in a folder. It cannot go straight into a message, a mail or a table yet.
+- Leaving the folder picker throws away what was shared.
+- On an iPhone, work in the background was seen on leaving the app. The regular look for news was not, because a simulator never starts it.
 
 ## Desktop
 
@@ -95,6 +106,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The server keeps 32 MB of small copies in memory, about a thousand. The others are made again when somebody asks, and all of them after a restart.
 - `about.json` of a video over 128 MB does not say how long it is.
 - On a phone, a PDF shows its text and not its pages.
+- Rich text can be read and not changed yet.
+- A table on the screen cannot be sorted, searched or changed. A CSV can be changed as text.
+- Every hundred rows of a table take the whole file apart again. Every file that is opened in an archive reads the whole archive again.
+- A film or a song in an archive loads all of it before one can jump ahead, and none over 64 MB can be opened.
 - A PDF from our server was only looked at in Chromium.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
@@ -140,6 +155,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 - Answers that are kept on a device stay there until the browser clears them. Nothing removes old ones yet.
 - Without a connection, search and the lists that were never opened are empty.
+- What was refused after waiting offline is only rescued if it was text or a file. A comment, or a thought for a page of the journal that somebody threw away meanwhile, ends with a message.
+- A folder that was made offline and exists already becomes a second one, such as `notes 2`. A device with the sync engine makes one out of two.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
 
 ## Search
@@ -154,19 +171,22 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
 - What a driver lists and does not store, such as the files in a repository, is not in the index. A repository has its own search for code.
-- Comments are not found yet.
 - If somebody's account is turned off while the index is being made, their personal records are read after the next start.
 
 ## The tree
 
-- Not built yet, and says so: what points at a node, removing a user, and connecting to other servers.
+- Not built yet, and says so: connecting to other servers.
+- What points at something from inside a text is found when the search index reads that text, so it can be a moment late, and is missing for texts above 8 MB.
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
+- What only somebody who was removed could see, such as drafts of mail in a shared inbox, is kept and nobody can open it. It is there again if they are brought back.
+- Comments on the folder of somebody who was removed stay with their account, where nobody sees them.
 - A comment on a file in a repository does not follow the file when that gets another name.
-- What people say in comments is not found by the search yet.
 - Whoever writes a comment on something in a repository or a table is the only one who hears of the first answer. The core does not know who wrote a line of code.
 - What a driver started in a folder cannot be stopped. After five minutes the core gives up on it, and looks at the folder again 20 seconds and 10 minutes later.
-- A runner in a node with a folder of its own keeps everybody else from changing it until it is done.
+- A runner in a node with a folder of its own keeps everybody else from changing it until it is done, unless it says that it only reads the folder.
+- A runner beside the others starts again whenever something is pushed. If pushes come faster than it is done, it never gets to the end.
+- Nothing in the program makes backups yet. When it does, it has to keep a folder still the way settling does (`Inner::still`).
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
 - A folder's size counts what is in its trash, also for people for whom that is gone. The size of a node counts drafts, so others can see that somebody has one and how long it is.
 - Somebody with Write can move something to a folder where a friend is Admin. The friend can share it with themselves there, and keeps that when it is moved back.
@@ -191,6 +211,18 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Two tabs of one file without a connection each keep their own words, but only the first keeps them after it is closed. The other one asks first.
 - Somebody who comes back to a file after 2,000 other editors changed it may send words again that had arrived without an answer.
 - The time a letter takes grows with the size of a page, to about 11 ms at the end of 1 MB. A phone will be slower.
+
+## Notes
+
+- "Linked from" stays empty on a real server until the core says what points at a node. The store has it already.
+- A Markdown file that was there before this driver stays a plain file. It opens and edits the same, and is not in the Notes app.
+- `[[Name]]` and links with a path, such as `../plan.md`, open and do not count as "Linked from". Links made here do.
+- A tag is plain text on the page. `tag:boats` in the search finds it.
+- Several people in one note at once waits for the server to have that connection. Until then, two people who type at the same time have their words put together when each one saves.
+- A PDF is made by the print window of the browser. Nothing makes one without that window.
+- "Save as a web page" was not tried with a page of hundreds of pictures. They are all in the one file.
+- Offline, search looks at titles and the first words of the latest 200 notes.
+- The list reads all notes somebody can open. With 5,000 of them it scrolls without a stutter in Chromium. More were not tried.
 
 ## Repositories
 
@@ -254,6 +286,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
 - What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
+- A device that was cut off by mistake has to be told again what to always sync.
+- A device that is never online again never hears that it was cut off, and keeps what it has.
 - Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
 - After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.

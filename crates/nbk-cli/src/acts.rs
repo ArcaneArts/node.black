@@ -18,9 +18,8 @@ use std::path::{Path, PathBuf};
 
 type Result<T> = std::result::Result<T, String>;
 
-/// Contents up to this size go with the input. Larger ones are sent as they are
-/// read.
-const SMALL: u64 = 1 << 20;
+/// The most that is read as the input of an operation.
+const LARGEST: u64 = 16 << 20;
 
 /// Options that every command here has.
 #[derive(Args, Clone)]
@@ -393,33 +392,74 @@ pub struct Share {
     how: How,
     /// What to share
     at: String,
-    /// The name of their folder in /users, such as dana
-    who: String,
-    /// What they may do: read, write or admin. Or none, to take it back
-    #[arg(value_parser = ["read", "write", "admin", "none"])]
-    level: String,
+    /// The name of their folder in /users, such as dana. Left out, it says who has
+    /// access
+    who: Option<String>,
+    /// What they may do
+    #[arg(long = "as", value_name = "LEVEL", value_parser = ["read", "write", "admin"], requires = "who", default_value_if("who", clap::builder::ArgPredicate::IsPresent, "read"))]
+    level: Option<String>,
+    /// When it ends by itself: 2027-01-08, friday, or a time
+    #[arg(long, requires = "who")]
+    until: Option<String>,
+    /// Not the folders in it
+    #[arg(long, requires = "who")]
+    only_this_folder: bool,
 }
 
 impl Share {
     pub fn run(self) -> Result<()> {
+        let remote = self.how.there.remote()?;
         let mut input = Map::new();
         input.insert("ref".into(), self.at.as_str().into());
-        input.insert("user".into(), self.who.as_str().into());
-        let op = match self.level.as_str() {
-            "none" => "unshare",
-            level => {
-                input.insert("level".into(), level.into());
+        let op = match (&self.who, &self.level) {
+            (Some(who), Some(level)) => {
+                input.insert("user".into(), who.as_str().into());
+                input.insert("level".into(), level.as_str().into());
+                input.insert("only_here".into(), self.only_this_folder.into());
+                if let Some(until) = &self.until {
+                    let end = show::end(until)
+                        .ok_or_else(|| format!("{until} is no day. Try friday, or 2027-01-08"))?;
+                    input.insert("until".into(), end.into());
+                }
                 "share"
             }
+            _ => "get_access",
         };
         let op = Op::parse(op, Value::Object(input)).map_err(words)?;
-        let done = run(&self.how.there.remote()?, op).map_err(words)?;
-        let told = match &done {
-            Answer::Share(access) | Answer::Unshare(access) => show::access(access),
-            _ => String::new(),
-        };
-        say(&done, self.how.json, || told)
+        tell_access(run(&remote, op).map_err(words)?, self.how.json)
     }
+}
+
+#[derive(Args)]
+pub struct Unshare {
+    #[command(flatten)]
+    how: How,
+    /// What was shared
+    at: String,
+    /// The name of their folder in /users, such as dana
+    who: String,
+}
+
+impl Unshare {
+    pub fn run(self) -> Result<()> {
+        let unshare = op::Unshare {
+            r#ref: target(&self.at)?,
+            user: self.who,
+        };
+        let done = run(&self.how.there.remote()?, unshare.into()).map_err(words)?;
+        tell_access(done, self.how.json)
+    }
+}
+
+/// Who has access after that.
+fn tell_access(done: Answer, json: bool) -> Result<()> {
+    let told = match &done {
+        Answer::Share(access) | Answer::Unshare(access) | Answer::GetAccess(access) => {
+            show::access(access)
+        }
+        _ => String::new(),
+    };
+    say(&done, json, || told)
 }
 
 #[derive(Args)]
@@ -430,31 +470,84 @@ pub struct Do {
     at: String,
     /// What to do. Left out, it says what there is
     action: Option<String>,
-    /// The ID of the record to do it to
-    #[arg(long)]
-    on: Option<String>,
-    /// What the action asks for, as name=value. A file here is name=@photo.jpg
-    #[arg(value_name = "NAME=VALUE")]
+    /// What the action asks for, as --name value or name=value. A file of this
+    /// computer is @photo.jpg. The record to do it to is --on
+    #[arg(
+        value_name = "INPUT",
+        trailing_var_arg = true,
+        allow_hyphen_values = true
+    )]
     input: Vec<String>,
+}
+
+/// What somebody typed after an action or an operation. It can have any name, so
+/// clap does not know it.
+#[derive(Default)]
+struct Typed {
+    /// In the order they were typed. No value is a yes.
+    values: Vec<(String, Option<String>)>,
+    json: bool,
+}
+
+impl Typed {
+    fn read(all: &[String]) -> Result<Self> {
+        let mut out = Self::default();
+        let mut all = all.iter().peekable();
+        while let Some(one) = all.next() {
+            let (name, value) = match (one.strip_prefix("--"), one.split_once('=')) {
+                (Some("json"), _) => {
+                    out.json = true;
+                    continue;
+                }
+                (Some(_), Some((name, value))) => (&name[2..], Some(value.to_owned())),
+                (Some(name), None) => {
+                    let value = all.next_if(|next| !next.starts_with("--"));
+                    (name, value.cloned())
+                }
+                (None, Some((name, value))) => (name, Some(value.to_owned())),
+                (None, None) => return Err(format!("{one} has no name. Write name={one}")),
+            };
+            if name.is_empty() {
+                return Err(format!("{one} has no name"));
+            }
+            out.values.push((name.replace('-', "_"), value));
+        }
+        Ok(out)
+    }
+
+    /// Takes out what is not part of the input.
+    fn take(&mut self, name: &str) -> Option<String> {
+        let at = self.values.iter().position(|(known, _)| known == name)?;
+        self.values.remove(at).1
+    }
 }
 
 impl Do {
     pub fn run(self) -> Result<()> {
+        let mut typed = Typed::read(&self.input)?;
+        let json = self.how.json || typed.json;
         let remote = self.how.there.remote()?;
         let at = target(&self.at)?;
         let about = ask(&remote, op::Describe { r#ref: at.clone() }).map_err(words)?;
         let Some(wanted) = &self.action else {
-            return match self.how.json {
+            return match json {
                 true => say(&Answer::Describe(about), true, String::new),
                 false => print(&show::description(&about)),
             };
         };
         let action = action(&about, wanted)?;
+        let on = action.on.as_ref().and_then(|_| typed.take("on"));
         let mut input = Map::new();
-        for (name, text) in pairs(&self.input)? {
+        for (name, text) in &typed.values {
+            let name = name.as_str();
             let field = action.input.iter().find(|field| field.id == name);
             let field = field
                 .ok_or_else(|| format!("{wanted} takes no {name}.\n\n{}", show::action(action)))?;
+            let text = match (text, &field.holds) {
+                (Some(text), _) => text,
+                (None, Holds::Bool) => "yes",
+                (None, _) => return Err(format!("{name} needs a value")),
+            };
             let value = value(&remote, field, &field.holds, text)?;
             match (&field.holds, input.get_mut(name)) {
                 (Holds::Many(_), Some(Value::Array(all))) => all.push(value),
@@ -472,13 +565,13 @@ impl Do {
             let how = show::action(action);
             return Err(format!("{wanted} needs {}.\n\n{how}", field.id));
         }
-        if let (Some(on), None) = (&action.on, &self.on) {
+        if let (Some(on), None) = (&action.on, &on) {
             return Err(format!("say which {on} with --on. nbk op query lists them"));
         }
         let call = op::Call {
             r#ref: at,
             action: wanted.clone(),
-            on: self.on.clone(),
+            on,
             input: input.into_iter().collect(),
             base: None,
         };
@@ -487,7 +580,7 @@ impl Do {
             Answer::Call(called) if !called.reply.is_null() => show::value(&called.reply),
             _ => "Done".into(),
         };
-        say(&done, self.how.json, || told)
+        say(&done, json, || told)
     }
 }
 
@@ -497,21 +590,6 @@ fn action<'a>(about: &'a Description, wanted: &str) -> Result<&'a ActionDef> {
     let mut all = kind.into_iter().flat_map(|kind| &kind.actions);
     all.find(|action| action.id == wanted)
         .ok_or_else(|| format!("there is no {wanted} here.\n\n{}", show::description(about)))
-}
-
-/// `name=value`, taken apart.
-fn pairs(all: &[String]) -> Result<Vec<(&str, &str)>> {
-    let apart = |one: &'_ String| -> Result<(usize, usize)> {
-        let at = one
-            .find('=')
-            .ok_or_else(|| format!("{one} is not name=value"))?;
-        Ok((at, at + 1))
-    };
-    let all = all.iter().map(|one| {
-        let (name, value) = apart(one)?;
-        Ok((&one[..name], &one[value..]))
-    });
-    all.collect()
 }
 
 /// What somebody typed, as the action wants it.
@@ -561,12 +639,14 @@ pub struct Operate {
     there: There,
     /// The operation. Left out, it lists all of them
     op: Option<String>,
-    /// What it takes, as name=value. Without any, it says what there is
-    #[arg(value_name = "NAME=VALUE")]
+    /// What it takes, as --name value or name=value. Without any, it says what
+    /// there is. A - alone reads all of it as JSON
+    #[arg(
+        value_name = "INPUT",
+        trailing_var_arg = true,
+        allow_hyphen_values = true
+    )]
     input: Vec<String>,
-    /// All of the input as JSON, or - to read that
-    #[arg(long, conflicts_with = "input")]
-    input_json: Option<String>,
 }
 
 impl Operate {
@@ -576,23 +656,22 @@ impl Operate {
         };
         let op = Operation::find(wanted);
         let op = op.ok_or_else(|| format!("there is no operation {wanted}. nbk op lists them"))?;
-        let input = match &self.input_json {
-            Some(json) => {
-                let mut all = json.clone();
-                if json == "-" {
-                    all.clear();
-                    let read = io::stdin().lock().take(SMALL * 16).read_to_string(&mut all);
-                    read.map_err(|e| format!("the input: {e}"))?;
-                }
-                serde_json::from_str(&all).map_err(|e| format!("the input is not JSON: {e}"))?
+        let input = if self.input == ["-"] {
+            let mut all = String::new();
+            let read = io::stdin().lock().take(LARGEST).read_to_string(&mut all);
+            read.map_err(|e| format!("the input: {e}"))?;
+            serde_json::from_str(&all).map_err(|e| format!("the input is not JSON: {e}"))?
+        } else {
+            let typed = Typed::read(&self.input)?;
+            if typed.values.is_empty() && nbk_server::needs_input(op) {
+                return print(&show::operation(op));
             }
-            None => {
-                let pairs = pairs(&self.input)?;
-                if pairs.is_empty() && nbk_server::needs_input(op) {
-                    return print(&show::operation(op));
-                }
-                Value::Object(nbk_server::read_input(op, &pairs).map_err(words)?)
-            }
+            let pairs = typed.values.iter().map(|(name, value)| {
+                // Alone it means yes, and what cannot be a yes says so.
+                (name.as_str(), value.as_deref().unwrap_or("true"))
+            });
+            let pairs: Vec<_> = pairs.collect();
+            Value::Object(nbk_server::read_input(op, &pairs).map_err(words)?)
         };
         let request = Op::parse(op.id, input).map_err(words)?;
         let done = run(&self.there.remote()?, request).map_err(words)?;

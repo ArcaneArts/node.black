@@ -385,9 +385,17 @@ pub fn manifest() -> Manifest {
                 ActivityDef::new("moved_day", "moved {title} to {day}"),
                 ActivityDef::new("removed", "removed {title}"),
                 ActivityDef::new("invited", "invited {who} to {title}"),
+                ActivityDef::new("invited_user", "invited {user} to {title}"),
+                ActivityDef::new("invited_many", "invited {count} people to {title}"),
                 ActivityDef::new("uninvited", "took {who} off the list for {title}"),
+                ActivityDef::new("uninvited_user", "took {user} off the list for {title}"),
+                ActivityDef::new(
+                    "uninvited_many",
+                    "took {count} people off the list for {title}",
+                ),
                 ActivityDef::new("answered", "said {answer} to {title}"),
                 ActivityDef::new("their_answer", "{who} said {answer} to {title}"),
+                ActivityDef::new("user_answer", "{user} said {answer} to {title}"),
                 ActivityDef::new("took_back", "took back their answer to {title}"),
                 ActivityDef::new("private", "changed a private event"),
                 ActivityDef::new("took_in", "took in {count} events"),
@@ -418,20 +426,11 @@ pub fn manifest() -> Manifest {
                 NoticeDef::new("their_answer", "{who} said {answer} to {title}"),
             ],
             runners: vec![
-                RunnerDef {
-                    id: "remind".into(),
-                    when: When::Changed,
-                },
-                RunnerDef {
-                    id: "fetch".into(),
-                    when: When::Asked,
-                },
+                RunnerDef::new("remind", When::Changed),
+                RunnerDef::new("fetch", When::Asked),
                 // Governments change their clocks, and an update of the program
                 // brings the new rules.
-                RunnerDef {
-                    id: "rules".into(),
-                    when: When::Every(86_400),
-                },
+                RunnerDef::new("rules", When::Every(86_400)),
             ],
             provides: vec![Provides {
                 shape: "events".into(),

@@ -189,7 +189,10 @@ const STEPS: &[Step] = &[
         let mut save = save("list", things(), by, inside(s, "list"), vec![]);
         // It was asked to run, and asks to run again.
         save.runner = Some("remind".into());
-        save.woken = s.due(i64::MAX, 1)?.pop().map(|due| due.number);
+        save.woken = s
+            .due(i64::MAX, 1)?
+            .pop()
+            .map(|due| (due.runner, due.number));
         save.outcome.memo = json!({ "until": 5 });
         save.outcome.wakes = vec![wake("remind", i64::MAX)];
         s.save(save)
@@ -885,7 +888,7 @@ fn first_version(files: &Files) -> Files {
         &folder.path().join("org.db"),
         "DROP TABLE about; ALTER TABLE marks DROP COLUMN gone;
          DROP TABLE kept; DROP TABLE points; ALTER TABLE changes DROP COLUMN undo;
-         DROP INDEX changes_of_place;
+         DROP INDEX changes_of_place; DROP INDEX nodes_by_parent;
          ALTER TABLE nodes DROP COLUMN total_now; ALTER TABLE nodes DROP COLUMN total_old;
          ALTER TABLE requests DROP COLUMN others;
          DROP INDEX changes_by_user; DROP INDEX changes_by_request;

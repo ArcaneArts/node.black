@@ -28,13 +28,13 @@ async fn stage() -> (Stage, TempDir) {
     (stage, folder)
 }
 
-fn search(stage: &Stage, folder: &Path) {
+pub fn search(stage: &Stage, folder: &Path) {
     let index = Index::open(&folder.join("search.db")).unwrap();
     stage.tree.search_with(index).unwrap();
 }
 
 /// Waits until the index has read everything.
-async fn settle(stage: &Stage) {
+pub async fn settle(stage: &Stage) {
     loop {
         let progress = stage.tree.indexed().await.unwrap().unwrap();
         if progress.waiting == 0 {
@@ -295,4 +295,79 @@ async fn it_keeps_up_by_itself_and_after_a_restart() {
         .run(&stage.dana, "search", json!({ "text": "diary" }))
         .await;
     assert!(matches!(none, Err(Error::Unsupported { .. })), "{none:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_people_say_about_things_is_found_too() {
+    let (stage, _folder) = stage().await;
+    let sam = stage.person("Sam").await;
+    stage.share("/Projects", "sam", "write").await;
+    let at = "/Projects/Harbor plan.md";
+    let text = format!(
+        "Ask the **lighthouse** keeper, [@Dana](node:{})",
+        stage.dana.user
+    );
+    let said = stage
+        .ok(&sam, "comment", json!({ "ref": at, "text": text }))
+        .await;
+    settle(&stage).await;
+    let find = |who: Caller, text: &str| {
+        let ask = json!({ "text": text });
+        let stage = &stage;
+        async move { stage.ok(&who, "search", ask).await["items"].clone() }
+    };
+    let dana = stage.dana.clone();
+    let hit = find(dana.clone(), "lighthouse").await[0].clone();
+    assert_eq!(hit["title"], "Comment on Harbor plan.md");
+    assert_eq!(hit["text"], "Ask the lighthouse keeper, @Dana");
+    assert_eq!(hit["by"]["name"], "Sam");
+    assert!(hit["when"].is_i64(), "{hit}");
+    // The ref leads to the conversation.
+    let thread = json!({ "ref": hit["ref"] });
+    let thread = stage.ok(&dana, "comments", thread).await;
+    let remark = &thread["items"][0]["remarks"][0];
+    assert_eq!(remark["text"], text, "{said}");
+    for text in [
+        "lighthouse from:sam",
+        "is:comment keeper",
+        "keeper in:projects",
+    ] {
+        assert_eq!(
+            find(dana.clone(), text).await[0]["ref"],
+            hit["ref"],
+            "{text}"
+        );
+    }
+    // A comment on something of a kind is nothing of that kind.
+    let kind = json!({ "text": "keeper", "kind": "example_note" });
+    assert_eq!(stage.ok(&dana, "search", kind).await["items"], json!([]));
+    // What was not said, and what is not said any more, is not there.
+    assert_eq!(find(dana.clone(), "lighthouse from:dana").await, json!([]));
+    let change = json!({ "ref": at, "id": remark["id"], "text": "Never mind" });
+    stage.ok(&sam, "set_comment", change).await;
+    assert_eq!(find(dana.clone(), "lighthouse").await, json!([]), "at once");
+    settle(&stage).await;
+    assert_eq!(
+        find(dana.clone(), "\"never mind\"").await[0]["ref"],
+        hit["ref"]
+    );
+    stage.share("/Projects", "sam", "read").await;
+    let limit = json!({ "ref": at, "on": true });
+    stage.ok(&dana, "limit", limit).await;
+    assert_eq!(find(sam, "\"never mind\"").await, json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_says_who_and_whether_there_may_be_more() {
+    let (stage, _folder) = stage().await;
+    let sam = stage.person("Sam").await;
+    settle(&stage).await;
+    let dana = &stage.dana;
+    let page = stage.ok(dana, "search", json!({ "text": "crane" })).await;
+    let hit = &page["items"][0];
+    assert_eq!(hit["by"]["name"], "Dana");
+    assert_eq!((&hit["from"], &hit["page"]), (&Value::Null, &Value::Null));
+    assert_eq!(page["reading"], false);
+    let none = stage.ok(&sam, "search", json!({ "text": "crane" })).await;
+    assert_eq!(none, json!({ "items": [], "next": null, "reading": false }));
 }
