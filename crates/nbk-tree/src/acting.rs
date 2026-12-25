@@ -394,8 +394,8 @@ impl Inner {
         })?;
         // After it. If the program ends in between, nobody stands behind the new
         // version, and it does nothing.
-        if let Some(standing) = &standing {
-            self.stand(node, standing)?;
+        if let Some(standing) = standing {
+            self.stand(node, standing, saved.change)?;
         }
         Ok(Called {
             change: saved.change,

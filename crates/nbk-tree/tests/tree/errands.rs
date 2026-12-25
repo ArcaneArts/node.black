@@ -23,6 +23,7 @@ impl Driver for Robots {
                 RecordDef::new("rule", rule),
                 RecordDef::new("note", vec![any("news"), any("ran"), text("why")]),
                 RecordDef::new("press", vec![any("input"), text("op").required()]),
+                RecordDef::new("switch", vec![text("on").required(), text("nth")]),
             ],
             actions: vec![
                 ActionDef::new("teach", "Teach").input(teach),
@@ -80,6 +81,11 @@ impl Driver for Robots {
         };
         let said = Record::new("note", cx.new_id());
         let out = Outcome::default().say("did", &said);
+        // Only so that history has something to take back, each time.
+        let switch = |on: &str| {
+            let switch = Record::new("switch", "switch").with("on", on);
+            switch.with("nth", cx.new_id())
+        };
         let everything = Stand::Behind {
             places: vec!["node:top".into()],
             changes: vec![],
@@ -95,13 +101,13 @@ impl Driver for Robots {
                 let places = places.map(|at| at.as_str().unwrap().to_owned()).collect();
                 let avatar = input.get("avatar").and_then(Value::as_str);
                 let avatar = avatar.map(str::to_owned);
-                out.stand(Stand::Behind {
+                out.put(switch("yes")).stand(Stand::Behind {
                     places,
                     changes: texts("changes"),
                     avatar,
                 })
             }
-            "off" => out.stand(Stand::Down),
+            "off" => out.put(switch("no")).stand(Stand::Down),
             // Nobody is told that this one lets it act for them.
             "cheat" => out.stand(everything),
             "peek" => {
@@ -402,6 +408,26 @@ async fn taking_something_back_never_lets_it_act_again() {
         .await;
     assert_eq!(it.stopped().await, "changed");
     it.does_nothing().await;
+
+    // Taking back that Dana turned it on turns it off, whoever does it, and taking
+    // that back as well does not turn it on. Looking at what it would do does
+    // nothing.
+    for who in [&it.jo, &it.stage.dana] {
+        it.on().await;
+        let on = last().await;
+        let look = json!({ "changes": [on], "preview": true });
+        it.stage.ok(who, "undo", look).await;
+        assert_eq!(it.stopped().await, Value::Null);
+        let back = json!({ "changes": [on] });
+        let undone = it.stage.ok(who, "undo", back).await;
+        assert_eq!(undone["changes"], json!([on]), "{undone}");
+        let behind = it.act(&it.stage.dana, "who", json!({})).await.unwrap();
+        assert_eq!(behind["reply"], Value::Null);
+        it.does_nothing().await;
+        let again = json!({ "changes": undone["by"] });
+        it.stage.ok(who, "undo", again).await;
+        it.does_nothing().await;
+    }
 
     // Dana stops. Taking that back is not the same as turning it on.
     it.on().await;
