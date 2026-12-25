@@ -183,7 +183,9 @@ try {
     await lee.locator('.nb-shell').waitFor();
   });
   await step('somebody is removed, and comes back', sam, async () => {
-    await sam.goto(`${origin}/node/${await sam.evaluate(async () => ((await (await fetch('/v1/get?ref=/users/lee')).json()) as { ref: string }).ref.slice(5))}`);
+    // Not from their folder, because that one is closed to Sam.
+    const id = await sam.evaluate(async () => ((await (await fetch('/v1/users')).json()) as { items: { id: string; name: string }[] }).items.find((one) => one.name === 'Lee')?.id);
+    await sam.goto(`${origin}/node/${id}`);
     await sam.getByRole('button', { name: 'Remove Lee' }).click();
     const dialog = sam.getByRole('dialog', { name: 'Remove Lee' });
     await dialog.getByRole('button', { name: 'Who gets their things' }).click();
