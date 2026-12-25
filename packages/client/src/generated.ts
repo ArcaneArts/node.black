@@ -1336,6 +1336,8 @@ export type Wrong = {
 } | {
   error: "cut_off";
 } | {
+  error: "prove";
+} | {
   error: "not_found";
   /** What was looked for. */
   what: string;

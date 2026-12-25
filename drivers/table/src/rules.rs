@@ -439,10 +439,19 @@ async fn run(
     added: &mut usize,
 ) -> Result<()> {
     let mut trouble = String::new();
+    let when = match &rule.when {
+        Trigger::Date(date) => {
+            let key = date.key(&step.sheet.fields[date.field]);
+            let value = step.row(id).await?.get(&key).cloned();
+            value.and_then(|value| date.said(&value))
+        }
+        _ => None,
+    };
+    let when = when.unwrap_or_default();
     for does in &rule.does {
         match does {
             Does::Set(at, value) => {
-                let value = filled(step, id, value).await?;
+                let value = filled(step, id, value, &when).await?;
                 let by_hand = step.drafts.get(id).is_some_and(|d| d.by_hand);
                 if let Err(why) = step.try_set(id, *at, &value).await? {
                     trouble = format!("{}: {why}", step.sheet.fields[*at].name);
@@ -457,7 +466,7 @@ async fn run(
                 if *told > TELLS {
                     continue;
                 }
-                let text = filled(step, id, &text.clone().into()).await?;
+                let text = filled(step, id, &text.clone().into(), &when).await?;
                 let to: Vec<To> = match whom {
                     Whom::Everyone => vec![To::Everyone],
                     Whom::Admins => vec![To::Admins],
@@ -491,7 +500,7 @@ async fn run(
                 let place = step.places(place, 1).remove(0);
                 let new = step.add(under.then_some(id), place).await?;
                 for (name, value) in row {
-                    let value = filled(step, id, value).await?;
+                    let value = filled(step, id, value, &when).await?;
                     let Ok(at) = step.sheet.find(name) else {
                         trouble = format!("there is no field called {name} any more");
                         continue;
@@ -520,8 +529,9 @@ async fn run(
     Ok(())
 }
 
-/// A value with what the row says in the place of every `{name}`.
-async fn filled(step: &mut Step<'_>, id: &str, value: &Value) -> Result<Value> {
+/// A value with what the row says in the place of every `{name}`, and the day a
+/// rule waited for in the place of `{when}`.
+async fn filled(step: &mut Step<'_>, id: &str, value: &Value, when: &str) -> Result<Value> {
     let Some(text) = value.as_str().filter(|t| t.contains('{')) else {
         return Ok(value.clone());
     };
@@ -544,6 +554,7 @@ async fn filled(step: &mut Step<'_>, id: &str, value: &Value) -> Result<Value> {
             Val::Bad(_) => String::new(),
             _ => shown_text(&work, &row, at),
         },
+        None if name.eq_ignore_ascii_case("when") => when.to_owned(),
         None => String::new(),
     });
     Ok(text.into())
@@ -557,6 +568,24 @@ impl Date {
             true => field.end(),
             false => field.id.clone(),
         }
+    }
+
+    /// The day of a row the way somebody would say it now: `today`, or `23 Dec`.
+    /// A rule runs late when the server was off, and then a text that always
+    /// says "today" would not be true.
+    fn said(&self, value: &Value) -> Option<String> {
+        let day = match value.as_i64() {
+            Some(at) => self.clock.day_of(at)?,
+            None => dates::day(value.as_str()?)?,
+        };
+        let today = self.clock.today();
+        Some(match dates::days_between(today, day) {
+            0 => "today".into(),
+            1 => "tomorrow".into(),
+            -1 => "yesterday".into(),
+            _ if day.year() == today.year() => day.strftime("%-d %b").to_string(),
+            _ => day.strftime("%-d %b %Y").to_string(),
+        })
     }
 
     fn moment(&self, value: &Value) -> Option<Time> {

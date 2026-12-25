@@ -29,6 +29,14 @@ pub enum Error {
         /// What is wrong with it.
         why: String,
     },
+    /// A change mentions a blob that was not stored for this node. Nothing was
+    /// saved. After a restart that can be one that was stored and not used yet, so
+    /// storing it again helps.
+    #[error("blob {hash} was never saved for this node")]
+    NoBlob {
+        /// Its hash.
+        hash: String,
+    },
     /// Something else in the same place has this name, or one that some computers
     /// take for the same.
     #[error("there is something called {name} here already")]
@@ -109,7 +117,11 @@ impl Error {
     pub(crate) fn is_refusal(&self) -> bool {
         matches!(
             self,
-            Self::NotFound { .. } | Self::Stale { .. } | Self::Refused { .. } | Self::Taken { .. }
+            Self::NotFound { .. }
+                | Self::Stale { .. }
+                | Self::Refused { .. }
+                | Self::NoBlob { .. }
+                | Self::Taken { .. }
         )
     }
 

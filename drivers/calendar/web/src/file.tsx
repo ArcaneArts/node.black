@@ -8,6 +8,7 @@ import { CalendarDays, CalendarPlus, CalendarX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { zoneClock } from './days.ts';
 import { whenOf } from './event-panel.tsx';
+import { named } from './events.ts';
 import { eventsIn } from './read-file.ts';
 
 /** More than this is not read as a list by anybody. */
@@ -62,7 +63,8 @@ export default function CalendarFile({ node, text }: FileBody) {
 
 function Into({ count, take, onClose }: { count: number; take: (calendar: Entry) => Promise<void>; onClose: () => void }) {
   const { items, loading } = useList('find', { kind: 'calendar' });
-  const mine = items.filter((one) => one.level === 'write' || one.level === 'admin');
+  const { me } = useClient();
+  const mine = named(items, me).filter((one) => one.level === 'write' || one.level === 'admin');
   const [busy, setBusy] = useState<string | null>(null);
   const pick = async (row: Row) => {
     const calendar = mine.find((one) => one.ref === row.id);
@@ -79,7 +81,7 @@ function Into({ count, take, onClose }: { count: number; take: (calendar: Entry)
   return (
     <Dialog title={`Add ${many(count)} to`} onClose={onClose}>
       {loading ? <Loading /> : mine.length === 0 ? <Nothing title="No calendar you can change" icon={CalendarDays}>Make one from this file.</Nothing>
-        : <List label="Calendars" rows={mine.map((one) => ({ id: one.ref, name: one.name, icon: CalendarDays, note: one.above.at(-1)?.name, dim: busy !== null && busy !== one.ref }))} onOpen={(row) => void pick(row)} />}
+        : <List label="Calendars" rows={mine.map((one) => ({ id: one.ref, name: one.name, icon: CalendarDays, dim: busy !== null && busy !== one.ref }))} onOpen={(row) => void pick(row)} />}
     </Dialog>
   );
 }

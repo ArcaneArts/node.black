@@ -55,6 +55,7 @@ pub(crate) fn refused(why: &Error) -> String {
     match why {
         Error::SignedOut => "You are signed out.".into(),
         Error::CutOff => "This computer was cut off from your account.".into(),
+        Error::Prove => "Show in the app that it is you first.".into(),
         Error::NotFound { .. } => "It is not on the server any more.".into(),
         Error::NoAccess {
             needs: Level::Admin,
@@ -198,6 +199,7 @@ mod tests {
         let all = [
             Error::SignedOut,
             Error::CutOff,
+            Error::Prove,
             Error::not_found("x"),
             Error::NoAccess { needs: Level::Read },
             Error::NoAccess {
