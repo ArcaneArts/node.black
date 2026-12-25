@@ -417,7 +417,7 @@ mod tests {
             let credentials = TurnCredentials::new(&told.username, &told.credential);
             let mut config = TurnConfig::new(credentials);
             // Every other one says its name the way browsers do.
-            if n % 2 == 0 {
+            if n.is_multiple_of(2) {
                 config.set_anonymous_username(Feature::Disabled);
             }
             self.browsers.push(Browser {
@@ -433,6 +433,10 @@ mod tests {
         /// Takes packets back and forth until nobody has anything to say.
         fn settle(&mut self) {
             for _ in 0..20 {
+                // Whoever asks leaves a moment between two questions. So time goes
+                // by here, and nobody has to wait for it.
+                let earlier = self.exchange.began.checked_sub(Duration::from_millis(100));
+                self.exchange.began = earlier.expect("a clock");
                 let mut out = Vec::new();
                 let now = self.exchange.now();
                 for browser in &mut self.browsers {
