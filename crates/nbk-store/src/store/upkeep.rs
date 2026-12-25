@@ -86,9 +86,9 @@ impl Store {
             );
             return Err(Error::refused(why));
         }
-        // It may know all nodes and still be older than one of the files.
+        // It may know all nodes, and not everything that is in their files.
         for node in &files {
-            self.meet_once(node)?;
+            self.hear_of_blobs(node)?;
         }
         // Only what was saved before this call. Whoever saves something from here
         // on holds its blobs until it has been heard.

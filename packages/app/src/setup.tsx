@@ -127,7 +127,8 @@ export function useAddress(): (node: Pick<Entry, 'ref' | 'above' | 'name' | 'kin
   const { appOf, web } = useKinds();
   const { only } = useSetup();
   return useMemo(() => (node, { query = '', at = WHOLE } = {}) => {
-    const app = web(node.kind)?.screen ? undefined : appOf(node.kind);
+    // In an app for one job, what it is about opens in it and not by itself.
+    const app = web(node.kind)?.screen && !only ? undefined : appOf(node.kind);
     if (app && (!only || app.id === only)) return `${toApp(app.id)}?open=${encodeURIComponent(at.kind === 'node' ? node.ref : refWith(node.ref, at))}`;
     if (!hasPath(node)) return `${toRef(at.kind === 'node' ? node.ref : refWith(node.ref, at))}${query && `?${query}`}`;
     const path = pathOf(node);

@@ -132,7 +132,8 @@ macro_rules! operations {
 operations! {
     // Looking around.
 
-    /// One node: what it is, where it is, and what you may do with it.
+    /// One node, or something a driver lists in one: what it is, where it is, and
+    /// what you may do with it.
     Get "get" (Looks, Needs::Level(Level::Read), of r#ref) -> Entry {
         /// The node.
         r#ref: Target,

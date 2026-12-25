@@ -41,8 +41,8 @@ pub struct Store {
     unlogged: AtomicU64,
     /// Node files that are marked.
     marked: Mutex<HashSet<String>>,
-    /// Node files that were compared with the central database since the store
-    /// was opened.
+    /// Node files whose blobs the central database is known to have heard of,
+    /// since the store was opened.
     met: Mutex<HashSet<String>>,
     /// A change that the central database is known to have had, on disk outside
     /// of it.

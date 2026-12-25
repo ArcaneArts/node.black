@@ -2,9 +2,10 @@
 // and for pictures. The address can ask for an awkward case: ?me=dana,
 // ?plug=off, ?slow, ?out, ?tasks for lists that mail can add to, ?big for an
 // inbox with that many conversations, ?large for a channel with 100,000
-// messages, and ?rows for a table with that many rows. ?events for that many in
-// a year, or ?events=none for nobody with a calendar. ?invited brings an
-// invitation and an answer to one.
+// messages and 300 more channels, and ?rows for a table with that many rows.
+// ?events for that many in a year, or ?events=none for nobody with a calendar.
+// ?invited brings an invitation and an answer to one. ?only=chat is the app that
+// is only that one.
 // Never part of what a server sends.
 
 import { type Auth, madeUpDevice, Start } from '@node-black/app';
@@ -83,4 +84,4 @@ Object.assign(window, { wire: played });
 const drivers = [...DRIVERS, madeUp];
 const keep = memoryKeep();
 const signIn = auth();
-export default () => <Start wire={wire} auth={signIn} drivers={drivers} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;
+export default () => <Start {...(asked.get('only') && { only: asked.get('only') ?? '' })} wire={wire} auth={signIn} drivers={drivers} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;

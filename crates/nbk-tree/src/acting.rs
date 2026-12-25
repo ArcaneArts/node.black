@@ -96,7 +96,7 @@ impl Inner {
 
     /// The revisions a driver is about to look at: of the contents, and of the
     /// records. They are kept apart, and one save is about one of them.
-    fn revs_now(&self, node: &str) -> Result<(Rev, Rev)> {
+    pub fn revs_now(&self, node: &str) -> Result<(Rev, Rev)> {
         let contents = self.storage.contents(node).map(|seen| seen.rev);
         let records = self.storage.records(node, &Query::of("", 0));
         let records = records.map(|seen| seen.rev);
@@ -284,17 +284,20 @@ impl Inner {
         self.turn_for(node, self.patience)
     }
 
+    /// What has to be locked for a turn.
+    pub fn turn_of(&self, node: &NodeId) -> Arc<tokio::sync::Mutex<()>> {
+        let mut turns = hold(&self.turns);
+        turns.retain(|_, turn| Arc::strong_count(turn) > 1);
+        turns.entry(node.clone()).or_default().clone()
+    }
+
     /// The same, with more patience.
     pub fn turn_for(
         &self,
         node: &NodeId,
         patience: Duration,
     ) -> Option<tokio::sync::OwnedMutexGuard<()>> {
-        let turn = {
-            let mut turns = hold(&self.turns);
-            turns.retain(|_, turn| Arc::strong_count(turn) > 1);
-            turns.entry(node.clone()).or_default().clone()
-        };
+        let turn = self.turn_of(node);
         let wait = async { tokio::time::timeout(patience, turn.lock_owned()).await };
         Handle::current().block_on(wait).ok()
     }
@@ -977,7 +980,7 @@ fn kind_of(change: &Change) -> Option<&str> {
     record_of(change).map(|(kind, _)| kind)
 }
 
-fn record_of(change: &Change) -> Option<(&str, &str)> {
+pub(crate) fn record_of(change: &Change) -> Option<(&str, &str)> {
     match change {
         Change::Put(record) | Change::Patch(record) => Some((&record.kind, &record.id)),
         Change::Remove { kind, id } => Some((kind, id)),

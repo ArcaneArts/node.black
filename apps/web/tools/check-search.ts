@@ -64,11 +64,11 @@ export const SEARCH: Check[] = [
       same(await field(page).inputValue(), 'boats ', 'field');
       await choose(page, 'Kind', 'File');
       await page.waitForFunction(() => new URLSearchParams(location.search).get('q') === 'boats kind:file from:dana');
-      same(await results(page).allInnerTexts(), ['handbook.md', 'lease 2026.pdf'], 'found');
+      same(await results(page).allTextContents(), ['handbook.md', 'lease 2026.pdf'], 'found');
       // The address is all of it.
       await page.goto(page.url());
       await page.getByRole('button', { name: 'Kind File' }).waitFor();
-      same(await results(page).allInnerTexts(), ['handbook.md', 'lease 2026.pdf'], 'found again');
+      same(await results(page).allTextContents(), ['handbook.md', 'lease 2026.pdf'], 'found again');
       await page.getByRole('button', { name: 'Any from' }).click();
       await page.getByRole('button', { name: 'Any kind' }).click();
       await page.waitForFunction(() => new URLSearchParams(location.search).get('q') === 'boats');

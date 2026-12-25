@@ -190,6 +190,52 @@ try {
     await sam.getByRole('button', { name: 'Undo' }).click();
     await sam.locator(row('five megabytes.bin')).waitFor();
   });
+  const list = (page: Page) => page.getByRole('treegrid', { name: 'Conversations' });
+  const said = (page: Page, words: string) => page.locator('[data-message]', { hasText: words });
+  const write = async (page: Page, words: string) => {
+    await page.locator('.nb-foot .cm-content').click();
+    await page.keyboard.type(words);
+    await page.keyboard.press('Enter');
+  };
+  await step('two people talk in a channel, and see each other write', sam, async () => {
+    await sam.goto(`${origin}/apps/chat`);
+    await sam.getByRole('button', { name: 'New channel' }).last().click();
+    await sam.getByRole('dialog').getByRole('button', { name: /^Folder/ }).click();
+    await sam.getByRole('dialog').last().getByText('projects').click();
+    await sam.getByRole('button', { name: 'Choose' }).click();
+    await sam.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('harbor');
+    await sam.getByRole('dialog').getByRole('button', { name: 'Make the channel' }).click();
+    await heading(sam, 'harbor');
+    await lee.goto(`${origin}/apps/chat`);
+    await list(lee).locator(row('harbor')).click();
+    await heading(lee, 'harbor');
+    await lee.locator('.nb-foot .cm-content').click();
+    await lee.keyboard.type('Do we need the long ropes?');
+    await sam.getByText('Lee is writing').waitFor();
+    await lee.keyboard.press('Enter');
+    await said(sam, 'Do we need the long ropes?').waitFor();
+  });
+  await step('a message written without a connection arrives after it, once', sam, async () => {
+    await sam.context().setOffline(true);
+    await write(sam, 'All four of them.');
+    await said(sam, 'All four of them.').getByText('Goes out when you are back online').waitFor();
+    await sam.context().setOffline(false);
+    await said(lee, 'All four of them.').waitFor();
+    await sam.getByText('Goes out when you are back online').waitFor({ state: 'detached' });
+    const times = await Promise.all([sam, lee].map((page) => said(page, 'All four of them.').count()));
+    if (times.some((one) => one !== 1)) throw new Error(`it is there ${times.join(' and ')} times`);
+  });
+  await step('what one says to the other alone comes first in their list', sam, async () => {
+    await sam.getByRole('button', { name: 'New message' }).click();
+    await sam.getByRole('dialog').getByRole('option', { name: /Lee/ }).click();
+    await sam.getByRole('dialog').getByRole('button', { name: 'Write', exact: true }).click();
+    await heading(sam, 'Lee');
+    await write(sam, 'Bring the soup as well');
+    await list(lee).locator(row('Sam')).locator('.nb-count', { hasText: '1' }).waitFor();
+    await list(lee).locator(row('Sam')).click();
+    await said(lee, 'Bring the soup as well').waitFor();
+    await list(lee).locator(row('Sam')).locator('.nb-count').waitFor({ state: 'detached' });
+  });
   await step('signing out, and in again with the password', sam, async () => {
     await sam.locator('.nb-side').getByRole('link', { name: 'Sam' }).click();
     await sam.getByRole('button', { name: 'Sign out' }).click();

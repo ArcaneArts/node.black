@@ -25,7 +25,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
 - Emoji of your own are not there yet.
 - A thread shows its latest 1,000 replies.
-- An AI that writes on somebody's own account is not marked on screen yet. The driver knows it.
+- A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 - The menu of a channel lists everything its driver can do, also what the page does by itself.
 
@@ -51,7 +51,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## The demo
 
 - Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
-- Repositories and mail are not in it yet. Each comes once `nbk` can hold it.
+- Mail is not in it yet. It comes once `nbk` can keep a password for a mail account.
 - Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
 - There is no video in it, because we do not make one ourselves.
 
@@ -114,6 +114,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Things from other drivers show at most 500 for the days in sight.
 - Calendars in the list cannot be put in another order or in groups.
 - The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
+- CalDAV is written and has no address on the server yet, so nobody can use it. The tree cannot say yet which records changed, so an app would read the versions of all events each time.
+- CalDAV was tested with requests in the shape that Apple, DAVx5 and Thunderbird send, and with none of those programs.
+- The order of calendars in Apple Calendar is not kept.
+- A reminder that somebody sets for themselves in the app reaches a calendar app only when it reads the whole calendar again, or when the event changes as well.
 ## Web app
 
 - On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
@@ -160,7 +164,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A comment on a file in a repository does not follow the file when that gets another name.
 - Whoever writes a comment on something in a repository or a table is the only one who hears of the first answer. The core does not know who wrote a line of code.
 - What a driver started in a folder cannot be stopped. After five minutes the core gives up on it, and looks at the folder again 20 seconds and 10 minutes later.
-- A runner in a node with a folder of its own keeps everybody else from changing it until it is done.
+- A runner in a node with a folder of its own keeps everybody else from changing it until it is done, unless it says that it only reads the folder.
+- A runner beside the others starts again whenever something is pushed. If pushes come faster than it is done, it never gets to the end.
+- Nothing in the program makes backups yet. When it does, it has to keep a folder still the way settling does (`Inner::still`).
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
 - A folder's size counts what is in its trash, also for people for whom that is gone. The size of a node counts drafts, so others can see that somebody has one and how long it is.
 - Somebody with Write can move something to a folder where a friend is Admin. The friend can share it with themselves there, and keeps that when it is moved back.
@@ -233,6 +239,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
 - What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
+- A device that was cut off by mistake has to be told again what to always sync.
+- A device that is never online again never hears that it was cut off, and keeps what it has.
 - Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
 - After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.

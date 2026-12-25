@@ -51,6 +51,12 @@ export function react(client: Client, ref: string, message: Said, sign: string, 
 
 /** Follows a thread, or leaves it. */
 export const follow = (client: Client, ref: string, message: Said, on: boolean) => call(client, ref, 'follow', message.id, { on });
+/** Everything in it, in threads as well. */
+export function readAll(client: Client, ref: string) {
+  call(client, ref, 'read', null, {});
+  return call(client, ref, 'read', null, { threads: true });
+}
+export const hear = (client: Client, ref: string, notices: string) => call(client, ref, 'hear', null, { notices });
 export const markUnread = (client: Client, ref: string, message: Said) => call(client, ref, 'unread', message.id, {});
 
 /** Says how far somebody has read. Whatever is newer in the next moment goes with
