@@ -7,7 +7,7 @@ import { isText, whatIs, writtenAs } from './what.ts';
 export default function FileLook({ node }: { node: Entry }) {
   const { coverOf, leadOf } = useKinds();
   const what = whatIs(node.name);
-  const reads = isText(what) || writtenAs(node.name) === 'plain';
+  const reads = isText(what) || (what === 'grid' && writtenAs(node.name) !== undefined);
   // The beginning is enough to recognize it.
   const { data } = useAsk('read', reads ? { ref: node.ref, to: 2000 } : null);
   const small = coverOf(node);

@@ -25,6 +25,7 @@
     "@node-black/editor": "workspace:*",
     "@node-black/ui": "workspace:*",
     "@node-black/web": "workspace:*",
+    "@node-black/word": "workspace:*",
     "@tauri-apps/api": "2.12.5",
     "lucide-react": "catalog:",
     "react": "catalog:",
