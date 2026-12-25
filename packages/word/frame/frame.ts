@@ -132,6 +132,11 @@ function opened(on: DocxEditorInstance): Promise<void> {
   return new Promise((done, fail) => {
     const stops: (() => void)[] = [];
     const look = () => {
+      if (editor !== on) {
+        // Another file took its place.
+        for (const stop of stops) stop();
+        return;
+      }
       const shot = on.snapshot();
       if (shot.isLoading || shot.isOpening || !on.surface) return;
       for (const stop of stops) stop();

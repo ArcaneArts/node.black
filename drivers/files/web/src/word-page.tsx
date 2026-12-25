@@ -58,20 +58,25 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState<'saved' | 'saving' | 'stuck'>('saved');
   const word = useRef<WordHandle>(null);
-  const now = useRef({ node, online, onRefused, name: me?.user.name ?? 'mine' });
-  now.current = { node, online, onRefused, name: me?.user.name ?? 'mine' };
-  /** What the server has as far as this window knows, and what is not there. */
-  const kept = useRef<{ rev: number | null; changes: number; saved: number; since: number; took: number; taking: boolean; sending: Doing<'write'> | null; timer: ReturnType<typeof setTimeout> | undefined; newest: number | null }>({ rev: null, changes: 0, saved: 0, since: 0, took: 0, taking: false, sending: null, timer: undefined, newest: null });
+  const now = useRef({ node, online, past, onRefused, name: me?.user.name ?? 'mine' });
+  now.current = { node, online, past, onRefused, name: me?.user.name ?? 'mine' };
+  /** What the server has as far as this window knows, and what is not there.
+   * `given` is how many changes are on their way or kept on this device, and
+   * `opened` counts the files that were opened here. */
+  const kept = useRef<{ rev: number | null; opened: number; changes: number; given: number; saved: number; since: number; took: number; taking: boolean; sending: Doing<'write'> | null; timer: ReturnType<typeof setTimeout> | undefined; newest: number | null }>({ rev: null, opened: 0, changes: 0, given: 0, saved: 0, since: 0, took: 0, taking: false, sending: null, timer: undefined, newest: null });
 
   /** Opens one version. */
   const open = useCallback(async (rev: number | null) => {
+    const turn = (kept.current.opened += 1);
     try {
       const got = await fetch(client.wire.address({ ref: now.current.node.ref, ...(rev !== null && { rev }) }));
       if (!got.ok) throw new Error(String(got.status));
       const bytes = await got.arrayBuffer();
       const k = kept.current;
+      // Another one was asked for in the meantime.
+      if (k.opened !== turn) return;
       clearTimeout(k.timer);
-      Object.assign(k, { rev, changes: 0, saved: 0 });
+      Object.assign(k, { rev, changes: 0, given: 0, saved: 0 });
       setSaving('saved');
       setFile({ rev, bytes });
     } catch {
@@ -81,11 +86,16 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
 
   const send = useCallback((bytes: ArrayBuffer, at: number) => {
     const k = kept.current;
+    const turn = k.opened;
+    k.given = at;
     const it = client.do('write', { ref: now.current.node.ref, base: k.rev }, { bytes: new Blob([bytes], { type: TYPE }), quiet: true });
     k.sending = it;
     it.done.then((entry) => {
       if (k.sending !== it) return;
-      Object.assign(k, { sending: null, rev: entry.rev, saved: at });
+      k.sending = null;
+      // Another version is on the page by now. This one is safe.
+      if (k.opened !== turn) return look();
+      Object.assign(k, { rev: entry.rev, saved: at });
       if (k.changes > k.saved) save();
       else {
         setSaving('saved');
@@ -136,6 +146,7 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
       say(done ? 'Somebody else saved this first. Theirs is in the history' : 'Not saved. Somebody else saved this first');
       if (!done) return setSaving('stuck');
     }
+    if (now.current.past) return;
     const theirs = await client.wire.run('read', { ref: on.ref }).catch(() => null);
     await open(theirs?.rev ?? null);
   }, [client, open]);
@@ -145,7 +156,7 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
     const k = kept.current;
     // Right after our own save the answer to an earlier question may still say what
     // was there before it. Only something newer counts.
-    if (k.newest === null || (k.rev !== null && k.newest <= k.rev) || k.sending || k.taking || k.changes > k.saved) return;
+    if (now.current.past || k.newest === null || (k.rev !== null && k.newest <= k.rev) || k.sending || k.taking || k.changes > k.saved) return;
     const first = k.rev === null;
     k.rev = k.newest;
     void open(k.newest);
@@ -153,10 +164,20 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
   }, [open]);
 
   useEffect(() => {
-    if (past) return void open(past.rev);
-    // The newest again, after an earlier one.
-    kept.current.rev = null;
-    look();
+    const k = kept.current;
+    if (!past) {
+      // The newest again, after an earlier one.
+      k.rev = null;
+      return look();
+    }
+    // Whatever was typed last goes out before another version takes its place.
+    const last = k.changes > k.given ? word.current?.save() : undefined;
+    clearTimeout(k.timer);
+    if (!last) return void open(past.rev);
+    void last.then(({ bytes, at }) => {
+      k.sending?.undo();
+      send(bytes, at);
+    }, () => say('The last change was not saved')).then(() => now.current.past && open(now.current.past.rev));
   }, [past?.rev]);
   useEffect(() => {
     kept.current.newest = data?.rev ?? null;
@@ -174,7 +195,8 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
   }, [save]);
 
   useEffect(() => {
-    const unsaved = () => kept.current.changes > kept.current.saved;
+    // Without a connection it is kept on this device, and nothing is lost.
+    const unsaved = () => kept.current.changes > kept.current.given;
     const hide = () => { if (document.visibilityState === 'hidden') save(); };
     // Closing the window right after typing. The browser asks, and saving goes on.
     const close = (e: BeforeUnloadEvent) => { if (unsaved()) { save(); e.preventDefault(); } };
@@ -189,7 +211,7 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
   useLayoutEffect(() => () => {
     const k = kept.current;
     clearTimeout(k.timer);
-    if (k.changes > k.saved) void word.current?.leave()?.then(({ bytes, at }) => {
+    if (k.changes > k.given) void word.current?.leave()?.then(({ bytes, at }) => {
       k.sending?.undo();
       send(bytes, at);
     }, () => say('The last change was not saved'));

@@ -167,6 +167,21 @@ const checks: Readonly<Record<string, () => Promise<Page[]>>> = {
     await words(frame, 'Clear the pier').waitFor();
     await words(frame, 'today').waitFor({ state: 'detached' });
     must((await page.getByRole('toolbar', { name: 'Formatting' }).count()) === 0, 'an earlier version can be changed');
+    // Typed, and the history moved before it was saved.
+    await page.keyboard.press('ArrowRight');
+    await words(frame, 'Clear the pier today').waitFor();
+    await after(page, frame, 'Paint the hall');
+    await page.keyboard.type(' in white');
+    await page.getByRole('slider', { name: 'Version' }).focus();
+    await page.keyboard.press('Home');
+    await words(frame, 'Clear the pier').waitFor();
+    await words(frame, 'in white').waitFor({ state: 'detached' });
+    await until(async () => (await textIn(page, '/legal/versions.docx')).includes('in white'), 'the last words are gone');
+    await page.keyboard.press('End');
+    await words(frame, 'Paint the hall in white').waitFor();
+    await page.getByRole('slider', { name: 'Version' }).focus();
+    await page.keyboard.press('Home');
+    await words(frame, 'today').waitFor({ state: 'detached' });
     await page.getByRole('button', { name: /bring .*back/i }).click();
     await until(async () => !(await textIn(page, '/legal/versions.docx')).includes('today'), 'the earlier version did not come back');
     await page.getByRole('toolbar', { name: 'Formatting' }).waitFor();
