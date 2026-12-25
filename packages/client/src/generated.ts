@@ -2129,10 +2129,7 @@ export interface Operations {
       ref: Target;
       /** The revision of the contents that `place` is in. Left out, the newest. */
       rev?: number | null | undefined;
-      /**
-       * The text, as Markdown. A ref to a user in it mentions them:
-       * ``@Dana``.
-       */
+      /** The text. A link to a user in it mentions them: ``@Dana``. */
       text: string;
       /** The conversation to reply in. Left out, this starts one. */
       thread?: string | null | undefined;

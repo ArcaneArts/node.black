@@ -143,9 +143,10 @@ fn wide(text: &str) -> Option<u32> {
     Some(width.clamp(200, 2000))
 }
 
-/// Only gives away what is really a picture, because its name says so.
+/// Only gives away what is really a picture, because its name says so. Not one
+/// that would take all the memory of whoever looks at it.
 fn picture(at: &str, bytes: Vec<u8>) -> Result<Body> {
-    match page::is_picture(&bytes) {
+    match nbk_formats::picture::fits(&bytes) {
         true => Ok(Body::of(bytes)),
         false => Err(Error::not_found(at)),
     }
@@ -199,7 +200,7 @@ async fn shown(mail: &Mail, cx: &Cx, message: &Record, width: u32) -> Result<Val
         "invite": invite::shown(mail, &letter, &raw).await?,
         "unsubscribe": Unsubscribe::read(&letter).map(|u| u.shown()),
     });
-    let mut warnings = warnings(&letter);
+    let mut warnings = warnings(&letter, &cx.all(Query::of("person", 0)).await?);
     if let Some(clean) = clean {
         warnings.extend(page::warnings(&clean));
         // A mail can say one thing in its text and another in its page. Whoever
@@ -213,19 +214,37 @@ async fn shown(mail: &Mail, cx: &Cx, message: &Record, width: u32) -> Result<Val
 }
 
 /// Things about the sender that somebody should know before they trust it.
-fn warnings(letter: &Letter) -> Vec<Value> {
+/// `known` is everybody who was written to from here.
+fn warnings(letter: &Letter, known: &[Record]) -> Vec<Value> {
     let mut out = Vec::new();
-    let Some(from) = letter.from.first() else {
+    let from = letter.from.first().filter(|f| f.address.contains('@'));
+    let Some(from) = from else {
         return vec![json!({ "what": "no_sender" })];
     };
     let address = from.address.to_lowercase();
+    if letter.from.len() > 1 {
+        // Hardly anybody does this honestly, and a server checks only one.
+        let all: Vec<_> = letter.from.iter().take(5).map(address::write).collect();
+        out.push(json!({ "what": "several_senders", "who": all }));
+    }
     let domain = |a: &str| a.rsplit('@').next().unwrap_or_default().to_lowercase();
     // "service@bank.example" <eve@other.example>
-    let name = from.name.as_deref().unwrap_or_default();
-    let mut words = name.split(|c: char| c.is_whitespace() || "<>()\"',;".contains(c));
-    let claims = words.find(|w| address::wrong(w).is_none());
-    if let Some(claims) = claims.filter(|c| domain(c) != domain(&address)) {
+    let name = plain_name(from.name.as_deref().unwrap_or_default());
+    let claims = addresses_in(&name);
+    let claims = claims.into_iter().find(|c| domain(c) != domain(&address));
+    if let Some(claims) = &claims {
         out.push(json!({ "what": "other_name", "claims": claims, "is": address }));
+    }
+    // The name of a colleague, and not their address.
+    let same = |p: &&Record| plain_name(p.text("name")) == name;
+    let is = |p: &Record| p.text("email").eq_ignore_ascii_case(&address);
+    if claims.is_none()
+        && !name.is_empty()
+        && !known.iter().any(is)
+        && let Some(other) = known.iter().find(same)
+    {
+        let usual = other.text("email");
+        out.push(json!({ "what": "known_name", "usual": usual, "is": address }));
     }
     let answers = letter.reply_to.iter().map(|p| p.address.to_lowercase());
     let bulk = letter.header("List-Id").is_some();
@@ -241,6 +260,27 @@ fn warnings(letter: &Letter) -> Vec<Value> {
         out.push(json!({ "what": "not_from_there", "domain": domain(&address) }));
     }
     out
+}
+
+/// A name for comparing: without invisible letters, extra spaces and capitals,
+/// and with one kind of @.
+fn plain_name(name: &str) -> String {
+    let (seen, _) = nbk_formats::text::seen(name);
+    let seen = seen.replace(['\u{ff20}', '\u{fe6b}'], "@").to_lowercase();
+    seen.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Every address in a text, whatever stands around it.
+fn addresses_in(text: &str) -> Vec<String> {
+    let inside = |c: char| c.is_ascii_alphanumeric() || "._-+".contains(c);
+    let one = |(at, _): (usize, &str)| {
+        let (before, after) = (&text[..at], &text[at + 1..]);
+        let user = before.rsplit(|c| !inside(c)).next().unwrap_or_default();
+        let host = after.split(|c| !inside(c)).next().unwrap_or_default();
+        let whole = format!("{user}@{}", host.trim_matches(['.', '-', '_', '+']));
+        address::wrong(&whole).is_none().then_some(whole)
+    };
+    text.match_indices('@').filter_map(one).collect()
 }
 
 /// How to stop getting mail from a list.

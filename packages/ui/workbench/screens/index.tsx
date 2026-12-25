@@ -150,10 +150,26 @@ function MailApp({ chosen: start }: { chosen: string | null }) {
   );
 }
 
-function Chat() {
+const CHANNELS = [
+  { id: 'harbor', name: 'harbor', in: 'crew', fresh: true, note: 'Dana, 12 min ago' }, { id: 'general', name: 'general', in: 'crew', note: 'Dana, 26 min ago' }, { id: 'weather', name: 'weather', in: 'crew', note: 'Nothing yet' },
+  { id: 'dana', name: 'Dana', in: 'People', face: 'dana', note: 'See you there' }, { id: 'lee', name: 'Lee', in: 'People', face: 'lee', fresh: true, note: 'Hook 7' },
+];
+
+function Chat({ open = true }: { open?: boolean }) {
+  return (
+    <Split
+      label="Channels" title="Chat" tools={<Act quiet do={{ label: 'New message', icon: Pencil, does: () => {} }} />}
+      list={<Browse label="Channels" things={CHANNELS} draw={(one) => ({ id: one.id, name: one.name, note: one.note, fresh: one.fresh, ...(one.face ? { face: one.face } : { icon: Hash }) })} group={(one) => one.in} chosen={open ? 'harbor' : null} onOpen={() => {}} />}
+    >
+      {open && <Channel />}
+    </Split>
+  );
+}
+
+function Channel() {
   return (
     <Screen
-      title="harbor" lead={{ icon: Hash }} who={{ ids: ALL, here: ['dana', 'claude'], onPress: () => {} }}
+      title="harbor" back={{ to: '/screen/chats', name: 'Chat' }} lead={{ icon: Hash }} who={{ ids: ALL, here: ['dana', 'claude'], onPress: () => {} }}
       panel={{ name: 'About', closed: true, children: <><Heading lead={{ icon: Hash }} name="harbor">For everything on the water</Heading><People who={ALL} onPress={() => {}} /></> }}
       foot={<Compose label="Message #harbor" files onSend={() => {}} suggest={{ '@': (typed) => ALL.map((id) => ({ id, name: host.person(id).name, face: id })).filter((one) => one.name.toLowerCase().startsWith(typed.toLowerCase())) }} />}
     >
@@ -355,6 +371,7 @@ export const EXAMPLES: Example[] = [
   { id: 'letter', title: 'A letter', draw: () => <Window at="mail"><MailApp chosen="e1" /></Window> },
   { id: 'writing', title: 'Writing a letter', draw: () => <Window at="mail"><MailApp chosen="e2" /><Writing as="corner" /></Window> },
   { id: 'chat', title: 'Chat', draw: () => <Window at="chat"><Chat /></Window> },
+  { id: 'chats', title: 'Chat, the list', draw: () => <Window at="chat"><Chat open={false} /></Window> },
   { id: 'channel', title: '100,000 messages', draw: () => <Window at="chat"><LongChannel /></Window> },
   { id: 'signs', title: 'Picking an emoji', draw: () => <Window at="tree"><Opened open={() => { const timer = setTimeout(() => pickSign({ x: 420, y: 180 }, () => {}), 30); return () => clearTimeout(timer); }} /></Window> },
   { id: 'board', title: 'Tasks', draw: () => <Window at="tables"><Tasks /></Window> },

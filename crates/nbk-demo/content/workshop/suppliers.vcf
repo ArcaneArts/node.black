@@ -1,0 +1,25 @@
+BEGIN:VCARD
+VERSION:3.0
+FN:Aldersund Timber
+ORG:Aldersund Timber
+EMAIL;TYPE=WORK:orders@aldersund.example
+TEL;TYPE=WORK:+00 555 0142
+ADR;TYPE=WORK:;;Sawmill road 3;Aldersund;;;
+NOTE:Ask for Birger. Phone works better than mail. Delivers on Tuesdays and Fridays.
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+FN:Brightwater Resins
+ORG:Brightwater Resins
+EMAIL;TYPE=WORK:service@brightwater.example
+TEL;TYPE=WORK:+00 555 0177
+NOTE:Customer number 40817. Three days\, no matter what they promise.
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+FN:Kell and Daughters\, Fittings
+ORG:Kell and Daughters
+EMAIL;TYPE=WORK:hello@kell.example
+TEL;TYPE=WORK:+00 555 0119
+NOTE:Bronze. Slow and very good.
+END:VCARD

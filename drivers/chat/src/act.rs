@@ -209,6 +209,7 @@ pub async fn react(cx: &Cx, message: &Record, input: &Fields) -> Result<Outcome>
         (None, true) => {
             let reaction = Record::new("reaction", id)
                 .with("message", message.id.as_str())
+                .with("n", message.number("n"))
                 .with("user", user)
                 .with("emoji", emoji)
                 .with("at", cx.now);
@@ -267,6 +268,7 @@ pub async fn vote(cx: &Cx, poll: &Record, input: &Fields) -> Result<Outcome> {
     }
     let vote = Record::new("vote", id)
         .with("message", poll.id.as_str())
+        .with("n", poll.number("n"))
         .with("user", user)
         .with("picks", picks);
     Ok(out.say("voted", &nothing()).put(vote))
