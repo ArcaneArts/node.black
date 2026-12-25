@@ -5,7 +5,7 @@ import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, No
 import { type Entry, type Part, partOf, refInto, type Thread, useAsk, useClient, useGoing, useInside, useList, useNode } from '@node-black/client';
 import { Act, type ComposeHandle, History, Loading, NotHere, Nothing, Picture, size, Steps, Text, useWidth, useWords } from '@node-black/ui';
 import { BookOpenText, Code, Crosshair, Download, Globe, MessageSquare, Table } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Boxed } from './boxed.tsx';
 import { Font } from './font.tsx';
 import { Grid } from './grid.tsx';
@@ -13,7 +13,7 @@ import { ICONS } from './icons.ts';
 import { Inside } from './inside.tsx';
 import { type Place, placeOf } from './places.ts';
 import { Player } from './player.tsx';
-import { Reading } from './reading.tsx';
+import { Reading, whyNot } from './reading.tsx';
 import { isText, type What, whatIs, writtenAs } from './what.ts';
 
 const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive' };
@@ -44,15 +44,17 @@ function Within({ holder, at }: Where) {
 }
 
 function File({ node, where }: { node: Entry; where?: Where }) {
-  const { nameOf } = useKinds();
+  const { nameOf, viewerOf } = useKinds();
   const address = useAddress();
   const named = whatIs(node.name);
+  /** Another driver knows it better, such as the calendar an `.ics`. */
+  const drawn = viewerOf(node.name) !== undefined;
   // A name that says nothing: the server knows if it is text.
-  const probe = useAsk('read', named === 'other' && (node.bytes ?? Infinity) < 400_000 ? { ref: node.ref } : null);
+  const probe = useAsk('read', named === 'other' && !drawn && (node.bytes ?? Infinity) < 400_000 ? { ref: node.ref } : null);
   const [written, setWritten] = useState(false);
   // A web page or a CSV can be looked at, and it can be changed like any other
   // text.
-  const text = writtenAs(node.name);
+  const text = writtenAs(node.name) ?? (drawn ? 'plain' : undefined);
   const what = named === 'other' && typeof probe.data?.text === 'string' ? 'plain' : text && written ? text : named;
   const back = named === 'grid' ? { label: 'Show the table', icon: Table } : { label: named === 'web' ? 'Show the page' : 'Show it to read', icon: named === 'web' ? Globe : BookOpenText };
   const tools = text && <Act quiet do={written ? { ...back, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} />;
@@ -85,7 +87,7 @@ function Media({ node, where, what, probing, tools, onWritten }: {
   const { online } = useGoing();
   const device = useDevice();
   const roomy = useWidth() === 'desktop';
-  const { nameOf } = useKinds();
+  const { nameOf, viewerOf } = useKinds();
   const { query } = useRoute();
   const can = node.rev !== null && !node.trashed && (node.level === 'write' || node.level === 'admin');
   const { versions, index, past, loading: looking, show: showVersion, bringBack } = useVersions(node);
@@ -151,7 +153,13 @@ function Media({ node, where, what, probing, tools, onWritten }: {
     </Nothing>
   );
   const src = client.wire.address({ ref: node.ref, rev: past?.rev ?? versions.at(-1)?.rev });
-  const body = what === 'picture' ? (looking ? <Loading /> : (
+  const Own = viewerOf(node.name);
+  const own = useAsk('read', Own ? { ref: node.ref, ...(past && { rev: past.rev }) } : null);
+  const body = Own ? (
+      own.error ? nothing(whyNot(own.error)) : !own.data ? <Loading /> : own.data.text === null ? nothing('This is too long to show here.')
+        : <Suspense fallback={<Loading />}><Own node={node} text={own.data.text} /></Suspense>
+    )
+    : what === 'picture' ? (looking ? <Loading /> : (
       <Picture
         src={src} name={node.name} grow={node.ref} pins={pins} chosen={chosen} onChoose={(id) => choose(chosen === id ? null : id)}
         placing={placing} draft={place && 'x' in place ? place : null} onPlace={write}
