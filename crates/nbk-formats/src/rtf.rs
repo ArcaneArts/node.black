@@ -7,7 +7,7 @@
 //! for people at all, such as the list of fonts.
 
 use crate::doc::{Block, Document, Span, Table, is_blank, push};
-use crate::{Error, Limit, Result, html};
+use crate::{Error, Limit, Result, html, office};
 use encoding_rs::Encoding;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -127,6 +127,7 @@ pub fn read(file: &[u8]) -> Result<Document> {
     // Every group should have ended.
     it.out.cut = !it.above.is_empty();
     even_out(&mut it.out.blocks);
+    it.out.blocks = office::tidy(it.out.blocks);
     Ok(it.out)
 }
 

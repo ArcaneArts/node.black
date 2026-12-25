@@ -25,7 +25,7 @@ const REPORT: &str = r#"{\rtf1\ansi\deff0{\fonttbl{\f0\froman\fcharset0 Times;}{
 \pard\plain First {\footnote\pard\plain A note.}{\*\shppict{\pict\pngblip 89504e47}}{\pict\bin4 {}}\ }then.\par
 \trowd\cellx100\cellx200\pard\intbl What\cell Euro\cell\row\trowd\pard\intbl Sails\par New\cell 12\cell\row
 \pard {\f3 \'cf\'f0\'e8\'e2\'e5\'f2}\line again {\deleted gone}\par
-{\pard \li360 \fi-360 1.\tx360\tab One\par}{\pard \li720 \fi-360 \endash \tx360\tab In\par}}"#;
+{\pard \li360 \fi-360 1.\tx360\tab One\par}{\pard \li720 \fi-360 \endash \tx360\tab In\par}{\pard \li360 \fi-360 \bullet \tx360\tab \u9746? call Lee\par}}"#;
 
 fn read(file: &str) -> Document {
     rtf::read(file.as_bytes()).unwrap()
@@ -48,7 +48,7 @@ fn reads_what_word_writes() {
     let found = read(REPORT);
     assert_eq!(
         found.markdown(),
-        "# The \u{fc}roof\n\nFirst (A note.)then.\n\n| What | Euro |\n| --- | --- |\n| Sails<br>New | 12 |\n\n\u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}\\\nagain\n\n1. One\n    - In\n"
+        "# The \u{fc}roof\n\nFirst (A note.)then.\n\n| What | Euro |\n| --- | --- |\n| Sails<br>New | 12 |\n\n\u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}\\\nagain\n\n1. One\n    - In\n- [x] call Lee\n"
     );
     assert_eq!(found.hidden, "");
 }

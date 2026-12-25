@@ -59,7 +59,7 @@ export function columnsOf({ rows, head, columns }: Sheet): Column[] {
     const cells = body.map((row) => row[i]?.trim() ?? '').filter(Boolean);
     const name = head ? (rows[0]?.[i] ?? '') : '';
     const longest = Math.max(lengthOf(name), ...cells.map((text) => lengthOf(text.split('\n', 1)[0] ?? '')));
-    const width = Math.round(Math.min(340, Math.max(64, longest * 7.6 + 26)));
+    const width = Math.round(Math.min(340, Math.max(64, longest * 8.3 + 28)));
     const column = { letters: lettersOf(i), name, left, width, numbers: cells.length > 0 && cells.filter((text) => NUMBER.test(text)).length >= cells.length * 0.8 };
     left += width;
     return column;

@@ -57,7 +57,7 @@ pub fn read(file: impl ReadSeek) -> Result<Document> {
 
 /// Boxes to tick are only letters in these files, and each line of code is a
 /// paragraph of its own.
-fn tidy(blocks: Vec<Block>) -> Vec<Block> {
+pub(crate) fn tidy(blocks: Vec<Block>) -> Vec<Block> {
     let mut out: Vec<Block> = Vec::with_capacity(blocks.len());
     for mut block in blocks {
         if let Block::Item { text, .. } | Block::Paragraph(text) = &mut block

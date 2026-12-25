@@ -21,8 +21,8 @@ test('a column is named like in every other program, and is as wide as it needs'
   const sheet = sheetOf(JSON.stringify({ sheets: [], head: true, columns: 3, total: 3, cut: false, rows: [['Boat', 'Price', 'Note'], ['Tern', '€ 1,204.50', 'x'.repeat(900)], ['Gull', '(12)']] }));
   const columns = columnsOf(sheet!);
   assert.deepEqual(columns.map((one) => [one.name, one.numbers]), [['Boat', false], ['Price', true], ['Note', false]]);
-  assert.deepEqual(columns.map((one) => one.width), [64, 102, 340]);
-  assert.deepEqual([columnsIn(columns, 0, 100), columnsIn(columns, 70, 90), columnsIn(columns, 9000, 90)], [[0, 2], [1, 2], [0, 0]]);
+  assert.deepEqual(columns.map((one) => one.width), [64, 111, 340]);
+  assert.deepEqual([columnsIn(columns, 0, 100), columnsIn(columns, 70, 100), columnsIn(columns, 9000, 90)], [[0, 2], [1, 2], [0, 0]]);
   assert.equal(sheetOf('no table'), undefined);
 });
 
