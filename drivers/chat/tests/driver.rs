@@ -240,7 +240,7 @@ async fn everybody_hears_what_they_should_and_once() {
     let hear = |user, input| rig.act_as(user, Level::Read, "hear", None, input);
     hear("sam", json!({ "notices": "all" })).await.unwrap();
     say(&rig, "dana", "**Hi** [@Sam](node:sam) and [@Lee](node:lee)").await;
-    assert_eq!(rig.told("sam"), ["dana mentioned you: Hi @Sam and @Lee"]);
+    assert_eq!(rig.told("sam"), ["mentioned you: Hi @Sam and @Lee"]);
     assert_eq!(rig.told("lee"), rig.told("sam"));
     send(
         &rig,
@@ -250,19 +250,19 @@ async fn everybody_hears_what_they_should_and_once() {
     .await;
     assert_eq!(
         rig.told("lee").last().unwrap(),
-        "dana to everyone here: Coffee? @here"
+        "to everyone here: Coffee? @here"
     );
     // Not here, but wants to hear everything.
-    assert_eq!(rig.told("sam").last().unwrap(), "dana: Coffee? @here");
+    assert_eq!(rig.told("sam").last().unwrap(), "Coffee? @here");
     say(&rig, "sam", "@everyone lunch").await;
-    assert_eq!(rig.told("dana"), ["sam to everyone: @everyone lunch"]);
+    assert_eq!(rig.told("dana"), ["to everyone: @everyone lunch"]);
     assert_eq!(rig.told("lee").len(), 3);
 
     // In a thread only the people in it hear, unless they left.
     send(&rig, "sam", json!({ "text": "Hello", "thread": first })).await;
     assert_eq!(
         rig.told("dana").last().unwrap(),
-        "sam replied in a thread: Hello"
+        "replied in a thread: Hello"
     );
     assert_eq!(rig.told("lee").len(), 3);
     rig.act_as("lee", Level::Read, "follow", Some(&first), Value::Null)
@@ -297,7 +297,7 @@ async fn a_conversation_tells_its_people_everything() {
     rig.give("lee", None);
     assert_eq!(rig.records("about")[0].texts("people"), ["dana", "sam"]);
     say(&rig, "sam", "Are you there?").await;
-    assert_eq!(rig.told("dana"), ["sam: Are you there?"]);
+    assert_eq!(rig.told("dana"), ["Are you there?"]);
     assert_eq!(rig.told("sam"), Vec::<String>::new());
 }
 
@@ -317,7 +317,7 @@ async fn only_you_change_what_you_said() {
     let after = message(&rig, &id);
     assert_eq!(after.number("edited"), Some(rig.now()));
     assert_eq!(after.texts("mentions"), ["lee"]);
-    assert_eq!(rig.told("lee"), ["dana mentioned you: the plan @Lee"]);
+    assert_eq!(rig.told("lee"), ["mentioned you: the plan @Lee"]);
 
     // The same rules without the actions, from a device.
     let patch =
@@ -771,7 +771,7 @@ async fn a_name_typed_by_hand_mentions_whoever_it_means() {
         .await
         .unwrap();
     assert_eq!(message(&rig, &id).texts("mentions"), ["dana"]);
-    assert_eq!(rig.told("dana"), ["sam mentioned you: @Dana?"]);
+    assert_eq!(rig.told("dana"), ["mentioned you: @Dana?"]);
 }
 
 #[tokio::test]
@@ -792,7 +792,7 @@ async fn what_a_device_did_by_itself_counts_the_same() {
         (after.number("replies"), after.number("last_n")),
         (Some(1), Some(2))
     );
-    assert_eq!(rig.told("dana"), ["sam replied in a thread: Yes"]);
+    assert_eq!(rig.told("dana"), ["replied in a thread: Yes"]);
     // The text calls nobody, whatever the device says.
     assert!(message(&rig, "fromdevice").texts("calls").is_empty());
     let until = rig.now() + MINUTE;
@@ -814,7 +814,7 @@ async fn what_a_device_did_by_itself_counts_the_same() {
         .await
         .unwrap();
     assert_eq!(message(&rig, "fromdevice").texts("calls"), ["lee"]);
-    assert_eq!(rig.told("lee"), ["sam mentioned you: Yes, @node:lee"]);
+    assert_eq!(rig.told("lee"), ["mentioned you: Yes, @node:lee"]);
     let mut gone = Record::new("message", "fromdevice")
         .with("text", "")
         .with("gone", rig.now())
@@ -852,7 +852,7 @@ async fn hears_what_an_ai_says_on_your_account() {
     rig.save_for_test(&cx, outcome).await.unwrap();
     let said = &rig.records("message")[0];
     assert_eq!((said.yes("ai"), said.text("through")), (true, "Claude"));
-    assert_eq!(rig.told("sam"), ["sam mentioned you: @Sam it is done"]);
+    assert_eq!(rig.told("sam"), ["mentioned you: @Sam it is done"]);
 }
 
 /// Somebody's account, used by an AI that is called Claude.

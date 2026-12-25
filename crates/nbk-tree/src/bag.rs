@@ -31,6 +31,9 @@ pub(crate) struct Account {
     pub name: String,
     pub avatar: bool,
     pub state: UserState,
+    /// Whether they were turned off before they ever came.
+    #[serde(default)]
+    pub never_came: bool,
     #[serde(default)]
     pub picture: Option<String>,
     #[serde(default)]

@@ -51,7 +51,10 @@ impl Inner {
                 let Some((place, entry)) = self.still_open(me, &logged.node)? else {
                     continue;
                 };
-                items.push(self.said(&place, entry, logged));
+                if !self.could_see(me, &place, &logged.above)? {
+                    continue;
+                }
+                items.push(self.said(me, &place, &entry, logged));
                 if items.len() == limit {
                     let next = Some(format!("{}/{}", logged.by.at, logged.number));
                     return Ok(Page { items, next });
@@ -63,17 +66,92 @@ impl Inner {
     /// A node that is still there, and that somebody can open now.
     fn still_open(&self, me: &Me, node: &str) -> Result<Option<(Arc<Place>, Entry)>> {
         match self.place(&stored::id(node)?) {
-            Ok((place, entry)) => Ok(me.level(&place).map(|_| (place, entry))),
+            Ok((place, entry)) => Ok(me.sees(&place).then_some((place, entry))),
             Err(Error::NotFound { .. }) => Ok(None),
             Err(e) => Err(e),
         }
     }
 
-    fn said(&self, place: &Place, entry: Entry, logged: &Logged) -> Happened {
+    /// Whether somebody can look into the folder that something was in when it
+    /// happened. Moving something does not bring its past along. `above` is the
+    /// node and every folder it was in, from the inside out.
+    fn could_see(&self, me: &Me, place: &Place, above: &[String]) -> Result<bool> {
+        let now = place.up().map(|place| place.id.as_str());
+        // It is still there, or nobody wrote it down back then.
+        if above.len() < 2 || now.eq(above.iter().map(String::as_str)) {
+            return Ok(true);
+        }
+        for (steps, folder) in above[1..].iter().enumerate() {
+            match self.place(&stored::id(folder)?) {
+                Ok((folder, _)) if steps == 0 => return Ok(me.sees(&folder)),
+                // The folder it was in is gone, and who could open that is not
+                // known any more. Whoever ran the one above could.
+                Ok((folder, _)) => return Ok(me.level(&folder) == Some(Level::Admin)),
+                Err(Error::NotFound { .. }) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(false)
+    }
+
+    /// The number of the last change that is before somebody's time: up to there,
+    /// a node was in a folder that they cannot open. It is 0 if they may know
+    /// everything.
+    pub fn known_since(&self, me: &Me, place: &Place) -> Result<i64> {
+        let mut since = 0;
+        for at in place.up() {
+            let here = at.above.as_ref().map(|above| above.id.as_str());
+            let moves = self.storage.moves(at.id.as_str());
+            for moved in moves.map_err(|e| self.wrong(e))? {
+                let from = moved.was.get("parent").and_then(Value::as_str);
+                // With only a new name it stayed where it is.
+                let Some(from) = from.filter(|from| Some(*from) != here) else {
+                    continue;
+                };
+                if moved.number <= since {
+                    break;
+                }
+                let opens = match self.place(&stored::id(from)?) {
+                    Ok((from, _)) => me.sees(&from),
+                    Err(Error::NotFound { .. }) => me.level(&*self.top()?) == Some(Level::Admin),
+                    Err(e) => return Err(e),
+                };
+                if !opens {
+                    since = moved.number;
+                    break;
+                }
+            }
+        }
+        Ok(since)
+    }
+
+    /// The versions of a node's contents that somebody may read, newest first:
+    /// none that were replaced while it was somewhere they cannot open.
+    pub fn versions_for(&self, me: &Me, at: &Found) -> Result<Vec<nbk_store::Version>> {
+        let node = at.entry.id.as_str();
+        let all = self.storage.versions(node);
+        let mut all = all.map_err(|e| self.wrong(e))?;
+        let since = self.known_since(me, &at.place)?;
+        let mut before = Some(since.saturating_add(1)).filter(|_| since > 0);
+        while before.is_some() {
+            let page = self.storage.changes_of(node, before, 200);
+            let page = page.map_err(|e| self.wrong(e))?;
+            // Its revision when it came here. Records count by themselves.
+            if let Some(last) = page.iter().find(|changed| changed.what != "inside") {
+                let then = all.iter().position(|version| version.rev <= last.after);
+                all.truncate(then.map_or(all.len(), |then| then + 1));
+                break;
+            }
+            before = page.last().map(|last| last.number);
+        }
+        Ok(all)
+    }
+
+    fn said(&self, me: &Me, place: &Place, entry: &Entry, logged: &Logged) -> Happened {
         Happened {
             change: None,
             r#ref: place.id.clone().into(),
-            name: entry.name,
+            name: self.called(me, place, entry),
             who: self.who(&logged.by),
             at: logged.by.at,
             what: What::Nothing,
@@ -129,12 +207,15 @@ impl Inner {
                 Some(was.into_iter().map(|was| was.rev).collect::<Vec<_>>())
             }
         };
+        let since = self.known_since(me, &at.place)?;
         let mut items = Vec::new();
         loop {
             let page = self.storage.changes_of(node, before, 200);
-            let page = page.map_err(|e| self.wrong(e))?;
+            let mut page = page.map_err(|e| self.wrong(e))?;
+            let all = page.len();
+            page.retain(|changed| changed.number > since);
             let Some(last) = page.last() else {
-                return Ok(Page { items, next: None });
+                return self.with_words(at, Page { items, next: None });
             };
             before = Some(last.number);
             for changed in &page {
@@ -146,7 +227,7 @@ impl Inner {
                 if !only.as_ref().is_none_or(touched) {
                     continue;
                 }
-                let mut it = self.happened(me, changed, at.entry.name.clone())?;
+                let mut it = self.happened(me, changed, self.called(me, &at.place, &at.entry))?;
                 it.r#ref = at.at();
                 items.push(it);
                 if items.len() == limit {
@@ -160,7 +241,7 @@ impl Inner {
             }) {
                 return self.with_words(at, Page { items, next: None });
             }
-            if page.len() < 200 {
+            if all < 200 {
                 return self.with_words(at, Page { items, next: None });
             }
         }
@@ -251,7 +332,7 @@ impl Inner {
             let end = page.last().map_or(out.last, |last| last.number);
             for changed in page {
                 out.last = changed.number;
-                for event in self.about(me, &[], &changed)? {
+                for event in self.about_late(me, &[], &changed)? {
                     if let Event::Changed { it, .. } = event {
                         seen.insert(it.r#ref.node.clone());
                         out.items.push(*it);
@@ -336,9 +417,11 @@ impl Inner {
 
     /// What somebody opened. Whoever only manages users sees no more of it than
     /// what they can open themselves, and nothing from that person's own folder.
+    /// The same goes for an AI that was only given some folders.
     pub fn opened_by(&self, me: &Me, ask: &op::OpenedBy) -> Result<Page<Opened>> {
         let person = self.account_of(me, ask.user.as_deref(), Rights::Look)?;
-        let full = me.id() == &person.id || self.rights(me, &person.id)? == Rights::Full;
+        let themselves = me.id() == &person.id && !me.is_small();
+        let full = themselves || self.rights(me, &person.id)? == Rights::Full;
         let query = nbk_store::Ask {
             user: Some(person.id.to_string()),
             through: ask.through.clone(),
@@ -366,14 +449,14 @@ impl Inner {
             let Some(last) = page.last() else {
                 return Ok(Page { items, next: None });
             };
-            query.before = Some((last.last, last.number));
+            query.before = Some((last.first, last.number));
             for opening in &page {
                 let Some(it) = self.opening(me, opening, all)? else {
                     continue;
                 };
                 items.push(it);
                 if items.len() == limit {
-                    let next = Some(format!("{}/{}", opening.last, opening.number));
+                    let next = Some(format!("{}/{}", opening.first, opening.number));
                     return Ok(Page { items, next });
                 }
             }
@@ -383,8 +466,11 @@ impl Inner {
     fn opening(&self, me: &Me, it: &Opening, all: bool) -> Result<Option<Opened>> {
         let id = stored::id(&it.node)?;
         let name = match self.place(&id) {
-            Ok((place, _)) if !all && me.level(&place).is_none() => return Ok(None),
-            Ok((_, entry)) => entry.name,
+            Ok((place, entry)) if me.sees(&place) => self.called(me, &place, &entry),
+            Ok(_) if !all => return Ok(None),
+            // It may have another name by now, and that is not theirs to know.
+            Ok((place, _)) if me.level(&place).is_none() => "Something closed".into(),
+            Ok(_) => "Something that is gone".into(),
             Err(Error::NotFound { .. }) if all => "Something that is gone".into(),
             Err(Error::NotFound { .. }) => return Ok(None),
             Err(e) => return Err(e),
@@ -406,12 +492,17 @@ impl Inner {
         }))
     }
 
-    /// What a node takes up.
-    pub fn usage(&self, at: &Found) -> Result<Usage> {
+    /// What a node takes up. With something in it that is closed to them, only
+    /// what they can open all of counts, because the rest would tell how much
+    /// that is.
+    pub fn usage(&self, me: &Me, at: &Found) -> Result<Usage> {
         at.whole()?;
         let id = at.entry.id.as_str();
         let wrong = |e| self.wrong(e);
-        let total = self.storage.total(id).map_err(wrong)?;
+        let hidden = self.hidden(me);
+        let hides = |id: &NodeId| hidden.is_none_or(|hidden| hidden.contains(id));
+        let partly = at.place.holds_nodes && hides(&at.place.id);
+        let mut total = self.storage.total(id).map_err(wrong)?;
         let labels = self.storage.usage(id).map_err(wrong)?.into_iter();
         let mut labels: Vec<_> = labels
             .map(|(label, usage)| Label {
@@ -421,6 +512,10 @@ impl Inner {
             })
             .collect();
         labels.sort_by_key(|label| std::cmp::Reverse(label.now + label.old));
+        if partly {
+            total.now = labels.iter().map(|label| label.now).sum();
+            total.old = labels.iter().map(|label| label.old).sum();
+        }
         let (mut inside, mut trash, mut after) = (Vec::new(), 0, None::<String>);
         loop {
             let page = self.storage.all_children(id, after.as_deref(), 500);
@@ -428,6 +523,14 @@ impl Inner {
             let Some(last) = page.last() else { break };
             after = Some(last.id.clone());
             for child in page {
+                if partly {
+                    let place = self.place_of(&child)?;
+                    if me.level(&place).is_none() || place.holds_nodes && hides(&place.id) {
+                        continue;
+                    }
+                    total.now += child.total.now;
+                    total.old += child.total.old;
+                }
                 let bytes = child.total.now + child.total.old;
                 if child.trashed.is_some() {
                     trash += bytes;
@@ -455,6 +558,7 @@ impl Inner {
 
     pub fn set_quota(
         &self,
+        me: &Me,
         by: &nbk_store::By,
         at: &Found,
         bytes: Option<u64>,
@@ -463,28 +567,53 @@ impl Inner {
         if !at.place.holds_nodes {
             return Err(Error::bad_input("ref", "only a folder has a quota"));
         }
-        let mut bag = at.place.bag.clone();
+        let _alone = self.alone();
+        let me = &self.me(&me.caller)?;
+        // They may not be able to open it, such as the folder of a person.
+        let (place, entry) = self.place(&at.place.id)?;
+        self.runs_above(me, &place)?;
+        let mut bag = place.bag.clone();
         bag.quota = bytes;
-        let rev = self.set_bag(&at.place, by, at.entry.rev, &bag)?;
+        let rev = self.set_bag(&place, by, entry.rev, &bag)?;
         Ok(Settings {
             rev,
             quota: bag.quota,
-            own: bag.own,
+            own: match me.level(&place) {
+                Some(_) => bag.own,
+                None => Value::Null,
+            },
         })
     }
 
-    /// An error if so many more bytes do not fit in a folder, or in one above it.
-    pub fn has_room(&self, place: &Place, more: u64) -> Result<()> {
-        for folder in place.up() {
-            let Some(quota) = folder.bag.quota else {
-                continue;
-            };
-            let total = self.storage.total(folder.id.as_str());
-            let total = total.map_err(|e| self.wrong(e))?;
-            if more > 0 && (total.now + total.old).saturating_add(more) > quota {
-                let what = folder.name.clone();
-                return Err(Error::Full { what });
+    /// Admin on the folder above. A quota is not lifted from the inside.
+    pub fn runs_above(&self, me: &Me, place: &Place) -> Result<()> {
+        let above = place.above.as_deref().unwrap_or(place);
+        match me.level(above) >= Some(Level::Admin) {
+            true => Ok(()),
+            false => {
+                let needs = Level::Admin;
+                Err(Error::NoAccess { needs })
             }
+        }
+    }
+
+    /// An error if so many more bytes do not fit in a folder, or in one above it.
+    pub fn has_room(&self, me: &Me, place: &Place, more: u64) -> Result<()> {
+        place
+            .up()
+            .try_for_each(|folder| self.fits_in(me, folder, more))
+    }
+
+    /// An error if so many more bytes do not fit in this one folder.
+    pub fn fits_in(&self, me: &Me, folder: &Place, more: u64) -> Result<()> {
+        let Some(quota) = folder.bag.quota.filter(|_| more > 0) else {
+            return Ok(());
+        };
+        let total = self.storage.total(folder.id.as_str());
+        let total = total.map_err(|e| self.wrong(e))?;
+        if (total.now + total.old).saturating_add(more) > quota {
+            let what = me.calls(folder);
+            return Err(Error::Full { what });
         }
         Ok(())
     }
@@ -497,11 +626,15 @@ pub(crate) fn words(to: &nbk_store::To, was: &Place) -> Option<Line> {
     let (id, text) = match to {
         To::Place { parent, name } => {
             let here = was.above.as_ref().is_some_and(|a| a.id.as_str() == parent);
-            values.insert("name".into(), Value::from(was.name.as_str()));
+            if here {
+                values.insert("name".into(), Value::from(was.name.as_str()));
+            }
             match here {
                 true => ("_renamed", "renamed it from {name}"),
+                // Whoever reads this may never have known what it was called where
+                // it came from.
                 false if *name == was.name => ("_moved", "moved it here"),
-                false => ("_moved", "moved it here, and renamed it from {name}"),
+                false => ("_moved", "moved it here, and renamed it"),
             }
         }
         To::Share { user, share } => {

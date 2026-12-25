@@ -1,10 +1,11 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
 // ?plug=off, ?slow, ?out, ?tasks for lists that mail can add to, ?big for an
-// inbox with that many conversations, and ?large for a channel with 100,000
-// messages and 300 more channels. ?events for that many in a year, or
-// ?events=none for nobody with a calendar. ?invited brings an invitation and an
-// answer to one. ?only=chat is the app that is only that one.
+// inbox with that many conversations, ?large for a channel with 100,000
+// messages and 300 more channels, and ?rows for a table with that many rows.
+// ?events for that many in a year, or ?events=none for nobody with a calendar.
+// ?invited brings an invitation and an answer to one. ?only=chat is the app that
+// is only that one.
 // Never part of what a server sends.
 
 import { type Auth, madeUpDevice, Start } from '@node-black/app';
@@ -13,6 +14,7 @@ import { memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
 import { withCalendars } from '@node-black/calendar-web/stand-in';
 import { withMail } from '@node-black/mail-web/stand-in';
+import { withTables } from '@node-black/table-web/stand-in';
 import { say, type Sync } from '@node-black/ui';
 import { DRIVERS } from './drivers.ts';
 import { madeUp } from './made-up.ts';
@@ -21,7 +23,8 @@ const asked = new URLSearchParams(location.search);
 /** What drivers bring to the made-up organization. */
 const filled = (world: World): World => {
   const events = asked.get('events');
-  const others = withChannels(THEN, asked.has('large'))(withMail(world, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
+  const tables = withTables(world, { now: THEN, rows: Number(asked.get('rows') ?? 0) });
+  const others = withChannels(THEN, asked.has('large'))(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
   const all = withCalendars(others, { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };

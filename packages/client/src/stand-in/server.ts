@@ -290,6 +290,13 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     orders.set(id, all);
     return all;
   };
+  /** A conversation has the names of the others for whoever cannot see its folder. */
+  const calledFor = (node: Node, user: string): string => {
+    if (!kinds.get(node.kind)?.kind.tucked || (node.parent !== null && levelOf(node.parent, user) !== null)) return node.name;
+    const owner = chain(node.id).findLast((one) => one.kind === 'user')?.id;
+    const others = [...new Set([...node.shares.keys(), ...(owner ? [owner] : [])])].filter((id) => id !== user).map((id) => nodes.get(id)?.called ?? id);
+    return others.sort().join(', ') || node.name;
+  };
   const entryOf = (node: Node, user = caller): Entry & { total: number | null } => {
     const level = levelOf(node.id, user);
     const way = chain(node.id).slice(0, -1);
@@ -298,7 +305,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const base = { ref: refOf(node.id), name: node.name, kind: node.kind, holds_nodes: holds(node), level, above: from < 0 ? [] : way.slice(from).map(crumb), limited: node.limited, facts: {} };
     if (level === null) return { ...base, ...empty };
     return {
-      ...base, rev: node.rev, inside: node.records.size > 0 || node.inside > 0 ? node.inside : null, bytes: holds(node) ? null : (node.versions.at(-1)?.bytes ?? null), total: totals(node),
+      ...base, name: calledFor(node, user), rev: node.rev, inside: node.records.size > 0 || node.inside > 0 ? node.inside : null, bytes: holds(node) ? null : (node.versions.at(-1)?.bytes ?? null), total: totals(node),
       hash: holds(node) || node.versions.at(-1)?.bytes === undefined ? null : `${node.id}-${node.versions.at(-1)?.rev}`,
       made: node.made, changed: node.changed, changed_by: whoIs(node.by), link: node.link ? refOf(node.link) : null, trashed: node.trashed ? { by: whoIs(node.trashed.by), at: node.trashed.at } : null,
     };
@@ -681,7 +688,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       }
       askedAccess.set(node.id, (askedAccess.get(node.id) ?? []).filter((one) => one.user.id !== who.id));
       did(node, 'access', 'gave {user} access', { user: who.called ?? who.name }, () => (was ? node.shares.set(who.id, was) : node.shares.delete(who.id)));
-      if (!was) tellSomebody(who.id, 'shared', 'shared {name} with you'.replace('{name}', node.name), node);
+      if (!was && !kinds.get(node.kind)?.kind.tucked) tellSomebody(who.id, 'shared', 'shared {name} with you'.replace('{name}', node.name), node);
       return accessOf(node);
     },
     unshare: ({ ref, user }) => {

@@ -194,7 +194,7 @@ impl Inner {
         // Only to know which of the values are times or people, also for somebody
         // who cannot open the node. The values themselves are theirs already.
         let kind = place.as_ref().map(|(_, entry)| entry.kind.clone());
-        let open = place.filter(|(place, _)| me.level(place).is_some());
+        let open = place.filter(|(place, _)| me.sees(place));
         let mut values = told.values;
         if matches!(told.what, NoticeKind::Mentioned | NoticeKind::Commented) {
             self.with_what_was_said(&node, open.is_some(), &mut values);
@@ -210,7 +210,7 @@ impl Inner {
             id: it.number.to_string(),
             who: Some(self.who(&it.by)).filter(|who| who.user.is_some()),
             r#ref: about.parse().ok().or(Some(node.into())),
-            name: open.map(|(_, entry)| entry.name),
+            name: open.map(|(place, entry)| self.called(me, &place, &entry)),
             what: told.what,
             said: self.sentence(kind.as_deref().unwrap_or_default(), &line),
             file: it.blob,
@@ -224,15 +224,61 @@ impl Inner {
         let limit = limit(ask.limit);
         let wrong = |_| Error::bad_input("after", "is not from this list");
         let before = ask.after.as_deref().map(str::parse::<i64>);
-        let before = before.transpose().map_err(wrong)?;
+        let mut before = before.transpose().map_err(wrong)?;
         let user = me.id().as_str();
-        let found = self.storage.notices(user, ask.unseen, before, limit);
-        let found = found.map_err(|e| self.wrong(e))?;
-        let next = found.last().filter(|_| found.len() == limit);
-        let next = next.map(|last| last.number.to_string());
-        let items = found.into_iter().map(|it| self.notice(me, it));
-        let items = items.collect::<Result<_>>()?;
-        Ok(Page { items, next })
+        let mut items = Vec::new();
+        loop {
+            let found = self.storage.notices(user, ask.unseen, before, limit);
+            let found = found.map_err(|e| self.wrong(e))?;
+            let full = found.len() == limit;
+            for it in found {
+                before = Some(it.number);
+                if !self.is_for(me, &it)? {
+                    continue;
+                }
+                items.push(self.notice(me, it)?);
+                if items.len() == limit {
+                    let next = before.map(|number| number.to_string());
+                    return Ok(Page { items, next });
+                }
+            }
+            if !full {
+                return Ok(Page { items, next: None });
+            }
+        }
+    }
+
+    /// Whether what a user was told is for whoever asks. An AI that was given some
+    /// folders hears of those, and not of everything its owner is told.
+    fn is_for(&self, me: &Me, it: &nbk_store::Notice) -> Result<bool> {
+        if !me.is_small() {
+            return Ok(true);
+        }
+        match self.place(&stored::id(&it.node)?) {
+            Ok((place, _)) => Ok(me.sees(&place)),
+            Err(Error::NotFound { .. }) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// How many notices somebody has not seen.
+    pub fn unseen(&self, me: &Me) -> Result<u64> {
+        let user = me.id().as_str();
+        if !me.is_small() {
+            return self.storage.count_unseen(user).map_err(|e| self.wrong(e));
+        }
+        let (mut count, mut before) = (0, None);
+        loop {
+            let found = self.storage.notices(user, true, before, 500);
+            let found = found.map_err(|e| self.wrong(e))?;
+            let Some(last) = found.last() else {
+                return Ok(count);
+            };
+            before = Some(last.number);
+            for it in &found {
+                count += u64::from(self.is_for(me, it)?);
+            }
+        }
     }
 
     /// The notices somebody got after a number, oldest first.
@@ -241,8 +287,13 @@ impl Inner {
         let mut found = found.map_err(|e| self.wrong(e))?;
         found.retain(|it| it.number > after);
         let last = found.first().map_or(after, |it| it.number);
-        let found = found.into_iter().rev().map(|it| self.notice(me, it));
-        Ok((found.collect::<Result<_>>()?, last))
+        let mut out = Vec::new();
+        for it in found.into_iter().rev() {
+            if self.is_for(me, &it)? {
+                out.push(self.notice(me, it)?);
+            }
+        }
+        Ok((out, last))
     }
 
     /// The file that came with a notice. Whoever was told may read it.
@@ -253,6 +304,9 @@ impl Inner {
         let found = self.storage.notices(me.id().as_str(), false, before, 1);
         let found = found.map_err(|e| self.wrong(e))?.pop();
         let it = found.filter(|it| it.number == number).ok_or_else(missing)?;
+        if !self.is_for(me, &it)? {
+            return Err(missing());
+        }
         let no_file = || Error::refused("nothing came with this notice");
         let blob = it.blob.ok_or_else(no_file)?;
         let bytes = self
@@ -279,8 +333,13 @@ impl Inner {
                 Which::These(ids.collect::<std::result::Result<_, _>>().map_err(wrong)?)
             }
         };
-        let seen = self.storage.see(me.id().as_str(), which, me.now);
-        seen.map_err(|e| self.wrong(e))?;
+        me.may_change_own()?;
+        // Somebody who acts as them has seen it, and not they. Otherwise it would
+        // hide that somebody did.
+        if me.really.is_none() {
+            let seen = self.storage.see(me.id().as_str(), which, me.now);
+            seen.map_err(|e| self.wrong(e))?;
+        }
         Ok(Done {})
     }
 
@@ -290,7 +349,7 @@ impl Inner {
         for (id, tell) in choices.nodes {
             // What they cannot open any more says nothing to them either.
             if let Ok((place, _)) = self.place(&id)
-                && me.level(&place).is_some()
+                && me.sees(&place)
             {
                 let node = place.crumb();
                 nodes.push(Silenced { node, tell });
@@ -304,6 +363,7 @@ impl Inner {
     }
 
     fn choose(&self, me: &Me, choose: impl FnOnce(&mut Choices)) -> Result<NoticeSettings> {
+        me.may_change_own()?;
         let mut choices = self.choices(me.id())?;
         choose(&mut choices);
         let wrong = |e| Error::broken(format!("choices cannot be written: {e}"));
@@ -509,6 +569,10 @@ impl Inner {
             return Ok(vec![]);
         };
         if me.id() == user && !me.ai {
+            return Ok(vec![]);
+        }
+        // Its own app shows it, and what is said in it is the notice.
+        if self.is_tucked(stored) {
             return Ok(vec![]);
         }
         let values = json!({ "name": stored.name, "level": share.level });

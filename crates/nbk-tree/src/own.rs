@@ -167,18 +167,12 @@ impl Inner {
         if level < needs {
             return Err(no(needs));
         }
-        if let Some(thrown) = at.place.in_trash() {
-            return Err(Error::refused(format!("{} is in the trash", thrown.name)));
-        }
+        at.in_use(&me)?;
         if needs >= Level::Write {
             // How much will arrive is not known, but whether it is full already.
-            self.has_room(&at.place, 1)?;
+            self.has_room(&me, &at.place, 1)?;
         }
-        self.storage.opened(nbk_store::Opened {
-            node: at.entry.id.clone(),
-            item: None,
-            by: me.by(None),
-        });
+        self.was_opened(&me, &at.place.id, None);
         Ok(Asked {
             driver: known.driver.clone(),
             cx: self.cx(&me, &at)?,
@@ -400,6 +394,7 @@ impl Inner {
         secret: Option<&Hidden>,
     ) -> Result<()> {
         for _ in 0..TRIES {
+            let _along = self.along();
             let (place, entry) = self.place(node)?;
             let secret = secret.map(|secret| Secret::new(secret.reveal()));
             let to = To::Secret {
@@ -417,13 +412,20 @@ impl Inner {
     }
 
     /// Keeps a secret somebody typed for a node.
-    pub fn type_secret(&self, by: &By, at: &Found, ask: &nbk_core::op::SetSecret) -> Result<()> {
+    pub fn type_secret(
+        &self,
+        me: &Me,
+        by: &By,
+        at: &Found,
+        ask: &nbk_core::op::SetSecret,
+    ) -> Result<()> {
         at.whole()?;
         let fine = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
         if ask.name.is_empty() || ask.name.len() > 64 || !ask.name.chars().all(fine) {
             let why = "is the ID of a field: lowercase letters, digits and underscores";
             return Err(Error::bad_input("name", why));
         }
+        self.again(me, &at.place.id, Level::Admin)?;
         self.set_secret(by, &at.place.id, ask.name.clone(), ask.secret.as_ref())
     }
 }

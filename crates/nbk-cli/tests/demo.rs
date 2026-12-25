@@ -13,6 +13,8 @@ fn command(folder: &Path, more: &[&str]) -> Command {
     command.args(["demo", "--tiny", "--listen", "127.0.0.1:0", "--folder"]);
     command.arg(folder).args(more).stdin(Stdio::null());
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    // A test is a place where running as root is nobody's mistake.
+    command.env("NBK_ALLOW_ROOT", "1");
     command
 }
 

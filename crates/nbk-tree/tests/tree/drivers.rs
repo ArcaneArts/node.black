@@ -335,7 +335,9 @@ async fn a_blob_belongs_to_whoever_uploaded_it() {
         { "put": { "kind": "thing", "id": "t", "fields": { "title": "a", "file": blob } } }
     ] });
     let answer = stage.run(&sam, "merge", merge).await;
-    assert!(answer.is_err(), "{answer:?}");
+    // A device sends the file again when it hears this.
+    let missing = matches!(&answer, Err(Error::BadInput { field, .. }) if field == "blob");
+    assert!(missing, "{answer:?}");
 
     // Uploading it works, and so does reading it back from where it is used.
     use nbk_core::{Core, Op};

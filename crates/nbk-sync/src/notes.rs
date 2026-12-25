@@ -26,10 +26,12 @@ pub enum Note {
         /// What it is called.
         name: String,
     },
-    /// Work of yours that has no place any more, because you cannot open the
-    /// folder it was in. It stays on this device until somebody removes this
-    /// note.
+    /// Work of yours that has no place any more. It stays on this device until
+    /// somebody removes this note.
     Kept {
+        /// Why.
+        #[serde(default)]
+        why: NoPlace,
         /// Where it was.
         name: String,
         /// Its contents, for [`Device::kept`](crate::Device::kept).
@@ -54,6 +56,19 @@ pub enum Note {
         /// When it was done, by the clock of this device.
         at: Time,
     },
+}
+
+/// Why something has no place any more.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoPlace {
+    /// What it belongs to is gone, or you cannot open it any more.
+    #[default]
+    Gone,
+    /// It belongs to something that is closed to others, and somebody else changed
+    /// that too or threw it away. A copy beside it would be open to everybody who can
+    /// open the folder, so it is up to you where it goes.
+    Closed,
 }
 
 /// All notes, oldest first, by number.

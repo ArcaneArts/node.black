@@ -64,7 +64,7 @@ export async function ask(send: typeof fetch, address: string, init: RequestInit
   const said = (await got.json().catch(() => undefined)) as (Wrong & { prove?: boolean }) | undefined;
   if (said && typeof said === 'object' && 'error' in said) {
     const { prove, ...wrong } = said;
-    throw new Problem(wrong, undefined, prove === true);
+    throw new Problem(wrong, undefined, prove === true || wrong.error === 'prove');
   }
   // Not from us, but from something in between that cannot reach us.
   if ([502, 503, 504].includes(got.status)) throw new Unreachable();

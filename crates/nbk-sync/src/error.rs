@@ -30,6 +30,10 @@ pub enum Error {
         /// Which file.
         file: String,
     },
+    /// Somebody else signed in, and what is here is not theirs. Every person needs a
+    /// folder of their own on a device.
+    #[error("what is on this device belongs to somebody else")]
+    SomebodyElse,
     /// What this device holds was written by a newer version of this program.
     #[error("this was made by a newer version, please update")]
     Newer,
@@ -69,10 +73,14 @@ impl Error {
     /// Whether this only means that there is no connection, so that trying again
     /// later is all there is to do.
     pub(crate) fn is_offline(&self) -> bool {
-        use nbk_core::Error as Server;
+        matches!(self, Self::Server(nbk_core::Error::Unavailable { .. }))
+    }
+
+    /// Whether nothing may be shown until the right person signs in.
+    pub(crate) fn is_out(&self) -> bool {
         matches!(
             self,
-            Self::Server(Server::Unavailable { .. } | Server::SignedOut)
+            Self::Server(nbk_core::Error::SignedOut) | Self::SomebodyElse
         )
     }
 }
@@ -106,6 +114,7 @@ impl From<Error> for nbk_core::Error {
                 what: "this device".into(),
             },
             Error::Busy { file } => Self::Unavailable { what: file },
+            Error::SomebodyElse => Self::SignedOut,
             other => Self::broken(other.to_string()),
         }
     }

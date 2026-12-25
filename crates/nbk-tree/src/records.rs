@@ -24,7 +24,7 @@ impl Inner {
         let record = vec![record.ok_or_else(missing)?];
         let mut shown = self.shown(me, at, &shape, kind, record, work)?;
         let record = shown.pop().ok_or_else(missing)?;
-        self.was_opened(me, &at.place.id, at.part.as_ref());
+        self.looked_at(me, at, &shape);
         Ok(nbk_core::Found { record, rev })
     }
 

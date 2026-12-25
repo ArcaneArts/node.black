@@ -1381,32 +1381,32 @@
       "notices": [
         {
           "id": "mentioned",
-          "text": "{from} mentioned you: {text}",
+          "text": "mentioned you: {text}",
           "reaches": false
         },
         {
           "id": "answered",
-          "text": "{from} answered you: {text}",
+          "text": "answered you: {text}",
           "reaches": false
         },
         {
           "id": "everyone",
-          "text": "{from} to everyone: {text}",
+          "text": "to everyone: {text}",
           "reaches": false
         },
         {
           "id": "here",
-          "text": "{from} to everyone here: {text}",
+          "text": "to everyone here: {text}",
           "reaches": false
         },
         {
           "id": "replied",
-          "text": "{from} replied in a thread: {text}",
+          "text": "replied in a thread: {text}",
           "reaches": false
         },
         {
           "id": "said",
-          "text": "{from}: {text}",
+          "text": "{text}",
           "reaches": false
         },
         {
@@ -2793,32 +2793,32 @@
       "notices": [
         {
           "id": "mentioned",
-          "text": "{from} mentioned you: {text}",
+          "text": "mentioned you: {text}",
           "reaches": false
         },
         {
           "id": "answered",
-          "text": "{from} answered you: {text}",
+          "text": "answered you: {text}",
           "reaches": false
         },
         {
           "id": "everyone",
-          "text": "{from} to everyone: {text}",
+          "text": "to everyone: {text}",
           "reaches": false
         },
         {
           "id": "here",
-          "text": "{from} to everyone here: {text}",
+          "text": "to everyone here: {text}",
           "reaches": false
         },
         {
           "id": "replied",
-          "text": "{from} replied in a thread: {text}",
+          "text": "replied in a thread: {text}",
           "reaches": false
         },
         {
           "id": "said",
-          "text": "{from}: {text}",
+          "text": "{text}",
           "reaches": false
         },
         {
