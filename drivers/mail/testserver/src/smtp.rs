@@ -225,6 +225,8 @@ impl Session {
         if hang_up {
             return Err(ErrorKind::ConnectionAborted.into());
         }
+        let slow = self.shared.look().faults.slow_to_say_taken;
+        tokio::time::sleep(slow).await;
         self.say("250 2.0.0 taken").await
     }
 }

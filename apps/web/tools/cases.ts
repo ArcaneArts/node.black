@@ -93,6 +93,8 @@ export const CASES: readonly Case[] = [
   { id: 'search-menu', to: '/search?q=harbor', then: async (page) => { await page.getByRole('button', { name: 'Filter' }).click(); await page.getByRole('menuitem', { name: 'When' }).click(); await page.getByRole('menuitem', { name: 'The last 7 days' }).waitFor(); } },
   { id: 'search-nothing', to: '/search?q=lighthouse&in=node:api' },
   { id: 'search-reading', to: '/search', then: async (page) => { await page.evaluate(() => (window as unknown as { wire: { behind: (on: boolean) => void } }).wire.behind(true)); await page.getByRole('searchbox').fill('lighthouse'); await page.getByText('Nothing found so far').waitFor(); } },
+  { id: 'search-opened', to: '/at/handbook.md?find=spare+key&near=900' },
+  { id: 'search-opened-comment', to: '/node/brief%23_talk/count' },
   { id: 'search-long', to: '/search?q=minutes' },
   { id: 'search-loading', to: '/search?q=harbor&slow' },
   { id: 'search-offline', to: '/search', then: async (page) => { await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false)); await page.getByText('No connection.').waitFor(); await page.getByRole('searchbox').fill('harbor'); await page.getByText('Searching needs a connection').waitFor(); } },
