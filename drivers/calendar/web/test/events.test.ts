@@ -2,7 +2,7 @@ import type { Entry, NodeRecord } from '@node-black/client';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DAY, HOUR, toLocal, zoneClock } from '../src/days.ts';
-import { daysOf, isLong, place, row } from '../src/events.ts';
+import { colored, daysOf, isLong, named, place, row } from '../src/events.ts';
 
 const table = { ref: 'node:plan', name: 'plan' } as unknown as Entry;
 const HOME = 'node:plan#row/r1';
@@ -35,4 +35,24 @@ test('what ends at midnight is not on the next day, and a night in which clocks 
   const back = at(Date.UTC(2026, 9, 25, 0, 30), Date.UTC(2026, 9, 25, 1, 10));
   assert.ok(back.to >= back.from);
   assert.equal(isLong(at(Date.UTC(2026, 11, 24, 8), Date.UTC(2026, 11, 24, 8) + 25 * HOUR)), true);
+});
+
+test('calendars with the same name say where they are, and no more than it takes', () => {
+  const at = (ref: string, name: string, ...above: string[]) => ({ ref, name, above: above.map((one) => ({ ref: `node:${one}`, name: one.split('.').at(-1) ?? one })) }) as unknown as Entry;
+  const names = (...all: Entry[]) => named(all, 'sam').map((one) => one.name);
+  assert.deepEqual(names(at('node:1', 'calendar', 'top', 'users', 'sam'), at('node:2', 'calendar', 'top', 'company'), at('node:3', 'boats', 'top')), ['calendar, yours', 'calendar, company', 'boats']);
+  // Only the last folder is the same, so the one before it helps.
+  assert.deepEqual(names(at('node:1', 'Plan', 'top', 'web', 'a.docs'), at('node:2', 'plan', 'top', 'shop', 'b.docs')), ['Plan, web / docs', 'plan, shop / docs']);
+  assert.deepEqual(names(at('node:1', 'calendar'), at('node:2', 'calendar', 'top')), ['calendar, shared with you', 'calendar, top']);
+});
+
+test('a calendar keeps its color when others come and go by name', () => {
+  const at = (ref: string, made: number) => ({ ref: `node:${ref}`, made }) as Pick<Entry, 'ref' | 'made'>;
+  const colors = ['red', 'green', 'blue', 'pink'];
+  const before = colored([at('home', 1), at('boats', 2), at('launch', 3)], colors);
+  assert.equal(new Set(before.values()).size, 3, 'each has its own');
+  const after = colored([at('newest', 4), at('launch', 3), at('boats', 2), at('home', 1)], colors);
+  for (const [ref, color] of before) assert.equal(after.get(ref), color);
+  assert.equal(new Set(after.values()).size, 4);
+  assert.equal(colored([at('a', 1), at('b', 2), at('c', 3), at('d', 4), at('e', 5)], colors).size, 5, 'more calendars than colors');
 });
