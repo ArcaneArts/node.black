@@ -24,7 +24,7 @@ They are in the order a new person would meet things. Each stands alone.
 | Part | IDs | What is in it |
 | --- | --- | --- |
 | [The tree and the first day](qa/tree.md) | `TREE-` | Signing in, moving around, adding, naming, moving, the trash, undo, history |
-| [People, sharing and AIs](qa/people.md) | `WHO-` | Access, limited folders, invitations, avatars, notices, your account |
+| [People, sharing and AIs](qa/people.md) | `WHO-` | Access, limited folders, invitations, avatars and their ways in, notices |
 | [Files](qa/files.md) | `FILE-` | Opening every format, thumbnails, archives, editing text and tables |
 | [Word files](qa/word.md) | `WORD-` | Changing a Word file on its pages, versions, two people, what is kept |
 | [Notes](qa/notes.md) | `NOTE-` | Writing, links, pictures, comments, two people in one note |
@@ -50,7 +50,9 @@ These were made without you. Each can still be changed, and the third column say
 | --- | --- | --- |
 | A5 | Commenting needs Write | A fourth level between Read and Write |
 | A40 | Whoever can open a channel is in it. Nobody is invited, and nobody leaves | Members, as in Slack |
-| A60 | An avatar cannot share what it was given | Admin in its own folder, like a person |
+| A136 | Anybody makes an avatar, and looks after it until a person signs in to it | Only whoever manages avatars |
+| A139 | Whoever looked after an avatar loses its folder when a person comes | They keep it, and the person has to throw them out |
+| A140 | An AI needs a person with a passkey for four things: connecting something, inviting, moving a way in, and opening the own network | Nothing is asked for, and a stolen key can make more keys |
 | A65 | A browser stays signed in for 90 days, and an app until it is cut off | Shorter, or until it was not used for a while |
 | A129 | After ten wrong codes from strangers, a new computer needs two codes in a row | A wait, which lets a stranger lock you out |
 | A130 | Whoever starts the server can let anybody in, with `nbk serve --let-in` | Nobody can, and an Admin without a way in has lost the organization |
@@ -63,7 +65,7 @@ These were made without you. Each can still be changed, and the third column say
 | A101 | Sorting or hiding a column changes the view for everybody, unless it is "only for me" | Only for you, until you save it |
 | A106 | Every new Markdown file is a note. Older ones stay plain files | All of them are notes, or none is until you say so |
 | A108 | The Calendar, Chat and other single apps have no tray and do not sync folders on a computer. The main app does | Each app does it alone |
-| A112 | An automation acts for whoever turned it on, and stops when somebody changes it | It has an account of its own from the start |
+| A112 | An automation acts for whoever turned it on, and stops when somebody changes it | It has an avatar of its own from the start |
 
 ## Never tested
 

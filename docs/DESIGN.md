@@ -38,7 +38,7 @@ Merging a pull request is our version of that problem. It is not a write to a fi
 | Driver | The code that adds a kind of node, such as repositories or calendars. |
 | Shape | A set of fields that several kinds share, such as `events`. Apps look for shapes, not for drivers. |
 | App | A view of every node of one kind, wherever it lives. Owns no data. |
-| Avatar | An account for an AI. It is a user like any other. |
+| Avatar | Somebody in the organization. A person signs in to it, an AI connects to it, or both. |
 | Always sync | Keep this node and everything in it on this device. |
 | Volume | Where bytes physically go: a disk or a bucket. |
 | Node file | A small SQLite file holding what is inside one node, such as a calendar's events. |
@@ -68,9 +68,9 @@ A door translates a protocol. It never holds logic of its own. If `git push` and
 
 ```text
 /                          the organization
-  users/                   everyone in it
-    sam/                   a person: their account, and their own folder
-    claude/                an avatar: the same thing, for an AI
+  avatars/                 everybody in it
+    sam/                   an avatar that a person signs in to, with a folder of its own
+    claude/                the same thing. Here an AI connects, and no person signs in
   projects/
     api/
       code                 a repository
@@ -79,28 +79,30 @@ A door translates a protocol. It never holds logic of its own. If `git push` and
   support                  an inbox
 ```
 
-**A user is a node.** `/avatars` is a folder run by the users driver, and each user in it opens as their own folder. Inviting someone creates a node there. Their picture, sign-in methods, devices and connected AIs are on that node, and disabling an account is an action on it.
+**There is one kind of account, and it is called an avatar.** A person signs in to one, an AI connects to one over MCP, or both to the same. That makes no difference to anything else: each avatar has a folder of its own, is given access like any other, and history shows its name. [Ways in](#ways-in) says how somebody gets into one.
 
-There is no separate admin panel. Someone with Admin on `/avatars` manages people. Someone with Admin on `/` runs the organization. Managing users alone does not allow impersonating, or it would mean owning everything.
+**An avatar is a node.** `/avatars` is a folder run by the users driver, and each avatar in it opens as its own folder. Its picture, its ways in, its devices and its keys are on that node, and turning it off is an action on it.
 
-The core keeps the list of accounts, because access checks need it. The users driver is how those accounts appear in the tree.
+There is no separate admin panel. Someone with Admin on `/avatars` manages all of them. Someone with Admin on `/` runs the organization. Managing avatars alone does not allow impersonating, or it would mean owning everything.
+
+The core keeps the list of avatars, because access checks need it. The users driver is how they appear in the tree.
 
 **Personal folders are the one exception to inheriting.** Someone who runs the organization cannot see into other people's folders or inboxes. They have two tools instead:
 
-- **Impersonate.** Act as that person, for example to add yourself to something or to sort out what they left. History says "Dana, as Sam", and Sam can see it. An AI can never do this.
-- **Transfer.** When you remove someone, choose who gets their things. They arrive in the new person's folder as "From Sam", and wherever Sam was Admin the new person becomes Admin. Links keep working. You can also disable the account and decide later.
+- **Impersonate.** Act as that person, for example to add yourself to something or to sort out what they left. History says "Dana, as Sam", and Sam can see it. An AI can never do this, because somebody has to be named for it.
+- **Transfer.** When you remove someone, choose who gets their things. They arrive in the new person's folder as "From Sam", and wherever Sam was Admin the new person becomes Admin. Links keep working. You can also turn the avatar off and decide later.
 
 **Removing somebody** happens in one step, and the preview says what will:
 
 - "From Sam" is limited, so it does not open to those with whom the new person shares their own folder. Whoever could open all of Sam's folder still can.
-- Everything that was shared with Sam ends. Browsers, devices, keys and AIs are cut off at once, also AIs that Sam connected to an avatar, because Sam still has those keys. A laptop of Sam's is told so the next time it asks, and removes what it has. What Sam asked to run later does not run.
+- Everything that was shared with Sam ends. Every way in and every key is cut off at once, also what Sam connected to an avatar they looked after, because Sam still has those keys. A laptop of Sam's is told so the next time it asks, and removes what it has. What Sam asked to run later does not run.
 - The new person does not become Admin at the top or of `/avatars`. Who runs the organization is decided by sharing it. In the folder of another person nothing is passed on either, since that person is its Admin.
-- The account stays in the trash of `/avatars`, where nobody can open it. That is where history gets the name from. `users` lists it if asked for those who are gone.
-- **Undo** brings all of it back that nobody has changed since. It lets nothing in by itself: Sam signs in again, and AIs are switched on again one by one.
+- The avatar stays in the trash of `/avatars`, where nobody can open it. That is where history gets the name from. `avatars` lists it if asked for those that are gone.
+- **Undo** brings all of it back that nobody has changed since. It lets nothing in by itself: Sam signs in again, and an AI and keys are switched on again one by one.
 
-**What time it is for somebody.** Each call says the time zone of the device it comes from, so "tomorrow" is the day after the one that device shows. An account keeps one as well, for what happens while nobody is there: a reminder, a rule at nine. It follows the device on which a person last did something, until they choose one. Looking at something, a screen that was left open, an AI, a script and somebody who acts as them do not move it. A zone that nobody knows is refused when it is set, and does not count in a call.
+**What time it is for somebody.** Each call says the time zone of the device it comes from, so "tomorrow" is the day after the one that device shows. An avatar keeps one as well, for what happens while nobody is there: a reminder, a rule at nine. It follows the device on which a person last did something, until they choose one. Looking at something, a screen that was left open, an AI, a script and somebody who acts as them do not move it. A zone that nobody knows is refused when it is set, and does not count in a call.
 
-**What everybody sees of everybody:** the name, a picture, a status and whether they want quiet right now. A status is a few words and an emoji, and can end by itself. Earlier ones are not kept. Of an avatar everybody sees who can connect AIs to it, because it sees what is shared with it.
+**What everybody sees of everybody:** the name, a picture, a status and whether they want quiet right now. A status is a few words and an emoji, and can end by itself. Earlier ones are not kept. Of an avatar that no person signs in to, everybody sees who looks after it, because they can see what is shared with it.
 
 **Quiet hours** are days and times by the clock where somebody lives, or simply "until eight". A notice still arrives and is listed, and says that it should make no sound. Others see that you are quiet now, and never the hours.
 
@@ -140,7 +142,7 @@ The core knows nodes, access, sync and history, and never mentions a specific ki
 
 | A driver brings | Users | Files | Repositories | Calendar | Mail |
 | --- | --- | --- | --- | --- | --- |
-| Storage | The account list | Blobs | Packfiles and records | Records | Records and blobs |
+| Storage | The list of avatars | Blobs | Packfiles and records | Records | Records and blobs |
 | [Way of syncing](#three-ways-to-sync) | Records | Files | Its own: Git | Records | Records |
 | Form on disk | None | The file | A checkout | A folder of `.ics` | A folder of `.eml` |
 | Screens | People | Preview | Code browser | Calendar app | Mail app |
@@ -168,7 +170,7 @@ The first drivers are Rust modules inside the program. Later ones can run outsid
 
 So "what did Claude open today", "what is using the space" and "is anything broken" are each one screen, and they already cover kinds of node that do not exist yet.
 
-- Repeated opens of the same thing by the same user within a few minutes are one line in the access log.
+- Repeated opens of the same thing by the same avatar within a few minutes are one line in the access log.
 - Whoever reads many things in a node at once, such as a week of a calendar or a whole conversation, opened that node. So an AI or a key that copies all of it leaves a line as well. What is only your own is in no log.
 - A folder's Admins can read its logs. Everyone can read their own.
 - Storage use counts a file's full size, even when the disk keeps identical files only once. Old versions and trash count too, and are shown as their own line.
@@ -198,7 +200,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `read`, `write`, `upload`, `upload_part`, `query`, `tally`, `get_record`, `record_changes`, `merge`, `call`, `call_all`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, `record_changes` is how a device catches up, `call` uses an action, and `call_all` several in one step: all or none. |
 | `read_export`, `imports`, `run_import`, `stop_import` | Bring in what another service gave somebody. [IMPORT.md](IMPORT.md) says what comes over. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
-| `me`, `users`, `add_avatar`, `invite`, `turn_avatar`, `remove_avatar`, `set_status`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
+| `me`, `avatars`, `add_avatar`, `invite`, `turn_avatar`, `remove_avatar`, `set_status`, `connections`, `connect`, `take_way_in` and a few more | Look after avatars and who gets into them |
 | `allow_servers` | Say which servers in your own network may be reached |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `opened_in`, `get_usage`, `changes` | See what happened, and take it back |
 | `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
@@ -269,7 +271,7 @@ https://files.example.org/dav/                                   all calendars, 
 
 A calendar app usually needs only the name of the server. It finds the rest through `/.well-known/caldav`.
 
-- **They sign in with a name and a key.** The name is the one of somebody's folder. The key is made for that one app on the page of their account, and can be limited to reading or to a few folders. Cutting it off ends it with the next request. Nothing a person signs in with works here.
+- **They sign in with a name and a key.** The name is the one of somebody's folder. The key is made for that one app on the page of their avatar, and can be limited to reading or to a few folders. Cutting it off ends it with the next request. Nothing a person signs in with works here.
 - **Without a key there is one answer,** 401, whether something is there or not. With one, what is closed and what is not there get the same answer too.
 - **Guessing gets slow,** and is counted apart from signing in. Only a name and a key that were not heard before count as a guess. So an app that was cut off and keeps asking slows down nobody else in the building.
 - **Browsers are sent away,** and cookies do not count. A browser that was given a key here would send it along for any other site.
@@ -313,9 +315,9 @@ An AI gets ten tools, whatever drivers there are:
 | `node_describe`, `node_query`, `node_call` | Finds out what a kind of node holds and can do, and does it |
 | `node_do` | Every other operation there is, by name. Without input it says what one takes |
 
-- **An answer is made to be read.** It leaves out what is empty and what only a program can use, and says who did something as "Sam, through Claude". Times are written as `2026-12-24T08:00:00Z`, and an AI can send them like that.
+- **An answer is made to be read.** It leaves out what is empty and what only a program can use, and says who did something as "Sam", or "Dana, as Sam". Times are written as `2026-12-24T08:00:00Z`, and an AI can send them like that.
 - **An error says what to do next.** A name that is taken comes with the way to get a free one, and a folder that is closed with "go on without it". Whoever can open that folder for it hears about it once.
-- **A key works at its own address only.** The one of an avatar is refused at `/mcp` and at the address of any other. A browser's cookie counts at none of them.
+- **There is one address, `/mcp`,** and the key says which avatar it is. Only what was connected over MCP is let in there. A key for a script, an app of ours and a browser's cookie are not.
 
 ## Access
 
@@ -345,9 +347,9 @@ The fine print, which is code in [`access.rs`](../crates/nbk-core/src/access.rs)
 
 - "Only this folder" opens the folder and the files straight in it. It passes nothing on to the folders in it.
 - A limited folder lets in Admins from above and nobody else from above. Someone's personal folder lets in nobody from above at all.
-- A person is always Admin of their own folder. An avatar has Write on its own, so it cannot share it, and cannot connect another AI to itself.
+- An avatar is always Admin of its own folder, whoever is behind it.
 - A share that ends is simply over at that moment. Nothing has to run for it.
-- What a folder gives is worked out once and kept, for each user. It says how long each level lasts and not what applies now, so time passing never makes it wrong.
+- What a folder gives is worked out once and kept, for each avatar. It says how long each level lasts and not what applies now, so time passing never makes it wrong.
 
 Two more rules belong to the tree:
 
@@ -366,12 +368,13 @@ Search results are filtered by access before they are counted. A count is a leak
 - **What is closed says one thing:** no access, this needs Read. Not what else it would have taken, and not that it is in the trash.
 - **Taking access away** waits for whatever is being saved, and nothing is saved after it. An upload or an action that was on its way is looked at again right before it is saved, and refused. So is a runner that works for somebody.
 - **A blob** in the input of an action has to be one you uploaded, or a file you can open. Knowing the hash of a file is not having it. A driver gets only the blobs of its own node.
-- **Nobody can be locked out.** The last person who is Admin of everything cannot step down, and neither can the last one of an avatar. Avatars do not count, because they cannot let anybody in again. Neither does somebody who never came.
-- **Acting as somebody** gives what they have, and not both. It is checked again at every call, so it ends when your own rights do. Meanwhile you cannot connect anything to their account, and what you look at does not count as seen by them.
-- **Being Admin of a person's folder is not being that person.** Only they connect something to their account. An avatar's Admins do that for it, and what one of them connected stops when they are not its Admin any more.
-- **A connection never makes a larger one.** What has only some folders cannot connect anything, and what a key that ends makes ends with it. What has only Read changes nothing at all, also not what is its owner's own: it does not vote, draft, or mark anything as read.
-- **An AI with some folders** hears of what is in those: notices, the list of what you opened, and what you did elsewhere under the same request ID.
-- **Inviting** somebody who never came takes managing users, and Admin of whatever they were given already. Whoever has the link can come in as them. Turning somebody off ends their invitation.
+- **Nobody can be locked out.** The last person who is Admin of everything cannot step down, and neither can the last one of an avatar that nobody signs in to. Only avatars that a person signs in to count, because no other could let anybody in again.
+- **Acting as somebody** gives what they have, and not both. It is checked again at every call, so it ends when your own rights do. Meanwhile you cannot connect anything to their avatar, and what you look at does not count as seen by them.
+- **Being Admin of somebody's folder is not being them.** Where a person signs in, only they connect something. Where nobody does, the Admins of the folder look after the avatar, and what one of them connected stops when they are not its Admin any more.
+- **No connection makes another one.** Connecting something, letting it back in, giving a key more, inviting a person and moving a way in all need somebody who [showed a moment ago](#signing-in) that it is them. An AI and a key never can. So whoever stole a key is out once it is cut off.
+- **A key can have less than its avatar:** some folders, or only Read. It hears of what is in those folders and of nothing else. With only Read it changes nothing at all, also not what is its avatar's own: it does not vote, draft, or mark anything as read. MCP has no limits. For an AI that should have less, there is another avatar.
+- **Making an avatar** is for anybody. It has nothing but its own folder, and whoever made it looks after it.
+- **Inviting** a person to an avatar takes managing avatars, and Admin of whatever that was given already. Whoever has the link can come in as it. Turning it off ends the invitation.
 - **Watching** is checked for each thing that happens, at that moment. If something moves where you cannot follow, you hear that it is gone, and not its new name. If you were away, you hear it without a name, because it may have gone before your time.
 - **Moving does not bring the past along.** The history, the activity list and older versions start for you where it came from a folder you can open.
 - **What was taken out of a record stays out.** A message, an event or a row as it was is only for whoever wrote it that way and for whoever changed it from that. Nobody else gets it, also no Admin. An Admin can take the change back, and then everybody sees that. The versions of a file are for everybody who can open it.
@@ -382,7 +385,7 @@ Search results are filtered by access before they are counted. A count is a leak
 
 - **The trash.** Something in it stays a node in its place, and gives up its name. People who may change it can look at it and put it back. For everybody else it is gone. Deleting for good needs Admin, and only works on what is in the trash.
 - **Taking something back** looks at each part by itself: every field of a record, the contents, the place, what each person was given. If somebody changed that part afterwards, it stays the way they left it and is listed. Half an undo is never saved, because it would leave something nobody ever wrote.
-- **What counts is the change, not the name on it.** An AI on your account has your name on what it does. If you went on with something it made, undoing the AI leaves that alone.
+- **What counts is the change, not the name on it.** An AI that works as you has your name on what it does. You can still take back only what the AI did. If you went on with something it made, that stays.
 - **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
 - **Undoing an undo** puts everything back. It is a change like any other. If it touched many things, it was saved in many parts, and all of them belong to the one request that was sent. So if the program ends in between and the request is sent again, the rest is done and nothing is done twice.
 - Undo needs what the change itself needed. That is kept with the change, so a driver cannot forget it. Taking back a share takes Admin, and so does what a driver lets only an Admin do, such as protecting a branch. A quota takes Admin of the folder above, and your own vote only Read.
@@ -391,10 +394,10 @@ Search results are filtered by access before they are counted. A count is a leak
 
 ### Telling people, and asking for access
 
-- **Who is told** is decided when the change is saved, and saved with it. The driver says "everyone", "whoever is here", "the Admins" or one person. The core leaves out whoever did it by hand, people who cannot open the node, people who silenced it, and anybody the driver says does not want it. What an AI does on your account was not you, so you are told.
+- **Who is told** is decided when the change is saved, and saved with it. The driver says "everyone", "whoever is here", "the Admins" or one person. The core leaves out the avatar that did it, also if an AI worked as it, those who cannot open the node, those who silenced it, and anybody the driver says does not want it.
 - **Silencing** works on any node and everything in it: everything, only what is for me in person, or nothing. Quiet hours go by the clock of the device that would make the noise.
 - **An invitation** can reach somebody who cannot open the node. They get the sentence and the file in it, and not even the name of the node.
-- **Asking for access** answers the same whether or not there is something. The Admins get one notice for each person who asks, however often. An AI that runs into something closed asks by itself. If it is on your account and you could open the thing, you are the one who is asked, because it is your limit. The notice names the program and leads to the page of your account, and no other Admin sees it.
+- **Asking for access** answers the same whether or not there is something. The Admins get one notice for each person who asks, however often. An AI that runs into something closed asks by itself, if it has the avatar for itself. Where a person signs in as well, it does not ask in their name. It is told that it could, and to ask them first.
 
 ### What points at something
 
@@ -417,14 +420,14 @@ Search results are filtered by access before they are counted. A count is a leak
 
 An automation adds a row in one place because a mail arrived in another. It has no access of its own. Somebody turns it on, and from then on it acts for them. The code is [`errands.rs`](../crates/nbk-tree/src/errands.rs), and it knows nothing about steps or conditions.
 
-- **It never has more than they have.** It has Write at most, and only in the places it names. Everything else is closed to it, also if they can open it. They are looked up at every step, so it ends when their access does, when their account is turned off, and when the AI they turned it on through is cut off. Nothing it does decides who has access, is about an account, or deletes for good.
+- **It never has more than they have.** It has Write at most, and only in the places it names. Everything else is closed to it, also if they can open it. They are looked up at every step, so it ends when their access does, when their avatar is turned off, and when the AI they turned it on through is cut off. Nothing it does decides who has access, is about an avatar, or deletes for good.
 - **They turn on what they have seen.** Whoever does says which revision that was. If anybody changed what it goes by since, they are told and look again. What it writes down about its own work does not count.
 - **It does exactly what they turned on.** What it goes by is compared at every step, and once more right before anything is saved. If anybody changed a word of it, with an action, on a device or with undo, it does nothing until somebody turns it on again. Then it has what that person has. So changing an automation gives nobody what its owner has.
 - **Set off by hand,** it also does no more than each of those who had a hand in that.
 - **Undo never turns one on.** Who stands behind it is not in the history. It is kept beside the tree, and goes with the node. Taking back that somebody turned it on turns it off, for good: whoever wants it on says so again. If one person turns it on and another turns it off or takes that back in the same moment, the later of the two counts.
-- **An avatar** can be chosen in place of oneself, by its Admins and for as long as they are. That is for an automation that should outlive its owner.
+- **Another avatar** can be chosen in place of oneself, by whoever looks after it and for as long as they do. That is for an automation that should outlive its owner.
 - Nobody can turn one on while they act as somebody else, and one cannot turn on another.
-- History says "Dana, through Mail to bugs". Whoever sees that it did something sees its name, like that of an AI on an account. What it does was not Dana, so Dana is told.
+- History says "Dana, through Mail to bugs". Whoever sees that it did something sees its name, like that of a script with a key. What it does was not Dana, so Dana is told.
 - **Circles.** Every change says how many of these are behind it, and nothing starts from its own changes. The core stops after 16. A driver should stop much sooner and say so.
 - What happened before somebody turned it on is none of its business, and neither is what is personal, or what was in a folder they could not open back then.
 
@@ -447,11 +450,11 @@ If two people change the same node at once, the second one is worked out again f
 
 ### Signing in
 
-There are no passwords. Somebody comes in with a passkey, with the code of an authenticator app, with one of the codes they kept, or because they say yes on a phone they are signed in on. Whoever is in becomes a **connection**: a browser, a device, a key for a script or an AI. They are all in one list on the account, and each can be cut off, which counts from the next request on.
+There are no passwords. Somebody comes in with a passkey, with the code of an authenticator app, with one of the codes they kept, or because they say yes on a phone they are signed in on. Whoever is in becomes a **connection**: a browser, a device, a key for a script or an AI. They are all on the page of the avatar, and each can be cut off, which counts from the next request on.
 
 - **The first start.** The terminal prints a link and a code. Whoever has it names the organization and themselves, and right after that adds a passkey or an authenticator app. Until then every start prints a new code, and nobody gets further than the first page without it.
-- **Passkeys** are enough by themselves, and nobody types a name. An account has as many as somebody has browsers and devices, and each opens one account only. A passkey remembers the ID of a way in and not of an account. It belongs to the name of the server and needs `https`, so there are none at an address made of numbers. On `localhost` they work.
-- **An authenticator app** shows six digits that are new every half a minute. An account has one. It works everywhere, also where passkeys do. The clock of the phone may be half a minute off. A code works once, also after a restart.
+- **Passkeys** are enough by themselves, and nobody types a name. There can be as many as somebody has browsers and devices, and each opens one avatar only. A passkey remembers the ID of a way in and not of an avatar, so it still works after that way in was moved to another one. It belongs to the name of the server and needs `https`, so there are none at an address made of numbers. On `localhost` they work.
+- **An authenticator app** shows six digits that are new every half a minute. An avatar has one. It works everywhere, also where passkeys do. The clock of the phone may be half a minute off. A code works once, also after a restart.
 - **Codes to keep.** Ten, shown once, right after somebody came for the first time. Each lets them in once. They are kept as hashes.
 - **An invitation** is a link that works once. For somebody who was here before, only an Admin of the whole organization can make one.
 - **Whoever runs the server** can let anybody back in with `nbk serve --let-in dana`. They can read everything on it anyway. If nobody who is Admin of everything can sign in, `nbk serve` prints such a link by itself.
@@ -460,49 +463,59 @@ There are no passwords. Somebody comes in with a passkey, with the code of an au
 
 **The device beside you.** A browser that is not signed in shows a picture. Somebody scans it with a phone they are signed in on, or types the short code under it, and sees there what is asking and from where. If they say yes, the browser is in.
 
-- The picture only has the code in it, and whoever sees it can do no more than say yes or no for their own account. The browser that asked has a secret that nobody else has, and only with that does a yes become a sign-in. So a stolen picture opens nothing.
+- The picture only has the code in it, and whoever sees it can do no more than say yes or no for their own avatar. The browser that asked has a secret that nobody else has, and only with that does a yes become a sign-in. So a stolen picture opens nothing.
 - It lasts five minutes, the first answer counts, and it works once.
 - Yes needs somebody who showed who they are in the last ten minutes. If that phone is cut off before the browser hears the answer, nobody is let in.
 - An app uses the same way to get to a passkey. It opens the browser of the device with that code, and goes on when somebody has said yes there.
 - `nbk login` opens the browser at `/auth/app` instead, somebody says yes there, and `nbk` gets a code that works once and for a minute. It trades the code for its key at `/auth/app_key` and has to know a secret for that which it never sent through the browser. `nbk login --phone` shows the picture in the terminal, for a computer without a browser.
 
-**Showing that it is still you.** Changing how you sign in, letting a program in and saying yes to a device need a passkey or a code from the last ten minutes. A script or an AI can never do it. So a stolen key does not become a stolen account. A driver can ask for the same with a time of its own, up to an hour: [`cx.proved`](DRIVERS.md#what-some-kinds-need).
+**Showing that it is still you.** Changing how you sign in, letting anything or anybody in to an avatar, moving a way in, and opening the network around the server need a passkey or a code from the last ten minutes. A script or an AI can never do it. So a stolen key does not become a stolen avatar. A driver can ask for the same with a time of its own, up to an hour: [`cx.proved`](DRIVERS.md#what-some-kinds-need).
 
-**The last way in stays.** Nobody can remove the last passkey or app from their own account, because codes run out. And the last Admin of the organization who can sign in can neither be removed nor lose that.
+**The last way in stays.** Nobody can remove the last passkey or app one by one, because codes run out. Taking the whole way in off an avatar is something else, and says so. And the last Admin of the organization who can sign in can neither be removed nor lose that.
 
-**Guessing leads nowhere, and nobody can be locked out by it.** Three of a million codes count at any moment. After ten wrong ones, one code is not enough any more: it takes two in a row, this one and the next, which nobody guesses. The count is on the account and on disk, so many computers together get those ten tries, and a restart does not give them new ones. The owner types a second code, or uses a browser they signed in with before, which has a count of its own. A right code starts the count again. Beside that, tries get slow for each network, half a minute at most.
+**Guessing leads nowhere, and nobody can be locked out by it.** Three of a million codes count at any moment. After ten wrong ones, one code is not enough any more: it takes two in a row, this one and the next, which nobody guesses. The count is on the avatar and on disk, so many computers together get those ten tries, and a restart does not give them new ones. The owner types a second code, or uses a browser they signed in with before, which has a count of its own. A right code starts the count again. Beside that, tries get slow for each network, half a minute at most.
 
-A wrong name, a wrong code and an account that is turned off all get the same answer after the same time.
+A wrong name, a wrong code and an avatar that is turned off all get the same answer after the same time.
 
-### Two ways to connect an AI
+### Ways in
 
-Both are MCP. They differ in whose access is used.
+An avatar has at most two, and at most one of each kind.
 
-| | On your account | As an avatar |
+| | A person | MCP |
 | --- | --- | --- |
-| Address | `https://your-server/mcp` | `https://your-server/mcp/claude` |
-| It is | You, through an app you named | Its own user in `/avatars` |
-| Can reach | What you can, or the part you pick | Only what has been shared with it |
-| Needs an Admin | No | Yes, to be added to a folder |
-| History says | "Sam, through Claude" | "Claude" |
-| Good for | Your own assistant | An AI the whole team works with |
+| Who comes in | Somebody who signs in | An AI app |
+| It is | Any number of passkeys, one authenticator app, and the codes they kept | One key |
+| It can do | What the avatar can | The same, and also what only an Admin can |
+| History says | "Dana" | "Dana" |
+| To get one | An invitation | [The page that lets a program in](#how-an-ai-program-gets-its-key), or a key made on the page of the avatar |
 
-**On your account.** Paste the address into an AI app. Your browser opens, and you give the connection a name and choose what it may use: everything you can reach or only certain folders, with Read or with Write. This works in folders other people shared with you, since it is still you.
+**Access belongs to the avatar and not to the way in.** So an AI beside a person can do everything they can. For an AI that should have less, make another avatar, which starts with nothing except its own folder, and share folders with it.
 
-**As an avatar.** Someone who manages users makes the account and names it. Admins then add it to folders as they would a person. It starts with nothing except its own folder. Several AI apps can connect to one avatar, and each connection is listed and can be cut off alone.
+What a person can do and an AI cannot is only what takes a person: showing that it is them, acting as somebody else, and taking part in a call. What an AI looks at beside a person does not count as seen by them, so a notice is still new.
 
-An avatar's node in `/avatars` has its own access list. Whoever is Admin there can connect AIs to it, and so can see what it sees. The sharing dialog names them.
+**Somebody looks after an avatar that no person signs in to.** Those are the Admins of its folder, beginning with whoever made it. They connect an AI to it, and so can see what it sees. The sharing dialog names them.
 
-Scripts work both ways too. A program that cannot open a browser uses a key made on the account's page.
+**When a person comes, it is theirs alone.** Everybody who looked after it loses its folder, and what they connected is cut off. Otherwise whoever made the avatar could have left a way in for themselves.
 
-**How an AI program gets its key.** It is told the address and nothing else. The server answers that it needs a key and where to get one, and the program opens your browser. This is OAuth 2.1, as the MCP standard asks for it.
+**Taking a way in off** ends it for good, or moves it to another avatar that you look after and that has none of that kind.
+
+- What it opened before is closed at once: every browser, app, open line and half-sent request.
+- An AI keeps its key and is the other avatar from the next request on. It can reach nothing of the one before.
+- A person keeps their passkeys, their app and their codes. They sign in again, and are the other avatar. They look after the one they left. Others who were Admin of its folder keep what is in there and do not look after it, because it was never theirs.
+- A second AI does not come in beside the first. Whoever connects one is told that the one before stops.
+- Whoever is the last Admin of everything who can sign in cannot take themselves off.
+
+**Keys** are for scripts, Git and calendar apps. There can be many, and each can have only some folders or only Read. They are no way in for an AI, and do not open `/mcp`. History says "Sam, through backup script".
+
+### How an AI program gets its key
+
+It is told the address, `https://your-server/mcp`, and nothing else. The server answers that it needs a key and where to get one, and the program opens your browser. This is OAuth 2.1, as the MCP standard asks for it.
 
 - The page says what wants in and where the answer goes. Anybody can call their program "Claude". Nobody can make up `claude.ai`, so that is what the page shows, or that it is a program on your own computer.
+- You pick the avatar that it becomes, from those that are you or that you look after, or make a new one right there. The program has no say in that.
 - Yes needs a passkey or a code from the last ten minutes. The program then has a minute to fetch its key. A key that nobody fetched, or that the wrong program asked for, is cut off again.
-- What it gets is a connection like any other, on the list of your account.
 - A program says who it is with a page of its own on the web. The server fetches that page only once you are signed in, only over HTTPS, and never from an address inside your network. Older programs register here first. The server keeps nothing for that: what they said is their ID.
-
-The MCP standard supports this directly: a server's address [may include a path](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) that tells one server from another, and a token only works at the address it was made for.
+- A program that cannot open a browser uses a key made on the page of the avatar.
 
 ### No "are you sure"
 
@@ -512,7 +525,7 @@ When an AI reaches something it cannot open, the call returns "no access" and it
 
 Mistakes are cheap to reverse instead. Every version of a file is kept, deleted things go to the trash, and "undo everything Claude did since 2pm" is one button. If someone else has changed a file since, undo leaves that file alone and lists it.
 
-One attack remains. A file from someone else can contain text aimed at your AI, telling it to copy things around. Narrow access is the main defense, which is why connecting an AI to your account asks which folders it may use.
+One attack remains. A file from someone else can contain text aimed at your AI, telling it to copy things around. Narrow access is the main defense: an avatar of its own that has only the folders it needs.
 
 ## Storage
 
@@ -585,7 +598,7 @@ Making a node with its own file goes mark, file, node. Removing one goes node an
 
 **Names and the trash.** Two names in one place cannot differ only by letter case or by how an accent is written, because some computers take those for the same file. The check happens in the write that gives the name. Something in the trash keeps its place and frees its name, so taking it out again can fail if the name is in use.
 
-**Several changes in one step.** Edits of several nodes can be made together, all or none. A new user is their node, their account and their first share in one step.
+**Several changes in one step.** Edits of several nodes can be made together, all or none. A new avatar is its node, what the core knows about it, and its first share in one step.
 
 **What came before.** Each change keeps the values it replaced and nothing more. Following those back from a record gives every earlier state and the revision that set each field, which is what undo, history and merging need. The list of changes says which request made each one, so whoever made it can take it back. A change that is only about one person's own records, such as how far they have read, says so and does not count as a change for others. It also says how it can be taken back: automatically, by the driver, or not at all, like a mail that was sent. Every version of a file's contents is kept.
 
@@ -684,7 +697,7 @@ A mail server, a calendar somebody follows, a picture in a mail: every connectio
 | Somebody with Admin on the node | Yes, encrypted | Only a server that is on the list |
 | Another server that sends us on | Checked again each time | Never from the internet into a private network |
 
-The list belongs to the organization. Only an Admin of all of it can change it, as a person and not through an AI, because it decides what everybody's drivers can reach around the server. An entry is a name or an address, with a port if only one service is meant.
+The list belongs to the organization. Only an Admin of all of it can change it, and adding a server needs somebody who showed a moment ago that it is them, because it decides what everybody's drivers can reach around the server. An entry is a name or an address, with a port if only one service is meant.
 
 Private means everything that is not certainly public: this computer, also under its public address, networks at home, what a cloud tells its own machines, and every range that is kept for something else.
 
@@ -816,7 +829,7 @@ Throwing away a folder nobody opened on that device means everything in it, seen
 
 **When nobody is signed in,** because the key does not work any more, nothing is shown, asked or sent. Everything stays on the disk, also what was not sent, and is back once the same person signs in. If it is somebody else, the folder stays closed to them, so every person needs one of their own on a device.
 
-**When somebody cut the device off,** or turned the account off, it also removes every copy of what the server has: contents, records and names, also from the inside of its files. What was never sent stays, with the names of the folders it is in, and is not shown. If the same person is let in again, it goes out, and everything else is looked at from the start. If the device was not running at that moment, all this happens the next time it asks.
+**When somebody cut the device off,** or turned the avatar off, it also removes every copy of what the server has: contents, records and names, also from the inside of its files. What was never sent stays, with the names of the folders it is in, and is not shown. If the same person is let in again, it goes out, and everything else is looked at from the start. If the device was not running at that moment, all this happens the next time it asks.
 
 What a device holds is in a folder that only its owner can open.
 
@@ -1002,7 +1015,7 @@ The first editor shows the finished result as you type, with no Markdown symbols
 The server holds a text while somebody has it open, in [`nbk-live`](../crates/nbk-live/src/lib.rs). It puts all changes in one order, and every editor moves its own over those that came first. Nothing is kept beside the file, so an AI or a script can write it at any time, and people who have it open see the difference arrive.
 
 - **A change is confirmed once it is on the server's disk**, in a journal. The file is saved as a whole two seconds after the last letter, and every ten while somebody goes on typing. So its history has versions that make sense, not one for each letter.
-- **The history says who typed.** People who type at the same time share a version, in the name of the last one. An AI never shares one: when an AI and a person take turns, the text is saved each time it changes hands. So "Sam, through Claude" stands at the words of Claude and at no others, also if Claude was cut off before they were saved.
+- **The history says who typed.** People who type at the same time share a version, in the name of the last one. An AI never shares one: when an AI and a person take turns, the text is saved each time it changes hands. So what an AI wrote as Sam can be taken back by itself, also if it was cut off before that was saved.
 - **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes. It goes out when the app is back, also if nobody opens that page again. If the page is gone by then, the words go into that person's own folder.
 - **Files that are not text**, and texts above 8 MB, follow the rule for files. When two people changed them apart, both versions are kept.
 
@@ -1083,7 +1096,7 @@ A page says where it ended with a time and a count, and with nothing about the i
 
 | Claim | How we know |
 | --- | --- |
-| It finds exactly what a slow search without an index finds | Random trees, shares, limits, moves, trash and questions, for five users, every page of every answer. The slow one has access rules of its own, written down from this document. |
+| It finds exactly what a slow search without an index finds | Random trees, shares, limits, moves, trash and questions, for five avatars, every page of every answer. The slow one has access rules of its own, written down from this document. |
 | Hidden things change nothing | Two organizations that differ only in what one person cannot open. Their answers and suggestions are equal letter for letter, also where limits are reached and words are guessed. |
 | A change of access counts at once | The same comparison after sharing, limiting, moving and trashing, before the index did any work |
 | While the index is behind, nothing hidden is shown | Random changes with the index always late, and the tree's own check switched off |
@@ -1196,7 +1209,7 @@ crates/
   nbk-store       The central database, node files, blobs, logs. Exists.
   nbk-reach       Connections to other servers. Exists.
   nbk-safe        Backups, and restoring from one. Exists.
-  nbk-tree        Does the operations: the tree, accounts, access, drivers. Exists.
+  nbk-tree        Does the operations: the tree, avatars, access, drivers. Exists.
   nbk-tree-test   A life on the real core, to test a driver. Exists.
   nbk-live        Several people in one text at the same time. Exists.
   nbk-sync        What a device holds, and the three ways to sync. Files, records and real folders exist.
@@ -1210,7 +1223,7 @@ packages/
   client          Generated TypeScript client
   ui              Components. See UI.md.
   app             The window, addresses, the tree and sharing, for every app
-  users           The screens for people and avatars, which are part of the core
+  users           The screens for avatars, which are part of the core
   editor          Edits Markdown, code and plain text
   speed           Measures a running server from the outside. See SPEED.md.
 apps/
@@ -1226,7 +1239,7 @@ apps/
 
 Each stage ends with a test we can fail.
 
-**Stage 0: the core and the first screens, side by side.** The central database, the tree, users, access, logs and storage use, running drivers through [the contract](DRIVERS.md), over CLI, HTTP and MCP. Sync is in from the start. [FOUNDATION.md](FOUNDATION.md) has the steps. The screens are [drafted with made-up data first](UI.md#how-screens-get-made).
+**Stage 0: the core and the first screens, side by side.** The central database, the tree, avatars, access, logs and storage use, running drivers through [the contract](DRIVERS.md), over CLI, HTTP and MCP. Sync is in from the start. [FOUNDATION.md](FOUNDATION.md) has the steps. The screens are [drafted with made-up data first](UI.md#how-screens-get-made).
 *Done when* an avatar can edit a file in a shared folder and gets "no access" next door, both example drivers pass every check on the real core, and the first screens are approved.
 
 **Stage 1: people and files.** Invites, upload, preview, sharing, trash, history, search, quotas, logs, volumes, backup and export.
@@ -1249,4 +1262,4 @@ Each stage ends with a test we can fail.
 2. **Sync loses a file.** It is the one bug people do not forgive. It gets the most testing of anything here.
 3. **One system that fits nothing well.** An inbox with 200,000 messages is not a folder with 200,000 files, even if it can be shown as one. The example calendar tests the idea early, and a driver may always bring its own way.
 4. **Other people's data.** Hosting for friends means their only copy may be ours. Tested restores come before the first invite.
-5. **An AI with too much access.** Connecting one to your account can give it everything you have. Each account's page always shows what every connection can reach and what it has opened.
+5. **An AI with too much access.** One that is connected to your own avatar can do everything you can. The page that lets it in picks nothing by itself and offers a new avatar beside yours, and the page of each avatar shows what it can reach and what an AI has opened.

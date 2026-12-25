@@ -59,7 +59,7 @@ These steps are in a terminal. Put the key that the demo prints for Claude in pl
 | DAY-24 | Press ⌘K and search for `pennant`, as Jo | The note, the message, the task and the code |
 | DAY-25 | The same as Noor | Only the note, and the event in Noor's own calendar |
 | DAY-26 | In Sam's terminal, `nbk op undo_since preview=true since=0 user=claude under=/launch/tasks` | What would be taken back of what Claude ever did to the tasks. Nothing is changed yet |
-| DAY-29 | As Sam, open "users" and then "claude". Under the map, press "Undo all since …". Look into `launch`, come back, and press "Put it all back" | `colors.md` is gone, and then it is there again |
+| DAY-29 | As Sam, open "avatars" and then "claude". Under the map, press "Undo all since …". Look into `launch`, come back, and press "Put it all back" | `colors.md` is gone, and then it is there again |
 
 ## Not there yet
 

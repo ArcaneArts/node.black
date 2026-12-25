@@ -1,8 +1,8 @@
 # The command line, scripts and AIs
 
-Done step by step on the demo by whoever built it. `nbk demo` prints a link for each person. The steps are for a terminal, beside a browser where Sam is signed in. `nbk demo` prints a key for the avatar Claude. Where a step says `KEY`, put that one in.
+Done step by step on the demo by whoever built it. `nbk demo` prints a link for each person. The steps are for a terminal, beside a browser where Sam is signed in. `nbk demo` prints a key for an AI that works as Claude. Where a step says `KEY`, put that one in.
 
-What a program may do, and cutting it off with a key, is also in [People, sharing and AIs](people.md), from WHO-22 on. Pushing code as Claude is in [One day of work](day.md).
+What a key may do, and cutting it off, is also in [People, sharing and AIs](people.md), from WHO-22 on. Pushing code as Claude is in [One day of work](day.md).
 
 ## `nbk`, as yourself
 
@@ -21,36 +21,36 @@ What a program may do, and cutting it off with a key, is also in [People, sharin
 | AI-11 | `nbk do "/booking/test rows" quick_add text="Row with Mika tomorrow at 11"` | What it understood. The event is in the calendar in the browser |
 | AI-12 | `nbk op`, and `nbk op move` | Every operation there is, in one line each. Then what `move` takes |
 
-## Claude Code, on your account
+## Claude Code, as you
 
 `claude mcp add` keeps a server for the folder you are in. So make an empty folder for this, and nothing else changes.
 
 | Step | Do | Then |
 | --- | --- | --- |
-| AI-13 | `claude mcp add --transport http tidewater http://localhost:4748/mcp`, then `claude mcp login tidewater` | The browser asks "Let Claude Code in?". It says that the answer goes to a program on this device. Nothing is chosen yet |
-| AI-14 | Press "Also change them", press "booking" on the map, and then "Let it in". Show that it is you if it asks | "It can open and change booking" before you press. Then `claude mcp list` says "Connected" |
-| AI-15 | Start `claude` and ask: "What is in tidewater?" | Only `booking`. It says that this is what it was given |
-| AI-16 | "Add to 002 no accounts that this is still true in December" | The note changes in the browser. It says "Sam, through Claude Code" |
-| AI-17 | "Read the launch brief in /launch" | "No access". It is told to go on without it, and to say so |
-| AI-18 | Open Notices as Sam | "Claude Code would like to open this, on your account", with "launch". Pressing it opens your own page |
-| AI-19 | As Mika, open the Share window of "launch" | Nothing about it. What a program of Sam's may do is for Sam |
-| AI-20 | On Sam's page, choose Claude Code, press Change, "Only open things", press "launch" on the map, Save. Ask for the launch brief again, and for a change to it | It reads the brief at once. The change is refused |
-| AI-21 | Press "Cut off", and ask it for anything | It reaches nothing. `claude mcp list` says "Needs authentication" |
-| AI-22 | Press "Let it back in" | `claude mcp list` says "Connected" again |
+| AI-13 | `claude mcp add --transport http tidewater http://localhost:4748/mcp`, then `claude mcp login tidewater` | The browser asks "Let Claude Code in?". It says that the answer goes to a program on this device, and asks which avatar it becomes: Claude, or Sam, which is you. Nothing is picked |
+| AI-14 | Press "Let it in". Then pick Sam, look at what it says, and press it again. Show that it is you if it asks | First "Which avatar does it become? is needed". Then that history shows what it does as yours. `claude mcp list` says "Connected" |
+| AI-15 | Start `claude` and ask: "What is in tidewater?" | Everything Sam sees. `legal` and `money` are closed to it as well |
+| AI-16 | "Add to 002 no accounts that this is still true in December" | The note changes in the browser, and its history says "Sam" |
+| AI-17 | "Read the lease in /legal" | "No access". It is told that it may ask in Sam's name, and to ask Sam first. Dana has no notice |
+| AI-18 | On Sam's page, look at "What works as you", and at "Ways in" at the right | "Claude Code can do everything you can", and what it opened. One line for a person and one for an AI |
+| AI-19 | Pull the mark on the line under the map back, and press "Undo all since …" | Only what the AI did is undone, and nothing that Sam did |
+| AI-20 | Press "Cut off", and ask it for anything. Then "Let it back in" | It reaches nothing, and `claude mcp list` says "Needs authentication". Then "Connected" again |
+| AI-21 | At "An AI, over MCP", open the menu and press "Move to another avatar". Make one called Helper, and press "Move it" | `claude mcp list` still says "Connected". Asked what it can open, it says only a folder of its own |
+| AI-22 | Open Helper's page. In the same menu press "Take off", and then "Take it off" | It reaches nothing, and there is no way to let it back in |
 
-## Claude Code, as the avatar
+## Claude Code, as an avatar of its own
 
 | Step | Do | Then |
 | --- | --- | --- |
-| AI-23 | `claude mcp add --transport http claude http://localhost:4748/mcp/claude --header "Authorization: Bearer KEY"`, then `claude mcp list` | "Connected". No browser is needed |
-| AI-24 | The same with `/mcp` at the end of the address and another name | Refused, and it says at which address this key works |
+| AI-23 | `claude mcp add --transport http claude http://localhost:4748/mcp --header "Authorization: Bearer KEY"`, then `claude mcp list` | "Connected". No browser is needed |
+| AI-24 | The same with `/mcp/claude` at the end of the address and another name | It fails. There is one address, and the key says which avatar it is |
 | AI-25 | Ask: "As claude, what can you open?" | `booking`, `general`, `handbook.md`, `launch`, `workshop` and a folder of its own |
 | AI-26 | "Look into /money", and "Make a note called try in /workshop" | Both are refused. For `workshop` it has Read and needs Write |
 | AI-27 | As Ines, open Notices and press Claude's | The Share window of "money". "Asked for access" says that Claude wants Read, and how often it tried |
 | AI-28 | As Lee, the same for "workshop" | Claude wants Write |
-| AI-29 | `claude mcp add --transport http as-claude http://localhost:4748/mcp/claude`, then `claude mcp login as-claude` | "Let Claude Code in as Claude?" It can use everything shared with Claude, so there is nothing to choose |
-| AI-30 | Let it in, have it change a note in `booking`, and look at the note | "Claude, through Claude Code" |
-| AI-31 | In a terminal, `export NBK_SERVER=http://localhost:4748 NBK_KEY=KEY`, then `nbk ls /booking` and `nbk ls /company` | What is in `booking`. "no access: this needs Read" for `company`, which Sam can open and Claude cannot |
+| AI-29 | `claude mcp add --transport http as-claude http://localhost:4748/mcp`, then `claude mcp login as-claude`. Pick Claude | "Something is connected to Claude now", and that it stops when this one comes in |
+| AI-30 | Let it in, have it change a note in `booking`, and look at the note. Then `claude mcp list` | "Claude" changed it. The one from AI-23 says "Needs authentication", because an avatar has one AI at a time |
+| AI-31 | Start the demo again with `--reset` for a new KEY. In a terminal, `export NBK_SERVER=http://localhost:4748 NBK_KEY=KEY`, then `nbk ls /booking` and `nbk ls /company` | What is in `booking`. "no access: this needs Read" for `company`, which Sam can open and Claude cannot |
 
 ## A key for a script
 
@@ -58,6 +58,7 @@ What a program may do, and cutting it off with a key, is also in [People, sharin
 | --- | --- | --- |
 | AI-32 | Make a key as in WHO-26, for "booking" and only to open things. `echo THE-KEY \| nbk login --key http://localhost:4748`, then `nbk ls /booking` and `nbk ls /launch` | What is in `booking`. "no access: this needs Read" for `launch` |
 | AI-33 | `nbk put towel.txt /booking` with it | "no access: this needs Write" |
+| AI-34 | `claude mcp add --transport http script http://localhost:4748/mcp --header "Authorization: Bearer THE-KEY"`, then `claude mcp list` | "Needs authentication". A key for a script is no way in for an AI |
 
 ## Not there yet
 
@@ -66,6 +67,7 @@ What a program may do, and cutting it off with a key, is also in [People, sharin
 
 ## Never tested
 
+- AI-13 to AI-22 and AI-29 to AI-30 with Claude Code since there is only one kind of account. A script of ours and a browser went through all of it against the real program.
 - Claude Code with its real model. We use no real account, so a script of ours said which tools to use, and Claude Code did the rest. What a model makes of our words is not known.
 - Any other AI app: Claude on the web, Claude Desktop, ChatGPT, Cursor.
 - `nbk rm` by hand. The automatic tests do it.

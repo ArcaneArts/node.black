@@ -2,13 +2,13 @@
 
 Done step by step on the demo by whoever built it. `nbk demo` prints a link for each person. Two people at once need two browsers, or a window that remembers nothing.
 
-What the people are allowed to do matters here: Dana is Admin of everything, Ines only of the accounts, Sam looks after an AI called Claude, Jo reads most things, and Noor is a guest with one folder.
+What the people are allowed to do matters here: Dana is Admin of everything, Ines only of the avatars, Sam looks after an avatar called Claude that an AI works as, Jo reads most things, and Noor is a guest with one folder.
 
 ## Who can open what
 
 | Step | Do | Then |
 | --- | --- | --- |
-| WHO-1 | As Dana, right-click "launch" and press Share | Who was added here, and below that who has access from Tidewater. Claude's says when it ends, and that Sam can connect AIs |
+| WHO-1 | As Dana, right-click "launch" and press Share | Who was added here, and below that who has access from Tidewater. Claude's says when it ends, and that Sam looks after it |
 | WHO-2 | The same for "money" | "Kept out, except Admins", and Lee has "Only this folder" |
 | WHO-3 | As Lee, open "money", and then "invoices" in it | "money" opens. "You cannot open invoices", and a button to ask |
 | WHO-4 | As Mika, right-click "workshop" and press Share | "Lee and Dana decide who can open this. You have Write." Nothing can be changed |
@@ -29,38 +29,45 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 
 | Step | Do | Then |
 | --- | --- | --- |
-| WHO-12 | As Ines, open "users", press Add, then "Person or AI". Type `Rosa Blum`, press "Make a link" | A link that works once, for a week |
+| WHO-12 | As Ines, open "avatars", press Add, then "Avatar". Type `Rosa Blum`, press "Make it", and then "Make a link" | First that somebody has to come in now, a person or an AI. Then a link that works once, for a week |
 | WHO-13 | Open the link in another browser. Press "Make a passkey" | Ten codes to keep, once. After "I have them" Rosa is in, in an empty folder of their own |
 | WHO-14 | Open the link again | "This link does not work" |
 | WHO-15 | As Dana, share "launch" and type `rosa` in the field. Press the word "Add" at the end of the line. Under Ends choose "In a month", press Share | Rosa finds "launch" under "Shared with me", and has a notice |
-| WHO-16 | As Ines, open Rosa's page and press "Turn Rosa Blum off" | Rosa's window is signed out at once. Nothing is deleted. Undo turns the account on, and Rosa signs in again |
+| WHO-16 | As Ines, open Rosa's page and press "Turn Rosa Blum off" | Rosa's window is signed out at once. Nothing is deleted. Undo turns the avatar on, and Rosa signs in again |
 | WHO-17 | As Ines, look at "Remove Rosa Blum" | It is dimmed: "Needs an Admin of Tidewater" |
 | WHO-18 | As Dana, press it, and choose Mika | What Mika gets, what Rosa loses and what is cut off, before anything happens |
 | WHO-19 | Press "Remove Rosa Blum", and then Undo | Rosa is gone from the list, and back, and the same passkey works |
 | WHO-20 | As Ines, open Lee's page | What Lee can reach, in one sentence and on a map. Not what is in Lee's own folder |
 | WHO-21 | As Sam, open Lee's page | Only who Lee is, and what the two of them share |
 
-## AIs
+## Avatars, and who comes in to them
 
 | Step | Do | Then |
 | --- | --- | --- |
-| WHO-22 | As Sam, open "users", then "claude" | What Claude can open and change, until when, and how often it opened something. "Lately" says what |
-| WHO-23 | Press "Cut off Claude", and then Undo | Whatever acts as Claude can reach nothing, and then can again |
+| WHO-22 | As Sam, open "avatars", then "claude" | What Claude can open and change, until when, and how often it opened something. "Lately" says what. At the right: nobody signs in, one AI is connected, and you look after it |
+| WHO-23 | Press "Cut off Claude", and then Undo | Whatever works as Claude can reach nothing, and then can again. It may ask whether it is still you |
 | WHO-24 | Under the map, pull the mark on the line back, and press "Undo all since …". Then "Put it all back" | What Claude did since then is undone. What others changed meanwhile stays, and is listed. The line is only there on a day on which Claude did something |
-| WHO-25 | On your own page press "Connect an AI" | The address to paste into an AI app |
-| WHO-26 | Press "Make a key instead". Type a name, press "booking" on the map, press "Make the key" | "It can open booking." The key is shown this one time |
+| WHO-25 | On your own page press "Connect an AI" | The address to paste into an AI app, and that it can do everything you can |
+| WHO-26 | Press "A key for a script". Type a name, press "booking" on the map, press "Make the key" | "It can open booking." The key is shown this one time |
 | WHO-27 | Use the key: `curl -H "Authorization: Bearer <key>" "<address>/v1/list?ref=/booking"`, and then with `/launch` | The list, and then "no access" |
 | WHO-28 | Back on your page, press "Cut off". Try the key again | "this was cut off" |
-| WHO-29 | Let an AI app connect to the address of WHO-25 | It opens a page that asks "Let … in?", with the name the app gave itself. Nothing is chosen, and "Let it in" waits until you choose |
-| WHO-30 | Press "launch" on the map, then "Let it in", and show that it is you if it asks | You are back in the app. It can open "launch" and nothing else, and your page says so |
+| WHO-29 | Let an AI app connect to the address of WHO-25 | It opens a page that asks "Let … in?", with the name the app gave itself. It lists you and the avatars you look after, and picks none |
+| WHO-30 | Press "Make a new avatar for it", type `Helper`, press "Make it", then "Let it in", and show that it is you if it asks | Helper is picked by itself. You are back in the app, and it can open nothing but Helper's own folder |
+| WHO-50 | As Jo, open "avatars", press Add, then "Avatar", type `Notes robot`, press "Make it" | Anybody can make one. "Make a link" is dimmed: "Needs somebody who manages avatars" |
+| WHO-51 | As Sam, open Helper's page. At "An AI, over MCP" open the menu and press "Move to another avatar". Pick Sam, press "Move it" | The app still works, and is Sam now. Helper has nothing connected |
+| WHO-52 | On your own page, the same menu, "Take off", and then "Take it off" | The app is out for good. "Let it back in" is nowhere |
+| WHO-53 | On your own page, at "A person", press "Move to another avatar", pick Helper, press "Move it" | You are signed out in every browser. The same passkey signs you in as Helper, and on Sam's page it says that you look after it |
+| WHO-54 | Do the same from Helper back to Sam | You are Sam again, with everything there as it was |
+| WHO-55 | As Dana, make an avatar called `Plans` and let an AI app in to it. As Ines, open its page, press "Let a person in" at "A person" and then "Make a link", and open the link in another browser | Whoever came in is Plans. The AI is out, and Dana cannot open the folder of Plans any more |
+| WHO-56 | As Dana, on your own page, at "A person", press "Take off", and then "Take it off" | It is refused: Tidewater needs at least one Admin |
 
-## Your account
+## Your own page
 
 | Step | Do | Then |
 | --- | --- | --- |
 | WHO-31 | On your own page press "Add a passkey". Sign out, and press "Use a passkey" | You are in, and nobody asked for a name |
 | WHO-32 | Open the same link in a second browser. In the first, press "Sign out everywhere else" | The second browser is signed out by itself |
-| WHO-33 | Press "Time zone", type `Lisbon`, press Enter. Then press the cross in it | The zone of your account. Without one it follows your device |
+| WHO-33 | Press "Time zone", type `Lisbon`, press Enter. Then press the cross in it | Your zone. Without one it follows your device |
 | WHO-34 | As Dana, open Notices and press "Mark all as seen" | The number at the left goes away |
 
 ## Signing in
@@ -95,8 +102,8 @@ Without a password anywhere. For a new organization start `nbk serve --folder /t
 - The name of the organization cannot be changed in the app.
 
 - Nobody has a picture. Everybody is a letter.
-- Who looks after an avatar can cut off what is connected to it, and cannot turn the account itself off. That is for whoever manages accounts.
-- A link that opens something for anybody, without an account, is being built.
+- Who looks after an avatar can cut off what is connected to it, and cannot turn the avatar itself off. That is for whoever manages avatars.
+- A link that opens something for anybody, without an avatar, is being built.
 
 ## Never tested
 

@@ -285,8 +285,8 @@ impl Me {
 
     /// An error if nobody showed a moment ago who they are. For what lets somebody in
     /// to an avatar, or whoever has a key or sits at an unlocked computer could stay
-    /// after they were cut off.
-    fn is_really_them(&self) -> Result<()> {
+    /// after they were cut off. And for what opens the network around the server.
+    pub fn is_really_them(&self) -> Result<()> {
         match self.proved() {
             Some(at) if self.now.saturating_sub(at) <= FRESH => Ok(()),
             _ => Err(Error::Prove),

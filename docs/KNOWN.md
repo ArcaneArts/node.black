@@ -38,7 +38,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A poll shows its first 1,000 answers.
 - Commands are for things straight in the folder of a channel, and there are none in a thread. What happens in the folder is shown for the latest 100 lines.
 - In a command, `quick_add` of a calendar reads `friday 9:00`. Its `add` wants a time such as `2027-01-08T09:00`, and opens its form for anything else.
-- A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 
 ## Mail
@@ -77,7 +76,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
 - A search shows the source of a drawing (`.svg`) as if it were text.
 - The search page says "Search" three times, one next to the other.
-- The page of an account begins with AIs, also for somebody who has none and came to change how they sign in. That is at the bottom of the panel.
+- Your own page begins with what works as you, also if you came to change how you sign in. That is at the bottom of the panel.
 - The folder of all people shows the short names, and everywhere else people have their real ones.
 - Dates are written with the weekday on a board and without it in a list.
 - Signing in does not say which organization it is for.
@@ -98,7 +97,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
 - One sign-in for all of our apps on a phone only works on an iPhone. On Android each app asks by itself. It is one key, so signing out in one app signs out all of them, and an account has one line for all of them.
 - An app cannot use a passkey itself. It opens the browser of the device for that, and somebody comes back to it by hand. The browser does not close by itself.
-- No app reads a picture with the camera. The camera of the phone does, and opens the browser. Whoever is signed in in the app and not in the browser types the code under the picture into the app: their account, "Let a device in".
+- No app reads a picture with the camera. The camera of the phone does, and opens the browser. Whoever is signed in in the app and not in the browser types the code under the picture into the app: their own page, "Let a device in".
 - An app trusts the certificates that browsers trust. A server with a certificate from a company's own authority cannot be reached.
 - A web view from 144 on tells a page about the edges of the screen, and older ones do not. On Android only the older kind was tried. The emulators with a newer one lost their own system services on GitHub and here.
 - When Android ends the only screen of an app and somebody opens the app in the same moment, it closes again and has to be opened once more. Tauri ends an app with its last screen.
@@ -187,7 +186,6 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
 - Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
 - Trouble, such as a failing pull request, shows on its own row and beside the list of the folder it is in. It does not show on a closed folder, or further up.
-- Someone who shares with an avatar and cannot open its page is told that its Admins can connect AIs to it, without their names. The core does not say who they are.
 - Above 300 things in a folder, rows do not say what is going on with them.
 - Sorting by date or size brings the whole folder first. With 50,000 files that took 1.7 seconds, and 8.5 the first time after a start. See [SPEED.md](SPEED.md).
 
@@ -212,7 +210,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
 - Of a repository, the names of the files on its main branch are found, up to 100,000, and not what is in them. A repository has its own search for code. Those names have no time, so `after:` leaves them out. The first time, 100,000 of them took 4 seconds, and what else is new waits that long to be found. A push after that took 0.2 seconds (load 300).
-- If somebody's account is turned off while the index is being made, their personal records are read after the next start.
+- If somebody's avatar is turned off while the index is being made, their personal records are read after the next start.
 
 ## The tree
 
@@ -323,15 +321,19 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Showing again that it is you is forgotten when the server restarts, so changing how you sign in then asks once more.
 - At most half of the open files the system allows are connections; the other half is for the store and for uploads and downloads. When that many are open and all belong to people who are signed in, a new one is turned away. When some are strangers who have not signed in, the stranger who has been connected longest makes room.
 - A stranger who guesses codes makes their owner type two in a row on a new computer, and goes on doing so until a right one comes. From the owner's own network they can also make a new browser wait, half a minute at most each time.
-- A stranger with thousands of computers could try pairs of codes for years. Nothing counts those apart from each network and one try a second for each account, because anything stricter would lock the owner out.
+- A stranger with thousands of computers could try pairs of codes for years. Nothing counts those apart from each network and one try a second for each avatar, because anything stricter would lock the owner out.
 - The secret of an authenticator app is in the central database as it is. Whoever can read the folder of the server can make codes. Passwords for other services are sealed there, and this is not.
-- Whoever scans a picture first can say yes with their own account, so the computer that shows it is signed in as them. It says whose account it is, and does not ask before.
-- A program that signs in with a key, such as a Git or calendar app, and anybody holding a link, is remembered only while the server runs, not across a restart the way a signed-in browser is. So just after a restart, while a stranger guesses the tries of that one account or link from many places, the program or the holder may be told to wait, at most half a minute at a time, until one try gets through and it is remembered again. Its own network's tries are counted apart, so the guessing from elsewhere only delays it and cannot shut it out.
+- Whoever scans a picture first can say yes with their own avatar, so the computer that shows it is signed in as them. It says who it is signed in as, and does not ask before.
+- A program that signs in with a key, such as a Git or calendar app, and anybody holding a link, is remembered only while the server runs, not across a restart the way a signed-in browser is. So just after a restart, while a stranger guesses the tries of that one avatar or link from many places, the program or the holder may be told to wait, at most half a minute at a time, until one try gets through and it is remembered again. Its own network's tries are counted apart, so the guessing from elsewhere only delays it and cannot shut it out.
 - Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
-- Only the number of connections limits how many Git programs run on the server at once. There is no limit for one account. Pushes to one repository take turns, but somebody with a key can keep many running for different ones.
+- Only the number of connections limits how many Git programs run on the server at once. There is no limit for one avatar. Pushes to one repository take turns, but somebody with a key can keep many running for different ones.
 - A connection that takes nothing of what the server sends for five minutes is closed. Bytes in either direction count, so a slow download, a long clone or a long push is fine as long as something keeps moving.
 - Reading the text of a crafted office file (a tiny `.docx` whose XML is enormous) can take up to half a gigabyte in the reader, and the few readers that run at once can be busy with it for several seconds. Somebody with Read on a folder that holds such a file could ask for its text many times and make everyone's file reads wait a few seconds. The readers are limited in number and memory, so it ends. This is in `nbk-formats`.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
+- An AI that was replaced or taken off is only told that its key does not work. It does not say why.
+- Moving a way in, or taking it off, cannot be taken back with Undo. Moving it back does the same.
+- What an avatar was called in `Sam, through Claude` before there was one kind of account stays in the data, and is not shown any more.
+- Anybody can make avatars, and nothing limits how many.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
 - While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.

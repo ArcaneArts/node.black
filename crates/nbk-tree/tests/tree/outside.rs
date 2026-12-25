@@ -181,6 +181,13 @@ async fn a_private_server_takes_an_admin_of_everything() {
     }
     let odd = json!({ "servers": ["http://x"] });
     assert!(stage.run(&stage.dana, "allow_servers", odd).await.is_err());
+    // What runs everything and is no person who is there right now does not open it.
+    let ai = stage.ai(&stage.dana, None).await;
+    let script = stage.key(&stage.dana, "admin", None).await;
+    for who in [&ai, &script] {
+        let e = stage.run(who, "allow_servers", one.clone()).await;
+        assert_eq!(e, Err(Error::Prove));
+    }
     allow(&stage, json!(["10.9.9.9", format!("127.0.0.1:{port}")])).await;
     stage.ok(&sam, "call", to("127.0.0.1")).await;
     assert_eq!(heard.lock().unwrap().len(), 1);
@@ -354,6 +361,10 @@ async fn nobody_who_is_no_admin_brings_a_server_back_with_undo() {
         .ok(&stage.dana, "get_settings", settings.clone())
         .await;
     assert_eq!(now["servers"], json!([]));
+    // An AI that runs everything does not either. It could close it.
+    let ai = stage.ai(&stage.dana, None).await;
+    let undone = stage.ok(&ai, "undo", undo.clone()).await;
+    assert_eq!(undone["changes"], json!([]), "{undone}");
     // A person who runs everything can.
     stage.ok(&stage.dana, "undo", undo).await;
     let now = stage.ok(&stage.dana, "get_settings", settings).await;

@@ -54,8 +54,6 @@ export function Notices() {
     if (!one.seen) see([one.id]);
     if (one.file) return void show((close) => <Brought notice={one} onClose={close} />);
     if (!one.ref) return;
-    // What a program of your own may do is on your own page.
-    if (one.what === 'asked' && me && one.who?.user?.id === me.user.id) return go(toRef(`node:${me.user.id}`));
     // Whoever is asked for access wants to give it, and not only to look.
     if (one.what === 'asked') return go(`${toRef(one.ref)}?share=${one.ref}`);
     go(toRef(one.ref));

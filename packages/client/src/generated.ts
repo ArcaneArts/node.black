@@ -2062,7 +2062,7 @@ export interface Operations {
     };
     answer: Settings;
   };
-  /** Says which servers in private networks the drivers of this organization may connect to, such as one at home. They reach the public internet without this. An AI cannot do it. */
+  /** Says which servers in private networks the drivers of this organization may connect to, such as one at home. They reach the public internet without this. A new one asks for proof that it is you. */
   allow_servers: {
     input: {
       /**

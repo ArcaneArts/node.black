@@ -349,7 +349,7 @@ operations! {
 
     /// Says which servers in private networks the drivers of this organization
     /// may connect to, such as one at home. They reach the public
-    /// internet without this. An AI cannot do it.
+    /// internet without this. A new one asks for proof that it is you.
     AllowServers "allow_servers" (Changes, Needs::Top) -> Settings {
         /// All of them, as names or addresses, with a port if only one service
         /// is meant: `nas.home.arpa`, `192.168.1.10:993`.

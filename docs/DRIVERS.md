@@ -54,7 +54,7 @@ Then it answers questions. Only the manifest is required.
 | `health` | Monitoring asks whether it is working |
 | `kind` | People define the fields themselves, as in a table |
 | `list`, `read` | Someone looks below the node at things that are not stored, such as branches and files in a repository |
-| `past` | Someone wants the history of one of those, such as the commits that changed a file. Whoever did it may have no account here. |
+| `past` | Someone wants the history of one of those, such as the commits that changed a file. Whoever did it may have no avatar here. |
 | `answers`, `answer` | A request arrives in a protocol of its own, such as Git |
 | `settle` | A folder of its own may have changed, and the records have not heard |
 | `undo` | Something that also happened in the folder is taken back |
@@ -81,7 +81,7 @@ Most drivers use none of these.
 
 **Fields that only keep count.** A driver may write something of its own with every change, such as when a record was last changed. `FieldDef::keeps_count` says so. Without it only the last change of a record can be undone, because each older one finds that this field was changed since. With it, undo looks past the field and leaves it as it is. It is never for something people set: undo would write over that without a word. The kit refuses it on a field that an action takes.
 
-**Telling people.** An outcome can carry notices for one person, for the Admins, for everyone who can open the node, or for those of them who are here right now. Before a notice reaches somebody, the driver is asked whether they want it, and can look at what they chose. Whoever did the thing is not told, but an AI on your account was not you. If one outcome has several notices about the same thing, each person gets the first that is for them. A notice can carry a file, and an invitation can reach somebody who cannot open the node.
+**Telling people.** An outcome can carry notices for one person, for the Admins, for everyone who can open the node, or for those of them who are here right now. Before a notice reaches somebody, the driver is asked whether they want it, and can look at what they chose. Whoever did the thing is not told, also if an AI did it as them. If one outcome has several notices about the same thing, each person gets the first that is for them. A notice can carry a file, and an invitation can reach somebody who cannot open the node.
 
 **Waking up later.** An outcome can ask for a runner to run at a moment. That is how a reminder arrives ten minutes before. It can also run as the person who asked, with their personal records and the access they have by then. So a message for tomorrow waits where nobody else sees it. Both are saved with the change or not at all.
 
@@ -97,7 +97,7 @@ Most drivers use none of these.
 
 [`tests/beside.rs`](../crates/nbk-driver-test/tests/beside.rs) has an example.
 
-**Only for somebody who is really there.** A vault must not open for whoever sits down at an unlocked computer. `cx.proved(Duration::from_secs(60))?` lets the call go on if the person showed who they are within the last minute, with a passkey or a code, through what they are using now. If not, it gives `Error::Prove`. The screen asks them then, with `proven(auth, …)` from `@node-black/app`, and does the same call again. In a terminal that is `nbk prove`.
+**Only for somebody who is really there.** A vault must not open for whoever sits down at an unlocked computer. `cx.proved(Duration::from_secs(60))?` lets the call go on if the person showed who they are within the last minute, with a passkey or a code, through what they are using now. If not, it gives `Error::Prove`. The app asks them then, by itself, and does the same call again. In a terminal that is `nbk prove`.
 
 - Ask in every call that gives something out: opening, copying and exporting. A screen that asked once protects nothing.
 - The time is yours to choose, or whoever makes the node chooses it in the settings. The core remembers it for an hour, so that is the most.
@@ -170,7 +170,7 @@ Facts are what people narrow a search with. Any name works, as in `status:done`.
 
 | Fact | Holds |
 | --- | --- |
-| `from`, `to`, `cc` | The ID of a user, or a name and an address |
+| `from`, `to`, `cc` | The ID of an avatar, or a name and an address |
 | `who` | Users it is about |
 | `has` | What comes with it: `file`, `link`, `picture`. For `has:file`. |
 | Yes or no, such as `done` | For `is:done` and `-is:done` |
