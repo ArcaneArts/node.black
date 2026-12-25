@@ -4,6 +4,7 @@
 
 import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollFrames, start, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
+import { CALENDAR } from './check-calendar.ts';
 import { CHAT } from './check-chat.ts';
 import { FILE } from './check-file.ts';
 import { MAIL } from './check-mail.ts';
@@ -297,17 +298,15 @@ const CHECKS: Check[] = [
     name: 'actions: one from a manifest gets a form, and says what is missing', at: '/at/projects/api', on: desktop,
     async run(page) {
       await page.locator(row('launch')).click({ button: 'right' });
-      await page.getByRole('menuitem', { name: 'Add an event' }).click();
-      await dialog(page).getByRole('button', { name: 'Add an event' }).click();
+      await page.getByRole('menuitem', { name: 'Add event' }).click();
+      await dialog(page).getByRole('button', { name: 'Add event' }).click();
       await dialog(page).getByText('Title is needed').waitFor();
       await dialog(page).getByRole('textbox', { name: 'Title' }).fill('Regatta');
-      await dialog(page).getByRole('button', { name: 'Starts' }).click();
-      await page.getByRole('button', { name: 'Thu 31 Dec' }).click();
-      await page.keyboard.press('Escape');
-      await dialog(page).getByRole('button', { name: 'Add an event' }).click();
-      await page.getByText('Add an event: launch').waitFor();
-      await page.goto(new URL('/apps/example-calendar', page.url()).href);
-      await page.locator(row('Launch call')).waitFor();
+      await dialog(page).getByRole('textbox', { name: /^Starts/ }).fill('2026-12-31');
+      await dialog(page).getByRole('button', { name: 'Add event' }).click();
+      await page.getByText('Add event: launch').waitFor();
+      await page.goto(new URL('/apps/calendar', page.url()).href);
+      await page.getByRole('button', { name: /^Launch call/ }).first().waitFor();
     },
   },
   {
@@ -359,7 +358,7 @@ const CHECKS: Check[] = [
       same(await page.evaluate(() => document.getAnimations().length), 0, 'animations');
     },
   },
-  ...['/at/projects/api', '/at/projects/api?share=node:api', '/shared?me=claude', '/apps/example-calendar'].map((at): Check => ({
+  ...['/at/projects/api', '/at/projects/api?share=node:api', '/shared?me=claude', '/apps/calendar'].map((at): Check => ({
     name: `fits a small phone: ${at}`, at, on: { ...phone, viewport: { width: 320, height: 568 } },
     async run(page) {
       await page.waitForTimeout(200);
@@ -372,8 +371,8 @@ const CHECKS: Check[] = [
       await page.evaluate(() => navigator.serviceWorker.ready);
       await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
       await page.context().setOffline(true);
-      await page.goto(new URL('/apps/example-calendar', page.url()).href);
-      await page.locator(row('Launch call')).waitFor();
+      await page.goto(new URL('/apps/calendar', page.url()).href);
+      await page.getByRole('button', { name: /^Launch call/ }).first().waitFor();
       await page.context().setOffline(false);
     },
   },
@@ -392,4 +391,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...FILE, ...MAIL, ...USER, ...SIGN_IN, ...CHAT], await start((to) => to.slice(1), { mode: 'made-up' }));
+await runChecks([...CHECKS, ...CALENDAR, ...FILE, ...MAIL, ...CHAT, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));

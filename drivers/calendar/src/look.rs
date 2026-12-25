@@ -80,7 +80,24 @@ pub async fn look(book: &Book<'_>, given: &Fields) -> Result<Outcome> {
         .take(limit)
         .map(|(_, event)| event)
         .collect();
-    Ok(Outcome::default().reply(json!({ "events": events, "more": more })))
+    let mut reply = json!({ "events": events, "more": more });
+    // How whoever looks likes to see it, so a screen has to ask only once.
+    let settings = cx.settings().await?;
+    let mine = cx
+        .find("mine", "mine")
+        .await?
+        .unwrap_or_else(|| Record::new("mine", "mine"));
+    let color = mine.fields.get("color").or_else(|| settings.get("color"));
+    if let Some(color) = color.filter(|c| c.is_string()) {
+        reply["color"] = color.clone();
+    }
+    if mine.yes("hidden") {
+        reply["hidden"] = true.into();
+    }
+    if cx.find("feed", "feed").await?.is_some() {
+        reply["follows"] = true.into();
+    }
+    Ok(Outcome::default().reply(reply))
 }
 
 fn has(fields: &Fields, word: &str) -> bool {
@@ -161,7 +178,7 @@ pub async fn open(book: &Book<'_>, event: &Record, given: &Fields) -> Result<Out
     let mut out = brief(&whole.series, &one, whole.fields(&one), &viewer, &mine);
     let part = &whole.series.parts[one.part];
     let fields = whole.fields(&one);
-    for field in ["notes", "links"] {
+    for field in ["notes", "links", "touched"] {
         if let Some(value) = fields.get(field) {
             out[field] = value.clone();
         }

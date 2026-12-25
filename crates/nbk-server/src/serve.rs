@@ -7,7 +7,7 @@ use crate::{kinds, live, operations, sign_in, uploads};
 use axum::extract::{Request, State};
 use axum::http::{Extensions, HeaderMap, header};
 use axum::response::Response;
-use axum::routing::{any, post};
+use axum::routing::{any, get, post};
 use axum::{Extension, Router};
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use hyper_util::server::conn::auto::Builder;
@@ -67,6 +67,7 @@ fn routes(door: Arc<Door>) -> Router {
         .route("/v1/live", any(live::live))
         .route("/v1/{operation}", any(operations::operation))
         .route("/uploads/{id}", any(uploads::upload))
+        .route("/auth/about", get(sign_in::about))
         .route("/auth/{step}", post(sign_in::step))
         .fallback(other)
         .layer(CompressionLayer::new().compress_when(WorthIt))

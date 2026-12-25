@@ -263,7 +263,7 @@ const DAY = 86_400_000;
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
 /** A month to pick a day from. The marks show days that have something. */
-export function Month({ value, onPick, marks, min }: {
+export function Month({ value, onPick, marks, min, at, band }: {
   /** Any moment in the day that is picked. */
   value: number | null;
   /** Gets the first moment of the day. */
@@ -271,6 +271,12 @@ export function Month({ value, onPick, marks, min }: {
   /** The colors of what is on a day. */
   marks?: (day: number) => readonly (Tint | 'none')[];
   min?: number | undefined;
+  /** Beside something that shows days, such as a week: any moment in the month
+   * to turn to. It turns again when this changes. Today is solid then, since
+   * nothing is picked here. */
+  at?: number | undefined;
+  /** The first and the last day that are on show there. */
+  band?: readonly [number, number] | undefined;
 }) {
   const { now } = useHost();
   const words = useWords();
@@ -280,7 +286,12 @@ export function Month({ value, onPick, marks, min }: {
   const noon = (day: number) => day + DAY / 2;
   const numberOf = (day: number) => Number(words.day(noon(day)).split(' ')[0]);
   const firstOf = (day: number) => words.midnight(noon(day) - (numberOf(day) - 1) * DAY);
-  const [month, setMonth] = useState(() => firstOf(picked ?? today));
+  const turned = at === undefined ? null : firstOf(words.midnight(at));
+  const [month, setMonth] = useState(() => turned ?? firstOf(picked ?? today));
+  useEffect(() => {
+    if (turned !== null) setMonth(turned);
+  }, [turned]);
+  const [from, to] = band ? [words.midnight(band[0]), words.midnight(band[1])] : [1, 0];
   const [focus, setFocus] = useState(picked ?? today);
   const box = useRef<HTMLDivElement>(null);
   const weekday = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(words.weekday(noon(month)).slice(0, 3));
@@ -296,7 +307,7 @@ export function Month({ value, onPick, marks, min }: {
     requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[data-day][tabindex="0"]')?.focus());
   };
   return (
-    <div className="nb-month" ref={box}>
+    <div className="nb-month" data-beside={at !== undefined || undefined} ref={box}>
       <header>
         <b aria-live="polite">{name}</b>
         <button type="button" className="nb-act" data-kind="icon" aria-label="Month before" onClick={() => turn(-1)}><ChevronLeft size={16} /></button>
@@ -313,11 +324,11 @@ export function Month({ value, onPick, marks, min }: {
         }}
       >
         {WEEKDAYS.map((one) => <span key={one} aria-hidden>{one}</span>)}
-        {days.map((day) => {
+        {days.map((day, i) => {
           const outside = firstOf(day) !== month;
           const has = marks?.(day) ?? [];
           return (
-            <button key={day} type="button" data-day aria-label={words.weekday(noon(day))} aria-pressed={day === picked} data-today={day === today || undefined} data-outside={outside || undefined} tabIndex={day === focus || (!days.includes(focus) && day === month) ? 0 : -1} disabled={min !== undefined && day < words.midnight(min)} onClick={() => { setFocus(day); onPick(day); }}>
+            <button key={day} type="button" data-day aria-label={words.weekday(noon(day))} aria-pressed={day === picked} data-today={day === today || undefined} aria-current={day === today ? 'date' : undefined} data-band={from <= day && day <= to || undefined} data-from={day === from || i % 7 === 0 || undefined} data-to={day === to || i % 7 === 6 || undefined} data-outside={outside || undefined} tabIndex={day === focus || (!days.includes(focus) && day === month) ? 0 : -1} disabled={min !== undefined && day < words.midnight(min)} onClick={() => { setFocus(day); onPick(day); }}>
               {numberOf(day)}
               {has.length > 0 && <i aria-hidden>{has.slice(0, 3).map((tint, i) => <u key={i} style={tint === 'none' ? undefined : { background: `var(--tint-${tint})` }} />)}</i>}
             </button>

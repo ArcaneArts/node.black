@@ -28,5 +28,6 @@ fn it_works_against_the_real_server() {
     test.args(["--test", "--test-timeout=120000"]);
     test.arg(client().join("test/against-nbk.ts"));
     test.env("NBK", env!("CARGO_BIN_EXE_nbk"));
+    test.env("NBK_ALLOW_ROOT", "1");
     assert!(test.status().expect("node 24 runs").success());
 }

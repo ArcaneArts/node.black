@@ -224,14 +224,14 @@ async fn whoever_is_cut_off_hears_nothing_more() {
     let mut one = open(&server, &server.program("sam")).await.ok().unwrap();
     one.watch(json!({"id": 2})).await;
     off(&mut one).await;
-    assert_eq!(one.closed().await, 4401);
+    assert_eq!(one.closed().await, 4403);
     // While it only has a line, at the next thing it wants.
     let mut two = open(&server, &server.program("sam")).await.ok().unwrap();
     off(&mut two).await;
     two.say(json!({"id": 3, "op": "get", "ref": "/legal"}))
         .await;
-    assert_eq!(two.next().await["error"]["error"], "signed_out");
-    assert_eq!(two.closed().await, 4401);
+    assert_eq!(two.next().await["error"]["error"], "cut_off");
+    assert_eq!(two.closed().await, 4403);
 }
 
 #[tokio::test]
