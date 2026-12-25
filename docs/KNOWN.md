@@ -152,7 +152,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Trouble, such as a failing pull request, shows on its own row and beside the list of the folder it is in. It does not show on a closed folder, or further up.
 - Someone who shares with an avatar and cannot open its page is told that its Admins can connect AIs to it, without their names. The core does not say who they are.
 - Above 300 things in a folder, rows do not say what is going on with them.
-- Sorting by date or size brings the whole folder first.
+- Sorting by date or size brings the whole folder first. With 50,000 files that took 1.7 seconds, and 8.5 the first time after a start. See [SPEED.md](SPEED.md).
 
 ## Client
 
@@ -178,6 +178,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
+- Asking for every node of a kind there is very much of, such as all files, goes through all of them, also for somebody who can open few. With 2 million files that took 17 seconds. No app asks that, but a program or an AI can.
 - What points at something from inside a text is found when the search index reads that text, so it can be a moment late, and is missing for texts above 8 MB.
 - Allowing a server in your own network has no button yet. It takes `allow_servers` over HTTP.
 - A server that reaches itself through its router, by the router's public address, is not recognized as this computer.
@@ -251,6 +252,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Server
 
+- When the server is told to end, one of its threads sometimes panics, because the runtime under it is gone already. It was seen in both of the larger measuring runs and in none of the small ones. What the thread was doing was not looked into.
 - A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
 - Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
