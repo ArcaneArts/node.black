@@ -252,7 +252,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Server
 
-- When the server is told to end, one of its threads sometimes panics, because the runtime under it is gone already. It was seen in both of the larger measuring runs and in none of the small ones. What the thread was doing was not looked into.
+- When the server is told to end, one of its threads sometimes panics, because the runtime under it is gone already. It was seen in three of five measuring runs, all on Linux. What the thread was doing was not looked into.
 - A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
 - Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
