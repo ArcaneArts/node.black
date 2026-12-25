@@ -51,7 +51,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## The demo
 
 - Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
-- Repositories, tables, mail, comments and notices are not in it yet. Each comes once `nbk` can hold it.
+- Repositories and mail are not in it yet. Each comes once `nbk` can hold it.
 - Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
 - There is no video in it, because we do not make one ourselves.
 
@@ -117,7 +117,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
 - There is no preview for PDFs and office documents. They can be downloaded.
-- Comments on words are only in the list. The page does not mark the words, and new ones cannot point at any.
 - An older version of a page does not show what it changed. Code does.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
 - Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
