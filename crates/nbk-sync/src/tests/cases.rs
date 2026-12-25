@@ -1289,6 +1289,47 @@ fn a_file_that_changes_while_it_is_read_is_not_sent() {
     assert_eq!(odd.case.there().len(), 1);
 }
 
+/// Dana replaces a folder with a file that was in it. On Sam's disk the file has to go
+/// where the folder still is, and that cannot go before the file has left. A random play
+/// found the two waiting for each other for good.
+#[test]
+fn a_file_takes_the_place_of_the_folder_it_was_in() {
+    let mut case = Case::new();
+    fs::create_dir(case.at("plans")).unwrap();
+    fs::create_dir_all(case.at("deep/more")).unwrap();
+    case.write("plans/one.txt", "plans");
+    case.write("deep/one.txt", "deep");
+    case.write("deep/more/two.txt", "two");
+    case.settle();
+    case.play.actors[SAM].line.plug(false);
+    let to = |from: &str, name: &str| op::Move {
+        r#ref: from.parse().unwrap(),
+        to: Some(id(TOP).into()),
+        name: Some(name.into()),
+        base: None,
+        rename: false,
+    };
+    let trash = |what: &str| op::Trash {
+        r#ref: what.parse().unwrap(),
+        base: None,
+    };
+    case.dana(to("/plans/one.txt", "aside"));
+    case.dana(trash("/plans"));
+    case.dana(to("/aside", "plans"));
+    // The same with a folder two floors down.
+    case.dana(to("/deep/more", "aside"));
+    case.dana(trash("/deep"));
+    case.dana(to("/aside", "deep"));
+    case.play.actors[SAM].line.plug(true);
+    case.settle();
+    case.both_are(&[
+        ("deep", None),
+        ("deep/two.txt", Some("two")),
+        ("plans", Some("plans")),
+    ]);
+    assert_eq!((case.folder().left, case.whys()), (0, vec![]));
+}
+
 /// Somebody switches "Always sync" off because their disk is full. Then the room has to
 /// be free, and not only the files gone from where people see them.
 #[test]
@@ -1689,7 +1730,11 @@ fn what_was_written_over_holds_nothing_up() {
 /// Tests are worth something only if they fail when it is wrong.
 #[test]
 fn flaws_on_the_disk_are_noticed() {
-    let tests: [(&'static str, fn()); 15] = [
+    let tests: [(&'static str, fn()); 16] = [
+        (
+            "waits for something that has left already",
+            a_file_takes_the_place_of_the_folder_it_was_in,
+        ),
         (
             "keeps what nobody wants here any more",
             what_nobody_keeps_any_more_takes_no_room,

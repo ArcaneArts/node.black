@@ -670,6 +670,12 @@ impl Put<'_> {
         if row.is_folder {
             let mut empty = true;
             for inside in self.it.db.read(|c| rows_in(c, self.root.id, node))? {
+                if self.is_parked(&inside.node)
+                    && !broken!("waits for something that has left already")
+                {
+                    // It has left, and perhaps for the very place of this folder.
+                    continue;
+                }
                 if wanted.contains(&inside.node) {
                     // It goes somewhere else first.
                     self.later = true;

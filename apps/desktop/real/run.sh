@@ -106,6 +106,11 @@ soon '[ "$(curl -s "$server/v1/read?ref=/booking/large.bin" -H "authorization: B
 soon 'cat "$disk"/booking/both*.md | grep -q "in a browser" && cat "$disk"/booking/both*.md | grep -q "on the Mac"' "changed on both sides, both are kept"
 soon 'tray | grep -q "Everything is in step"' "and everything is in step"
 
+echo "The lid is closed for a while"
+# As far as anybody can tell without sending the whole Mac to sleep: the app does not run, and the clock goes on.
+kill -STOP $running; ask sam write '{"ref":"/booking/train.md","text":"written elsewhere\n"}' > /dev/null; echo "right before it closed" > "$disk/booking/lid.md"; sleep 25; kill -CONT $running
+soon 'grep -q "written elsewhere" "$disk/booking/train.md"' "what others did is here at once"; soon 'reads /booking/lid.md | grep -q "right before"' "and what was saved last goes out"
+
 echo "Pause, and off this Mac"
 page tray 'await press("More for Pause"); await press("For an hour"); return 1' > /dev/null; soon 'tray | grep -q "^.Paused"' "paused"
 echo "later" > "$disk/booking/later.md"; sleep 4; is 'reads /booking/later.md | grep -q not_found' "nothing goes out"

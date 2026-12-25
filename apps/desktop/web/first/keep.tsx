@@ -77,7 +77,8 @@ export function KeepHere({ device, keeps, onDone }: {
       {over ? <Strip title={`${size(takes)} do not fit.`}>{device[0]?.toUpperCase()}{device.slice(1)} has {size(free)} free.</Strip>
         : free !== null && <Text quiet small>{takes > 0 ? `${some}${size(takes)} of the ${size(free)} that are free` : `${size(free)} are free`}</Text>}
       <Act plain do={{ label: 'Sync a folder I have', icon: FolderPlus, does: () => void keeps.bring().then((name) => { if (name) say(`${name} is syncing`); }, (e: unknown) => say(e instanceof Error ? e.message : String(e))) }} />
-      <Switch name={`Start with ${device}`} note={`${device === 'this Mac' ? 'In the menu bar' : 'Beside the clock'}, without a window. Then everything is in step before you look.`} on={starts} onSwitch={setStarts} />
+      {/* "Not now" keeps nothing, so there is nothing to switch either. */}
+      {!away && <Switch name={`Start with ${device}`} note={`${device === 'this Mac' ? 'In the menu bar' : 'Beside the clock'}, without a window. Then everything is in step before you look.`} on={starts} onSwitch={setStarts} />}
       {away && <Act main do={{ label: 'Try again', does: () => setRound(round + 1) }} />}
       {/* Nobody has chosen anything while there is nothing to choose from. */}
       {away ? <Act plain do={{ label: 'Not now', does: onDone }} /> : <Act
