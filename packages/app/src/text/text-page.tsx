@@ -28,8 +28,9 @@ export interface TextPageProps {
   beside?: ReactNode;
   /** Puts the cursor in the text. */
   focus?: boolean;
-  /** After every change somebody makes here, and once the text is there. */
-  onText?: (text: string, editor: Editor) => void;
+  /** Once the text is there, and after every change. `typed` is whether somebody
+   * made it here. */
+  onText?: (text: string, typed: boolean) => void;
 }
 
 /** What a comment on words is about, as the core found it. */

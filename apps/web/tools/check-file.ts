@@ -259,9 +259,9 @@ export const FILE: Check[] = [
       // The same line, at the same moment.
       await writeAfter(page, 'Payments. Dana still', ' Again.');
       await wire(page, 'write', { ref: 'node:brief', text: (await textOf(page)).replace('one season. Mine.', 'two seasons.') }, 'dana');
-      await page.getByText('Yours is beside it, as launch brief, Sam.md').waitFor();
+      await page.getByText('Yours is beside it, as launch brief (from Sam).md').waitFor();
       must((await textOf(page)).includes('two seasons.'), 'Dana lost their words');
-      must((await textOf(page, '/projects/api/launch brief, Sam.md')).includes('one season. Mine. Again.'), 'Sam lost their words');
+      must((await textOf(page, '/projects/api/launch brief (from Sam).md')).includes('one season. Mine. Again.'), 'Sam lost their words');
       await page.locator('.nb-canvas .cm-content', { hasText: 'two seasons.' }).waitFor();
     },
   },

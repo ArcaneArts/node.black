@@ -2484,6 +2484,7 @@ dependencies = [
  "nbk-files",
  "nbk-formats",
  "nbk-mail",
+ "nbk-notes",
  "nbk-remote",
  "nbk-repository",
  "nbk-search",
@@ -2659,6 +2660,17 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "nbk-notes"
+version = "0.0.0"
+dependencies = [
+ "nbk-driver",
+ "nbk-driver-test",
+ "pulldown-cmark",
+ "serde_json",
  "tokio",
 ]
 
