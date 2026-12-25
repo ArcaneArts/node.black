@@ -1,9 +1,10 @@
 // A form made from the definitions of its fields, the same ones a driver
 // declares for its actions and records.
 
-import { Paperclip, X } from 'lucide-react';
+import { Braces, Paperclip, X } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import './form.css';
+import { ActMenu } from './acts.tsx';
 import { Addresses, type Reachable, readAddresses, wrongAddress, writeAddress } from './addresses.tsx';
 import { OneOf, SomeOf, Switch } from './choose.tsx';
 import { useHost, useWords } from './host.tsx';
@@ -43,6 +44,10 @@ export interface Field {
   pick?: ((done: (ref: string) => void) => void) | undefined;
   /** For a node: how the picked one looks. */
   shows?: ((ref: string) => Lead & { name: string }) | undefined;
+  /** For text: what can be put into it, such as a value that is only known
+   * later. A button beside the name lists them. `text` goes in where the cursor
+   * is. */
+  puts?: readonly { text: string; name: string; group?: string }[] | undefined;
   /** Shown only when this is true of what was filled in so far. */
   when?: ((values: Values) => boolean) | undefined;
 }
@@ -146,11 +151,33 @@ function FieldView({ field, value, wrong, first, onSet }: { field: Field; value:
   if (field.holds === 'bool') return <div data-field={field.id}><Switch name={field.name} note={field.help} on={value === true} onSwitch={onSet} /></div>;
   return (
     <div className="nb-field" data-field={field.id} data-first={first || undefined} data-wrong={wrong !== undefined || undefined}>
-      <label htmlFor={id}>{field.name}</label>
+      {field.puts && field.puts.length > 0
+        ? <span className="nb-field-top"><label htmlFor={id}>{field.name}</label><Puts id={id} field={field} value={value} onSet={onSet} /></span>
+        : <label htmlFor={id}>{field.name}</label>}
       <Input id={id} field={field} value={value} onSet={onSet} />
       {(wrong ?? field.help) && <small role={wrong ? 'alert' : undefined}>{wrong ?? field.help}</small>}
     </div>
   );
+}
+
+/** Lists what can be put into a text, and puts it where the cursor is. */
+function Puts({ id, field, value, onSet }: { id: string; field: Field; value: Value | undefined; onSet: (to: Value) => void }) {
+  const put = (text: string) => {
+    const input = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
+    const now = typeof value === 'string' ? value : '';
+    const [from, to] = [input?.selectionStart ?? now.length, input?.selectionEnd ?? now.length];
+    onSet(now.slice(0, from) + text + now.slice(to));
+    // After the menu has given the focus back, so that typing goes on behind it.
+    setTimeout(() => {
+      input?.focus();
+      input?.setSelectionRange(from + text.length, from + text.length);
+    }, 60);
+  };
+  const acts = (field.puts ?? []).flatMap((one, i, all) => [
+    ...(i > 0 && one.group !== all[i - 1]?.group ? ['-' as const] : []),
+    { id: `put.${one.text}`, label: one.name, does: () => put(one.text) },
+  ]);
+  return <ActMenu acts={acts} on={undefined} about={field.name} label="Put in" icon={Braces} />;
 }
 
 function Input({ id, field, value, onSet }: { id: string; field: Field; value: Value | undefined; onSet: (to: Value) => void }) {
