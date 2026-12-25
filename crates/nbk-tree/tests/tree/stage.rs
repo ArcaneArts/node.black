@@ -1,5 +1,6 @@
 //! A small organization on real storage, and drivers to try things with.
 
+use crate::hooked::{AfterEdit, Hooked};
 use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Error, Limits, Op};
 use nbk_driver::*;
 use nbk_store::Store;
@@ -17,6 +18,7 @@ pub struct Stage {
     pub dana: Caller,
     pub clock: Arc<AtomicI64>,
     pub trouble: Arc<Mutex<Vec<String>>>,
+    pub after_edit: AfterEdit,
     folder: tempfile::TempDir,
 }
 
@@ -24,10 +26,14 @@ fn open(
     folder: &std::path::Path,
     clock: &Arc<AtomicI64>,
     trouble: &Arc<Mutex<Vec<String>>>,
+    after_edit: &AfterEdit,
 ) -> Tree {
     let (clock, trouble) = (clock.clone(), trouble.clone());
     Tree::open(Setup {
-        storage: Arc::new(Store::open(folder).unwrap()),
+        storage: Arc::new(Hooked {
+            store: Store::open(folder).unwrap(),
+            after_edit: after_edit.clone(),
+        }),
         drivers: vec![
             Arc::new(Basics),
             Arc::new(Lists),
@@ -62,7 +68,8 @@ impl Stage {
         let folder = tempfile::tempdir().unwrap();
         let clock = Arc::new(AtomicI64::new(1_798_128_000_000));
         let trouble = Arc::default();
-        let tree = open(folder.path(), &clock, &trouble);
+        let after_edit = AfterEdit::default();
+        let tree = open(folder.path(), &clock, &trouble, &after_edit);
         assert!(tree.is_new());
         let code = tree.found("Tidewater", "Dana").await.unwrap().code;
         let dana = enter(&tree, &code).await;
@@ -71,6 +78,7 @@ impl Stage {
             dana,
             clock,
             trouble,
+            after_edit,
             folder,
         }
     }
@@ -82,15 +90,17 @@ impl Stage {
             dana,
             clock,
             trouble,
+            after_edit,
             folder,
         } = self;
         drop(tree);
-        let tree = open(folder.path(), &clock, &trouble);
+        let tree = open(folder.path(), &clock, &trouble, &after_edit);
         Self {
             tree,
             dana,
             clock,
             trouble,
+            after_edit,
             folder,
         }
     }

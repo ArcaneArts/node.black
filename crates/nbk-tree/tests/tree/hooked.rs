@@ -1,0 +1,233 @@
+//! Real storage, with a moment in it where a test can do something: right after
+//! an edit is on disk, and before whoever made it hears of it.
+
+use nbk_driver::{Blob, Moved, Query, Record, Tally, Time, Value};
+use nbk_store::*;
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+/// What to do after the next edit. Once.
+pub type AfterEdit = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+
+pub struct Hooked {
+    pub store: Store,
+    pub after_edit: AfterEdit,
+}
+
+impl Storage for Hooked {
+    fn create(&self, create: Create) -> Result<Saved> {
+        self.store.create(create)
+    }
+    fn save(&self, save: Save) -> Result<Saved> {
+        self.store.save(save)
+    }
+    fn edit(&self, edit: Edit) -> Result<Saved> {
+        self.store.edit(edit)
+    }
+    fn edit_all(&self, edits: Vec<Edit>) -> Result<Vec<Saved>> {
+        let saved = self.store.edit_all(edits);
+        let then = self.after_edit.lock().unwrap().take();
+        if let Some(then) = then {
+            then();
+        }
+        saved
+    }
+    fn delete(&self, delete: Delete) -> Result<Saved> {
+        self.store.delete(delete)
+    }
+    fn put_blob(&self, label: &str, from: &mut dyn Read) -> Result<Held> {
+        self.store.put_blob(label, from)
+    }
+    fn read_blob(&self, id: &str) -> Result<Box<dyn Read + Send>> {
+        self.store.read_blob(id)
+    }
+    fn read_blob_from(&self, id: &str, from: u64) -> Result<Box<dyn Read + Send>> {
+        self.store.read_blob_from(id, from)
+    }
+    fn entry(&self, node: &str) -> Result<Entry> {
+        self.store.entry(node)
+    }
+    fn children(&self, node: &str, after: Option<&str>, limit: usize) -> Result<Vec<Entry>> {
+        self.store.children(node, after, limit)
+    }
+    fn all_children(&self, node: &str, after: Option<&str>, limit: usize) -> Result<Vec<Entry>> {
+        self.store.all_children(node, after, limit)
+    }
+    fn child(&self, node: &str, name: &str) -> Result<Option<Entry>> {
+        self.store.child(node, name)
+    }
+    fn trashed(&self, before: Option<(Time, String)>, limit: usize) -> Result<Vec<Entry>> {
+        self.store.trashed(before, limit)
+    }
+    fn of_kinds(
+        &self,
+        kinds: &[&str],
+        after: Option<(&str, &str)>,
+        limit: usize,
+    ) -> Result<Vec<Entry>> {
+        self.store.of_kinds(kinds, after, limit)
+    }
+    fn all_limited(&self) -> Result<Vec<String>> {
+        self.store.all_limited()
+    }
+    fn shared_with(&self, user: &str) -> Result<Vec<(String, Share)>> {
+        self.store.shared_with(user)
+    }
+    fn settings(&self, node: &str) -> Result<Value> {
+        self.store.settings(node)
+    }
+    fn shares(&self, node: &str) -> Result<BTreeMap<String, Share>> {
+        self.store.shares(node)
+    }
+    fn accounts(&self) -> Result<BTreeMap<String, Account>> {
+        self.store.accounts()
+    }
+    fn usage(&self, node: &str) -> Result<BTreeMap<String, Usage>> {
+        self.store.usage(node)
+    }
+    fn total(&self, node: &str) -> Result<Usage> {
+        self.store.total(node)
+    }
+    fn changes(&self, after: i64, limit: usize) -> Result<Vec<Changed>> {
+        self.store.changes(after, limit)
+    }
+    fn changes_of(&self, node: &str, before: Option<i64>, limit: usize) -> Result<Vec<Changed>> {
+        self.store.changes_of(node, before, limit)
+    }
+    fn changes_by(
+        &self,
+        user: &str,
+        through: Option<&str>,
+        since: Time,
+        limit: usize,
+    ) -> Result<Vec<Changed>> {
+        self.store.changes_by(user, through, since, limit)
+    }
+    fn changed_by_request(&self, request: &str) -> Result<Vec<i64>> {
+        self.store.changed_by_request(request)
+    }
+    fn keep(&self, all: Vec<Keep>) -> Result<()> {
+        self.store.keep(all)
+    }
+    fn kept(&self, kind: &str, key: &str) -> Result<Option<Kept>> {
+        self.store.kept(kind, key)
+    }
+    fn kept_by(&self, kind: &str, owner: Option<&str>) -> Result<Vec<Kept>> {
+        self.store.kept_by(kind, owner)
+    }
+    fn contents(&self, node: &str) -> Result<Seen<Option<Blob>>> {
+        self.store.contents(node)
+    }
+    fn versions(&self, node: &str) -> Result<Vec<Version>> {
+        self.store.versions(node)
+    }
+    fn memo(&self, node: &str, runner: &str) -> Result<Value> {
+        self.store.memo(node, runner)
+    }
+    fn record(&self, node: &str, kind: &str, id: &str) -> Result<Seen<Option<Record>>> {
+        self.store.record(node, kind, id)
+    }
+    fn records(&self, node: &str, query: &Query) -> Result<Seen<Vec<Record>>> {
+        self.store.records(node, query)
+    }
+    fn tally(
+        &self,
+        node: &str,
+        query: &Query,
+        by: Option<&str>,
+        sums: &[&str],
+    ) -> Result<Seen<Vec<Tally>>> {
+        self.store.tally(node, query, by, sums)
+    }
+    fn point(&self, from: &str, to: Vec<String>) -> Result<()> {
+        self.store.point(from, to)
+    }
+    fn pointing_at(
+        &self,
+        node: &str,
+        after: Option<&Pointer>,
+        limit: usize,
+    ) -> Result<Vec<Pointer>> {
+        self.store.pointing_at(node, after, limit)
+    }
+    fn changed(
+        &self,
+        node: &str,
+        kind: &str,
+        after: Rev,
+        limit: usize,
+    ) -> Result<Seen<Vec<Moved>>> {
+        self.store.changed(node, kind, after, limit)
+    }
+    fn mentions(&self, node: &str, blob: &str) -> Result<bool> {
+        self.store.mentions(node, blob)
+    }
+    fn changed_in(&self, node: &str, rev: Rev) -> Result<Vec<(String, String, Was)>> {
+        self.store.changed_in(node, rev)
+    }
+    fn history(&self, node: &str, kind: &str, id: &str) -> Result<Vec<Was>> {
+        self.store.history(node, kind, id)
+    }
+    fn secret(&self, node: &str, name: &str) -> Result<Option<Secret>> {
+        self.store.secret(node, name)
+    }
+    fn secrets(&self, node: &str) -> Result<Vec<String>> {
+        self.store.secrets(node)
+    }
+    fn folder(&self, node: &str) -> Result<PathBuf> {
+        self.store.folder(node)
+    }
+    fn measure(&self, node: &str) -> Result<u64> {
+        self.store.measure(node)
+    }
+    fn tell(&self, node: &str, by: By, tell: Vec<Tell>) -> Result<()> {
+        self.store.tell(node, by, tell)
+    }
+    fn notices(
+        &self,
+        user: &str,
+        unseen: bool,
+        before: Option<i64>,
+        limit: usize,
+    ) -> Result<Vec<Notice>> {
+        self.store.notices(user, unseen, before, limit)
+    }
+    fn count_unseen(&self, user: &str) -> Result<u64> {
+        self.store.count_unseen(user)
+    }
+    fn see(&self, user: &str, which: Which, at: Time) -> Result<()> {
+        self.store.see(user, which, at)
+    }
+    fn due(&self, by: Time, limit: usize) -> Result<Vec<Due>> {
+        self.store.due(by, limit)
+    }
+    fn next_wake(&self) -> Result<Option<Time>> {
+        self.store.next_wake()
+    }
+    fn opened(&self, opened: Opened) {
+        self.store.opened(opened)
+    }
+    fn activity(&self, ask: &Ask) -> Result<Vec<Logged>> {
+        self.store.activity(ask)
+    }
+    fn openings(&self, ask: &Ask) -> Result<Vec<Opening>> {
+        self.store.openings(ask)
+    }
+    fn tidy(&self) -> Result<()> {
+        self.store.tidy()
+    }
+    fn clean_up(&self) -> Result<Cleaned> {
+        self.store.clean_up()
+    }
+    fn change(&self, number: i64) -> Result<Option<Changed>> {
+        self.store.change(number)
+    }
+    fn answered(&self, node: &str, request: &str) -> Result<Option<Saved>> {
+        self.store.answered(node, request)
+    }
+    fn last_change(&self) -> Result<i64> {
+        self.store.last_change()
+    }
+}
