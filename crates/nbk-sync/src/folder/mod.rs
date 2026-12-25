@@ -392,6 +392,17 @@ pub(crate) fn forget(tx: &Tx<'_>, folder: i64, node: &NodeId) -> Result<()> {
     Ok(())
 }
 
+/// Forgets what is written down as being in a folder that is not. It has no place on
+/// the disk then. If the file is still there, it is found like any other, and if not,
+/// it is put there again.
+fn forget_lost(tx: &Tx<'_>, root: &Root) -> Result<()> {
+    let sql = "DELETE FROM files WHERE folder = ?1 AND parent IS NOT NULL AND parent <> ?2
+               AND NOT EXISTS (SELECT 1 FROM files AS above
+                 WHERE above.folder = ?1 AND above.node = files.parent)";
+    while run(tx, sql, &[&root.id, &root.node.as_str()])? > 0 {}
+    Ok(())
+}
+
 /// Forgets something on the disk with everything in it.
 pub(crate) fn forget_below(tx: &Tx<'_>, folder: i64, node: &NodeId) -> Result<()> {
     for inside in rows_in(tx, folder, node)? {
@@ -605,6 +616,9 @@ impl Inner {
             return Ok(());
         };
         if root.state.is_over() {
+            // Nothing is ever done for it again. Left in the list, it would be its turn
+            // all the time.
+            self.tended().remove(&folder);
             return Ok(());
         }
         let now = self.clock.running();
@@ -639,6 +653,7 @@ impl Inner {
             return Ok(());
         }
         self.finish(&root)?;
+        self.note(|tx| forget_lost(tx, &root))?;
         self.put_copies_aside()?;
         let looked = self.look_at_disk(&root, &top)?;
         let put = match looked {
