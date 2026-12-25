@@ -125,7 +125,7 @@ The same `App` with `only`, and the drivers it needs:
 <App wire={wire} me={me} drivers={[calendar, users]} only="calendar" />
 ```
 
-It begins with that app instead of the tree. Everything else still opens by its address.
+It begins with that app instead of the tree. What the app finds opens in it, also from a link or a notice. Everything else still opens by its address.
 
 An app for a phone or a computer says three more things. `origin` is the address of its server, for links that somebody copies or sends. `share` opens the sheet of the phone, and with it every menu has "Send link". `device` says what is kept there. Where the app moves the page under a finger to go back, it calls `backStill()` in the end, so nothing moves a second time.
 

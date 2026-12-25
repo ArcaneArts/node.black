@@ -118,9 +118,11 @@ export function useOffer<T>(all: Acts<T>, on: T, about?: string): void {
     const key = Symbol('offer');
     offered.set((was) => [...was, { key, about, get all() { return readyAll(now.current.all, now.current.on); } }]);
     const listen = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || (isTyping(e.target) && !e.metaKey && !e.ctrlKey)) return;
-      // A dialog in front has the keyboard.
-      if (document.querySelector('[role=dialog]')) return;
+      // An arrow with Alt writes nothing, so it also works from a field.
+      const writes = !e.metaKey && !e.ctrlKey && !(e.altKey && e.key.startsWith('Arrow'));
+      if (e.defaultPrevented || (isTyping(e.target) && writes)) return;
+      // A dialog or a menu in front has the keyboard.
+      if (document.querySelector('[role=dialog], [role=menu]')) return;
       if (pressIn(e, now.current.all, now.current.on)) e.preventDefault();
     };
     addEventListener('keydown', listen);

@@ -1,10 +1,11 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
-// ?plug=off, ?slow, ?out, ?app for what an app for a phone has, ?tasks for lists
-// that mail can add to, ?big for an inbox with that many conversations, ?large
-// for a channel with 100,000 messages, and ?rows for a table with that many rows. ?events for that many in
-// a year, or ?events=none for nobody with a calendar. ?invited brings an
-// invitation and an answer to one.
+// ?plug=off, ?slow, ?out, ?tasks for lists that mail can add to, ?big for an
+// inbox with that many conversations, ?large for a channel with 100,000
+// messages and 300 more channels, and ?rows for a table with that many rows.
+// ?events for that many in a year, or ?events=none for nobody with a calendar.
+// ?invited brings an invitation and an answer to one. ?only=chat is the app that
+// is only that one, and ?app what every app for a phone has.
 // Never part of what a server sends.
 
 import { type Auth, backStill, madeUpDevice, Start } from '@node-black/app';
@@ -86,4 +87,4 @@ const signIn = auth();
 // With ?app it is inside an app for a phone, where the page has another address
 // than the server, and there is a sheet for sending things.
 const inApp = asked.has('app') ? { origin: 'https://files.example.org', share: (what: object) => { Object.assign(window, { sent: what }); } } : { share: null };
-export default () => <Start {...inApp} wire={wire} auth={signIn} drivers={drivers} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;
+export default () => <Start {...inApp} {...(asked.get('only') && { only: asked.get('only') ?? '' })} wire={wire} auth={signIn} drivers={drivers} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;
