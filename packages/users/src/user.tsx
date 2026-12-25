@@ -273,7 +273,7 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
   const nameOf = (one: { id: string; name: string }) => (one.id === me?.user.id ? 'You' : one.name);
   const row = (one: Connection): Row & Connection => ({
     ...one, icon: one.kind === 'key' ? KeyRound : one.kind === 'ai' ? Plug : Laptop, dim: !one.on,
-    note: !one.on ? (one.kind === 'device' ? 'Signed out' : 'Cut off') : `${one.made_by.id !== who ? `Made by ${nameOf(one.made_by)}, ` : ''}${one.used === null ? 'not used yet' : now - one.used < 120_000 ? 'in use now' : `used ${ago(one.used)}`}`,
+    note: !one.on ? (one.kind === 'device' ? 'Signed out' : 'Cut off') : `${one.made_by.id !== who ? `Made by ${nameOf(one.made_by)}, ` : ''}${one.used === null ? (one.kind === 'browser' ? `signed in ${ago(one.made)}` : 'not used yet') : now - one.used < 120_000 ? 'in use now' : `used ${ago(one.used)}`}`,
   });
   const parts = usage ? [
     ...usage.inside.map((one) => ({ id: one.ref, name: one.name, size: one.bytes, to: toRef(one.ref) })),

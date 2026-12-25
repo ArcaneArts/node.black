@@ -719,13 +719,13 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const some = version.text?.slice(from ?? 0, to ?? undefined);
       return { name: node.name, rev: version.rev, blob: { id: `${node.id}-${version.rev}`, bytes: version.bytes ?? 0 }, bytes: version.bytes ?? null, text: some ?? null };
     },
-    write: ({ ref, text, base, blob }, _, bytes) => {
+    write: ({ ref, text, base, blob }, _, sent) => {
       const node = usable(ref);
       const latest = node.versions.at(-1);
       if (base !== undefined && base !== null && latest && latest.rev > base) fail({ error: 'conflict', what: node.name, current: latest.rev });
+      const bytes = blob ? (blobs.get(blob) ?? fail({ error: 'bad_input', field: 'blob', why: 'upload it first' })) : sent;
       const next = bytes?.text ?? text ?? undefined;
-      const old = blob ? node.versions.find((one) => blob === `${node.id}-${one.rev}`) : undefined;
-      node.versions.push({ ...(old ?? { text: next, picture: bytes?.picture, bytes: bytes?.size ?? new TextEncoder().encode(next ?? '').length }), rev: node.rev + 1, by: caller, at: now() });
+      node.versions.push({ text: next, picture: bytes?.picture, bytes: bytes?.size ?? new TextEncoder().encode(next ?? '').length, rev: node.rev + 1, by: caller, at: now() });
       const mine = node.versions.length;
       did(node, 'contents', 'changed {name}', { name: node.name }, () => {
         const before = node.versions[mine - 2];
