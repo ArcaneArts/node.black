@@ -202,8 +202,16 @@ async fn a_picture_has_a_small_copy_and_says_how_large_it_is() {
     let mut body = Files::default().read(&cx, "small.jpg").await.unwrap();
     body.from.read_to_end(&mut small).await.unwrap();
     assert!(small.starts_with(b"\xff\xd8\xff"), "a JPEG");
-    let size = nbk_formats::photo::read(std::io::Cursor::new(small)).unwrap();
+    let size = nbk_formats::photo::read(std::io::Cursor::new(&small)).unwrap();
     assert_eq!((size.width, size.height), (640, 320));
+    // The second time it comes from the ones that were made, and is the same.
+    let files = Files::default();
+    for _ in 0..2 {
+        let mut again = Vec::new();
+        let mut body = files.read(&cx, "small.jpg").await.unwrap();
+        body.from.read_to_end(&mut again).await.unwrap();
+        assert_eq!(again, small);
+    }
     // A text has none.
     let text = file(b"hello").await;
     assert!(read(&text, "small.jpg").await.is_err());
