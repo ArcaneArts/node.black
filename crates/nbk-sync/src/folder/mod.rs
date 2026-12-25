@@ -489,6 +489,11 @@ impl Inner {
             Ok(_) => return Ok(Err(Away::Missing)),
             Err(e) => return Ok(Err(broken(e))),
         };
+        // Whether it was ever ours.
+        let never = matches!(
+            root.state,
+            FolderState::New | FolderState::Away(Away::TakenBy(_))
+        );
         let ours = root.path.join(OURS);
         let file = ours.join("folder.json");
         let mark = match disk.look(&file) {
@@ -509,11 +514,11 @@ impl Inner {
         if let Some(mark) = mark {
             return Ok(match mark.mark == root.mark {
                 true => Ok(top),
-                false if root.state == FolderState::New => Err(Away::TakenBy(mark.device)),
+                false if never => Err(Away::TakenBy(mark.device)),
                 false => Err(Away::Another),
             });
         }
-        if root.state != FolderState::New {
+        if !never {
             // Our mark is gone. Either somebody tidied up, or this is another
             // folder, such as the empty one that is left when a disk is taken out.
             let known = self.db.read(|c| rows_in(c, root.id, &root.node))?;

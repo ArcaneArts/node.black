@@ -103,6 +103,11 @@ impl Actor {
         self.device = None;
     }
 
+    /// Where the device keeps everything.
+    pub fn disk(&self) -> PathBuf {
+        self.folder.clone()
+    }
+
     /// Opens the same folder while it is open.
     pub fn open_again(&self) -> crate::Result<Device> {
         let settings = Settings::default();

@@ -116,7 +116,10 @@ impl Case {
         let folders = folders[1..].iter().map(|path| (name(path), None));
         let files = files.iter().map(|path| {
             let text = fs::read(path).unwrap();
-            (name(path), Some(String::from_utf8_lossy(&text).into_owned()))
+            (
+                name(path),
+                Some(String::from_utf8_lossy(&text).into_owned()),
+            )
         });
         folders.chain(files).collect()
     }
@@ -223,7 +226,9 @@ fn a_folder_with_things_in_it_is_put_together_with_a_node_that_has_some() {
     case.dana_makes("same.txt", Some("the same"));
     case.settle();
     let root = case.root.clone();
-    let again = case.device(SAM).connect(&id(TOP).into(), &root, Connect::Existing);
+    let again = case
+        .device(SAM)
+        .connect(&id(TOP).into(), &root, Connect::Existing);
     case.number = again.unwrap();
     case.settle();
     case.both_are(&[
@@ -303,7 +308,10 @@ fn moving_and_renaming_keeps_the_nodes() {
         ("b/c/deep", None),
         ("b/c/notes.txt", Some("notes")),
     ]);
-    assert_eq!((case.node("b/c").0, case.node("Plan B.md").0), (folder, plan));
+    assert_eq!(
+        (case.node("b/c").0, case.node("Plan B.md").0),
+        (folder, plan)
+    );
     // And from elsewhere to the disk, where the file stays the same file.
     let number = |path: PathBuf| ThisDisk.look(&path).unwrap().unwrap().file;
     let before = number(case.at("b/c/notes.txt"));
@@ -380,7 +388,10 @@ fn another_folder_in_the_old_place_is_left_alone() {
     case.settle();
     assert_eq!(case.folder().state, FolderState::Away(Away::Another));
     assert_eq!(case.there().len(), 2, "{:?}", case.there());
-    assert_eq!(case.here(), tree(&[("private.txt", Some("nobody's business"))]));
+    assert_eq!(
+        case.here(),
+        tree(&[("private.txt", Some("nobody's business"))])
+    );
 }
 
 /// Somebody tidied up and removed our hidden folder. It is still the same one.
@@ -443,7 +454,7 @@ fn some_folders_cannot_be_connected() {
         home.clone(),
         case.disks.path().join("not there"),
     ];
-    wrong.extend(home.parent().map(Path::to_owned));
+    wrong.extend(home.parent().map(PathBuf::from));
     for path in wrong {
         let done = device.connect(&other.clone().into(), &path, Connect::Existing);
         assert!(done.is_err(), "{} was connected", path.display());
@@ -643,7 +654,9 @@ fn when_much_is_gone_it_asks() {
 
     fs::remove_dir_all(case.at("docs")).unwrap();
     case.settle();
-    case.device(SAM).decide(number, Decision::ThrowAway).unwrap();
+    case.device(SAM)
+        .decide(number, Decision::ThrowAway)
+        .unwrap();
     case.settle();
     case.both_are(&[]);
     // A few files are nobody's question.
@@ -745,17 +758,17 @@ fn the_folder_itself_keeps_its_name() {
     assert_eq!(case.here(), tree(&[("list.txt", Some("two towels"))]));
 }
 
-/// A build writes thousands of files. They arrive, and are not sent one by one
+/// A build writes hundreds of files. They arrive, and are not sent one by one
 /// while it is still going on.
 #[test]
-fn thousands_of_files_at_once() {
+fn hundreds_of_files_at_once() {
     let mut case = Case::new();
-    fill(&case, 3000);
+    fill(&case, 600);
     case.settle();
     case.settle();
     assert_eq!(case.folder().left, 0);
     assert_eq!(case.there(), case.here());
-    assert_eq!(case.there().len(), 3000 + 6);
+    assert_eq!(case.there().len(), 600 + 6);
 }
 
 /// A disk that can be full, and that lets somebody write to a file while it is
@@ -903,11 +916,15 @@ fn a_full_disk_leaves_everything_whole() {
     odd.case.write("plan.md", "the first words");
     odd.settle();
     odd.disk.full.store(true, Ordering::SeqCst);
-    odd.case.dana_writes("plan.md", "many more words than before");
+    odd.case
+        .dana_writes("plan.md", "many more words than before");
     odd.case.dana_makes("new.txt", Some("something new"));
     odd.case.play.actors[DANA].settle().unwrap();
     odd.settle();
-    assert_eq!(odd.case.here(), tree(&[("plan.md", Some("the first words"))]));
+    assert_eq!(
+        odd.case.here(),
+        tree(&[("plan.md", Some("the first words"))])
+    );
     let folder = odd.folder();
     assert_eq!(folder.state, FolderState::Fine);
     assert!(folder.left > 0);

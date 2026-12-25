@@ -365,7 +365,12 @@ impl Put<'_> {
             seen: Some(seen),
             next: None,
         };
-        self.it.note(|tx| store(tx, self.root.id, &row))?;
+        let within = path.strip_prefix(&self.root.path).unwrap_or(path);
+        self.it.note(|tx| {
+            // Whatever kept it from being there is over.
+            problem(tx, self.root.id, within, None, 0)?;
+            store(tx, self.root.id, &row)
+        })?;
         Ok(Went::Done)
     }
 
