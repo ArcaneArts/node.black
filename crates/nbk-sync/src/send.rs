@@ -442,7 +442,7 @@ impl Inner {
         self.note(|tx| {
             if let Some(mut now) = waiting::find(tx, wait.seq)? {
                 if let (What::Make { .. }, Some(node)) = (&now.what, &now.node)
-                    && clash::make_it_there(tx, node)?
+                    && clash::make_it_where_it_can_be(tx, &here, node)?
                 {
                     // Perhaps we may put it where it is by now.
                     return Ok(());

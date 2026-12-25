@@ -217,6 +217,9 @@ impl Taking<'_> {
     /// Whether something in the node is waiting for a place on the disk, and this
     /// could be it.
     fn is_free(&self, node: &Node) -> Result<bool> {
+        if super::elsewhere(self.tx, self.root)?.contains(&node.id) {
+            return Ok(false);
+        }
         let row = row(self.tx, self.root.id, &node.id)?;
         Ok(row.is_none_or(|row| row.parent.is_none()))
     }
