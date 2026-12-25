@@ -18,7 +18,8 @@ tokio = { workspace = true, features = ["io-util", "sync"] }
 
 [dev-dependencies]
 nbk-driver-test.workspace = true
-tokio = { workspace = true, features = ["time"] }
+nbk-tree-test.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 
 [lints]
 workspace = true

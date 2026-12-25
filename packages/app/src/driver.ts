@@ -111,6 +111,10 @@ export interface DriverWeb {
   /** What it draws when somebody opens a notice that came with one of its
    * files. `fits` looks at the text. */
   brought?: { fits: (text: string) => boolean; body: Lazy<NoticeBody> };
+  /** Pages with nothing around them, by their address: `connect` for `/connect`.
+   * For something to decide, where a way to other places would be in the way.
+   * They begin with `Front`. */
+  pages?: Readonly<Record<string, Lazy<object>>>;
 }
 
 /** `export default driver({ id: 'calendar', … })` */

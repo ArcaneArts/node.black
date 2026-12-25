@@ -86,6 +86,10 @@ A path that somebody writes, such as `/clients/ferry`, becomes a link when it le
 
 A comment can point at a place in the contents. `NodeComments` takes it as `place`, the core keeps it without knowing what it means, and [the page of a file](../../drivers/files/web/src/file.tsx) shows how to draw it.
 
+## A page of its own
+
+`pages` in a driver gives a page at an address of its own with nothing around it, for something to decide: `pages: { connect: () => import('./src/let-in.tsx') }` is `/connect`. It begins with `Front`. Whoever is not signed in does that first and then gets there.
+
 ## Also here
 
 | | |

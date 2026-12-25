@@ -57,7 +57,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## The demo
 
 - Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
-- Mail is not in it yet. It comes once `nbk` can keep a password for a mail account.
+- A letter can only go to people who are in somebody's inbox already. Any other address is refused, on purpose.
 - Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
 - There is no video in it, because we do not make one ourselves.
 
@@ -146,7 +146,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
-- Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
+- A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
 - There is no preview for PDFs and office documents. They can be downloaded.
 - An older version of a page does not show what it changed. Code does.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
