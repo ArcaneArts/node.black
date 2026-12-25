@@ -14,6 +14,7 @@ fn open(demo: &Demo) -> Tree {
     let tree = Tree::open(Setup {
         storage: Arc::new(Store::open(demo.folder()).unwrap()),
         drivers: vec![
+            Arc::new(nbk_automation::Automations),
             Arc::new(nbk_files::Files::default()),
             Arc::new(nbk_users::Users),
             Arc::new(Mail::new(Reader::Here)),

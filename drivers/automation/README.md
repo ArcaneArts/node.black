@@ -47,7 +47,9 @@ When this happens, do these things. [docs/DRIVERS.md](../../docs/DRIVERS.md) say
 | `only_if` | Goes on only if its conditions hold. In a `for_each`, goes on with the next one. |
 | `for_each` | The same steps for each of up to 200 things |
 
-**Values.** `{start.subject}` is a field of what started it, `{row.ref}` what a step made, `{each}` one of several. Alone in a text it stays what it is, a number or a list. After a bar: `day`, `time`, `moment`, `short`, `line`, `count`, `first`, `last`, `link`. What was put in is not looked at again, so a mail cannot bring a value of its own.
+**Values.** `{start.subject}` is a field of what started it, `{row.ref}` what a step made, `{each}` one of several. Alone in a text it stays what it is, a number or a list. After a bar: `date` (`2026-12-24`, to compare it), `day`, `time`, `moment`, `short`, `line`, `count`, `first`, `last`, `link`. What was put in is not looked at again, so a mail cannot bring a value of its own.
+
+**Messages** count from when they were sent. An inbox that is connected brings years of letters along, and those start nothing.
 
 **`{start.attached}`** are the files that came with it, whatever its driver calls them.
 

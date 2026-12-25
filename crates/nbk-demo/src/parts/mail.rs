@@ -95,6 +95,7 @@ pub fn write(s: &mut Script, (imap, smtp): (u16, u16)) {
     // One address, and several who look after it.
     s.share(s.at(-57, 9, 40), "dana", SUPPORT, "jo", Admin);
     s.share(s.at(-20, 9, 57), "jo", SUPPORT, "claude", Write);
+    super::automation::letters(s);
 }
 
 /// Every inbox, with whoever can say how it is doing.

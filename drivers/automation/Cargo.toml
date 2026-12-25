@@ -23,6 +23,7 @@ nbk-mail = { path = "../mail" }
 nbk-store.workspace = true
 nbk-table = { path = "../table" }
 nbk-tree.workspace = true
+nbk-tree-test.workspace = true
 nbk-users = { path = "../users" }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

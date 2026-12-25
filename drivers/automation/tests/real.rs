@@ -74,7 +74,7 @@ fn letter(subject: &str, id: &str) -> String {
         "To: support@tidewater.example",
         &format!("Subject: {subject}"),
         &format!("Message-ID: <{id}@nord.example>"),
-        "Date: Thu, 24 Dec 2026 15:00:00 +0000",
+        "Date: Thu, 24 Dec 2026 23:00:00 +0000",
         "MIME-Version: 1.0",
         "Content-Type: multipart/mixed; boundary=xx",
         "",
@@ -460,6 +460,54 @@ async fn a_restart_loses_nothing_and_repeats_nothing() {
     assert_eq!(states, ["done", "done"]);
     assert_eq!(stage.records("/bugs", "row").await.len(), 2);
     assert_eq!(stage.records("/team", "message").await.len(), 2);
+}
+
+/// The life of an automation on the real core: with people of every level, undo, a
+/// restart and the trash.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_lives_like_every_other_node() {
+    // The core of this test knows one other node, and it is called `node:k29x`.
+    let steps = json!([{ "title": "Say so", "does": "comment", "at": "node:k29x",
+                         "text": "It is {run.at|day}" }]);
+    let sample = nbk_tree_test::Sample {
+        kind: "automation",
+        create: Value::Null,
+        steps: vec![
+            (
+                "save",
+                json!({ "start": { "when": "hand" }, "steps": steps }),
+            ),
+            ("turn_on", json!({})),
+            ("show", json!({})),
+            ("try", json!({})),
+            ("run", json!({})),
+            ("turn_off", json!({})),
+        ],
+    };
+    let driver = Arc::new(nbk_automation::Automations);
+    let found = nbk_tree_test::problems(driver, vec![sample]).await;
+    assert_eq!(found, Vec::<String>::new());
+}
+
+/// Somebody connects an inbox with years of letters in it. None of them has just
+/// arrived.
+#[tokio::test(flavor = "multi_thread")]
+async fn old_letters_start_nothing() {
+    let stage = Stage::new().await;
+    stage.act_as(&stage.dana, "save", all(true)).await.unwrap();
+    let sent = "Date: Thu, 24 Dec 2026 23:00:00 +0000";
+    let old = letter("From last year", "m0").replace(sent, "Date: Tue, 23 Dec 2025 15:00:00 +0000");
+    stage
+        .call("/support", "bring_in", json!({ "text": old }))
+        .await;
+    let new = letter("From now", "m1");
+    stage
+        .call("/support", "bring_in", json!({ "text": new }))
+        .await;
+    stage.tend().await;
+    let rows = stage.records("/bugs", "row").await;
+    let titles: Vec<_> = rows.iter().map(|row| &row["fields"]["title"]).collect();
+    assert_eq!(titles, ["From now"]);
 }
 
 /// Two real ones that feed each other come to an end, and say so.

@@ -5,6 +5,7 @@ use crate::source;
 use crate::stored;
 use crate::work::{new_run, scope};
 use nbk_driver::*;
+use std::collections::BTreeMap;
 
 /// How many automations can be behind each other. Two that start each other come
 /// to an end after this many rounds, and say so.
@@ -61,6 +62,36 @@ async fn lately(cx: &Cx) -> Result<u64> {
     cx.count(&some).await
 }
 
+/// The field that says when a message was sent, by the type of record.
+type Sent = Option<(String, String)>;
+
+/// Whether this was said before somebody turned the automation on, and only got
+/// here now. An inbox that is connected brings years of letters along, and none
+/// of them has just arrived.
+async fn is_old(
+    cx: &Cx,
+    it: &Happening,
+    since: Time,
+    known: &mut BTreeMap<String, Sent>,
+) -> Result<bool> {
+    let Done::Added { record } = &it.what else {
+        return Ok(false);
+    };
+    if !known.contains_key(&it.kind) {
+        let kind = source::kind_at(cx, &it.node, None).await?;
+        let shapes = kind.into_iter().flat_map(|kind| kind.provides);
+        let mut messages = shapes.filter(|shape| shape.shape == "messages");
+        let sent = messages.find_map(|mut shape| Some((shape.record, shape.fields.remove("at")?)));
+        known.insert(it.kind.clone(), sent);
+    }
+    Ok(match known.get(&it.kind) {
+        Some(Some((of, at))) if *of == record.kind => {
+            record.number(at).is_some_and(|at| at < since)
+        }
+        _ => false,
+    })
+}
+
 /// The runner that hears of other places. What it makes of it is saved together
 /// with how far it has come, so nothing is missed and nothing counts twice.
 pub(crate) async fn hear(cx: &Cx, memo: Value) -> Result<Outcome> {
@@ -85,8 +116,9 @@ pub(crate) async fn hear(cx: &Cx, memo: Value) -> Result<Outcome> {
     let mut room = HOURLY.saturating_sub(lately(cx).await?);
     let mut left_out = news.left_out;
     let mut began = 0;
+    let mut sent = BTreeMap::new();
     for (n, it) in news.items.iter().enumerate() {
-        if !is_it(it, on) {
+        if !is_it(it, on) || is_old(cx, it, behind.at, &mut sent).await? {
             continue;
         }
         let start = source::of_happening(cx, it).await?;

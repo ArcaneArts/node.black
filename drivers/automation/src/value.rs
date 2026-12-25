@@ -13,7 +13,7 @@ use nbk_driver::*;
 
 /// What a value can be turned into, after a bar.
 pub(crate) const TURNS: &[&str] = &[
-    "day", "time", "moment", "short", "line", "count", "first", "last", "link",
+    "date", "day", "time", "moment", "short", "line", "count", "first", "last", "link",
 ];
 /// How many letters `short` leaves.
 const SHORT: usize = 200;
@@ -211,7 +211,7 @@ impl Scope {
             ("count", _) => 1.into(),
             ("first", Value::Array(all)) => all.into_iter().next().unwrap_or_default(),
             ("last", Value::Array(all)) => all.into_iter().next_back().unwrap_or_default(),
-            ("day" | "time" | "moment", Value::Number(at)) => {
+            ("date" | "day" | "time" | "moment", Value::Number(at)) => {
                 let at = at.as_i64().and_then(|at| self.clock.said(at, turn));
                 at.map_or(Value::Null, Value::from)
             }
@@ -338,6 +338,7 @@ mod tests {
             ),
             (json!("{start.at}"), json!(1_798_128_000_000_i64)),
             (json!("{start.at|day}"), json!("24 Dec 2026")),
+            (json!("{start.at|date}"), json!("2026-12-24")),
             (json!("at {start.at|time}"), json!("at 17:00")),
             (json!("{start.files.name}"), json!(["x.pdf", "y.png"])),
             (json!("{start.files.1.name}"), json!("y.png")),

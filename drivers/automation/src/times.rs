@@ -171,9 +171,11 @@ impl Clock {
         self.at(day.to_datetime(jiff::civil::Time::midnight()))
     }
 
-    /// A moment in words: its `day`, its `time`, or both.
+    /// A moment in words: its `day`, its `time`, or both. Its `date` is the day the
+    /// way it is kept, to compare it with another one.
     pub fn said(&self, at: Time, how: &str) -> Option<String> {
         let how = match how {
+            "date" => "%Y-%m-%d",
             "day" => "%-d %b %Y",
             "time" => "%H:%M",
             _ => "%-d %b %Y, %H:%M",
