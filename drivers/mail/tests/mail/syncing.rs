@@ -360,6 +360,19 @@ async fn says_when_it_does_not_work() {
 }
 
 #[tokio::test]
+async fn listens_as_soon_as_it_is_connected() {
+    // The inbox was there first, and somebody connects it a little later.
+    let case = Case::new(Abilities::default()).await;
+    let (listened, ()) = tokio::join!(case.rig.run("listen"), async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        case.connect().await.unwrap();
+        assert_eq!(case.server.connections(), 1);
+    });
+    listened.unwrap();
+    assert_eq!(case.server.connections(), 2, "nobody listens");
+}
+
+#[tokio::test]
 async fn hears_of_new_mail_at_once() {
     for abilities in [Abilities::default(), Abilities::old()] {
         let case = Case::connected(abilities).await;

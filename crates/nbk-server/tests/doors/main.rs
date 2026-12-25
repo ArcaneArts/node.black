@@ -2,6 +2,7 @@
 //! ones and rude ones.
 
 mod client;
+mod connect;
 mod contents;
 mod live;
 mod mcp;

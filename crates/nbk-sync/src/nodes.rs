@@ -199,6 +199,15 @@ pub(crate) fn below(conn: &Connection, node: &NodeId) -> Result<Vec<NodeId>> {
     all(conn, sql, &[&node.as_str()], |r| id(r, 0))
 }
 
+/// The same as the server has it.
+pub(crate) fn told_below(conn: &Connection, node: &NodeId) -> Result<Vec<NodeId>> {
+    let sql = "WITH RECURSIVE below (id) AS (
+                 SELECT ?1 UNION
+                 SELECT nodes.id FROM nodes JOIN below ON nodes.told_parent = below.id)
+               SELECT id FROM below";
+    all(conn, sql, &[&node.as_str()], |r| id(r, 0))
+}
+
 /// The way up from a node, itself first. Ends where nothing more is known, and
 /// if it goes in a circle.
 pub(crate) fn way_up(conn: &Connection, node: &NodeId) -> Result<Vec<Node>> {
@@ -250,6 +259,18 @@ pub(crate) fn forget(tx: &Tx<'_>, node: &NodeId) -> Result<()> {
     tx.touch(node);
     tx.dropped.set(true);
     Ok(())
+}
+
+/// Whether something in a node still has to be looked at again, because it may be
+/// different by now.
+pub(crate) fn is_looked_at(conn: &Connection, node: &NodeId) -> Result<bool> {
+    let sql = "SELECT 1 FROM todo WHERE what IN ('look', 'check') AND node = ?1";
+    for id in below(conn, node)? {
+        if one(conn, sql, &[&id.as_str()], |_| Ok(()))?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Works out what a node is here: what the server said, with everything that
@@ -352,7 +373,7 @@ fn want(tx: &Tx<'_>, node: &Node) -> Result<()> {
     }
     if let Some(hash) = &told.hash
         && node.hash.as_ref() == Some(hash)
-        && !is_held(tx, hash)?
+        && !is_near(tx, hash)?
     {
         todo(tx, "fetch", &node.id)?;
     }
@@ -366,6 +387,11 @@ fn want(tx: &Tx<'_>, node: &Node) -> Result<()> {
 pub(crate) fn is_held(conn: &Connection, hash: &str) -> Result<bool> {
     let sql = "SELECT 1 FROM contents WHERE hash = ?1";
     Ok(one(conn, sql, &[&hash], |_| Ok(()))?.is_some())
+}
+
+/// Whether contents are on this device, also if only in somebody's folder.
+pub(crate) fn is_near(conn: &Connection, hash: &str) -> Result<bool> {
+    Ok(is_held(conn, hash)? || !crate::folder::with_hash(conn, hash)?.is_empty())
 }
 
 /// Notes something to do about a node.
