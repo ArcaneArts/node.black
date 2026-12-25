@@ -59,7 +59,7 @@ async fn a_message_for_later_never_gets_a_number_that_is_taken() {
     let stage = Arc::new(Stage::with(slow.clone()).await);
     let at = stage.make(&stage.dana, "/", "channel", json!({})).await;
     stage.share(&stage.dana, &at, "sam", "write").await;
-    let later = json!({ "text": "Late", "at": NOW });
+    let later = json!({ "text": "By itself", "at": NOW });
     let later = call(&at, "later", Value::Null, later);
     stage.ok(&stage.sam, "call", later).await;
     let tree = stage.tree.clone();
@@ -80,7 +80,7 @@ async fn a_message_for_later_never_gets_a_number_that_is_taken() {
         .iter()
         .map(|m| (m["fields"]["text"].clone(), m["fields"]["n"].clone()))
         .collect();
-    let (early, late) = ((json!("Early"), json!(1)), (json!("Late"), json!(2)));
+    let (early, late) = ((json!("Early"), json!(1)), (json!("By itself"), json!(2)));
     assert_eq!(said, [early, late]);
 }
 
