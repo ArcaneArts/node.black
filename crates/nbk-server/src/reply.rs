@@ -1,10 +1,11 @@
 //! Turning answers and errors into HTTP.
 
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use nbk_core::Error;
 use serde::Serialize;
 use serde_json::Value;
+use std::fmt;
 use std::time::Duration;
 
 /// An [`Error`] on its way out. The body is always the error from the one list,
@@ -15,6 +16,14 @@ pub(crate) struct Fail {
     status: StatusCode,
     wait: Option<Duration>,
 }
+
+impl fmt::Display for Fail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.error.fmt(f)
+    }
+}
+
+impl std::error::Error for Fail {}
 
 /// What everything that answers over HTTP gives back.
 pub(crate) type Reply<T = Response> = Result<T, Fail>;
@@ -36,6 +45,41 @@ impl Fail {
     /// Whether it is only that nobody is signed in any more.
     pub(crate) fn signed_out(&self) -> bool {
         is_out(&self.error)
+    }
+
+    /// The same for programs that do not know our errors and show what they get
+    /// to a person. Whoever is not signed in is asked for a name and a key.
+    pub(crate) fn in_words(self) -> Response {
+        let words = match &self.error {
+            Error::SignedOut => {
+                "sign in with the name of your account, and with a key made for this app on its \
+                 page. Your own password does not work here"
+                    .to_owned()
+            }
+            Error::CutOff => "somebody cut this key off".to_owned(),
+            other => other.to_string(),
+        };
+        let headers = [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ];
+        let mut out = (self.status, headers, words + "\n").into_response();
+        let set = out.headers_mut();
+        if self.status == StatusCode::UNAUTHORIZED {
+            let how = "Basic realm=\"node.black\", charset=\"UTF-8\"";
+            set.insert(header::WWW_AUTHENTICATE, HeaderValue::from_static(how));
+        }
+        self.say_when(set);
+        out
+    }
+
+    /// How long to wait, if that is the problem.
+    fn say_when(&self, headers: &mut HeaderMap) {
+        if let Some(wait) = self.wait {
+            let seconds = HeaderValue::from(wait.as_secs().max(1));
+            headers.insert(header::RETRY_AFTER, seconds);
+        }
     }
 
     /// Too many tries. Nothing was looked at.
@@ -99,10 +143,7 @@ impl IntoResponse for Fail {
             body.insert("prove".into(), true.into());
         }
         let mut out = json(self.status, &body);
-        if let Some(wait) = self.wait {
-            let seconds = HeaderValue::from(wait.as_secs().max(1));
-            out.headers_mut().insert(header::RETRY_AFTER, seconds);
-        }
+        self.say_when(out.headers_mut());
         out
     }
 }
