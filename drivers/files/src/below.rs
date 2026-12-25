@@ -1,6 +1,6 @@
 //! What stands below a file without being stored.
 
-use crate::{Files, room::Held};
+use crate::{Files, kept, room::Held};
 use nbk_driver::*;
 use nbk_formats::archive::Entry;
 use nbk_formats::kind::{Group, Kind};
@@ -106,7 +106,13 @@ impl Files {
                     return Err(Error::not_found(at));
                 }
                 whole(all)?;
-                Ok(Body::of(self.reader.small(file, SIDE).await?.bytes))
+                let of = kept::of(&file);
+                if let Some(small) = self.kept.get(&of) {
+                    return Ok(Body::of(small));
+                }
+                let small = self.reader.small(file, SIDE).await?.bytes;
+                self.kept.put(of, &small);
+                Ok(Body::of(small))
             }
             _ => {
                 let path = inside(at).filter(|p| !p.is_empty());

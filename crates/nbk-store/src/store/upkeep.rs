@@ -93,6 +93,7 @@ impl Store {
         // Only what was saved before this call. Whoever saves something from here
         // on holds its blobs until it has been heard.
         self.catch_up()?;
+        passed!("everybody was heard");
         let mentioned = |hash| self.central.read(|conn| central::mentions(conn, hash));
         self.blobs.clean_up(mentioned)
     }
