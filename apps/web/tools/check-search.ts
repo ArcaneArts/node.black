@@ -26,7 +26,8 @@ export const SEARCH: Check[] = [
       // What was used last is there before anything is typed.
       await page.getByText('Lately', { exact: true }).last().waitFor();
       await page.keyboard.press('Escape');
-      same(await page.evaluate(() => document.activeElement?.textContent?.startsWith('Search')), true, 'focus goes back');
+      // Focus goes back to where it was.
+      await page.waitForFunction(() => document.activeElement?.textContent?.startsWith('Search'));
     },
   },
   {
@@ -168,6 +169,24 @@ export const SEARCH: Check[] = [
       await page.getByText('They want the two old pontoons gone').first().waitFor();
       await page.goto(new URL('/node/handbook%23_talk/log', page.url()).href);
       await page.getByRole('dialog', { name: 'Comments' }).getByText('One of them was me.').waitFor();
+    },
+  },
+  {
+    name: 'search: a channel and a table lead to a search of only what is in them', at: '/at/projects/crew/harbor', on: phone,
+    async run(page) {
+      await page.locator('.nb-bar').getByRole('button', { name: 'Search', exact: true }).tap();
+      await page.getByRole('button', { name: 'In harbor' }).waitFor();
+      await field(page).fill('from:dana pontoons');
+      await results(page).first().waitFor();
+      same(query(page), { q: 'pontoons from:dana', in: 'node:harbor' }, 'address');
+      await results(page).first().click();
+      await page.getByText('They want the two old pontoons gone').first().waitFor();
+      await page.goto(new URL('/at/projects/boathouse/launch%20tasks', page.url()).href);
+      await page.locator('.nb-bar').getByRole('button', { name: 'Search', exact: true }).tap();
+      await page.getByRole('searchbox', { name: 'Search this table' }).fill('roof');
+      await page.getByRole('button', { name: 'By person or time' }).tap();
+      await page.getByRole('button', { name: 'In launch tasks' }).waitFor();
+      same(await field(page).inputValue(), 'roof', 'words');
     },
   },
 ];

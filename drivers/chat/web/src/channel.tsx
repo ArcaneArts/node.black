@@ -1,9 +1,9 @@
 // The page of a channel, and of a conversation between a few people.
 
-import { go, type KindScreen, NodeScreen, useAddress, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
+import { go, type KindScreen, NodeScreen, toSearch, useAddress, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, Unreachable, useAsk, useClient } from '@node-black/client';
 import { Act, type Acts, acts, Compose, type ComposeHandle, type Lead, Loading, Nothing, NotHere, type Panel, Screen, Thread, type ThreadHandle, useWidth } from '@node-black/ui';
-import { ArrowUpToLine, Info, MessageSquare, MessageSquareDot } from 'lucide-react';
+import { ArrowUpToLine, Info, MessageSquare, MessageSquareDot, Search } from 'lucide-react';
 import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { About } from './about.tsx';
 import * as doing from './doing.ts';
@@ -163,7 +163,12 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
   return (
     <NodeScreen
       node={node} acts={pageActs} panel={panel} foot={foot} {...(home && { title: home.name, lead: home.lead, back: home.back })}
-      tools={newThread && newThread !== thread && <Act quiet do={{ label: 'New in a thread', icon: MessageSquareDot, does: () => openThread(newThread) }} />}
+      tools={(
+        <>
+          {newThread && newThread !== thread && <Act quiet do={{ label: 'New in a thread', icon: MessageSquareDot, does: () => openThread(newThread) }} />}
+          <Act quiet do={{ label: 'Search', icon: Search, does: () => go(toSearch('', ref)) }} />
+        </>
+      )}
     >
       {talk.error instanceof Unreachable ? <NotHere name={node.name} />
         : talk.loading ? <Loading />

@@ -99,6 +99,12 @@ A comment can point at a place in the contents. `NodeComments` takes it as `plac
 | `toSearch(words, folder)` | Everything that a search finds, or only what is in a folder |
 | `chooseIn(folder, ref)` | Has a folder open with one of its things chosen |
 
+## Searching inside
+
+Every folder, and everything that is made of records, has "Search inside" in its menu. It opens the page of a search, only for what is in there, so a driver has nothing to do. `toSearch('', node.ref)` is its address, for a button.
+
+A page with its own list, such as mail, can take the same words and choices. `readTyped` takes `boats from:dana` apart, `writeTyped` puts it together for `search`, and `useChoices` gives the filters for `Find`.
+
 ## Working with any list of tasks, calendar or address book
 
 An app never knows a driver, only a shape: `tasks`, `events` or `people`. Which field is which can differ **from one node to the next**, because in a table people make the columns. So ask the node, and never its kind.

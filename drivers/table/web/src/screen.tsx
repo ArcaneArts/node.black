@@ -1,6 +1,6 @@
 // The page of a table: its views, and the rows of the one that is chosen.
 
-import { go, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, useRoute, useTalks, WhoHas, withQuery } from '@node-black/app';
+import { go, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, toSearch, useRoute, useTalks, WhoHas, withQuery } from '@node-black/app';
 import { type Entry, newId, useClient } from '@node-black/client';
 import { Act, type Action, Canvas, Find, Loading, Nothing, openMenu, say, Strip, Tabs, useWidth, useWords } from '@node-black/ui';
 import { MessageSquare, PanelRight, Plus, Search } from 'lucide-react';
@@ -75,7 +75,7 @@ function TablePage({ node }: { node: Entry }) {
 
   const toAdd: Action<Entry> = { id: 'table.quick', label: 'Add', icon: Plus, keys: 'Mod+Enter', does: () => quick.current?.focus() };
   // The browser only finds what is drawn, and that is forty rows of them all.
-  const toSearch: Action<Entry> = { id: 'table.search', label: 'Search', icon: Search, keys: 'Mod+F', does: () => setSearch(search === null ? '' : null) };
+  const searchHere: Action<Entry> = { id: 'table.search', label: 'Search', icon: Search, keys: 'Mod+F', does: () => setSearch(search === null ? '' : null) };
   const talks = useTalks(node.ref);
   const open = (id: string | null) => (id === null ? replace : go)(withQuery(query, { row: id }));
   const beside = opened === null ? {
@@ -91,16 +91,16 @@ function TablePage({ node }: { node: Entry }) {
     <NodeScreen
       node={node} room={board ? 'normal' : 'full'}
       panel={beside}
-      acts={may ? [toAdd, toSearch] : [toSearch]}
+      acts={may ? [toAdd, searchHere] : [searchHere]}
       main={may ? <Act main do={toAdd} on={node} /> : undefined}
-      tools={<Act quiet do={toSearch} on={node} />}
+      tools={<Act quiet do={searchHere} on={node} />}
       strip={problem ? <Strip tone="trouble" title="This view does not work.">{problem}</Strip> : undefined}
     >
       {(views.length > 1 || search !== null) && (
         <Canvas reason="Views and the search stand in line with the page, over a grid that uses all of its width" label="View">
           <div className="tb-bar">
             {views.length > 1 && <Tabs label="Views" at={view?.id ?? ''} onGo={(id) => replace(withQuery(query, { view: id }))} tabs={views.map((one) => ({ id: one.id, name: one.name }))} />}
-            {search !== null && <Find label="Search this table" value={search} onFind={setSearch}>{looked ? `${total.toLocaleString('en')} found` : ''}</Find>}
+            {search !== null && <Find label="Search this table" value={search} onFind={setSearch}>{looked ? `${total.toLocaleString('en')} found` : ''} <Act plain do={{ label: 'By person or time', does: () => go(toSearch(search, node.ref)) }} /></Find>}
           </div>
         </Canvas>
       )}

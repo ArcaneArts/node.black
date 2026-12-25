@@ -1,6 +1,6 @@
 // The Mail app: every inbox somebody can open, together or one by one.
 
-import { type AppScreen, go, replace, toApp, useLinks, useOfflineStrip } from '@node-black/app';
+import { type AppScreen, go, readTyped, replace, toApp, type Typed, useChoices, useLinks, useOfflineStrip, writeTyped } from '@node-black/app';
 import { type Entry, newId, nodeOf, partOf, refOf, Unreachable, useAskAll, useClient, useList, useRecords } from '@node-black/client';
 import { Act, type Action, type Acts, Browse, Find, type LetterSize, Loading, Nothing, NotHere, openMenu, Screen, Split, Strip, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
 import { Mail, Pencil, Settings } from 'lucide-react';
@@ -18,6 +18,8 @@ import { MailSettings } from './settings.tsx';
 import { MORE, TABS, UNREAD, viewAt, viewOf } from './views.ts';
 import { hourOf, soon } from './when.ts';
 import { type Draft, draftOf, emptyDraft, Write } from './write.tsx';
+
+const HAS_FILE = 'has:file';
 
 /** `inbox/k29x/t4…`: the part of the mailbox, and the conversation that is
  * open. */
@@ -47,12 +49,17 @@ export default function MailApp({ at, open }: AppScreen) {
   const own = useMemo(() => folders.filter(({ folder }) => folder.role === 'other').map(({ folder }) => folder), [folders]);
   const view = viewAt(place.view, own);
   const [text, setText] = useState('');
+  const phrase = (all: Readonly<Record<string, string>>): Typed => ({ words: text, on: { ...(all.from && { from: all.from }), ...(all.when && { when: all.when }), ...(all.has && { has: all.has }) } });
   const [on, setOn] = useState<Record<string, string>>({});
-  const tests = useMemo(() => [...view.only, ...(on.is === 'unread' ? [UNREAD] : []), ...(on.has === 'files' ? [{ field: 'files', is: 'there' as const, value: null }] : []), ...(on.for ? [{ field: 'assigned', is: 'equal' as const, value: on.for === 'me' ? client.me : on.for }] : [])], [view, on, client.me]);
+  const tests = useMemo(() => [...view.only, ...(on.is === 'unread' ? [UNREAD] : []), ...(on.has === HAS_FILE ? [{ field: 'files', is: 'there' as const, value: null }] : []), ...(on.for ? [{ field: 'assigned', is: 'equal' as const, value: on.for === 'me' ? client.me : on.for }] : [])], [view, on, client.me]);
   const swipe = useSwipe(scope[0]);
   const long = useLong(scope, { kind: 'thread', only: tests, by: view.by, up: view.up ?? false });
-  const search = useSearch(scope, text, on);
-  const searching = text.trim() !== '';
+  // Only what comes with a file is asked for without a search, so it has all.
+  const searching = text.trim() !== '' || on.from !== undefined || on.when !== undefined || (on.has !== undefined && on.has !== HAS_FILE);
+  const search = useSearch(scope, searching ? writeTyped(phrase(on)) : '', { unread: on.is === 'unread', assigned: on.for === 'me' ? client.me : on.for });
+  const narrow = useCallback((to: { on?: Typed['on'] }) => setOn((was) => ({ ...was, ...to.on })), []);
+  const choices = useChoices({ on: phrase(on).on, under: null }, narrow);
+  const shared = (id: string) => choices.filters.filter((one) => one.id === id);
   const talks = useMemo(() => (searching ? search.talks : long.found.map(({ inbox, record }: Found) => talkOf(inbox, record))), [searching, search.talks, long.found]);
 
   // The one that is open stays open after it was archived, until another is.
@@ -69,7 +76,11 @@ export default function MailApp({ at, open }: AppScreen) {
   useEffect(() => {
     if (!came || came.kind !== 'record' || !cameFor) return;
     if (came.type === 'thread') replace(`${toApp('mail', `all/${nodeOf(cameFor)}/${came.id}`)}`);
-    if (came.type === 'message') void client.ask('get_record', { ref: open ?? '' }).then(({ record }) => replace(toApp('mail', `all/${nodeOf(cameFor)}/${String(record.fields.thread)}`))).catch(() => {});
+    if (came.type !== 'message') return;
+    // Whoever has gone on by then stays where they are.
+    let gone = false;
+    client.ask('get_record', { ref: open ?? '' }).then(({ record }) => { if (!gone) replace(toApp('mail', `all/${nodeOf(cameFor)}/${String(record.fields.thread)}`)); }, () => {});
+    return () => { gone = true; };
   }, [open]);
 
   const [writing, setWriting] = useState<Draft | null>(null);
@@ -167,11 +178,18 @@ export default function MailApp({ at, open }: AppScreen) {
         list={(
           <>
             <Find
-              label="Search mail" value={text} onFind={setText} on={only ? { ...on, in: only } : on}
+              label="Search mail" value={text}
+              onFind={(typing) => {
+                const { words: left, on: { kind: _, in: __, ...more } } = readTyped(typing, { typing: true });
+                if (Object.keys(more).length === 0) return setText(typing);
+                setText(left);
+                setOn({ ...on, ...more });
+              }}
+              on={only ? { ...on, in: only } : on}
               onFilter={(next) => { const { in: inbox, ...rest } = next; setOn(rest); setOnly(inbox); }}
               filters={[
                 ...(inboxes.length > 1 ? [{ id: 'in', name: 'Inbox', options: inboxes.map((one) => ({ id: one.ref, name: one.name })) }] : []),
-                { id: 'is', name: 'Is', options: [{ id: 'unread', name: 'Unread' }] }, { id: 'has', name: 'Has', options: [{ id: 'files', name: 'Files' }] }, { id: 'for', name: 'Handled by', options: [{ id: 'me', name: 'Me' }, ...users.filter((one) => one.id !== client.me).map((one) => ({ id: one.id, name: one.name }))] },
+                ...shared('from'), ...shared('when'), { id: 'is', name: 'Is', options: [{ id: 'unread', name: 'Unread' }] }, ...shared('has'), { id: 'for', name: 'Handled by', options: [{ id: 'me', name: 'Me' }, ...users.filter((one) => one.id !== client.me).map((one) => ({ id: one.id, name: one.name }))] },
               ]}
             />
             {!searching && (
