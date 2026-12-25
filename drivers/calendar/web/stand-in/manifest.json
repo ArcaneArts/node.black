@@ -830,6 +830,14 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "extra",
+              "name": "Kept from the file",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "personal": true,
