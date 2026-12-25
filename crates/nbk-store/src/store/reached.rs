@@ -26,7 +26,7 @@ impl Store {
             Err(e) => return Err(Error::io(&path, &e)),
         };
         *hold(&self.reached) = reached;
-        if reached > self.central.read(central::last_change)? {
+        if reached > self.central.read(central::last_number)? {
             self.central
                 .write(move |conn| central::found_older(conn, reached))?;
             passed!("an older central database is noticed");
@@ -37,7 +37,7 @@ impl Store {
     /// Writes down how far the central database is, if it went on since.
     pub(super) fn write_reached(&self) -> Result<()> {
         let mut reached = hold(&self.reached);
-        let last = self.central.read(central::last_change)?;
+        let last = self.central.read(central::last_number)?;
         if last > *reached {
             write(&self.folder, last)?;
             *reached = last;
