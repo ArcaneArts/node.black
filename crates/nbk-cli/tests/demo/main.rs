@@ -2,6 +2,7 @@
 //! it prints.
 
 mod day;
+mod git;
 mod import;
 
 use serde_json::{Value, json};

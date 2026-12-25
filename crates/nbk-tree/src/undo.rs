@@ -413,6 +413,29 @@ impl Inner {
         }
     }
 
+    /// Tries until nobody else saves something in the same node at that moment.
+    /// What they change does not have to be anything that is taken back.
+    fn again_if_late<T>(
+        &self,
+        at: &Found,
+        queue: bool,
+        mut attempt: impl FnMut() -> Result<Option<T>>,
+    ) -> Result<T> {
+        let mut turn = None;
+        for _ in 0..TRIES {
+            if let Some(done) = attempt()? {
+                return Ok(done);
+            }
+            // From now on one after the other, as for actions.
+            if queue && turn.is_none() {
+                turn = self.turn_for(&at.place.id, self.patience);
+            }
+        }
+        Err(Error::Unavailable {
+            what: "a node that is busy".into(),
+        })
+    }
+
     /// Puts records back, if the driver says that it can be.
     fn records_back(
         &self,
@@ -423,17 +446,15 @@ impl Inner {
         preview: bool,
         work: &Work,
     ) -> Result<std::result::Result<Option<i64>, Skip>> {
-        for _ in 0..TRIES {
-            if let Some(done) = self.try_records_back(me, by, at, changes, preview, work)? {
-                return Ok(done);
-            }
-        }
-        Err(Error::Unavailable {
-            what: "a node that is busy".into(),
+        // With a folder of its own, each try waits for its turn by itself.
+        let in_folder = changes.iter().any(|c| c.undo == nbk_driver::Undo::Driver);
+        let queue = !in_folder && !self.is_own(&at.entry.kind);
+        self.again_if_late(at, queue, || {
+            self.try_records_back(me, by, at, changes, preview, work)
         })
     }
 
-    /// The same, or `None` if something arrived in its folder in the meantime.
+    /// The same, or `None` if something was saved in the node in the meantime.
     fn try_records_back(
         &self,
         me: &Me,
@@ -516,8 +537,8 @@ impl Inner {
         let _turn = turn.transpose()?;
         let saved = self.put_back(me, by, at, puts, vec![], Base::Whole(base), personal, work);
         match saved {
-            Ok(change) => Ok(Some(Ok(change))),
-            // The driver says that this cannot be, or somebody was faster.
+            Ok(change) => Ok(change.map(Ok)),
+            // The driver says that this cannot be.
             Err(Error::BadInput { .. } | Error::Refused { .. } | Error::Conflict { .. }) => {
                 Ok(Some(Err(Skip::CannotBeUndone)))
             }
@@ -627,22 +648,37 @@ impl Inner {
         if at.level < Some(Level::Write) {
             return Ok(Err(Skip::NoAccess));
         }
+        self.again_if_late(at, true, || {
+            self.try_contents_back(me, by, at, changes, preview, work)
+        })
+    }
+
+    /// The same, or `None` if somebody wrote to it in the meantime.
+    fn try_contents_back(
+        &self,
+        me: &Me,
+        by: &By,
+        at: &Found,
+        changes: &[Changed],
+        preview: bool,
+        work: &Work,
+    ) -> Result<Option<std::result::Result<Option<i64>, Skip>>> {
         let back: BTreeSet<Rev> = changes.iter().map(|changed| changed.after).collect();
         let versions = self.storage.versions(&at.entry.id);
         let versions = versions.map_err(|e| self.wrong(e))?;
         let Some(now) = versions.first() else {
-            return Ok(Err(Skip::CannotBeUndone));
+            return Ok(Some(Err(Skip::CannotBeUndone)));
         };
         if !back.contains(&now.rev) {
             // Somebody wrote after these.
             let wrote = |c: &Changed| c.what == "contents" && c.after == now.rev;
             let last = self.last_after(&at.entry.id, 0, wrote)?;
             let by = last.map_or_else(|| at.entry.changed_by.clone(), |last| last.by);
-            return Ok(Err(self.changed_since(&by)));
+            return Ok(Some(Err(self.changed_since(&by))));
         }
         let then = versions.iter().find(|version| !back.contains(&version.rev));
         if preview {
-            return Ok(Ok(None));
+            return Ok(Some(Ok(None)));
         }
         let (blob, held) = match then {
             Some(then) => (then.blob.clone(), vec![]),
@@ -656,12 +692,13 @@ impl Inner {
         let puts = vec![Change::Contents(blob)];
         let base = Base::Touched(now.rev);
         match self.put_back(me, by, at, puts, held, base, false, work) {
-            Err(Error::NoAccess { .. }) => Ok(Err(Skip::NoAccess)),
-            saved => saved.map(Ok),
+            Err(Error::NoAccess { .. }) => Ok(Some(Err(Skip::NoAccess))),
+            saved => Ok(saved?.map(Ok)),
         }
     }
 
-    /// Saves what was there before.
+    /// Saves what was there before. The answer is the number of the change, or
+    /// `None` if somebody was faster.
     #[allow(
         clippy::too_many_arguments,
         reason = "each is a different part of a save"
@@ -676,7 +713,7 @@ impl Inner {
         base: Base,
         personal: bool,
         work: &Work,
-    ) -> Result<Option<i64>> {
+    ) -> Result<Option<Option<i64>>> {
         let known = self.drivers.get(&at.entry.kind)?;
         let outcome = Outcome {
             changes,
@@ -707,9 +744,14 @@ impl Inner {
             only_for: personal.then(|| me.id().to_string()),
             undo: nbk_driver::Undo::Automatic,
         });
-        let saved = saved.map_err(|e| self.wrong(e))?;
-        self.tell();
-        Ok(saved.change)
+        match saved {
+            Ok(saved) => {
+                self.tell();
+                Ok(Some(saved.change))
+            }
+            Err(e) if Self::is_stale(&e) => Ok(None),
+            Err(e) => Err(self.wrong(e)),
+        }
     }
 
     /// Takes back a change of place, access or settings.
