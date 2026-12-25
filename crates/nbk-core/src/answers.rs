@@ -1341,6 +1341,13 @@ answers! {
             /// The node.
             r#ref: Ref,
         },
+        /// The server that a connected folder is on stopped answering, or answers
+        /// again. Ask again for whatever you show of what is in there. You hear this
+        /// for everything you can open, also without naming it.
+        Away {
+            /// The connected folder.
+            r#ref: Ref,
+        },
         /// There is a new notice for you.
         Notice {
             /// The notice.

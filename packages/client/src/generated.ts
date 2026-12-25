@@ -528,6 +528,10 @@ export type Event = {
   ref: Ref;
   type: "program";
 } | {
+  /** The connected folder. */
+  ref: Ref;
+  type: "away";
+} | {
   /** The notice. */
   it: Notice;
   type: "notice";

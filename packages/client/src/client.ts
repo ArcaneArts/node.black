@@ -626,6 +626,8 @@ export class Client {
       case 'choices':
         for (const held of this.held.values()) if (held.op === 'get_choices') this.refresh(held, FAST);
         return;
+      // It is about everything in there, and happens once in a while.
+      case 'away':
       case 'access':
       case 'behind':
         for (const held of this.held.values()) this.refresh(held, FAST);

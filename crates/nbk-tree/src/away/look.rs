@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::RecvTimeoutError;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How often a look begins again because somebody was faster.
 const TRIES: usize = 5;
@@ -85,6 +85,7 @@ struct Looking<'a> {
     thrown: bool,
     /// When it began.
     start: Time,
+    began: Instant,
     /// Limited folders in here, with what was known to be in each.
     closed: Vec<(NodeId, HashSet<String>)>,
 }
@@ -178,19 +179,25 @@ impl Inner {
         if me.is_link() || !can_be_reached(name) {
             return Ok(None);
         }
+        // Something of ours has this name over there, and not here any more: it was
+        // deleted or renamed a moment ago, and that is on its way.
+        let known = self.known_in(&at.place.id)?;
+        if known.iter().any(|(_, known)| known.name == name) {
+            return Ok(None);
+        }
         let Some((root, folder)) = self.way_there(&at.place.id)? else {
             return Ok(None);
         };
         let way = self.way(&root, Lane::Front)?;
         let there = join(&folder, name);
+        let (place, _) = self.place(&root)?;
+        let looking = self.looking(&place, &at.place.id, &way, &folder, false)?;
         let look = way.there()?.look(&way.cx, &there);
         let Some(thing) = self.ask_there(&way, work, look)? else {
             return Ok(None);
         };
         let turn = self.look_turn(&at.place.id);
         let _one = hold(&turn);
-        let (place, _) = self.place(&root)?;
-        let looking = self.looking(&place, &at.place.id, &way, &folder, false)?;
         self.bring_in(&looking, vec![thing], work)?;
         self.tell();
         self.child(&at.place.id, name)
@@ -229,6 +236,7 @@ impl Inner {
             first,
             thrown: self.place(folder)?.0.in_trash().is_some(),
             start: (self.clock)(),
+            began: Instant::now(),
             closed,
         })
     }
@@ -812,9 +820,19 @@ impl Inner {
         // should be first every time.
         fresh.sort_by(|a, b| a.name.cmp(&b.name));
         let gone = self.gone_in(&it.root.id)?;
+        let left: HashSet<String> = hold(&self.away.left)
+            .iter()
+            .filter(|(when, root, _)| *when >= it.began && *root == it.root.id)
+            .map(|(_, _, at)| at.clone())
+            .collect();
         let mut taken = HashSet::new();
         let mut new = Vec::new();
         for thing in fresh {
+            // It was there when this look began, and we have taken it away since. If
+            // somebody put another one there, the next look finds that.
+            if left.contains(&join(it.at, &thing.name)) {
+                continue;
+            }
             // Whatever somebody made here since goes before what was there once.
             if self.is_here(it, &thing)? || self.comes_back(it, &gone, &thing)? {
                 continue;

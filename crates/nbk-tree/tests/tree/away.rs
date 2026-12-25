@@ -2,7 +2,7 @@
 
 use crate::shed::Shed;
 use crate::stage::Stage;
-use nbk_core::{Accounts, Bytes, Caller, Core, Error, op};
+use nbk_core::{Accounts, Bytes, Caller, Core, Error, Event, op};
 use nbk_driver::{Level, Value, json};
 use std::io::Read;
 use std::time::{Duration, Instant};
@@ -1036,4 +1036,104 @@ async fn a_folder_that_gets_another_name_there_stays_the_same() {
     let gone = yard.ok("list_trash", json!({})).await;
     assert_eq!(gone["items"].as_array().unwrap().len(), 1, "{gone}");
     assert_eq!(gone["items"][0]["ref"], trip);
+}
+
+/// What was deleted, thrown away or renamed here is still over there for a moment, and
+/// a page that has it open asks for it by its old path. That brings nothing back.
+#[tokio::test(flavor = "multi_thread")]
+async fn asking_for_the_old_path_brings_nothing_back() {
+    let files = &[("a.txt", "a"), ("b.txt", "bb"), ("c.txt", "ccc")];
+    let yard = Yard::with("old path", files, json!({})).await;
+    yard.names("/shed").await;
+    yard.ok("trash", json!({ "ref": "/shed/a.txt" })).await;
+    yard.ok("move", json!({ "ref": "/shed/b.txt", "name": "d.txt" }))
+        .await;
+    yard.ok("delete", json!({ "ref": "/shed/c.txt" })).await;
+    let ask = async || {
+        for at in ["/shed/a.txt", "/shed/b.txt", "/shed/c.txt"] {
+            let got = yard
+                .stage
+                .run(yard.dana(), "get", json!({ "ref": at }))
+                .await;
+            assert!(matches!(got, Err(Error::NotFound { .. })), "{at}: {got:?}");
+        }
+        assert_eq!(yard.names("/shed").await, ["d.txt"]);
+    };
+    ask().await;
+    yard.look().await;
+    ask().await;
+    yard.carry().await;
+    ask().await;
+    yard.look().await;
+    ask().await;
+    assert_eq!(yard.all(), ["d.txt: bb"]);
+    let gone = yard.ok("list_trash", json!({})).await;
+    assert_eq!(gone["items"].as_array().unwrap().len(), 1, "{gone}");
+}
+
+/// The same if the answer was on its way while we took the file away.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_answer_brings_nothing_back() {
+    let yard = Yard::with("old answer", &[("a.txt", "a")], json!({})).await;
+    yard.names("/shed").await;
+    // Nobody knows of this one, and somebody asks for it by its name.
+    yard.shed.now().put("b.txt", "bb");
+    yard.shed.now().slow = Duration::from_millis(600);
+    let looks = yard.shed.now().looks;
+    let (tree, dana) = (yard.stage.tree.clone(), yard.dana().clone());
+    let asks = tokio::spawn(async move {
+        let get = nbk_core::Op::parse("get", json!({ "ref": "/shed/b.txt" })).unwrap();
+        tree.run(&dana, get.into()).await
+    });
+    while yard.shed.now().looks == looks {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    // Somebody else finds it sooner, and deletes it for good.
+    yard.shed.now().slow = Duration::ZERO;
+    yard.look().await;
+    yard.ok("delete", json!({ "ref": "/shed/b.txt" })).await;
+    yard.carry().await;
+    yard.look().await;
+    assert!(!asks.is_finished(), "the answer came too soon to try this");
+    let got = asks.await.unwrap();
+    assert!(matches!(got, Err(Error::NotFound { .. })), "{got:?}");
+    assert_eq!(yard.names("/shed").await, ["a.txt"]);
+}
+
+/// Whoever has the folder open hears that the server is gone, and that it is back.
+#[tokio::test(flavor = "multi_thread")]
+async fn everybody_hears_when_the_server_goes_and_comes_back() {
+    let yard = Yard::new("hears").await;
+    yard.names("/shed").await;
+    let sam = yard.stage.person("Sam").await;
+    let watch = async |who: &Caller| {
+        let all = op::Watch {
+            on: vec![],
+            after: None,
+        };
+        yard.stage.tree.watch(who, all).await.unwrap()
+    };
+    yard.ok("limit", json!({ "ref": "/shed", "on": true }))
+        .await;
+    let (mut danas, mut sams) = (watch(yard.dana()).await, watch(&sam).await);
+    let heard = async |events: &mut Box<dyn nbk_core::Events>| {
+        let away = async {
+            loop {
+                if matches!(events.next().await, Some(Event::Away { .. })) {
+                    return;
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(2), away).await
+    };
+    yard.shed.now().down = true;
+    yard.look().await;
+    yard.look().await;
+    heard(&mut danas).await.unwrap();
+    // Once is enough.
+    heard(&mut danas).await.unwrap_err();
+    yard.shed.now().down = false;
+    yard.look().await;
+    heard(&mut danas).await.unwrap();
+    heard(&mut sams).await.unwrap_err();
 }

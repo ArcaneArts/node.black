@@ -40,6 +40,8 @@ The tree says how things should be. For each node we remember how it was over th
 - **A folder that somebody has open** is looked at every 20 seconds.
 - **Everything else** is gone around with nobody waiting: about 400 folders an hour for each server, however many there are, because some servers charge for each question. That way search knows names in folders nobody has opened. Beyond 100,000 things that nobody asked for it stops, and the rest shows up when somebody opens it.
 - **Somebody who knows a path** gets there without a list: `nbk cat /bucket/2024/07/report.pdf`. With a link for anybody only what is known already is found, or a stranger could keep the other server busy with names they make up.
+- **What we took away a moment ago** is still there for a second. Neither a list that began before nor somebody who asks for the old path brings it back.
+- **When a server stops answering, or answers again,** every open page hears of it.
 - **One folder shows 100,000 things.** Whatever is beyond that is found by its whole name.
 
 **The same thing or another one?** What has the name is the same thing, whatever is in it now, because many programs save by writing a new file. What lost its place is looked for by its size and version, in the same folder and among what has gone from others. A folder is known by what is in it, if most of that is the same and it is still in the same place. If two are alike, neither is taken for it.

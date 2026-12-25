@@ -287,6 +287,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 - A file that somebody over there moves to another folder is only recognized if the folder it left is looked at first. Otherwise it is a new file, and what was said about the old one is in the trash with it.
 - A folder that somebody over there moves into another folder is a new one, and the old one is in the trash. If it only gets another name, it is recognized.
+- Somebody who can only open a folder inside a connected one does not hear at once that the server is gone. They see it when the page asks again.
 - Two files with the same size and version are not told apart, so if both are moved over there, both are new.
 - A limited folder that is renamed over there is known by what is in it. If nobody ever looked into it, it is not, and it opens to whoever can open the folder around it. [ELSEWHERE.md](ELSEWHERE.md#access) says what helps.
 - A file that is moved out of such a folder into one with a quota is not counted before it arrives. Then the folder can be over its quota.
