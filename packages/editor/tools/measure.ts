@@ -9,7 +9,7 @@ import { BROWSERS, DESKTOP, start } from './site.ts';
 import type { Bench } from './try.ts';
 
 const name = process.argv.slice(2).find((one) => one in BROWSERS) ?? 'chromium';
-const site = await start([name]);
+const site = await start([name], { blur: true });
 const at = (times: number[], part: number) => {
   const sorted = times.toSorted((a, b) => a - b);
   return Math.round((sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * part))] ?? 0) * 10) / 10;

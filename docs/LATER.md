@@ -50,7 +50,7 @@ Built for accounts at another provider: see [MAIL.md](MAIL.md). What waits is an
 
 Built. [Its own page](../drivers/chat/README.md) says how it works.
 
-Still later: voice and video, and importing from Slack.
+Still later: voice and video. Importing from Slack works: see [IMPORT.md](IMPORT.md).
 
 ## Drivers made by AIs
 

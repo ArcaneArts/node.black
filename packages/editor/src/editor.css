@@ -26,6 +26,19 @@
   background: repeating-linear-gradient(to right, var(--fill-3) 0 3px, transparent 3px 20px);
 }
 .ed-gap { height: 12px; line-height: 12px; }
+/* Rich text brings its own looks. Its colors are content, and ink takes the color
+   of the page, so it can be read on a dark one. */
+.ed-rich { line-height: 1.45; }
+.ed-rich .cm-line { overflow-wrap: anywhere; }
+.ed-rich .ed-rich-dot { display: inline-block; text-indent: 0; padding-right: 8px; box-sizing: border-box; color: var(--muted); }
+.ed-rich .ed-rich-row { padding: 6px 12px; background: var(--fill-1); }
+.ed-rich .ed-rich-row + .ed-rich-row { margin-top: 1px; }
+.ed-rich .ed-rich-cell { display: inline-block; width: 22px; }
+.ed-rich .ed-rich-cell::before { content: ''; display: inline-block; width: 1px; height: 1em; margin-left: 10px; vertical-align: -0.1em; background: var(--faint); }
+.ed-rich .ed-rich-end::before { visibility: hidden; }
+.ed-rich .ed-rich-picture img { max-width: 100%; border-radius: 6px; vertical-align: bottom; }
+.ed-rich .ed-rich-picture:not(:has(img)), .ed-rich .ed-rich-object { padding: 2px 8px; border-radius: 6px; color: var(--muted); background: var(--fill-1); font: 13px/1.5 system-ui, sans-serif; }
+.ed-rich .ed-rich-link { text-underline-offset: 3px; }
 .ed-page .ed-heading + .ed-gap { height: 8px; line-height: 8px; }
 .ed-heading { font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
 .ed-h1 { font-size: 30px; line-height: 1.2; letter-spacing: -0.02em; padding-bottom: 2px; }
@@ -151,6 +164,8 @@
 .ed-bar button[aria-pressed='true'] { background: var(--fill-2); color: var(--text); }
 .ed-bar button:disabled { opacity: 0.35; }
 .ed-bar .ed-bar-end { margin-left: auto; }
+.ed-bar .ed-bar-size { min-width: 58px; }
+.ed-bar .ed-bar-ink { width: 15px; height: 15px; border-radius: 50%; background: var(--text); }
 @media (hover: hover) { .ed-bar button:enabled:hover { background: var(--fill-2); color: var(--text); } }
 @media (max-width: 699px) {
   .ed-bar { overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; gap: 6px; }

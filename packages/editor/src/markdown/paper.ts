@@ -18,6 +18,9 @@ export interface PaperOptions {
   title: string;
   /** The picture at this address, or null to leave only its words. */
   picture?: (address: string) => Promise<Blob | null>;
+  /** What a node that is shown in the page looks like on paper, as HTML. It is
+   * cleaned here. Null leaves its name as a link. */
+  embed?: (address: string, words: string) => Promise<string | null>;
   /** Where a link leads for somebody who is not here. */
   link?: (address: string) => string;
 }
@@ -29,13 +32,61 @@ const dataOf = (blob: Blob) => new Promise<string>((resolve, reject) => {
   reader.readAsDataURL(blob);
 });
 
+const TAGS = new Set('a b blockquote br caption code div em figcaption figure h1 h2 h3 h4 h5 h6 hr i img input li ol p pre s small span strong sub sup table tbody td tfoot th thead time tr u ul'.split(' '));
+const KEPT = new Set(['alt', 'colspan', 'rowspan', 'align', 'checked', 'title', 'start']);
+/** Looks that cannot load or cover anything. */
+const LOOKS = new Set(['background-color', 'color', 'text-align', 'font-weight', 'font-style', 'text-decoration', 'white-space', 'width', 'padding', 'padding-left', 'border-radius']);
+
+/** HTML from the program around the editor, with nothing in it that runs, loads or
+ * leads to a place that a browser would act on. */
+function cleaned(html: string, page: Document): DocumentFragment {
+  const out = page.createDocumentFragment();
+  const copy = (from: Node, to: Node): void => {
+    for (const one of from.childNodes) {
+      if (one.nodeType === 3) { to.appendChild(page.createTextNode(one.nodeValue ?? '')); continue; }
+      if (!(one.nodeType === 1)) continue;
+      const element = one as HTMLElement;
+      const tag = element.tagName.toLowerCase();
+      if (/^(?:script|style|template|iframe|object|embed|noscript|svg|math|title|head)$/.test(tag)) continue;
+      // What a tag of no use holds is still words.
+      if (!TAGS.has(tag)) { copy(element, to); continue; }
+      const made = page.createElement(tag);
+      for (const { name, value } of element.attributes) if (KEPT.has(name)) made.setAttribute(name, value);
+      const [href, src] = [element.getAttribute('href') ?? '', element.getAttribute('src') ?? ''];
+      if (tag === 'a' && /^(?:https?:|mailto:|node:)/i.test(href)) made.setAttribute('href', href);
+      if (tag === 'img') { if (!/^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(src)) continue; made.setAttribute('src', src); }
+      if (tag === 'input') { if (element.getAttribute('type') !== 'checkbox') continue; made.setAttribute('type', 'checkbox'); made.setAttribute('disabled', ''); }
+      const looks = [...element.style].map((name) => [name, element.style.getPropertyValue(name)] as const)
+        .filter(([name, value]) => LOOKS.has(name) && !/url|expression|var\(|^(?:initial|transparent)$/i.test(value)).map((one) => one.join(':')).join(';');
+      if (looks) made.setAttribute('style', looks);
+      copy(element, made);
+      to.appendChild(made);
+    }
+  };
+  copy(new DOMParser().parseFromString(html, 'text/html').body, out);
+  return out;
+}
+
 /** The whole page in one file, with its pictures in it. */
-export async function toPaper(text: string, { title, picture, link = (address) => address }: PaperOptions): Promise<string> {
+export async function toPaper(text: string, { title, picture, embed, link = (address) => address }: PaperOptions): Promise<string> {
   const page = new DOMParser().parseFromString(toHtml(text), 'text/html');
   await Promise.all([...page.querySelectorAll('img')].map(async (one) => {
-    const blob = await picture?.(one.getAttribute('src') ?? '').catch(() => null);
-    if (blob?.type.startsWith('image/')) one.src = await dataOf(blob);
-    else one.replaceWith(one.alt);
+    const address = one.getAttribute('src') ?? '';
+    const isNode = address.startsWith('node:');
+    const blob = await picture?.(address).catch(() => null);
+    if (blob?.type.startsWith('image/')) return void (one.src = await dataOf(blob));
+    const html = isNode ? await embed?.(address, one.alt).catch(() => null) : null;
+    const parts = html ? cleaned(html, page) : null;
+    if (parts?.hasChildNodes()) {
+      const alone = one.parentElement?.tagName === 'P' && one.parentElement.childNodes.length === 1;
+      return (alone ? one.parentElement : one)?.replaceWith(parts);
+    }
+    if (!isNode) return one.replaceWith(one.alt);
+    // `link` says below where it leads.
+    const to = page.createElement('a');
+    to.setAttribute('href', address);
+    to.textContent = one.alt || 'Something that is not here';
+    one.replaceWith(to);
   }));
   for (const one of page.querySelectorAll('a')) one.href = link(one.getAttribute('href') ?? '');
   const add = (tag: string, words: string) => {

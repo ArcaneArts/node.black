@@ -5,6 +5,7 @@ use bytes::Bytes;
 use clap::Args;
 use nbk_core::Error;
 use nbk_formats::Apart;
+use nbk_import::Importing;
 use nbk_search::Index;
 use nbk_server::{Door, Settings, Web};
 use nbk_store::Store;
@@ -153,6 +154,7 @@ fn greet(address: &str, folder: &Path, first: Option<&str>) -> Result<()> {
 pub(crate) struct House {
     /// Everything in it.
     pub tree: Tree,
+    core: Importing,
     folder: PathBuf,
     listener: TcpListener,
     at: SocketAddr,
@@ -183,7 +185,7 @@ impl House {
             storage: Arc::new(store),
             drivers: drivers::all(&formats),
             kinds: drivers::kinds(),
-            clock,
+            clock: clock.clone(),
             patience: PATIENCE,
             trouble: Arc::new(|text| eprintln!("nbk: {text}")),
         });
@@ -192,8 +194,12 @@ impl House {
         let index = Index::open(&folder.join("search.db"));
         let index = index.map_err(|e| format!("the search index: {e}"))?;
         tree.search_with(index).map_err(|e| e.to_string())?;
+        let imports = folder.join("imports");
+        let core = Importing::new(Arc::new(tree.clone()), &formats, imports, clock);
+        let core = core.map_err(|e| format!("{}: {e}", folder.display()))?;
         Ok(Self {
             tree,
+            core,
             folder: folder.to_owned(),
             listener,
             at,
@@ -228,8 +234,10 @@ impl House {
     /// Opens the doors, says so, and answers until the program has to end.
     pub async fn serve(self, say: impl FnOnce() -> Result<()>) -> Result<()> {
         let tended = self.tree.clone();
-        let tree = Arc::new(self.tree);
-        let door = Door::new(tree.clone(), tree, self.settings);
+        // Everything goes through what stands around the tree, and signing in
+        // straight to it.
+        let (core, tree) = (Arc::new(self.core), Arc::new(self.tree));
+        let door = Door::new(core, tree, self.settings);
         let door = door.map_err(|e| format!("{}: {e}", self.folder.display()))?;
         say()?;
         // What has to happen with nobody asking, for as long as the doors are

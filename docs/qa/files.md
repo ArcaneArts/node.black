@@ -69,7 +69,7 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 
 ## What does not work yet
 
-- Rich text, Word, Excel, PowerPoint and OpenDocument files are for reading here. Changing them happens in the program that made them.
+- Word, Excel, PowerPoint and OpenDocument files are for reading here. Changing them happens in the program that made them.
 - A table cannot be sorted or searched on its page, and a CSV is changed as text.
 - A file in an archive or a letter cannot be changed, and has no history.
 - Photos in HEIC, as iPhones take them, have no small picture, and only Safari shows them.

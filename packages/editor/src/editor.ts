@@ -24,10 +24,13 @@ import { cellIn } from './markdown/table.ts';
 import { page, type PageOptions } from './markdown/page.ts';
 import { wordsIn } from './markdown/outline.ts';
 import { selected } from './markdown/clip.ts';
+import type { Align } from './rich/read.ts';
+import { replaceSource, rich, richAt, type RichNow, type RichOptions, setAlign, setLook, sourceOf } from './rich/rich.ts';
+import type { Wanted } from './rich/edit.ts';
 import { type Talk, type Talking, talking, withTalks } from './talks.ts';
 
-/** A Markdown page, code, or plain text. */
-export type Kind = ({ kind: 'page' } & PageOptions) | ({ kind: 'code' | 'plain' } & Omit<CodeOptions, 'bare'>);
+/** A Markdown page, rich text, code, or plain text. */
+export type Kind = ({ kind: 'page' } & PageOptions) | ({ kind: 'rich' } & RichOptions) | ({ kind: 'code' | 'plain' } & Omit<CodeOptions, 'bare'>);
 
 export interface EditorOptions {
   parent: HTMLElement;
@@ -59,6 +62,15 @@ export interface Now {
   locked: boolean;
   undo: boolean;
   redo: boolean;
+  /** For rich text, which has looks of its own. */
+  rich: RichNow | null;
+}
+
+/** One letter for each byte. */
+function lettersOf(bytes: Uint8Array): string {
+  let out = '';
+  for (let at = 0; at < bytes.length; at += 8192) out += String.fromCharCode(...bytes.subarray(at, at + 8192));
+  return out;
 }
 
 const setCovered = StateEffect.define<number>();
@@ -67,7 +79,7 @@ const coveredBelow = StateField.define<number>({
   update: (value, tr) => tr.effects.reduce((now, effect) => (effect.is(setCovered) ? effect.value : now), value),
 });
 
-const same = (a: Now, b: Now) => (Object.keys(a) as (keyof Now)[]).every((key) => (key === 'looks' ? a.looks.size === b.looks.size && [...a.looks].every((one) => b.looks.has(one)) : a[key] === b[key]));
+const same = (a: Now, b: Now) => (Object.keys(a) as (keyof Now)[]).every((key) => (key === 'rich' ? JSON.stringify(a.rich) === JSON.stringify(b.rich) : key === 'looks' ? a.looks.size === b.looks.size && [...a.looks].every((one) => b.looks.has(one)) : a[key] === b[key]));
 
 export type Action = CommandName | 'link' | 'picture' | 'undo' | 'redo' | 'find' | 'line';
 
@@ -81,7 +93,9 @@ export class Editor {
   private readonly kind: Kind['kind'];
 
   constructor({ parent, file, show, locked = false, onChange, onTheirs, onUpdate, onSave, talking: now, extra = [] }: EditorOptions) {
-    const { text, odd, ...kept } = typeof file === 'string' ? openText(file) : open(file);
+    // Rich text is a file of its own kind. The page only holds what somebody sees.
+    const written = show.kind === 'rich' ? rich(typeof file === 'string' ? file : lettersOf(file), show) : null;
+    const { text, odd, ...kept } = written ? openText(written.text) : typeof file === 'string' ? openText(file) : open(file);
     this.kept = kept;
     parent.classList.add('ed-editor');
     this.kind = show.kind;
@@ -96,10 +110,10 @@ export class Editor {
           coveredBelow,
           EditorView.scrollMargins.of((view) => ({ bottom: view.state.field(coveredBelow) })),
           this.lock.of(this.locks(locked)),
-          show.kind === 'page' ? page(show) : code({ ...show, bare: show.kind === 'plain' }, text, this.language),
+          show.kind === 'page' ? page(show) : show.kind === 'rich' ? (written?.extension ?? []) : code({ ...show, bare: show.kind === 'plain' }, text, this.language),
           now ? talking({ now, words: show.kind === 'page' ? (state) => wordsIn(selected(state), 'file') : (state) => state.sliceDoc(state.selection.main.from, state.selection.main.to) }) : [],
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) (update.transactions.every((tr) => tr.annotation(Transaction.remote)) ? onTheirs : onChange)?.();
+            if (update.docChanged || (written && sourceOf(update.startState) !== sourceOf(update.state))) (update.transactions.every((tr) => tr.annotation(Transaction.remote)) ? onTheirs : onChange)?.();
             if (update.docChanged || update.selectionSet || update.focusChanged || update.transactions.some((tr) => tr.effects.length > 0)) {
               onUpdate?.();
               for (const tell of this.watching) tell();
@@ -122,12 +136,14 @@ export class Editor {
 
   private locks = (locked: boolean) => [EditorState.readOnly.of(locked), EditorView.editable.of(!locked)];
 
+  /** The text of the file. */
   get text(): string {
-    return this.view.state.doc.toString();
+    return this.kind === 'rich' ? sourceOf(this.view.state) : this.view.state.doc.toString();
   }
 
   /** The file as it should be saved. */
   get bytes(): Uint8Array {
+    if (this.kind === 'rich') return Uint8Array.from(this.text, (letter) => letter.charCodeAt(0));
     return save(this.text, { ...this.kept, odd: oddEndsOf(this.view.state) });
   }
 
@@ -138,6 +154,7 @@ export class Editor {
   /** Somebody else changed the file. Only what is different changes here, so the
    * cursor stays where it is, and undo does not take their work back. */
   replace(file: Uint8Array | string): void {
+    if (this.kind === 'rich') return replaceSource(this.view, typeof file === 'string' ? file : lettersOf(file));
     const { text } = typeof file === 'string' ? openText(file) : open(file);
     const old = this.text;
     if (text === old) return;
@@ -164,6 +181,7 @@ export class Editor {
       locked: state.readOnly,
       undo: undoDepth(state) > 0,
       redo: redoDepth(state) > 0,
+      rich: this.kind === 'rich' ? richAt(state) : null,
     };
     if (!this.last || !same(this.last, next)) this.last = next;
     return this.last;
@@ -191,6 +209,18 @@ export class Editor {
     }
     view.focus();
     for (const tell of this.watching) tell();
+  }
+
+  /** Changes the letters somebody selected, or whatever they type next. */
+  look(wanted: Wanted): void {
+    setLook(this.view, wanted);
+    this.view.focus();
+  }
+
+  /** Aligns the paragraphs somebody selected. */
+  align(to: Align): void {
+    setAlign(this.view, to);
+    this.view.focus();
   }
 
   /** Marks the lines that differ from this text, such as the last commit. Null stops. */
