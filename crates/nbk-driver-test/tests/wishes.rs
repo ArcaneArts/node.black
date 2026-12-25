@@ -49,7 +49,10 @@ impl Driver for Poll {
                     NoticeDef::new("done", "{title} is done"),
                     NoticeDef::new("invited", "you are invited").reaches(),
                 ],
-                runners: vec![RunnerDef::new("send", When::Always)],
+                runners: vec![RunnerDef {
+                    id: "send".into(),
+                    when: When::Always,
+                }],
                 ..Kind::records("poll", "Poll")
             }],
         }

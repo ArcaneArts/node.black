@@ -140,7 +140,6 @@ impl Inner {
             && e.is_out()
         {
             self.signed_out(e.clone())?;
-            self.forget_if_cut_off()?;
         }
         done
     }

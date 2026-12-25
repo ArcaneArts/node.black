@@ -763,10 +763,8 @@ pub struct Line {
 #[derive(Default)]
 struct LineState {
     cut: bool,
-    asked: usize,
-    /// What the server says to everything, such as that the key does not work any
-    /// more.
-    out: Option<Error>,
+    /// The key does not work any more.
+    out: bool,
     /// Ends at some request: before the server gets it, or before its answer
     /// arrives.
     breaks_in: Option<(u32, bool)>,
@@ -793,22 +791,7 @@ impl Line {
 
     /// The server knows nobody with this key, or does again.
     pub fn sign_out(&self, out: bool) {
-        self.state().out = out.then_some(Error::SignedOut);
-    }
-
-    /// Something is wrong with the server, or not any more.
-    pub fn in_trouble(&self, trouble: bool) {
-        self.state().out = trouble.then(|| Error::broken("no idea"));
-    }
-
-    /// How often it was asked something.
-    pub fn asked(&self) -> usize {
-        self.state().asked
-    }
-
-    /// Somebody turned this connection off, or on again.
-    pub fn cut_off(&self, off: bool) {
-        self.state().out = off.then_some(Error::CutOff);
+        self.state().out = out;
     }
 
     /// Lets the connection end after so many requests, before or after the
@@ -830,12 +813,11 @@ impl Line {
             what: "the server".into(),
         };
         let mut state = self.state();
-        state.asked += 1;
         if state.cut {
             return Err(gone());
         }
-        if let Some(why) = &state.out {
-            return Err(why.clone());
+        if state.out {
+            return Err(Error::SignedOut);
         }
         let mut lost = false;
         match &mut state.breaks_in {
