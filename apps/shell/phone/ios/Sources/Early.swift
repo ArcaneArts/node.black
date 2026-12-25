@@ -27,7 +27,7 @@ private enum Doors {
     }
   }
 
-  /// Since iOS 27 an app hears through its scene.
+  /// Built for iOS 27, an app hears through its scene. Seen on 26 and 27.
   private static func scenes() {
     guard let kind = NSClassFromString("TaoSceneDelegate") else { return }
     let pressed: @convention(block) (AnyObject, UIWindowScene, UIApplicationShortcutItem, @escaping (Bool) -> Void) -> Void = { _, _, item, done in
@@ -47,7 +47,7 @@ private enum Doors {
     method_setImplementation(method, imp_implementationWithBlock(started))
   }
 
-  /// Before that, through the app. Links work there.
+  /// An older iOS may still ask the app itself. Links work there.
   private static func app() {
     let app = UIApplication.shared
     guard let its = app.delegate, let kind = object_getClass(its) else { return }
