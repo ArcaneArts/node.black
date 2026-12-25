@@ -8,7 +8,7 @@
 mod names;
 mod walk;
 
-use crate::{Asked, Gives, Result};
+use crate::{Asked, Gives, Log, Result};
 use async_trait::async_trait;
 use cap_fs_ext::{FollowSymlinks, MetadataExt as _, OpenOptionsFollowExt as _};
 use cap_std::fs::{Dir, Metadata, OpenOptions};
@@ -361,6 +361,8 @@ struct Talk<'a> {
     into: &'a mut In,
     reach: Arc<Reach>,
     trash: Trash,
+    /// Writes down what they change, for whoever owns this computer.
+    wrote: Box<dyn Fn(&str) + Send + Sync>,
 }
 
 impl Talk<'_> {
@@ -371,6 +373,14 @@ impl Talk<'_> {
     async fn no(&self, (why, text): Not) -> Told<()> {
         let text = nbk_link::words::tidy(&text);
         self.say(&Said::No { why, text }).await
+    }
+
+    /// The same for a change.
+    async fn changed(&self, what: String, done: Answer<Thing>) -> Told<()> {
+        if done.is_ok() {
+            (self.wrote)(&what);
+        }
+        self.one(done).await
     }
 
     async fn one(&self, done: Answer<Thing>) -> Told<()> {
@@ -405,12 +415,24 @@ impl Talk<'_> {
                 self.say(&Said::Done {}).await
             }
             Do::Get { at } => self.one(on_disk(move || get(&reach, &at)).await).await,
-            Do::Folder { at } => self.one(on_disk(move || folder(&reach, &at)).await).await,
-            Do::Move { at, to } => self.one(on_disk(move || go(&reach, &at, &to)).await).await,
+            Do::Folder { at } => {
+                let what = format!("made the folder {at}");
+                let done = on_disk(move || folder(&reach, &at)).await;
+                self.changed(what, done).await
+            }
+            Do::Move { at, to } => {
+                let what = format!("moved {at} to {to}");
+                let done = on_disk(move || go(&reach, &at, &to)).await;
+                self.changed(what, done).await
+            }
             Do::Trash { at } => {
                 let trash = self.trash.clone();
+                let what = format!("threw away {at}");
                 match on_disk(move || throw(&reach, &at, &trash)).await {
-                    Ok(()) => self.say(&Said::Done {}).await,
+                    Ok(()) => {
+                        (self.wrote)(&what);
+                        self.say(&Said::Done {}).await
+                    }
                     Err(no) => self.no(no).await,
                 }
             }
@@ -515,8 +537,9 @@ impl Talk<'_> {
             return self.no(not(&e)).await;
         }
         let (reach, file) = (self.reach.clone(), file.into_std().await);
+        let what = format!("wrote {}", put.at);
         let done = on_disk(move || put.end(&reach, &file)).await;
-        self.one(done).await
+        self.changed(what, done).await
     }
 }
 
@@ -611,6 +634,7 @@ impl Gives for Files {
         let ask = serde_json::from_value::<Ask>(asked.open.ask.clone());
         ask.map_err(|_| "this program does not understand what you want")?;
         let settings = asked.allowed.settings.files.clone();
+        let (log, open) = (Log::new(&asked.home), asked.open.clone());
         let reach = tokio::task::spawn_blocking(move || Reach::new(&settings, &asked.home));
         let reach = reach.await.map_err(|e| e.to_string())??;
         let mut talk = Talk {
@@ -618,6 +642,7 @@ impl Gives for Files {
             into: &mut stream.into,
             reach: Arc::new(reach),
             trash: self.trash.clone(),
+            wrote: Box::new(move |what| log.write(&open, what)),
         };
         if talk.say(&Said::Open {}).await.is_err() {
             return Ok(());

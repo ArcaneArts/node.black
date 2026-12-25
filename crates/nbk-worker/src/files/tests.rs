@@ -434,16 +434,21 @@ async fn what_changes_between_looking_and_opening_leads_nowhere() {
 #[tokio::test(flavor = "multi_thread")]
 async fn nobody_gets_to_the_folder_of_the_program() {
     let rig = Rig::new().await;
+    // Where its jobs have their files and secrets, next to it.
+    fs::create_dir(rig.at("sam/apps/worker-jobs")).unwrap();
+    fs::write(rig.at("sam/apps/worker-jobs/key"), "secret").unwrap();
     let mut it = rig.talk().await;
     symlink("apps/worker", rig.at("sam/way")).unwrap();
     symlink(rig.at("sam/apps/worker/key"), rig.at("sam/way-key")).unwrap();
     assert_eq!(names(&mut it, "sam/apps").await, [""; 0]);
-    for at in [
+    let ours = [
         "sam/apps/worker",
         "sam/way",
         "sam/apps/Worker",
         "sam/APPS/worker",
-    ] {
+        "sam/apps/worker-jobs",
+    ];
+    for at in ours {
         assert!(all_in(&mut it, at).await.is_err(), "{at}");
         for name in ["key", "settings.toml", "log.jsonl", "new"] {
             let file = format!("{at}/{name}");

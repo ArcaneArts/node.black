@@ -49,9 +49,10 @@ pub(super) struct Given {
 #[derive(Debug, Clone)]
 pub(super) struct Reach {
     pub given: Vec<Given>,
-    /// The folder of this program.
-    own: Same,
-    /// The same, and every folder it is in. None of them goes anywhere.
+    /// The folder of this program, and the one with its jobs, which have secrets in
+    /// their environment.
+    own: Vec<Same>,
+    /// The same, and every folder they are in. None of them goes anywhere.
     stays: Vec<Same>,
 }
 
@@ -129,9 +130,13 @@ impl Reach {
             let meta = dir.and_then(|dir| dir.dir_metadata());
             meta.map(|meta| same(&meta))
         };
-        let own = look(home.path()).map_err(|e| format!("{}: {e}", home.path().display()))?;
-        let stays = home.path().ancestors().filter_map(|one| look(one).ok());
-        let stays = stays.collect();
+        let ours = look(home.path()).map_err(|e| format!("{}: {e}", home.path().display()))?;
+        let mut own = vec![ours];
+        // There is none before the first start that knows about jobs.
+        own.extend(look(&crate::jobs::folder_of(home)).ok());
+        let above = home.path().ancestors().skip(1);
+        let stays = above.filter_map(|one| look(one).ok());
+        let stays = stays.chain(own.iter().copied()).collect();
         let mut given: Vec<Given> = Vec::new();
         for folder in &settings.folders {
             // One that is not there right now, such as a disk, is not given right now.
@@ -141,7 +146,7 @@ impl Reach {
             // Nor is one in our own folder.
             let is_ours = path
                 .ancestors()
-                .any(|one| look(one).is_ok_and(|it| it == own));
+                .any(|one| look(one).is_ok_and(|it| own.contains(&it)));
             if path.is_dir() && !is_ours {
                 given.push(Given {
                     name: named(&path, &given),
@@ -155,7 +160,7 @@ impl Reach {
 
     fn enter(&self, dir: Dir) -> Answer<Dir> {
         let meta = dir.dir_metadata().map_err(|e| not(&e))?;
-        match same(&meta) == self.own {
+        match self.is_ours(&meta) {
             true => Err(missing()),
             false => Ok(dir),
         }
@@ -163,7 +168,7 @@ impl Reach {
 
     /// Whether something is the folder of this program.
     pub(super) fn is_ours(&self, meta: &Metadata) -> bool {
-        same(meta) == self.own
+        self.own.contains(&same(meta))
     }
 
     /// Whether something has to stay where it is, because this program is in it.

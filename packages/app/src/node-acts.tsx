@@ -2,10 +2,11 @@
 
 import { type Entry, targetOf, TOP, useClient } from '@node-black/client';
 import { type Action, type Acts, acts, quoted, rename, say } from '@node-black/ui';
-import { ArrowRight, CloudOff, Download, FolderInput, FolderOpen, FolderPlus, KeyRound, Link2, Pencil, RefreshCw, Search, Settings2, Share, Trash2, UserRoundPlus } from 'lucide-react';
+import { ArrowRight, CloudOff, Copy, Download, FolderInput, FolderOpen, FolderPlus, KeyRound, Link2, Pencil, RefreshCw, Search, Settings2, Share, Trash2, UserRoundPlus } from 'lucide-react';
 import { useMemo } from 'react';
 import { go, toRef, toSearch, useRoute, withQuery } from './route.ts';
 import { useCallActs } from './call-acts.tsx';
+import { askWhereToCopy } from './copying.ts';
 import { pickFolder } from './places.tsx';
 import { useAddress, useDevice, useKinds, useLinks, useMe, useSetup } from './setup.tsx';
 
@@ -102,6 +103,10 @@ export function useNodeActs(): Acts<Entry> {
           },
         }),
       },
+      copyTo: {
+        label: 'Copy to', icon: Copy, fits: (on) => moves(on) && (on.holds_nodes || on.bytes !== null), command: (on) => `nbk cp ${quoted(targetOf(on))} …`,
+        does: (on) => askWhereToCopy({ client, nodes: [on], lead: leadOf(on), leadOf, top: me?.top.ref }),
+      },
       trash: {
         label: 'Move to trash', icon: Trash2, keys: 'Backspace', fits: moves, not: mayWrite, command: (on) => `nbk rm ${quoted(targetOf(on))}`,
         does: (on) => {
@@ -119,7 +124,7 @@ export function useNodeActs(): Acts<Entry> {
     const offers = drivers.flatMap((one) => one.offers ?? []).map((one): Action<Entry> => ({
       id: `offer.${one.id}`, label: one.label, icon: one.icon, fits: (on) => on.trashed === null && offersOf(on).includes(one), does: (on) => go(address(on, { query: one.id })),
     }));
-    return [all.open, all.search, all.share, all.ask, all.settings, '-', all.always, all.bring, all.files, all.clear, '-', ...offers, ...own, ...calls, '-', all.download, all.copy, all.send, all.rename, all.move, '-', all.trash];
+    return [all.open, all.search, all.share, all.ask, all.settings, '-', all.always, all.bring, all.files, all.clear, '-', ...offers, ...own, ...calls, '-', all.download, all.copy, all.send, all.rename, all.move, all.copyTo, '-', all.trash];
   }, [client, device, device.round(), address, drivers, calls, leadOf, offersOf, me?.top.ref, route]);
 }
 

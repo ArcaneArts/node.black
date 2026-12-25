@@ -72,6 +72,9 @@ impl Hands {
                     }
                 }
             }
+            Op::Comment(ask) if at(&ask.r#ref).await?.is_some() => {
+                return Err(Error::unsupported("comments on files of a computer"));
+            }
             Op::Trash(ask) => match at(&ask.r#ref).await? {
                 Some(it) => {
                     self.trash_file(caller, &it).await?;

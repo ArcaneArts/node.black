@@ -110,6 +110,12 @@ async fn a_file_on_a_computer_is_like_any_other() {
             Err(Error::BadInput { .. })
         ));
     }
+    // What somebody says about one would be read by all who see the computer.
+    let say = json!({ "ref": at, "text": "look" });
+    assert!(matches!(
+        stage.run(&sam, "comment", say).await,
+        Err(Error::Unsupported { .. })
+    ));
     // Going through all this was one or two uses, and not one for each step.
     let uses = stage.ok(&sam, "uses", json!({ "ref": computer.at })).await;
     let count = uses["items"].as_array().unwrap().len();

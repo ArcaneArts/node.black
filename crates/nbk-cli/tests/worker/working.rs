@@ -250,8 +250,13 @@ impl Computer {
 
     /// The same for one that ends its jobs after some seconds without the server.
     pub fn join_impatient(house: &House, folder: &Path, code: &str, seconds: &str) -> Self {
+        Self::join_with(house, folder, code, ("NBK_WORKER_ALONE", seconds))
+    }
+
+    /// The same with something in its environment.
+    pub fn join_with(house: &House, folder: &Path, code: &str, env: (&str, &str)) -> Self {
         let mut command = worker(folder);
-        command.env("NBK_WORKER_ALONE", seconds);
+        command.env(env.0, env.1);
         let it = Self(Running::new(command.args(["join", &house.address, code])));
         it.hear("Connected to Tidewater");
         it

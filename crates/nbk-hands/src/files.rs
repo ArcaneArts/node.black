@@ -32,6 +32,9 @@ const NAMES: usize = 50;
 /// How something on a computer is told to the tree.
 fn as_thing(thing: Thing) -> nbk_driver::Thing {
     let mut facts = Fields::new();
+    // They would be kept with the computer, where people read them who may not know
+    // that there is such a file.
+    facts.insert("no_comments".into(), true.into());
     if thing.link {
         facts.insert("link".into(), true.into());
     }

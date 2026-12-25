@@ -236,7 +236,7 @@ function Media({ node, where, what, probing, tools, onWritten }: {
         </>
       )}
       foot={versions.length > 0 && <History versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online} {...(word && around.end !== undefined && { end: around.end })} />}
-      panel={{
+      panel={node.facts.no_comments === true ? null : {
         name: 'Comments', icon: MessageSquare, narrow: 'foot', count: talks.length, onOpen: setOpen, ...(open !== undefined && { open }),
         children: (
           <>

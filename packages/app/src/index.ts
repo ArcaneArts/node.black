@@ -15,6 +15,8 @@ export { partFor, readTyped, type Typed, writeTyped } from './find/typed.ts';
 export { download, actsOn, useNodeActs } from './node-acts.tsx';
 export { callAction, toField, toInput } from './call-acts.tsx';
 export { pickFolder } from './places.tsx';
+export { askWhereToCopy, saidOf } from './copying.ts';
+export { FileOn } from './file-on.tsx';
 export { type PathLinks, pathLinks, pathsIn } from './paths.ts';
 export { askWhen, soon } from './when.tsx';
 export { type Auth, whyNot } from './sign-in/auth.ts';
