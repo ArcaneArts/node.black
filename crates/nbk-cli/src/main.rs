@@ -12,6 +12,7 @@ mod limits;
 mod login;
 mod serve;
 mod show;
+mod sync;
 mod there;
 
 use clap::{CommandFactory, Parser, Subcommand};
@@ -59,6 +60,9 @@ enum What {
     Import(import::Import),
     /// Finds things by their names and what is in them
     Find(acts::Find),
+    /// Keeps a folder on this computer in step with one on a server, both ways, for
+    /// as long as it runs.
+    Sync(sync::Sync),
     /// Lets somebody in, or says who has access
     Share(acts::Share),
     /// Takes that back
@@ -101,6 +105,7 @@ fn main() -> ExitCode {
         What::Rm(it) => it.run(),
         What::Import(it) => it.run(),
         What::Find(it) => it.run(),
+        What::Sync(it) => it.run(),
         What::Share(it) => it.run(),
         What::Unshare(it) => it.run(),
         What::Do(it) => it.run(),

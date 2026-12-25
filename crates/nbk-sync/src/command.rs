@@ -24,6 +24,8 @@ pub struct Sync {
     /// What to do if half of the folder is gone. Without it, the command says so
     /// and waits.
     pub decide: Option<Decision>,
+    /// Do not keep it in step any more. Both sides stay as they are.
+    pub forget: bool,
     /// What people call this computer.
     pub name: String,
 }
@@ -37,6 +39,8 @@ pub enum Line {
     Online(bool),
     /// What is left, and what is moving, as one short text.
     Progress(String),
+    /// What cannot be kept in step, whenever that is different.
+    Problems(Vec<crate::Problem>),
     /// Something people should know.
     Note(crate::Note),
     /// Something did not work, and is tried again.
@@ -55,7 +59,18 @@ pub fn sync(
         name: what.name.clone(),
         ..Settings::default()
     };
-    let device = Device::open(&what.state, server, settings)?;
+    let device = Device::open(&what.state, server, settings).map_err(|e| match e {
+        crate::Error::InUse { .. } => {
+            Error::refused(format!("{} is in step already", what.folder.display()))
+        }
+        e => e.into(),
+    })?;
+    if what.forget {
+        let path = canonical(&what.folder)?;
+        let known = device.folders()?.into_iter().find(|one| one.path == path);
+        let known = known.ok_or_else(|| Error::refused("it is not in step with anything"))?;
+        return device.disconnect(known.id);
+    }
     let heard = device.hear();
     let threads = device.start(4);
     let done = follow(&device, &heard, what, stop, say);
@@ -122,6 +137,10 @@ fn follow(
         if last.as_ref().is_none_or(|last| last.state != now.state) {
             say(Line::Folder(Box::new(now.clone())));
         }
+        let before = last.as_ref().map_or(&[][..], |last| &last.problems);
+        if now.problems != before {
+            say(Line::Problems(now.problems.clone()));
+        }
         if let (FolderState::Asks { .. }, Some(decision)) = (&now.state, what.decide) {
             device.decide(folder, decision)?;
         }
@@ -164,7 +183,15 @@ fn follow(
 fn find_or_connect(device: &Device, what: &Sync) -> Result<i64> {
     let path = canonical(&what.folder)?;
     if let Some(known) = device.folders()?.into_iter().find(|one| one.path == path) {
-        return Ok(known.id);
+        // Its node can have another path by now, and it can be that nobody answers.
+        // Only if the path leads to something else, somebody asked for that.
+        return match device.it.learn(&what.node) {
+            Ok(node) if node != known.node => Err(Error::bad_input(
+                "folder",
+                format!("is in step with {} already. --forget ends that", known.name),
+            )),
+            _ => Ok(known.id),
+        };
     }
     match device.connect(&what.node, &path, Connect::Existing) {
         Err(Error::NotFound { .. }) => {}
