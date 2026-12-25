@@ -3,14 +3,15 @@
 
 import { useAdmins, useLinks } from '@node-black/app';
 import { type Entry, useClient } from '@node-black/client';
-import { Act, type Acts, Compose, type ComposeHandle, Loading, Nothing, Text, Thread, type ThreadHandle } from '@node-black/ui';
-import { Bell, BellOff } from 'lucide-react';
+import { Act, type Acts, Compose, type ComposeHandle, Loading, Nothing, say, Text, Thread, type ThreadHandle } from '@node-black/ui';
+import { Bell, BellOff, ChartNoAxesColumn } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import * as doing from './doing.ts';
-import { lineActs, type Line, useLines, usePeople } from './lines.tsx';
+import { lineActs, type Line, numberAt, useLines, usePeople, useWhen } from './lines.tsx';
 import type { Said } from './model.ts';
 import { outboxOf } from './outbox.ts';
-import { useFolder, useMark, useThread } from './talk.ts';
+import { askPoll } from './polls.tsx';
+import { useFolder, useLaters, useMark, useThread } from './talk.ts';
 
 /** Why somebody cannot write, and the way to ask. */
 export function Closed({ node }: { node: Entry }) {
@@ -31,7 +32,9 @@ export function useThreadPage(node: Entry, root: string, at: string | undefined)
   const links = useLinks();
   const { ref } = node;
   const thread = useThread(ref, root);
-  const lines = useLines(node, thread, true);
+  const laters = useLaters(ref, root);
+  const when = useWhen();
+  const lines = useLines(node, thread, laters, true);
   const { suggest } = usePeople(node);
   const into = useFolder(node);
   const { typing, tell, wrote } = doing.useTyping(ref, root);
@@ -56,12 +59,12 @@ export function useThreadPage(node: Entry, root: string, at: string | undefined)
   const inIt = thread.root?.people.includes(client.me) ?? false;
   const on = follows ?? inIt;
   const acts = useMemo((): Acts<Line> => [
-    ...lineActs(client, node, { onEdit: setEditing, links }), '-',
+    ...lineActs(client, node, { onEdit: setEditing, links, ...when }), '-',
     {
       id: 'thread.follow', label: on ? 'Stop following' : 'Follow this thread', icon: on ? BellOff : Bell, fits: ({ id }) => id === root,
       does: ({ said }) => { setFollows(!on); if (said) doing.follow(client, ref, said, !on); },
     },
-  ], [client, node, on, ref, root, links]);
+  ], [client, node, on, ref, root, links, when]);
 
   return {
     talk: thread.error ? <Nothing title="This thread is not here">It may have been deleted, or it is in a channel you cannot open.</Nothing>
@@ -69,7 +72,7 @@ export function useThreadPage(node: Entry, root: string, at: string | undefined)
       : (
         <Thread
           ref={handle} label="Thread" messages={lines} acts={acts} newFrom={newFrom ?? undefined} at={at} typing={typing} onOlder={thread.older}
-          onRead={(id) => { const n = thread.said.find((one) => one.id === id)?.n; if (n) reading(n); }}
+          onRead={(id) => { const n = numberAt(lines, id, (one) => one.n); if (n) reading(n); }}
           {...(node.level !== null && { onReact: (line: Line, sign: string) => { if (line.said && !line.said.gone) doing.react(client, ref, line.said, sign, !line.reactions?.some((one) => one.sign === sign && one.who.includes(client.me))); } })}
         />
       ),
@@ -79,8 +82,10 @@ export function useThreadPage(node: Entry, root: string, at: string | undefined)
         <Compose
           ref={bar} key={editing ? `edit-${editing.id}` : 'reply'} label={editing ? 'Edit' : 'Reply'} suggest={{ '@': suggest }}
           {...(editing ? { start: editing.text, about: 'Editing', onNotAbout: () => setEditing(null) } : { start: draft.start, onText: draft.keep, onTyping: tell })}
-          onUp={() => { const own = thread.said.findLast((one) => one.from === client.me && !one.gone && !one.brought); if (own && !editing) setEditing(own); }}
-          files={!editing} onSend={(text, files) => {
+          onUp={() => { const own = thread.said.findLast((one) => one.from === client.me && !one.gone && !one.brought && one.options.length === 0); if (own && !editing) setEditing(own); }}
+          files={!editing} {...(!editing && { onLater: (text, files, sent) => when.when('Send later', (at) => { sent(); void outboxOf(client).later(ref, text, at, { thread: root }, files, into).then((it) => say(`Goes out ${when.moment(at)}`, it.undo), () => {}); }) })}
+          tools={!editing && <Act quiet do={{ label: 'Ask everybody', icon: ChartNoAxesColumn, does: () => askPoll({ client, node, thread: root }) }} />}
+          onSend={(text, files) => {
             if (editing) {
               if (text === '') return false;
               if (text !== editing.text) doing.edit(client, ref, editing, text);

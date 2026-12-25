@@ -9,6 +9,7 @@ mod db;
 mod disk;
 mod dump;
 pub(crate) mod faults;
+mod fill;
 mod holes;
 mod kill;
 mod kinds;

@@ -622,6 +622,7 @@ impl Inner {
             user,
             through,
             really,
+            name: None,
         }
     }
 

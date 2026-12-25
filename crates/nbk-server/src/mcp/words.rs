@@ -292,6 +292,15 @@ fn who(all: &Map<String, Value>) -> Option<Value> {
     Some(text.into())
 }
 
+/// A list to choose from, each once. A driver may take the name of a choice as
+/// well as its ID, and either will do.
+fn choices(all: &[String]) -> Vec<&str> {
+    let same = |one: &str| one.to_lowercase().replace(['_', '-'], " ");
+    let mut seen = BTreeSet::new();
+    let all = all.iter().map(String::as_str);
+    all.filter(|one| seen.insert(same(one))).collect()
+}
+
 /// What a field takes, in a few words.
 fn holds(holds: &Holds) -> String {
     match holds {
@@ -303,7 +312,7 @@ fn holds(holds: &Holds) -> String {
         Holds::User => "the ID of a user, from node_do with `users`".into(),
         Holds::Node => "a ref, such as node:k29x".into(),
         Holds::Blob => "a file here, by its ref".into(),
-        Holds::OneOf(all) => format!("one of {}", all.join(", ")),
+        Holds::OneOf(all) => format!("one of {}", choices(all).join(", ")),
         Holds::Many(one) => format!("a list, each {}", self::holds(one)),
         Holds::Any => "JSON".into(),
         Holds::Secret => "a password or key. Never ask for one in a conversation".into(),
@@ -488,4 +497,24 @@ fn takes(op: &Operation, field: &str) -> bool {
     let schema = op.input_schema();
     let fields = schema.get("properties");
     fields.is_some_and(|fields| fields.get(field).is_some())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_choice_is_told_once() {
+        let all = [
+            "New",
+            "In progress",
+            "Done",
+            "new",
+            "in_progress",
+            "done",
+            "gone",
+        ];
+        let all = all.map(str::to_owned);
+        assert_eq!(choices(&all), ["New", "In progress", "Done", "gone"]);
+    }
 }

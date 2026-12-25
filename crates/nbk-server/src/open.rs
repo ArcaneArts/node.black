@@ -12,8 +12,10 @@ use crate::door::{Door, hex};
 use crate::guard::Who;
 use crate::operations;
 use crate::origin;
+use crate::password::Line;
 use crate::reply::{Fail, Reply, is_out, ok};
 use crate::serve;
+use crate::sign_in::LARGEST;
 use axum::extract::{Path, Request, State};
 use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
@@ -106,7 +108,7 @@ pub(crate) async fn password(
         Fail::with(error, StatusCode::FORBIDDEN)
     })?;
     let opened = Opened::find(&door, &key).await?;
-    let body = Arriving(body).small().await?;
+    let body = Arriving(body).small(LARGEST).await?;
     let said: Password =
         serde_json::from_slice(&body).map_err(|e| Error::bad_input("body", e.to_string()))?;
     let Some(hash) = &opened.password else {
@@ -119,11 +121,12 @@ pub(crate) async fn password(
         Who::From(from),
         Who::Account(name),
     ];
+    // Anybody can try, so they never stand in the way of whoever signs in.
+    let turn = door.passwords.line_up(Line::Strangers(from));
+    let turn = turn.map_err(Fail::wait)?;
     let try_it = door.guard.may_try(&counted, Instant::now());
     try_it.map_err(Fail::wait)?;
-    let checked = door
-        .passwords
-        .check(said.password.reveal(), Some(hash.clone()));
+    let checked = turn.check(said.password.reveal(), Some(hash.clone()));
     if !checked.await? {
         let error = Error::refused("the password is wrong");
         return Err(Fail::with(error, StatusCode::UNAUTHORIZED));
