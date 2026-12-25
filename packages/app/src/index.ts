@@ -18,6 +18,7 @@ export { pickFolder } from './places.tsx';
 export { type PathLinks, pathLinks, pathsIn } from './paths.ts';
 export { askWhen, soon } from './when.tsx';
 export { type Auth, whyNot } from './sign-in/auth.ts';
+export { AddApp } from './sign-in/app-code.tsx';
 export { proven } from './sign-in/prove.tsx';
 export { Start } from './sign-in/start.tsx';
 export { Sharing } from './sharing/sharing.tsx';

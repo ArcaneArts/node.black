@@ -46,7 +46,7 @@ mod tests {
 
     #[test]
     fn a_picture_is_a_square_with_three_corners() {
-        let rows = rows("http://192.168.1.20:4747/let-in/K7QF-93MD").unwrap();
+        let rows = rows("http://192.168.1.20:4747/let-in?code=K7QF-93MD").unwrap();
         assert!(rows.iter().all(|row| row.len() == rows.len()));
         let last = rows.len() - 7;
         assert!(rows[0].starts_with("1111111") && rows[0].ends_with("1111111"));

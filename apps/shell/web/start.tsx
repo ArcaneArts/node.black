@@ -76,7 +76,7 @@ export function Where({ app, last, onFound }: { app: string; last: string | unde
             return undefined;
           }}
         >
-          {open && <Strip>What this app and {new URL(open.address).host} say to each other is not protected. Anybody on the same network can read it, also your password. Fine at home, and nowhere else.</Strip>}
+          {open && <Strip>What this app and {new URL(open.address).host} say to each other is not protected. Anybody on the same network can read it, and take over your sign-in. Fine at home, and nowhere else.</Strip>}
         </Form>
         <Text quiet small>Whoever runs it knows the address. An invitation is a link, and has it in it.</Text>
       </Front>
@@ -85,5 +85,6 @@ export function Where({ app, last, onFound }: { app: string; last: string | unde
 }
 
 /** Signing in from an app: the browser's way, through Rust, which keeps the key. A passkey belongs to
- * the address of a server, and an app has none. */
-export const shellAuth = (): Auth => ({ ...signIn({ fetch: through }), passkeysWork: () => false });
+ * the address of a server, and an app has none. So for that the app opens the browser of the device,
+ * where somebody says yes, and waits for the answer. */
+export const shellAuth = (): Auth => ({ ...signIn({ fetch: through }), passkeysWork: () => false, outside: (link) => invoke('outside', { link }) });

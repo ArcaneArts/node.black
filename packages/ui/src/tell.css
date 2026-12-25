@@ -58,3 +58,4 @@
 .nb-front .nb-form-foot > .nb-act { flex: 1; }
 .nb-front > div > .nb-act:not([data-kind='plain']) { width: 100%; }
 .nb-front > div > .nb-act[data-kind='plain'] { justify-self: start; }
+@media (max-width: 699px) { .nb-front > div > .nb-act:not([data-kind='plain']), .nb-front .nb-codes .nb-act { height: 44px; } }

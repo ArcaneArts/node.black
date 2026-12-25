@@ -490,7 +490,7 @@ mod beside {
         let asked = ask(&computer, json!({})).await;
         let link = asked["link"].as_str().unwrap();
         let code = asked["code"].as_str().unwrap();
-        assert_eq!(link, format!("{}/let-in/{code}", server.origin()));
+        assert_eq!(link, format!("{}/let-in?code={code}", server.origin()));
         assert!(asked["picture"].as_array().unwrap().len() > 20);
         assert!(!link.contains(asked["secret"].as_str().unwrap()));
         assert_eq!(hear(&computer, &asked).await.ok().json()["waiting"], true);
