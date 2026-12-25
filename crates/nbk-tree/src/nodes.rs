@@ -12,6 +12,14 @@ use nbk_store::{By, Create, Entry as Stored, Line, Saved, To};
 use std::collections::HashSet;
 use std::sync::Arc;
 
+/// The shortest ID a device may make up. With fewer letters, two devices could
+/// come up with the same one.
+const SHORTEST_ID: usize = 16;
+
+/// How many folders can be in each other. A path on a Mac hardly holds more. Without an
+/// end, somebody could make every line in the logs name thousands of folders.
+const DEEPEST: usize = 250;
+
 impl Inner {
     /// A node, as somebody may see it.
     pub fn entry(&self, me: &Me, place: &Place, stored: &Stored) -> Entry {
@@ -39,6 +47,7 @@ impl Inner {
         if level.is_none() {
             return entry;
         }
+        entry.name = self.called(me, place, stored);
         // As far up as they can see, and no name above that.
         let above = place.up().skip(1).take_while(|p| me.level(p).is_some());
         entry.above = above.map(Place::crumb).collect();
@@ -62,6 +71,37 @@ impl Inner {
         entry
     }
 
+    /// Whether an app of its own shows it, such as a direct message.
+    pub fn is_tucked(&self, stored: &Stored) -> bool {
+        let known = self.drivers.find(&stored.kind);
+        known.is_some_and(|known| known.kind.tucked)
+    }
+
+    /// What somebody sees as its name. Whoever starts a conversation names it after
+    /// the others, so one of them would find it under their own name. For those who
+    /// cannot see the folder it is in, no path has that name. They get the names of
+    /// everybody else in it.
+    pub fn called(&self, me: &Me, place: &Place, stored: &Stored) -> String {
+        let above = place.above.as_deref();
+        let has_path = above.is_none_or(|above| me.sees(above));
+        if has_path || !self.is_tucked(stored) {
+            return stored.name.clone();
+        }
+        let shared = place.shares.iter();
+        let shared = shared.filter(|(_, share)| share.until.is_none_or(|until| until > me.now));
+        let people: HashSet<_> = shared.map(|(id, _)| id).chain(place.owner()).collect();
+        let everybody = self.everybody();
+        let others = people.into_iter().filter(|id| *id != me.id());
+        let mut names: Vec<_> = others
+            .filter_map(|id| Some(everybody.all.get(id)?.account.name.clone()))
+            .collect();
+        names.sort();
+        match names.is_empty() {
+            true => stored.name.clone(),
+            false => names.join(", "),
+        }
+    }
+
     /// The same for a node that was just changed.
     pub fn entry_now(&self, me: &Me, id: &NodeId) -> Result<Entry> {
         let (place, stored) = self.place(id)?;
@@ -70,7 +110,7 @@ impl Inner {
 
     /// Every folder that has something in it that somebody cannot open. Worked
     /// out once for each operation. `None` if it cannot be.
-    fn hidden<'a>(&self, me: &'a Me) -> Option<&'a HashSet<NodeId>> {
+    pub fn hidden<'a>(&self, me: &'a Me) -> Option<&'a HashSet<NodeId>> {
         let work_out = || {
             let limited = self.storage.all_limited().ok()?;
             let limited = limited.iter().map(|id| stored::id(id));
@@ -83,9 +123,42 @@ impl Inner {
                     out.extend(place.up().map(|p| p.id.clone()));
                 }
             }
+            // With "only this folder", the folders in it are closed.
+            let shared = self.storage.shared_with(me.id().as_str()).ok()?;
+            for (id, _) in shared.iter().filter(|(_, share)| share.only_here) {
+                let folder = self.place(&stored::id(id).ok()?).ok()?.0;
+                if self.has_closed_folder(me, &folder).ok()? {
+                    out.extend(folder.up().map(|p| p.id.clone()));
+                }
+            }
             Some(out)
         };
         me.hidden.get_or_init(work_out).as_ref()
+    }
+
+    /// Whether a folder straight in this one is closed to somebody.
+    fn has_closed_folder(&self, me: &Me, folder: &Place) -> Result<bool> {
+        if folder.reach(me.id()).inside().level(me.now).is_some() {
+            return Ok(false);
+        }
+        let mut after: Option<String> = None;
+        loop {
+            let page = self
+                .storage
+                .all_children(folder.id.as_str(), after.as_deref(), 500);
+            let page = page.map_err(|e| self.wrong(e))?;
+            let Some(last) = page.last() else {
+                return Ok(false);
+            };
+            after = Some(last.id.clone());
+            for child in &page {
+                if self.drivers.holds_nodes(&child.kind)
+                    && me.level(&*self.place_of(child)?).is_none()
+                {
+                    return Ok(true);
+                }
+            }
+        }
     }
 
     /// Something a driver lists, as an entry.
@@ -176,21 +249,44 @@ impl Inner {
         Ok(Page { items, next })
     }
 
-    /// An error if a name is in use in a folder.
-    pub fn is_free(&self, folder: &NodeId, name: &str) -> Result<()> {
-        match self.child(folder, name)? {
-            Some(taken) => Err(Error::Taken { name: taken.name }),
-            None => Ok(()),
+    /// An error unless nothing ever had this ID. What was deleted keeps its own,
+    /// because links and refs in texts still have it, and so has its past.
+    fn is_unused(&self, id: &NodeId) -> Result<()> {
+        if id.as_str().len() < SHORTEST_ID {
+            let why = format!("needs at least {SHORTEST_ID} random letters");
+            return Err(Error::bad_input("id", why));
         }
+        let before = self.storage.changes_of(id.as_str(), None, 1);
+        let before = before.map_err(|e| self.wrong(e))?;
+        if !before.is_empty() || self.storage.entry(id.as_str()).is_ok() {
+            return Err(Error::refused("something else has this ID, or had it"));
+        }
+        Ok(())
     }
 
-    /// The name something gets in a folder: this one, or a free one like it.
-    pub fn name_in(&self, folder: &NodeId, name: &str, rename: bool) -> Result<String> {
+    /// The name something gets in a folder: this one, or a free one like it. `it`
+    /// is a node that may be there already, and wants another name.
+    pub fn name_in(
+        &self,
+        folder: &NodeId,
+        name: &str,
+        rename: bool,
+        it: Option<&NodeId>,
+    ) -> Result<String> {
         check_name(name)?;
-        match self.is_free(folder, name) {
+        let taken = |name: &str| -> Result<Option<Stored>> {
+            // Its own name is not in its way.
+            let others = |found: &Stored| Some(found.id.as_str()) != it.map(NodeId::as_str);
+            Ok(self.child(folder, name)?.filter(others))
+        };
+        let free = match taken(name)? {
+            Some(taken) => Err(Error::Taken { name: taken.name }),
+            None => Ok(()),
+        };
+        match free {
             Err(Error::Taken { .. }) if rename => {
                 let mut wrong = None;
-                let free = free_name(name, |key| match self.child(folder, key) {
+                let free = free_name(name, |key| match taken(key) {
                     Ok(found) => found.is_some(),
                     Err(e) => {
                         wrong = Some(e);
@@ -204,7 +300,7 @@ impl Inner {
     }
 
     /// An error if nodes cannot be put in this one.
-    fn takes_nodes(&self, at: &Found) -> Result<()> {
+    fn takes_nodes(&self, me: &Me, at: &Found) -> Result<()> {
         at.whole()?;
         if !at.place.holds_nodes {
             let why = format!("nothing can be put in {}", at.place.name);
@@ -214,10 +310,11 @@ impl Inner {
             let why = "only accounts are in here. Add a user instead";
             return Err(Error::refused(why));
         }
-        if let Some(thrown) = at.place.in_trash() {
-            return Err(Error::refused(format!("{} is in the trash", thrown.name)));
+        if at.place.up().count() > DEEPEST {
+            let why = format!("there cannot be more than {DEEPEST} folders in each other");
+            return Err(Error::refused(why));
         }
-        Ok(())
+        at.in_use(me)
     }
 
     pub fn create(
@@ -229,7 +326,7 @@ impl Inner {
         bytes: Option<Bytes>,
         work: &Work,
     ) -> Result<Made> {
-        self.takes_nodes(folder)?;
+        self.takes_nodes(me, folder)?;
         if let (Some(id), Some(request)) = (&ask.id, &by.request)
             && self.storage.entry(id.as_str()).is_ok()
         {
@@ -262,11 +359,13 @@ impl Inner {
         let id = match &ask.id {
             None => ids::node()?,
             // A device made it up while it had no connection.
-            Some(id) if self.storage.entry(id.as_str()).is_err() => id.to_string(),
-            Some(_) => return Err(Error::refused("something else has this ID")),
+            Some(id) => {
+                self.is_unused(id)?;
+                id.to_string()
+            }
         };
         let folder_id = &folder.place.id;
-        let name = self.name_in(folder_id, &ask.name, ask.rename)?;
+        let name = self.name_in(folder_id, &ask.name, ask.rename, None)?;
         if known.kind.sync == SyncWay::Own {
             return self.create_own(me, by, folder, known, id, &name, ask.input, work);
         }
@@ -293,12 +392,16 @@ impl Inner {
         }
         let vetted = self.vet(&cx, &host, known, &known.kind, outcome, From::Driver, work)?;
         let more = weight(&vetted.outcome, &host.held());
-        self.has_room(&folder.place, more)?;
+        self.has_room(me, &folder.place, more)?;
         let doer = (!me.ai).then(|| me.id());
         let kind = &vetted.kind;
         let notices = &vetted.notices;
         let tell = self.tells(doer, &folder.place, &cx.node, known, kind, notices, work)?;
         let told: Vec<_> = tell.iter().map(|tell| tell.user.clone()).collect();
+        // A lot can happen while a large file arrives.
+        let along = self.along();
+        let (me, folder) = &self.again(me, folder_id, Level::Write)?;
+        self.takes_nodes(me, folder)?;
         let made = self.storage.create(Create {
             id: id.clone(),
             parent: Some(folder_id.to_string()),
@@ -312,6 +415,7 @@ impl Inner {
             tell,
         });
         let made = made.map_err(|e| self.wrong(e))?;
+        drop(along);
         self.tell();
         self.live.told(told);
         let entry = self.entry_now(me, &stored::id(&made.node)?)?;
@@ -333,9 +437,12 @@ impl Inner {
         input: Fields,
         work: &Work,
     ) -> Result<Made> {
-        self.has_room(&folder.place, 1)?;
+        self.has_room(me, &folder.place, 1)?;
         // From before it is there, so that nobody finds its folder half full.
         let _turn = self.turn_for(&stored::id(&id)?, self.patience);
+        let along = self.along();
+        let (me, folder) = &self.again(me, &folder.place.id, Level::Write)?;
+        self.takes_nodes(me, folder)?;
         let made = self.storage.create(Create {
             id,
             parent: Some(folder.place.id.to_string()),
@@ -349,6 +456,7 @@ impl Inner {
             tell: vec![],
         });
         let made = made.map_err(|e| self.wrong(e))?;
+        drop(along);
         let id = stored::id(&made.node)?;
         let (_, entry) = self.place(&id)?;
         if made.repeated {
@@ -362,7 +470,7 @@ impl Inner {
             ..by.clone()
         };
         let making = Working::Making;
-        let filled = self.change_by(me, &quiet, &id, None, making, work, |now, eyes, cx| {
+        let filled = self.change_by(me, &quiet, &id, None, making, work, |_, now, eyes, cx| {
             let create = known.driver.create(cx, input.clone());
             let outcome = work.ask(self.patience_with(known), &known.kind.name, create)?;
             let kind = self.kind_of(&now.place, &now.entry)?;
@@ -420,21 +528,29 @@ impl Inner {
     }
 
     pub fn link(&self, me: &Me, by: &By, folder: &Found, ask: op::Link) -> Result<Entry> {
-        self.takes_nodes(folder)?;
-        let to = self.find(me, &ask.to, true)?;
-        if to.level.is_none() {
-            let needs = Level::Read;
-            return Err(Error::NoAccess { needs });
-        }
+        self.takes_nodes(me, folder)?;
+        let to = self.find_open(me, &ask.to, true)?;
+        let along = self.along();
+        let (me, folder) = &self.again(me, &folder.place.id, Level::Write)?;
+        self.takes_nodes(me, folder)?;
         let name = ask.name.unwrap_or_else(|| to.entry.name.clone());
-        let name = self.name_in(&folder.place.id, &name, ask.rename)?;
+        let name = self.name_in(&folder.place.id, &name, ask.rename, None)?;
         let also = vec![To::Link(Some(to.at().to_string()))];
         let id = self.make_plain(&folder.place.id, &name, LINK, also, by)?;
+        drop(along);
         self.entry_now(me, &id)
     }
 
     pub fn move_node(&self, me: &Me, by: &By, at: &Found, ask: op::Move) -> Result<Entry> {
         at.whole()?;
+        // Somewhere else, other people can open it. A new name changes nothing for
+        // anybody, so others can go on.
+        let (_alone, _along) = match ask.to {
+            Some(_) => (Some(self.alone()), None),
+            None => (None, Some(self.along())),
+        };
+        let (me, at) = &self.again(me, &at.place.id, Level::Write)?;
+        at.in_use(me)?;
         let (place, id) = (&at.place, &at.place.id);
         if place.is_fixed() {
             let why = format!("{} has to stay where it is", place.name);
@@ -447,16 +563,14 @@ impl Inner {
             Some(to) => self.goes_to(me, place, to)?,
         };
         let elsewhere = to.id != from.id;
-        // Nobody limits anything between looking and moving.
-        let _alone = elsewhere.then(|| self.alone());
         if elsewhere {
-            self.may_leave(me, place)?;
+            self.may_go(me, place, &to, false)?;
         }
         let name = ask.name.unwrap_or_else(|| at.entry.name.clone());
         if !elsewhere && name == at.entry.name {
             return Ok(self.entry(me, place, &at.entry));
         }
-        let name = self.name_in(&to.id, &name, ask.rename)?;
+        let name = self.name_in(&to.id, &name, ask.rename, Some(id))?;
         let base = ask.base.unwrap_or(at.entry.rev);
         let to = To::Place {
             parent: to.id.to_string(),
@@ -468,12 +582,12 @@ impl Inner {
 
     /// The folder somebody wants to put a node in.
     pub fn goes_to(&self, me: &Me, place: &Place, to: &Target) -> Result<Arc<Place>> {
-        let to = self.find(me, to, true)?;
+        let to = self.find_open(me, to, true)?;
         if to.level < Some(Level::Write) {
             let needs = Level::Write;
             return Err(Error::NoAccess { needs });
         }
-        self.takes_nodes(&to)?;
+        self.takes_nodes(me, &to)?;
         if to.place.is_in(&place.id) {
             let why = format!("{} cannot be moved into itself", place.name);
             return Err(Error::refused(why));
@@ -481,13 +595,36 @@ impl Inner {
         Ok(to.place)
     }
 
-    /// Whether somebody may take a node to another folder.
+    /// Whether somebody may take a node to another folder, whichever way: by
+    /// moving it, by putting it back from the trash, or with undo.
     ///
-    /// Admins from above can open what is limited. So a folder that has
-    /// something limited in it would open to the Admins of wherever it goes,
-    /// perhaps to the very person who moves it. That is for an Admin of what is
-    /// limited to decide.
-    pub fn may_leave(&self, me: &Me, place: &Place) -> Result<()> {
+    /// What somebody has comes from the folders above. So a move could give them
+    /// more than they were given, most of all by carrying something home. Nobody
+    /// gets more by moving. An Admin has everything already, and can do it.
+    /// `back` is for whoever takes back their own move: they had this.
+    ///
+    /// Admins from above can also open what is limited. So a folder that has
+    /// something limited in it would open to the Admins of wherever it goes.
+    /// That is for an Admin of what is limited to decide.
+    pub fn may_go(&self, me: &Me, place: &Place, to: &Place, back: bool) -> Result<()> {
+        self.has_room_for(me, place, to)?;
+        let now = place.reach(me.id());
+        let runs = |grant: Grant| grant.level(me.now) == Some(Level::Admin);
+        let then = place.reach_in(to, me.id());
+        let more = !then.here.is_within(now.here, me.now)
+            || place.holds_nodes && !then.inside().is_within(now.inside(), me.now);
+        let is_admin = me.level(place) == Some(Level::Admin);
+        let is_admin = is_admin && (!place.holds_nodes || runs(now.inside()));
+        // Taking their own move back must still not open what was closed since.
+        let closed = || self.hidden(me).is_none_or(|h| h.contains(&place.id));
+        if more && !is_admin && (!back || closed()) {
+            let why = format!(
+                "you would have more access to {} there than you have now. \
+                 An Admin of it can move it",
+                place.name
+            );
+            return Err(Error::refused(why));
+        }
         for limited in self.storage.all_limited().map_err(|e| self.wrong(e))? {
             let limited = self.place(&stored::id(&limited)?)?.0;
             if !limited.is_in(&place.id) || me.level(&limited) >= Some(Level::Admin) {
@@ -516,6 +653,21 @@ impl Inner {
         })
     }
 
+    /// An error if a node does not fit where it goes. Folders that it is in
+    /// already count it.
+    fn has_room_for(&self, me: &Me, place: &Place, to: &Place) -> Result<()> {
+        let new = |folder: &&Place| folder.bag.quota.is_some() && !place.is_in(&folder.id);
+        if !to.up().any(|folder| new(&folder)) {
+            return Ok(());
+        }
+        let total = self.storage.total(place.id.as_str());
+        let total = total.map_err(|e| self.wrong(e))?;
+        let more = total.now + total.old;
+        to.up()
+            .filter(new)
+            .try_for_each(|folder| self.fits_in(me, folder, more))
+    }
+
     pub fn set_settings(
         &self,
         me: &Me,
@@ -531,6 +683,9 @@ impl Inner {
             _ => return Err(Error::bad_input("own", "send named values")),
         };
         let own = self.input(me, &kind.settings, own, &*self.eyes(me, at)?)?;
+        let _alone = self.alone();
+        let (me, at) = &self.again(me, &at.place.id, Level::Admin)?;
+        at.in_use(me)?;
         let mut bag = at.place.bag.clone();
         bag.own = own.into();
         let base = ask.base.unwrap_or(at.entry.rev);

@@ -1,6 +1,6 @@
 # Calendar
 
-Status: the driver is written and tested on the stand-in core. CalDAV and the screens come next. The code is [`drivers/calendar`](../drivers/calendar/src/lib.rs).
+Status: the driver, its app and the way of an invitation work on a real server. CalDAV is written and waits for an address on the server. The code is [`drivers/calendar`](../drivers/calendar/src/lib.rs).
 
 A calendar is a node, and each event in it is a record. Read lets someone see it, answer invitations and set their own reminders. Write lets them add and change events. Admin lets them share it.
 
@@ -56,6 +56,8 @@ Somebody here gets a notice with the invitation as a file, also without access t
 
 Everybody has their own, for everything in a calendar and for single events. A new calendar reminds whoever made it ten minutes before, and at nine in the evening before a whole day. Each comes once. After the program was off, those for things that are not over yet still come.
 
+A phone without a connection has to remind by itself. `reminders` says what will come between two moments, for whoever asks: `id`, `at`, `title`, `body`, `about` and `start`. The `id` stays when the event moves. The notice from the server is `about` the same and comes within a minute or two after `at`, so the phone knows that it has said it already. The runner and this action share their code.
+
 ## Files and feeds
 
 Each event is an `.ics` file on disk, with all of its changed times in it. The whole calendar is `calendar.ics` below the node. What a file says that we have no field for is kept and written back.
@@ -63,6 +65,55 @@ Each event is an `.ics` file on disk, with all of its changed times in it. The w
 When a file is edited, only what is different in it changes here. Dropping the same file in twice adds nothing. An import says what it left out.
 
 A calendar can follow another one at an address. The address is kept as a secret, since Google and others put a password in it. Nobody can change such a calendar, but everyone can set reminders in it. If the address stops working, what was there stays.
+
+## CalDAV
+
+Apple Calendar, iPhones, DAVx5 and Thunderbird can use the calendars here. [`dav`](../drivers/calendar/src/dav/mod.rs) knows the protocol, and nothing about sign-in or storage. It has two halves:
+
+- **The driver** answers whatever reads one calendar, through `Core::answer`. The core checks access first.
+- **The door** is for what spans calendars: who somebody is, and the list of their calendars. The server lends it a `Shelf` with a handful of operations, all done as the person who signed in. Saving and removing are actions, with the same checks, history and invitations as in the app.
+
+[A test](../drivers/calendar/tests/real/caldav.rs) has a whole shelf on the real tree, in about 80 lines. A server needs the same.
+
+**What the server does:**
+
+- Makes one `Dav::new("/dav")` and passes on every request below `/dav`, with the rest of the path.
+- Leads `/.well-known/caldav` to `/dav/`. Clients look there first.
+- Signs people in with a name and a key for that app, over Basic, since calendar apps know nothing else. Without one it answers 401 with `WWW-Authenticate: Basic`.
+- Lets the methods `PROPFIND`, `PROPPATCH`, `REPORT` and `MKCALENDAR` through.
+
+| A client | Gets |
+| --- | --- |
+| Changes an event that somebody else changed since | An error, and the newest version. Nothing is overwritten. |
+| Asks what is new | Only that, also when a guest answered or one time of a series was changed |
+| Splits a series, as Apple does for "this and later" | Two events, with nothing lost in between |
+| Is for somebody who can only read | "Busy" for private events, and no way to write |
+
+Every event has a version of its own for each person, since reminders and private events differ. A program that sends invitations by mail itself keeps doing so. People here are told by us.
+
+## The screens
+
+In [`web`](../drivers/calendar/web/index.ts), as an app of its own and inside the main one. It shows every calendar somebody can open over each other, wherever it lives in the tree.
+
+| View | |
+| --- | --- |
+| Day, three days, week | Hours down the side. Days and weeks scroll on without an end. |
+| Month | Weeks under each other, also without an end |
+| Agenda | A list of the next three months |
+| Year | How full each day is |
+| Day, on a phone | A list, with a week above it that folds out into its month |
+
+**Events are changed where they stand.** Drag over nothing to make one, drag one to move it, and drag an edge to make it longer. With a finger, hold first. On a keyboard, Alt and the arrows move it, and Shift as well makes it longer. Escape while dragging puts it back. A series asks right there whether you mean this one, this and later, or all. What is known about an event stands beside the grid, and so does its form.
+
+- **Things with a date from other drivers** are drawn lightly, such as rows of a table or tasks. They open where they live.
+- **A second time zone** can stand beside the hours. This device remembers it.
+- **Find a time** puts the day of each calendar side by side, with the best times under it.
+- **Add from a sentence** marks what each word was taken for while you type.
+- **Invitations for people elsewhere** wait until you send them. You choose the inbox, and answers come back to its address. `envelope` writes that address into the letter, and leaves out the people here who have no mail address.
+- **A calendar file** in the tree stays a file. [`file.tsx`](../drivers/calendar/web/src/file.tsx) draws the events in it for the page of that file, and offers to add them to a calendar or to make one from them.
+- **A link to an event**, and a notice about one, opens it on its day. A series opens at its next time.
+
+Only what is in sight is drawn. With 20,000 events in a year that is about 500 of them. Scrolling took 16.7 ms a frame, and 17 to 33 ms for the slowest 1%, on a Mac that was busy with other work.
 
 ## What to call
 

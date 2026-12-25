@@ -4,9 +4,10 @@
 import { type Notice, type NoticeSettings, type Tell, useAsk, useDo, useGoing, useList } from '@node-black/client';
 import { Act, ActRow, type Acts, Browse, Dialog, Form, List, Loading, Nothing, type Row, say, Screen, Section, show, Strip, type Thing, useWords } from '@node-black/ui';
 import { AtSign, Bell, BellOff, Check, CheckCheck, HardDrive, KeyRound, MessageSquare, Moon, Share2, TriangleAlert, UserRound, VenetianMask } from 'lucide-react';
-import { useCallback, useMemo } from 'react';
+import { Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useOfflineStrip, useSaid } from './node-screen.tsx';
 import { go, toRef } from './route.ts';
+import { load, useSetup } from './setup.tsx';
 import { plainly } from './text.tsx';
 
 const ICONS = { asked: KeyRound, shared: Share2, mentioned: AtSign, commented: MessageSquare, impersonated: VenetianMask, transferred: UserRound, filling: HardDrive, stuck: TriangleAlert, driver: Bell } as const satisfies Record<Notice['what'], unknown>;
@@ -17,7 +18,7 @@ export function aboutOf(one: Notice, said: string, when: string): string {
   return [
     `${said}${one.times > 1 ? `, ${one.times} times` : ''}`,
     // Often the words name it already, or the line begins with it.
-    one.name && one.who?.user && !said.includes(one.name) ? one.name : undefined,
+    one.name && one.who?.user && one.name !== one.who.user.name && !said.includes(one.name) ? one.name : undefined,
     when,
     typeof text === 'string' && text.trim() && !said.includes(text) ? `"${plainly(text)}"` : undefined,
   ].filter(Boolean).join(' · ');
@@ -39,13 +40,14 @@ export function Notices() {
   }), [said, clock]);
   const open = (one: Notice) => {
     if (!one.seen) see([one.id]);
+    if (one.file) return void show((close) => <Brought notice={one} onClose={close} />);
     if (!one.ref) return;
     // Whoever is asked for access wants to give it, and not only to look.
     if (one.what === 'asked') return go(`${toRef(one.ref)}?share=${one.ref}`);
     go(toRef(one.ref));
   };
   const acts = useMemo((): Acts<Notice> => [
-    { id: 'notice.open', label: 'Open', icon: Check, fits: (on) => on.ref !== null, does: open },
+    { id: 'notice.open', label: 'Open', icon: Check, fits: (on) => on.ref !== null || on.file !== null, does: open },
     { id: 'notice.seen', label: 'Mark as seen', icon: Check, fits: (on) => !on.seen, does: (on) => see([on.id]) },
     '-',
     {
@@ -69,6 +71,28 @@ export function Notices() {
         <Browse label="Notices" lines={2} things={items} draw={draw} group={(one) => heading(one.at)} acts={acts} onOpen={open} onEnd={() => { if (more) bringMore(); }} swipe={{ right: 'notice.seen' }} />
       )}
     </Screen>
+  );
+}
+
+/** What came with a notice. Its driver draws it, and otherwise it leads to what
+ * it is about. */
+function Brought({ notice, onClose }: { notice: Notice; onClose: () => void }) {
+  const { drivers } = useSetup();
+  const said = useSaid();
+  const { data, error } = useAsk('read_notice', { id: notice.id });
+  const text = data?.text ?? null;
+  const own = text === null ? undefined : drivers.find((one) => one.brought?.fits(text))?.brought;
+  const elsewhere = error !== undefined || data !== undefined && !own;
+  useEffect(() => {
+    if (!elsewhere) return;
+    onClose();
+    if (notice.ref) go(toRef(notice.ref));
+  }, [elsewhere, notice.ref, onClose]);
+  const Own = own && load(own.body);
+  return (
+    <Dialog title={`${notice.who?.user?.name ?? notice.name ?? ''} ${said(notice.said)}`.trim()} onClose={onClose}>
+      {Own && text !== null ? <Suspense fallback={<Loading />}><Own notice={notice} text={text} onClose={onClose} /></Suspense> : <Loading />}
+    </Dialog>
   );
 }
 

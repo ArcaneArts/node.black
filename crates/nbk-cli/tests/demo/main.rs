@@ -1,6 +1,8 @@
 //! Starts `nbk demo` like somebody who wants to try it, and signs in with what
 //! it prints.
 
+mod day;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
@@ -13,6 +15,8 @@ fn command(folder: &Path, more: &[&str]) -> Command {
     command.args(["demo", "--tiny", "--listen", "127.0.0.1:0", "--folder"]);
     command.arg(folder).args(more).stdin(Stdio::null());
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    // A test is a place where running as root is nobody's mistake.
+    command.env("NBK_ALLOW_ROOT", "1");
     command
 }
 

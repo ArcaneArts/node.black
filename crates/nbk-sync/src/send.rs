@@ -3,7 +3,6 @@
 //! A change is sent on top of what we knew when it was made. If the server has
 //! something else by then, nothing of either side is overwritten: see `clash`.
 
-use crate::cache::is_hash;
 use crate::clash::{self, Here};
 use crate::db::Tx;
 use crate::device::{Inner, Job};
@@ -95,6 +94,11 @@ impl Inner {
             let now = waiting::find(tx, wait.seq)?;
             if now.is_some_and(|now| now.request == wait.request) {
                 waiting::remove(tx, wait.seq)?;
+                // The server has these now.
+                for hash in wait.mentions() {
+                    let sql = "DELETE FROM handed WHERE hash = ?1 AND tick <= ?2";
+                    crate::db::run(tx, sql, &[&hash, &wait.tick])?;
+                }
             }
             then(tx, &here)?;
             if let Some(node) = &wait.node {
@@ -203,6 +207,7 @@ impl Inner {
             nbk_core::Error::Full { .. } => self.stuck(wait, e).map(|()| Sent::Done),
             nbk_core::Error::Unavailable { .. }
             | nbk_core::Error::SignedOut
+            | nbk_core::Error::CutOff
             | nbk_core::Error::Broken { .. } => Err(e.into()),
             // We may only read it, or it cannot be written. The original comes
             // back and ours goes beside it.
@@ -319,14 +324,16 @@ impl Inner {
             changes: changes.clone(),
             at: Some(wait.at),
         };
-        match self
-            .upload_attached(wait)
-            .and_then(|()| Ok(self.request(wait, merge.into())?))
-        {
-            Ok(op::Answer::Merge(_)) => self.sent(wait, |tx, _| records::sent(tx, id, changes)),
+        let attached = self.upload_attached(wait)?;
+        match self.request(wait, merge.into()) {
+            Ok(op::Answer::Merge(done)) => {
+                self.sent(wait, |tx, _| records::sent(tx, id, changes, done.rev))
+            }
             Ok(_) => Err(wrong_answer()),
-            Err(Error::Server(e)) => self.look_and_refuse(wait, id, e),
-            Err(e) => Err(e),
+            // The server started again in between, and has to get the files once
+            // more.
+            Err(e) if attached && needs_upload(&e) => Ok(Sent::Again),
+            Err(e) => self.look_and_refuse(wait, id, e),
         }
     }
 
@@ -336,7 +343,9 @@ impl Inner {
             return Ok(Sent::Done);
         };
         let op = op::Op::parse(op, input.clone())?;
+        let attached = self.upload_attached(wait)?;
         match self.request(wait, op) {
+            Err(e) if attached && needs_upload(&e) => Ok(Sent::Again),
             Ok(answer) => {
                 let entry = match answer {
                     op::Answer::Link(entry) | op::Answer::Restore(entry) => Some(entry),
@@ -361,7 +370,10 @@ impl Inner {
     fn look_and_refuse(&self, wait: &Wait, id: &NodeId, e: nbk_core::Error) -> Result<Sent> {
         use nbk_core::Error as Server;
         match e {
-            Server::Unavailable { .. } | Server::SignedOut | Server::Broken { .. } => {
+            Server::Unavailable { .. }
+            | Server::SignedOut
+            | Server::CutOff
+            | Server::Broken { .. } => {
                 return Err(e.into());
             }
             Server::Full { .. } => return self.stuck(wait, e).map(|()| Sent::Done),
@@ -378,7 +390,10 @@ impl Inner {
     fn give_up(&self, wait: &Wait, e: nbk_core::Error) -> Result<Sent> {
         use nbk_core::Error as Server;
         match e {
-            Server::Unavailable { .. } | Server::SignedOut | Server::Broken { .. } => Err(e.into()),
+            Server::Unavailable { .. }
+            | Server::SignedOut
+            | Server::CutOff
+            | Server::Broken { .. } => Err(e.into()),
             e => self.stuck(wait, e).map(|()| Sent::Done),
         }
     }
@@ -468,30 +483,22 @@ impl Inner {
         self.upload(&name, hash, bytes, &moving)
     }
 
-    /// The same for files that records mention and that are only here.
-    fn upload_attached(&self, wait: &Wait) -> Result<()> {
-        let What::Merge { changes, .. } = &wait.what else {
-            return Ok(());
-        };
-        let mut found = Vec::new();
-        for change in changes {
-            if let nbk_driver::Change::Put(it) | nbk_driver::Change::Patch(it) = change {
-                it.fields
-                    .values()
-                    .for_each(|value| texts(value, &mut found));
-            }
-        }
-        for hash in found {
-            if let Some(bytes) = self.held(hash)?.filter(|_| is_hash(hash)) {
+    /// The same for files that records or an action mention and that are here. Says
+    /// whether there were any.
+    fn upload_attached(&self, wait: &Wait) -> Result<bool> {
+        let mut any = false;
+        for hash in wait.mentions() {
+            if let Some(bytes) = self.held(&hash)? {
                 let moving = self.moving("", Way::Up, bytes, 0);
                 let moving = moving.of(wait.node.as_ref(), Some(&wait.request));
-                self.upload("", hash, bytes, &moving)?;
+                self.upload("", &hash, bytes, &moving)?;
+                any = true;
             }
         }
-        Ok(())
+        Ok(any)
     }
 
-    fn upload(&self, name: &str, hash: &str, bytes: u64, moving: &OnItsWay<'_>) -> Result<()> {
+    pub fn upload(&self, name: &str, hash: &str, bytes: u64, moving: &OnItsWay<'_>) -> Result<()> {
         let server = &*self.server;
         let mut file = self.cache.read(hash)?;
         let place = self.cache.place(hash);
@@ -560,14 +567,4 @@ fn needs_upload(e: &nbk_core::Error) -> bool {
 
 fn wrong_answer() -> Error {
     nbk_core::Error::broken("the server gave the answer to something else").into()
-}
-
-/// Every text in a value.
-fn texts<'a>(value: &'a nbk_driver::Value, out: &mut Vec<&'a str>) {
-    match value {
-        nbk_driver::Value::String(text) => out.push(text),
-        nbk_driver::Value::Array(all) => all.iter().for_each(|one| texts(one, out)),
-        nbk_driver::Value::Object(all) => all.values().for_each(|one| texts(one, out)),
-        _ => {}
-    }
 }

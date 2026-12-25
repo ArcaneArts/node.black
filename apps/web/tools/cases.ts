@@ -18,6 +18,16 @@ const open = (...names: string[]): Case['then'] => async (page, phone) => {
   if (!phone) for (const name of names) await page.locator(row(name)).getByRole('button', { name: 'Look inside' }).click();
 };
 
+const TABLE = '/at/projects/boathouse/launch%20tasks';
+const ready: Case['then'] & {} = async (page) => { await page.locator('.tb-row').first().waitFor(); };
+/** Begins to change a cell, by typing or with Enter. */
+const typeIn = (column: number, what: string): Case['then'] => async (page, phone) => {
+  await ready(page, phone);
+  const cell = page.locator('.tb-row').nth(1).locator(`[aria-colindex="${column}"]`);
+  if (phone) { await page.locator('.tb-scroll').evaluate((el, to) => { el.scrollLeft = to; }, column > 2 ? 260 : 0); await cell.tap(); await cell.tap(); } else await cell.click();
+  if (what === 'Enter') { if (!phone) await page.keyboard.press('Enter'); } else await page.keyboard.type(what);
+};
+
 const CREW = '/at/projects/crew';
 const HERO = '/at/projects/api/harbor%20at%20dusk.png';
 const BRIEF = '/at/projects/api/launch%20brief.md';
@@ -45,6 +55,25 @@ export const CASES: readonly Case[] = [
   { id: 'tree-many', to: '/at/photos/archive?as=rows' },
   { id: 'tree-many-grid', to: '/at/photos/archive' },
   { id: 'tree-as-claude', to: '/shared?me=claude' },
+  { id: 'calendar-week', to: '/apps/calendar/week/2026-12-21' },
+  { id: 'calendar-event', to: '/apps/calendar/week/2026-12-21', then: async (page) => { await page.getByRole('button', { name: /^Launch call/ }).first().click(); } },
+  { id: 'calendar-day', to: '/apps/calendar/day/2026-12-24' },
+  { id: 'calendar-month', to: '/apps/calendar/month/2026-12-01' },
+  { id: 'calendar-agenda', to: '/apps/calendar/agenda/2026-12-24' },
+  { id: 'calendar-year', to: '/apps/calendar/year/2026-12-24' },
+  { id: 'calendar-three', to: '/apps/calendar/three/2026-12-23' },
+  { id: 'calendar-long-name', to: '/apps/calendar/week/2027-01-04', then: async (page) => { await page.locator('.cal-event[data-uid="node:boats#long"]').first().click(); } },
+  { id: 'calendar-new', to: '/apps/calendar/week/2026-12-21', then: async (page, phone) => { if (phone) return; await page.getByRole('button', { name: 'New event' }).click(); await page.getByRole('textbox', { name: 'Title' }).waitFor(); } },
+  { id: 'calendar-edit', to: '/apps/calendar/week/2026-12-21', then: async (page) => { await page.getByRole('button', { name: /^Launch call/ }).first().click(); await page.getByRole('button', { name: 'Edit' }).click(); await page.getByRole('textbox', { name: 'Title' }).waitFor(); } },
+  { id: 'calendar-invited', to: '/apps/calendar/week/2026-12-28', then: async (page) => { await page.getByRole('button', { name: /^Try it on the water/ }).first().click(); await page.getByText('Mika Holm').waitFor(); } },
+  { id: 'calendar-invite', to: '/apps/calendar/week/2026-12-28', then: async (page) => { await page.getByRole('button', { name: /^Try it on the water/ }).first().click(); await page.getByRole('button', { name: 'Invite' }).click(); await page.getByRole('dialog').getByText('Others, by mail').waitFor(); } },
+  { id: 'calendar-notice', to: '/notices?invited', then: async (page) => { await page.getByText('invited you to Harbor party').click(); await page.getByRole('dialog').getByRole('button', { name: 'Yes' }).waitFor(); } },
+  { id: 'calendar-quick', to: '/apps/calendar/week/2026-12-21', then: async (page) => { await page.locator('.nb-bar').getByRole('button', { name: /^More for/ }).click(); await page.getByRole('menuitem', { name: 'Add from a sentence' }).click(); await page.getByRole('textbox', { name: 'What, when and where' }).fill('Lunch with Lee friday 12:30 at the pier'); await page.waitForTimeout(400); } },
+  { id: 'calendar-find', to: '/apps/calendar/week/2026-12-21', then: async (page) => { await page.locator('.nb-bar').getByRole('button', { name: /^More for/ }).click(); await page.getByRole('menuitem', { name: 'Find a time' }).click(); await page.getByText('Everybody can').first().waitFor(); } },
+  { id: 'calendar-zones', to: '/apps/calendar/week/2026-12-21', then: async (page) => { await page.evaluate(() => localStorage.setItem('calendar:beside', 'Asia/Tokyo')); await page.reload(); await page.getByText('Tokyo').first().waitFor(); } },
+  { id: 'calendar-loading', to: '/apps/calendar/week/2026-12-21?slow' },
+  { id: 'calendar-offline', to: '/apps/calendar/week/2026-12-21', then: async (page) => { await page.locator('.cal-event').first().waitFor(); await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false)); await page.getByText('No connection.').waitFor(); } },
+  { id: 'calendar-empty', to: '/apps/calendar?events=none' },
   { id: 'share-folder', to: '/at/projects/api?share=node:api' },
   { id: 'share-change', to: '/at/projects/api?share=node:api', then: async (page) => { await page.getByRole('dialog').getByRole('button', { name: /Claude/ }).click(); } },
   { id: 'share-add', to: '/at/projects/boathouse?share=node:boathouse', then: async (page) => { await page.getByRole('searchbox', { name: 'Add or find someone' }).fill('cl'); } },
@@ -133,7 +162,27 @@ export const CASES: readonly Case[] = [
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Person or AI' }).click();
   } },
-  { id: 'app-example', to: '/apps/example-calendar' },
+  { id: 'table', to: TABLE, then: ready },
+  { id: 'table-groups', to: `${TABLE}?view=by_status`, then: ready },
+  { id: 'table-right', to: TABLE, then: async (page, phone) => { await ready(page, phone); await page.locator('.tb-scroll').evaluate((el) => { el.scrollLeft = 640; }); } },
+  { id: 'table-block', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    if (phone) return;
+    await page.locator('.tb-row').nth(1).locator('[aria-colindex="2"]').click();
+    for (const key of ['Shift+ArrowDown', 'Shift+ArrowDown', 'Shift+ArrowRight', 'Shift+ArrowRight']) await page.keyboard.press(key);
+  } },
+  { id: 'table-status', to: TABLE, then: typeIn(2, 'Enter') },
+  { id: 'table-day', to: TABLE, then: typeIn(4, 'tomorrow') },
+  { id: 'table-quick', to: TABLE, then: async (page) => { await page.getByRole('textbox', { name: 'Add a row' }).fill('Call Noor tomorrow @dana !high #boats'); } },
+  { id: 'table-search', to: TABLE, then: async (page, phone) => { await ready(page, phone); await page.getByRole('button', { name: 'Search', exact: true }).click(); await page.getByRole('searchbox').fill('the'); await page.waitForTimeout(400); } },
+  { id: 'table-new', to: '/at/projects/boathouse/new%20table' },
+  { id: 'table-loading', to: `${TABLE}?slow` },
+  { id: 'table-read', to: `${TABLE}?me=claude`, then: ready },
+  { id: 'table-offline', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
+    await page.getByText('No connection.').waitFor();
+  } },
   { id: 'mail', to: '/apps/mail' },
   { id: 'mail-letter', to: '/apps/mail/inbox/support/t1' },
   { id: 'mail-files', to: '/apps/mail/inbox/support/t2', then: async (page) => { await page.getByText('Hi, something went wrong').click(); await page.getByText('booking 1.pdf').waitFor(); } },

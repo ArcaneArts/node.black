@@ -313,6 +313,9 @@ fn actions() -> Vec<ActionDef> {
             .on("event")
             .needs(Level::Read)
             .input(vec![before()]),
+        ActionDef::new("reminders", "What you will be reminded of")
+            .needs(Level::Read)
+            .input([window(), vec![number("limit", "At most")]].concat()),
         ActionDef::new("remind_all", "Remind me of everything")
             .needs(Level::Read)
             .input(vec![
@@ -327,6 +330,29 @@ fn actions() -> Vec<ActionDef> {
             text("me", "Address it was sent to"),
             text("sender", "Address it came from"),
         ]),
+        ActionDef::new("envelope", "Write it for an inbox")
+            .on("letter")
+            .now()
+            .input(vec![
+                text("address", "Address it goes out from").required(),
+                text("name", "Name it goes out from"),
+            ]),
+        // What a calendar app does over CalDAV. A name and a version, as it knows
+        // them.
+        ActionDef::new("save_file", "Save a calendar file")
+            .now()
+            .input(vec![
+                text("name", "Name").required(),
+                text("text", "What is in it").required(),
+                text("if_match", "Only over these versions"),
+                text("if_none_match", "Not over these versions"),
+            ]),
+        ActionDef::new("remove_file", "Remove a calendar file")
+            .now()
+            .input(vec![
+                text("name", "Name").required(),
+                text("if_match", "Only these versions"),
+            ]),
         ActionDef::new("sent", "Mark as sent").on("letter"),
         ActionDef::new("subscribe", "Follow another calendar")
             .needs(Level::Admin)
@@ -355,7 +381,8 @@ pub fn manifest() -> Manifest {
             activity: vec![
                 ActivityDef::new("added", "added {title}"),
                 ActivityDef::new("changed", "changed {title}"),
-                ActivityDef::new("moved", "moved {title} to {start}"),
+                ActivityDef::new("moved", "moved {title} to {first}"),
+                ActivityDef::new("moved_day", "moved {title} to {day}"),
                 ActivityDef::new("removed", "removed {title}"),
                 ActivityDef::new("invited", "invited {who} to {title}"),
                 ActivityDef::new("uninvited", "took {who} off the list for {title}"),
@@ -379,13 +406,16 @@ pub fn manifest() -> Manifest {
                 ),
             ],
             notices: vec![
-                NoticeDef::new("soon", "{title} starts at {start}"),
-                NoticeDef::new("day", "{title} is on {start}"),
-                NoticeDef::new("invited", "{who} invited you to {title}").reaches(),
-                NoticeDef::new("moved", "{who} moved {title} to {start}").reaches(),
-                NoticeDef::new("changed", "{who} changed {title}").reaches(),
-                NoticeDef::new("cancelled", "{who} cancelled {title}").reaches(),
-                NoticeDef::new("answered", "{who} said {answer} to {title}").reaches(),
+                NoticeDef::new("soon", "{title} starts at {first}"),
+                NoticeDef::new("day", "{title} is on {day}"),
+                // Whoever did it stands in front of these.
+                NoticeDef::new("invited", "invited you to {title}").reaches(),
+                NoticeDef::new("moved", "moved {title} to {first}").reaches(),
+                NoticeDef::new("moved_day", "moved {title} to {day}").reaches(),
+                NoticeDef::new("changed", "changed {title}").reaches(),
+                NoticeDef::new("cancelled", "cancelled {title}").reaches(),
+                NoticeDef::new("answered", "said {answer} to {title}").reaches(),
+                NoticeDef::new("their_answer", "{who} said {answer} to {title}"),
             ],
             runners: vec![
                 RunnerDef {

@@ -106,7 +106,7 @@ Anything saved, such as a share link or an embed, stores a ref.
 
 A ref can also point at a record, as `node:k29x#event/ev1`. Spaces and other characters that could end a word are written as in a web address, so a ref can be found in the middle of a text.
 
-**Names.** Two names in one folder cannot differ only by letter case, by how an accent is written, or like `straße` and `STRASSE`, because a Mac would take them for one file and lose one. A name has at most 255 bytes, which is what every computer can keep, and no invisible characters.
+**Names.** Two names in one folder cannot differ only by letter case, by how an accent is written, or like `straße` and `STRASSE`, because a Mac would take them for one file and lose one. A name has at most 255 bytes, which is what every computer can keep, and no invisible characters, except where they are part of how a word or an emoji is written. There can be 250 folders in each other.
 
 Every node has exactly one parent. To show it in a second place, create a link node. The target decides who has access.
 
@@ -281,11 +281,21 @@ Search results are filtered by access before they are counted. A count is a leak
 
 [`nbk-tree`](../crates/nbk-tree/src/tree.rs) does the operations. Every one passes the same gate first, which goes by the list of operations and the level each one needs. So an operation that is added to the list is checked from the start. A test tries all of them as people with every level, and fails if one has no row in its table.
 
-- **Moving** a folder with something limited in it needs Admin of that. Admins from above can open what is limited, so otherwise anybody with Write could move it under themselves and look.
-- **A blob** in the input of an action has to be one you uploaded, or a file you can open. Knowing the hash of a file is not having it.
-- **Nobody can be locked out.** The last person who is Admin of everything cannot step down, and neither can the last one of an avatar. Avatars do not count, because they cannot let anybody in again.
-- **Acting as somebody** gives what they have, and not both. It is checked again at every call, so it ends when your own rights do.
-- **Watching** is checked for each thing that happens, at that moment. If something moves where you cannot follow, you hear that it is gone, and not its new name.
+- **Moving gives nobody more.** What you have comes from the folders above, and in your own folder that is Admin. So with Write you can move something to where you have as much or less, and not carry it home. An Admin of it can. The same goes for putting something back somewhere else, and for undo. Taking back your own move always works, as long as nothing in it was closed to you since.
+- **Moving something limited**, or a folder with something limited in it, needs Admin of that. Admins from above can open what is limited, so it would open to other people.
+- **Deleting for good** needs Admin of everything inside, not only of the folder.
+- **What is closed says one thing:** no access, this needs Read. Not what else it would have taken, and not that it is in the trash.
+- **Taking access away** waits for whatever is being saved, and nothing is saved after it. An upload or an action that was on its way is looked at again right before it is saved, and refused. So is a runner that works for somebody.
+- **A blob** in the input of an action has to be one you uploaded, or a file you can open. Knowing the hash of a file is not having it. A driver gets only the blobs of its own node.
+- **Nobody can be locked out.** The last person who is Admin of everything cannot step down, and neither can the last one of an avatar. Avatars do not count, because they cannot let anybody in again. Neither does somebody who never came.
+- **Acting as somebody** gives what they have, and not both. It is checked again at every call, so it ends when your own rights do. Meanwhile you cannot connect anything to their account, and what you look at does not count as seen by them.
+- **Being Admin of a person's folder is not being that person.** Only they connect something to their account. An avatar's Admins do that for it, and what one of them connected stops when they are not its Admin any more.
+- **A connection never makes a larger one.** What has only some folders cannot connect anything, and what a key that ends makes ends with it. What has only Read changes nothing at all, also not what is its owner's own: it does not vote, draft, or mark anything as read.
+- **An AI with some folders** hears of what is in those: notices, the list of what you opened, and what you did elsewhere under the same request ID.
+- **Inviting** somebody who never came takes managing users, and Admin of whatever they were given already. Whoever has the link can come in as them. Turning somebody off ends their invitation.
+- **Watching** is checked for each thing that happens, at that moment. If something moves where you cannot follow, you hear that it is gone, and not its new name. If you were away, you hear it without a name, because it may have gone before your time.
+- **Moving does not bring the past along.** The history, the activity list and older versions start for you where it came from a folder you can open.
+- **A size** that counts something closed to you is left out. What a folder takes up counts only what you can open all of.
 - **What was remembered** about a folder is forgotten before whoever changed access hears that it is done.
 
 ### Trash and undo
@@ -295,7 +305,8 @@ Search results are filtered by access before they are counted. A count is a leak
 - **What counts is the change, not the name on it.** An AI on your account has your name on what it does. If you went on with something it made, undoing the AI leaves that alone.
 - **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
 - **Undoing an undo** puts everything back. It is a change like any other.
-- Undo needs what the change itself needed. Taking back a share takes Admin. So does taking back what a driver lets only an Admin do, such as protecting a branch.
+- Undo needs what the change itself needed. Taking back a share takes Admin, and so does what a driver lets only an Admin do, such as protecting a branch. A quota takes Admin of the folder above, and your own vote only Read.
+- Undo lists what it left alone. About places you cannot open, it only lists what you did yourself.
 - In a node with a folder of its own, the driver takes a change back in the folder too. If somebody pushes at the same moment, undo looks again, so that the push stays.
 
 ### Telling people, and asking for access
@@ -308,7 +319,7 @@ Search results are filtered by access before they are counted. A count is a leak
 ### Runners
 
 - A runner runs by the clock, soon after its node changed, all the time, or at a moment somebody asked for. One runner of a node never runs twice at once, and what is asked for during a run leads to another.
-- A run is nobody, or the person who asked for it, with what they can open by then. If they cannot open the node any more, nothing runs.
+- A run is nobody, or the person who asked for it, with what they can open by then. If they cannot open the node any more, nothing runs. If they asked through an AI, it runs through that, with what the AI may do, and not after it was cut off.
 - If the program dies during a run, it is done again, and saving the same thing twice changes nothing.
 - A runner that fails is tried again after 2, 4, 8 seconds and so on, up to an hour. After three times in a row the node says that it is stuck, and why.
 - What a runner changed is no reason for itself to run again.
@@ -335,6 +346,7 @@ If two people change the same node at once, the second one is worked out again f
 
 With a password or a passkey. Whoever is in becomes a **connection**: a browser, a device, a key for a script or an AI. They are all in one list on the account, and each can be cut off, which counts from the next request on.
 
+- Before anybody signs in, `GET /auth/about` says that this is node.black, which versions of our own language it understands, and how to sign in: `{ "node_black": { "speaks": 1, "since": 1 }, "ways": ["password", "passkey"] }`. An app sees from that whether it or the server is too old. The numbers go up only when something breaks for the other side. It never says whose server it is.
 - An invitation is a link that works once. The new person sets a password or a passkey with it.
 - A passkey is enough by itself, and nobody types a name. It belongs to the name of the server, so there are none at an address made of numbers.
 - Passwords have at least 10 characters and no other rules. They are kept as Argon2id hashes, with 48 MB of memory for each check.
@@ -495,10 +507,11 @@ A backup of everything at once needs nothing special. These are for when one fil
 | --- | --- |
 | An older node file | It counts on from the revision the central database knows. What was saved in it since the backup is gone. |
 | An older central database, next to newer node files | It takes over from each file how things are now: the revision, what it uses and every blob. That happens when the file is opened, and for all files before anything is cleaned up. |
-| The same, next to blobs and nodes it never heard of | They stay, and nothing is cleaned up until somebody says that they may go |
+| A node file from another day, while everything else goes on | Nothing has to look wrong: both can be at the same revision. So before cleaning up, the store looks up every blob that any node file mentions, and does not trust the numbers. |
+| An older central database, next to blobs and nodes it never heard of | They stay, and nothing is cleaned up until somebody says that they may go |
 | Nothing, and the central database is missing or empty | It does not open. Starting over would take everything there is for unused. |
 
-To notice an older central database, the store keeps the number of its last change in a small file called `reached`, written every minute or so. If the database is ever behind that, it is an older copy. New changes then get numbers well past the old ones, so whoever syncs does not take them for changes they have seen.
+To notice an older central database, the store keeps the number of its last change in a small file called `reached`, written every minute or so. If the database is ever behind that, it is an older copy. New changes, notices and wakes then get numbers well past the old ones, so whoever syncs does not take them for changes they have seen.
 
 What the central database alone had is lost with it: the tree as it was, access, contents saved since, notices, and when runners wanted to run again. So this is no replacement for good backups of `org.db`.
 
@@ -525,7 +538,7 @@ Killing a program does not imitate losing power, because the operating system st
 | Secrets are in no file in the open | Proven by searching every file, with the store open and closed |
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
 | Cleaning up never takes a blob that is needed | Proven while several writers store, mention and let go of the same few blobs |
-| Putting back an older copy of one file loses nothing that is still there | Proven for each row of [that table](#putting-back-an-older-copy). Somebody who did not write the store found where it was not so. |
+| Putting back an older copy of one file loses nothing that is still there | Proven for each row of [that table](#putting-back-an-older-copy), and at random with copies from several days in any mix. Somebody who did not write the store found where it was not so. |
 | A full disk confirms nothing and breaks nothing. Once there is room, the same request works. | Proven twice. Every step that can fail is made to fail, and everything after it, until somebody makes room. And the same story is told on small disks that really are full, with 0 to 720 KB to spare. The second part ran on macOS only. |
 | Thousands of node files work in a program that may have 256 files open | Proven with 2,000 |
 | Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
@@ -617,9 +630,14 @@ A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/s
 | Moved something | Moved it too | The later one stays |
 | Moved A into B | Moved B into A | The first one stays, and the other goes back |
 | Changed a file with Read | | Ours goes beside it and stays on this device until we may write there |
-| Changed something | Took our access away | The device lets go of everything, and keeps what we had not sent in a list |
+| Changed something that is closed to others | Changed it too, threw it away, or lets us only read it | Theirs stays. Ours stays on this device, in the list of notes. A copy next to it would be open to everybody who can open the folder. |
+| Changed something | Took our access away | The device lets go of everything, also of the contents on its disk, and keeps what we had not sent in the list of notes |
 
 Throwing away a folder nobody opened on that device means everything in it, seen or not. It is in the trash either way.
+
+**When nobody is signed in,** because the key does not work any more, nothing is shown, asked or sent. Everything stays on the disk, also what was not sent, and is back once the same person signs in. If it is somebody else, the folder stays closed to them, so every person needs one of their own on a device.
+
+Contents that only this device has are never cleared to make room: what waits to go out, with the files that a record or an action in it mentions, what an app handed over a moment ago, and what a note keeps. Everything else goes when nothing mentions it any more.
 
 People see what happened in a list of notes: both versions were kept, something was not thrown away, a change was refused and why, work that has no place any more.
 

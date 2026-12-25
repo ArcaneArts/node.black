@@ -49,9 +49,13 @@ pub async fn edited(book: &Book<'_>, file: &Components, event: &Record) -> Resul
         return Err(Error::bad_input("file", why));
     };
     let mut whole = Whole::of(book, event).await?;
-    let before = whole.records();
+    let old = whole.clone();
     absorb(book, &mut whole, &event.id, sheet)?;
-    Ok(saved(book.cx, &before, &mut whole, "changed"))
+    let one = old
+        .series
+        .first()
+        .ok_or_else(|| Error::not_found("this event"))?;
+    crate::acts::finish(book.cx, old, whole, Which::All, &one, false).await
 }
 
 /// Puts what a file changed into the event it is about.
@@ -62,7 +66,7 @@ fn absorb(book: &Book<'_>, whole: &mut Whole, part: &str, sheet: &Sheet) -> Resu
     whole.absorb(at, &old, sheet, |sheet| reread(book, sheet))
 }
 
-fn saved(cx: &Cx, before: &[Record], whole: &mut Whole, word: &str) -> Outcome {
+fn saved(cx: &Cx, before: &[Record], whole: &mut Whole, word: &'static str) -> Outcome {
     if difference(before, &whole.records()).is_empty() {
         return Outcome::default();
     }
@@ -357,11 +361,13 @@ async fn replies(book: &Book<'_>, found: Found, post: Post<'_>) -> Result<Outcom
             values.insert("answer".into(), answer.unwrap_or("nothing").into());
             out.activity
                 .push(Activity::new("their_answer", values.clone()));
-            if let Some(user) = whole.maker.as_ref().and_then(|m| m.user.clone()) {
+            // Somebody with an account here said so themselves already.
+            let maker = whole.maker.as_ref().and_then(|m| m.user.clone());
+            if let Some(user) = maker.filter(|_| guest.user.is_none()) {
                 let about = Some(format!("#event/{}", whole.series.line));
                 out.notices.push(Notice {
                     to: To::User(user),
-                    id: "answered".into(),
+                    id: "their_answer".into(),
                     values,
                     about,
                     file: None,

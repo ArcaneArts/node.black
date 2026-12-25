@@ -21,8 +21,10 @@ impl Place {
 }
 
 impl Inner {
-    pub fn trash(&self, by: &By, at: &Found, base: Option<Rev>) -> Result<Done> {
+    pub fn trash(&self, me: &Me, by: &By, at: &Found, base: Option<Rev>) -> Result<Done> {
         at.whole()?;
+        let _alone = self.alone();
+        let (_, at) = &self.again(me, &at.place.id, Level::Write)?;
         if at.place.is_fixed() {
             let why = format!("{} has to stay where it is", at.place.name);
             return Err(Error::refused(why));
@@ -90,6 +92,8 @@ impl Inner {
 
     pub fn restore(&self, me: &Me, by: &By, at: &Found, ask: &op::Restore) -> Result<Entry> {
         at.whole()?;
+        let _alone = self.alone();
+        let (me, at) = &self.again(me, &at.place.id, Level::Write)?;
         let place = &at.place;
         if place.trashed.is_none() {
             let why = format!("{} is not in the trash", place.name);
@@ -97,11 +101,12 @@ impl Inner {
         }
         let missing = || Error::broken("a node that is nowhere");
         let old = place.above.clone().ok_or_else(missing)?;
-        let _alone = self.alone();
         let to = match &ask.to {
             Some(to) => {
                 let to = self.goes_to(me, place, to)?;
-                self.may_leave(me, place)?;
+                if to.id != old.id {
+                    self.may_go(me, place, &to, false)?;
+                }
                 to
             }
             None if old.in_trash().is_some() => {
@@ -111,7 +116,7 @@ impl Inner {
             None => old.clone(),
         };
         // Something else may have its name by now.
-        let name = self.name_in(&to.id, &at.entry.name, true)?;
+        let name = self.name_in(&to.id, &at.entry.name, true, Some(&place.id))?;
         let edit = |to| Edit {
             node: place.id.to_string(),
             by: by.clone(),
@@ -131,12 +136,13 @@ impl Inner {
 
     /// Removes something in the trash for good, from the inside out. If this is
     /// interrupted, what is left is still in the trash.
-    pub fn delete(&self, by: &By, at: &Found) -> Result<Done> {
+    pub fn delete(&self, me: &Me, by: &By, at: &Found) -> Result<Done> {
         at.whole()?;
         if at.place.trashed.is_none() {
             let why = format!("{} is not in the trash. Put it there first", at.place.name);
             return Err(Error::refused(why));
         }
+        self.runs_all(me, at)?;
         // The request is the one for the node itself.
         let quiet = By {
             request: None,
@@ -145,6 +151,14 @@ impl Inner {
         let mut open = vec![(at.entry.clone(), false)];
         while let Some((entry, emptied)) = open.pop() {
             if emptied {
+                // Somebody may have taken it out of the trash meanwhile. Then the
+                // rest of it stays.
+                let along = self.along();
+                let (_, still) = self.again(me, &at.place.id, Level::Admin)?;
+                if still.place.trashed.is_none() {
+                    let why = format!("{} is not in the trash any more", still.place.name);
+                    return Err(Error::refused(why));
+                }
                 let is_it = entry.id == at.entry.id;
                 let gone = self.storage.delete(Delete {
                     node: entry.id.clone(),
@@ -153,6 +167,7 @@ impl Inner {
                     said: vec![],
                 });
                 self.places.forget();
+                drop(along);
                 gone.map_err(|e| self.wrong(e))?;
                 continue;
             }
@@ -171,14 +186,37 @@ impl Inner {
         Ok(Done {})
     }
 
+    /// An error unless somebody is Admin of everything in something. It would end
+    /// what others made there, and nobody could bring it back.
+    fn runs_all(&self, me: &Me, at: &Found) -> Result<()> {
+        let mut open = vec![at.place.id.to_string()];
+        while let Some(folder) = open.pop() {
+            let mut after: Option<String> = None;
+            loop {
+                let page = self.storage.all_children(&folder, after.as_deref(), 500);
+                let page = page.map_err(|e| self.wrong(e))?;
+                let Some(last) = page.last() else { break };
+                after = Some(last.id.clone());
+                for child in page {
+                    let place = self.place_of(&child)?;
+                    if me.level(&place) < Some(Level::Admin) {
+                        // Without its name, because they may not know it.
+                        let why = "only an Admin of everything in it can delete it for good";
+                        return Err(Error::refused(why));
+                    }
+                    if place.holds_nodes {
+                        open.push(child.id);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// A folder to limit a list to. It has to be one they can open.
     pub fn under(&self, me: &Me, under: Option<&Target>) -> Result<Option<NodeId>> {
         let Some(under) = under else { return Ok(None) };
-        let found = self.find(me, under, true)?;
-        if found.level.is_none() {
-            let needs = Level::Read;
-            return Err(Error::NoAccess { needs });
-        }
+        let found = self.find_open(me, under, true)?;
         found.whole()?;
         Ok(Some(found.place.id.clone()))
     }
@@ -237,11 +275,11 @@ impl Inner {
             let (place, stored) = self.place(&stored::id(&id)?)?;
             let above = place.above.as_deref();
             let elsewhere = above.is_none_or(|above| me.level(above).is_some());
-            let tucked = self
-                .drivers
-                .find(&stored.kind)
-                .is_some_and(|k| k.kind.tucked);
-            if elsewhere || tucked || place.in_trash().is_some() || me.level(&place).is_none() {
+            if elsewhere
+                || self.is_tucked(&stored)
+                || place.in_trash().is_some()
+                || me.level(&place).is_none()
+            {
                 continue;
             }
             let key = format!("{}/{id}", name_key(&stored.name));

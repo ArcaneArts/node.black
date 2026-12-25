@@ -10,11 +10,11 @@ export default driver({
     file: {
       icon: File,
       iconOf: ({ name }) => ICONS[whatIs(name)],
-      lead: ({ name }, address) => {
-        const picture = smallOf(name, address);
+      lead: (node, address) => {
+        const picture = smallOf(node, address);
         return picture ? { picture } : undefined;
       },
-      cover: ({ name }, address) => smallOf(name, address),
+      cover: smallOf,
       look: () => import('./src/look.tsx'),
       screen: () => import('./src/file.tsx'),
     },

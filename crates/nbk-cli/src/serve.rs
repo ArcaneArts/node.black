@@ -82,6 +82,7 @@ fn web(folder: Option<&Path>) -> Result<Web> {
 
 impl Serve {
     pub fn run(self) -> Result<()> {
+        limits::refuse_root()?;
         limits::raise_open_files();
         let runtime = tokio::runtime::Runtime::new();
         let runtime = runtime.map_err(|e| format!("it cannot start: {e}"))?;

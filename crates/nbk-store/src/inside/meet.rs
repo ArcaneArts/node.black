@@ -2,10 +2,10 @@
 //! because an older copy of one of them was put back.
 
 use super::{about, read};
-use crate::Result;
 use crate::central::{Heard, read_json};
 use crate::note::{Note, Wakes};
 use crate::types::{By, Rev};
+use crate::{Hash, Result};
 use nbk_driver::Undo;
 use rusqlite::{Connection, OptionalExtension};
 
@@ -15,11 +15,20 @@ use rusqlite::{Connection, OptionalExtension};
 ///
 /// Notes that were heard go now and not with the next save. Otherwise there
 /// would be a gap after them, see [`untold`].
+///
+/// If it is at a later revision all the same, it is from another day. Then it
+/// needs one more note, which [`untold`] makes, or the two would never agree.
 pub(super) fn count_on(conn: &Connection, heard: Heard) -> Result<()> {
-    let sql = "UPDATE about SET rev = max(rev, ?1), noted = max(noted, ?2)";
+    let sql = "UPDATE about SET rev = max(rev, ?1), noted = max(noted, ?2 + (rev > ?1))";
     conn.execute(sql, [heard.inside, heard.told])?;
     conn.execute("DELETE FROM outbox WHERE number <= ?1", [heard.told])?;
     Ok(())
+}
+
+pub(super) fn blobs(conn: &Connection) -> Result<Vec<Hash>> {
+    let mut find = conn.prepare("SELECT blob FROM blobs")?;
+    let blobs = find.query_map([], |r| r.get(0))?;
+    Ok(blobs.collect::<rusqlite::Result<_>>()?)
 }
 
 /// The central database may be the older one. Notes are thrown away once they
@@ -56,8 +65,6 @@ pub(super) fn untold(conn: &Connection, heard: Heard) -> Result<Option<Note>> {
             ..By::default()
         })
     });
-    let mut find = conn.prepare("SELECT blob FROM blobs")?;
-    let blobs = find.query_map([], |r| r.get(0))?;
     Ok(Some(Note {
         number,
         by: by.optional()?.unwrap_or_default(),
@@ -68,7 +75,7 @@ pub(super) fn untold(conn: &Connection, heard: Heard) -> Result<Option<Note>> {
         before: heard.inside,
         after,
         usage: read::usage(conn)?,
-        blobs: blobs.collect::<rusqlite::Result<_>>()?,
+        blobs: blobs(conn)?,
         points: Vec::new(),
         memo: None,
         lines: Vec::new(),
