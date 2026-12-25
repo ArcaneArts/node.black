@@ -883,7 +883,7 @@ impl Rig {
     }
 
     /// What comes of the next thing the node does somewhere else. Without this, all
-    /// of them work and say nothing.
+    /// of them work and say nothing. Only `get` finds whatever it is asked for.
     pub fn will_run(&self, ran: Ran) {
         hold(&self.host.ran).push(ran);
     }
@@ -1292,12 +1292,22 @@ impl Host for Eyes {
             // It was done, and its answer got lost.
             return Ok(Ran::default());
         }
-        errands.push(errand);
         let mut ran = hold(&self.of.ran);
-        Ok(match ran.is_empty() {
-            true => Ran::default(),
+        let answer = match ran.is_empty() {
             false => ran.remove(0),
-        })
+            // Whatever it asks for is there, and whoever asks may change it.
+            true if errand.op == "get" => Ran {
+                answer: json!({
+                    "ref": errand.input.get("ref"),
+                    "name": "somewhere",
+                    "level": "write",
+                }),
+                ..Ran::default()
+            },
+            true => Ran::default(),
+        };
+        errands.push(errand);
+        Ok(answer)
     }
 
     fn new_id(&self) -> String {

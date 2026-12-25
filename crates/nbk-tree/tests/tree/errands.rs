@@ -699,9 +699,11 @@ async fn it_ends_with_whoever_is_removed() {
     it.does_nothing().await;
     let back = json!({ "since": since + 1 });
     it.stage.ok(&it.stage.dana, "undo_since", back).await;
-    it.stage
-        .ok(&it.stage.dana, "get", json!({ "ref": "/users/lee" }))
-        .await;
+    // Lee is really back, with an account that works.
+    let users = it.stage.ok(&it.stage.dana, "users", json!({})).await;
+    let mut all = users["items"].as_array().unwrap().iter();
+    let there = all.find(|user| user["handle"] == "lee").unwrap();
+    assert_eq!(there["state"], "on", "{there}");
     let behind = it.act(&it.stage.dana, "who", json!({})).await.unwrap();
     assert_eq!(behind["reply"], Value::Null);
     it.does_nothing().await;
