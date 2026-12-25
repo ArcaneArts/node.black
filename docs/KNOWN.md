@@ -129,7 +129,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Things from other drivers show at most 500 for the days in sight.
 - Calendars in the list cannot be put in another order or in groups.
 - The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
-- CalDAV is written and has no address on the server yet, so nobody can use it. The tree cannot say yet which records changed, so an app would read the versions of all events each time.
+- The tree cannot say yet which records changed, so a calendar app reads the versions of all events each time it asks for news.
 - CalDAV was tested with requests in the shape that Apple, DAVx5 and Thunderbird send, and with none of those programs.
 - The order of calendars in Apple Calendar is not kept.
 - A reminder that somebody sets for themselves in the app reaches a calendar app only when it reads the whole calendar again, or when the event changes as well.
@@ -230,6 +230,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Repositories
 
 - More than 500,000 files that differ are not compared, merged or put in an archive.
+- Git comes in over HTTP. SSH has no door yet.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
 - A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
 - Someone who can read a repository and knows the ID of a commit can fetch it, even if no branch they can see leads to it. Git works this way. What nobody else may see belongs in a repository of its own.
@@ -250,7 +251,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
 - There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
-- Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
@@ -282,9 +282,17 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
 - A device that was cut off by mistake has to be told again what to always sync.
 - A device that is never online again never hears that it was cut off, and keeps what it has.
+- A folder that was thrown away right before a device was cut off is there again once it is let in, because the device cannot know any more what others put in it.
 - Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
 - After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
+- Only folders and files are in a real folder on your computer. Calendars, mail and tables are not there yet.
+- A real folder is looked at every ten seconds, and does not hear from the system when something changed. In one with very many files that is work for the disk.
+- Tags in Finder, and whether a file is a program that can be started, do not travel. A new version from elsewhere arrives without the tags the old one had.
+- Two names for the very same file on a disk become two files.
+- After a link or the like was in the way of a folder and then went, an empty folder can stay beside the real one.
+- Real folders were never tried on Windows, and on Linux only by our tests. On a disk that is shared over a network they were not tried either.
+- If a disk with a synced folder is not there when a device is cut off, the files on it stay.
 - A device hears of a change within five seconds, because it asks. The server has no way to say so over HTTP yet, and notices do not arrive that way either.
 - A server with a certificate of its own, or one from a company, is not trusted. Only the usual authorities are.
 - A device uses a proxy only if the environment names one, as in `HTTPS_PROXY`, and none was tried. The proxy in the settings of the system is not used.

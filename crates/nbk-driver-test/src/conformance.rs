@@ -142,7 +142,8 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
             continue;
         }
         if def.undo == Undo::Driver {
-            if let Err(e) = rig.undo_by_driver().await {
+            let level = def.needs.max(Level::Write);
+            if let Err(e) = rig.undo_by_driver_as(level).await {
                 out.push(format!("{me}: action {action} could not be undone: {e}"));
             } else if rig.state() != before {
                 out.push(format!("{me}: action {action} cannot be undone"));

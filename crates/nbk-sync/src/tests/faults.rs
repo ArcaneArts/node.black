@@ -3,12 +3,14 @@
 //! Everything here is for one thread, so tests that run side by side never
 //! notice each other.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 thread_local! {
     static BROKEN: Cell<Option<&'static str>> = const { Cell::new(None) };
     /// How many more places to pass before the device dies.
     static DIES_IN: Cell<Option<u32>> = const { Cell::new(None) };
+    /// What somebody else does while the device is in the middle of something.
+    static MEANWHILE: RefCell<Option<Box<dyn FnMut()>>> = const { RefCell::new(None) };
     static IDS: Cell<Option<u64>> = const { Cell::new(None) };
 }
 
@@ -17,6 +19,11 @@ thread_local! {
 pub struct Killed;
 
 pub fn passed(_name: &'static str) {
+    let meanwhile = MEANWHILE.take();
+    if let Some(mut meanwhile) = meanwhile {
+        meanwhile();
+        MEANWHILE.set(Some(meanwhile));
+    }
     match DIES_IN.get() {
         Some(0) => {
             DIES_IN.set(None);
@@ -25,6 +32,11 @@ pub fn passed(_name: &'static str) {
         Some(left) => DIES_IN.set(Some(left - 1)),
         None => {}
     }
+}
+
+/// Lets somebody do something at every place that is passed.
+pub fn meanwhile(what: Option<Box<dyn FnMut()>>) {
+    MEANWHILE.set(what);
 }
 
 /// Ends the device after so many places, or not at all.
