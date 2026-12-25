@@ -334,7 +334,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - What is no file, note or folder, such as a calendar, shows nothing through a link. Neither does whatever the server has to take apart first: Word files, spreadsheets, slides and what is in an archive can only be downloaded, and lists have no small pictures.
 - A page behind a link does not follow along. What changed since is there after loading it again.
 - A link is shown once, when it is made. Whoever lost it makes another one and ends the first.
-- Where it says who opened something, a stranger with a link counts as whoever made it, "through" the name of the link.
+- Where it says who opened something, a stranger with a link is "Somebody with a link", and not which link.
+- What strangers send is counted in memory, so after a restart the hour begins again. Everybody behind one address shares it.
 - That somebody made a link is not in the history of the folder. Admins see it where access is shown.
 - While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.
 
@@ -365,6 +366,16 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A rule with several steps, or one that is only for some rows, is shown and can be switched off. The form cannot change it.
 - A filter with groups in groups is shown as "written by hand" and changed by the command line or an AI.
 - A column cannot be made a relation, a sum, a formula or a status afterwards. A new column can.
+
+## Forms
+
+- The link to a form is shown once. Whoever wants it again makes another one, and the first goes on working.
+- Whoever has a link and has the page open does not hear that the form was changed or closed. They hear it when they send.
+- Choosing something in here offers the first 500 of a kind by name. There is no walking through folders.
+- The names of files that came with answers are not found by a search. What people wrote is.
+- An answer with the same photo twice shows it once.
+- Answers do not become rows of a table, tasks or events yet.
+- The pages of one form cannot be split into steps.
 
 ## Sync
 

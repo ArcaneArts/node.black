@@ -8,6 +8,9 @@ import { readKept, writeKept } from './cookie.ts';
 import type { Filled } from './fill.ts';
 import { type Asks, type Earlier, Filling } from './filling.tsx';
 
+/** The server takes no larger file from somebody without an account. */
+const MOST = 25 * 1024 * 1024;
+
 export default function OpenedForm({ node }: { node: Entry }) {
   const client = useClient();
   const { data, error } = useAsk('call', { ref: node.ref, action: 'show_form', input: {} });
@@ -28,5 +31,5 @@ export default function OpenedForm({ node }: { node: Entry }) {
   };
   if (error) return <Nothing title="This form cannot be opened right now">{error instanceof Problem ? error.message : 'Try again in a moment.'}</Nothing>;
   if (!data) return <Loading as="page" />;
-  return <Filling node={node.ref} form={data.reply as Asks} earlier={earlier} titled={false} onSent={keep} />;
+  return <Filling node={node.ref} form={data.reply as Asks} earlier={earlier} titled={false} most={MOST} onSent={keep} />;
 }

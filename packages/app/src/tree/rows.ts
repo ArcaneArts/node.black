@@ -29,7 +29,7 @@ export const changeOf = ({ changed, changed_by: by }: Pick<Entry, 'changed' | 'c
 /** Whether there is something inside to look at, right where it is. Comments on
  * a file or messages in a channel are not: unfolding those shows nothing, or
  * files such as `about.json` that nobody put there. */
-export const opens = (node: Entry): boolean => node.holds_nodes || node.kind === 'repository' || node.kind === 'inbox';
+export const opens = (node: Entry): boolean => node.holds_nodes || node.kind === 'repository' || node.kind === 'inbox' || node.kind === 'form';
 
 /** Something that is not on the server yet, as the row it will be. */
 export function unmade(id: string, { name, kind, bytes = null, at = null }: { name: string; kind: string; bytes?: number | null; at?: number | null }, folder: Entry, me: User | undefined): Entry {

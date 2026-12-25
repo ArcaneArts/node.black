@@ -63,8 +63,9 @@ export interface Filled {
   key?: string;
 }
 
-/** Sends the files first, and then the answer. Gives what is wrong, by question. */
-export async function send(client: Client, ref: string, all: readonly Question[], values: Values, before?: { answer: string; key?: string | undefined }): Promise<Filled | Readonly<Record<string, string>>> {
+/** Sends the files first, and then the answer. Gives what is wrong, by question.
+ * `most` is how large a file can be, in bytes, for somebody with only a link. */
+export async function send(client: Client, ref: string, all: readonly Question[], values: Values, before?: { answer: string; key?: string | undefined }, most = Number.POSITIVE_INFINITY): Promise<Filled | Readonly<Record<string, string>>> {
   const said = given(all, answersIn(all, values));
   const files: string[] = [];
   const out: Record<string, unknown> = {};
@@ -73,6 +74,8 @@ export async function send(client: Client, ref: string, all: readonly Question[]
       out[id] = value;
       continue;
     }
+    const large = (value as File[]).find((one) => one.size > most);
+    if (large) return { [id]: `${large.name} is too large. A file can have ${Math.floor(most / 1024 / 1024)} MB at most` };
     const sent: Sent[] = [];
     for (const file of value as File[]) {
       let blob = there.get(file);

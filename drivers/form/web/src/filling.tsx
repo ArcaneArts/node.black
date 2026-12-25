@@ -1,7 +1,7 @@
 // A form while somebody fills it in, and what they read once it is sent.
 
 import { useClient } from '@node-black/client';
-import { Act, ActRow, Form, Headline, Nothing, Strip, Text, useWords, type Values, Prose } from '@node-black/ui';
+import { Act, ActRow, Form, Headline, Nothing, Section, Strip, Text, useWords, type Values, Prose } from '@node-black/ui';
 import { useMemo, useState } from 'react';
 import { type Choosable, fieldsFor, type Filled, isFilled, send, valuesFrom } from './fill.ts';
 import type { Answers, Question } from './model.ts';
@@ -22,13 +22,15 @@ export interface Earlier {
   until: number;
 }
 
-export function Filling({ node, form, earlier, titled = true, choosable, onSent }: {
+export function Filling({ node, form, earlier, titled = true, choosable, most, onSent }: {
   node: string;
   form: Asks;
   earlier?: Earlier | undefined;
   /** False where the name stands above already. */
   titled?: boolean;
   choosable?: Choosable;
+  /** How large a file can be, in bytes. */
+  most?: number;
   onSent?: (it: Filled | null, values: Values) => void;
 }) {
   const client = useClient();
@@ -71,16 +73,16 @@ export function Filling({ node, form, earlier, titled = true, choosable, onSent 
       {form.intro && <Prose text={form.intro} />}
       {last && !going && <Strip tone="quiet" title="You sent this a moment ago." act={{ label: 'Change it', does: () => change(last) }}>It can be changed until {clock(last.until)}.</Strip>}
       {all.length === 0 ? <Text quiet>Nothing is asked here yet.</Text> : (
-        <Form
+        <Section><Form
           key={round} fields={fields} start={values} does={going ? 'Send the change' : 'Send'} {...(going && { onCancel: again })} onChange={setValues}
           onSave={async (now) => {
-            const got = await send(client, node, all, now, going ?? undefined);
+            const got = await send(client, node, all, now, going ?? undefined, most);
             if (!isFilled(got)) return got;
             setSent(got);
             onSent?.({ ...got, ...(going?.key && { key: going.key }) }, now);
             return undefined;
           }}
-        />
+        /></Section>
       )}
     </>
   );

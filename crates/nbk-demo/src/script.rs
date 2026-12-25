@@ -56,6 +56,9 @@ enum What {
     },
     /// Connects an AI, which can act from here on.
     Connect { by: String, ai: Ai },
+    /// Makes a link for anybody, which somebody without an account uses from here
+    /// on.
+    Open { by: String, path: String, name: String },
     /// An operation, with its input as a door gets it.
     Do { op: &'static str, input: Value },
     /// The same with contents.
@@ -135,6 +138,13 @@ impl Script {
     pub(crate) fn connect(&mut self, at: Time, by: &str, who: &str, ai: Ai) -> &mut Self {
         let by = by.into();
         self.step(at, who, What::Connect { by, ai })
+    }
+
+    /// Makes a link to something for anybody. Whoever has it is called `who` in later
+    /// steps.
+    pub fn open(&mut self, at: Time, by: &str, path: &str, name: &str, who: &str) -> &mut Self {
+        let (by, path, name) = (by.into(), path.into(), name.into());
+        self.step(at, who, What::Open { by, path, name })
     }
 
     /// Any operation. In every text, `{{ref /launch/plan.md}}` becomes a ref to
@@ -300,6 +310,7 @@ impl What {
         match self {
             Self::Join { name, .. } => format!("join {name}"),
             Self::Connect { ai, .. } => format!("connect {}", ai.name),
+            Self::Open { path, .. } => format!("make a link to {path}"),
             Self::Do { op, input } | Self::Send { op, input, .. } => {
                 let field = |name: &str| input[name].as_str().unwrap_or_default().to_owned();
                 format!(
@@ -465,6 +476,17 @@ impl Stage {
                 };
                 let invitation = self.ask(&by, invite).await?;
                 self.enter(who, &invitation.code, &browser).await?;
+                Value::Null
+            }
+            What::Open { by, path, name } => {
+                let new = op::MakeLink {
+                    r#ref: path.parse()?,
+                    name: Some(name),
+                    until: None,
+                };
+                let made = self.ask(&by, new).await?;
+                let anybody = self.tree.open_link(&made.key).await?;
+                self.callers.insert(who.into(), anybody);
                 Value::Null
             }
             What::Connect { by, ai } => {

@@ -1,9 +1,9 @@
 // The page of a form: the answers, what it asks, and filling it in.
 
-import { go, type KindScreen, NodeScreen, useAddress, useMe, useRoute, withQuery } from '@node-black/app';
+import { go, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, useAddress, useMe, useRoute, useTalks, WhoHas, withQuery } from '@node-black/app';
 import { type Entry, type NodeRecord, useAsk, useAskAll, useClient, useRecords } from '@node-black/client';
-import { Act, type Acts, Browse, type Column, Find, Found, type FoundLine, Loading, Nothing, say, Switch, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
-import { ClipboardCheck, Download, Trash2 } from 'lucide-react';
+import { Act, type Acts, Browse, type Column, Find, Found, type FoundLine, Loading, Nothing, say, Section, Switch, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
+import { ClipboardCheck, Download, MessageSquare, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { Below, useRemoving } from './answer.tsx';
 import { gist, inWords, titleOf } from './answers.ts';
@@ -32,10 +32,13 @@ function Whole({ node }: { node: Entry }) {
   const wish = query.get('show');
   // Whoever made it begins with the questions, and later with what came in.
   const side: Side = wish === 'answers' || wish === 'fill' || (wish === 'questions' && may) ? wish : may && answers === 0 ? 'questions' : answers > 0 ? 'answers' : 'fill';
+  const talks = useTalks(node.ref);
   const save = () => { const link = document.createElement('a'); link.href = client.wire.address({ ref: `${node.ref}/answers.csv` as Entry['ref'] }, { download: true }); link.download = `${node.name}.csv`; link.click(); };
   return (
     <NodeScreen
       node={node} room={side === 'answers' ? 'normal' : 'reading'}
+      // The answers need the room.
+      panel={{ name: 'Comments', icon: MessageSquare, count: talks.length, closed: !query.has('comment'), children: <><NodeComments node={node} /><Lately node={node} most={4} /><KeepHere node={node} /><WhoHas node={node} /></> }}
       acts={[{ id: 'form.csv', label: 'Save the answers as CSV', icon: Download, not: () => (answers === 0 ? 'There are none yet' : undefined), does: save }]}
       {...(side === 'questions' && { main: <AddQuestion node={node} questions={questions} /> })}
       {...(side === 'answers' && { tools: <Act quiet do={{ label: 'Save as CSV', icon: Download, not: () => (answers === 0 ? 'There are none yet' : undefined), does: save }} /> })}
@@ -91,7 +94,7 @@ function Answers({ node, may, count }: { node: Entry; may: boolean; count: numbe
     say(`${all.length} answers were deleted`, it.undo);
   } }];
   const open = (id: string) => address(node, { at: { kind: 'record', type: 'answer', id } });
-  const tell = <Switch name="Tell me when one arrives" on={tells === true} onSwitch={(on) => { client.do('call', { ref: node.ref, action: 'tell_me', input: { on } }); }} />;
+  const tell = <Section><Switch name="Tell me when one arrives" on={tells === true} onSwitch={(on) => { client.do('call', { ref: node.ref, action: 'tell_me', input: { on } }); }} /></Section>;
   if (count === 0 && !loading) return <><Nothing title="No answers yet">{node.level === 'admin' ? 'Share it with people here, or make a link for anybody.' : 'They are listed here as they arrive.'}</Nothing>{tell}</>;
   return (
     <>

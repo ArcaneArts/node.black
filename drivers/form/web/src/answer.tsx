@@ -2,8 +2,8 @@
 // its files open the way files do.
 
 import { load, NodeScreen, toRef, useAddress, useKinds } from '@node-black/app';
-import { type Entry, isRef, type NodeRecord, type Part, refInto, useAsk, useClient, useNode } from '@node-black/client';
-import { type Acts, EmbedPicture, Go, List, Loading, NotHere, say, Section, Text, useWords } from '@node-black/ui';
+import { type Entry, isRef, type NodeRecord, type Part, refInto, refToRecord, Unreachable, useAsk, useClient, useNode } from '@node-black/client';
+import { type Acts, EmbedPicture, Go, List, Loading, NotHere, Nothing, say, Section, Text, useWords } from '@node-black/ui';
 import { File, Trash2 } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { inWords, namedFiles, numberIn, pathOf, titleOf } from './answers.ts';
@@ -23,16 +23,16 @@ export function useRemoving(node: Entry): (answer: NodeRecord, done?: () => void
 export function Below({ node, at }: { node: Entry; at: Exclude<Part, { kind: 'node' }> }) {
   const number = at.kind === 'path' ? numberIn(at.path) : null;
   const byNumber = useAsk('query', number === null ? null : { ref: node.ref, query: { kind: 'answer', only: [{ field: 'at', is: 'equal', value: number }], limit: 1 } });
-  const byId = useAsk('query', at.kind === 'record' ? { ref: node.ref, query: { kind: 'answer', only: [{ field: 'id', is: 'equal', value: at.id }], limit: 1 } } : null);
+  const byId = useAsk('get_record', at.kind === 'record' && at.type === 'answer' ? { ref: refToRecord(node.ref, 'answer', at.id) } : null);
   const { data, error } = at.kind === 'path' ? byNumber : byId;
-  const found = data?.items[0];
+  const found = at.kind === 'path' ? byNumber.data?.items[0] : byId.data?.record;
   const { web } = useKinds();
   const file = at.kind === 'path' && at.path.includes('/') ? web('file')?.screen : undefined;
   if (file && found) {
     const File = load(file);
     return <File node={node} at={at} />;
   }
-  if (!found) return <NodeScreen node={node} at={at} panel={null}>{data || error || (at.kind === 'path' && number === null) ? <NotHere name="This answer" /> : <Loading as="page" />}</NodeScreen>;
+  if (!found) return <NodeScreen node={node} at={at} panel={null}>{error instanceof Unreachable ? <NotHere name="This answer" /> : data || error || (at.kind === 'path' && number === null) ? <Nothing title="This answer is not there any more">Somebody deleted it. Whoever did can take that back.</Nothing> : <Loading as="page" />}</NodeScreen>;
   return <AnswerPage node={node} answer={found} />;
 }
 

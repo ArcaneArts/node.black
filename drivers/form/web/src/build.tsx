@@ -1,7 +1,7 @@
 // Putting a form together: its questions in their order, and what is said around
 // them.
 
-import { useKinds, useSetup } from '@node-black/app';
+import { plainly, useKinds, useSetup } from '@node-black/app';
 import { type Client, type Entry, type NodeRecord, Problem, useClient } from '@node-black/client';
 import { type Acts, ActMenu, Dialog, type Field, Form, List, Nothing, type Row, say, Section, show, Switch, useWords, type Values } from '@node-black/ui';
 import { Copy, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -52,9 +52,10 @@ export function Questions({ node, questions, may }: { node: Entry; questions: re
     { id: 'question.remove', label: 'Remove', icon: Trash2, does: ({ id }) => { const one = byId.get(id); const it = call('remove_question', id); say(`“${one?.label ?? 'It'}” is not asked any more`, it.undo); } },
   ];
   const rows = questions.map((one): Row => ({
-    id: one.id, name: one.label, icon: TYPE[one.type].icon, aside: one.must ? 'Has to be answered' : undefined,
+    id: one.id, name: one.label, icon: TYPE[one.type].icon,
     note: [
       one.type === 'node' && one.kind ? nameOf({ kind: one.kind, name: '', link: null }) : TYPE[one.type].name,
+      one.must && 'Has to be answered',
       one.options && one.options.map((each) => each.name).join(', '),
       one.show && `Only asked ${sayIf(one.show, questions, weekday)}`,
       one.need && `Has to be answered ${sayIf(one.need, questions, weekday)}`,
@@ -143,7 +144,7 @@ export function Around({ node, about }: { node: Entry; about: NodeRecord | undef
   return (
     <Section title="Around it" quiet>
       <Switch name="Takes answers" note={closed ? (text('closed_text') || 'It takes no answers any more.') : 'From everybody who can open it, and from whoever has a link'} on={!closed} onSwitch={(on) => { client.do('call', { ref: node.ref, action: 'change_form', input: { closed: !on } }); }} />
-      <List label="What it says" onOpen={edit} rows={[{ id: 'words', name: 'What it says', icon: Pencil, note: text('intro') || 'Nothing above the questions yet' }]} />
+      <List label="What it says" onOpen={edit} rows={[{ id: 'words', name: 'What it says', icon: Pencil, note: plainly(text('intro')) || 'Nothing above the questions yet' }]} />
     </Section>
   );
 }
