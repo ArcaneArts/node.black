@@ -127,8 +127,8 @@ export function tidewater(now: number = THEN): World {
   return {
     drivers: DRIVERS,
     nodes: [
-      { id: 'root', name: 'Tidewater', kind: 'folder', parent: null, by: 'dana', at: ago(3, MINUTE), shares: { dana: share('admin'), sam: share('write'), lee: share('read') } },
-      folder('users', 'users', 'root', 'dana', ago(9, DAY)),
+      { id: 'top', name: 'Tidewater', kind: 'folder', parent: null, by: 'dana', at: ago(3, MINUTE), shares: { dana: share('admin'), sam: share('write'), lee: share('read') } },
+      folder('users', 'users', 'top', 'dana', ago(9, DAY)),
       user('sam', 'Sam', 4_300_000_000, 'sam', ago(1, HOUR), { made: Date.UTC(2024, 2, 3), quota: 50_000_000_000 }),
       folder('journal', 'journal', 'sam', 'sam', ago(1, DAY)),
       file('december', 'december.md', 'journal', 'sam', ago(1, DAY), 9_000, { text: '# December\n\nCold enough that the ropes are stiff. Nobody went out.\n' }),
@@ -142,7 +142,7 @@ export function tidewater(now: number = THEN): World {
       user('lee', 'Lee', 9_700_000_000, 'lee', ago(12, MINUTE), { made: Date.UTC(2024, 4, 20), quota: 20_000_000_000 }),
       user('claude', 'Claude', 212_000_000, 'dana', ago(3, DAY), { made: ago(60, DAY), avatar: true, quota: 5_000_000_000, shares: { dana: share('admin'), lee: share('admin') } }),
 
-      folder('projects', 'projects', 'root', 'claude', ago(3, MINUTE), { shares: { sam: share('admin') } }),
+      folder('projects', 'projects', 'top', 'claude', ago(3, MINUTE), { shares: { sam: share('admin') } }),
       folder('api', 'api', 'projects', 'claude', ago(3, MINUTE), { shares: { lee: share('write'), claude: share('write', { until: now + 7 * DAY }) } }),
       { id: 'code', name: 'code', kind: 'repository', parent: 'api', by: 'lee', at: ago(2, HOUR), bytes: 184_000_000, status: { health: { stuck: { why: '1 of 2 pull requests is failing', fix: null } }, stats: [{ id: 'open', name: 'open pull requests', count: 2 }] }, lists: CODE },
       {
@@ -174,15 +174,15 @@ export function tidewater(now: number = THEN): World {
       folder('attic', LONG_FOLDER, 'boathouse', 'lee', ago(90, DAY)),
       file('letters', 'letters.pdf', 'attic', 'lee', ago(90, DAY), 7_100_000),
 
-      folder('photos', 'photos', 'root', 'lee', ago(140, DAY), { shares: { lee: share('write') } }),
+      folder('photos', 'photos', 'top', 'lee', ago(140, DAY), { shares: { lee: share('write') } }),
       folder('archive', 'archive', 'photos', 'sam', ago(300, DAY), { bytes: 214_000_000_000 }),
       folder('summer', 'summer 2026', 'photos', 'lee', ago(140, DAY)),
       ...['first morning', 'low tide', 'the regatta', 'fog', 'last swim'].map((name, i) => file(`summer-${i}`, `${name}.jpg`, 'summer', 'lee', ago(140 + i * 6, DAY), 3_200_000 + i * 710_000, { picture: art(31 + i * 5) })),
 
-      { id: 'support', name: 'support', kind: 'inbox', parent: 'root', by: 'lee', at: ago(12, MINUTE), bytes: 3_800_000_000, shares: { lee: share('write') }, status: { health: 'fine', stats: [{ id: 'unread', name: 'unread', count: 4 }] } },
-      folder('legal', 'legal', 'root', 'dana', ago(18, DAY), { limited: true }),
-      file('handbook', 'handbook.md', 'root', 'dana', ago(5, DAY), 14_200, { versions: handbook(now).map((one) => ({ ...one, bytes: 14_200 })) }),
-      file('crest', 'old harbor.png', 'root', 'lee', ago(60, DAY), 640_000, { picture: art(12) }),
+      { id: 'support', name: 'support', kind: 'inbox', parent: 'top', by: 'lee', at: ago(12, MINUTE), bytes: 3_800_000_000, shares: { lee: share('write') }, status: { health: 'fine', stats: [{ id: 'unread', name: 'unread', count: 4 }] } },
+      folder('legal', 'legal', 'top', 'dana', ago(18, DAY), { limited: true }),
+      file('handbook', 'handbook.md', 'top', 'dana', ago(5, DAY), 14_200, { versions: handbook(now).map((one) => ({ ...one, bytes: 14_200 })) }),
+      file('crest', 'old harbor.png', 'top', 'lee', ago(60, DAY), 640_000, { picture: art(12) }),
     ],
     // The pictures share a few drawings, since nobody looks at all of them.
     inside: (id) => (id === 'archive' ? Array.from({ length: ARCHIVE }, (_, i) => file(`archive-${i}`, `IMG_${String(i + 1).padStart(5, '0')}.jpg`, 'archive', i % 7 === 0 ? 'lee' : 'sam', ago(2800 - i / 20, DAY), 2_400_000 + ((i * 7919) % 3_900_000), { picture: SHARED[i % SHARED.length] })) : undefined),
