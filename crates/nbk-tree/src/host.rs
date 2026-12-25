@@ -495,7 +495,7 @@ impl Inner {
             user: Some(me.id().to_string()),
             name: me.person.account.name.clone(),
             email: me.person.email(),
-            zone: me.person.zone(),
+            zone: me.zone(),
             through: connection.as_ref().filter(named).map(|c| c.name.clone()),
             ai: me.ai,
             level,

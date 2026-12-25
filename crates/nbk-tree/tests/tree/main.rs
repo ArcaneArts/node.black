@@ -19,3 +19,4 @@ mod search;
 mod stage;
 mod table;
 mod talks;
+mod zones;

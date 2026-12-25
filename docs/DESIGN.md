@@ -98,6 +98,8 @@ The core keeps the list of accounts, because access checks need it. The users dr
 - The account stays in the trash of `/users`, where nobody can open it. That is where history gets the name from. `users` lists it if asked for those who are gone.
 - **Undo** brings all of it back that nobody has changed since. It lets nothing in by itself: Sam signs in again, and AIs are switched on again one by one.
 
+**What time it is for somebody.** Each call says the time zone of the device it comes from, so "tomorrow" is the day after the one that device shows. An account keeps one as well, for what happens while nobody is there: a reminder, a rule at nine. It follows the device on which a person last did something, until they choose one. Looking at something, a screen that was left open, an AI, a script and somebody who acts as them do not move it. A zone that nobody knows is refused when it is set, and does not count in a call.
+
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
 ## Nodes
@@ -220,6 +222,7 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 ```
 
 - Anything that changes something is a `POST`. Its input is in the body, because addresses end up in logs. Only where contents take the body does the input go in the address. A short text can also go in the input, and then nothing is in the address.
+- The header `nbk-zone` says the time zone of the device, such as `Europe/Berlin`. The connection that stays open takes it once, as in `/v1/live?zone=Europe/Berlin`.
 - `request` is the request ID, and `act_as` is somebody to act as. Both go beside the input, everywhere.
 - An error has the fields from the one list and a `message` in words. The HTTP status follows from the error.
 - Contents come with their hash as `ETag`, their revision as `nbk-rev`, and in parts if asked. They are asked for again every time, which is cheap with the hash, because access can end.

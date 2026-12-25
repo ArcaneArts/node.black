@@ -198,3 +198,26 @@ async fn answers_are_not_kept_and_get_smaller() {
         "too small to be worth it"
     );
 }
+
+/// Each call can say where the device is. The core decides what that is worth, so
+/// the door passes on whatever could be one.
+#[tokio::test]
+async fn a_call_says_the_time_zone_of_its_device() {
+    let server = Server::start().await;
+    let sam = server.program("sam");
+    let zone = async |client: &crate::client::Client<'_>| {
+        client.post("/v1/me", json!({})).await.ok().json()["zone"].clone()
+    };
+    assert_eq!(zone(&sam).await, "UTC");
+    let far = sam.with("nbk-zone", "Pacific/Kiritimati");
+    assert_eq!(zone(&far).await, "Pacific/Kiritimati");
+    let odd = sam.with("nbk-zone", "Mars/Base");
+    assert_eq!(
+        zone(&odd).await,
+        "Mars/Base",
+        "the stand-in shows what it heard"
+    );
+    for useless in ["", "  ", &"x".repeat(500)] {
+        assert_eq!(zone(&sam.with("nbk-zone", useless)).await, "UTC");
+    }
+}
