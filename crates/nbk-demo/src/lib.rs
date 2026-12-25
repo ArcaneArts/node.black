@@ -139,7 +139,7 @@ pub async fn fill(
     parts::write(&mut script);
     script.play(&mut stage, clock).await?;
     clock.set(when.start());
-    large::add(&stage, large, when.start()).await?;
+    large::add(&mut stage, large, clock, when.start()).await?;
     Ok(Filled {
         claude: stage.keys.get("claude").cloned().unwrap_or_default(),
     })
