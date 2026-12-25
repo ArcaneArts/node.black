@@ -271,6 +271,27 @@ A calendar app usually needs only the name of the server. It finds the rest thro
 
 The CLI is `nbk`. `node` belongs to Node.js, `black` is a Python formatter and `nb` is a note-taking tool.
 
+### On the command line
+
+`nbk` is the server and also everything a person can do from a terminal.
+
+```sh
+nbk login files.example.org            # opens the browser
+nbk ls /projects
+nbk put plan.md /projects              # a new file, or a new version of it
+nbk cat /projects/plan.md
+nbk share /projects dana --as write --until friday
+nbk do /team/calendar                  # what this node can do
+nbk do /team/calendar add --title Launch --start "2027-01-08 09:00"
+nbk op                                 # every operation there is
+nbk op history ref=/projects/plan.md
+```
+
+- **There is no code for any driver.** `nbk do` asks the server what a node can do and what each action takes. `nbk op` is made from the one list, so `nbk` can do whatever a person can.
+- **A program can use it.** `--json` prints the answer as it came. `NBK_SERVER` and `NBK_KEY` take the place of signing in.
+- **The key** is in a file that only its owner can read. It is never an option, because everybody on a computer can read the options of a running program.
+- What comes from the server can hold signs that move the cursor or change what stands above. They are taken out of everything that is printed, apart from the contents of a file.
+
 ### Over MCP
 
 [`crates/nbk-server/src/mcp`](../crates/nbk-server/src/mcp/mod.rs) follows the [2026-07-28 version](https://modelcontextprotocol.io/specification/2026-07-28), where every message stands alone. Programs that begin with `initialize`, as before, are answered too.
@@ -710,7 +731,7 @@ A device has a small database of its own and a folder with contents, in [`crates
 | A change the server refuses holds up what depends on it and nothing else | One stuck file does not stop the others |
 | No decision depends on the time of day | People set clocks |
 
-A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/src/lib.rs): ordinary HTTPS, with the operations from the one list. Whatever is larger than 4 MB goes up in parts, and goes on after a cut or a restart with the part that was missing. Downloads do too. Only an answer in the server's own words counts as a no. A login page of a hotel, a proxy or a server that is starting means the same as no connection.
+A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/src/lib.rs): ordinary HTTPS, with the operations from the one list. Whatever is larger than 4 MB goes up in parts, and goes on after a cut or a restart with the part that was missing. Downloads do too. It also keeps [a connection open](../crates/nbk-remote/src/live.rs) on which the server says what changes, so a change elsewhere arrives in a moment. Where something in between does not let that through, it asks every five seconds. Only an answer in the server's own words counts as a no. A login page of a hotel, a proxy or a server that is starting means the same as no connection.
 
 **When two sides did something different:**
 
@@ -847,6 +868,10 @@ Everything we do with Git is one Rust module, [`drivers/repository/src/git`](../
 - **Whether a push may change a branch** is asked once per branch, after everything has arrived, so the answer can look at the commits. If the question cannot be asked for any reason, Git refuses the push.
 - **`MAIN` is not a way around `main`.** On most Macs the two are one file, so a push to one would move the other. A new branch whose name differs from an existing one only in capital letters or in how an accent is written is refused, on every system.
 - **A push is confirmed when it is on disk.** The end of the answer is held back until the files and the names of the files are flushed.
+- **Who may push is asked three times:** when a push begins, once everything has arrived, and right before the first branch moves. Whoever pushes decides how long it takes to arrive, and by then they may have lost access, or an Admin may have protected something.
+- **A protected branch cannot be replaced.** If it only changes through a pull request, or if no commits may be taken out, it cannot be removed or renamed either. A new branch with a protected name has to start from a commit on the main branch or another protected one. So anybody can cut a release from `main`, and nobody can make one out of something that nobody has seen.
+- **An approval is for what was approved.** Where new commits need a new approval, or checks have to pass, a conflict is not solved while merging. It is solved on the branch of the pull request, and looked at again.
+- **A push has a limit on work.** A few hundred kilobytes can be made to keep Git busy for hours. Git gets ten minutes for what is in a push, on top of the time it takes to arrive, and half of the processor cores. Then it is stopped, with everything it started, and nothing has changed. Once it asks about the branches it is never stopped.
 - **An edit from the browser** goes on top of whatever the branch has by then, unless someone changed the same file since it was opened.
 - **Old commits are kept,** also when no branch leads to them. That is what makes it possible to undo a force push or a removed branch.
 

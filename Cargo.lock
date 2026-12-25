@@ -524,6 +524,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "clap_complete"
+version = "4.6.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a35200383f20018d41c14d1ab19c1727c697f544492143f7d93aa39f0187848"
+dependencies = [
+ "clap",
+]
+
+[[package]]
 name = "clap_derive"
 version = "4.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2494,7 +2503,10 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "clap",
+ "clap_complete",
  "futures-util",
+ "getrandom 0.4.4",
+ "jiff 1.1.1",
  "nbk-calendar",
  "nbk-chat",
  "nbk-core",
@@ -2509,12 +2521,15 @@ dependencies = [
  "nbk-search",
  "nbk-server",
  "nbk-store",
+ "nbk-sync",
  "nbk-table",
  "nbk-tree",
  "nbk-users",
  "rmcp",
  "rustix",
+ "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "tokio-tungstenite",
@@ -2720,6 +2735,7 @@ dependencies = [
 name = "nbk-remote"
 version = "0.0.0"
 dependencies = [
+ "futures-util",
  "jiff 1.1.1",
  "nbk-core",
  "nbk-driver",
@@ -2735,6 +2751,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "url",
  "webpki-roots",
 ]
@@ -2788,7 +2805,9 @@ dependencies = [
  "argon2",
  "axum",
  "base64 0.23.1",
+ "brotli",
  "bytes",
+ "flate2",
  "futures-util",
  "getrandom 0.4.4",
  "http-body-util",

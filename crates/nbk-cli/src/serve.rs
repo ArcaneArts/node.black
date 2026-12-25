@@ -188,6 +188,7 @@ impl Place {
                 uploads: folder.join("uploads"),
                 texts: folder.join("texts"),
                 web,
+                connections: limits::connections(),
             },
             formats,
             clock,
