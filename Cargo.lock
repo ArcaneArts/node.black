@@ -2476,6 +2476,7 @@ dependencies = [
  "nbk-files",
  "nbk-formats",
  "nbk-store",
+ "nbk-table",
  "nbk-tree",
  "nbk-users",
  "serde",
