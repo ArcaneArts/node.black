@@ -170,6 +170,12 @@ impl Driver for Files {
         after: Option<&str>,
         limit: usize,
     ) -> Result<Vec<Thing>> {
+        for _ in 0..AGAIN {
+            match self.below(cx, at, after, limit).await {
+                Err(Error::Conflict { .. }) => {}
+                done => return done,
+            }
+        }
         self.below(cx, at, after, limit).await
     }
 
@@ -178,9 +184,20 @@ impl Driver for Files {
     }
 
     async fn read_from(&self, cx: &Cx, at: &str, from: u64) -> Result<Body> {
+        // Whoever reads on from the middle has the beginning of the one before.
+        for _ in (0..AGAIN).take_while(|_| from == 0) {
+            match self.read_below(cx, at, from).await {
+                Err(Error::Conflict { .. }) => {}
+                done => return done,
+            }
+        }
         self.read_below(cx, at, from).await
     }
 }
+
+/// How often it begins again if somebody saves the file while it is being read. They
+/// asked for the file as it is, and that is the new one.
+const AGAIN: usize = 4;
 
 /// `2026-12-24T12:30:00`, with a `Z` if it is in UTC. A camera only knows its own
 /// clock, so without one it may be some hours off.
