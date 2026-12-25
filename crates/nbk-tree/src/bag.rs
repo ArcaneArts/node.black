@@ -34,6 +34,9 @@ pub(crate) struct Account {
     /// Whether they were turned off before they ever came.
     #[serde(default)]
     pub never_came: bool,
+    /// When they were removed, if they were. Only their name is left then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<Time>,
     #[serde(default)]
     pub picture: Option<String>,
     #[serde(default)]
