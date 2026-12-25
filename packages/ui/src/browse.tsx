@@ -4,7 +4,7 @@ import './browse.css';
 import { type Acts, More, pressIn, readyAll } from './acts.tsx';
 import { dragProps, useDrops } from './drop.tsx';
 import { showLine, useLines, useWidthOf } from './lines.ts';
-import { type Lead, LeadMark, Status, SyncMark } from './marks.tsx';
+import { bare, type Lead, LeadMark, Status, SyncMark, useBroken } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { Naming, useNaming } from './naming.tsx';
 import { useSwipe } from './swipe.tsx';
@@ -428,6 +428,7 @@ function Tile<T>({ line, acts, chosen, marked, menu, looks, onPress, onMenu, ids
   const drops = useDrops();
   const has = readyAll(acts, one).length > 0;
   const { ended, on } = useMenuOn(has ? onMenu : undefined);
+  const [broken, onError] = useBroken(thing.cover);
   return (
     <div
       id={`nb-${thing.id}`}
@@ -443,14 +444,14 @@ function Tile<T>({ line, acts, chosen, marked, menu, looks, onPress, onMenu, ids
       data-marked={marked || undefined}
       data-target={drops.target === thing.id || undefined}
       data-drop={thing.holds ? thing.id : undefined}
-      data-plain={thing.cover === undefined || undefined}
+      data-plain={thing.cover === undefined || broken || undefined}
       style={place}
       {...dragProps(drops, ids)}
       {...on}
       onClick={(e) => !ended() && onPress(e)}
       onDoubleClick={() => looks && onOpen(one)}
     >
-      <span className="nb-tile-cover" style={growsPicture(thing.id)}>{typeof thing.cover === 'string' ? <img src={thing.cover} alt="" loading="lazy" draggable={false} /> : (thing.cover ?? <LeadMark lead={thing} size={36} />)}</span>
+      <span className="nb-tile-cover" style={growsPicture(thing.id)}>{broken ? <LeadMark lead={bare(thing)} size={36} /> : typeof thing.cover === 'string' ? <img src={thing.cover} alt="" loading="lazy" draggable={false} onError={onError} /> : (thing.cover ?? <LeadMark lead={thing} size={36} />)}</span>
       <span className="nb-tile-caption"><b style={grows(thing.id)}>{thing.name}</b>{thing.sync && <SyncMark sync={thing.sync} progress={thing.live?.tone === 'moving' ? thing.live.progress : undefined} />}</span>
       {has && <span className="nb-tile-more" onClick={(e) => e.stopPropagation()}><More about={thing.name} onPress={onMenu} /></span>}
     </div>

@@ -39,6 +39,7 @@ addEventListener('fetch', (e) => {
 // a server by mistake.
 export default defineConfig(({ mode }) => ({
   plugins: [react(), offline()],
-  build: { chunkSizeWarningLimit: 900, outDir: mode === 'made-up' ? 'dist-made-up' : 'dist' },
+  // The made-up organization is large, and nobody downloads it.
+  build: mode === 'made-up' ? { chunkSizeWarningLimit: 2000, outDir: 'dist-made-up' } : { chunkSizeWarningLimit: 900, outDir: 'dist' },
   server: { proxy: Object.fromEntries(['/v1', '/auth', '/uploads'].map((path) => [path, { target: 'http://127.0.0.1:4747', changeOrigin: false, ws: true }])) },
 }));

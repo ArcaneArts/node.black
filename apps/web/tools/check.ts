@@ -124,6 +124,20 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'tree: a picture that is damaged has the mark of its kind, in the list, beside it and as a picture', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      const data = await page.evaluateHandle(() => { const all = new DataTransfer(); all.items.add(new File(['not a picture'], 'damaged.png', { type: 'image/png' })); return all; });
+      await page.dispatchEvent('.nb-screen', 'dragenter', { dataTransfer: data });
+      await page.dispatchEvent('.nb-screen', 'drop', { dataTransfer: data });
+      await page.locator(row('damaged.png')).locator('.nb-thumb svg').waitFor();
+      await page.locator(row('damaged.png')).click();
+      await page.locator('.nb-panel .nb-look[data-as=mark] svg').waitFor();
+      await page.getByRole('button', { name: 'Show as pictures' }).click();
+      await page.getByRole('option', { name: 'damaged.png' }).locator('.nb-tile-cover svg').waitFor();
+      same(await page.evaluate(() => [...document.querySelectorAll('img')].filter((one) => one.complete && one.naturalWidth === 0).length), 0, 'broken pictures');
+    },
+  },
+  {
     name: 'tree: enter opens, back returns to the same row', at: '/at/projects/api', on: desktop,
     async run(page) {
       await page.locator(row('contracts')).dblclick();
