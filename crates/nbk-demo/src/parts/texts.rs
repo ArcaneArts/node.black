@@ -100,6 +100,13 @@ fn brief(s: &mut Script) {
          realistic, the other four in May\n",
     );
     s.edit(
+        s.at(-20, 11, 5),
+        "sam",
+        at,
+        "- The booking service, so",
+        "- The [booking service]({{ref /booking/how it works.md}}), so",
+    );
+    s.edit(
         s.at(-15, 10, 40),
         "claude",
         at,
@@ -188,6 +195,14 @@ fn company(s: &mut Script) {
         let name = format!("/company/weekly/{{{{iso {days}}}}}.md");
         s.text(s.at(days, 10, minute), who, &name, text);
     }
+    // Whoever takes the notes starts from this. What is in double braces is for
+    // the Notes app to fill in.
+    s.text(
+        s.at(-13, 10, 55),
+        "ines",
+        "/company/weekly/templates/weekly.md",
+        content!("company/template weekly.md"),
+    );
 }
 
 fn launch(s: &mut Script) {
@@ -464,6 +479,15 @@ fn booking(s: &mut Script) {
         at,
         content!("booking/how it works.md"),
     );
+    s.append(
+        s.at(-17, 9, 10),
+        "sam",
+        at,
+        "\n## Why it is like this\n\n\
+         - [One row in the table for each slot and boat]({{ref /booking/001 one row per slot.md}})\n\
+         - [No accounts]({{ref /booking/002 no accounts.md}})\n\
+         - [The wind decides once]({{ref /booking/003 wind decides at seven.md}})\n",
+    );
     s.edit(
         s.at(-4, 11, 50),
         "claude",
@@ -568,10 +592,28 @@ fn personal(s: &mut Script) {
     for (days, who, name, text) in [
         (-15, "dana", "spring.md", content!("users/dana spring.md")),
         (
+            -9,
+            "sam",
+            "journal/{{iso -9}}.md",
+            content!("users/sam day 1.md"),
+        ),
+        (
+            -5,
+            "sam",
+            "journal/{{iso -5}}.md",
+            content!("users/sam day 2.md"),
+        ),
+        (
             -2,
             "sam",
-            "journal/this month.md",
-            content!("users/sam month.md"),
+            "journal/{{iso -2}}.md",
+            content!("users/sam day 3.md"),
+        ),
+        (
+            -10,
+            "sam",
+            "templates/day.md",
+            content!("users/sam template day.md"),
         ),
         (
             -19,

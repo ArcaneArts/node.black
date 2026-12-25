@@ -909,3 +909,92 @@ fn it_says_when_something_was_not_read_yet() {
     world.index(&index);
     assert!(!reading("dana", None));
 }
+
+#[test]
+fn files_that_are_listed_and_not_stored_are_found_by_name() {
+    let world = office();
+    world.node("code", Some("projects"), "booking", "repository");
+    world.list(
+        "code",
+        &[
+            "main/README.md",
+            "main/src/tide table.rs",
+            "main/src/crane.rs",
+        ],
+    );
+    let (_folder, index) = empty();
+    world.index(&index);
+    let find = |user: &str, text: &str| world.find(&index, user, text);
+    let table = "node:code/main/src/tide%20table.rs";
+    assert_eq!(find("dana", "tide table"), [table]);
+    assert_eq!(find("dana", "src tide"), [table], "by the folder as well");
+    assert_eq!(
+        find("dana", "kind:repository readme"),
+        ["node:code/main/README.md"]
+    );
+    assert!(find("sam", "tide table").is_empty());
+    let found = world.page(
+        &index,
+        "dana",
+        &Ask {
+            text: "tide".into(),
+            limit: 5,
+            ..Ask::default()
+        },
+    );
+    assert_eq!(found.items[0].title, "tide table.rs");
+    // One goes, one comes, one stays. What went is not found from then on, and
+    // not only once the index has heard of it.
+    world.list("code", &["main/README.md", "main/src/jetty.rs"]);
+    assert!(find("dana", "tide table").is_empty(), "at once");
+    world.index(&index);
+    assert!(find("dana", "tide table").is_empty());
+    assert_eq!(find("dana", "jetty"), ["node:code/main/src/jetty.rs"]);
+    assert_eq!(find("dana", "readme"), ["node:code/main/README.md"]);
+    // With a driver that does not answer, nothing old is found either.
+    world.with(|state| state.broken.insert(id("code")));
+    world.list("code", &[]);
+    world.index(&index);
+    assert!(find("dana", "jetty").is_empty());
+    assert_eq!(
+        find("dana", "booking"),
+        ["node:code"],
+        "its own name is known"
+    );
+}
+
+#[test]
+fn a_time_or_a_folder_alone_is_everything_in_it() {
+    let world = office();
+    world.wait(DAY);
+    world.write("plan", "Harbor plan.md", "Later than all the rest");
+    let (_folder, index) = empty();
+    world.index(&index);
+    let since = world.with(|state| state.now) - DAY / 2;
+    let page = |user: &str, ask: Ask| {
+        let page = world.page(&index, user, &Ask { limit: 50, ..ask });
+        let refs = page.items.iter().map(|found| found.r#ref.to_string());
+        refs.collect::<Vec<_>>()
+    };
+    let from = |from| Ask {
+        from,
+        ..Ask::default()
+    };
+    assert_eq!(page("dana", from(Some(since))), ["node:plan"]);
+    let all = page("dana", from(Some(0)));
+    assert_eq!(all[0], "node:plan", "the newest first");
+    for there in ["node:projects", "node:talk", "node:talk#message/m1"] {
+        assert!(all.iter().any(|at| at == there), "{there} in {all:?}");
+    }
+    let mut found = world.find(&index, "dana", "in:projects");
+    found.sort();
+    assert_eq!(found, ["node:plan", "node:talk", "node:talk#message/m1"]);
+    assert!(world.find(&index, "sam", "in:projects").is_empty());
+    assert!(
+        world
+            .find(&index, "sam", "after:2000")
+            .iter()
+            .all(|at| at == "node:sam")
+    );
+    assert!(world.find(&index, "dana", "").is_empty(), "nothing asked");
+}

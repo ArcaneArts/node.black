@@ -9,13 +9,13 @@ use crate::sections::sections;
 use crate::source::Viewer;
 use crate::words::{Words, tidy};
 use crate::{Ask, tags};
-use nbk_core::{NodeId, Time, UserId};
+use nbk_core::{NodeId, Part, Time, UserId};
 use std::collections::BTreeSet;
 
 /// Something that can be found.
 struct Item<'a> {
     node: &'a NodeId,
-    part: &'a str,
+    part: String,
     owner: Option<&'a UserId>,
     title: String,
     text: String,
@@ -43,7 +43,7 @@ fn items(state: &State) -> Vec<Item<'_>> {
         }
         out.push(Item {
             node: id,
-            part: "",
+            part: String::new(),
             owner: None,
             title: tidy(&node.spot.name),
             text,
@@ -60,11 +60,25 @@ fn items(state: &State) -> Vec<Item<'_>> {
             }
             out.push(Item {
                 node: id,
-                part,
+                part: part.clone(),
                 owner: thing.owner.as_ref(),
                 title: tidy(piece.title.trim()),
                 text: tidy(&piece.text),
                 time: piece.when.unwrap_or(thing.changed),
+                tags,
+            });
+        }
+        for path in &node.listed {
+            let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+            let mut tags = vec![format!("k={}", node.spot.kind)];
+            tags.extend(Words::of(&tidy(folder)).iter().map(str::to_owned));
+            out.push(Item {
+                node: id,
+                part: crate::feed::rest(id, &Part::Path(path.clone())),
+                owner: None,
+                title: tidy(name),
+                text: String::new(),
+                time: 0,
                 tags,
             });
         }
@@ -104,7 +118,7 @@ pub fn search(state: &State, viewer: &Viewer, ask: &Ask) -> BTreeSet<String> {
     let from = ask.from.max(typed.from);
     let to = [ask.to, typed.to].into_iter().flatten().min();
     let nothing = typed.terms.is_empty() && facts.is_empty() && typed.kinds.is_empty();
-    if nothing && ask.kind.is_none() {
+    if nothing && ask.kind.is_none() && from.is_none() && to.is_none() {
         return BTreeSet::new();
     }
     let fits = |item: &Item<'_>| {

@@ -8,7 +8,7 @@ import { type ReactNode, type Ref, Suspense, useCallback, useMemo, useState } fr
 import { TALK } from './find/lines.ts';
 import { useNodeActs } from './node-acts.tsx';
 import { suggestIn } from './places.tsx';
-import { go, useRoute, withQuery } from './route.ts';
+import { go, toRef, useRoute, withQuery } from './route.ts';
 import { load, useAddress, useDevice, useKinds, useMe } from './setup.tsx';
 
 /** The path of a node, each part ready to be pressed. A path in the node goes
@@ -36,6 +36,14 @@ export function useSaid(): (said: Said) => string {
   }, [moment, users]);
 }
 
+/** In a folder, "changed it" does not say what. The name takes the place of the
+ * "it", or stands below where there is none. */
+export function naming(all: readonly Said[], name: string): { text: readonly Said[]; about: string | undefined } {
+  const at = all.findIndex((one) => /\bit\b/.test(one.text));
+  if (at < 0) return { text: all, about: all.some((one) => Object.values(one.values).includes(name)) ? undefined : name };
+  return { text: all.map((one, i) => (i === at ? { ...one, text: one.text.replace(/\bit\b/, '{its_name}'), values: { ...one.values, its_name: name } } : one)), about: undefined };
+}
+
 /** Whoever has a node has everything its driver lists in it. */
 const homeOf = (node: Entry) => refOf(nodeOf(node.ref));
 
@@ -49,8 +57,13 @@ export function Lately({ node, most }: { node: Entry; most?: number }) {
   const here = (useAsk('here', { ref: node.ref }).data ?? []).filter((one, i, all) => one.user.id !== me?.user.id && all.findIndex((each) => each.user.id === one.user.id) === i);
   const happened = useMemo((): Did[] => [
     ...here.map((one) => ({ id: one.screen, who: one.user.id, did: 'is here', at: one.since, now: true })),
-    ...items.map((one, i) => ({ id: `${one.change ?? 'said'}-${one.at}-${i}`, who: one.who.user?.id ?? '', through: one.who.through?.name, did: one.said.map(said).join(', '), at: one.at })),
-  ], [items, here]);
+    ...items.map((one, i): Did => {
+      const its = { id: `${one.change ?? 'said'}-${one.at}-${i}`, who: one.who.user?.id ?? '', through: one.who.through?.name, at: one.at };
+      if (one.ref === node.ref) return { ...its, did: one.said.map(said).join(', ') };
+      const { text, about } = naming(one.said, one.name);
+      return { ...its, did: text.map(said).join(', '), about, to: toRef(one.ref) };
+    }),
+  ], [items, here, said, node.ref]);
   return <Feed happened={happened} {...(most !== undefined && { most })} />;
 }
 
@@ -212,7 +225,7 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
       who={closed || !people || node.level === null ? undefined : { ids: (access?.users ?? []).map((one) => one.user.id), here: online ? [...new Set(others.map((one) => one.user.id).filter((id) => id !== me?.user.id))] : [], onPress: () => go(withQuery(query, { share: node.ref })) }}
       acts={[...(acts ?? []), ...(acts?.length ? ['-' as const] : []), ...all.filter((one) => one === '-' || (one.id !== 'node.open' && !(at?.kind === 'path' && one.id === 'node.rename')))]} on={node}
       {...(tools !== undefined && { tools })} {...(main !== undefined && !closed && { main })}
-      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put it back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(address(back)) }); } }} />}{strip}{offers}</>}
+      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(address(back)) }); } }} />}{strip}{offers}</>}
       panel={mine} foot={closed ? undefined : foot} room={room}
     >
       {closed ? <Closed node={node} /> : children}

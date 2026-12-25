@@ -154,18 +154,21 @@ export function useNewThread(ref: string, some: boolean): string | undefined {
  * the first message that is new to them. */
 export function useBegin(ref: string, wanted: { line: number; id: string } | null | undefined): { begin: number | 'end' | null; newFrom: string | undefined } {
   const client = useClient();
-  const mark = useMark(ref, 'channel');
   const [begin, setBegin] = useState<{ begin: number | 'end'; newFrom: string | undefined } | null>(null);
   const asked = useRef(false);
   useEffect(() => {
-    if (begin || asked.current || mark === undefined || wanted === undefined) return;
+    if (begin || asked.current || wanted === undefined) return;
     asked.current = true;
     const at = (first: Said | undefined) => setBegin({ begin: wanted?.line ?? first?.line ?? 'end', newFrom: first?.id });
     // Whoever is here for the first time begins at the end. Nobody starts with
     // the first of 100,000 messages.
-    if (mark === null) return at(undefined);
-    client.ask('query', { ref, query: firstNew(mark, client.me) }).then(({ items: [first] }) => at(first && readSaid(first)), () => at(undefined));
-  }, [begin, mark, wanted, client, ref]);
+    // How far they read is asked for each time. What is known from the last
+    // time here is wrong once they read on another device, or marked something as
+    // unread and went away.
+    client.ask('get_record', { ref: refToRecord(ref, 'read', 'channel') })
+      .then(({ record }) => client.ask('query', { ref, query: firstNew(Number(record.fields.n ?? 0), client.me) }))
+      .then(({ items: [first] }) => at(first && readSaid(first)), () => at(undefined));
+  }, [begin, wanted, client, ref]);
   return begin ?? { begin: null, newFrom: undefined };
 }
 

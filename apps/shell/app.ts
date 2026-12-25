@@ -7,6 +7,9 @@
 //   node apps/shell/app.ts main android --x86     also for an emulator on a computer with another chip
 //   node apps/shell/app.ts main icons             only its icons, which Cargo wants to see
 //
+// Add --no-share to an iPhone build to leave out what takes things from the share sheet. That needs a
+// group which has to be made by hand on Apple's site, once for each app.
+//
 // Add --release for a small and fast build. The last line it prints is the file it made.
 
 import { spawnSync } from 'node:child_process';
@@ -56,7 +59,20 @@ const shared = ['--ci', '--config', join('..', 'shell', 'shell.json')];
 
 // Every size of the icon, made from one picture. A new phone project starts with Tauri's logo, and
 // this replaces it, so it comes after `init`.
-const icons = () => tauri('icon', 'icon.svg');
+//
+// Android cuts a circle or another shape out of the middle of an icon, two thirds as wide. So there
+// the drawing is smaller, and its ground is a picture of its own that goes on behind it.
+function icons() {
+  const drawing = readFileSync(join(app, 'icon.svg'), 'utf8');
+  const [ground = '', color] = /<rect width="1024" height="1024" fill="(#[0-9a-f]{6})" \/>/.exec(drawing) ?? [];
+  if (!color) throw new Error(`${name}/icon.svg has to begin with its ground, a <rect> over all of it`);
+  const parts = join(app, 'icons', 'parts');
+  mkdirSync(parts, { recursive: true });
+  writeFileSync(join(parts, 'ground.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">${ground}</svg>\n`);
+  writeFileSync(join(parts, 'drawing.svg'), drawing.replace(ground, '').replace('viewBox="0 0 1024 1024"', 'viewBox="-256 -256 1536 1536"'));
+  writeFileSync(join(parts, 'icon.json'), JSON.stringify({ default: '../../icon.svg', bg_color: color, android_bg: 'ground.svg', android_fg: 'drawing.svg', android_fg_scale: 100 }));
+  tauri('icon', join('icons', 'parts', 'icon.json'));
+}
 
 /** The window of the tray, beside the page of the app. */
 function trayWindow() {
@@ -88,11 +104,11 @@ function iphone(): string {
   pretend();
   tauri('ios', 'init', '--skip-targets-install', ...shared, '--config', JSON.stringify({ bundle: { iOS: { template: template() } } }));
   icons();
-  const project = `nbk-${name}`;
+  const named = `nbk-${name}`;
   const out = join(target, 'xcode', name);
   run('xcodebuild', [
-    '-project', join('gen', 'apple', `${project}.xcodeproj`),
-    '-scheme', `${project}_iOS`,
+    '-project', join('gen', 'apple', `${named}.xcodeproj`),
+    '-scheme', `${named}_iOS`,
     '-configuration', profile,
     '-destination', device ? 'generic/platform=iOS' : 'generic/platform=iOS Simulator',
     '-derivedDataPath', out,
@@ -110,10 +126,23 @@ function android(): string {
   tauri('android', 'init', '--skip-targets-install', ...shared);
   callTauri(join(app, 'gen', 'android', 'buildSrc'));
   manifest(join(app, 'gen', 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));
+  ground(join(app, 'gen', 'android', 'app', 'src', 'main', 'res'));
   icons();
   anotherApp();
   tauri('android', 'build', '--apk', '--target', 'aarch64', ...(flags.includes('--x86') ? ['x86_64'] : []), ...shared, ...(release ? [] : ['--debug']));
   return newestFile(join(app, 'gen', 'android', 'app', 'build', 'outputs', 'apk'), '.apk');
+}
+
+/** The Xcode project of every app, whole or without its share sheet. */
+function project(): string {
+  const whole = readFileSync(join(shell, 'ios', 'project.yml'), 'utf8');
+  if (!flags.includes('--no-share')) return whole;
+  // The extension is the last target, and the group of the app is only there for it.
+  const parts = [/ {2}\{\{app\.name\}\}_Share:\n[^]*$/, / {6}- target: \{\{app\.name\}\}_Share\n/, / {4}entitlements:\n(?: {6}.*\n)+/];
+  return parts.reduce((text, part) => {
+    if (!part.test(text)) throw new Error('project.yml has changed, so --no-share has to change with it');
+    return text.replace(part, '');
+  }, whole);
 }
 
 /** The Xcode project of this app: the one for all apps, with what the share sheet offers to it. */
@@ -127,7 +156,7 @@ function template(): string {
   ];
   const file = join(target, 'xcode', `${name}.yml`);
   mkdirSync(join(target, 'xcode'), { recursive: true });
-  writeFileSync(file, readFileSync(join(shell, 'ios', 'project.yml'), 'utf8').replace('[SCHEMES]', () => `[${schemes.join(', ')}]`).replace('{ TAKES }', () => `{ ${rules.join(', ')} }`).replace('[ADDS]', () => JSON.stringify(
+  writeFileSync(file, project().replace('[SCHEMES]', () => `[${schemes.join(', ')}]`).replace('{ TAKES }', () => `{ ${rules.join(', ')} }`).replace('[ADDS]', () => JSON.stringify(
     adds.map(({ name: title, link }) => ({ UIApplicationShortcutItemType: link, UIApplicationShortcutItemTitle: title, UIApplicationShortcutItemIconSymbolName: link.includes('search') ? 'magnifyingglass' : 'plus' })),
   )));
   return file;
@@ -154,11 +183,25 @@ function manifest(file: string) {
   writeFileSync(file, after);
 }
 
+/** What is there before the page is: the color of the page, and not Android's own. */
+function ground(res: string) {
+  const color = '@color/nbk_ground';
+  const items = `<item name="android:windowBackground">${color}</item><item name="android:windowSplashScreenBackground" tools:targetApi="31">${color}</item>`;
+  for (const folder of ['values', 'values-night']) {
+    const file = join(res, folder, 'themes.xml');
+    const before = readFileSync(file, 'utf8');
+    if (before.includes(items)) continue;
+    const after = before.replace(/(<style name="Theme\.[^>]*>)/, (style) => `${style}${items}`);
+    if (after === before) throw new Error(`Tauri changed ${file}, so app.ts has to change with it`);
+    writeFileSync(file, after);
+  }
+}
+
 /** What touching and holding the icon offers. Android wants the words in a file of their own. */
 function addsFor(res: string): string {
   if (adds.length === 0) return '';
   const words = adds.map(({ name: title }, i) => `<string name="nbk_add_${i}">${title}</string>`);
-  const all = adds.map(({ link }, i) => `<shortcut android:shortcutId="add${i}" android:icon="@drawable/${link.includes('search') ? 'nbk_search' : 'nbk_add'}" android:shortcutShortLabel="@string/nbk_add_${i}"><intent android:action="android.intent.action.VIEW" android:targetPackage="${config.identifier}" android:targetClass="${config.identifier}.MainActivity" android:data="nbk-${name}:${link}" /></shortcut>`);
+  const all = adds.map(({ link }, i) => `<shortcut android:shortcutId="add${i}" android:icon="@drawable/${link.includes('search') ? 'nbk_search' : 'nbk_add'}" android:shortcutShortLabel="@string/nbk_add_${i}"><intent android:action="android.intent.action.VIEW" android:targetPackage="${config.identifier}" android:targetClass="black.node.phone.Add" android:data="nbk-${name}:${link}" /></shortcut>`);
   for (const folder of ['values', 'xml']) mkdirSync(join(res, folder), { recursive: true });
   writeFileSync(join(res, 'values', 'nbk_adds.xml'), `<resources>${words.join('')}</resources>\n`);
   writeFileSync(join(res, 'xml', 'nbk_adds.xml'), `<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">${all.join('')}</shortcuts>\n`);
@@ -201,7 +244,7 @@ if (platform === 'icons') {
 }
 const build = { desktop, iphone, android }[platform];
 if (!build) {
-  console.error('Usage: node apps/shell/app.ts <app> <desktop | iphone | android | icons> [--device] [--release]');
+  console.error('Usage: node apps/shell/app.ts <app> <desktop | iphone | android | icons> [--device] [--release] [--no-share]');
   process.exit(2);
 }
 page();

@@ -158,3 +158,21 @@ test('the cursor of others goes along with what they type, and stays in front of
   assert.equal(page.state.doc.toString(), '> one and a half two!');
   assert.deepEqual(places(), { lee: 16, kim: 5 });
 });
+
+test('after it had to start again, everything that was not taken is one change', async (t) => {
+  const { line, page, type } = start(t);
+  line(0).hears.open();
+  line(0).welcome('one');
+  type(' two');
+  await pass(t, 60);
+  type(' three');
+  const pushes = () => line(0).said.filter((one) => 'type' in one && one.type === 'push') as Extract<Ask, { type: 'push' }>[];
+  assert.equal(pushes().length, 1);
+  // The server refuses it and gives the text again, as it is by now.
+  line(0).welcome('one.', { version: 7 });
+  await pass(t, 60);
+  assert.equal(page.state.doc.toString(), 'one. two three');
+  assert.equal(pushes().length, 2);
+  assert.equal(pushes()[1]?.changes.length, 1);
+  assert.deepEqual(pushes()[1]?.changes, [[4, [0, ' two three']]]);
+});

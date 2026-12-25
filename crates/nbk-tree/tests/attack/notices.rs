@@ -72,6 +72,33 @@ async fn an_ai_with_read_does_not_keep_its_owner_from_hearing() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
+/// "Can reach what you can, or the part you pick." An AI with Write in one folder
+/// does not see what its owner is told about the others. It does not mark that as
+/// seen either, and does not silence all of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_small_ai_does_not_hide_what_its_owner_was_told() {
+    let (ground, sam, _) = mentioned().await;
+    let only = ["/users/sam/for the AI"];
+    let new = json!({ "name": "Small", "kind": "ai", "level": "write", "only": only });
+    let (_, ai) = ground.connect(&sam, new).await.unwrap();
+    let unseen = async || ground.ok(&sam, "me", json!({})).await["unseen"].clone();
+    let all = ground.ok(&sam, "notices", json!({})).await;
+    let id = all["items"][0]["id"].clone();
+    let mut wrong = Vec::new();
+    for input in [json!({ "ids": [id] }), json!({})] {
+        let before = unseen().await;
+        let _ = ground.run(&ai, "see_notices", input.clone()).await;
+        if unseen().await != before {
+            wrong.push(format!("{input}: {before} unseen, now {}", unseen().await));
+        }
+    }
+    let quiet = json!({ "until": ground.now() + 1_000_000 });
+    if ground.run(&ai, "set_quiet", quiet).await.is_ok() {
+        wrong.push("Sam's devices are quiet now, about everything".into());
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// "Sam can see it." Not if whoever acts as Sam can say that Sam saw it.
 #[tokio::test(flavor = "multi_thread")]
 async fn acting_as_somebody_does_not_hide_that() {

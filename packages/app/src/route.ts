@@ -73,25 +73,22 @@ export const backStill = (): Promise<void> => new Promise((done) => {
   history.back();
 });
 
-/** Goes somewhere. `from` is the node to grow out of, or to shrink back into. */
-export function go(to: string, from?: string): void {
+/** Use still for a destination that needs focus during the same key or tap. */
+export function go(to: string, options?: { still?: boolean }): void {
   travel(() => {
     // Two quick presses on one thing are one step for Back.
     const here = new URL(to, location.href).href === location.href;
     history[here ? 'replaceState' : 'pushState'](null, '', to);
     arrive();
-  }, {
-    from,
-    redraw: () => {
-      now = { ...now };
-      for (const tell of listeners) tell();
-    },
-  });
+  }, options);
 }
 
 /** Changes the address without a new step for Back, such as after a rename or
  * when a dialog closes. */
 export function replace(to: string): void {
+  // Back was pressed and is being drawn. The address is the one of the page
+  // before already, and the page that goes away has no say in it.
+  if (here() !== now.address) return;
   history.replaceState(null, '', to);
   arrive();
 }

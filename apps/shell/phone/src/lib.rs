@@ -178,6 +178,85 @@ impl<R: Runtime, T: Manager<R>> PhoneExt<R> for T {
     }
 }
 
+/// Call this before Tauri begins. What started the app, a tapped notice and work in the background
+/// are all over before a plugin hears of anything. `ios/Sources/Early.swift` has the other half.
+#[cfg(target_os = "ios")]
+pub fn early() {
+    unsafe extern "C" {
+        fn nbk_early();
+    }
+    // SAFETY: it takes nothing and returns nothing, and only leaves word with iOS.
+    unsafe { nbk_early() }
+}
+
+/// How it is with a computer in the same network.
+#[cfg(target_os = "ios")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Near {
+    /// It answers.
+    There,
+    /// The system does not let this app into the network.
+    Closed,
+    /// Nobody answers.
+    Nobody,
+}
+
+/// Connects once, and lets iOS ask whether this app may. `ios/Sources/Near.swift` has the other
+/// half. It takes as long as somebody thinks about it, so it needs a thread of its own.
+#[cfg(target_os = "ios")]
+pub fn near(host: &str, port: u16) -> Near {
+    unsafe extern "C" {
+        fn nbk_near(host: *const std::ffi::c_char, port: u16) -> i32;
+    }
+    let Ok(host) = std::ffi::CString::new(host) else {
+        return Near::Nobody;
+    };
+    // SAFETY: the name is there until it returns, and it only reads it.
+    match unsafe { nbk_near(host.as_ptr(), port) } {
+        0 => Near::There,
+        1 => Near::Closed,
+        _ => Near::Nobody,
+    }
+}
+
+/// Keeps something for our other apps on this phone, or forgets it. `ios/Sources/Together.swift` has
+/// the other half. It does nothing in a build that may not.
+#[cfg(target_os = "ios")]
+pub fn keep_together(value: Option<&str>) {
+    unsafe extern "C" {
+        fn nbk_together_keep(value: *const std::ffi::c_char);
+    }
+    let value = value.and_then(|value| std::ffi::CString::new(value).ok());
+    let value = value
+        .as_ref()
+        .map_or(std::ptr::null(), |value| value.as_ptr());
+    // SAFETY: it is there until it returns, and it only reads it.
+    unsafe { nbk_together_keep(value) }
+}
+
+/// What one of our other apps kept.
+#[cfg(target_os = "ios")]
+#[must_use]
+pub fn together() -> Option<String> {
+    unsafe extern "C" {
+        fn nbk_together() -> *mut std::ffi::c_char;
+        fn free(it: *mut std::ffi::c_void);
+    }
+    // SAFETY: it is either nothing or a text of its own that ends, and it is ours to free, once.
+    unsafe {
+        let found = nbk_together();
+        if found.is_null() {
+            return None;
+        }
+        let text = std::ffi::CStr::from_ptr(found)
+            .to_str()
+            .ok()
+            .map(str::to_owned);
+        free(found.cast());
+        text
+    }
+}
+
 /// The plugin.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("nbk-phone")

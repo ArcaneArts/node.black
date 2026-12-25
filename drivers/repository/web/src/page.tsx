@@ -1,7 +1,7 @@
 // A Markdown file of a repository as a page. Links and pictures in it lead into
 // the same version of the repository.
 
-import { go, NodeCard, textHosts, toRef } from '@node-black/app';
+import { go, NodeEmbed, textHosts, toRef } from '@node-black/app';
 import { type Entry, isRef, refInto, useClient } from '@node-black/client';
 import { TextEditor } from '@node-black/editor';
 import { Canvas } from '@node-black/ui';
@@ -31,7 +31,7 @@ export function Page({ node, place, text }: { node: Entry; place: Place; text: s
   }, [client, node.ref, place.name, place.path, to]);
   return (
     <Canvas reason="A page as it looks when it is done" label={place.path}>
-      <TextEditor id={`${node.ref}/${pathOf(place)}`} file={text} show={show} locked Card={NodeCard} />
+      <TextEditor id={`${node.ref}/${pathOf(place)}`} file={text} show={show} locked Card={NodeEmbed} />
     </Canvas>
   );
 }

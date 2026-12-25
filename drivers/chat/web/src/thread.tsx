@@ -1,7 +1,7 @@
 // One thread: beside the channel where there is room, and a page of its own
 // where there is not.
 
-import { useAdmins, useLinks } from '@node-black/app';
+import { pathLinks, useAdmins, useLinks } from '@node-black/app';
 import { type Entry, useClient } from '@node-black/client';
 import { Act, type Acts, Compose, type ComposeHandle, Loading, Nothing, say, Text, Thread, type ThreadHandle } from '@node-black/ui';
 import { Bell, BellOff, ChartNoAxesColumn } from 'lucide-react';
@@ -43,6 +43,7 @@ export function useThreadPage(node: Entry, root: string, at: string | undefined)
   const handle = useRef<ThreadHandle>(null);
   const bar = useRef<ComposeHandle>(null);
   const [editing, setEditing] = useState<Said | null>(null);
+  const paths = useMemo(() => pathLinks(client, (words, by) => bar.current?.swap(words, by)), [client]);
   const [follows, setFollows] = useState<boolean | null>(null);
 
   // What is new since somebody was here last. It stays put while they read.
@@ -81,7 +82,7 @@ export function useThreadPage(node: Entry, root: string, at: string | undefined)
       : (
         <Compose
           ref={bar} key={editing ? `edit-${editing.id}` : 'reply'} label={editing ? 'Edit' : 'Reply'} suggest={{ '@': suggest }}
-          {...(editing ? { start: editing.text, about: 'Editing', onNotAbout: () => setEditing(null) } : { start: draft.start, onText: draft.keep, onTyping: tell })}
+          {...(editing ? { start: editing.text, about: 'Editing', onNotAbout: () => setEditing(null) } : { start: draft.start, onText: (text) => { draft.keep(text); paths.look(text); }, onTyping: tell })}
           onUp={() => { const own = thread.said.findLast((one) => one.from === client.me && !one.gone && !one.brought && one.options.length === 0); if (own && !editing) setEditing(own); }}
           files={!editing} {...(!editing && { onLater: (text, files, sent) => when.when('Send later', (at) => { sent(); void outboxOf(client).later(ref, text, at, { thread: root }, files, into).then((it) => say(`Goes out ${when.moment(at)}`, it.undo), () => {}); }) })}
           tools={!editing && <Act quiet do={{ label: 'Ask everybody', icon: ChartNoAxesColumn, does: () => askPoll({ client, node, thread: root }) }} />}
@@ -92,7 +93,7 @@ export function useThreadPage(node: Entry, root: string, at: string | undefined)
               setEditing(null);
               return undefined;
             }
-            outboxOf(client).send(ref, text, { thread: root }, files, into);
+            outboxOf(client).send(ref, paths.finish(text), { thread: root }, files, into);
             handle.current?.goToEnd();
             return undefined;
           }}

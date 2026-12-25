@@ -107,8 +107,8 @@ async fn it_follows_every_change() {
     stage.share("/", "sam", "read").await;
     let left = ["work link", "work list#thing", "work list#thing"];
     assert_eq!(pointing(&stage, &sam, &plan).await, left);
-    // What is in the trash is still there for people who can put it back.
-    assert_eq!(pointing(&stage, dana, &plan).await.len(), 7);
+    // What is in the trash leads nowhere, also for people who can put it back.
+    assert_eq!(pointing(&stage, dana, &plan).await, left);
 
     let list = stage
         .ok(dana, "get", json!({ "ref": "/work/work list" }))

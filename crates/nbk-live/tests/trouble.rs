@@ -1,7 +1,7 @@
 //! What happens when the files cannot be read or saved for a while, and when a
 //! connection is slow to die.
 
-use nbk_live::{File, Files, Join, Live, Pace, Save, Seat, Trouble, Who};
+use nbk_live::{File, Files, Join, Live, Nonsense, Pace, Save, Seat, Trouble, Who};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
@@ -197,11 +197,18 @@ fn come(live: &Live, id: &str, apart: bool) -> (Seat, Receiver<Value>) {
     (seat, hears)
 }
 
-/// Adds a word at the end of a text of this length.
+/// Adds a word at the end of a text of this length, once what the same editor
+/// sent before was looked at.
 fn add(seat: &Seat, version: u64, length: usize, word: &str) {
     let change = format!("[{length},[0,\"{word}\"]]");
     let push = format!(r#"{{"type":"push","version":{version},"changes":[{change}]}}"#);
-    seat.ask(&push).unwrap();
+    for _ in 0..2000 {
+        match seat.ask(&push) {
+            Err(Nonsense::Early) => std::thread::sleep(Duration::from_millis(5)),
+            done => return done.unwrap(),
+        }
+    }
+    panic!("nobody looks at what was sent before");
 }
 
 /// Saves only when it has to.

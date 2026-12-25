@@ -41,7 +41,7 @@ function All() {
   return (
     <Screen title="Code" strip={strip}>
       {loading ? <Loading /> : nodes.length === 0 ? <Nothing title="No repositories yet">Add one to any folder, and it shows up here for everybody who can open it.</Nothing>
-        : <Browse label="Repositories" things={nodes} draw={draw} columns={columns} acts={acts} onOpen={(one) => go(address(one), one.ref)} />}
+        : <Browse label="Repositories" things={nodes} draw={draw} columns={columns} acts={acts} onOpen={(one) => go(address(one))} />}
     </Screen>
   );
 }

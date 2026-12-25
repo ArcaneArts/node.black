@@ -182,7 +182,8 @@ pub(crate) async fn act(work: &mut Work<'_>, call: &Call, first: &Record) -> Res
     about.set("folder", Some(folder_name));
     about.set("until", Some(until));
     let who = text("who");
-    about.set("who", Some(who).filter(|w| !w.is_empty()));
+    // Named like the field, so that whoever reads the line sees their name.
+    about.set("assigned", Some(who).filter(|w| !w.is_empty()));
     let line = match action {
         "archive" => "archived",
         "to_inbox" => "inboxed",

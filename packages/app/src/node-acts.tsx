@@ -26,7 +26,7 @@ export function useNodeActs(): Acts<Entry> {
   const route = useRoute();
   return useMemo(() => {
     const all = acts<Entry>()('node', {
-      open: { label: 'Open', icon: ArrowRight, keys: 'Enter', fits: (on) => on.level !== null, command: (on) => `nbk ${on.holds_nodes ? 'ls' : on.bytes === null ? 'do' : 'cat'} ${quoted(targetOf(on))}`, does: (on) => go(address(on), on.ref) },
+      open: { label: 'Open', icon: ArrowRight, keys: 'Enter', fits: (on) => on.level !== null, command: (on) => `nbk ${on.holds_nodes ? 'ls' : on.bytes === null ? 'do' : 'cat'} ${quoted(targetOf(on))}`, does: (on) => go(address(on)) },
       share: { label: 'Share', icon: UserRoundPlus, fits: (on) => on.level !== null, command: (on) => `nbk share ${quoted(targetOf(on))}`, does: (on) => go(withQuery(route.query, { share: on.ref })) },
       settings: { label: 'Settings', icon: Settings2, fits: (on) => on.ref === TOP && on.level === 'admin', does: () => go('/settings') },
       search: { label: 'Search inside', icon: Search, keys: 'Mod+Shift+F', fits: (on) => on.level !== null && (on.holds_nodes || on.bytes === null), command: (on) => `nbk find … --under ${quoted(targetOf(on))}`, does: (on) => go(toSearch('', on.ref)) },

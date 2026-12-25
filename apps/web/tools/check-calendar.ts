@@ -396,12 +396,12 @@ export const CALENDAR: Check[] = [
       await event(page, 'Check the engines').waitFor();
       await page.evaluate(() => (window as unknown as { wire: { run: (op: string, input: unknown) => Promise<unknown> } }).wire.run('move', { ref: 'node:boats', name: 'home' }));
       const list = page.getByRole('group', { name: 'Calendars' });
-      await list.getByRole('button', { name: 'home, yours' }).waitFor();
-      await list.getByRole('button', { name: 'home, boathouse' }).waitFor();
-      await until(page, 'the event does not say which', async () => (await heard(page, 'Check the engines')).join().includes('home, boathouse'));
+      await list.getByRole('button', { name: 'yours / home' }).waitFor();
+      await list.getByRole('button', { name: 'boathouse / home' }).waitFor();
+      await until(page, 'the event does not say which', async () => (await heard(page, 'Check the engines')).join().includes('boathouse / home'));
       await page.keyboard.press('f');
-      await page.getByRole('dialog').getByRole('region', { name: 'home, boathouse' }).waitFor();
-      await page.getByRole('dialog').getByRole('region', { name: 'home, yours' }).waitFor();
+      await page.getByRole('dialog').getByRole('region', { name: 'boathouse / home' }).waitFor();
+      await page.getByRole('dialog').getByRole('region', { name: 'yours / home' }).waitFor();
     },
   },
   {

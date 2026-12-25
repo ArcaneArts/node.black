@@ -74,7 +74,13 @@ export function readAll(client: Client, ref: string) {
   return call(client, ref, 'read', null, { threads: true });
 }
 export const hear = (client: Client, ref: string, notices: string) => call(client, ref, 'hear', null, { notices });
-export const markUnread = (client: Client, ref: string, message: Said) => call(client, ref, 'unread', message.id, {});
+/** What was read and not said yet, for each channel that is on screen. */
+const waiting = new Set<{ ref: string; drop: () => void }>();
+export function markUnread(client: Client, ref: string, message: Said) {
+  // Otherwise that arrives after this, and takes it back.
+  for (const one of waiting) if (one.ref === ref) one.drop();
+  return call(client, ref, 'unread', message.id, {});
+}
 
 /** Says how far somebody has read. Whatever is newer in the next moment goes with
  * it, because every mark is written to the disk of the server. */
@@ -93,7 +99,22 @@ export function useReading(ref: string, thread?: string): (n: number) => void {
     call(client, ref, 'read', null, { to: now.to, ...(thread && { thread }) }, mark, true);
   }, [client, ref, thread]);
   // Leaving is when it matters most.
-  useEffect(() => send, [send]);
+  useEffect(() => {
+    const one = {
+      ref,
+      drop: () => {
+        const now = state.current;
+        clearTimeout(now.timer);
+        now.timer = undefined;
+        now.sent = now.to;
+      },
+    };
+    waiting.add(one);
+    return () => {
+      waiting.delete(one);
+      send();
+    };
+  }, [ref, send]);
   return useCallback((n) => {
     const now = state.current;
     if (n <= now.to) return;

@@ -68,6 +68,7 @@ impl Store {
     /// Removes blobs that nothing mentions. That is certain only if everything
     /// that mentions blobs has been heard, so it stops at anything unheard.
     pub(super) fn remove_unused_blobs(&self) -> Result<Cleaned> {
+        let _nobody_looks = self.looks.clean();
         self.write_reached()?;
         if self.is_older()? {
             let why = "org.db is older than the files around it, so a backup of it was put back. \

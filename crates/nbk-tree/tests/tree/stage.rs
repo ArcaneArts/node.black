@@ -212,6 +212,7 @@ async fn enter(tree: &Tree, code: &str) -> Caller {
 /// Folders, people and files.
 struct Basics;
 
+#[async_trait]
 impl Driver for Basics {
     fn manifest(&self) -> Manifest {
         Manifest {
@@ -233,6 +234,15 @@ impl Driver for Basics {
                 },
                 Kind::file("file", "File"),
             ],
+        }
+    }
+
+    /// A text is also there as Markdown, and only that.
+    async fn read(&self, cx: &Cx, at: &str) -> Did<Body> {
+        let contents = cx.contents().await?.filter(|_| cx.node.kind == "text");
+        match (at, contents) {
+            ("text.md", Some(text)) => Ok(Body::of([b"# As Markdown\n\n".to_vec(), text].concat())),
+            _ => Err(nbk_driver::Error::not_found(at)),
         }
     }
 }
@@ -257,8 +267,14 @@ impl Driver for Lists {
             FieldDef::new("about", "About", Holds::Node),
             FieldDef::new("file", "File", Holds::Blob),
             FieldDef::new("double", "Double", Holds::Number).worked_out(),
+            FieldDef::new("touched", "Touched", Holds::Number).keeps_count(),
         ];
-        let input = thing.iter().filter(|f| !f.worked_out).cloned().collect();
+        let typed = |f: &&FieldDef| !f.worked_out && !f.keeps_count;
+        let input: Vec<_> = thing.iter().filter(typed).cloned().collect();
+        let some = input
+            .iter()
+            .map(|f| FieldDef::new(&f.id, &f.name, f.holds.clone()));
+        let some = some.collect();
         let vote = vec![
             FieldDef::new("by", "By", Holds::User).required(),
             FieldDef::new("yes", "Yes", Holds::Bool),
@@ -278,6 +294,7 @@ impl Driver for Lists {
             actions: vec![
                 ActionDef::new("add", "Add").input(input),
                 ActionDef::new("count", "Count").on("thing"),
+                ActionDef::new("set", "Set").on("thing").input(some),
                 ActionDef::new("read_to", "Read up to")
                     .needs(Level::Read)
                     .input(vec![FieldDef::new("at", "At", Holds::Number).required()]),
@@ -393,6 +410,15 @@ impl Driver for Lists {
                 let now = thing.number("count").unwrap_or_default();
                 tokio::time::sleep(Duration::from_millis(2)).await;
                 let patch = Record::new("thing", thing.id.clone()).with("count", now + 1);
+                Ok(Outcome::default().say("added", &thing).patch(patch))
+            }
+            // Says each time that it was here, like a driver that writes when
+            // something was last changed.
+            "set" => {
+                let thing = call.on.clone().unwrap();
+                let mut patch = Record::new("thing", thing.id.clone());
+                patch.fields = input;
+                let patch = patch.with("touched", CALLS.load(Ordering::SeqCst));
                 Ok(Outcome::default().say("added", &thing).patch(patch))
             }
             "today" => Ok(Outcome::default().reply(json!(today(cx)))),
@@ -550,6 +576,15 @@ impl Driver for Lists {
             }
         }
         Ok(out)
+    }
+
+    /// Whatever is called `file: plan.txt` stands for a file.
+    async fn names(&self, cx: &Cx) -> Did<Vec<String>> {
+        let all = cx.all(Query::of("thing", 0)).await?;
+        let names = all
+            .iter()
+            .filter_map(|it| it.text("title").strip_prefix("file: "));
+        Ok(names.map(|name| format!("old/years/{name}")).collect())
     }
 
     /// A folder in a folder, with more in it than fits on a page.

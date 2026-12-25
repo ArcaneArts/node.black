@@ -30,6 +30,13 @@ Sign in as Dana. The password is printed when the demo starts. Every step here w
 | NOTE-24 | Make the window as narrow as a phone and open **Notes**. | The list first, then the page. Back leads to the list. Nothing sticks out at the side. |
 | NOTE-25 | On that narrow page, press the feather, write something, press Enter. | "Written down on today's page". |
 | NOTE-26 | Drop an `.rtf` file into the folder `launch` and open it. Write in it, select words and make them bold. Open it on your Mac afterwards. | A page with a bar for size, color and alignment. Your changes are in the file, and the rest is as it was. |
+| NOTE-27 | As Dana, open `launch/launch brief`. On an empty line at the end type `![[photos` and press Enter. | The folder itself is in the note, as a list with six things. |
+| NOTE-28 | The same with `![[06 rowing`. Press play. | The film plays right there. |
+| NOTE-29 | The same with `![[lease`. | The page of the lease, and "page 1 of 1". |
+| NOTE-30 | The same with `![[closing days`. | The text of the other note. |
+| NOTE-31 | Press on the gray beside the name "closing days", then Backspace, then Command+Z. | All of it is marked, then gone, then back. |
+| NOTE-32 | Open the same note as Jo and scroll down. | The folder, the film and the other note are there. In place of the lease it says "You cannot see this", and nothing says what it is. |
+| NOTE-33 | As Dana, press `03 hull 6 and 7.jpg` in the list in the note. Go back. | The picture opens, and Back leads to the note. |
 
 ## Decided without you
 
@@ -38,10 +45,13 @@ Sign in as Dana. The password is printed when the demo starts. Every step here w
 | Every new `.md` file is a note. Files that were there before this version stay plain files, and are not in the app. | Turn old ones into notes as well. |
 | The file is named after the title, until somebody gives it a name. | Never rename a file by itself. |
 | The journal is a folder with one file for each day. | One long file, or entries without files. |
+| Something in a note that you cannot open looks the same as something that was removed. | Say which of the two it is. |
 | Without a connection, whatever cannot go where it was meant to goes into your own folder, and the app says so. | Ask each time. |
 
 ## Does not work yet
 
+- Tables, calendars, channels and repositories in a note are a card with their name, not alive yet. Files, folders and notes are.
+- On paper and as a web page, what is shown in a note is only a link with its name.
 - Rich text cannot start a list or a table, and only one person can write in it at a time.
 - `[[Name]]` from another program opens, and does not count as "Linked from".
 - A tag such as `#boats` is plain text on the page. `tag:boats` finds it in the search.
