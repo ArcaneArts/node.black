@@ -68,7 +68,7 @@ A calendar can follow another one at an address. The address is kept as a secret
 
 ## CalDAV
 
-Apple Calendar, iPhones, DAVx5 and Thunderbird can use the calendars here. [`dav`](../drivers/calendar/src/dav/mod.rs) knows the protocol, and nothing about sign-in or storage. It has two halves:
+Calendar apps can use the calendars here. Which ones were tried is in [KNOWN.md](KNOWN.md#calendar). [`dav`](../drivers/calendar/src/dav/mod.rs) knows the protocol, and nothing about sign-in or storage. It has two halves:
 
 - **The driver** answers whatever reads one calendar, through `Core::answer`. The core checks access first.
 - **The door** is for what spans calendars: who somebody is, and the list of their calendars. The server lends it a `Shelf` with a handful of operations, all done as the person who signed in. Saving and removing are actions, with the same checks, history and invitations as in the app.
@@ -80,6 +80,8 @@ The server's shelf is [`shelf.rs`](../crates/nbk-server/src/protocols/shelf.rs).
 - the address of the server,
 - the name of your folder as the user name,
 - the key as the password.
+
+"Use in another app" in the Calendar app makes such a key and shows all three. Apple's Calendar needs an address that begins with `https`.
 
 How the server lets apps in is in [the design](DESIGN.md#git-and-calendar-apps).
 

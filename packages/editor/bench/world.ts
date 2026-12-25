@@ -12,6 +12,7 @@ export const NODES: Found[] = [
   { address: 'node:c0de', name: 'api', about: 'Repository' },
   { address: 'node:c4l', name: 'Harbor calendar', about: '/projects' },
   { address: 'node:ph0to', name: 'the small boat.jpg', about: '/projects/pictures' },
+  { address: 'node:t4ble', name: 'Tasks', about: 'Table' },
 ];
 
 export async function find(query: string, want: 'anything' | 'people'): Promise<Found[]> {
@@ -40,3 +41,9 @@ export async function add(file: File): Promise<Added> {
 }
 
 export const opened: unknown[] = [];
+
+/** What `https://bench.example/t4ble` leads to. */
+export function ours(address: string): Promise<Found | null> | null {
+  const id = /^https:\/\/bench\.example\/(\w+)$/.exec(address)?.[1];
+  return id ? Promise.resolve(NODES.find((one) => one.address === `node:${id}`) ?? null) : null;
+}

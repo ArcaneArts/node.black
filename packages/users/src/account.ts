@@ -50,7 +50,7 @@ export function useAccount(node: Entry) {
 
   const ways = useAsk('connections', user && (keeps || manages) ? { user: who } : null).data ?? NONE;
   const ais = useMemo(() => ways.filter((one) => one.kind === 'ai' || one.kind === 'key'), [ways]);
-  const devices = useMemo(() => ways.filter((one) => one.kind === 'device' || (one.kind === 'browser' && one.on)), [ways]);
+  const devices = useMemo(() => ways.filter((one) => one.kind === 'device' || (one.kind === 'browser' && one.on)).toSorted((a, b) => (b.used ?? b.made) - (a.used ?? a.made)), [ways]);
 
   const month = today - 30 * DAY;
   const looks = user && (keeps || manages) ? (avatar ? [undefined] : ais.map((one) => one.id)) : [];

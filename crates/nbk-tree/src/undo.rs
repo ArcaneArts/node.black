@@ -564,21 +564,40 @@ impl Inner {
             Change::Remove { kind, .. } => !is_own(kind),
             Change::Contents(_) => false,
         });
-        let outcome = Outcome {
-            changes: theirs.cloned().collect(),
-            ..Outcome::default()
-        };
+        let theirs: Vec<_> = theirs.cloned().collect();
         let kind = self.kind_of(&at.place, &at.entry)?;
-        let from = crate::acting::From::Driver;
+        // Whether they may, or `None` if it does not make sense to the driver.
         // With Read, that is only what is about themselves, such as their vote.
-        match self.vet(&cx, &eyes, known, &kind, outcome, from, work) {
-            Err(Error::NoAccess { .. }) => Ok(false),
-            // Whether it makes sense is asked later, with nobody as the caller.
-            Err(Error::BadInput { .. } | Error::Refused { .. } | Error::Conflict { .. }) => {
-                Ok(true)
+        let ask = |changes: Vec<Change>| {
+            let outcome = Outcome {
+                changes,
+                ..Outcome::default()
+            };
+            let from = crate::acting::From::Driver;
+            match self.vet(&cx, &eyes, known, &kind, outcome, from, work) {
+                Ok(_) => Ok(Some(true)),
+                Err(Error::NoAccess { .. }) => Ok(Some(false)),
+                Err(
+                    Error::BadInput { .. }
+                    | Error::Refused { .. }
+                    | Error::Conflict { .. }
+                    | Error::NotFound { .. },
+                ) => Ok(None),
+                Err(e) => Err(e),
             }
-            checked => checked.map(|_| true),
+        };
+        if let Some(may) = ask(theirs.clone())? {
+            return Ok(may);
         }
+        // Whether it makes sense is asked later, with nobody as the caller. But the
+        // driver may have stopped at the first one, and not have come to one that
+        // is closed to them. So it is asked about each by itself.
+        for one in theirs {
+            if ask(vec![one])? == Some(false) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Takes back something that also happened in a folder. Only the driver knows
