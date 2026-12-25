@@ -31,7 +31,8 @@ export const SEARCH: Check[] = [
       // What was used last is there before anything is typed.
       await page.getByText('Lately', { exact: true }).last().waitFor();
       await page.keyboard.press('Escape');
-      same(await page.evaluate(() => document.activeElement?.textContent?.startsWith('Search')), true, 'focus goes back');
+      // Focus goes back to where it was, a moment after the bar is gone.
+      await page.waitForFunction(() => document.activeElement?.textContent?.startsWith('Search'));
     },
   },
   {
@@ -154,7 +155,8 @@ export const SEARCH: Check[] = [
       const words = page.locator('.ed-talk-words[data-on]');
       await words.waitFor();
       same((await words.allInnerTexts()).join(''), 'spare key', 'marked');
-      must(await words.first().evaluate((el) => { const { top } = el.getBoundingClientRect(); return top > 40 && top < innerHeight - 40; }), 'the words are not in view');
+      // The page scrolls there by itself.
+      await page.waitForFunction(() => { const top = document.querySelector('.ed-talk-words[data-on]')?.getBoundingClientRect().top ?? 0; return top > 40 && top < innerHeight - 40; });
       same(await page.locator('.ed-talk-face[aria-label="Comment by "]').count(), 0, 'faces for words nobody said something about');
       // Pressing them lets go of them, and the address with them.
       await words.first().click();
