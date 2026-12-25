@@ -6,6 +6,7 @@ mod backup;
 mod demo;
 mod drivers;
 mod export;
+mod import;
 mod keep;
 mod limits;
 mod login;
@@ -53,6 +54,9 @@ enum What {
     Mv(acts::Mv),
     /// Puts something in the trash
     Rm(acts::Rm),
+    /// Brings in what another service gave you when you took your things out:
+    /// Slack or Trello. It says what is in it, and nothing is made twice
+    Import(import::Import),
     /// Finds things by their names and what is in them
     Find(acts::Find),
     /// Lets somebody in, or says who has access
@@ -95,6 +99,7 @@ fn main() -> ExitCode {
         What::Mkdir(it) => it.run(),
         What::Mv(it) => it.run(),
         What::Rm(it) => it.run(),
+        What::Import(it) => it.run(),
         What::Find(it) => it.run(),
         What::Share(it) => it.run(),
         What::Unshare(it) => it.run(),
@@ -113,7 +118,8 @@ fn main() -> ExitCode {
     match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
-            eprintln!("nbk: {why}");
+            // It can name something that somebody else made.
+            eprintln!("nbk: {}", show::plain(&why));
             ExitCode::FAILURE
         }
     }

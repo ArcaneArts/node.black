@@ -15,6 +15,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [chacha20poly1305](https://github.com/RustCrypto/AEADs) | MIT or Apache-2.0 | Encrypting secrets and backups |
 | [chardetng](https://github.com/hsivonen/chardetng) | MIT or Apache-2.0 | Guessing the encoding of a text |
 | [clap](https://github.com/clap-rs/clap), with clap_complete | MIT or Apache-2.0 | Reading what somebody typed after `nbk`, and completing it in a shell |
+| [emojis](https://github.com/rossmacarthur/emojis), with names from Unicode inside | MIT or Apache-2.0, and Unicode-3.0 | What `:tada:` means in an export of Slack |
 | [encoding_rs](https://github.com/hsivonen/encoding_rs) | MIT or Apache-2.0, and BSD-3-Clause | Text in other encodings than UTF-8 |
 | [flate2](https://github.com/rust-lang/flate2-rs) | MIT or Apache-2.0 | Unpacking what `git` compresses on its way to us, zip and office files, packing the ones in the demo, and making backups smaller |
 | [getrandom](https://github.com/rust-random/getrandom) | MIT or Apache-2.0 | Random IDs and keys, from the operating system |
@@ -31,7 +32,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [lofty](https://github.com/Serial-ATA/lofty-rs) | MIT or Apache-2.0 | The title, the length and the cover of a song |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
 | [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |
-| [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, finding mentions in a message, and links, tags and boxes to tick in a note |
+| [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, finding mentions in a message, links, tags and boxes to tick in a note, and links in what comes from another service |
 | [quick-xml](https://github.com/tafia/quick-xml) | MIT | The XML inside office files |
 | [roxmltree](https://github.com/RazrFalcon/roxmltree) | MIT or Apache-2.0 | Reading what calendar apps send over CalDAV |
 | [reqwest](https://github.com/seanmonstar/reqwest) | MIT or Apache-2.0 | HTTP from a device to its server, and fetching what an AI program says about itself |

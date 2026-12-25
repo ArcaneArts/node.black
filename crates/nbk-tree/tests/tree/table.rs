@@ -116,6 +116,10 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
         ] }),
         ),
         ("get_status", Read, at.clone()),
+        ("read_export", Read, at.clone()),
+        ("imports", Anybody, json!({})),
+        ("run_import", Anybody, json!({ "id": "x" })),
+        ("stop_import", Anybody, json!({ "id": "x" })),
         ("get_access", Read, at.clone()),
         (
             "share",

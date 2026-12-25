@@ -622,6 +622,86 @@ export type Holds = "text" | "number" | "bool" | "time" | "date" | "user" | "nod
   many: Holds;
 } | "any" | "secret";
 
+/** A file from another service, and what becomes of it here. */
+export type Import = {
+  /** When somebody last looked into it, started it or went on with it. */
+  began: number;
+  /** How much is done, out of `total`. */
+  done: number;
+  /** When all of it was done. */
+  ended: number | null;
+  /** The file. */
+  file: Crumb;
+  /** What is in the file, all together. */
+  holds: ImportCount[];
+  /** Its ID. */
+  id: string;
+  /** What does not come along, and why. */
+  left: ImportLeft[];
+  /** What was made. Everything else is in one of these. */
+  made: Crumb[];
+  /** What it will be called here, or is. */
+  name: string;
+  /** What each thing in it becomes. */
+  parts: ImportPart[];
+  /** The service it is from, such as `Slack`. Empty while that is not known. */
+  service: string;
+  /** How far it is. */
+  state: ImportState;
+  /** The folder it goes into, once that is chosen. */
+  to: Ref | null;
+  /** How much there is to do. */
+  total: number;
+  /** Why it stopped or cannot be read, in words. Null if nothing is wrong. */
+  why: string | null;
+};
+
+/** How many there are of something, in words: 4,310 `messages`. */
+export type ImportCount = {
+  /** How many. */
+  count: number;
+  /** What. */
+  what: string;
+};
+
+/** Something that is left out. */
+export type ImportLeft = {
+  /** How many of them, if somebody counted. */
+  count: number | null;
+  /** What, in words. */
+  what: string;
+  /** Why, or what happens with it instead. */
+  why: string;
+};
+
+/** One thing in a file from another service. */
+export type ImportPart = {
+  /**
+   * Whether it was closed to others there. Then it only comes along if
+   * somebody asks for it, and never where others can read it.
+   */
+  closed: boolean;
+  /** How much of it is done, out of `total`. */
+  done: number;
+  /** What is in it. */
+  holds: ImportCount[];
+  /** Its ID, to leave it out. */
+  id: string;
+  /** The kind of node it becomes. */
+  kind: string;
+  /** What it became. */
+  made: Ref | null;
+  /** Its name. */
+  name: string;
+  /** Whether it comes along, by what was chosen so far. */
+  on: boolean;
+  /** How much there is to do. */
+  total: number;
+};
+
+/** How far an import is. */
+export type ImportState = "reading" | "ready" | "running" | "stopped" | "done" | "failed";
+
 /** Somebody who is in a call. */
 export type InCall = {
   /** Whether others can see them. */
@@ -2158,6 +2238,53 @@ export interface Operations {
     };
     answer: Status;
   };
+  /** Looks into a file that another service gave somebody, such as Slack or Trello, and says what is in it, what would be made of it and what would be left out. Makes nothing yet. A large file is still being read when this answers. Then ask `imports` how far it is. */
+  read_export: {
+    input: {
+      /** The file. */
+      ref: Target;
+    };
+    answer: Import;
+  };
+  /** The files from other services that you looked into or brought in, newest first, with how far each one is and what was left out. */
+  imports: {
+    input: {
+      /** Only this one. */
+      id?: string | null | undefined;
+    };
+    answer: Import[];
+  };
+  /** Makes what `read_export` said, in a folder. Also goes on with one that was stopped, and nothing is made twice. To take all of it back, put what is in `made` in the trash. */
+  run_import: {
+    input: {
+      /**
+       * Also bring in what was closed to others there, such as private
+       * conversations. It goes into a closed folder in your own folder, never
+       * where others can read it.
+       */
+      closed?: boolean | undefined;
+      /** The ID of the import, from `read_export`. */
+      id: string;
+      /**
+       * What to call it there. Left out, the name in the answer to
+       * `read_export`.
+       */
+      name?: string | null | undefined;
+      /** The folder to put it in. You need Write there. Not needed to go on. */
+      to?: Target | null | undefined;
+      /** The IDs of parts to leave out. */
+      without?: string[] | undefined;
+    };
+    answer: Import;
+  };
+  /** Stops an import. What was made so far stays, and `run_import` goes on. */
+  stop_import: {
+    input: {
+      /** The ID of the import. */
+      id: string;
+    };
+    answer: Import;
+  };
   /** Who can open a node, what they may do, and where that comes from. */
   get_access: {
     input: {
@@ -2793,6 +2920,10 @@ export const OPERATIONS = {
   call_all: { does: 'changes', body: 'none' },
   merge: { does: 'changes', body: 'none' },
   get_status: { does: 'looks', body: 'none' },
+  read_export: { does: 'changes', body: 'none' },
+  imports: { does: 'looks', body: 'none' },
+  run_import: { does: 'changes', body: 'none' },
+  stop_import: { does: 'changes', body: 'none' },
   get_access: { does: 'looks', body: 'none' },
   share: { does: 'changes', body: 'none' },
   unshare: { does: 'changes', body: 'none' },

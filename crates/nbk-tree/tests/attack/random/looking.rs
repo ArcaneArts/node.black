@@ -292,6 +292,7 @@ impl World {
                 | "users"
                 | "notices"
                 | "get_notice_settings"
+                | "imports"
                 | "calls" => {
                     json!({})
                 }

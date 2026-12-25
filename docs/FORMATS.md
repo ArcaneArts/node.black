@@ -153,6 +153,16 @@ A PDF only says which letter goes where. Words, lines and tables are worked out 
 
 Compared with `pdftotext` on eleven files from Chromium, Ghostscript, macOS and `mandoc`, we find 90 to 100% of the same words, and at least 99% of ours are in its text too. Part of the rest is what we leave out at the edges. A manual of 1.9 MB took 0.1 seconds.
 
+## Exports of other services
+
+`export` reads what Slack and Trello give people who take their things out, for [importing](IMPORT.md). `service` says which of them a file is from.
+
+- **A large export is read in pieces**, each in a process of its own: first what channels there are, then 500 messages at a time. A day of messages is read bit by bit, so a file far larger than memory is fine.
+- **Slack's own marks become Markdown**, and whatever would mean something in Markdown and did not in Slack is escaped.
+- **Nothing in it can lead into our own tree.** `node:dana` in a text would mention Dana, so every pointer like that is broken, also in names and in code, and links only lead to the web.
+- **The key in the addresses of files is taken out.** Slack puts one there that opens every file of the workspace.
+- One odd message, card or day costs only itself, and is counted.
+
 ## What we do not read, and why
 
 | Format | Why not |

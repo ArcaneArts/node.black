@@ -35,6 +35,8 @@ Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [
 - **An app owns nothing.** It finds every node of a kind or a shape, wherever it lives. `finds: { shape: 'events' }` also finds calendars from a driver nobody has written yet.
 - **An app can take what is shared from outside.** `takes` gets the text and the files when somebody picks it, right before it opens at `?new`. It keeps them until its screen asks. [Chat](../../drivers/chat/web/src/given.ts) asks which conversation they go to.
 
+**A file can have an offer beside its page**, such as "Bring it in" for what another service gave somebody. `offers` in the `driver()` says for which names, what stands at the top of the file, and the page behind it. [`packages/import`](../import/index.ts) is the one there is.
+
 ## A screen for a node
 
 Start from `NodeScreen`. It brings the path, who has it, the menu, sharing, comments, the strip for no connection, and the page for somebody without access.

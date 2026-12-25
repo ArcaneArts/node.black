@@ -11,6 +11,7 @@
 //! - `parts` has one file for each kind of thing. A new kind is one more.
 
 mod clock;
+pub mod exports;
 mod folder;
 mod large;
 mod letter;
