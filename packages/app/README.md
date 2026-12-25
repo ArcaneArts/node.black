@@ -85,6 +85,27 @@ A comment can point at a place in the contents. `NodeComments` takes it as `plac
 | `pickFolder(…)` | "Where to?", with what does not fit shown and why |
 | `chooseIn(folder, ref)` | Has a folder open with one of its things chosen |
 
+## Working with any list of tasks, calendar or address book
+
+An app never knows a driver, only a shape: `tasks`, `events` or `people`. Which field is which can differ **from one node to the next**, because in a table people make the columns. So ask the node, and never its kind.
+
+```tsx
+const { as, loading } = useShape(list, 'tasks');
+as?.fields.due;        // 'deadline', what this one calls it
+as?.holds('due');      // 'date' or 'time': ask for a day or for a moment
+as?.read(record);      // { title, done, due }, in the words of the shape
+as?.write({ due });    // { deadline: '2026-12-24' }, for a change
+```
+
+To make a task or an event out of something else, one call is enough. A moment becomes a day where days are kept, what has no place there is left out, and a comment leads back:
+
+```tsx
+const added = await addAs(client, list, 'tasks', { title, due, who: [me] }, { from: { ref: letter, name: subject, says: 'From the mail' } });
+if (added) say(`${title} is in ${list.name}`, added.undo);
+```
+
+Whole days include the last one. `addAs` takes care of an end at midnight.
+
 ## An app for one job
 
 The same `App` with `only`, and the drivers it needs:

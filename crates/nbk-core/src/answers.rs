@@ -658,21 +658,52 @@ answers! {
         pub bytes: u64,
     }
 
-    /// A conversation about a node, or about a place in one.
+    /// A conversation about a node, or about a place in one. A ref to it is
+    /// `node:k29x#_talk/` and its ID.
     struct Thread {
         /// Its ID.
         pub id: String,
         /// What it is about.
         pub r#ref: Ref,
-        /// Where in the contents: a passage, a point in a picture. Its meaning
-        /// is agreed between the screens that show this kind.
+        /// Where in the contents, as it was sent: a passage, a point in a picture.
+        /// Its meaning is agreed between the screens that show this kind.
         pub place: Value,
-        /// The revision it was written about. The place may be gone since.
+        /// The words it is about, if it is about some, and where they are now.
+        pub passage: Option<Passage>,
+        /// The revision of the contents it was written about.
         pub rev: Option<Rev>,
         /// What was said, oldest first.
         pub remarks: Vec<Remark>,
         /// Set once somebody marked it as done.
         pub resolved: Option<Resolved>,
+    }
+
+    /// Words in a text that somebody wrote about.
+    struct Passage {
+        /// The words, as they were then.
+        pub quote: String,
+        /// Where they are now. Null if they are gone. They are found again if
+        /// somebody puts them back.
+        pub at: Option<Span>,
+        /// The revision of the contents that this is true for. Null for something
+        /// a driver lists.
+        pub rev: Option<Rev>,
+    }
+
+    /// A part of a text. Positions count like in JavaScript, with one for the end
+    /// of a line.
+    #[derive(Copy, Eq)]
+    struct Span {
+        /// Where it starts.
+        pub from: usize,
+        /// Where it ends.
+        pub to: usize,
+        /// The line it starts in, from 1.
+        pub line: usize,
+        /// The line it ends in.
+        pub to_line: usize,
+        /// Whether the words are different from what they were.
+        pub changed: bool,
     }
 
     /// One thing somebody said.
@@ -687,6 +718,18 @@ answers! {
         pub edited: Option<Time>,
         /// The text. Refs in it are links, and a ref to a user mentions them.
         pub text: String,
+        /// Users it mentions who cannot open this. They were not told.
+        pub cannot_open: Vec<UserName>,
+        /// Emojis people put on it, in the order they were first used.
+        pub reactions: Vec<Reaction>,
+    }
+
+    /// One emoji on something somebody said.
+    struct Reaction {
+        /// The emoji.
+        pub emoji: String,
+        /// Who put it there, the first one first.
+        pub who: Vec<UserName>,
     }
 
     /// Who marked a conversation as done.
@@ -711,6 +754,9 @@ answers! {
         pub what: NoticeKind,
         /// The same in words.
         pub said: Said,
+        /// A file that came with it, such as an invitation. Read it with
+        /// `read_notice`.
+        pub file: Option<Blob>,
         /// When it last happened.
         pub at: Time,
         /// How often. Ten times the same is one notice.
