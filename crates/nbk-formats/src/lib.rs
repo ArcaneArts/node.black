@@ -19,14 +19,20 @@
 
 #[cfg(feature = "apart")]
 pub mod apart;
+pub mod archive;
 pub mod component;
+pub mod doc;
 mod error;
 pub mod html;
 pub mod ics;
+pub mod kind;
 pub mod mail;
+pub mod markdown;
 pub mod mbox;
 mod name;
+pub mod office;
 mod source;
+pub mod table;
 pub mod text;
 pub mod vcf;
 

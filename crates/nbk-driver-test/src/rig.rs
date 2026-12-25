@@ -476,7 +476,9 @@ impl Rig {
                     let gone = next.records.remove(&(kind.clone(), id.clone()));
                     gone.ok_or_else(|| Error::not_found(format!("{kind} {id}")))?;
                 }
-                Change::Contents(blob) if self.kind.sync == SyncWay::File => {
+                Change::Contents(blob)
+                    if self.kind.sync == SyncWay::File && !self.kind.holds_nodes =>
+                {
                     self.has_blob(&blob.id)?;
                     next.contents = Some(blob);
                 }

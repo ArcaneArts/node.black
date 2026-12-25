@@ -26,7 +26,7 @@ First, a manifest. It is plain data, and the API, CLI, MCP tools, menus and logs
 | --- | --- |
 | Kinds of node, and where the truth is | `calendar`, ours |
 | Way of syncing | One file, records, or its own |
-| File endings | `.ics` |
+| File endings | `.ics`. The file stays a file, and apps offer to make a calendar from it |
 | Records and their fields | An event has a title, a start and an end |
 | Actions, the level each needs, and whether it can be undone | "Move" needs Write |
 | Lines for the activity list | "moved {title} to {start}" |
@@ -132,13 +132,14 @@ Facts are what people narrow a search with. Any name works, as in `status:done`.
 - undo returns to exactly what was there
 - every record survives becoming a file and coming back
 - damaged and half-written files give an error and never a crash
+- a kind that is one file copes with whatever people write into it: nothing, words, bytes that are no text, a letter cut in half, and two megabytes
 - looking at something changes nothing
 - search can find something in it
 - what belongs to one person is not told to everyone, and Read changes nothing else
 - everything it lists can be read, page by page too, and a path cannot climb out
 - settling twice changes nothing the second time
 
-The test is tested too. It is run against sixteen drivers that are each broken in one way, and it has to catch them all.
+The test is tested too. It is run against twenty drivers that are each broken in one way, and it has to catch them all.
 
 It is a stand-in. The same checks have to pass on the real core once that exists, which is [step 2 of the foundation](FOUNDATION.md#the-steps).
 

@@ -156,7 +156,12 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
         }
         found_text |= look(&rig, kind, &mut out).await;
     }
-    if !found_text {
+    if kind.sync == SyncWay::File && !kind.holds_nodes {
+        found_text |= written(&rig, kind, &mut out).await;
+    }
+    // A folder has only a name, and the core knows that one.
+    let only_a_name = kind.holds_nodes && kind.records.is_empty();
+    if !found_text && !only_a_name {
         out.push(format!(
             "{me}: scrape finds no text anywhere, so search will never find it"
         ));
@@ -183,6 +188,37 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
     }
     out.dedup();
     out
+}
+
+/// People, their programs and strangers put anything in a file, with no action
+/// involved. Whatever it is, a driver has to get through it. Returns whether any
+/// text was found.
+async fn written(rig: &Rig, kind: &Kind, out: &mut Vec<String>) -> bool {
+    let cx = rig.cx("sam", Level::Write);
+    let mut found = false;
+    for (what, bytes) in [
+        ("nothing", vec![]),
+        ("words", b"# Roof\n\nThe roof is done.\n".to_vec()),
+        (
+            "no text at all",
+            b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\xff\xfe".to_vec(),
+        ),
+        ("a letter cut in half", "Caf\u{e9}".as_bytes()[..4].to_vec()),
+        ("a long text", "The roof is done. ".repeat(120_000).into()),
+    ] {
+        let mut wrong = Vec::new();
+        let wrote = async {
+            let blob = cx.put_blob("", bytes).await?;
+            let wrote = Outcome::default().change(Change::Contents(blob));
+            rig.save_for_test(&cx, wrote).await
+        };
+        match wrote.await {
+            Ok(()) => found |= look(rig, kind, &mut wrong).await,
+            Err(e) => wrong.push(format!("{}: could not be written: {e}", kind.id)),
+        }
+        out.extend(wrong.iter().map(|one| format!("{one}, with {what} in it")));
+    }
+    found
 }
 
 /// Asks everything that only reads. Returns whether any text was found.
