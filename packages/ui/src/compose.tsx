@@ -56,6 +56,9 @@ export function Compose({ label, onSend, onLater, start = '', onText, onTyping, 
   ref?: Ref<ComposeHandle>;
 }) {
   const [text, setText] = useState(start);
+  // The editor can finish replacing a pasted link and receive Enter before
+  // React has drawn the change. Send exactly what the editor just wrote.
+  const draft = useRef(start);
   const [added, setAdded] = useState<readonly File[]>([]);
   const [at, setAt] = useState(0);
   const [cut, setCut] = useState<{ sign: string; from: number; typed: string } | null>(null);
@@ -103,6 +106,7 @@ export function Compose({ label, onSend, onLater, start = '', onText, onTyping, 
   if (not !== undefined) return <div className="nb-compose-not">{not}</div>;
 
   const write = (to: string) => {
+    draft.current = to;
     setText(to);
     onText?.(to);
     if (onTyping && to.trim() !== '' && performance.now() - typed.current > 3000) {
@@ -128,9 +132,10 @@ export function Compose({ label, onSend, onLater, start = '', onText, onTyping, 
     caret.current = cut.from + word.length;
     box.current?.focus();
   };
-  const can = (text.trim() !== '' || added.length > 0) && !busy;
+  const canSend = (words: string) => !busy && (words.trim() !== '' || added.length > 0);
+  const can = canSend(text);
   const send = () => {
-    if (!can || onSend(text.trim(), added) === false) return;
+    if (!canSend(draft.current) || onSend(draft.current.trim(), added) === false) return;
     sent();
   };
   const sent = () => {
@@ -224,7 +229,7 @@ export function Compose({ label, onSend, onLater, start = '', onText, onTyping, 
         />
       </div>}
       {!can && tools}
-      {can && onLater && <button type="button" className="nb-act" data-kind="icon" aria-label="Send later" title="Send later" onClick={() => onLater(text.trim(), added, sent)}><Clock size={16} /></button>}
+      {can && onLater && <button type="button" className="nb-act" data-kind="icon" aria-label="Send later" title="Send later" onClick={() => onLater(draft.current.trim(), added, sent)}><Clock size={16} /></button>}
       {can && <button type="submit" className="nb-act nb-send" data-kind="icon" data-main aria-label="Send"><ArrowUp size={16} /></button>}
       {offers.length > 0 && (
         <div className="nb-menu nb-glass nb-offers" id={list} role="listbox" aria-label="Suggestions">
