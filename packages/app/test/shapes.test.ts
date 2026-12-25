@@ -34,6 +34,13 @@ test('something that ends at midnight is over on the day before', () => {
   assert.deepEqual(trips?.write({ start: startOf('2026-12-24'), end: startOf('2026-12-26') }), { from: '2026-12-24', from__end: '2026-12-25' });
 });
 
+test('a field that takes a day and a moment gets it the way it is', () => {
+  const calendar = table('calendar', { title: 'text', start: 'any', end: 'any' }, { events: { title: 'title', start: 'start', end: 'end' } });
+  const events = shapeOf(calendar, 'events');
+  assert.deepEqual(events?.write({ title: 'Launch', start: NOON, end: NOON + 3_600_000 }), { title: 'Launch', start: NOON, end: NOON + 3_600_000 });
+  assert.deepEqual(events?.write({ start: '2026-12-24' }), { start: '2026-12-24' });
+});
+
 test('a record is read in the words of the shape', () => {
   const tasks = shapeOf(TASKS, 'tasks');
   assert.deepEqual(tasks?.read({ kind: 'row', id: '1', fields: { title: 'Ropes', deadline: '2026-12-24', other: 1 } }), { title: 'Ropes', due: '2026-12-24' });

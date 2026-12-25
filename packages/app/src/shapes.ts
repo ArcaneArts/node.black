@@ -46,6 +46,8 @@ function fit(value: unknown, holds: Holds, ends: boolean): unknown {
   }
   const one: unknown = Array.isArray(value) ? value[0] : value;
   if (one === undefined) return null;
+  // Its driver takes a day and a moment, such as the start of an event.
+  if (holds === 'any') return one;
   // Something that ends at midnight is over on the day before.
   if (holds === 'date') return typeof one === 'number' ? dayOf(ends ? one - 1 : one) : typeof one === 'string' ? one.slice(0, 10) : undefined;
   if (holds === 'time') return typeof one === 'number' ? one : typeof one === 'string' ? startOf(one) : undefined;
