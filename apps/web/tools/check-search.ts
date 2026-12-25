@@ -64,13 +64,15 @@ export const SEARCH: Check[] = [
       await field(page).pressSequentially('boats from:dana ');
       await page.getByRole('button', { name: 'From Dana' }).waitFor();
       same(await field(page).inputValue(), 'boats ', 'field');
+      await only(page, ['handbook.md', 'lease 2026.pdf']);
       await choose(page, 'Kind', 'File');
       await page.waitForFunction(() => new URLSearchParams(location.search).get('q') === 'boats kind:file from:dana');
-      await only(page, ['handbook.md', 'lease 2026.pdf']);
+      // The handbook is Markdown, so it is a note.
+      await only(page, ['lease 2026.pdf']);
       // The address is all of it.
       await page.goto(page.url());
       await page.getByRole('button', { name: 'Kind File' }).waitFor();
-      await only(page, ['handbook.md', 'lease 2026.pdf']);
+      await only(page, ['lease 2026.pdf']);
       await page.getByRole('button', { name: 'Any from' }).click();
       await page.getByRole('button', { name: 'Any kind' }).click();
       await page.waitForFunction(() => new URLSearchParams(location.search).get('q') === 'boats');
