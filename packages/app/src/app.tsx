@@ -88,7 +88,17 @@ function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now:
     const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}` }) : undefined }]));
     return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
   }, [client, users, now, timeZone, hour12, device.name, words]);
-  return <Ui host={host} theme={theme}><Window titlebar={titlebar} /></Ui>;
+  return <Ui host={host} theme={theme}><Whole titlebar={titlebar} /></Ui>;
+}
+
+/** A page of a driver with nothing around it, or else the window with all places. */
+function Whole({ titlebar }: { titlebar: 'browser' | 'mac' }) {
+  const route = useRoute();
+  const { drivers } = useSetup();
+  const own = route.is === 'page' ? drivers.map((one) => one.pages?.[route.page]).find((one) => one !== undefined) : undefined;
+  if (!own) return <Window titlebar={titlebar} />;
+  const Own = load(own);
+  return <Suspense fallback={<Loading />}><Own /></Suspense>;
 }
 
 function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
