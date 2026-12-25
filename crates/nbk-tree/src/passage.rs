@@ -137,27 +137,21 @@ fn find_quote(
 
 /// Every place with the same letters and digits, whatever is between them.
 fn loosely(text: &str, quote: &str) -> Vec<Range<usize>> {
-    let letters = |text: &str| {
-        let all = text.char_indices().filter(|(_, c)| c.is_alphanumeric());
-        all.map(|(at, c)| (at, c)).collect::<Vec<_>>()
+    let letters = |text: &str| -> Vec<(usize, char)> {
+        let all = text.char_indices();
+        all.filter(|(_, c)| c.is_alphanumeric()).collect()
     };
     let (text, quote) = (letters(text), letters(quote));
-    let Some((_, first)) = quote.first().copied() else {
+    if quote.is_empty() {
         return vec![];
-    };
-    let mut out = Vec::new();
-    for from in 0..=text.len().saturating_sub(quote.len()) {
-        if text.get(from).is_none_or(|(_, c)| *c != first) {
-            continue;
-        }
-        let here = &text[from..from + quote.len()];
-        if here.iter().zip(&quote).all(|((_, a), (_, b))| a == b)
-            && let Some((last, c)) = here.last()
-        {
-            out.push(here[0].0..last + c.len_utf8());
-        }
     }
-    out
+    let same = |here: &&[(usize, char)]| here.iter().zip(&quote).all(|(a, b)| a.1 == b.1);
+    let found = text.windows(quote.len()).filter(same);
+    let range = |here: &[(usize, char)]| {
+        let (first, (last, c)) = (here.first()?.0, *here.last()?);
+        Some(first..last + c.len_utf8())
+    };
+    found.filter_map(range).collect()
 }
 
 /// What is kept about a passage, next to the version it was chosen in.
@@ -724,6 +718,8 @@ mod tests {
             json!({ "quote": "the" }),
             json!({ "quote": "submarine", "from": 3 }),
             json!({ "quote": " " }),
+            json!({ "quote": "**" , "from": 99 }),
+            json!({ "quote": format!("Ahoy there {}", "and more ".repeat(20)) }),
             json!({ "from": 3, "to": 3 }),
             json!({ "from": 3, "to": 999 }),
             json!({ "line": 0 }),
