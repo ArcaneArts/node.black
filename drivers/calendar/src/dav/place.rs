@@ -34,10 +34,12 @@ impl Place {
             [] => Some(Self::Root),
             ["me"] => Some(Self::Principal),
             ["calendars"] => Some(Self::Home),
-            ["calendars", calendar] => Some(Self::Calendar((*calendar).to_owned())),
+            // Our IDs have no capitals, and what Apple makes up has nothing else.
+            ["calendars", calendar] => Some(Self::Calendar(calendar.to_ascii_lowercase())),
             ["calendars", calendar, file] => {
                 let name = file.strip_suffix(".ics").unwrap_or(file);
-                (!name.is_empty()).then(|| Self::Event((*calendar).to_owned(), name.to_owned()))
+                (!name.is_empty())
+                    .then(|| Self::Event(calendar.to_ascii_lowercase(), name.to_owned()))
             }
             _ => None,
         }

@@ -244,13 +244,14 @@ async fn a_phone_uses_the_real_tree() {
     assert_eq!(gone.status, 204, "{}", gone.text);
     assert_eq!(ask(&sam_, "GET", &file, &[], "").await.status, 404);
 
-    // A calendar made on a phone has the address it asked for, and its name.
+    // A calendar made on a phone has the address it asked for, and its name. We
+    // write it in small letters, and understand both.
     let new = "/calendars/6F1C2D3E-0000-4000-8000-00000000BBBB/";
     let body = r#"<c:mkcalendar xmlns="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><set><prop><displayname>Training</displayname></prop></set></c:mkcalendar>"#;
     let made = ask(&sam_, "MKCALENDAR", new, &[], body).await;
     assert_eq!(
         (made.status, made.header("location")),
-        (201, &*format!("/dav{new}")),
+        (201, &*format!("/dav{}", new.to_lowercase())),
         "{}",
         made.text
     );
