@@ -91,8 +91,8 @@ fn a_mail_becomes_a_row_and_a_message() {
     );
     assert_eq!(said["fields"]["through"], "letters");
 
-    // Dana may send mail at once. What this writes for Dana waits, like what an AI
-    // writes, so that somebody can still say no.
+    // Dana may send mail at once. What this writes for Dana does not go out until
+    // somebody sends it.
     let answer = it.wait("the answer", || {
         let mut all = it.records("/support", "outgoing").into_iter();
         all.find(|mail| mail["fields"]["subject"] == "Thank you")
@@ -102,13 +102,7 @@ fn a_mail_becomes_a_row_and_a_message() {
         all.find(|run| run["fields"]["state"] == "done")
     });
     assert_eq!(answer["fields"]["ai"], true, "{answer}");
-    let goes = answer["fields"]["at"].as_i64().unwrap();
-    let began = run["fields"]["at"].as_i64().unwrap();
-    assert!(
-        goes >= began + 60_000,
-        "it goes out after {} ms",
-        goes - began
-    );
+    assert_eq!(answer["fields"]["state"], "stopped", "{answer}");
 
     // All of it is taken back at once. The answer has not gone out yet, so that one
     // as well.

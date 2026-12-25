@@ -638,10 +638,15 @@ impl Host for Eyes {
     async fn happened(&self, _node: &str, after: Option<i64>, limit: usize) -> Answered<News> {
         self.acts()?;
         // Whoever uses an action may not open what the one behind it can.
-        if self.run.is_none() || self.user.is_some() {
-            return Err(Error::broken("only a runner hears of other places"));
-        }
+        let run = self.run.as_ref().filter(|_| self.user.is_none());
+        let run = run.ok_or_else(|| Error::broken("only a runner hears of other places"))?;
         let id = self.node.parse().map_err(for_driver)?;
+        if self.tree.stood(&id).map_err(for_driver)? != run.stood() {
+            // Somebody turned it on since this began. It would take note of what
+            // happened, and do nothing about it. So it begins again.
+            let what = "whoever stands behind this now".into();
+            return Err(Error::Unavailable { what });
+        }
         self.tree
             .heard_elsewhere(&id, after, limit)
             .map_err(for_driver)
