@@ -26,7 +26,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 - A status for each person, and quiet hours for everything at once, wait for the core. A single channel can be quiet until a moment.
 - Every message gives search its sender and whether it has a file. Asking search for those waits for the core.
-- What a message said before it was edited or deleted stays in the history of the channel, for everyone who can open it.
+- What a message said before it was edited or deleted stays in the history of the channel. Only whoever wrote it, or changed it from that, can still read it.
 - A direct message belongs to whoever started it. If that person is removed, it goes to whoever gets their things, like the rest of their folder.
 - Two people who start a direct message with each other at the same moment get two.
 - For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
@@ -75,9 +75,6 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - An app for one job has no way to the trash on a phone. In the sidebar there is one.
 - The keyboard passes Search and every place in the sidebar, about twelve of them, before it reaches the page. There is no key that skips them.
 - Taking something away has four names: "Move to trash" for files, "Remove" for events, "Delete" for messages, "Done" for comments. Only the first can be found again later.
-- In a week with two events at the same time, their names are cut off in the middle of a letter.
-- Calendars with the same name are told apart with a comma, as in "calendar, company". It reads like a list.
-- A calendar opened at night begins at night. Everything that day is further down.
 - "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
 - A search shows the source of a drawing (`.svg`) as if it were text.
 - The search page says "Search" three times, one next to the other.
@@ -157,6 +154,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - One event with a reminder of its own has it for all its times.
 - Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
 - `understand` and `quick_add` know English only.
+- "Swim tomorrow", typed without a connection on Friday and sent on Saturday, becomes an event on Sunday. `quick_add` counts from when it arrives, and does not know when it was typed.
+- An event that waits to be sent is not on its day. Only the line at the top says that something goes out later.
+- A link to an event early in the morning shows its details, and the week beside it begins at 7:30.
 - A private event keeps the ID that another program gave it, and everybody who can read the calendar sees that ID. Some programs put the name of a server in it.
 - When an event becomes private, lines written before that in the activity and the history still say its old title. Everybody could read it then.
 - An invitation from somebody here does not show what the other people here have answered. Only the calendar it came from does.
@@ -182,6 +182,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
 - An older version of a page does not show what it changed. Code does.
+- A comment that is put on a picture within a third of a second after zooming lands beside the place that was pressed.
+- The line that says there is no connection scrolls away with the page.
+- A phone has the picture of a laptop in the list of devices.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
 - Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
 - Trouble, such as a failing pull request, shows on its own row and beside the list of the folder it is in. It does not show on a closed folder, or further up.
@@ -376,6 +379,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Tags in Finder, and whether a file is a program that can be started, do not travel. A new version from elsewhere arrives without the tags the old one had.
 - Two names for the very same file on a disk become two files.
 - `nbk sync` does not know a folder again that was moved on this computer. It says who has it. Removing the hidden `.node.black` in it starts from the beginning, and then a file that differs is there twice.
+- After `nbk sync` was cut off and let in again, or its folder was closed to it for a while, it no longer knows what was the same. A file that is different on both sides by then is there twice.
 - After a link or the like was in the way of a folder and then went, an empty folder can stay beside the real one.
 - A file that somebody moves on the disk from one synced folder to another is a new file there, without its history. The old one is in the trash.
 - Real folders were never tried on Windows, and on Linux only by our tests. On a disk that is shared over a network they were not tried either.
