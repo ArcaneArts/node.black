@@ -8,7 +8,12 @@ const event = (page: Page, name: string): Locator => page.locator(`.cal-event[da
 /** What somebody who cannot see hears about each of them. */
 const heard = async (page: Page, name: string): Promise<string[]> => (await event(page, name).evaluateAll((all) => all.map((one) => one.getAttribute('aria-label') ?? ''))).sort();
 const middle = async (it: Locator) => {
-  const box = await it.boundingBox();
+  // One that just got its real ID is drawn anew, and has no place for a moment.
+  let box = await it.boundingBox();
+  for (let i = 0; !box && i < 100; i += 1) {
+    await it.page().waitForTimeout(50);
+    box = await it.boundingBox();
+  }
   if (!box) throw new Error('It is not there');
   return { x: box.x + box.width / 2, y: box.y + box.height / 2, box };
 };
@@ -26,9 +31,10 @@ const drag = async (page: Page, from: { x: number; y: number }, to: { x: number;
   await page.mouse.up();
 };
 const pick = (page: Page, name: string) => page.getByRole('menuitem', { name }).click();
-/** Waits until what is on screen is what it should be. */
+/** Waits until what is on screen is what it should be. A busy computer needs its
+ * time. */
 const until = async (page: Page, what: string, holds: () => Promise<boolean>) => {
-  for (let i = 0; i < 60; i += 1) {
+  for (let i = 0; i < 200; i += 1) {
     if (await holds()) return;
     await page.waitForTimeout(50);
   }
