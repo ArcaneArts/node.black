@@ -10,6 +10,11 @@ use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+/// The name that Git notes next to a branch when we move it. The mail address
+/// next to it is the ID of whoever wanted that.
+pub(super) const US: &str = "node.black";
+/// The address if it was nobody in particular.
+pub(super) const NOBODY: &str = "node.black@localhost";
 /// How long most things may take.
 pub(super) const SOON: Duration = Duration::from_secs(60);
 /// How long a big job may take: an import, an archive, tidying up.
@@ -21,6 +26,9 @@ const GRACE: Duration = Duration::from_secs(2);
 
 /// Settings for every run. They win over those in the repository.
 const SETTINGS: &[(&str, &str)] = &[
+    // Who moved a branch, also for one that was made by a push. Git leaves this
+    // out in a bare repository.
+    ("core.logAllRefUpdates", "always"),
     // Only our own hooks, and only while serving.
     ("core.hooksPath", "/dev/null"),
     // The folder belongs to us, whoever owns it on disk.
@@ -99,8 +107,8 @@ impl Git {
             // under a known ID.
             .env("GIT_NO_REPLACE_OBJECTS", "1")
             .env("GIT_LITERAL_PATHSPECS", "1")
-            .env("GIT_COMMITTER_NAME", "node.black")
-            .env("GIT_COMMITTER_EMAIL", "node.black@localhost")
+            .env("GIT_COMMITTER_NAME", US)
+            .env("GIT_COMMITTER_EMAIL", NOBODY)
             .arg(name);
         Run {
             git: self.clone(),

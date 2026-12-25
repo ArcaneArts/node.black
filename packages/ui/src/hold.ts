@@ -1,6 +1,6 @@
 // Keeps a long conversation still while messages come and go on both sides.
 
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Component, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { scrollerOf } from './lines.ts';
 import { isCalm } from './width.ts';
 
@@ -16,17 +16,33 @@ interface Options {
   onRead: ((id: string) => void) | undefined;
 }
 
+/** Calls `note` right before the page changes, which a hook cannot do. */
+export class Before extends Component<{ note: () => void }> {
+  override getSnapshotBeforeUpdate(): null {
+    this.props.note();
+    return null;
+  }
+  override componentDidUpdate(): void {}
+  override render(): null {
+    return null;
+  }
+}
+
 /** This close to the end counts as being there. */
 const NEAR = 60;
 /** This close to either side, more is asked for. */
 const SOON = 600;
 
-export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: RefObject<HTMLDivElement | null>; away: boolean; marked: string | null; goTo: (id: string) => void; goToEnd: () => void } {
+export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: RefObject<HTMLDivElement | null>; note: () => void; away: boolean; marked: string | null; goTo: (id: string) => void; goToEnd: () => void } {
   const box = useRef<HTMLDivElement>(null);
   const now = useRef({ ids, ...given });
   now.current = { ids, ...given };
+  /** Whether there was more below what is on the page, before it changes. */
+  const more = useRef(given.onNewer !== undefined);
   /** Every message in sight and how far it is from the top, to hold on to. */
   const seen = useRef<{ id: string; top: number }[]>([]);
+  /** How far it was scrolled then. */
+  const scrolled = useRef(0);
   /** Follows the end, because that is where somebody is reading. */
   const follows = useRef(true);
   /** Where to go once it is there. */
@@ -39,10 +55,11 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
 
   const elementOf = (id: string) => box.current?.querySelector<HTMLElement>(`[data-message="${CSS.escape(id)}"]`) ?? null;
 
-  /** Writes down what is in sight, and asks for more where it runs out. */
-  const look = useCallback(() => {
+  /** Writes down what is in sight and where, and gives the last message that
+   * can be read whole. */
+  const note = useCallback((): string | undefined => {
     const outer = scrollerOf(box.current);
-    if (!outer || !box.current) return;
+    if (!outer || !box.current) return undefined;
     const { top, bottom } = outer.getBoundingClientRect();
     const next: { id: string; top: number }[] = [];
     let lastWhole: string | undefined;
@@ -55,9 +72,19 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
       if (spot.bottom <= bottom + 4 || spot.top <= top) lastWhole = id;
     }
     seen.current = next;
+    scrolled.current = outer.scrollTop;
+    follows.current = outer.scrollHeight - outer.scrollTop - outer.clientHeight < NEAR && !more.current;
+    return lastWhole;
+  }, []);
+
+  /** The same, and asks for more where it runs out. */
+  const look = useCallback(() => {
+    const outer = scrollerOf(box.current);
+    if (!outer) return;
     const { ids: all, onOlder, onNewer, onRead } = now.current;
+    more.current = onNewer !== undefined;
+    const lastWhole = note();
     const left = outer.scrollHeight - outer.scrollTop - outer.clientHeight;
-    follows.current = left < NEAR && !onNewer;
     setAway(left > Math.max(400, outer.clientHeight * 0.6) || onNewer !== undefined);
     // Once for each side as it is now, however often it scrolls.
     if (onOlder && outer.scrollTop < SOON && asked.current.older !== all[0]) {
@@ -111,10 +138,14 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
       outer.scrollTop = outer.scrollHeight;
     } else {
       const { top } = outer.getBoundingClientRect();
+      // Somebody may have scrolled since, and the event for it is still to come.
+      // At the very end it can also be the browser, because less is there now.
+      const isEnd = outer.scrollTop >= outer.scrollHeight - outer.clientHeight - 1;
+      const since = isEnd ? 0 : outer.scrollTop - scrolled.current;
       for (const one of seen.current) {
         const el = elementOf(one.id);
         if (!el) continue;
-        const moved = el.getBoundingClientRect().top - top - one.top;
+        const moved = el.getBoundingClientRect().top - top - (one.top - since);
         if (Math.abs(moved) >= 0.5) outer.scrollTop += moved;
         break;
       }
@@ -164,5 +195,5 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
     follows.current = true;
     outer?.scrollTo({ top: outer.scrollHeight, behavior: isCalm() ? 'auto' : 'smooth' });
   }, []);
-  return { box, away, marked, goTo, goToEnd };
+  return { box, note, away, marked, goTo, goToEnd };
 }
