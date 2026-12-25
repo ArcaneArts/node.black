@@ -1,7 +1,6 @@
 // Finding a place in the tree: the picker for a folder, and typing a path.
 
 import type { Client, Entry } from '@node-black/client';
-import { pathOf } from '@node-black/client';
 import { type Lead, PickPlace, type PlaceToPick, show, type Suggested } from '@node-black/ui';
 import { toPath } from './route.ts';
 
@@ -61,10 +60,13 @@ export const suggestIn = (client: Client) => async (typed: string): Promise<read
   const cut = typed.lastIndexOf('/');
   const folder = typed.slice(0, cut) || '/';
   const start = typed.slice(cut + 1).toLowerCase();
-  const suggested = (one: Entry): Suggested => ({ path: `${pathOf(one)}${one.holds_nodes ? '/' : ''}`, name: one.name, to: toPath(pathOf(one)) });
+  const suggested = (one: Entry): Suggested => {
+    const path = `${folder === '/' ? '' : folder}/${one.name}`;
+    return { path: `${path}${one.holds_nodes ? '/' : ''}`, name: one.name, to: toPath(path) };
+  };
   if (typed === '/' || start === '') {
     const [self, all] = await Promise.all([client.ask('get', { ref: folder }), client.ask('list', { ref: folder, limit: 50 }).catch(() => ({ items: [] }))]);
-    return [{ ...suggested(self), path: typed }, ...all.items.filter((one) => one.level !== null).map(suggested)];
+    return [{ path: typed, name: self.name, to: toPath(folder) }, ...all.items.filter((one) => one.level !== null).map(suggested)];
   }
   const { items } = await client.ask('list', { ref: folder, limit: 1000 });
   return items.filter((one) => one.level !== null && one.name.toLowerCase().startsWith(start)).map(suggested);
