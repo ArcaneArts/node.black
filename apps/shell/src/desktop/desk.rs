@@ -3,7 +3,7 @@
 
 use super::{notices, tray};
 use nbk_desktop::{
-    Clock, Engine, FRAMES, Glance, Heard, Kept, Notices, Pause, Scene, StandIn, Tray, is_quiet,
+    Clock, Engine, FRAMES, Glance, Heard, Kept, Notices, Pause, Tray, is_quiet,
 };
 use std::{
     path::{Path, PathBuf},
@@ -54,10 +54,10 @@ pub(super) fn begin(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(debug_assertions)]
     if let Some(scene) = std::env::var("NBK_SCENE")
         .ok()
-        .and_then(|it| it.parse::<Scene>().ok())
+        .and_then(|it| it.parse().ok())
     {
         app.state::<Desk>()
-            .follow(Some(Arc::new(StandIn::new(scene))));
+            .follow(Some(Arc::new(nbk_desktop::StandIn::new(scene))));
     }
     let app = app.clone();
     thread::spawn(move || watch(&app, &rings));

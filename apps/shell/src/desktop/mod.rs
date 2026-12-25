@@ -101,6 +101,8 @@ pub(crate) fn open(app: &AppHandle, link: &str) {
 /// Shows an address in the window of the app.
 pub(crate) fn go(app: &AppHandle, to: &str) {
     // TODO: `links::opened`, once it is there.
+    #[cfg(debug_assertions)]
+    println!("opens {to}");
     let _ = app.emit("arrived", to);
     show(app);
 }
