@@ -45,6 +45,8 @@ The files driver offers other forms of a file as things below it. They are made 
 | `node:k29x/inside/…` | The files in an archive. Listing `node:k29x/inside` shows its folders. |
 | `node:k29x/table/0/300` | A hundred rows of the first sheet of a table, from row 300 on, as JSON. For CSV, Excel and OpenDocument. It is made for the screen that shows tables, and is not listed. |
 
+A file in an archive has all of these as well: `node:k29x/inside/papers/lease.docx/text.md`. An archive in an archive can be opened too, up to four deep.
+
 Search sees the same text, without what is hidden from people, so nobody finds a file by words that they cannot see in it. A file also has the fact `type`, such as `pdf` or `office`. One that is damaged or has a password is still found by its name.
 
 ## HTML from strangers

@@ -5,6 +5,7 @@ use nbk_driver::*;
 use nbk_formats::archive::Entry;
 use nbk_formats::kind::{Group, Kind};
 use std::collections::BTreeMap;
+use tokio::sync::OwnedSemaphorePermit;
 
 const TEXT: &str = "text.md";
 const ABOUT: &str = "about.json";
@@ -16,6 +17,19 @@ const ROWS: usize = 100;
 const SIDE: u32 = 640;
 /// The largest file that is taken apart because somebody looks.
 const LARGEST: u64 = 128 << 20;
+
+/// How many archives in archives are opened on the way to a file.
+const DEEP: usize = 4;
+
+/// The end of a path: a file, and what is asked of it.
+struct Way<'a> {
+    file: Held,
+    name: String,
+    /// What is left of the path. Empty for the file itself.
+    rest: &'a str,
+    /// Kept until the answer is ready.
+    _unpacked: Option<OwnedSemaphorePermit>,
+}
 
 impl Files {
     pub(crate) async fn below(
@@ -32,50 +46,59 @@ impl Files {
                 Err(Error::not_found(at))
             };
         }
-        if at.is_empty() {
-            let held = self.room.read(cx, LARGEST).await?;
-            let file = &held.bytes;
-            if file.is_empty() {
-                return Ok(Vec::new());
-            }
-            let kind = self.reader.kind(file, &cx.node.name).await?;
-            let mut out = vec![thing(ABOUT, What::File, None)];
-            if kind.group == Group::Archive {
-                out.push(thing(INSIDE, What::Folder, None));
-            }
-            // A picture that does not even say how large it is has no small copy.
-            let start = &file[..file.len().min(1 << 20)];
-            let real =
-                kind.group != Group::Picture || self.reader.photo(start.to_vec()).await.is_ok();
-            if has_small(&kind) && real {
-                out.push(thing(SMALL, What::File, None));
-            }
-            if has_text(&kind) {
-                out.push(thing(TEXT, What::File, None));
-            }
-            out.retain(|one| after.is_none_or(|after| one.path.as_str() > after));
-            out.truncate(limit);
-            return Ok(out);
+        let way = self.way(cx, at).await?;
+        let mut before = at[..at.len() - way.rest.len()].to_owned();
+        if !before.is_empty() && !before.ends_with('/') {
+            before.push('/');
         }
-        let folder = inside(at).ok_or_else(|| Error::not_found(at))?;
-        let (_, entries) = self.entries(cx).await?;
-        let found = children(&entries, folder);
-        if found.is_empty() && !folder.is_empty() {
-            return Err(Error::not_found(at));
+        let found = if way.rest.is_empty() {
+            self.forms(&way.file.bytes, &way.name).await?
+        } else {
+            let folder = inside(way.rest).ok_or_else(|| Error::not_found(at))?;
+            let found = children(&self.entries(&way.file, &way.name).await?, folder);
+            if found.is_empty() && !folder.is_empty() {
+                return Err(Error::not_found(at));
+            }
+            found.into_values().collect()
+        };
+        let found = found.into_iter().map(|one| Thing {
+            path: format!("{before}{}", one.path),
+            ..one
+        });
+        let found = found.filter(|one| after.is_none_or(|after| one.path.as_str() > after));
+        Ok(found.take(limit).collect())
+    }
+
+    /// The other forms a file has.
+    async fn forms(&self, file: &[u8], name: &str) -> Result<Vec<Thing>> {
+        if file.is_empty() {
+            return Ok(Vec::new());
         }
-        let all = found.into_values();
-        let all = all.filter(|one| after.is_none_or(|after| one.path.as_str() > after));
-        Ok(all.take(limit).collect())
+        let kind = self.reader.kind(file, name).await?;
+        let mut out = vec![thing(ABOUT, What::File, None)];
+        if kind.group == Group::Archive {
+            out.push(thing(INSIDE, What::Folder, None));
+        }
+        // A picture that does not even say how large it is has no small copy.
+        let start = &file[..file.len().min(1 << 20)];
+        let real = kind.group != Group::Picture || self.reader.photo(start.to_vec()).await.is_ok();
+        if has_small(&kind) && real {
+            out.push(thing(SMALL, What::File, None));
+        }
+        if has_text(&kind) {
+            out.push(thing(TEXT, What::File, None));
+        }
+        Ok(out)
     }
 
     pub(crate) async fn read_below(&self, cx: &Cx, at: &str) -> Result<Body> {
-        if cx.node.kind != "file" {
+        if cx.node.kind != "file" || at.is_empty() {
             return Err(Error::not_found(at));
         }
-        let name = &cx.node.name;
-        if let Some((sheet, from)) = rows(at) {
-            let mut held = self.room.read(cx, LARGEST).await?;
-            let (file, all) = (std::mem::take(&mut held.bytes), held.all);
+        let mut way = self.way(cx, at).await?;
+        let (file, all) = (std::mem::take(&mut way.file.bytes), way.file.all);
+        let name = &way.name;
+        if let Some((sheet, from)) = rows(way.rest) {
             let kind = self.reader.kind(&file, name).await?;
             if file.is_empty() || !is_table(&kind) {
                 return Err(Error::not_found(at));
@@ -84,10 +107,10 @@ impl Files {
             let grid = self.reader.grid(file, sheet, from, ROWS).await?;
             return Ok(Body::of(json!(grid).to_string()));
         }
-        match at {
+        match way.rest {
+            // A file in an archive, as it is.
+            "" => Ok(Body::of(file)),
             TEXT => {
-                let mut held = self.room.read(cx, LARGEST).await?;
-                let (file, all) = (std::mem::take(&mut held.bytes), held.all);
                 if file.is_empty() {
                     return Ok(Body::empty());
                 }
@@ -95,8 +118,6 @@ impl Files {
                 Ok(Body::of(self.reader.markdown(file, name).await?))
             }
             ABOUT => {
-                let mut held = self.room.read(cx, LARGEST).await?;
-                let (file, all) = (std::mem::take(&mut held.bytes), held.all);
                 let kind = self.reader.kind(&file, name).await?;
                 let mut about = json!({ "kind": kind, "bytes": all.then_some(file.len()) });
                 // What cannot be read is left out. The rest is still true.
@@ -113,8 +134,6 @@ impl Files {
                 Ok(Body::of(about.to_string()))
             }
             SMALL => {
-                let mut held = self.room.read(cx, LARGEST).await?;
-                let (file, all) = (std::mem::take(&mut held.bytes), held.all);
                 if file.is_empty() {
                     return Err(Error::not_found(at));
                 }
@@ -127,32 +146,66 @@ impl Files {
                 self.kept.put(of, &small);
                 Ok(Body::of(small))
             }
-            _ => {
-                let path = inside(at).filter(|p| !p.is_empty());
-                let path = path.ok_or_else(|| Error::not_found(at))?;
-                let (mut held, entries) = self.entries(cx).await?;
-                let file = std::mem::take(&mut held.bytes);
-                // The last one with a name is the one that unpacking leaves.
-                let found = entries.iter().rev().find(|e| !e.folder && e.path == path);
-                let found = found.ok_or_else(|| Error::not_found(at))?;
-                if found.locked {
-                    return Err(Error::unsupported("a file with a password"));
-                }
-                Ok(Body::of(self.reader.archive_one(file, found.index).await?))
-            }
+            _ => Err(Error::not_found(at)),
         }
     }
 
-    async fn entries(&self, cx: &Cx) -> Result<(Held, Vec<Entry>)> {
-        let held = self.room.read(cx, LARGEST).await?;
-        whole(held.all || held.bytes.is_empty())?;
+    /// Follows a path from the node's own file into archives, as far as it leads
+    /// to files.
+    async fn way<'a>(&self, cx: &Cx, at: &'a str) -> Result<Way<'a>> {
+        // First this and then the room for the file. The other way round, two of
+        // these could wait for each other.
+        let deeper = inside(at).is_some_and(|path| !path.is_empty());
+        let _unpacked = match deeper {
+            true => Some(self.room.unpack().await?),
+            false => None,
+        };
+        let mut way = Way {
+            file: self.room.read(cx, LARGEST).await?,
+            name: cx.node.name.clone(),
+            rest: at,
+            _unpacked,
+        };
+        for _ in 0..DEEP {
+            let Some(path) = inside(way.rest).filter(|path| !path.is_empty()) else {
+                break;
+            };
+            let entries = self.entries(&way.file, &way.name).await?;
+            let Some((entry, rest)) = leads_to(&entries, path) else {
+                break;
+            };
+            if entry.locked {
+                return Err(Error::unsupported("a file with a password"));
+            }
+            let file = std::mem::take(&mut way.file.bytes);
+            way.file = Held::unpacked(self.reader.archive_one(file, entry.index).await?);
+            way.name = entry.path.rsplit('/').next().unwrap_or_default().to_owned();
+            way.rest = rest;
+        }
+        Ok(way)
+    }
+
+    async fn entries(&self, file: &Held, name: &str) -> Result<Vec<Entry>> {
+        whole(file.all || file.bytes.is_empty())?;
         // A Word file is a zip as well, and nobody wants to look at its parts.
-        if self.reader.kind(&held.bytes, &cx.node.name).await?.group != Group::Archive {
+        if self.reader.kind(&file.bytes, name).await?.group != Group::Archive {
             return Err(Error::not_found(INSIDE));
         }
-        let entries = self.reader.archive(held.bytes.clone()).await?.entries;
-        Ok((held, entries))
+        Ok(self.reader.archive(file.bytes.clone()).await?.entries)
     }
+}
+
+/// The file in an archive that a path leads to, and what is left of the path.
+fn leads_to<'a, 'b>(entries: &'a [Entry], path: &'b str) -> Option<(&'a Entry, &'b str)> {
+    // The last one with a name is the one that unpacking leaves.
+    let files = || entries.iter().rev().filter(|e| !e.folder);
+    let whole = files().find(|e| e.path == path).map(|e| (e, ""));
+    whole.or_else(|| {
+        files().find_map(|e| {
+            let rest = path.strip_prefix(e.path.as_str())?.strip_prefix('/')?;
+            (!rest.is_empty()).then_some((e, rest))
+        })
+    })
 }
 
 fn whole(all: bool) -> Result<()> {

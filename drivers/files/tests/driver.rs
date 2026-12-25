@@ -215,6 +215,56 @@ async fn an_archive_can_be_looked_into() {
     );
 }
 
+#[tokio::test]
+async fn a_file_in_an_archive_has_the_same_forms() {
+    let inner = tar(&[("letter.eml", MAIL), ("text.md", b"not a form")]);
+    let rig = file(&tar(&[
+        ("page.html", PAGE),
+        ("red.png", RED),
+        ("old/inner.tar", &inner),
+        ("text.md", b"a file"),
+        ("costs.csv", b"What,Euro\nSails,12\nPaint,3\n"),
+    ]))
+    .await;
+    // The file itself, and what can be made of it.
+    assert_eq!(read(&rig, "inside/text.md").await.unwrap(), "a file");
+    assert_eq!(
+        read(&rig, "inside/page.html/text.md").await.unwrap(),
+        "We sell [bread](https://bakery.example/).\n"
+    );
+    let rows = read(&rig, "inside/costs.csv/table/0/1").await.unwrap();
+    let rows: Value = serde_json::from_str(&rows).unwrap();
+    assert_eq!(rows["rows"], json!([["Sails", "12"], ["Paint", "3"]]));
+    assert_eq!(
+        names(&rig, "inside/red.png").await.unwrap(),
+        ["inside/red.png/about.json", "inside/red.png/small.jpg"]
+    );
+    let cx = rig.cx("sam", Level::Read);
+    let small = Files::default().read(&cx, "inside/red.png/small.jpg").await;
+    assert!(small.is_ok());
+    // An archive in an archive.
+    assert_eq!(
+        names(&rig, "inside/old/inner.tar/inside").await.unwrap(),
+        [
+            "inside/old/inner.tar/inside/letter.eml",
+            "inside/old/inner.tar/inside/text.md"
+        ]
+    );
+    let letter = "inside/old/inner.tar/inside/letter.eml";
+    assert_eq!(read(&rig, letter).await.unwrap().as_bytes(), MAIL);
+    let letter = read(&rig, &format!("{letter}/text.md")).await.unwrap();
+    assert!(letter.contains("Friday?"), "{letter}");
+    for wrong in [
+        "inside/page.html/inside/a",
+        "inside/page.html/small.jpg",
+        "inside/old/text.md",
+        "inside/red.png/table/0/0",
+        "inside/red.png/",
+    ] {
+        assert!(read(&rig, wrong).await.is_err(), "{wrong}");
+    }
+}
+
 /// Red, 1000 by 500 pixels. Made by us.
 const RED: &[u8] = include_bytes!("red.png");
 
