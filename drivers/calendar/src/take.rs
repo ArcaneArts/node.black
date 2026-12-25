@@ -49,9 +49,13 @@ pub async fn edited(book: &Book<'_>, file: &Components, event: &Record) -> Resul
         return Err(Error::bad_input("file", why));
     };
     let mut whole = Whole::of(book, event).await?;
-    let before = whole.records();
+    let old = whole.clone();
     absorb(book, &mut whole, &event.id, sheet)?;
-    Ok(saved(book.cx, &before, &mut whole, "changed"))
+    let one = old
+        .series
+        .first()
+        .ok_or_else(|| Error::not_found("this event"))?;
+    crate::acts::finish(book.cx, old, whole, Which::All, &one, false).await
 }
 
 /// Puts what a file changed into the event it is about.

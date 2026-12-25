@@ -114,6 +114,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Things from other drivers show at most 500 for the days in sight.
 - Calendars in the list cannot be put in another order or in groups.
 - The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
+- CalDAV was tested with requests in the shape that Apple, DAVx5 and Thunderbird send, and with none of those programs.
+- The order of calendars in Apple Calendar is not kept.
+- A reminder that somebody sets for themselves in the app reaches a calendar app only when it reads the whole calendar again, or when the event changes as well.
 ## Web app
 
 - On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.

@@ -1,6 +1,6 @@
 # Calendar
 
-Status: the driver is written and tested on the stand-in core. CalDAV comes next. The screens run on made-up data, since there is no server behind the web app yet. The code is [`drivers/calendar`](../drivers/calendar/src/lib.rs).
+Status: the driver, its app and the way of an invitation work on a real server. CalDAV is written and waits for an address on the server. The code is [`drivers/calendar`](../drivers/calendar/src/lib.rs).
 
 A calendar is a node, and each event in it is a record. Read lets someone see it, answer invitations and set their own reminders. Write lets them add and change events. Admin lets them share it.
 
@@ -65,6 +65,31 @@ Each event is an `.ics` file on disk, with all of its changed times in it. The w
 When a file is edited, only what is different in it changes here. Dropping the same file in twice adds nothing. An import says what it left out.
 
 A calendar can follow another one at an address. The address is kept as a secret, since Google and others put a password in it. Nobody can change such a calendar, but everyone can set reminders in it. If the address stops working, what was there stays.
+
+## CalDAV
+
+Apple Calendar, iPhones, DAVx5 and Thunderbird can use the calendars here. [`dav`](../drivers/calendar/src/dav/mod.rs) knows the protocol, and nothing about sign-in or storage. It has two halves:
+
+- **The driver** answers whatever reads one calendar, through `Core::answer`. The core checks access first.
+- **The door** is for what spans calendars: who somebody is, and the list of their calendars. The server lends it a `Shelf` with a handful of operations, all done as the person who signed in. Saving and removing are actions, with the same checks, history and invitations as in the app.
+
+[A test](../drivers/calendar/tests/caldav.rs) has a whole shelf on the real tree, in about 80 lines. A server needs the same.
+
+**What the server does:**
+
+- Makes one `Dav::new("/dav")` and passes on every request below `/dav`, with the rest of the path.
+- Leads `/.well-known/caldav` to `/dav/`. Clients look there first.
+- Signs people in with a name and a key for that app, over Basic, since calendar apps know nothing else. Without one it answers 401 with `WWW-Authenticate: Basic`.
+- Lets the methods `PROPFIND`, `PROPPATCH`, `REPORT` and `MKCALENDAR` through.
+
+| A client | Gets |
+| --- | --- |
+| Changes an event that somebody else changed since | An error, and the newest version. Nothing is overwritten. |
+| Asks what is new | Only that, also when a guest answered or one time of a series was changed |
+| Splits a series, as Apple does for "this and later" | Two events, with nothing lost in between |
+| Is for somebody who can only read | "Busy" for private events, and no way to write |
+
+Every event has a version of its own for each person, since reminders and private events differ. A program that sends invitations by mail itself keeps doing so. People here are told by us.
 
 ## The screens
 
