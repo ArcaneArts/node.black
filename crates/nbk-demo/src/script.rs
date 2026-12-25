@@ -316,7 +316,7 @@ impl What {
 
 /// Tidewater while things happen in it: who can act, and what was made so far.
 pub(crate) struct Stage {
-    tree: Tree,
+    pub tree: Tree,
     when: When,
     /// The password of everybody, as it is kept.
     hash: String,
@@ -368,7 +368,7 @@ impl Stage {
         Ok(kinds.map(|kind| kind.id).collect())
     }
 
-    fn caller(&self, who: &str) -> Did<&Caller> {
+    pub fn caller(&self, who: &str) -> Did<&Caller> {
         let found = self.callers.get(who);
         found.ok_or_else(|| broken(format!("{who} is not here yet")))
     }

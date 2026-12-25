@@ -37,7 +37,10 @@ impl Driver for Table {
                     ActivityDef::new("sent", "sent {what}"),
                     ActivityDef::new("arrived", "sent files"),
                 ],
-                runners: vec![RunnerDef::new("send", When::Asked)],
+                runners: vec![RunnerDef {
+                    id: "send".into(),
+                    when: When::Asked,
+                }],
                 defined_by: Some("field".into()),
                 ..Kind::new("table", "Table", SyncWay::Own)
             }],

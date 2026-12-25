@@ -80,7 +80,7 @@ impl Error {
     pub(crate) fn is_out(&self) -> bool {
         matches!(
             self,
-            Self::Server(nbk_core::Error::SignedOut | nbk_core::Error::CutOff) | Self::SomebodyElse
+            Self::Server(nbk_core::Error::SignedOut) | Self::SomebodyElse
         )
     }
 }

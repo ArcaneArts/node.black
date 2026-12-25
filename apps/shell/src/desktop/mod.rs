@@ -81,8 +81,15 @@ pub(crate) fn show(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
-    } else if let Err(error) = window(app) {
-        eprintln!("could not open a window: {error}");
+    } else {
+        // On a thread of its own. Windows stops for good if a window is made while it handles an
+        // event, such as a press in the menu of the tray.
+        let app = app.clone();
+        std::thread::spawn(move || {
+            if let Err(error) = window(&app) {
+                eprintln!("could not open a window: {error}");
+            }
+        });
     }
 }
 

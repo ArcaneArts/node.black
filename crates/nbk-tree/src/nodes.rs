@@ -5,7 +5,7 @@ use crate::drivers::{Known, LINK, Work};
 use crate::find::Found;
 use crate::people::Me;
 use crate::place::Place;
-use crate::{Inner, LONGEST_PAGE, USERS, ids, limit, not_yet, stored};
+use crate::{Inner, USERS, ids, limit, not_yet, stored};
 use nbk_core::*;
 use nbk_driver::{Change, Fields, Kind, SyncWay, Thing, Value};
 use nbk_store::{By, Create, Entry as Stored, Line, Saved, To};
@@ -166,14 +166,6 @@ impl Inner {
         let name = thing.path.rsplit('/').next().unwrap_or_default().to_owned();
         let mut above = self.entry(me, &at.place, &at.entry).above;
         above.push(at.place.crumb());
-        // The folders between the node and this one.
-        above.extend(thing.path.match_indices('/').map(|(end, _)| {
-            let folder = &thing.path[..end];
-            Crumb {
-                r#ref: Ref::path(at.place.id.clone(), folder),
-                name: folder.rsplit('/').next().unwrap_or_default().to_owned(),
-            }
-        }));
         let (kind, holds_nodes) = match thing.what {
             nbk_driver::What::Folder => ("folder".into(), true),
             nbk_driver::What::File => ("file".into(), false),
@@ -201,39 +193,9 @@ impl Inner {
         }
     }
 
-    pub fn get(&self, me: &Me, at: &Found, work: &Work) -> Result<Entry> {
-        if let Some(Part::Path(path)) = &at.part {
-            return self.get_listed(me, at, path, work);
-        }
+    pub fn get(&self, me: &Me, at: &Found) -> Result<Entry> {
         at.whole()?;
         self.trashed_entry(me, &at.place, &at.entry)
-    }
-
-    /// Something a driver lists. A driver only gives a whole folder, so this
-    /// looks for it in the one it is in.
-    fn get_listed(&self, me: &Me, at: &Found, path: &str, work: &Work) -> Result<Entry> {
-        let known = self.drivers.get(&at.entry.kind)?;
-        let missing = || Error::not_found(at.at().to_string());
-        let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
-        let mut after: Option<String> = None;
-        // A driver that never comes to an end is not followed forever.
-        for _ in 0..1000 {
-            let cx = self.cx(me, at)?;
-            let list = known
-                .driver
-                .list(&cx, folder, after.as_deref(), LONGEST_PAGE);
-            let things = work.ask(self.patience, &known.kind.name, list)?;
-            let full = things.len() >= LONGEST_PAGE;
-            let last = things.last().map(|thing| thing.path.clone());
-            if let Some(thing) = things.into_iter().find(|thing| thing.path == path) {
-                return Ok(self.thing(me, at, thing));
-            }
-            if !full || last == after {
-                return Err(missing());
-            }
-            after = last;
-        }
-        Err(missing())
     }
 
     pub fn describe(&self, me: &Me, at: &Found) -> Result<Description> {

@@ -43,33 +43,6 @@ pub(crate) fn sections(text: &str, most: usize) -> Vec<&str> {
     all
 }
 
-/// Which page something is on, and what that is called. A page starts with a form
-/// feed, and its name is the line after that.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct Sheet {
-    /// 0 before the first one.
-    pub number: u32,
-    pub name: String,
-}
-
-/// The longest name of a page, in letters.
-const NAME: usize = 60;
-
-impl Sheet {
-    /// Goes on from here to a byte of the text that follows.
-    pub fn at(&self, text: &str, at: usize) -> Self {
-        let mut starts = text[..at].match_indices('\x0c').map(|(at, _)| at);
-        let Some(last) = starts.next_back() else {
-            return self.clone();
-        };
-        let name = text[last + 1..].lines().next().unwrap_or_default().trim();
-        Self {
-            number: self.number + 1 + u32::try_from(starts.count()).unwrap_or(u32::MAX - 1),
-            name: name.chars().take(NAME).collect(),
-        }
-    }
-}
-
 /// Cuts a section into pieces that each fit into a small model, as `(first byte,
 /// text)`. Always the same for the same text, so what was worked out for one can
 /// be kept under its number.
@@ -101,24 +74,5 @@ mod tests {
         let pieces = pieces(all[0]);
         assert_eq!(pieces.iter().map(|(_, t)| *t).collect::<String>(), all[0]);
         assert!(pieces.iter().all(|(at, t)| all[0][*at..].starts_with(t)));
-    }
-
-    #[test]
-    fn a_page_goes_on_until_the_next_one_starts() {
-        let text = "Lease\n\x0cPage 1\nThe pier\n\x0cPage 2\nThe crane";
-        let at = |word: &str| Sheet::default().at(text, text.find(word).unwrap());
-        let sheet = |number, name: &str| Sheet {
-            number,
-            name: name.into(),
-        };
-        assert_eq!(at("Lease"), sheet(0, ""));
-        assert_eq!(at("pier"), sheet(1, "Page 1"));
-        assert_eq!(at("Page 2"), sheet(2, "Page 2"));
-        assert_eq!(at("crane"), sheet(2, "Page 2"));
-        // The next section of the same text.
-        let two = at("crane");
-        assert_eq!(two.at("goes on\n\x0cCosts\nmoney", 4), two);
-        assert_eq!(two.at("goes on\n\x0cCosts\nmoney", 16), sheet(3, "Costs"));
-        assert_eq!(two.at("\x0c", 1), sheet(3, ""));
     }
 }
