@@ -298,8 +298,8 @@ export const FILE: Check[] = [
       await page.waitForFunction(() => document.activeElement?.closest('.nb-compose'));
       await page.keyboard.type('Whose buoy is this?');
       await page.keyboard.press('Enter');
-      // It is called `new` until the server has given it an ID.
-      const pin = page.locator('.nb-picture [data-pin]:not([data-pin=new])').and(page.getByRole('button', { name: 'Sam: Whose buoy' }));
+      // Its ID changes once the server has given it one.
+      const pin = page.locator('.nb-picture [data-pin]:not([data-pin^=pending])').and(page.getByRole('button', { name: 'Sam: Whose buoy' }));
       await pin.waitFor();
       const id = await pin.getAttribute('data-pin');
       same((await lie(page, id ?? '')).pin, point, 'where it is');

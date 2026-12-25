@@ -63,7 +63,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The demo
 
-- Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
 - A letter can only go to people who are in somebody's inbox already. Any other address is refused, on purpose.
 - Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
 - There is no video in it, because we do not make one ourselves.
@@ -157,6 +156,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - What an archive holds cannot be put in a folder from its page. Files in it can be downloaded one by one.
 - A PDF from our server was only looked at in Chromium.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
+- A page with a hundred lists inside each other can read one bullet differently after it was cleaned twice. The test with damaged files finds it now and then (`NBK_SEED=1798230685567153623 NBK_READER=html`).
 
 ## Calendar
 
