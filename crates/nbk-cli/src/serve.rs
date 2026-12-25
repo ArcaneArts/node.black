@@ -297,7 +297,12 @@ impl House {
         }
     }
 
-    /// Where it answers as a name server, as something to read.
+    /// Where it answers as a name server, if it does.
+    pub fn answers_at(&self) -> Option<SocketAddr> {
+        self.dns.as_ref().map(|dns| dns.at)
+    }
+
+    /// The same as something to read.
     pub fn names(&self) -> String {
         match &self.dns {
             Some(dns) => format!("\nIt answers for the domains kept here, at {}.\n", dns.at),

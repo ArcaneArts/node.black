@@ -40,6 +40,7 @@ fn open(
             Arc::new(crate::own::Boxes),
             Arc::new(crate::beside::Copied),
             Arc::new(crate::outside::Phones),
+            Arc::new(crate::strangers::Posts),
             Arc::new(nbk_example_calendar::Calendars),
             Arc::new(nbk_example_note::Notes),
         ],

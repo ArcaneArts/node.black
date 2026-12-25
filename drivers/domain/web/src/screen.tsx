@@ -3,7 +3,7 @@
 
 import { go, type KindScreen, NodeScreen, useAddress, useRoute } from '@node-black/app';
 import { type Entry, type NodeRecord, Problem, useAsk, useClient, useRecords } from '@node-black/client';
-import { Act, type Action, type Acts, Browse, type Column, Find, Loading, Nothing, NotHere, say, Strip, Tabs, Text, type Thing } from '@node-black/ui';
+import { Act, type Action, type Acts, Browse, type Column, Find, type Live, Loading, Nothing, NotHere, say, Status, Strip, Tabs, Text, type Thing } from '@node-black/ui';
 import { Copy, Pencil, Plus, Power, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { Details } from './details.tsx';
@@ -29,12 +29,12 @@ export default function DomainScreen({ node, at }: KindScreen) {
   const can = node.level !== 'read';
   const from = text(domain, 'from');
   const not = () => (from ? `Fetched from ${from}` : can ? undefined : 'Needs Write');
-  const add: Action<void> = { id: 'record.add', label: 'Add a record', icon: Plus, keys: 'N', not, does: () => askRecord(node, name) };
+  const add: Action<Entry> = { id: 'record.add', label: 'Add a record', icon: Plus, keys: 'N', not, does: () => askRecord(node, name) };
   const show = (to: Side) => go(address(node, { query: to === 'records' ? '' : `show=${to}` }));
   const left = said && domain && !from ? stepsLeft({ servers, answersAt: said.answers_at, seen: seenOf(domain), domain: name }) : [];
   if (at.kind === 'path') return <NodeScreen node={node} at={at}><NotHere name={at.path} /></NodeScreen>;
   return (
-    <NodeScreen node={node} at={at} main={side === 'records' ? <Act main do={add} /> : undefined} room={side === 'records' ? 'normal' : 'reading'}
+    <NodeScreen node={node} at={at} main={side === 'records' && !from ? <Act main do={add} on={node} /> : undefined} acts={from ? [] : [add]} room={side === 'records' ? 'normal' : 'reading'}
       strip={<>
         {from && text(domain, 'problem') && <Strip tone="trouble" title="It cannot be fetched.">{text(domain, 'problem')}</Strip>}
         {side !== 'setup' && left.length > 0 && <Strip title="The world does not ask this server yet." act={{ label: 'What to do', does: () => show('setup') }}>{left.length === 1 ? 'One step is left.' : `${left.length} steps are left.`}</Strip>}
@@ -48,19 +48,22 @@ export default function DomainScreen({ node, at }: KindScreen) {
   );
 }
 
-const COLUMNS: readonly Column<Line>[] = [
-  { id: 'type', name: 'Type', size: 'number', matters: 3, of: (one) => one.type },
-  { id: 'value', name: 'Value', size: 'long', matters: 2, of: shownValue },
+/** What is odd about it, that it is off, or what somebody wrote down. */
+const about = (one: Line, why: string | undefined): Live | undefined => (one.off ? { tone: 'quiet', text: 'Off' } : why ? { tone: 'trouble', text: why } : one.note ? { tone: 'quiet', text: one.note } : undefined);
+const columnsWith = (by: ReadonlyMap<string, string>): readonly Column<Line>[] => [
+  { id: 'type', name: 'Type', size: 'short', matters: 4, of: (one) => one.type },
+  { id: 'value', name: 'Value', size: 'long', matters: 3, of: shownValue },
+  { id: 'about', name: 'Note', size: 'normal', matters: 2, of: (one) => { const live = about(one, by.get(one.id)); return live && <Status live={live} />; } },
   { id: 'ttl', name: 'Kept for', size: 'number', matters: 1, of: (one) => (one.ttl === undefined ? '' : lasts(one.ttl)) },
 ];
 
-function Records({ node, name, records, hints, add, from }: { node: Entry; name: string; records: readonly NodeRecord[]; hints: readonly Hint[]; add: Action<void>; from: string }) {
+function Records({ node, name, records, hints, add, from }: { node: Entry; name: string; records: readonly NodeRecord[]; hints: readonly Hint[]; add: Action<Entry>; from: string }) {
   const client = useClient();
   const [words, setWords] = useState('');
   const lines = useMemo(() => inOrder(records.map(lineOf)), [records]);
   const shown = useMemo(() => (words.trim() ? lines.filter((one) => fits(one, words.trim(), name)) : lines), [lines, words, name]);
   const by = useMemo(() => new Map(hints.flatMap((one) => (one.on ? [[one.on, one.why] as const] : []))), [hints]);
-  const not = (one: Line) => { void one; return add.not?.(undefined); };
+  const not = (one: Line) => { void one; return add.not?.(node); };
   const change = (one: Line, input: Record<string, unknown>, words: string) => { const it = client.do('call', { ref: node.ref, action: 'change', on: one.id, input }); say(words, it.undo); };
   const remove = (all: readonly Line[]) => {
     const [first, ...more] = all;
@@ -74,24 +77,22 @@ function Records({ node, name, records, hints, add, from }: { node: Entry; name:
     { id: 'record.on', label: 'Switched on', icon: Power, on: (one) => !one.off, not, does: (one) => change(one, { off: !one.off }, one.off ? 'Switched on' : 'Switched off. It is kept, and nobody sees it.') }, '-',
     { id: 'record.remove', label: 'Remove', icon: Trash2, keys: 'Backspace', not, does: (one) => remove([one]) },
   ];
-  const many: Acts<readonly Line[]> = [{ id: 'records.remove', label: 'Remove', icon: Trash2, keys: 'Backspace', not: () => add.not?.(undefined), does: remove }];
+  const many: Acts<readonly Line[]> = [{ id: 'records.remove', label: 'Remove', icon: Trash2, keys: 'Backspace', not: () => add.not?.(node), does: remove }];
+  const columns = useMemo(() => columnsWith(by), [by]);
   const draw = useCallback((one: Line): Thing => {
-    const why = by.get(one.id);
-    return {
-      id: one.id, name: one.name === '@' ? name : one.name, dim: one.off,
-      note: `${one.type} ${shownValue(one)}`,
-      ...(one.off ? { live: { tone: 'quiet', text: 'Off' } } : why ? { live: { tone: 'trouble', text: why } } : one.note ? { live: { tone: 'quiet', text: one.note } } : {}),
-    };
+    const [is, live] = [`${one.type} ${shownValue(one)}`, about(one, by.get(one.id))];
+    // Where there are no columns, what it is comes before what is odd about it.
+    return { id: one.id, name: one.name === '@' ? name : one.name, dim: one.off, note: is, ...(live && { live: { ...live, text: `${is}. ${live.text}` } }) };
   }, [by, name]);
   if (lines.length === 0) {
     return from ? <Nothing title="Nothing has come over yet">{`It is fetched from ${from}.`}</Nothing>
-      : <Nothing title="No records yet" act={add}>{`A record says what a name leads to, such as www.${name} to the address of a server.`}</Nothing>;
+      : <Nothing title="No records yet" act={{ label: 'Add a record', icon: Plus, not: () => add.not?.(node), does: () => add.does(node) }}>{`A record says what a name leads to, such as www.${name} to the address of a server.`}</Nothing>;
   }
   return (
     <>
       {from && <Text quiet>{`Fetched from ${from}. Change it there, and it changes here.`}</Text>}
       {lines.length > 12 && <Find label="Find a record" value={words} onFind={setWords}>{words.trim() ? `${shown.length} found` : ''}</Find>}
-      {shown.length === 0 ? <Nothing title="Nothing fits" /> : <Browse label="Records" things={shown} draw={draw} columns={COLUMNS} acts={acts} many={many} swipe={{ left: 'record.remove' }} onOpen={(one) => { const why = not(one); if (why) say(why); else askRecord(node, name, one); }} />}
+      {shown.length === 0 ? <Nothing title="Nothing fits" /> : <Browse label="Records" things={shown} draw={draw} columns={columns} acts={acts} many={many} swipe={{ left: 'record.remove' }} onOpen={(one) => { const why = not(one); if (why) say(why); else askRecord(node, name, one); }} />}
     </>
   );
 }

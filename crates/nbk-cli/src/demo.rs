@@ -26,6 +26,10 @@ pub struct Demo {
     /// addresses they find it
     #[arg(long)]
     lan: bool,
+    /// Where it answers as a name server, for the domain in it. No other computer
+    /// can ask
+    #[arg(long, default_value = "127.0.0.1:4753", env = "NBK_DEMO_DNS")]
+    dns: SocketAddr,
     /// Use the web app in this folder, and not the one in the program
     #[arg(long)]
     web: Option<PathBuf>,
@@ -64,12 +68,22 @@ impl Demo {
         let mut demo = demo.map_err(|e| e.to_string())?;
         let clock = demo.clock().tells();
         let web = self.web.as_deref();
+        // Another demo may have that port. Everything else works without it.
+        let is_free = std::net::UdpSocket::bind(self.dns).is_ok()
+            && std::net::TcpListener::bind(self.dns).is_ok();
+        let ways = Ways {
+            dns: Some(match is_free {
+                true => self.dns,
+                false => SocketAddr::new(self.dns.ip(), 0),
+            }),
+            resolver: None,
+        };
         let house = House::open(
             demo.folder(),
             for_whom(self.listen, self.lan),
             None,
             web,
-            Ways::default(),
+            ways,
             clock,
         )
         .await?;
@@ -99,6 +113,14 @@ impl Demo {
         if demo.has_mail() {
             told += "\nMail works between these people and whoever is in their inboxes. It never \
                      leaves this computer.\n";
+        }
+        if let Some(at) = house.answers_at() {
+            told += &format!(
+                "\nIt answers for plover.example, on this computer only:\n  \
+                 dig @{} -p {} www.plover.example\n",
+                at.ip(),
+                at.port()
+            );
         }
         told += &house.others().await;
         house.serve(|| say(&told)).await

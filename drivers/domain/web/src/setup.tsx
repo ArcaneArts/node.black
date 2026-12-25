@@ -25,7 +25,7 @@ export function Setup({ node, name, domain, servers, said }: { node: Entry; name
   const needsAdmin = () => (admin ? undefined : 'Needs Admin');
   const seen = seenOf(domain);
   const at = said?.answers_at ?? null;
-  const hintOf = (id: string) => said?.servers.find((one) => one.on === id)?.why;
+  const hintOf = (id: string) => { const hint = said?.servers.find((one) => one.on === id); return hint?.id === 'no_address' ? 'Its address is missing' : hint?.why; };
   const without = servers.filter((one) => isInside(one.host, name) && addressesOf(one).length === 0);
 
   const ask = (title: string, fields: Field[], start: Values, does: string, save: (values: Values) => Promise<void>, about?: string) => show((close) => (

@@ -11,8 +11,8 @@ const FIELDS: Field[] = [
   { id: 'name', name: 'Domain', holds: 'text', required: true, example: 'example.org' },
   { id: 'way', name: 'Its records', holds: { one_of: ['new', 'file', 'copy'] }, required: true, options: {
     new: { name: 'Begin with none' },
-    file: { name: 'From a zone file', note: 'Where it is looked after now, "Export" gives you one.' },
-    copy: { name: 'Fetched from another server', note: 'It is changed there, and this server answers for it as well.' },
+    file: { name: 'From a zone file', note: 'Most providers export one' },
+    copy: { name: 'Fetched from another server', note: 'Changed there, answered here too' },
   } },
   { id: 'file', name: 'Zone file', holds: 'blob', required: true, when: is('file') },
   { id: 'from', name: 'Address of the other server', holds: 'text', required: true, example: '192.0.2.1', when: is('copy') },

@@ -279,8 +279,15 @@ impl Domains {
     async fn save_server(&self, cx: &Cx, input: &Fields) -> Result<Outcome> {
         let all = All::of(cx).await?;
         all.is_ours()?;
+        let typed = data::target(&all.name, field(input, "host"));
+        let typed = typed.map(|host| data::plain(&host)).unwrap_or_default();
+        let mut known = all.servers.iter();
         let mut server = match field(input, "id") {
-            "" => Record::new("server", cx.new_id()),
+            // The one with this name, so that nobody has to look up its ID.
+            "" => known
+                .find(|server| server.text("host") == typed)
+                .cloned()
+                .unwrap_or_else(|| Record::new("server", cx.new_id())),
             id => cx.record("server", id).await?,
         };
         for id in ["host", "ipv4", "ipv6"] {

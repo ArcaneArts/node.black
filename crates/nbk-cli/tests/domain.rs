@@ -310,7 +310,7 @@ fn a_domain_is_answered_for_from_two_servers() {
         .ok("get", json!({ "ref": "/example.test" }))
         .to_string()
         + &home
-            .ok("activity", json!({ "ref": "/example.test" }))
+            .ok("activity", json!({ "under": "/example.test" }))
             .to_string()
         + &home
             .ok(

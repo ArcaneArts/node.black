@@ -7,6 +7,7 @@ import type { Page } from 'playwright';
 import { CALENDAR } from './check-calendar.ts';
 import { CHAT } from './check-chat.ts';
 import { CODE_CHECKS } from './check-code.ts';
+import { DOMAIN } from './check-domain.ts';
 import { EMBED } from './check-embed.ts';
 import { FILE } from './check-file.ts';
 import { MAIL } from './check-mail.ts';
@@ -590,4 +591,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...WAY_BACK, ...SEARCH, ...CALENDAR, ...FILE, ...EMBED, ...MAIL, ...NOTES, ...CHAT, ...CODE_CHECKS, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));
+await runChecks([...CHECKS, ...WAY_BACK, ...SEARCH, ...CALENDAR, ...FILE, ...EMBED, ...MAIL, ...NOTES, ...CHAT, ...CODE_CHECKS, ...TABLE, ...DOMAIN, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));

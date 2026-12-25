@@ -21,6 +21,7 @@ tokio = { workspace = true, features = ["io-util", "net", "sync", "time"] }
 [dev-dependencies]
 hmac = "0.13.0"
 nbk-driver-test.workspace = true
+nbk-reach.workspace = true
 nbk-tree-test.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 

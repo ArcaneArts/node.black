@@ -287,7 +287,16 @@ async fn the_name_servers_have_a_list_of_their_own() {
         said["hints"][0]["id"], "no_address",
         "the second one has none yet"
     );
-    let twice = json!({ "host": "NS1.example.test." });
+    // By its name alone, for whoever has no list in front of them.
+    let same = json!({ "host": "NS1.example.test.", "ipv4": "192.0.2.54" });
+    rig.act(Level::Write, "save_server", None, same)
+        .await
+        .unwrap();
+    let servers = rig.records("server");
+    let first = servers.iter().find(|s| s.id == id).unwrap();
+    assert_eq!((servers.len(), first.text("ipv4")), (2, "192.0.2.54"));
+    let other = servers.iter().find(|s| s.id != id).unwrap().id.clone();
+    let twice = json!({ "id": other, "host": "ns1" });
     assert!(
         rig.act(Level::Write, "save_server", None, twice)
             .await

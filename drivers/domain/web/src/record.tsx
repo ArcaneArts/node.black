@@ -26,8 +26,9 @@ const TYPES: Readonly<Record<string, { note: string; value: string; example: str
   DS: { note: 'The signature of a part of it', value: 'Signature', example: '12345 13 2 1a2b…' },
 };
 const NUMBERED = ['MX', 'SRV'];
-const TIMES = ['', '300', '3600', '86400'];
-const NAMES: Readonly<Record<string, string>> = { '': 'As everything else', 300: '5 minutes', 3600: '1 hour', 86400: '1 day' };
+/** `usual` is what the whole domain has. */
+const TIMES = ['usual', '300', '3600', '86400'];
+const NAMES: Readonly<Record<string, string>> = { usual: 'As everything else', 300: '5 minutes', 3600: '1 hour', 86400: '1 day' };
 
 export function askRecord(node: Entry, domain: string, line?: Line): void {
   show((close) => <Record node={node} domain={domain} line={line} onClose={close} />);
@@ -36,12 +37,12 @@ export function askRecord(node: Entry, domain: string, line?: Line): void {
 const inputOf = (values: Values): { [key: string]: unknown } => ({
   name: values.name ?? '', type: values.type, value: values.value ?? '', note: values.note || null,
   priority: NUMBERED.includes(String(values.type)) && typeof values.priority === 'number' ? values.priority : null,
-  ttl: values.ttl ? Number(values.ttl) : null,
+  ttl: values.ttl && values.ttl !== 'usual' ? Number(values.ttl) : null,
 });
 
 function Record({ node, domain, line, onClose }: { node: Entry; domain: string; line: Line | undefined; onClose: () => void }) {
   const client = useClient();
-  const start: Values = line ? { ...line, name: line.name === '@' ? '' : line.name, ttl: line.ttl === undefined ? '' : String(line.ttl) } : { type: 'A', ttl: '' };
+  const start: Values = line ? { ...line, name: line.name === '@' ? '' : line.name, ttl: line.ttl === undefined ? 'usual' : String(line.ttl) } : { type: 'A', ttl: 'usual' };
   const [values, setValues] = useState(start);
   const type = TYPES[String(values.type)] ?? TYPES.A!;
   const times = TIMES.includes(String(values.ttl)) ? TIMES : [...TIMES, String(values.ttl)];
@@ -50,7 +51,7 @@ function Record({ node, domain, line, onClose }: { node: Entry; domain: string; 
     { id: 'name', name: 'Name', holds: 'text', example: 'www', help: `Before .${domain}. Empty for the domain itself.` },
     { id: 'value', name: type.value, holds: 'text', required: true, example: type.example, long: type.long },
     { id: 'priority', name: 'Priority', holds: 'number', example: '10', help: 'The lowest is tried first.', when: (now) => NUMBERED.includes(String(now.type)) },
-    { id: 'ttl', name: 'Others keep it for', holds: { one_of: times }, options: Object.fromEntries(times.map((one) => [one, { name: NAMES[one] ?? `${one} seconds` }])) },
+    { id: 'ttl', name: 'Others keep it for', holds: { one_of: times }, required: true, options: Object.fromEntries(times.map((one) => [one, { name: NAMES[one] ?? `${one} seconds` }])) },
     { id: 'note', name: 'Note', holds: 'text' },
   ];
   return (

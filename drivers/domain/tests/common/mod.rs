@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::task::JoinHandle;
 
+#[allow(dead_code)]
 /// The key both sides know: `a secret for two`.
 pub const KEY: &str = "YSBzZWNyZXQgZm9yIHR3bw==";
 const PLAIN: &[u8] = b"a secret for two";

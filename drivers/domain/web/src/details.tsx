@@ -80,8 +80,8 @@ export function Details({ node, domain }: { node: Entry; domain: NodeRecord | un
       </Section>
       <Section title="Ask the registry">
         <Text quiet>The registry of most endings says when a domain runs out. Asking tells it that somebody wants to know, so it only happens when you want that.</Text>
-        <ActRow><Act do={{ label: asking ? 'Asking' : 'Ask now', icon: RotateCw, not: () => (asking ? 'Asking' : not()), does: () => { void ask(); } }} /></ActRow>
         <Switch name="Ask every week" on={domain?.fields.weekly === true} {...(not() && { not: not() })} onSwitch={(weekly) => { client.do('call', { ref: node.ref, action: 'details', input: { weekly } }); }} />
+        <ActRow><Act do={{ label: asking ? 'Asking' : 'Ask now', icon: RotateCw, not: () => (asking ? 'Asking' : not()), does: () => { void ask(); } }} /></ActRow>
       </Section>
     </>
   );
