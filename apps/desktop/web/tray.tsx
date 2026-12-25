@@ -107,7 +107,8 @@ export function TrayWindow({ wire, first, start }: { wire: Wire; first: Tray; st
           <List
             label="Folders"
             few={5}
-            rows={tray.folders.map((one) => ({ ...one, id: String(one.id), folder: one, icon: FolderIcon, note: one.says ?? one.place }))}
+            // A list strikes through what is in the trash, and this is only not here.
+            rows={tray.folders.map(({ gone: _, ...one }, at) => ({ ...one, id: String(one.id), folder: tray.folders[at]!, icon: FolderIcon, note: one.says ?? one.place }))}
             acts={folderActs}
             onOpen={folder.show.does}
           />

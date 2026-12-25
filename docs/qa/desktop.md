@@ -112,4 +112,16 @@ To remove everything: switch "Start with this computer" off, quit, and delete `/
 - All of this on Windows and Linux.
 - Everything with a star. The small window, closing the app, links and the menu of Finder were tried on a Mac at GitHub before the engine was there, with made-up things.
 - Notices on a Mac: whether they appear, and what pressing one does.
-- More than a few hundred files, and folders on another disk or in iCloud.
+- Folders in iCloud, and on a disk that is shared over a network.
+
+## What a script tried, and nobody has to again
+
+On 25 December, on a Mac, with two computers played by two programs on the real server:
+
+| | What came of it |
+| --- | --- |
+| 5,000 small files | All of them arrive. The folder with all of them gets another name in 4 seconds. A new computer had 1,500 of them after 18 seconds. |
+| 3 GB, with the server killed in the middle | There after 30 seconds, and every byte is right |
+| The same file changed on both while one was off | Both versions are on both |
+| A USB stick (ExFAT), and disks that tell upper and lower case apart | New, changed, renamed, `é`, a colon in the name, saved by another file taking its place: all fine |
+| A disk of 60 MB that gets 90 MB | It says that the disk is full, nothing half is ever in its place, and with room again it goes on |
