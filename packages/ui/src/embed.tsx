@@ -29,11 +29,12 @@ export function Embed({ name, note, to, live, lead, end, inline = false, childre
   const link = useLink();
   return (
     <section className="nb-embed" data-inline={inline || undefined} aria-label={note ? `${name}, ${note}` : name}>
-      {/* Pressing beside the name takes hold of all of it, in a text that can be changed. */}
-      <header data-embed-name="">
+      <header>
         <a {...link(to)}>{lead && <LeadMark lead={lead} size={16} />}<b>{name}</b></a>
         {note && <small>{note}</small>}
         {live && <Status live={live} />}
+        {/* Pressing beside the name takes hold of all of it, in a text that can be changed. */}
+        <i data-embed-name="" />
         {end && <span>{end}</span>}
       </header>
       {children !== undefined && children !== null && <div className="nb-embed-in" data-scroll>{children}</div>}
@@ -84,8 +85,8 @@ export function EmbedEmpty({ why, onNear }: {
     watch.observe(box.current);
     return () => watch.disconnect();
   }, []);
-  if (why === 'waiting') return <div ref={box} className="nb-embed" data-why={why} role="status" aria-label="Loading"><i /></div>;
+  if (why === 'waiting') return <div ref={box} className="nb-embed" data-embed-name="" data-why={why} role="status" aria-label="Loading"><i /></div>;
   const [title, note] = WHY[why];
   const Shape = why === 'away' ? CloudOff : Lock;
-  return <div ref={box} className="nb-embed" data-why={why}>{why !== 'broken' && <Shape size={16} strokeWidth={1.6} aria-hidden />}<p><b>{title}</b><small>{note}</small></p></div>;
+  return <div ref={box} className="nb-embed" data-embed-name="" data-why={why}>{why !== 'broken' && <Shape size={16} strokeWidth={1.6} aria-hidden />}<p><b>{title}</b><small>{note}</small></p></div>;
 }

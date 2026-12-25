@@ -24,6 +24,9 @@ export interface Added {
 export interface Hosts {
   /** Things to link to, best first. */
   find?: (query: string, want: 'anything' | 'people') => Promise<Found[]>;
+  /** What a pasted address leads to, if it is one of this program. Null right away
+   * for every other one. */
+  ours?: (address: string) => Promise<Found | null> | null;
   /** Somebody followed a link. */
   open?: (to: { address: string } | { name: string }) => void;
   /** Where to load a picture from. Null shows its words instead. */

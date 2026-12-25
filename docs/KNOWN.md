@@ -109,7 +109,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The server keeps 32 MB of small copies in memory, about a thousand. The others are made again when somebody asks, and all of them after a restart.
 - `about.json` of a video over 128 MB does not say how long it is.
 - On a phone or tablet we draw the pages of a PDF ourselves. Forms cannot be filled in there, and notes in the margin are not shown. It was tried in Chromium and WebKit at the size of a phone, and not on a real one.
-- Rich text can be read and not changed yet.
 - Word files: Word's own comments, text that was taken out with a mark, charts, diagrams and reading aids are kept and not shown.
 - Word files: changes made here are never marked, also in a file that asks for it. The page says so.
 - Word files: closing the window within a second of the last letter makes the browser ask first. In Safari, which cannot move a frame (`moveBefore`), going to another page of the app within about a third of a second loses the last letters.
@@ -135,10 +134,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - An invitation leaves an inbox only when somebody opens the calendar and sends it. Nothing sends it by itself.
 - The block of a new event says "New event" until it is saved.
 - The week starts on Monday for everybody.
-- Things from other drivers show at most 500 for the days in sight.
+- Things from other drivers show at most 500 for the days in sight, cannot be changed in the calendar, and are hidden for one browser and not for a person.
 - Calendars in the list cannot be put in another order or in groups.
 - The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
-- CalDAV was tested with requests in the shape that Apple, DAVx5 and Thunderbird send, and with none of those programs.
+- Of real programs, vdirsyncer keeps calendars in step over CalDAV. Apple's Calendar was only seen to sign in, on a simulator that then offered no calendars. Thunderbird and DAVx5 were never tried.
+- Apple's Calendar sends no name and key to an address without `https`.
 - The order of calendars in Apple Calendar is not kept.
 - A reminder that somebody sets for themselves in the app reaches a calendar app only when it reads the whole calendar again, or when the event changes as well.
 ## Web app
@@ -207,6 +207,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Editor
 
+- Rich text cannot start a list or a table, and cannot take a table apart. Lists and tables that are there can be written in.
+- Rich text that is pasted keeps its words and loses its looks.
+- Two people cannot write in one rich text at the same time. If both save, both versions are kept.
+- A comment on rich text is about the whole file, and not about some words of it.
+- Rich text above 1.5 MB can only be read. At 800 KB without pictures, a letter takes about 0.1 seconds.
+- What we write into rich text was read back by the Mac's own reader. It was never opened in Word, WordPad or LibreOffice.
 - Never tried on a real phone, so the bar above the keyboard is only checked with a page and a visible part that get smaller. Never tried in Firefox, with a screen reader, or with text that runs from right to left.
 - Find in a page misses a word with a mark in the middle of it, and finds words in the hidden address of a link.
 - With several cursors in a page, Enter works only at the main one. In code it works at all of them.
@@ -235,6 +241,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - "Save as a web page" was not tried with a page of hundreds of pictures. They are all in the one file.
 - Offline, search looks at titles and the first words of the latest 200 notes.
 - The list reads all notes somebody can open. With 5,000 of them it scrolls without a stutter in Chromium. More were not tried.
+- Only files, folders and notes show themselves in the middle of a note. Tables, calendars, channels, repositories and inboxes are a card with their name and what is going on. A driver changes that with `embed` in its `web/index.ts`.
+- A page of a PDF, a heading or some lines are chosen by writing `#page/3`, `#heading/What%20it%20is` or `#lines/10-24` behind the address in the file. There is no menu for it.
+- A checklist in a note that is shown in another one is not ticked there. It is opened first.
+- Whoever writes `![Lease](node:k29x)` puts the word "Lease" into the file. The page hides it from somebody who cannot open the lease, and the file itself, and an AI that reads it, still have it.
+- An AI that reads a note gets the file as it is, with the address of what is shown in it and not its contents.
 
 ## Repositories
 

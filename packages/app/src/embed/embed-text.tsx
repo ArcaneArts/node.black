@@ -4,7 +4,7 @@ import { type Entry, useAsk, useClient } from '@node-black/client';
 import { Said } from '@node-black/editor/small';
 import { Canvas, Loading, Text } from '@node-black/ui';
 import { useMemo } from 'react';
-import { useVisit } from '../setup.tsx';
+import { useSetup, useVisit } from '../setup.tsx';
 import { textHosts } from '../text.tsx';
 import { underHeading, withoutTop } from './address.ts';
 import { NodeEmbed } from './embed.tsx';
@@ -22,9 +22,10 @@ export function EmbedText({ node, from = node.ref, heading }: {
 }) {
   const client = useClient();
   const visit = useVisit();
+  const { origin } = useSetup();
   // A heading can be anywhere in it.
   const { data, error } = useAsk('read', { ref: from, ...(heading === undefined && { to: MOST }) });
-  const hosts = useMemo(() => ({ ...textHosts(client, node, visit), Card: NodeEmbed }), [client, node.above.at(-1)?.ref, visit]);
+  const hosts = useMemo(() => ({ ...textHosts(client, node, visit, origin), Card: NodeEmbed }), [client, node.above.at(-1)?.ref, visit, origin]);
   const all = data?.text;
   const text = useMemo(() => {
     if (typeof all !== 'string') return all;

@@ -39,7 +39,8 @@ function File({ node, holder, part }: { node: Entry; holder?: Entry; part: KindE
     case 'video':
       return (
         <Embed {...of}>
-          <Canvas reason="The browser plays these itself" label={node.name}><video src={src} controls playsInline preload="metadata" style={{ display: 'block', width: '100%', maxHeight: 420, borderRadius: 10 }} /></Canvas>
+          {/* From a moment in, or Safari shows nothing until somebody presses play. */}
+          <Canvas reason="The browser plays these itself" label={node.name}><video src={`${src}#t=0.01`} controls playsInline preload="metadata" style={{ display: 'block', width: '100%', maxHeight: 420, borderRadius: 10 }} /></Canvas>
         </Embed>
       );
     case 'pdf':

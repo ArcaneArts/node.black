@@ -34,6 +34,27 @@ Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [
 - **`screen` and `look` load when they are needed.** Each is the default export of its file.
 - **An app owns nothing.** It finds every node of a kind or a shape, wherever it lives. `finds: { shape: 'events' }` also finds calendars from a driver nobody has written yet.
 
+## A node in the middle of a text
+
+`![Tasks](node:k29x)` in a note shows the node itself, alive. A driver says how with `embed`, a component that gets `node`, `path` and `part`. Without it there is a card with its name.
+
+```tsx
+import { type KindEmbed, useOfNode } from '@node-black/app';
+import { useRecords } from '@node-black/client';
+import { Embed, List } from '@node-black/ui';
+
+export default function TasksEmbed({ node }: KindEmbed) {
+  const { records } = useRecords(node.ref, { kind: 'task', limit: 8 });
+  return <Embed {...useOfNode(node)}><List label={node.name} rows={records.map((one) => ({ id: one.id, name: String(one.fields.title) }))} /></Embed>;
+}
+```
+
+- **Access is looked after.** The app asks for the node as whoever reads the text. Without access, or if it is gone, there is one calm sentence that says neither what it is nor which of the two. When access ends, it leaves the page.
+- **`part` is what stands after the `#`**, such as `{ type: 'view', id: 'board' }` for `node:k29x#view/board`. People type it too, so it can be anything.
+- **It ends.** A text in itself is a card, and so is whatever is more than two deep.
+- **It costs nothing out of sight.** Only what is near the screen is asked for.
+- `EmbedText` and `EmbedCode` draw Markdown and lines of code.
+
 ## A screen for a node
 
 Start from `NodeScreen`. It brings the path, who has it, the menu, sharing, comments, the strip for no connection, and the page for somebody without access.

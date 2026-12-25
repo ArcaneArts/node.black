@@ -6,14 +6,15 @@ import { type Editor, type LiveNow, PageChanges, type Quote, sendLeft, TextEdito
 import { Canvas, Loading, NotHere, Nothing, say } from '@node-black/ui';
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { placeOf } from '../find/place.ts';
-import { useMe, useVisit } from '../setup.tsx';
+import { useMe, useSetup, useVisit } from '../setup.tsx';
 import { NodeEmbed } from '../embed/embed.tsx';
 import { textHosts } from '../text.tsx';
 import { Changes } from './changes.tsx';
+import { lettersOf, useLetters } from './letters.ts';
 import { connectTo, sendWaiting, WAITING } from './together.ts';
 import type { FileVersion } from './versions.ts';
 
-export type TextKind = 'page' | 'code' | 'plain';
+export type TextKind = 'page' | 'rich' | 'code' | 'plain';
 export type Saving = 'saved' | 'typing' | 'saving' | 'stuck';
 
 /** So long after the last letter it is saved. */
@@ -50,18 +51,20 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
   focus?: boolean;
   onText?: (text: string, typed: boolean) => void;
 }) {
-  const { data, error } = useAsk('read', { ref: node.ref });
-  const old = useAsk('read', past ? { ref: node.ref, rev: past.rev } : null).data;
+  const { data: answer, error } = useAsk('read', { ref: node.ref });
+  const data = useLetters(what, node.ref, answer);
+  const old = useLetters(what, node.ref, useAsk('read', past ? { ref: node.ref, rev: past.rev } : null).data);
   const older = useAsk('read', before ? { ref: node.ref, rev: before.rev } : null).data;
   const client = useClient();
   const visit = useVisit();
+  const { origin } = useSetup();
   const folder = node.above.at(-1)?.ref;
-  const hosts = useMemo(() => textHosts(client, node, visit), [client, folder, visit]);
+  const hosts = useMemo(() => textHosts(client, node, visit, origin), [client, folder, visit, origin]);
   /** Without a lasting connection, and for a file that is too large to share, this
    * window saves it by itself. */
-  const [alone, setAlone] = useState(!client.wire.text || node.rev === null);
-  const { editor, change, save } = useSaving(node, alone ? data : undefined, onSaving);
-  const show = useMemo(() => (what === 'page' ? { kind: 'page' as const, ...hosts } : { kind: what, name: node.name }), [what, hosts, node.name]);
+  const [alone, setAlone] = useState(!client.wire.text || node.rev === null || what === 'rich');
+  const { editor, change, save } = useSaving(node, what, alone ? data : undefined, onSaving);
+  const show = useMemo(() => (what === 'page' ? { kind: 'page' as const, ...hosts } : what === 'rich' ? { kind: 'rich' as const, open: hosts.open } : { kind: what, name: node.name }), [what, hosts, node.name]);
   // What it said when it was opened. After that the editor has it.
   const [start, setStart] = useState(data?.text ?? undefined);
   useEffect(() => {
@@ -95,15 +98,20 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
   };
   const [ready, setReady] = useState(false);
   const talks = useMemo(() => {
+    // A comment stands at letters of the file, and those of rich text are not
+    // the ones that somebody sees.
+    if (what === 'rich') return [];
     const text = made.current?.text ?? start ?? '';
     return marks.map(({ id, who, quote, at, from }) => ({ id, who, quote, at: at === 'look' ? placeOf(text, quote, from) : at }));
   }, [marks, ready]);
 
+  /** As long as its text, and the screen scrolls. */
+  const flows = what === 'page' || what === 'rich';
   if (past) {
     if (typeof old?.text !== 'string' || (before && !older)) return <Loading />;
-    if (what !== 'page' && typeof older?.text === 'string') return <Changes name={node.name} before={older.text} after={old.text} />;
+    if (what !== 'page' && what !== 'rich' && typeof older?.text === 'string') return <Changes name={node.name} before={older.text} after={old.text} />;
     return (
-      <Canvas reason="A page as it looks when it is done" label={`${node.name}, as it was`} tall={what !== 'page'}>
+      <Canvas reason="A page as it looks when it is done" label={`${node.name}, as it was`} tall={!flows}>
         {what === 'page' && typeof older?.text === 'string'
           ? <PageChanges before={older.text} after={old.text} show={hosts} Card={NodeEmbed} />
           : <TextEditor id={`${node.ref}@${past.rev}`} file={old.text} show={show} locked Card={NodeEmbed} />}
@@ -115,8 +123,8 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
     return error ? <NotHere name={node.name} /> : <Loading />;
   }
   return (
-    <Canvas reason="Text is changed right where it is read" label={node.name} tall={what !== 'page'}>
-      <div style={{ height: what === 'page' ? undefined : '100%' }} onFocus={() => can && onEditor(made.current)}>
+    <Canvas reason="Text is changed right where it is read" label={node.name} tall={!flows}>
+      <div style={{ height: flows ? undefined : '100%' }} onFocus={() => can && onEditor(made.current)}>
         <TextEditor
           id={alone ? `${node.ref} alone` : node.ref} file={resumed.current ?? start} show={show} locked={!can} focus={focus} Card={NodeEmbed}
           onSave={alone ? save : saved} {...(!alone && { live: together, onLive })}
@@ -127,6 +135,8 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
             editor.current = one;
             setReady(one !== null);
             if (!one) return onEditor(null);
+            // In something new the cursor is there from the start.
+            if (can && one.view.hasFocus) onEditor(one);
             onText?.(one.text, false);
             if (!alone || !owed.current) return;
             owed.current = false;
@@ -134,7 +144,7 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
             // They are sent from here now.
             void sendLeft(together.keep, node.ref, null).then((left) => (left.how === 'refused' ? left.forget() : undefined));
           }}
-          talks={talks} chosenTalk={chosen} onTalk={onTalk} onQuote={onQuote}
+          talks={talks} chosenTalk={chosen} onTalk={onTalk} onQuote={what === 'rich' ? undefined : onQuote}
         />
       </div>
     </Canvas>
@@ -174,7 +184,7 @@ function useTogether(node: Entry, alone: boolean, made: RefObject<Editor | null>
 
 /** Saves what somebody types, and lets in what others typed. For a window that is
  * alone with a text. */
-function useSaving(node: Entry, data: { text: string | null; rev: number | null } | undefined, onSaving: (how: Saving) => void) {
+function useSaving(node: Entry, what: TextKind, data: { text: string | null; rev: number | null } | undefined, onSaving: (how: Saving) => void) {
   const client = useClient();
   const { online } = useGoing();
   const me = useMe();
@@ -221,14 +231,17 @@ function useSaving(node: Entry, data: { text: string | null; rev: number | null 
     });
   }, [client]);
 
+  /** Two rich texts cannot be put together by their lines. Then both stay. */
+  const blend = what === 'rich' ? () => null : weave;
+
   /** Somebody else saved first. */
   const meet = useCallback(async (sent: string) => {
     const k = kept.current;
     const { node: on, name } = now.current;
-    const theirs = await client.ask('read', { ref: on.ref }).catch(() => null);
+    const theirs = await client.ask('read', { ref: on.ref }).then((all) => (what === 'rich' ? lettersOf(client, on.ref, all) : all)).catch(() => null);
     if (typeof theirs?.text !== 'string') return now.current.onSaving('stuck');
     const mine = editor.current?.text ?? sent;
-    const both = weave(k.text, mine, theirs.text);
+    const both = blend(k.text, mine, theirs.text);
     Object.assign(k, { text: theirs.text, rev: theirs.rev });
     if (both !== null && editor.current) {
       editor.current.replace(both);
@@ -237,11 +250,11 @@ function useSaving(node: Entry, data: { text: string | null; rev: number | null 
     }
     // The same line, twice. Both stay, side by side.
     const folder = on.above.at(-1)?.ref;
-    const copy = folder && (await client.do('create', { in: folder, name: beside(on.name, name), rename: true }, { bytes: new Blob([mine]), quiet: true }).done.catch(() => null));
+    const copy = folder && (await client.do('create', { in: folder, name: beside(on.name, name), rename: true }, { bytes: new Blob([(editor.current?.bytes ?? mine) as BlobPart]), quiet: true }).done.catch(() => null));
     if (copy) say(`Somebody changed the same line. Yours is beside it, as ${copy.entry.name}`);
     else {
       // No room beside it, so it goes on top. Theirs is in the history.
-      await client.do('write', { ref: on.ref, text: mine }).done.catch(() => {});
+      await client.do('write', { ref: on.ref }, { bytes: new Blob([(editor.current?.bytes ?? mine) as BlobPart]) }).done.catch(() => {});
       say('Somebody changed the same line. Theirs is in the history');
     }
     if (copy) editor.current?.replace(theirs.text);
@@ -268,7 +281,7 @@ function useSaving(node: Entry, data: { text: string | null; rev: number | null 
       if (!first) editor.current?.replace(data.text);
       return;
     }
-    const both = editor.current && weave(k.text, editor.current.text, data.text);
+    const both = editor.current && blend(k.text, editor.current.text, data.text);
     // On the same line it meets when this is saved.
     if (both === null || !editor.current) return;
     editor.current.replace(both);

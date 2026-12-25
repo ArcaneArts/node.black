@@ -538,7 +538,10 @@ export class Client {
   /** Changes that were still waiting when the app was closed. */
   private async wake(): Promise<void> {
     const seen = await this.keep.get('seen').catch(() => undefined);
-    if (typeof seen === 'number') this.seen = Math.max(this.seen, seen);
+    if (typeof seen === 'number' && seen > this.seen) {
+      this.seen = seen;
+      this.told();
+    }
     const kept = await this.keep.all('change:').catch(() => []);
     const woken = kept.flatMap(([, value]): Pending[] => {
       const { op, input, bytes, at, request, about } = value as Pick<Pending, 'op' | 'input' | 'bytes' | 'at' | 'request'> & { about?: Entry };
