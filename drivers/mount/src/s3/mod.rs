@@ -322,7 +322,8 @@ impl S3<'_> {
             }
             let why = No::read(answer).await?;
             match &why.region {
-                Some(region) if *region != place.region && !region.is_empty() => {
+                // It becomes a part of the address, so it cannot be just anything.
+                Some(region) if *region != place.region && is_region(region) => {
                     if place.host.ends_with(".amazonaws.com") {
                         place.host = format!("s3.{region}.amazonaws.com");
                     }
@@ -601,6 +602,11 @@ impl S3<'_> {
     }
 }
 
+fn is_region(text: &str) -> bool {
+    let plain = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    !text.is_empty() && text.chars().all(plain)
+}
+
 /// Lets the server itself look once more, in the same moment as it writes.
 fn guard<'a>(call: Call<'a>, over: &Over) -> Call<'a> {
     match over {
@@ -851,6 +857,14 @@ impl S3<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_region_leads_nowhere_else() {
+        assert!(is_region("eu-central-1"));
+        for text in ["", "x.example.org/", "a b", "a@b", "a:1"] {
+            assert!(!is_region(text), "{text}");
+        }
+    }
 
     #[test]
     fn reads_a_page_of_keys() {
