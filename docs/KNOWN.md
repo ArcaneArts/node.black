@@ -25,7 +25,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
 - Emoji of your own are not there yet.
 - A thread shows its latest 1,000 replies.
-- An AI that writes on somebody's own account is not marked on screen yet. The driver knows it.
+- A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 - The menu of a channel lists everything its driver can do, also what the page does by itself.
 
@@ -76,7 +76,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The tray has no engine behind it yet, so it says "Signed out". Everything it can show was tried with a stand-in.
 - On a Mac nobody has seen a notice appear or pressed one. GitHub's Macs do not show the question that comes first.
 - On Linux a click on the tray opens its menu and not the small window, because the system does not report clicks. "Show what is going on" is in the menu.
-- On Windows and Linux the tray, notices and links were built and never tried.
+- On Linux nobody has pressed a notice, and on Windows nobody has seen one. Links and starting with the computer were not tried on either.
 - Only one server at a time.
 - There is no switch for where the folder with what is always synced stands. `root` in `desktop.json` moves it.
 
@@ -171,7 +171,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A folder's size counts what is in its trash, also for people for whom that is gone. The size of a node counts drafts, so others can see that somebody has one and how long it is.
 - Somebody with Write can move something to a folder where a friend is Admin. The friend can share it with themselves there, and keeps that when it is moved back.
 - An invitation goes on working when the person is given more before they come. Whoever made it could use it. Make a new one if that matters.
-- Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.
+- Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest. More than 100,000 changes at once are refused.
+- If you edit something on one device and remove it on another that was away, the edit is gone from the list, and still in history. Between two people the edit wins. Devices do not say yet which changes were their own.
 
 ## Editor
 
@@ -217,6 +218,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
 - Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
+- If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
+- While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.
 
 ## Tables
 
@@ -230,7 +233,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - After every change, the grid asks for the order of all rows again. With 100,000 rows that is 0.9 MB each time.
 - The server does not know anybody's time zone yet and works in UTC. A single day typed into a cell is worked out on the screen and right. Pasted times, and views such as "Late", are off by the difference.
 - Copying rows that were never in sight brings them first, and has to be done a second time.
-- On the screen there is only the grid so far, and a board or a calendar is drawn as one too. Adding a column or a view, filters, rules and importing need the command line or an AI.
+- A board draws the first 100 cards of a lane and does not say that there are more.
+- A row on the screen has no history of its own yet, and its links, files and relations are changed in the grid or by the command line.
+- On the screen there are the grid, the board and the row so far, and a list or a calendar is drawn as a grid. Adding a column or a view, filters, rules and importing need the command line or an AI.
 
 ## Sync
 

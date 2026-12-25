@@ -1,6 +1,6 @@
 //! `nbk serve`: the store, the tree, every driver and the doors, in one process.
 
-use crate::{drivers, limits};
+use crate::{drivers, keep, limits};
 use bytes::Bytes;
 use clap::Args;
 use nbk_core::Error;
@@ -125,6 +125,14 @@ fn greet(address: &str, folder: &Path, first: Option<&str>) -> Result<()> {
     let mut say = || {
         writeln!(out, "node.black is at {address}")?;
         writeln!(out, "Everything is kept in {}", folder.display())?;
+        if keep::is_open(folder) {
+            writeln!(
+                out,
+                "Others with an account on this computer can read all of it. This keeps them out:\n  \
+                 chmod 700 '{}'",
+                folder.display()
+            )?;
+        }
         if let Some(code) = first {
             writeln!(
                 out,
@@ -168,6 +176,7 @@ impl House {
         let listener = listener.map_err(|e| format!("it cannot listen on {listen}: {e}"))?;
         let at = listener.local_addr().map_err(|e| e.to_string())?;
 
+        keep::make(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let store = Store::open(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let formats = Apart::this_program().map_err(|e| format!("reading files: {e}"))?;
         let tree = Tree::open(Setup {
@@ -191,6 +200,7 @@ impl House {
             settings: Settings {
                 address,
                 uploads: folder.join("uploads"),
+                texts: folder.join("texts"),
                 web,
             },
         })

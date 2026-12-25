@@ -73,7 +73,7 @@ export function KeepHere({ device, keeps, onDone }: {
       {over ? <Strip title={`${size(takes)} do not fit.`}>{device[0]?.toUpperCase()}{device.slice(1)} has {size(free)} free.</Strip>
         : free !== null && <Text quiet small>{takes > 0 ? `${size(takes)} of the ${size(free)} that are free` : `${size(free)} are free`}</Text>}
       <Act plain do={{ label: 'Sync a folder I have', icon: FolderPlus, does: () => void keeps.bring().then((name) => { if (name) say(`${name} is syncing`); }, (e: unknown) => say(e instanceof Error ? e.message : String(e))) }} />
-      <Switch name={`Start with ${device}`} note="In the menu bar, without a window. Then everything is in step before you look." on={starts} onSwitch={setStarts} />
+      <Switch name={`Start with ${device}`} note={`${device === 'this Mac' ? 'In the menu bar' : 'Beside the clock'}, without a window. Then everything is in step before you look.`} on={starts} onSwitch={setStarts} />
       <Act
         main busy={busy}
         do={{
