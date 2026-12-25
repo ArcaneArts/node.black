@@ -112,6 +112,12 @@ Most drivers use none of these.
 
 **Other servers.** The core opens every connection. When someone types a password, the core keeps it and gives the driver a stand-in, a text that means nothing. Sent through the connection, it turns into the real one on the way out, also inside Base64, and only once the connection is protected. A driver can use a password and never see it. An address that a stranger wrote, such as a picture in a mail, is fetched in another way that never reaches this network. How this is kept is in [DESIGN.md](DESIGN.md#other-servers).
 
+**Names on the internet.** `cx.lookup("example.org", "MX")` asks the name servers of the world, through the same way out as everything else. Whoever runs those servers sees the question, so ask only when somebody wanted that. A protocol that everybody may read along, such as asking a name server, takes a connection with `Tls::Open`. No secret ever goes out on one.
+
+**Proving that one knows a key.** Some protocols never send a key, and sign with it. `cx.mac("key", bytes)` does that with a secret somebody typed. The driver gets the signature and never the key.
+
+**Finding a shape in other nodes.** `cx.known("domains", "name", "example.org")` finds every record of a shape with that value, wherever it is. That is how kinds of different drivers meet, and how a driver finds out that there is one of something already. It does not ask who may open those nodes, so an answer to a person says no more than "there is one already", and never where.
+
 **Other forms of a file.** A driver can list them below the node, with `list` and `read`: `text.md` is the same as Markdown, for AIs and for search. Whoever reads the node and asks for `md` gets that one, through every door. For something it lists itself, the form is below its path, as `main/report.docx/text.md`. For a record it is `event/ev1/text.md`. A record without one is given as its file on disk, inside a block of code.
 
 ## Asking for records

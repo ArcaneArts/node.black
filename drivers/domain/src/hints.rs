@@ -264,6 +264,15 @@ fn together(look: &mut Look<'_>, name: &str, all: &[&(&str, Data)]) {
             look.say(Some(id), "alias_and_more", why);
         }
     }
+    for (at, (id, data)) in all.iter().enumerate() {
+        let same = |other: &&&(&str, Data)| {
+            let other = &other.1;
+            (other.kind, &other.value, other.priority) == (data.kind, &data.value, data.priority)
+        };
+        if all[..at].iter().any(|other| same(&other)) {
+            look.say(Some(id), "here_already", "The same record is here already.");
+        }
+    }
     let begins = |what: &str| {
         let what = what.to_owned();
         let of = all.iter().filter(move |(_, d)| {
@@ -379,6 +388,10 @@ mod tests {
             (
                 &[("lab", "NS", "ns.lab"), ("ns.lab", "A", "192.0.2.7")],
                 &["0 meant_here"],
+            ),
+            (
+                &[("a", "A", "192.0.2.1"), ("a", "A", "192.0.2.1")],
+                &["1 here_already"],
             ),
             (&[("home", "A", "192.168.1.4")], &["0 private"]),
             (&[("home", "AAAA", "fd12::1")], &["0 private"]),

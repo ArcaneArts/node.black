@@ -52,8 +52,9 @@ export default function DomainScreen({ node, at }: KindScreen) {
 const about = (one: Line, why: string | undefined): Live | undefined => (one.off ? { tone: 'quiet', text: 'Off' } : why ? { tone: 'trouble', text: why } : one.note ? { tone: 'quiet', text: one.note } : undefined);
 const columnsWith = (by: ReadonlyMap<string, string>): readonly Column<Line>[] => [
   { id: 'type', name: 'Type', size: 'short', matters: 4, of: (one) => one.type },
-  { id: 'value', name: 'Value', size: 'long', matters: 3, of: shownValue },
-  { id: 'about', name: 'Note', size: 'normal', matters: 2, of: (one) => { const live = about(one, by.get(one.id)); return live && <Status live={live} />; } },
+  // Marked here as well, because the note is the first to go where it is narrow.
+  { id: 'value', name: 'Value', size: 'long', matters: 3, of: (one) => (by.has(one.id) && !one.off ? <Status live={{ tone: 'trouble', text: shownValue(one) }} /> : shownValue(one)) },
+  { id: 'about', name: 'Note', size: 'normal', matters: 2, of: (one) => { const live = about(one, by.get(one.id)); return live && <Status live={{ ...live, tone: 'quiet' }} />; } },
   { id: 'ttl', name: 'Kept for', size: 'number', matters: 1, of: (one) => (one.ttl === undefined ? '' : lasts(one.ttl)) },
 ];
 
