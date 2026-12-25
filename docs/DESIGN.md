@@ -843,7 +843,7 @@ Every row in the index has a number, and the number says when, where and which: 
 
 Who can open that node is worked out from a small copy of the tree in memory, eight bytes a node, with the same rules as everywhere else ([`access.rs`](../crates/nbk-core/src/access.rs)). Nothing of it is kept from one search to the next, so nothing can be out of date.
 
-Somebody who can open very little would still wait while a common word is gone through. If there are fewer than about a hundred folders in which they can find anything, or if they look inside one folder, those folders become part of the question, and SQLite skips the rest.
+Somebody who can open very little would still wait while a common word is gone through. If there are at most 64 folders in which they can find anything, or if they look inside one folder, those folders become part of the question, and SQLite skips the rest. With more of them it was measured to be slower than going through everything with the word.
 
 **While somebody types**, a word is only half there. The first two, three and four letters of every word are in the index as words of their own. From five letters on, a list of all words says which ones start that way, and SQLite goes through those, newest first, and stops when there is enough. SQLite can keep the starts of words by itself, and that was tried first. It keeps them for everything, also for facts and names in one piece, where nobody types half of one. And beyond four letters it put together a list of every match before it gave the first.
 
@@ -859,6 +859,32 @@ A driver is asked for the text of a record as nobody, or for a personal one as i
 Moving or sharing a folder touches nothing that is in it. A changed record is read alone. If a driver cannot read something, its name is still found, and it is asked again after the next start.
 
 The file is thrown away and made again if it is damaged, if it is from another version, or if the list of changes is not the one it knows, as after a backup was put back.
+
+### What it costs
+
+Measured with a made-up organization of 2 million nodes and 200,000 messages, of which 20,000 files and all messages have text. On an M4 Max with a load between 350 and 840 on its 16 cores. So this is the time the processor worked, which on a quiet computer is about what somebody waits. Run it with [`measure`](../crates/nbk-search/examples/measure.rs).
+
+| | |
+| --- | --- |
+| The file | 1.6 GB. Names take 570 MB of it, texts and their words 700 MB. |
+| Making it from nothing | 208 seconds of work. Every name can be found after 147. |
+| Memory for who can open what | About 70 MB for the program with all of it open |
+| Opening it at a start | 0.3 to 0.4 seconds |
+| One message is different | 0.3 ms |
+
+| Milliseconds of work, the middle of seven | Everything | 100 folders | 100 with 50 in each | One file |
+| --- | --- | --- | --- | --- |
+| A word that is in 500,000 names | 11 | 22 | 11 | 2 |
+| A word that is in every message | 5 | 35 | 10 | 0.2 |
+| Two common words | 24 | 36 | 32 | 11 |
+| A rare word | 4 | 6 | 1 | 4 |
+| The first three letters of a common word | 12 | 43 | 20 | 3 |
+| A phrase | 20 | 44 | 29 | 1 |
+| A sender and a word | 17 | 66 | 63 | 11 |
+| A mistyped word | 3 | 24 | 4 | 0.2 |
+| Names while typing, one to six letters | 1 to 5 | 1 to 16 | 1 to 5 | 0.3 to 9 |
+
+Sharing 10,000 files with somebody and searching right after takes 27 ms, or 59 if they find nothing in there.
 
 ### By meaning, later
 
