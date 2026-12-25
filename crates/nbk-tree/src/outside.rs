@@ -277,8 +277,8 @@ impl Inner {
         let _alone = self.alone();
         self.needs_top(&self.me(&me.caller)?)?;
         let (place, entry) = self.place(&stored::id(crate::TOP)?)?;
-        // Words in a mail can talk an AI into much, and a key can be stolen. Neither
-        // opens the network at somebody's home.
+        // A text can talk an AI into much, and a key can be stolen. Neither opens the
+        // network at somebody's home.
         if servers.iter().any(|one| !place.bag.servers.contains(one)) {
             me.is_really_them()?;
         }

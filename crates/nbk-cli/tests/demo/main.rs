@@ -56,7 +56,7 @@ impl Demo {
             assert!(code.starts_with(person.handle), "{line}");
             demo.codes.insert(person.handle.into(), code);
         }
-        demo.hear("The key of Claude");
+        demo.hear("Claude is an avatar");
         demo.key = demo.hear("  ");
         demo
     }

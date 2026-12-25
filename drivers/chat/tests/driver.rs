@@ -837,7 +837,7 @@ async fn what_a_device_did_by_itself_counts_the_same() {
 }
 
 #[tokio::test]
-async fn hears_what_an_ai_says_on_your_account() {
+async fn is_not_told_what_an_ai_says_as_oneself() {
     let rig = channel().await;
     let caller = Caller {
         ai: true,
@@ -855,7 +855,7 @@ async fn hears_what_an_ai_says_on_your_account() {
     rig.save_for_test(&cx, outcome).await.unwrap();
     let said = &rig.records("message")[0];
     assert_eq!((said.yes("ai"), said.text("through")), (true, "Claude"));
-    assert_eq!(rig.told("sam"), ["mentioned you: @Sam it is done"]);
+    assert!(rig.told("sam").is_empty());
 }
 
 /// Somebody's account, used by an AI that is called Claude.
