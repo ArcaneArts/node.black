@@ -291,7 +291,7 @@ async fn no_operation_works_for_somebody_who_was_turned_off() {
     stage.share("/", "lee", "admin").await;
     let off = json!({ "user": "lee", "on": false });
     stage.ok(&stage.dana, "turn_user", off).await;
-    for (id, _, input) in rows("/", "/", "/", 0) {
+    for (id, _, input) in rows("/x", "/", "/", 0) {
         let answer = stage.run(&lee, id, input).await;
         assert_eq!(answer, Err(Error::SignedOut), "{id}");
     }
@@ -342,7 +342,7 @@ impl Ways {
     /// about it. Whoever can gives it to them.
     async fn person(&mut self, shares: &[(&str, Level, Value)]) -> Caller {
         self.tried += 1;
-        let name = format!("Person {}", self.tried);
+        let name = format!("Person{}", self.tried);
         let who = self.stage.person(&name).await;
         for (at, level, more) in shares {
             let mut share = json!({ "ref": at, "user": who.user, "level": level });
