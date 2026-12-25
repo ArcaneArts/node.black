@@ -105,13 +105,15 @@ pub trait Accounts: Send + Sync {
     /// connection or the account off, and [`Error::SignedOut`] if the key ended by
     /// itself or never was one.
     ///
-    /// The key of a link starts with `link_`. It lets in anybody who has it, so a
-    /// door takes it at one place only, and asks for the password there if the link
-    /// has one.
-    ///
     /// `act_as` is somebody to act as. It needs Admin on the whole organization,
     /// and never works for an AI.
     async fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller>;
+
+    /// Finds out what the key of a link opens. [`enter`](Accounts::enter) refuses
+    /// such a key, because anybody can have it: whoever uses this has to ask for the
+    /// password first, if the link has one. Whatever is wrong with a link, it is
+    /// [`Error::SignedOut`].
+    async fn open_link(&self, key: &str) -> Result<Caller>;
 
     /// Finds an account by the name of its folder or by its ID, for signing in.
     async fn account(&self, handle: &str) -> Result<User>;

@@ -80,6 +80,13 @@ export class Outbox {
     else this.go(ref, letter);
     return letter.id;
   }
+  /** Puts it aside until its time. Whoever wrote it sees it waiting. */
+  async later(ref: string, text: string, at: number, more: Pick<Letter, 'thread' | 'answers' | 'files' | 'attached'> = {}, files: readonly File[] = [], into: string | null = null): Promise<Doing<'call'>> {
+    const letter: Letter = { id: newId(), text, at, ...more };
+    const ready = files.length > 0 ? await this.up(letter, { files, into, undo: [] }, await Promise.all(files.map(shapeOf))) : letter;
+    const { id: _, ...input } = inputOf(ready);
+    return this.client.do('call', { ref, action: 'later', on: null, input: { ...input, at } }, { waits: true });
+  }
   again(ref: string, id: string): void {
     const out = this.of(ref).find((one) => one.id === id);
     if (!out) return;
@@ -112,37 +119,16 @@ export class Outbox {
 
   /** Files first, then the message. It is on screen all the while. */
   private async bring(ref: string, letter: Letter, it: Bringing): Promise<void> {
-    const { client } = this;
-    const { files, into } = it;
+    const { files } = it;
     it.undo = [];
     this.bringing.set(letter.id, it);
     const shapes = await Promise.all(files.map(shapeOf));
     const coming = files.map(({ name, size }, i): Coming => ({ name, bytes: size, ...shapes[i] }));
     this.set(ref, [...this.of(ref).filter((one) => one.id !== letter.id), { ...letter, coming }]);
     const there = () => this.bringing.get(letter.id) === it;
-    let ready = letter;
+    let ready: Letter;
     try {
-      if (into !== null) {
-        const made = files.map((file) => {
-          const id = newId();
-          const doing = client.do('create', { in: into, name: file.name, rename: true, id }, { bytes: file, quiet: true });
-          it.undo.push(doing.undo);
-          return { ref: refOf(id), done: doing.done };
-        });
-        ready = { ...letter, files: [...(letter.files ?? []), ...made.map((one) => one.ref)] };
-        const all = Promise.all(made.map((one) => one.done));
-        // Without a connection the client keeps all of it, in this order, also
-        // when the app is closed.
-        if (client.wire.online.get()) await all;
-        else all.catch(() => {});
-      } else {
-        await online(client);
-        const attached = await Promise.all(files.map(async (file, i): Promise<Attached> => {
-          const { id: blob } = await client.do('upload', { label: 'attachments' }, { bytes: file, quiet: true }).done;
-          return { blob, name: file.name, bytes: file.size, width: shapes[i]?.width, height: shapes[i]?.height };
-        }));
-        ready = { ...letter, attached: [...(letter.attached ?? []), ...attached] };
-      }
+      ready = await this.up(letter, it, shapes);
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
       if (there()) this.set(ref, this.of(ref).map((one) => (one.id === letter.id ? { ...one, why } : one)));
@@ -152,6 +138,32 @@ export class Outbox {
     if (!there()) return;
     this.bringing.delete(letter.id);
     this.go(ref, ready, coming);
+  }
+
+  /** Brings the files where they belong, and gives the message that has them. */
+  private async up(letter: Letter, it: Bringing, shapes: readonly Partial<Coming>[]): Promise<Letter> {
+    const { client } = this;
+    const { files, into } = it;
+    if (into !== null) {
+      const made = files.map((file) => {
+        const id = newId();
+        const doing = client.do('create', { in: into, name: file.name, rename: true, id }, { bytes: file, quiet: true });
+        it.undo.push(doing.undo);
+        return { ref: refOf(id), done: doing.done };
+      });
+      const all = Promise.all(made.map((one) => one.done));
+      // Without a connection the client keeps all of it, in this order, also
+      // when the app is closed.
+      if (client.wire.online.get()) await all;
+      else all.catch(() => {});
+      return { ...letter, files: [...(letter.files ?? []), ...made.map((one) => one.ref)] };
+    }
+    await online(client);
+    const attached = await Promise.all(files.map(async (file, i): Promise<Attached> => {
+      const { id: blob } = await client.do('upload', { label: 'attachments' }, { bytes: file, quiet: true }).done;
+      return { blob, name: file.name, bytes: file.size, width: shapes[i]?.width, height: shapes[i]?.height };
+    }));
+    return { ...letter, attached: [...(letter.attached ?? []), ...attached] };
   }
 
   private go(ref: string, letter: Letter, coming?: readonly Coming[]): void {

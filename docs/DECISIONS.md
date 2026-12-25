@@ -217,6 +217,16 @@ The running memory of this project. If you are picking up the work, read this fi
 | A103 | If a device was away and removes something that somebody changed meanwhile, the thing stays. The same rule as A63, now also for one request that comes late. |
 | A104 | The folder of the server is closed to other accounts on that computer when `nbk` makes it. One that is already there keeps its rights, and `nbk serve` says so if others can get in. |
 | A105 | A letter or an answer to an invitation always carries the name of whoever wrote it, also when a device sends the record itself. |
+| A106 | Every new Markdown file is a note. One that was there before stays a plain file, and is not in the Notes app. |
+| A107 | The file of a note is named after its title, until somebody gives it another name. |
+| A108 | An app for one job has no tray, no syncing and no notices on a computer. The main app does that for all of them. |
+| A109 | In the phone and desktop apps, the page never talks to the server. The Rust part does, and keeps the key where a page cannot read it. |
+| A110 | Git and calendar apps get in with a key made for that one app, never with the real password. A closed repository and one that does not exist get the same answer. |
+| A111 | An AI connects to `/mcp` on your account, and to `/mcp/<name>` as an avatar. A key only works at its own address. |
+| A112 | An automation acts for whoever turned it on, with Write at most and only in the places it names, and only while it is exactly what they turned on. Whoever changes it has to turn it on again, with their own access. An avatar can be chosen instead, for one that should outlive a person. |
+| A113 | Every import makes one new folder, and undo puts that folder in the trash. Private channels and direct messages are left out unless somebody asks for them, and then go into a closed folder of their own. |
+| A114 | What was brought in from another service shows the name of whoever wrote it there. It never counts as written by an account here, also if the address fits. |
+| A115 | A pull request only runs the checks of the side it changes, Rust or the web. `main` runs both. |
 
 ## Open questions
 

@@ -55,7 +55,7 @@ impl Server for Wire {
         let me = self.enter()?;
         self.rt.block_on(self.tree.open(&me, read))
     }
-    fn watch(&self, _: Watch) -> Result<Box<dyn Iterator<Item = Event> + Send>> {
+    fn watch(&self, _: Watch) -> Result<Box<dyn Iterator<Item = Option<Event>> + Send>> {
         Ok(Box::new(std::iter::empty()))
     }
 }

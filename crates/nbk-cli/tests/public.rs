@@ -207,6 +207,12 @@ fn a_password_is_asked_for_everywhere() {
         assert_eq!(server.ask(path, bearer, Value::Null).status, 401, "{path}");
     }
 
+    // Nor the ones for Git and calendars, which take a name and a key.
+    let both = [("Sam", bearer[0].1.trim_start_matches("Bearer "))];
+    let both = both.map(|(name, key)| base64(&format!("{name}:{key}")));
+    let basic: &[(&str, &str)] = &[("authorization", &format!("Basic {}", both[0]))];
+    assert_eq!(server.ask("/dav/", basic, Value::Null).status, 401);
+
     let from_us: &[(&str, &str)] = &[("origin", &server.address)];
     let password = format!("{open}/password");
     let said = |headers, text: &str| server.ask(&password, headers, json!({"password": text}));
@@ -256,4 +262,23 @@ fn said_wrong(server: &Server, open: &str) -> u16 {
     server
         .ask(&format!("{open}/password"), from_us, guess)
         .status
+}
+
+/// Enough of it for a header.
+fn base64(text: &str) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for three in text.as_bytes().chunks(3) {
+        let bits = three
+            .iter()
+            .fold(0_u32, |all, byte| all << 8 | u32::from(*byte));
+        let bits = bits << (8 * (3 - three.len()));
+        for at in 0..4 {
+            match at <= three.len() {
+                true => out.push(char::from(LETTERS[(bits >> (18 - 6 * at) & 63) as usize])),
+                false => out.push('='),
+            }
+        }
+    }
+    out
 }

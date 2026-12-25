@@ -716,6 +716,7 @@ fn changed(number: i64, at: &NodeId, node: &Node) -> Event {
             user: None,
             through: None,
             really: None,
+            name: None,
         },
         at: 0,
         what: What::Contents,
@@ -755,6 +756,10 @@ impl Accounts for StandIn {
             caller.really = Some(std::mem::replace(&mut caller.user, other));
         }
         Ok(caller)
+    }
+
+    async fn open_link(&self, _: &str) -> Result<Caller> {
+        Err(Error::SignedOut)
     }
 
     async fn account(&self, handle: &str) -> Result<User> {

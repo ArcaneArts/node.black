@@ -16,11 +16,13 @@
 //! - `mcp` is the way in for an AI, with a few tools made from the same list.
 //! - `open` shows one thing to anybody who has the link.
 //! - `guard` slows down guessing.
+//! - `crowd` decides who leaves when too many are connected.
 
 mod arriving;
 mod connect;
 mod contents;
 mod cookies;
+mod crowd;
 mod door;
 mod guard;
 mod input;
@@ -41,6 +43,7 @@ mod uploads;
 mod web;
 
 pub use door::{Door, Settings};
+pub use input::{needs_some as needs_input, read_input};
 pub use serve::serve;
 pub use web::Web;
 
