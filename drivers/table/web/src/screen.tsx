@@ -23,7 +23,8 @@ export default function TableScreen({ node }: KindScreen) {
   const { query } = useRoute();
   const wanted = new URLSearchParams(query).get('view') ?? undefined;
   const { table, fields, views, view, columns, may, loading, error } = useTable(node, wanted);
-  const [search, setSearch] = useState<string | null>(null);
+  // A search over everything leads here with the words it found.
+  const [search, setSearch] = useState<string | null>(() => query.get('find'));
   const { store, looked, loading: waits, error: failed } = useRows(node.ref, loading ? undefined : view, { ...(search && { search }) });
   const { lines, fold } = useLines(`${node.ref} ${view?.id ?? ''}`, looked, may && !search);
   const words = useWords();

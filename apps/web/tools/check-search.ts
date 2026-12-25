@@ -129,4 +129,43 @@ export const SEARCH: Check[] = [
       same(await results(page).count(), 0, 'results');
     },
   },
+  {
+    name: 'search: a result opens at the words, and at the page of a PDF', at: '/search?q=slipway', on: desktop,
+    async run(page) {
+      await results(page).getByText('lease 2026.pdf').click();
+      await page.waitForFunction(() => document.querySelector('iframe')?.src.endsWith('#page=3'));
+      await page.goto(new URL('/search?q=%22spare+key%22', page.url()).href);
+      await results(page).getByText('handbook.md').click();
+      const words = page.locator('.ed-talk-words[data-on]');
+      await words.waitFor();
+      same((await words.allInnerTexts()).join(''), 'spare key', 'marked');
+      must(await words.first().evaluate((el) => { const { top } = el.getBoundingClientRect(); return top > 40 && top < innerHeight - 40; }), 'the words are not in view');
+      same(await page.locator('.ed-talk-face[aria-label="Comment by "]').count(), 0, 'faces for words nobody said something about');
+      // Pressing them lets go of them, and the address with them.
+      await words.first().click();
+      await words.waitFor({ state: 'detached' });
+      same(new URL(page.url()).search, '', 'address');
+    },
+  },
+  {
+    name: 'search: a comment opens beside what it is about', at: '/search?q=log+is%3Acomment', on: desktop,
+    async run(page) {
+      await field(page).fill('Three people forgot');
+      await results(page).first().click();
+      await page.waitForFunction(() => location.pathname === '/at/handbook.md' && new URLSearchParams(location.search).get('comment') === 'log');
+      await page.getByText('One of them was me.').waitFor();
+      // The same from a notice, and for something without a screen of its own.
+      await page.goto(new URL('/node/lease%23_talk/signed', page.url()).href);
+      await page.getByText('This is the signed one.').waitFor();
+    },
+  },
+  {
+    name: 'search: on a phone a message, a comment and a text open at the right place', at: '/search?q=pontoons', on: phone,
+    async run(page) {
+      await results(page).first().click();
+      await page.getByText('They want the two old pontoons gone').first().waitFor();
+      await page.goto(new URL('/node/handbook%23_talk/log', page.url()).href);
+      await page.getByRole('dialog', { name: 'Comments' }).getByText('One of them was me.').waitFor();
+    },
+  },
 ];

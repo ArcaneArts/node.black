@@ -1,8 +1,8 @@
 // The page of a file: its contents, what people said about them, and every
 // version there was.
 
-import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, TextPage, useAddress, useDevice, useKinds, useRoute, useVersions, versionAt, WhoHas } from '@node-black/app';
-import { type Entry, type Thread, useAsk, useClient, useGoing, useInside, useList } from '@node-black/client';
+import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, TextPage, useAddress, useDevice, useFoundAt, useKinds, useRoute, useThreads, useVersions, versionAt, WhoHas } from '@node-black/app';
+import { type Entry, type Thread, useAsk, useClient, useGoing, useInside } from '@node-black/client';
 import { Act, type ComposeHandle, History, Loading, Nothing, Picture, size, Steps, Text, useWidth, useWords } from '@node-black/ui';
 import { Code, Crosshair, Download, Globe, MessageSquare } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -46,8 +46,9 @@ function Media({ node, what, probing, tools }: { node: Entry; what: What; probin
   const last = versions.length - 1;
   const show = (to: number) => { setPlacing(false); showVersion(to); };
 
-  const { items: all } = useList('comments', { ref: node.ref });
+  const all = useThreads(node.ref);
   const threads = useMemo(() => all.map((one) => ({ one, place: placeOf(one) })), [all]);
+  const found = useFoundAt();
   const [chosen, setChosen] = useState<string | null>(query.get('comment'));
   const [place, setPlace] = useState<Place | null>(null);
   const [placing, setPlacing] = useState(false);
@@ -57,8 +58,8 @@ function Media({ node, what, probing, tools }: { node: Entry; what: What; probin
   const versionOf = (thread: Thread) => (thread.rev === null ? last : versionAt(versions, thread.rev));
   const choose = (id: string | null) => {
     setChosen(id);
-    const found = threads.find(({ one }) => one.id === id);
-    if (found?.place && 'x' in found.place) show(versionOf(found.one));
+    const thread = threads.find(({ one }) => one.id === id);
+    if (thread?.place && 'x' in thread.place) show(versionOf(thread.one));
     if (id) setOpen(true);
   };
   const write = (to: Place | null) => {
@@ -114,10 +115,10 @@ function Media({ node, what, probing, tools }: { node: Entry; what: What; probin
     ))
     : probing ? <Loading />
     : what === 'video' || what === 'sound' ? <Player src={src} name={node.name} sound={what === 'sound'} />
-    : what === 'web' || (what === 'pdf' && roomy) ? <Boxed key={src} src={src} name={node.name} as={what} />
+    : what === 'web' || (what === 'pdf' && roomy) ? <Boxed key={src} src={what === 'pdf' && found?.page && !past ? `${src}#page=${found.page}` : src} name={node.name} as={what} />
     // Phones show the first page of a PDF, or nothing. Its text is better. The
     // text is always that of the newest version.
-    : (what === 'reading' || what === 'pdf') && !past ? <Reading node={node} not={nothing} />
+    : (what === 'reading' || what === 'pdf') && !past ? <Reading node={node} not={nothing} found={found} />
     : nothing('');
 
   return (

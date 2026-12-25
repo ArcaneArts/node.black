@@ -58,7 +58,7 @@ export function useLines(): Lines {
       const part = partOf(hit.ref);
       // Only the conversation knows what it is about.
       if (part.kind === 'record' && part.type === TALK) return toRef(hit.ref);
-      return address(hit.entry, { at: part, ...(part.kind !== 'record' && { query: wordsIn(hit) }) });
+      return address(hit.entry, { at: part, query: wordsIn(hit) });
     };
     const lead = (hit: Found): Lead => {
       const part = partOf(hit.ref);

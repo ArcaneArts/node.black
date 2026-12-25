@@ -1,7 +1,7 @@
 // The app: who is signed in, the window, and which screen an address opens. The
 // main app and every app for one job are this, with other drivers in it.
 
-import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, Unreachable, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
+import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, refToRecord, Unreachable, useAsk, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
 import { writing } from '@node-black/editor/small';
 import { type Host, List, Loading, NotHere, Nothing, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, type Theme, Ui } from '@node-black/ui';
 import { Bell, LayoutGrid, Search, Share2, Waves } from 'lucide-react';
@@ -10,6 +10,7 @@ import { useClosed } from './closed.ts';
 import { browserTab, type Device } from './device.ts';
 import type { DriverWeb } from './driver.ts';
 import { FindBar } from './find/bar.tsx';
+import { TALK } from './find/lines.ts';
 import { SearchPage } from './find/page.tsx';
 import type { Auth } from './sign-in/auth.ts';
 import { Notices } from './notices.tsx';
@@ -155,6 +156,7 @@ function Page() {
   }
   if (route.is === 'node') {
     const part = partOf(route.ref);
+    if (part.kind === 'record' && part.type === TALK) return <AtTalk node={refOf(nodeOf(route.ref))} id={part.id} />;
     return part.kind === 'record' ? <At target={refOf(nodeOf(route.ref))} on={part} /> : <At target={route.ref} on={WHOLE} />;
   }
   if (route.is === 'app') return <AppPage key={route.app} id={route.app} at={route.at} open={route.query.get('open') ?? undefined} />;
@@ -186,6 +188,17 @@ function AppPage({ id, at, open }: { id: string; at: string; open: string | unde
 }
 
 const WHOLE: Part = { kind: 'node' };
+
+/** A conversation, from a notice or a search. It opens beside what it is about. */
+function AtTalk({ node, id }: { node: string; id: string }) {
+  const address = useAddress();
+  const { data: entry, error } = useNode(node);
+  const { data, error: gone } = useAsk('comments', { ref: refToRecord(node, TALK, id) });
+  const about = data?.items[0]?.ref;
+  const to = entry && (data || gone) ? address(entry, { at: about ? partOf(about) : WHOLE, query: about && `comment=${encodeURIComponent(id)}` }) : undefined;
+  useEffect(() => { if (to) replace(to); }, [to]);
+  return error ? <At target={node} on={WHOLE} /> : <Frame title="Comment"><Loading /></Frame>;
+}
 
 /** Something in the tree, by path or ref. It stays on screen while it is
  * renamed or moved, and the address follows. What a driver lists in a node,
