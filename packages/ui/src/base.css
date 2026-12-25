@@ -62,14 +62,18 @@ svg { flex: none; display: block; }
 /* A bar that content scrolls under. The blur gets weaker toward the edge. It is
  * counted from that edge, because on a phone the bar also has the clock in it. */
 .nb-feather { position: absolute; inset: 0 0 -12px; z-index: -1; pointer-events: none; --to: to bottom; }
+/* Keep the tint independent of the masks. WebKit can composite the tint
+   without blurring the content behind a sticky bar. */
+.nb-feather::after { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--to), color-mix(in srgb, var(--ground) 94%, transparent) calc(100% - 24px), transparent); }
 .nb-feather i { position: absolute; inset: 0; backdrop-filter: blur(var(--b)); mask: linear-gradient(var(--to), #000 var(--s), transparent var(--e)); }
 .nb-feather i:nth-child(1) { --b: 2px; --s: calc(100% - 30px); --e: 100%; }
 .nb-feather i:nth-child(2) { --b: 6px; --s: calc(100% - 45px); --e: calc(100% - 11px); }
-.nb-feather i:nth-child(3) { --b: 14px; --s: calc(100% - 61px); --e: calc(100% - 20px); background: linear-gradient(var(--to), var(--ground) calc(100% - 46px), transparent); }
+.nb-feather i:nth-child(3) { --b: 14px; --s: calc(100% - 61px); --e: calc(100% - 20px); }
 .nb-feather[data-up] { --to: to top; inset: -40px 0 0; }
+.nb-feather[data-up]::after { background: linear-gradient(var(--to), color-mix(in srgb, var(--ground) 92%, transparent) calc(100% - 38px), transparent); }
 .nb-feather[data-up] i:nth-child(1) { --s: calc(100% - 26px); --e: 100%; }
 .nb-feather[data-up] i:nth-child(2) { --s: calc(100% - 40px); --e: calc(100% - 12px); }
-.nb-feather[data-up] i:nth-child(3) { --s: calc(100% - 50px); --e: calc(100% - 22px); background: color-mix(in srgb, var(--ground) 92%, transparent); }
+.nb-feather[data-up] i:nth-child(3) { --s: calc(100% - 50px); --e: calc(100% - 22px); }
 
 @keyframes nb-appear { from { opacity: 0; } }
 @keyframes nb-fade-up { from { opacity: 0; translate: 0 10px; } }

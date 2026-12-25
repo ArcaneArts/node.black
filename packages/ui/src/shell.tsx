@@ -96,6 +96,7 @@ export function Shell({ groups, tabs, at, titlebar = 'browser', onFind, children
       </nav>
       <main className="nb-main">{children}</main>
       <nav className="nb-tabbar" aria-label="Places" style={{ '--tabs': tabs.length }}>
+        <div className="nb-feather" data-up aria-hidden><i /><i /><i /></div>
         {tabs.map((one) => (
           <a key={one.id} {...link(one.to)} aria-current={at === one.id ? 'page' : undefined}>
             <span className="nb-tabbar-icon">

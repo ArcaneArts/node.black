@@ -2,6 +2,7 @@ import { ArrowLeft, X } from 'lucide-react';
 import { Dialog as Base } from 'radix-ui';
 import { Fragment, type ReactNode, useCallback, useRef } from 'react';
 import './dialog.css';
+import { useUnder } from './lines.ts';
 import { type Lead, LeadMark } from './marks.tsx';
 import { held } from './store.ts';
 import { isCalm } from './width.ts';
@@ -52,16 +53,23 @@ export function Dialog({ title, lead, wide = false, stays = false, onBack, onClo
         >
           <span className="nb-grab" aria-hidden />
           <header>
+            <div className="nb-feather" aria-hidden><i /><i /><i /></div>
             {onBack ? <button type="button" className="nb-act" data-kind="icon" aria-label="Back" onClick={onBack}><ArrowLeft size={18} /></button> : lead && <LeadMark lead={lead} />}
             <Base.Title title={title.length > 40 ? title : undefined}>{title}</Base.Title>
             <Base.Close className="nb-act" data-kind="icon" aria-label="Close"><X size={16} /></Base.Close>
           </header>
-          <div className="nb-dialog-body" data-scroll>{children}</div>
-          {foot && <footer>{foot}</footer>}
+          <Body>{children}</Body>
+          {foot && <footer><div className="nb-feather" data-up aria-hidden><i /><i /><i /></div>{foot}</footer>}
         </Base.Content>
       </Base.Portal>
     </Base.Root>
   );
+}
+
+function Body({ children }: { children: ReactNode }) {
+  const scroll = useRef<HTMLDivElement>(null);
+  useUnder(scroll, children);
+  return <div className="nb-dialog-body" ref={scroll} data-scroll>{children}</div>;
 }
 
 const open = held<{ id: number; draw: (close: () => void) => ReactNode }[]>([]);
