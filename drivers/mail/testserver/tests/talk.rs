@@ -122,3 +122,136 @@ async fn moves_flags_and_renumbers() {
     let uids: Vec<_> = server.folder("sam@example.test", "INBOX");
     assert_eq!(uids.iter().map(|m| m.uid).collect::<Vec<_>>(), [1, 2, 3]);
 }
+
+/// Everything a client can see of a server, to compare it with itself later.
+async fn seen(server: &Server) -> Vec<String> {
+    let mut client = Client::to(server.imap).await;
+    client.ask("LOGIN sam@example.test one").await;
+    let mut all = client.ask("LIST \"\" *").await;
+    for folder in ["INBOX", "Trash", "\"Boats & oars/2026\""] {
+        let status = "(MESSAGES UIDNEXT UIDVALIDITY HIGHESTMODSEQ)";
+        all.extend(client.ask(&format!("STATUS {folder} {status}")).await);
+        client.ask(&format!("SELECT {folder}")).await;
+        let what = "UID FETCH 1:* (UID FLAGS INTERNALDATE MODSEQ BODY.PEEK[])";
+        client.say(&format!("a {what}")).await;
+        loop {
+            let line = client.line().await;
+            let last = line.starts_with("a ");
+            all.push(line);
+            if last {
+                break;
+            }
+        }
+    }
+    all
+}
+
+#[tokio::test]
+async fn a_server_with_a_folder_is_the_same_after_a_restart() {
+    let folder = tempfile::tempdir().unwrap();
+    let open = || {
+        Server::open(
+            folder.path(),
+            "mail.example.test",
+            Abilities::default(),
+            0,
+            0,
+        )
+    };
+    let server = open().await.unwrap();
+    assert!(!server.has("sam@example.test"));
+    server.add("Sam@example.test", "one");
+    server.add("dana@example.test", "two");
+    server.alias("team@example.test", "sam@example.test");
+    server.add_folder("sam@example.test", "Boats & oars/2026");
+    server.add_folder("sam@example.test", "Soon gone");
+    let letter = "Subject: Oars\r\n\r\nTwo pairs, \u{e9} and all.\r\n";
+    for (at, flags) in [
+        (100, vec!["\\Seen"]),
+        (200, vec![]),
+        (300, vec!["\\Flagged"]),
+    ] {
+        server.put("sam@example.test", "INBOX", at, &flags, letter);
+    }
+    server.shift("sam@example.test", "INBOX", 1, "Boats & oars/2026");
+    server.remove("sam@example.test", "INBOX", 2);
+    server.flag("sam@example.test", "INBOX", 3, "\\Seen", true);
+    // Over the wire as well: a folder goes, a letter comes.
+    let mut client = Client::to(server.imap).await;
+    client.ask("LOGIN sam@example.test one").await;
+    client.ask("DELETE \"Soon gone\"").await;
+    let mut sender = Client::to(server.smtp).await;
+    sender.tell("AUTH PLAIN AHNhbUBleGFtcGxlLnRlc3QAb25l").await;
+    sender.tell("MAIL FROM:<sam@example.test>").await;
+    sender.tell("RCPT TO:<team@example.test>").await;
+    sender.tell("DATA").await;
+    let done = sender.tell("Subject: Me again\r\n\r\nHello\r\n.").await;
+    assert!(done.starts_with("250"));
+
+    let before = seen(&server).await;
+    assert!(
+        before.iter().any(|line| line == "Subject: Me again"),
+        "{before:?}"
+    );
+    assert!(before.iter().all(|line| !line.contains("Soon gone")));
+    // Stopped without a chance to tidy up.
+    drop(server);
+    let server = open().await.unwrap();
+    assert!(server.has("SAM@example.test"));
+    assert_eq!(seen(&server).await, before);
+    // Numbers go on where they were.
+    let next = server.put(
+        "sam@example.test",
+        "INBOX",
+        400,
+        &[],
+        "Subject: Next\r\n\r\n",
+    );
+    assert_eq!(next, 5);
+    // Three of the letters were the same, and are kept once.
+    let letters = std::fs::read_dir(folder.path().join("letters")).unwrap();
+    assert_eq!(letters.count(), 3);
+}
+
+#[tokio::test]
+async fn a_server_that_lost_mail_does_not_start() {
+    let folder = tempfile::tempdir().unwrap();
+    let open = || {
+        Server::open(
+            folder.path(),
+            "mail.example.test",
+            Abilities::default(),
+            0,
+            0,
+        )
+    };
+    let server = open().await.unwrap();
+    server.add("sam@example.test", "one");
+    server.put(
+        "sam@example.test",
+        "INBOX",
+        100,
+        &[],
+        "Subject: Oars\r\n\r\n",
+    );
+    drop(server);
+    let one = |inside: &str| {
+        let mut all = std::fs::read_dir(folder.path().join(inside)).unwrap();
+        all.next().unwrap().unwrap().path()
+    };
+    for file in [
+        one("letters"),
+        one("folders"),
+        folder.path().join("server.json"),
+    ] {
+        let aside = folder.path().join("aside");
+        std::fs::rename(&file, &aside).unwrap();
+        assert!(
+            open().await.is_err(),
+            "it started without {}",
+            file.display()
+        );
+        std::fs::rename(&aside, &file).unwrap();
+    }
+    assert!(open().await.is_ok());
+}

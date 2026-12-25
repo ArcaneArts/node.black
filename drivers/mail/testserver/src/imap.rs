@@ -58,7 +58,7 @@ fn bad(text: impl Into<String>) -> End {
 
 impl Session {
     async fn run(&mut self) -> Result<()> {
-        let greeting = format!("* OK [{}] Test server\r\n", self.can());
+        let greeting = format!("* OK [{}] {}\r\n", self.can(), self.shared.name);
         self.say(&greeting).await?;
         loop {
             let Some((tag, name, rest)) = self.command().await? else {
