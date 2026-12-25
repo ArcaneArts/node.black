@@ -171,6 +171,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - SQLite counts its memory under one lock for the whole program. Many searches at the same moment may wait for each other there. The work for each stayed about the same with four at once, and how long people wait was not measured, because this computer was never quiet.
 - If somebody changes what they are called, texts that name them, such as the rows of a table, are found by the old name until they change.
 - Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
+- A drawing in SVG is found by all that is in its file, so a result shows its source instead of the words in the drawing.
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
 - Of a repository, the names of the files on its main branch are found, up to 100,000, and not what is in them. A repository has its own search for code. Those names have no time, so `after:` leaves them out.

@@ -118,7 +118,7 @@ pub fn search(state: &State, viewer: &Viewer, ask: &Ask) -> BTreeSet<String> {
     let from = ask.from.max(typed.from);
     let to = [ask.to, typed.to].into_iter().flatten().min();
     let nothing = typed.terms.is_empty() && facts.is_empty() && typed.kinds.is_empty();
-    if nothing && ask.kind.is_none() {
+    if nothing && ask.kind.is_none() && from.is_none() && to.is_none() {
         return BTreeSet::new();
     }
     let fits = |item: &Item<'_>| {

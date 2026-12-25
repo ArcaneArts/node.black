@@ -314,6 +314,17 @@ impl<'a, 'c> Look<'a, 'c> {
         self.always.push(Expr::Any(any));
     }
 
+    /// Asks for everything there is. SQLite only looks for words, and these are on
+    /// each of them.
+    fn anything(&mut self) {
+        let all = self.sight.map().kinds.all();
+        let mut any: Vec<Expr> = all
+            .map(|(number, _)| Expr::Word(tags::kind(number)))
+            .collect();
+        any.push(Expr::Word(tags::has("comment")));
+        self.always.push(Expr::Any(any));
+    }
+
     /// Makes the folders in which anything can be found a part of every question,
     /// if those are few.
     pub fn only_few(&mut self) -> Result<()> {
@@ -363,7 +374,11 @@ impl<'a, 'c> Look<'a, 'c> {
             return Ok(nothing);
         }
         if typed.terms.is_empty() && self.always.is_empty() {
-            return Ok(nothing);
+            // Only a time or a place is everything in it. Nothing at all is not.
+            if self.from.is_none() && self.to.is_none() && typed.places.is_empty() {
+                return Ok(nothing);
+            }
+            self.anything();
         }
         self.only_few()?;
         let whom = Whom {

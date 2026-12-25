@@ -962,3 +962,39 @@ fn files_that_are_listed_and_not_stored_are_found_by_name() {
         "its own name is known"
     );
 }
+
+#[test]
+fn a_time_or_a_folder_alone_is_everything_in_it() {
+    let world = office();
+    world.wait(DAY);
+    world.write("plan", "Harbor plan.md", "Later than all the rest");
+    let (_folder, index) = empty();
+    world.index(&index);
+    let since = world.with(|state| state.now) - DAY / 2;
+    let page = |user: &str, ask: Ask| {
+        let page = world.page(&index, user, &Ask { limit: 50, ..ask });
+        let refs = page.items.iter().map(|found| found.r#ref.to_string());
+        refs.collect::<Vec<_>>()
+    };
+    let from = |from| Ask {
+        from,
+        ..Ask::default()
+    };
+    assert_eq!(page("dana", from(Some(since))), ["node:plan"]);
+    let all = page("dana", from(Some(0)));
+    assert_eq!(all[0], "node:plan", "the newest first");
+    for there in ["node:projects", "node:talk", "node:talk#message/m1"] {
+        assert!(all.iter().any(|at| at == there), "{there} in {all:?}");
+    }
+    let mut found = world.find(&index, "dana", "in:projects");
+    found.sort();
+    assert_eq!(found, ["node:plan", "node:talk", "node:talk#message/m1"]);
+    assert!(world.find(&index, "sam", "in:projects").is_empty());
+    assert!(
+        world
+            .find(&index, "sam", "after:2000")
+            .iter()
+            .all(|at| at == "node:sam")
+    );
+    assert!(world.find(&index, "dana", "").is_empty(), "nothing asked");
+}
