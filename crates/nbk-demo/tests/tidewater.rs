@@ -454,7 +454,7 @@ async fn a_large_one_has_as_much_as_was_asked_for() {
     assert!(boat["how_many"].is_number(), "{boat}");
     let commits = json!({ "from": ["main"], "limit": 100 });
     let commits = json!({ "ref": "/large/much code", "action": "commits", "input": commits });
-    let commits = stage.ok(&dana, "call", commits).await["reply"]["commits"].clone();
+    let commits = stage.ok(&dana, "call", commits).await["reply"]["rows"].clone();
     assert_eq!(commits.as_array().map(Vec::len), Some(40), "{commits}");
 
     // The last message is from just now.

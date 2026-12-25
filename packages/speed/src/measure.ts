@@ -128,7 +128,7 @@ async function counts(dana: Person, large: Large): Promise<Record<keyof Large, s
     return (all?.count ?? 0) as number;
   };
   const { reply } = await dana.ask('call', { ref: large.code, action: 'commits', input: { limit: 1 } });
-  const newest = String(reply?.commits?.[0]?.title ?? '');
+  const newest = String(reply?.rows?.[0]?.commit?.title ?? '');
   return {
     files: many(await dana.all('list', { ref: large.files, limit: 1000 }), 'files'),
     nodes: 'everything',
