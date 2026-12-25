@@ -329,6 +329,7 @@ mod tests {
         let clock = Clock {
             now: 10,
             minutes: 600,
+            day: 0,
         };
         let one = in_words(&[notice("a")], &settings, clock);
         assert_eq!(one[0].title, "Harbor");
