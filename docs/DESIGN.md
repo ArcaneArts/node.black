@@ -370,6 +370,7 @@ Search results are filtered by access before they are counted. A count is a leak
 - **Inviting** somebody who never came takes managing users, and Admin of whatever they were given already. Whoever has the link can come in as them. Turning somebody off ends their invitation.
 - **Watching** is checked for each thing that happens, at that moment. If something moves where you cannot follow, you hear that it is gone, and not its new name. If you were away, you hear it without a name, because it may have gone before your time.
 - **Moving does not bring the past along.** The history, the activity list and older versions start for you where it came from a folder you can open.
+- **What was taken out of a record stays out.** A message, an event or a row as it was is only for whoever wrote it that way and for whoever changed it from that. Nobody else gets it, also no Admin. An Admin can take the change back, and then everybody sees that. The versions of a file are for everybody who can open it.
 - **A size** that counts something closed to you is left out. What a folder takes up counts only what you can open all of.
 - **What was remembered** about a folder is forgotten before whoever changed access hears that it is done.
 

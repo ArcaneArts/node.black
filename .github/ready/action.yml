@@ -21,5 +21,9 @@ runs:
         git clean -ffdq
         if [ "$(du -sm target 2>/dev/null | cut -f1 || echo 0)" -gt 40000 ]; then rm -rf target; fi
         echo CARGO_BUILD_JOBS=10 >> "$GITHUB_ENV"
-        echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+        # In memory. Every save of ours waits for the disk, and this disk is shared:
+        # one flush took 2.4 seconds, so a test with a real store took an hour.
+        mine="/dev/shm/nbk-${RUNNER_NAME:?}"
+        rm -rf "$mine" && mkdir -p "$mine"
+        echo "TMPDIR=$mine" >> "$GITHUB_ENV"
         echo "$(nproc) threads, $(free -g | awk 'NR==2{print $7}') GB free memory, $(df -h . | awk 'NR==2{print $4}') free disk"

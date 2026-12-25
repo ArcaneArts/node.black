@@ -350,6 +350,45 @@ async fn undo_needs_what_the_change_needed() {
     assert_eq!(done["changes"].as_array().unwrap().len(), 1);
 }
 
+/// A driver may stop at the first thing that is wrong with a step. What is closed
+/// to somebody must not slip through behind that.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_hides_what_is_closed_to_them_behind_something_else() {
+    let (stage, sam) = office().await;
+    let list = stage.make("/work", "list", "list").await;
+    let mut ids = Vec::new();
+    for title in ["one", "two"] {
+        let add = json!({ "ref": list, "action": "add", "input": { "title": title } });
+        ids.push(stage.ok(&stage.dana, "call", add).await["reply"].clone());
+    }
+    ids.sort_by_key(|id| id.as_str().unwrap().to_owned());
+    let set = async |titles: &[&str]| {
+        stage.wait(1);
+        let changes = ids.iter().zip(titles);
+        let changes = changes.map(|(id, title)| {
+            json!({ "patch": { "kind": "thing", "id": id, "fields": { "title": title } } })
+        });
+        let merge = json!({ "ref": list, "base": 0, "changes": changes.collect::<Vec<_>>() });
+        stage.ok(&stage.dana, "merge", merge).await;
+        let past = json!({ "ref": list, "limit": 1 });
+        let past = stage.ok(&stage.dana, "history", past).await;
+        past["items"][0]["change"].clone()
+    };
+    for (titles, may) in [
+        // Whether it is valid is asked again, with nobody as the caller.
+        (["stale", "stale"], true),
+        (["reserved", "stale"], false),
+        (["stale", "reserved"], false),
+    ] {
+        set(&titles).await;
+        let plain = set(&["plain", "plain"]).await;
+        let undo = json!({ "changes": [plain] });
+        let done = stage.ok(&sam, "undo", undo).await;
+        let why = if may { vec![] } else { vec!["list: no_access"] };
+        assert_eq!(whys(&done), why, "{titles:?}: {done}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn history_says_what_happened_in_words() {
     let (stage, sam) = office().await;

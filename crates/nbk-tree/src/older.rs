@@ -58,7 +58,13 @@ fn name_of(fields: &Fields, blob: &str) -> Option<String> {
 }
 
 impl Inner {
-    /// A record as it is, or as it was at a revision, for somebody who may see it.
+    /// A record as it is, or as it was at a revision.
+    ///
+    /// Somebody may have changed it so that others no longer see something: a
+    /// password in a message, or an event that became private. No driver can say
+    /// that about the past. So how it was is only for whoever made it that way and
+    /// for whoever changed it from that, because they have seen it. That goes for
+    /// Admins too. They can take the change back, and then everybody sees that.
     pub fn record_at(
         &self,
         me: &Me,
@@ -80,6 +86,15 @@ impl Inner {
             return Err(missing());
         }
         let history = self.history_of(at, &eyes, kind, id)?;
+        let since = history.iter().take_while(|was| was.rev > rev).count();
+        if since == 0 {
+            // It is still the same.
+            return Ok((rev, record.ok_or_else(missing)?));
+        }
+        let mine = |was: &Was| was.by.user.as_deref() == Some(me.id().as_str());
+        if !history[since - 1..].iter().take(2).any(mine) {
+            return Err(missing());
+        }
         let fields = at_revision(record.map(|record| record.fields), history, rev);
         let mut record = Record::new(kind, id);
         record.fields = fields.ok_or_else(missing)?;
@@ -113,8 +128,7 @@ impl Inner {
                 sized(name_of(&record.fields, blob).unwrap_or_else(|| "file".into()))
             }
             None => {
-                // Not what it said where they could not open it. Knowing the name
-                // of those bytes, from a list or a copy, is not having them.
+                // Its hash gives nobody a version that they cannot read anyway.
                 let mut all = self.versions_for(me, at)?.into_iter();
                 let found = all.find(|version| version.blob.id == blob);
                 Ok((at.entry.name.clone(), found.ok_or_else(missing)?.blob))
