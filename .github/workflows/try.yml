@@ -31,12 +31,17 @@ env:
 jobs:
   try:
     name: Try
-    runs-on: ${{ inputs.os }}
+    runs-on: ${{ inputs.os == 'ubuntu-latest' && vars.LINUX_RUNNER != '' && fromJSON(vars.LINUX_RUNNER) || inputs.os }}
     timeout-minutes: 60
     steps:
+      # Our own machine keeps what it built for the next job. Whatever else a job
+      # left behind goes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install 1.93.0 --profile minimal --component clippy,rustfmt && rustup default 1.93.0
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          clean: ${{ runner.environment == 'github-hosted' }}
+      - uses: ./.github/ready
+      - if: runner.environment == 'github-hosted'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -50,7 +55,7 @@ jobs:
       - if: inputs.web
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - if: inputs.web
-        run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium webkit
+        run: pnpm install --frozen-lockfile && pnpm exec playwright install $WITH_DEPS chromium webkit
       - name: The command
         env:
           RUN: ${{ inputs.run }}
