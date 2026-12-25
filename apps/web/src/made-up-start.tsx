@@ -5,10 +5,10 @@
 // messages and 300 more channels, and ?rows for a table with that many rows.
 // ?events for that many in a year, or ?events=none for nobody with a calendar.
 // ?invited brings an invitation and an answer to one. ?only=chat is the app that
-// is only that one.
+// is only that one, and ?app what every app for a phone has.
 // Never part of what a server sends.
 
-import { type Auth, madeUpDevice, Start } from '@node-black/app';
+import { type Auth, backStill, madeUpDevice, Start } from '@node-black/app';
 import { withChannels } from '@node-black/chat-web/stand-in';
 import { memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
@@ -79,9 +79,12 @@ if (innerWidth >= 700) {
 }
 
 if (asked.get('plug') === 'off') setTimeout(() => played.plug(false), 400);
-Object.assign(window, { wire: played });
+Object.assign(window, { wire: played, backStill });
 
 const drivers = [...DRIVERS, madeUp];
 const keep = memoryKeep();
 const signIn = auth();
-export default () => <Start {...(asked.get('only') && { only: asked.get('only') ?? '' })} wire={wire} auth={signIn} drivers={drivers} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;
+// With ?app it is inside an app for a phone, where the page has another address
+// than the server, and there is a sheet for sending things.
+const inApp = asked.has('app') ? { origin: 'https://files.example.org', share: (what: object) => { Object.assign(window, { sent: what }); } } : { share: null };
+export default () => <Start {...inApp} {...(asked.get('only') && { only: asked.get('only') ?? '' })} wire={wire} auth={signIn} drivers={drivers} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;

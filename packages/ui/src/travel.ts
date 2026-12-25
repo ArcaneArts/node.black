@@ -12,9 +12,11 @@ export const grows = (id: string): CSSProperties | undefined => (growing === id 
 export const growsPicture = (id: string): CSSProperties | undefined => (growing === id ? { viewTransitionName: 'grows-picture' } : undefined);
 
 /** For the app's router: draws the way from one address to the next. `redraw`
- * draws the old page once more, so the thing that moves is marked in it. */
-export function travel(change: () => void, { from, redraw }: { from?: string | undefined; redraw?: () => void } = {}): void {
+ * draws the old page once more, so the thing that moves is marked in it. With
+ * `still` nothing moves, because a finger has done that already. */
+export function travel(change: () => void, { from, redraw, still = false }: { from?: string | undefined; redraw?: () => void; still?: boolean } = {}): void {
   if (from !== undefined) growing = from;
+  if (still) return flushSync(change);
   if (isCalm() || !document.startViewTransition) {
     change();
     return;

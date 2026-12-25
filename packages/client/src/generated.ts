@@ -677,6 +677,12 @@ export type Me = {
 /** What came of changes that were made somewhere else. */
 export type Merged = {
   /**
+   * Records that were to be removed and are still there, because somebody
+   * had changed them since. An edit is worth more than a removal by a
+   * device that did not know of it.
+   */
+  kept: Ref[];
+  /**
    * Values that somebody else had changed in the meantime. The ones that
    * were sent took their place, because they came last.
    */
@@ -1819,6 +1825,12 @@ export interface Operations {
       base: number;
       /** The changes, in order. */
       changes: Change[];
+      /**
+       * Later revisions that this same device made, from the answers it got
+       * since. Whatever else changed after `base` is news to it. Left out,
+       * everything you did yourself counts as known.
+       */
+      mine?: number[] | null | undefined;
       /** The node. */
       ref: Target;
     };

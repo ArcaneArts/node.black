@@ -1,7 +1,7 @@
 // What hangs on a message: files, pictures, and a card for everything it leads
 // to. A card is alive: it says what is going on with that thing right now.
 
-import { download, toRef, useAddress, useKinds } from '@node-black/app';
+import { download, toRef, useAddress, useKinds, useLinks } from '@node-black/app';
 import { type Entry, isRef, refInto, refToRecord, useAskAll, useClient } from '@node-black/client';
 import { List, type Row, type Shot, Shots, size } from '@node-black/ui';
 import { File } from 'lucide-react';
@@ -14,7 +14,9 @@ export function Carried({ node, said }: { node: Entry; said: Pick<Said, 'id' | '
   const client = useClient();
   const { leadOf, coverOf, nameOf, nowOf } = useKinds();
   const address = useAddress();
-  const links = useMemo(() => linkedIn(said.text, location.origin).filter((ref) => !said.files.includes(ref) && ref !== node.ref), [said.text, said.files, node.ref]);
+  // In an app for a phone the page has another address than the server.
+  const home = useLinks().to('/').replace(/\/$/, '');
+  const links = useMemo(() => linkedIn(said.text, home).filter((ref) => !said.files.includes(ref) && ref !== node.ref), [said.text, said.files, node.ref, home]);
   const refs = useMemo(() => [...said.files, ...links], [said.files, links]);
   const found = useAskAll('get', refs.map((ref) => ({ ref })));
   const open = found.map(({ data }) => (data && data.level !== null && data.kind !== 'user' ? data : undefined));

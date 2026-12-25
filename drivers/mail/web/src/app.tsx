@@ -1,6 +1,6 @@
 // The Mail app: every inbox somebody can open, together or one by one.
 
-import { type AppScreen, go, replace, toApp, useOfflineStrip } from '@node-black/app';
+import { type AppScreen, go, replace, toApp, useLinks, useOfflineStrip } from '@node-black/app';
 import { type Entry, newId, nodeOf, partOf, refOf, Unreachable, useAskAll, useClient, useList, useRecords } from '@node-black/client';
 import { Act, type Action, type Acts, Browse, Find, type LetterSize, Loading, Nothing, NotHere, openMenu, Screen, Split, Strip, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
 import { Mail, Pencil, Settings } from 'lucide-react';
@@ -28,6 +28,7 @@ function readAt(at: string): { view: string; ref: string | undefined; thread: st
 
 export default function MailApp({ at, open }: AppScreen) {
   const client = useClient();
+  const links = useLinks();
   const words = useWords();
   const phone = useWidth() === 'phone';
   const offline = useOfflineStrip();
@@ -105,7 +106,7 @@ export default function MailApp({ at, open }: AppScreen) {
   const { items: lists } = useList('find', { shape: 'tasks' });
   const { items: calendars } = useList('find', { shape: 'events' });
   const all = useMemo(() => talkActs({
-    client,
+    client, links,
     answer: (talk) => {
       void client.ask('query', { ref: talk.inbox.ref, query: { kind: 'message', only: [{ field: 'thread', is: 'equal', value: talk.id }], sort: [{ field: 'at', down: true }], limit: 20 } }).then(({ items }) => {
         const letters = items.map((one) => letterOf(talk.inbox, one));
