@@ -73,9 +73,9 @@ export interface ClientOptions {
  * among them: a change that arrives hours late is worse than an error. */
 const WAITS: ReadonlySet<OpId> = new Set<OpId>(['create', 'link', 'move', 'trash', 'restore', 'write', 'merge', 'comment', 'set_comment', 'react', 'resolve', 'see_notices']);
 /** These look at everything, so any change may matter to them. */
-const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'backlinks', 'activity', 'changes', 'shared', 'list_trash', 'opened', 'opened_by', 'get_usage', 'users', 'connections', 'undo_since']);
+const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'suggest', 'backlinks', 'activity', 'changes', 'shared', 'list_trash', 'opened', 'opened_by', 'get_usage', 'users', 'connections', 'undo_since']);
 /** Not worth keeping on the device, or wrong as soon as it is old. */
-const FLEETING: ReadonlySet<OpId> = new Set<OpId>(['here', 'search', 'opened', 'opened_by', 'changes', 'connections']);
+const FLEETING: ReadonlySet<OpId> = new Set<OpId>(['here', 'search', 'suggest', 'opened', 'opened_by', 'changes', 'connections']);
 /** What is about no node, and what it changes. */
 const AFTER: Partial<Record<OpId, readonly OpId[]>> = { see_notices: ['me', 'notices'], set_quiet: ['get_notice_settings'], silence: ['get_notice_settings'], set_user: ['me'] };
 const FAST = 40;
@@ -247,6 +247,12 @@ export class Client {
     if (!isPage(held.base) || held.base.next === null || held.fetching) return;
     held.want = held.base.items.length + 1;
     void this.fetch(held, true);
+  }
+
+  /** Asks again for something that is on screen, when nothing changed that this
+   * could hear of. */
+  again<O extends OpId>(op: O, input: Input<O>): void {
+    this.refresh(this.hold(op, input), 0);
   }
 
   /** Asks once. Without a connection it answers with what this device has. */
@@ -586,7 +592,8 @@ export class Client {
       const answer: unknown = await this.wire.run(held.op, { ...held.input, ...(after !== undefined && { after }) } as Input<OpId>);
       this.heard();
       if (!isPage(answer)) return answer;
-      all = { items: all ? [...all.items, ...answer.items] : answer.items, next: answer.next };
+      // What else it says, such as whether there may be more soon, is newest at the end.
+      all = { ...answer, items: all ? [...all.items, ...answer.items] : answer.items };
       if (answer.next === null || all.items.length >= held.want) {
         held.want = Math.max(held.want, all.items.length);
         return all;

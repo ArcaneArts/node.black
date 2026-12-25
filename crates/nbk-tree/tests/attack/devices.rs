@@ -8,6 +8,7 @@ use nbk_core::{
 };
 use nbk_driver::{Value, json};
 use nbk_sync::{Clock, Device, Ran, Server, Settings, Step};
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::SeqCst};
 use std::time::Duration;
@@ -20,11 +21,19 @@ struct Wire {
     tree: nbk_tree::Tree,
     key: String,
     on: AtomicBool,
+    /// Something is wrong with the server, and it says so each time.
+    broken: AtomicBool,
+    /// How often it was asked.
+    asked: AtomicU64,
     rt: Handle,
 }
 
 impl Wire {
     fn enter(&self) -> Result<nbk_core::Caller> {
+        self.asked.fetch_add(1, SeqCst);
+        if self.broken.load(SeqCst) {
+            return Err(Error::broken("the disk of the server is gone"));
+        }
         if !self.on.load(SeqCst) {
             let what = "the server".into();
             return Err(Error::Unavailable { what });
@@ -67,7 +76,8 @@ struct Laptop {
     device: Device,
     wire: Arc<Wire>,
     clocks: Arc<Clocks>,
-    _folder: tempfile::TempDir,
+    folder: tempfile::TempDir,
+    connection: String,
 }
 
 impl Laptop {
@@ -78,11 +88,13 @@ impl Laptop {
             limits: Limits::NONE,
             until: None,
         };
-        let (_, key) = ground.tree.admit(of, admit).await.unwrap();
+        let (connection, key) = ground.tree.admit(of, admit).await.unwrap();
         let wire = Arc::new(Wire {
             tree: ground.tree.clone(),
             key,
             on: AtomicBool::new(true),
+            broken: AtomicBool::new(false),
+            asked: AtomicU64::new(0),
             rt: Handle::current(),
         });
         let clocks = Arc::new(Clocks(ground.clock.clone(), AtomicU64::new(1)));
@@ -93,11 +105,13 @@ impl Laptop {
         };
         let device =
             Device::open_with(folder.path(), wire.clone(), settings, clocks.clone()).unwrap();
+        let connection = connection.id.to_string();
         let laptop = Self {
             device,
             wire,
             clocks,
-            _folder: folder,
+            folder,
+            connection,
         };
         laptop.catch_up();
         laptop
@@ -151,6 +165,23 @@ impl Laptop {
         block_in_place(|| self.device.always(&at, true)).unwrap();
         self.catch_up();
     }
+}
+
+/// The files in a folder that have a word in them.
+fn with_word(folder: &Path, word: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for file in std::fs::read_dir(folder).unwrap() {
+        let path = file.unwrap().path();
+        if path.is_dir() {
+            out.extend(with_word(&path, word));
+        } else {
+            let bytes = std::fs::read(&path).unwrap();
+            if bytes.windows(word.len()).any(|at| at == word.as_bytes()) {
+                out.push(path.display().to_string());
+            }
+        }
+    }
+    out
 }
 
 /// Everything somebody can read below a folder, as one text.
@@ -259,4 +290,159 @@ async fn a_change_to_what_one_may_only_read_shows_it_to_nobody() {
     laptop.catch_up();
     let told = all_text(&ground, &kim, "/team").await;
     assert!(!told.contains("zebra"), "Kim reads: {told}");
+}
+
+/// A laptop that always syncs `/work`, with a file and a board in it, and what
+/// Sam can do about them.
+struct Away {
+    ground: Ground,
+    sam: nbk_core::Caller,
+    laptop: Laptop,
+    board: String,
+    plan: String,
+}
+
+impl Away {
+    async fn new(until: Option<i64>) -> Self {
+        let ground = Ground::new().await;
+        let sam = ground.person("Sam").await;
+        ground.make("/", "work", "folder").await;
+        ground.make("/", "closed", "folder").await;
+        ground.make("/work", "deep", "folder").await;
+        let board = ground.make("/work/deep", "board", "board").await;
+        let plan = ground.text("/work/deep", "plan.txt", "a zebra").await;
+        let add = json!({ "ref": board, "action": "add", "input": { "title": "an okapi" } });
+        ground.ok(&ground.dana, "call", add).await;
+        let until = until.map(|until| ground.now() + until);
+        let share = json!({ "ref": "/work", "user": "sam", "level": "read", "until": until });
+        ground.ok(&ground.dana, "share", share).await;
+        let laptop = Laptop::new(&ground, &sam.user).await;
+        laptop.always("/work");
+        let _ = laptop.run("query", notes_of(&board));
+        laptop.catch_up();
+        let away = Self {
+            ground,
+            sam,
+            laptop,
+            board,
+            plan,
+        };
+        assert_eq!(away.shows().len(), 4, "{:?}", away.shows());
+        away.laptop.go_away();
+        away
+    }
+
+    /// What the laptop still shows, and still has.
+    fn shows(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let about = json!({ "ref": self.board });
+        if self.laptop.run("get", about).is_ok() {
+            out.push("the board still opens".into());
+        }
+        if let Ok(read) = self.laptop.run("read", json!({ "ref": self.plan })) {
+            out.push(format!("the file still opens: {}", read["text"]));
+        }
+        if let Ok(found) = self.laptop.run("query", notes_of(&self.board)) {
+            out.push(format!("the records are still there: {}", found["items"]));
+        }
+        let contents = self.laptop.folder.path().join("contents");
+        for file in with_word(&contents, "zebra") {
+            out.push(format!("what was in the file is still in {file}"));
+        }
+        out
+    }
+}
+
+fn notes_of(board: &str) -> Value {
+    json!({ "ref": board, "query": { "kind": "note" } })
+}
+
+/// "Took our access away: the device lets go of everything." In every way there
+/// is to take it, while the device was away.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_lets_go_of_what_was_taken() {
+    let mut wrong = Vec::new();
+    for how in ["unshare", "time", "limited", "moved", "trashed", "deleted"] {
+        let away = Away::new((how == "time").then_some(100_000)).await;
+        let (ground, dana) = (&away.ground, &away.ground.dana);
+        match how {
+            "unshare" => ground.unshare("/work", "sam").await,
+            "limited" => {
+                let limit = json!({ "ref": "/work/deep", "on": true });
+                ground.ok(dana, "limit", limit).await;
+            }
+            "moved" => {
+                let to = json!({ "ref": "/work/deep", "to": "/closed" });
+                ground.ok(dana, "move", to).await;
+            }
+            "trashed" => {
+                ground.ok(dana, "trash", json!({ "ref": "/work" })).await;
+            }
+            _ => ground.wait(100_000),
+        }
+        away.laptop.come_back();
+        // It asks again now and then.
+        away.laptop.catch_up();
+        wrong.extend(away.shows().iter().map(|what| format!("{how}: {what}")));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Sam's account was turned off, or this laptop was cut off. The server says so
+/// each time the laptop asks.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_of_somebody_who_is_out_shows_nothing() {
+    let mut wrong = Vec::new();
+    for how in ["turned off", "cut off"] {
+        let away = Away::new(None).await;
+        let ground = &away.ground;
+        if how == "turned off" {
+            let off = json!({ "user": "sam", "on": false });
+            ground.ok(&ground.dana, "turn_user", off).await;
+        } else {
+            let off = json!({ "id": away.laptop.connection, "on": false });
+            ground.ok(&away.sam, "set_connection", off).await;
+        }
+        away.laptop.come_back();
+        away.laptop.catch_up();
+        wrong.extend(away.shows().iter().map(|what| format!("{how}: {what}")));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A laptop has more than one account. What Sam can open here is not for whoever
+/// else signs in to it.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_else_on_the_laptop_reads_what_it_holds() {
+    use std::os::unix::fs::PermissionsExt;
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    let laptop = Laptop::new(&ground, &sam.user).await;
+    let folder = laptop.folder.path().join("new");
+    let clocks = laptop.clocks.clone();
+    let device = Device::open_with(&folder, laptop.wire.clone(), Settings::default(), clocks);
+    drop(device.unwrap());
+    let mode = std::fs::metadata(&folder).unwrap().permissions().mode();
+    assert_eq!(mode & 0o077, 0, "anybody can look into it: {mode:o}");
+}
+
+/// The server has trouble. Everybody's laptop waits longer each time before it
+/// asks again, or they would keep it from ever getting well.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_laptop_does_not_hammer_a_server_in_trouble() {
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    let laptop = Laptop::new(&ground, &sam.user).await;
+    laptop.wire.broken.store(true, SeqCst);
+    let before = laptop.wire.asked.load(SeqCst);
+    laptop.device.nudge();
+    // No time passes at all.
+    for _ in 0..1000 {
+        if let Step::Idle(_) = block_in_place(|| laptop.device.step()).unwrap() {
+            break;
+        }
+    }
+    let asked = laptop.wire.asked.load(SeqCst) - before;
+    assert!(asked < 10, "asked {asked} times in no time");
 }

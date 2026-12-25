@@ -13,7 +13,7 @@ import type { Auth } from './sign-in/auth.ts';
 import { Notices } from './notices.tsx';
 import { Closed, NodeScreen, useOfflineStrip } from './node-screen.tsx';
 import { below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
-import { load, SetupProvider, useAddress, useDevice, useKinds, useMe, useSetup } from './setup.tsx';
+import { browserSheet, load, SetupProvider, type ShareTo, useAddress, useDevice, useKinds, useMe, useSetup } from './setup.tsx';
 import { Sharing } from './sharing/sharing.tsx';
 import { NodeCard, textHosts } from './text.tsx';
 import { Tree } from './tree/tree.tsx';
@@ -33,14 +33,21 @@ export interface AppProps {
   device?: Device;
   theme?: Theme;
   titlebar?: 'browser' | 'mac';
+  /** The address of the server, for links that somebody copies or sends. Left
+   * out, that of this page. An app has to say it. */
+  origin?: string;
+  /** Opens the phone's own sheet for sending something. Left out, the one of the
+   * browser on a phone. Null for none. */
+  share?: ShareTo | null;
   /** For tests and pictures, which are always about the same moment. */
   now?: () => number;
   timeZone?: string;
   hour12?: boolean;
 }
 
-export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, theme = 'system', titlebar = 'browser', now = Date.now, timeZone, hour12 }: AppProps) {
+export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, theme = 'system', titlebar = 'browser', origin = location.origin, share, now = Date.now, timeZone, hour12 }: AppProps) {
   const [here] = useState(() => device ?? browserTab());
+  const [sheet] = useState(browserSheet);
   // The looks are small and wanted at the first press, so they come early.
   useEffect(() => {
     const timer = setTimeout(() => { for (const one of drivers.flatMap((each) => Object.values(each.kinds))) void one.look?.().catch(() => {}); }, 300);
@@ -57,7 +64,7 @@ export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, 
   }), [wire, me]);
   return (
     <ClientProvider client={client}>
-      <SetupProvider drivers={drivers} device={here} only={only} auth={auth} signedOut={(why) => onSignedOut?.(why)}>
+      <SetupProvider drivers={drivers} device={here} only={only} auth={auth} origin={origin} share={share === undefined ? sheet : (share ?? undefined)} signedOut={(why) => onSignedOut?.(why)}>
         <Hosted theme={theme} now={now} timeZone={timeZone} hour12={hour12} titlebar={titlebar} />
       </SetupProvider>
     </ClientProvider>
@@ -99,8 +106,8 @@ function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
     { name: 'Apps', places: appPlaces },
     { name: 'Always synced', places: kept.map((one): Place => ({ ...leadOf(one), id: `kept-${one.ref}`, name: one.name, to: address(one), sync: device.of(one.ref) })) },
   ];
-  const tabs = only ? appPlaces.filter((one) => one.id === `app-${only}`) : [top, { ...shared, name: 'Shared' }, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
-  const at = route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : 'tree';
+  const tabs = only ? [...appPlaces.filter((one) => one.id === `app-${only}`), notices, mine].filter((one) => one !== undefined) : [top, { ...shared, name: 'Shared' }, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
+  const at = route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree';
 
   const search = useMemo(() => async (text: string): Promise<readonly Hit[]> => {
     if (!text) return (await client.ask('activity', { limit: 30 })).items.flatMap((one, i, all): Hit[] => (all.findIndex((each) => each.ref === one.ref) === i ? [{ id: one.ref, name: one.name, to: toRef(one.ref), icon: undefined }] : []));
@@ -233,8 +240,11 @@ function NodePage({ node, at }: { node: Entry; at: Part }) {
   const { web, appOf, nameOf: called, shut } = useKinds();
   const address = useAddress();
   const route = useRoute();
+  const { only } = useSetup();
   const app = appOf(node.kind);
-  const own = web(node.kind)?.screen;
+  const screen = web(node.kind)?.screen;
+  // In an app for one job, what it is about opens in it.
+  const own = only !== undefined && app?.id === only ? undefined : screen;
   const away = !own && app && node.level !== null && !route.query.has('files');
   useEffect(() => {
     if (away) replace(address(node, { at }));

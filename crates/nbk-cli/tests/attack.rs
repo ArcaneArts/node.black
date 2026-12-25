@@ -544,4 +544,26 @@ fn a_private_event_says_busy_and_nothing_else() {
         }
     }
     assert!(told.is_empty(), "{}", told.join("\n"));
+
+/// Following another calendar takes an Admin, because nobody can put anything of
+/// their own in it after that. Lee has Write.
+#[test]
+fn a_calendar_follows_another_only_if_an_admin_says_so() {
+    let (_server, sam) = start();
+    let lee = person(&sam, "Lee");
+    let at = sam.make("/", "team", "calendar", json!({}));
+    sam.share(&at, &lee, "write");
+    let follow = json!({ "address": "https://example.org/a.ics" });
+    let follow = json!({ "ref": at, "action": "subscribe", "input": follow });
+    let refused = lee.run("call", follow);
+    assert_eq!(refused.status, 403, "{refused:?}");
+    let feed = json!({ "kind": "feed", "id": "feed", "fields": { "every": 6 } });
+    let merge = json!({ "ref": at, "base": 0, "changes": [{ "put": feed }] });
+    let merged = lee.run("merge", merge);
+    let new = json!({ "title": "Lunch", "start": "2026-12-28T12:00" });
+    let new = sam.run("call", json!({ "ref": at, "action": "add", "input": new }));
+    assert_ne!(
+        merged.status, 200,
+        "{merged:?}, and Sam's own event: {new:?}"
+    );
 }
