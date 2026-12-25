@@ -14,7 +14,7 @@ use crate::central::{Heard, read_json, write_json};
 use crate::db::{Db, IfMissing};
 use crate::note::Note;
 use crate::types::{Rev, Save, Saved, Seen, Was};
-use crate::{Result, hold};
+use crate::{Hash, Result, hold};
 use nbk_driver::Moved;
 use nbk_driver::{Query, Record, Tally, Value};
 use rusqlite::params;
@@ -69,6 +69,11 @@ impl NodeFile {
             .read(|conn| save::answered(conn, &self.node, request))
     }
 
+    /// Every blob this node mentions, or did once.
+    pub fn blobs(&self) -> Result<Vec<Hash>> {
+        self.db.read(meet::blobs)
+    }
+
     /// The number of the last note this file ever had. 0 if nothing was ever
     /// saved in here, and 1 if there is only what it was made with.
     pub fn noted(&self) -> Result<i64> {
@@ -80,10 +85,14 @@ impl NodeFile {
     /// what the central database does not know and what no waiting note says any
     /// more, as one note.
     pub fn meet(&self, heard: Heard) -> Result<Option<Note>> {
-        let (rev, noted) = self.db.read(about)?;
-        if rev < heard.inside || noted < heard.told {
+        let (rev, mut noted) = self.db.read(about)?;
+        let older = rev < heard.inside || noted < heard.told;
+        // As many notes and yet more revisions: this file is from another day.
+        let other = rev > heard.inside && noted <= heard.told;
+        if older || other {
             self.db.write(move |conn| meet::count_on(conn, heard))?;
             passed!("an older node file counts on");
+            noted = self.noted()?;
         }
         if noted <= heard.told {
             return Ok(None);
