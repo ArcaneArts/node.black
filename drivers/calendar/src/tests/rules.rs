@@ -5,6 +5,7 @@ use crate::rule::{Ends, Rule};
 use crate::walk::Walk;
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
+use std::time::{Duration, Instant};
 
 fn clock(text: &str) -> DateTime {
     DateTime::strptime("%Y%m%dT%H%M%S", text).unwrap()
@@ -136,4 +137,28 @@ fn looking_far_ahead_is_quick() {
     let mut walk = walk(&rule, clock("20261224T100000"), Some(far));
     walk.next();
     assert!(walk.tried() < 3, "{} periods", walk.tried());
+}
+
+/// Files from strangers can ask for any of these.
+#[test]
+fn a_rule_made_to_be_endless_work_is_not() {
+    let started = Instant::now();
+    let long_ago = clock("16010101T000000");
+    let now = clock("20261225T000000");
+    for rule in [
+        "FREQ=SECONDLY;COUNT=4294967295",
+        "FREQ=MINUTELY;COUNT=4294967295",
+        "FREQ=DAILY;COUNT=4294967295;BYMONTH=2;BYMONTHDAY=29",
+    ] {
+        let rule: Rule = rule.parse().unwrap();
+        let _ = walk(&rule, long_ago, Some(now)).take(10).count();
+    }
+    // One second a day, for more than five years.
+    let rule: Rule = "FREQ=SECONDLY;BYHOUR=23;BYMINUTE=59;BYSECOND=58"
+        .parse()
+        .unwrap();
+    let found: Vec<_> = walk(&rule, long_ago, Some(now)).take(2_000).collect();
+    assert_eq!(found[0], clock("20261225T235958"));
+    assert_eq!(found[1_999], clock("20320615T235958"));
+    assert!(started.elapsed() < Duration::from_secs(20));
 }
