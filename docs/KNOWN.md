@@ -130,7 +130,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Things from other drivers show at most 500 for the days in sight.
 - Calendars in the list cannot be put in another order or in groups.
 - The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
-- The tree cannot say yet which records changed, so a calendar app reads the versions of all events each time it asks for news.
 - CalDAV was tested with requests in the shape that Apple, DAVx5 and Thunderbird send, and with none of those programs.
 - The order of calendars in Apple Calendar is not kept.
 - A reminder that somebody sets for themselves in the app reaches a calendar app only when it reads the whole calendar again, or when the event changes as well.
@@ -254,6 +253,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A branch can be brought up to date with a merge, not with a rebase.
 - A line that a comment is about is lost if the file was renamed and more than half of it changed.
 - Whoever may write can report a check. There is no way to say that only a certain program may.
+- Pull requests, searching in code, who wrote a line, and editing a file have no page yet. The command line, AIs and scripts have all of them.
+- A comment can be about a file and not yet about a line of it.
+- With more than 500 branches, the list has the first 500 by name. A link to a file on another one says that there is no such branch.
+- Whoever is in a commit is shown by the name in it, with an empty ring and not the face of an account. Anybody can write any name into a commit.
+- Where a folder has a very long history, the last change of some files is left out, because looking for it stops after five seconds.
 
 ## Server
 
@@ -262,6 +266,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
 - At most half of the open files the system allows are connections; the other half is for the store and for uploads and downloads. When that many are open and all belong to people who are signed in, a new one is turned away. When some are strangers who have not signed in, the stranger who has been connected longest makes room.
 - When many people from many networks guess passwords at once, a person signing in for the first time from a new browser may be told to wait a few seconds and try again, because password checks use a lot of memory and only a few run at once. A browser that signed in before, and anybody already signed in, has a lane of its own and is never held up by guessing.
+- A program that signs in with a key, such as a Git or calendar app, and anybody holding a link, is remembered only while the server runs, not across a restart the way a signed-in browser is. So just after a restart, while a stranger guesses the tries of that one account or link from many places, the program or the holder may be told to wait, at most half a minute at a time, until one try gets through and it is remembered again. Its own network's tries are counted apart, so the guessing from elsewhere only delays it and cannot shut it out.
 - Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
 - A connection that takes nothing of what the server sends for five minutes is closed. Bytes in either direction count, so a slow download, a long clone or a long push is fine as long as something keeps moving.
 - Reading the text of a crafted office file (a tiny `.docx` whose XML is enormous) can take up to half a gigabyte in the reader, and the few readers that run at once can be busy with it for several seconds. Somebody with Read on a folder that holds such a file could ask for its text many times and make everyone's file reads wait a few seconds. The readers are limited in number and memory, so it ends. This is in `nbk-formats`.

@@ -1,0 +1,144 @@
+// Repositories and the Code app, used the way a person would.
+
+import { type Check, desktop, must, phone, same } from '@node-black/ui/testing';
+import type { Page } from 'playwright';
+
+const CODE = '/at/projects/api/code';
+const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
+const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1, exact: true }).waitFor();
+const where = (page: Page) => page.evaluate(() => decodeURIComponent(location.pathname + location.search));
+const tab = (page: Page, name: RegExp) => page.getByRole('tab', { name });
+const text = (page: Page, words: string) => page.locator('.cm-content', { hasText: words }).first().waitFor();
+
+export const CODE_CHECKS: readonly Check[] = [
+  {
+    name: 'code: the files with what last changed them, and the README with its picture and links', at: CODE, on: desktop,
+    async run(page) {
+      await page.locator(row('Cargo.toml')).waitFor();
+      same(await page.locator('[role=row] b').allInnerTexts(), ['src', 'docs', 'tools', 'README.md', 'Cargo.toml'], 'folders first');
+      await page.locator(row('tools')).getByText('Add a script that makes bookings up').waitFor();
+      await page.waitForFunction(() => (document.querySelector<HTMLImageElement>('.ed-picture img')?.naturalWidth ?? 0) > 0);
+      await page.getByText('handbook', { exact: true }).click();
+      await heading(page, 'handbook.md');
+      same(await where(page), `${CODE}/main/docs/handbook.md`, 'where a link in it leads');
+      await page.getByText('the beginning', { exact: true }).click();
+      await heading(page, 'README.md');
+    },
+  },
+  {
+    name: 'code: another branch, whose name has a slash in it, also after loading the page again', at: `${CODE}/main/src`, on: desktop,
+    async run(page) {
+      await page.locator(row('tide.rs')).getByText('Put three boats in the harbor').waitFor();
+      await page.getByRole('button', { name: 'Branch' }).click();
+      await page.getByRole('option', { name: 'tide/real-water' }).click();
+      await page.locator(row('tide.rs')).getByText('Let the water rise and fall').waitFor();
+      same(await where(page), `${CODE}/tide/real-water/src`, 'the same folder on it');
+      await page.locator(row('tide.rs')).dblclick();
+      await text(page, 'const BETWEEN');
+      await page.reload();
+      await text(page, 'const BETWEEN');
+      // Up in the path is the branch itself, which has an address that can be
+      // loaded.
+      await page.goto(new URL(`${CODE}?at=tide/real-water`, page.url()).href);
+      await page.locator(row('tests')).waitFor();
+      await page.getByRole('link', { name: 'The same on main' }).click();
+      await page.locator(row('tests')).waitFor({ state: 'detached' });
+    },
+  },
+  {
+    name: 'code: a file in its colors, and links to lines and to one version', at: `${CODE}/main/src/harbor/mod.rs`, on: desktop,
+    async run(page) {
+      await page.locator('.tok-keyword', { hasText: 'pub' }).first().waitFor();
+      same(await page.getByRole('textbox', { name: 'mod.rs' }).getAttribute('contenteditable'), 'false', 'can be typed in');
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      const copied = () => page.evaluate(() => navigator.clipboard.readText());
+      await page.locator('.cm-line', { hasText: 'pub struct Boat' }).click();
+      await page.keyboard.down('Shift');
+      await page.locator('.cm-line', { hasText: 'pub depth: u16' }).click();
+      await page.keyboard.up('Shift');
+      await page.getByRole('button', { name: /^More/ }).first().click();
+      await page.getByRole('menuitem', { name: 'Copy link to these lines' }).click();
+      await page.getByText('Link copied').first().waitFor();
+      const lines = await copied();
+      must(lines.endsWith('/node/code/main/src/harbor/mod.rs?line=8-12'), `the link is ${lines}`);
+      await page.goto(lines);
+      await page.locator('.cm-activeLineGutter', { hasText: '12' }).first().waitFor();
+      await page.getByRole('button', { name: /^More/ }).first().click();
+      await page.getByRole('menuitem', { name: 'Copy link to this version' }).click();
+      await page.waitForFunction(async (old) => (await navigator.clipboard.readText()) !== old, lines);
+      const fixed = await copied();
+      must(/\/node\/code\/[0-9a-f]{40}\/src\/harbor\/mod\.rs$/.test(fixed), `the link is ${fixed}`);
+      await page.goto(fixed);
+      await text(page, 'pub struct Boat');
+    },
+  },
+  {
+    name: 'code: the history of a file, a commit with what it changed, and all files as they were', at: `${CODE}/main/src/harbor/mod.rs`, on: desktop,
+    async run(page) {
+      await page.getByRole('button', { name: 'History of this file' }).click();
+      await page.locator(row('Put three boats in the harbor')).waitFor();
+      same(await page.locator('[role=row] b').count(), 2, 'commits that changed it');
+      await page.locator(row('Put three boats in the harbor')).dblclick();
+      await page.getByRole('heading', { name: 'Put three boats in the harbor' }).waitFor();
+      await page.getByText('Old Mary needs 140 centimeters.').waitFor();
+      await page.getByRole('button', { name: /^mod\.rs/ }).click();
+      await page.locator('.cm-deletedChunk', { hasText: 'Vec::new()' }).waitFor();
+      await page.locator('.cm-changedLine', { hasText: 'Every boat that is not out right now.' }).waitFor();
+      await page.getByRole('link', { name: 'All files at this commit' }).click();
+      await page.locator(row('src')).waitFor();
+      same(await page.locator(row('tools')).count(), 0, 'what came later');
+      await page.goBack();
+      await page.getByRole('heading', { name: 'Put three boats in the harbor' }).waitFor();
+      await page.goBack();
+      await page.locator(row('Begin with an empty harbor')).waitFor();
+    },
+  },
+  {
+    name: 'code: branches with how far they are, and tags', at: CODE, on: desktop,
+    async run(page) {
+      await tab(page, /Branches/).click();
+      await page.locator(row('tide/real-water')).getByText('2 ahead, 1 behind').waitFor();
+      await page.locator(row('paper')).getByText('1 ahead, 4 behind').waitFor();
+      await page.getByRole('link', { name: /v0\.1\.0/ }).click();
+      await page.locator(row('src')).waitFor();
+      same(await page.locator(row('docs')).count(), 0, 'what came later');
+      await tab(page, /History/).click();
+      await page.locator(row('Begin with an empty harbor')).waitFor();
+      same(await page.locator('[role=row] b').count(), 1, 'commits until then');
+    },
+  },
+  {
+    name: 'code: the menu has what people do, and not every question the screen asks', at: CODE, on: desktop,
+    async run(page) {
+      await page.locator(row('src')).waitFor();
+      await page.getByRole('button', { name: /^More/ }).first().click();
+      await page.getByRole('menuitem', { name: 'New branch' }).waitFor();
+      same(await page.getByRole('menuitem', { name: /List branches|Search code|Changed lines/ }).count(), 0, 'questions');
+      await page.getByRole('menuitem', { name: 'Clone' }).click();
+      must((await page.getByRole('dialog').innerText()).replace(/\s/g, '').includes('/git/projects/api/code.gitcode'), 'no address to clone');
+    },
+  },
+  {
+    name: 'code: the app finds every repository, and goes back to its list', at: '/apps/code', on: desktop,
+    async run(page) {
+      await page.locator(row('code')).dblclick();
+      await page.locator(row('Cargo.toml')).waitFor();
+      same(await where(page), CODE, 'address');
+    },
+  },
+  {
+    name: 'code: an app that is only this one opens files, history and commits in it', at: '/apps/code?only=code', on: phone,
+    async run(page) {
+      await page.locator(row('code')).tap();
+      await page.locator(row('src')).tap();
+      await page.locator(row('main.rs')).waitFor();
+      await tab(page, /History/).tap();
+      await page.locator(row('Say which port to use')).tap();
+      await page.getByRole('heading', { name: 'Say which port to use' }).waitFor();
+      must((await where(page)).startsWith('/apps/code?open='), 'it left the app');
+      await page.goBack();
+      await page.goBack();
+      await page.locator(row('main.rs')).waitFor();
+    },
+  },
+];
