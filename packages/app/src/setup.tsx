@@ -46,6 +46,10 @@ export function load<P>(screen: Lazy<P>): LazyExoticComponent<ComponentType<P>> 
   return made;
 }
 
+/** Whether the server has it. What is still being made or sent has no revision,
+ * and there is nothing to ask about it. */
+export const isMade = (node: Pick<Entry, 'ref' | 'rev' | 'level'>): boolean => node.rev !== null || node.level === null || node.ref.includes('/');
+
 export interface Kinds {
   /** From the manifest, once it is known. */
   kind: (id: string) => Kind | undefined;
@@ -92,11 +96,11 @@ export function useKinds(): Kinds {
       leadOf: (node) => {
         const web = webs.get(node.kind);
         if (node.level === null && !web?.open) return { icon: FolderLock };
-        const lead = web?.lead?.(node, addressOf(node));
+        const lead = isMade(node) ? web?.lead?.(node, addressOf(node)) : undefined;
         if (lead) return lead;
         return { icon: web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File) };
       },
-      coverOf: (node) => (node.level === null ? undefined : webs.get(node.kind)?.cover?.(node, addressOf(node))),
+      coverOf: (node) => (node.level === null || !isMade(node) ? undefined : webs.get(node.kind)?.cover?.(node, addressOf(node))),
       nowOf: (node, status) => {
         if (!status) return undefined;
         const { health } = status;
