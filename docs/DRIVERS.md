@@ -81,6 +81,8 @@ Most drivers use none of these.
 
 **A runner that takes a while.** It can save on the way. So it can say "sending" before it sends, and after a crash it knows that it was interrupted. `changed` tells it which records moved since it last looked, also through an undo or a device that was offline, which is how it finds out what it still has to pass on.
 
+**A runner that depends on everything.** While a runner works, others go on changing the node. It is only refused if one of the records it changes was changed too, because fetching mail should not start over whenever somebody reads. A runner that works something out of the rest, such as the next free number, needs more: `RunnerDef::new("later", When::Asked).whole()` is worked out again at once if anything changed since it began, as an action is. It has to be quick, does nothing outside, and saves only at its end.
+
 **A runner beside everything else.** In a node with a folder of its own, a runner that takes ten minutes would keep everybody from changing anything for ten minutes. `RunnerDef::new("copy", When::Changed).beside()` runs next to the turns. It may read the folder and must not change it, and the test checks that. Three things hold for it:
 
 - It never runs twice at once on one node, whoever asked for it.
@@ -89,11 +91,13 @@ Most drivers use none of these.
 
 [`tests/beside.rs`](../crates/nbk-driver-test/tests/beside.rs) has an example.
 
+**A request that takes long.** In a protocol of the driver's own, whoever asks decides how long the request takes. Somebody can start a push, lose their access, and send the rest hours later. So before something that cannot be taken back, ask `cx.still(Level::Write)`. It answers with what is true now: the account and the connection still work, the level is high enough, and the node is not in the trash. The latest moment is the best one. For a push that is right before the first branch moves. [`tests/still.rs`](../crates/nbk-driver-test/tests/still.rs) has an example, and in the kit `rig.give("sam", None)` takes access away in the middle. Actions need none of this, because the core looks again by itself before it saves an outcome.
+
 **Reading another node.** A driver can read another node of its own kind, such as the table a column leads to, if the caller can open it. Never for a runner, and never to change it.
 
 **A folder of its own.** A repository is a real folder on the server that Git works on. That folder and the records cannot be saved in one step, so the driver has `settle`: look at the folder, and return what the records have not heard. It runs after a push, after an action that went wrong, at every start and after a restore, and doing it twice changes nothing. Whoever pushed gets the end of the answer when the records are in line, or after ten seconds. Actions, runners and `settle` take turns on such a node. Two things never wait for a turn: requests in its own protocol, because one can take as long as a slow connection, and actions that need only Read and change nothing. Actions and pushes that changed the folder are taken back by the driver, in `undo`.
 
-**Other servers.** The core opens every connection. When someone types a password, the core keeps it and gives the driver a stand-in, a text that means nothing. Sent through the connection, it turns into the real one on the way out, also inside Base64, and only once the connection is protected. A driver can use a password and never see it. An address that a stranger wrote, such as a picture in a mail, is fetched in another way that never reaches this network.
+**Other servers.** The core opens every connection. When someone types a password, the core keeps it and gives the driver a stand-in, a text that means nothing. Sent through the connection, it turns into the real one on the way out, also inside Base64, and only once the connection is protected. A driver can use a password and never see it. An address that a stranger wrote, such as a picture in a mail, is fetched in another way that never reaches this network. How this is kept is in [DESIGN.md](DESIGN.md#other-servers).
 
 ## Asking for records
 

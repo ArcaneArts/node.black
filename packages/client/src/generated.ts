@@ -672,6 +672,14 @@ export type Me = {
   user: User;
   /** The folder everybody's account is in. */
   users: Ref;
+  /**
+   * The time zone of your account, such as `Europe/Berlin`. It counts for
+   * what happens while you are away, such as reminders. For what you do
+   * yourself, that of your device counts.
+   */
+  zone: string;
+  /** Whether you chose it. If not, it follows the device you used last. */
+  zone_chosen: boolean;
 };
 
 /** What came of changes that were made somewhere else. */
@@ -1043,6 +1051,17 @@ export type RunnerDef = {
   id: string;
   /** When it runs. */
   when: When;
+  /**
+   * What it returns depends on everything in the node, as with an action. If
+   * anything changed since the run began, nothing is saved and it runs again
+   * at once. Without this, only the records it changes are looked at, which is
+   * right for something long, such as fetching mail while people read.
+   *
+   * It is needed wherever a runner works something out of the rest, such as
+   * the next free number. Such a run should be quick, does nothing outside,
+   * and saves only once, at its end.
+   */
+  whole?: boolean | undefined;
 };
 
 /**
@@ -1077,6 +1096,11 @@ export type Settings = {
   quota: number | null;
   /** The revision they belong to. */
   rev: number;
+  /**
+   * Servers in private networks that drivers may connect to. Only the top
+   * of the organization has them, and only its Admins see them.
+   */
+  servers: string[];
 };
 
 /** What one user was given at one node. */
@@ -1708,6 +1732,17 @@ export interface Operations {
     };
     answer: Settings;
   };
+  /** Says which servers in private networks the drivers of this organization may connect to, such as one at home. They reach the public internet without this. An AI cannot do it. */
+  allow_servers: {
+    input: {
+      /**
+       * All of them, as names or addresses, with a port if only one service
+       * is meant: `nas.home.arpa`, `192.168.1.10:993`.
+       */
+      servers: string[];
+    };
+    answer: Settings;
+  };
   /** Keeps a password or key that a node uses for another server. Nobody can read it again, and neither can the node's driver. */
   set_secret: {
     input: {
@@ -1987,7 +2022,7 @@ export interface Operations {
     };
     answer: User;
   };
-  /** Changes a user's name or picture. What is left out stays. */
+  /** Changes a user's name, picture or time zone. What is left out stays. */
   set_user: {
     input: {
       /** The name of their folder. */
@@ -1998,6 +2033,12 @@ export interface Operations {
       picture?: string | null | undefined;
       /** The user. Left out, you. */
       user?: string | null | undefined;
+      /**
+       * The time zone for what happens while they are away, such as
+       * `Europe/Berlin`. An empty text lets it follow the device they used
+       * last, as it does until one is chosen. An AI or a script cannot set it.
+       */
+      zone?: string | null | undefined;
     };
     answer: User;
   };
@@ -2406,6 +2447,7 @@ export const OPERATIONS = {
   get_settings: { does: 'looks', body: 'none' },
   set_settings: { does: 'changes', body: 'none' },
   set_quota: { does: 'changes', body: 'none' },
+  allow_servers: { does: 'changes', body: 'none' },
   set_secret: { does: 'changes', body: 'none' },
   read: { does: 'looks', body: 'bytes_out' },
   write: { does: 'changes', body: 'bytes_in' },

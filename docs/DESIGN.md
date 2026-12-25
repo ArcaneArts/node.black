@@ -98,6 +98,8 @@ The core keeps the list of accounts, because access checks need it. The users dr
 - The account stays in the trash of `/users`, where nobody can open it. That is where history gets the name from. `users` lists it if asked for those who are gone.
 - **Undo** brings all of it back that nobody has changed since. It lets nothing in by itself: Sam signs in again, and AIs are switched on again one by one.
 
+**What time it is for somebody.** Each call says the time zone of the device it comes from, so "tomorrow" is the day after the one that device shows. An account keeps one as well, for what happens while nobody is there: a reminder, a rule at nine. It follows the device on which a person last did something, until they choose one. Looking at something, a screen that was left open, an AI, a script and somebody who acts as them do not move it. A zone that nobody knows is refused when it is set, and does not count in a call.
+
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
 ## Nodes
@@ -191,6 +193,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `read`, `write`, `upload`, `upload_part`, `query`, `tally`, `get_record`, `record_changes`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, `record_changes` is how a device catches up, and `call` uses an action. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
 | `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
+| `allow_servers` | Say which servers in your own network may be reached |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `get_usage`, `changes` | See what happened, and take it back |
 | `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
@@ -219,6 +222,7 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 ```
 
 - Anything that changes something is a `POST`. Its input is in the body, because addresses end up in logs. Only where contents take the body does the input go in the address. A short text can also go in the input, and then nothing is in the address.
+- The header `nbk-zone` says the time zone of the device, such as `Europe/Berlin`. The connection that stays open takes it once, as in `/v1/live?zone=Europe/Berlin`.
 - `request` is the request ID, and `act_as` is somebody to act as. Both go beside the input, everywhere.
 - An error has the fields from the one list and a `message` in words. The HTTP status follows from the error.
 - Contents come with their hash as `ETag`, their revision as `nbk-rev`, and in parts if asked. They are asked for again every time, which is cheap with the hash, because access can end.
@@ -246,7 +250,47 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 2. HTML and SVG are opened in the browser's sandbox, without scripts, without our address and without loading anything from outside.
 3. The app's own pages only run scripts from the server, and no file counts as one.
 
+### Git and calendar apps
+
+They speak protocols of their own, so they come in through [`protocols`](../crates/nbk-server/src/protocols.rs). It finds out who it is and which node they mean, and carries the bytes both ways as they come. The driver does the talking, behind the core's access check.
+
+```text
+git clone https://files.example.org/git/booking/boathouse.git    by its path
+git clone https://files.example.org/git/node:k29x.git            by its ID, which survives renaming and moving
+https://files.example.org/dav/                                   all calendars, for a calendar app
+```
+
+A calendar app usually needs only the name of the server. It finds the rest through `/.well-known/caldav`.
+
+- **They sign in with a name and a key.** The name is the one of somebody's folder. The key is made for that one app on the page of their account, and can be limited to reading or to a few folders. Cutting it off ends it with the next request. The real password never works here.
+- **Without a key there is one answer,** 401, whether something is there or not. With one, what is closed and what is not there get the same answer too.
+- **Guessing gets slow,** the same way as with passwords, and counted apart from them. Only a name and a key that were not heard before count as a guess. So an app that was cut off and keeps asking slows down nobody else in the building.
+- **Browsers are sent away,** and cookies do not count. A browser that was given a key here would send it along for any other site.
+- **What a driver answers is never a page of ours.** It comes from the same address as the app. So it cannot be HTML, a script or a style sheet, set a cookie, or lead to another host.
+- **Nothing is held in memory.** Pushing and cloning a repository with a 200 MB file in it adds less than 80 MB to the server, which a test checks. A push that breaks off leaves the branches as they were.
+
 The CLI is `nbk`. `node` belongs to Node.js, `black` is a Python formatter and `nb` is a note-taking tool.
+
+### On the command line
+
+`nbk` is the server and also everything a person can do from a terminal.
+
+```sh
+nbk login files.example.org            # opens the browser
+nbk ls /projects
+nbk put plan.md /projects              # a new file, or a new version of it
+nbk cat /projects/plan.md
+nbk share /projects dana --as write --until friday
+nbk do /team/calendar                  # what this node can do
+nbk do /team/calendar add --title Launch --start "2027-01-08 09:00"
+nbk op                                 # every operation there is
+nbk op history ref=/projects/plan.md
+```
+
+- **There is no code for any driver.** `nbk do` asks the server what a node can do and what each action takes. `nbk op` is made from the one list, so `nbk` can do whatever a person can.
+- **A program can use it.** `--json` prints the answer as it came. `NBK_SERVER` and `NBK_KEY` take the place of signing in.
+- **The key** is in a file that only its owner can read. It is never an option, because everybody on a computer can read the options of a running program.
+- What comes from the server can hold signs that move the cursor or change what stands above. They are taken out of everything that is printed, apart from the contents of a file.
 
 ### Over MCP
 
@@ -564,6 +608,28 @@ A node that syncs in its own way, such as a repository, gets a real folder. The 
 
 Passwords and keys for other services are encrypted one by one before they reach the database, with XChaCha20-Poly1305 and a key in a file of its own. A sealed secret only opens in the node it belongs to. History says that one changed and never what it was. **A backup must leave the key file out,** and somebody has to keep a copy of it elsewhere. Without it the secrets are gone, and the store says so and does not make a new key quietly.
 
+### Other servers
+
+A mail server, a calendar somebody follows, a picture in a mail: every connection to somewhere else goes through [`nbk-reach`](../crates/nbk-reach/src/lib.rs).
+
+**Where it may go.** A name is looked up once, each address is checked, and the connection goes to one that was checked. So a name cannot lead somewhere else a moment later.
+
+| Who chose the address | Public internet | Private network, or this computer |
+| --- | --- | --- |
+| A stranger, such as in a mail | Yes, with a limit of bytes and time | Never |
+| Somebody with Admin on the node | Yes, encrypted | Only a server that is on the list |
+| Another server that sends us on | Checked again each time | Never from the internet into a private network |
+
+The list belongs to the organization. Only an Admin of all of it can change it, as a person and not through an AI, because it decides what everybody's drivers can reach around the server. An entry is a name or an address, with a port if only one service is meant.
+
+Private means everything that is not certainly public: this computer, also under its public address, networks at home, what a cloud tells its own machines, and every range that is kept for something else.
+
+**Where a secret may go.** A password belongs to the servers it was tried with while somebody typed it. After that it goes nowhere else. Somebody with Write can use the inbox, and cannot point it at a server of theirs to get the password. If it was not tried right away, it belongs to the first server it goes to. An address that is secret itself, such as a private calendar's, says by itself where it belongs.
+
+It goes out only once the connection is encrypted, or if it stays in a private network that was allowed. If a server repeats a password in its answer, the driver reads `(hidden)`. It must not be the stand-in: people may read that text, and whoever knows a stand-in could write it in a mail and have it filled in.
+
+**Who is there.** Certificates are checked against the authorities the computer trusts. For a mail server at home with a certificate of its own, add its authority to the computer. There is no switch to look away.
+
 ### What is proven and what is trusted
 
 Killing a program does not imitate losing power, because the operating system still finishes its writes. So these are separate claims.
@@ -704,6 +770,28 @@ It also works from the other end. Right-click any folder you already have and ch
 
 Computers holding the same data pass pieces directly to each other when they can, and use the server when they cannot. The server always gets a complete copy.
 
+### A real folder, kept in step
+
+This is [`folder`](../crates/nbk-sync/src/folder/mod.rs) in `nbk-sync`. What was on the disk when we last looked is written down. Whatever is different there now was done by somebody at this computer, and goes out like any other change. Whatever is different in the node was done elsewhere, and is done on the disk. So a crash at any moment is found out by looking again, and never looks like somebody deleted something.
+
+| Rule | Why |
+| --- | --- |
+| What still has its name is the same thing, whatever is in it now | Most programs save by writing a new file and giving it the old name |
+| What lost its place is looked for by the number of the file, and then by its contents | A move is a move, and the history stays |
+| A file goes out once it was quiet for a moment, and only if it was the same before and after reading it | Nobody gets half of a save |
+| Something that is missing has to stay away for a moment before it counts as removed | Some programs move the old file away before they write the new one |
+| A new version is written next to its place, checked, and changes places with the old one in one step | A file in the folder is always whole, also when the disk is full |
+| What is replaced or removed is looked at once more when it is out of the way. If somebody changed it, it goes back. | People save at every moment there is |
+| If ten or more files and half of the folder are gone at once, it stops and asks | It can be a mistake, a virus or a broken disk |
+| If the folder is not there, or another one is in its place, nothing is done on either side | A disk that was taken out leaves an empty folder on some systems |
+| Links are not followed, Git repositories are left to Git, and a name that would not work elsewhere stays here and says why | Each would break something |
+
+A name that this system does not allow, such as `aux.txt` on Windows, gets one that looks alike and keeps its own everywhere else. If something that is not kept in step has the place a file should have, the file goes beside it.
+
+**A folder can go again.** Putting it away sends what was changed first, and then takes every file from the disk that the server has just as it is there. The rest stays, and people hear how many. The same happens to a folder that the app made when access is taken away or the device is cut off. A folder that somebody had before is made of their own files, and stays as it is.
+
+**What is proven.** Two people work in two real folders and in the apps at the same time, with connections that break, devices that are killed, clocks that jump and access that changes. They save the way real programs do, also in the middle of what the device is doing. At the end every byte on both disks has to be what the server has, and every version anybody saved has to be somewhere. Each rule above also has a test of its own, and most of them a flaw that the test has to notice.
+
 ### In a browser and on a phone
 
 The screens are React and Vite everywhere. In a browser that is the web app. On phones and the desktop, the same screens run inside small apps built with Tauri, one for everything and one per job, with our Rust and SQLite in each. [APPS.md](APPS.md) says how, and what was tried.
@@ -825,7 +913,7 @@ The server holds a text while somebody has it open, in [`nbk-live`](../crates/nb
 
 - **A change is confirmed once it is on the server's disk**, in a journal. The file is saved as a whole two seconds after the last letter, and every ten while somebody goes on typing. So its history has versions that make sense, not one for each letter.
 - **The history says who typed.** People who type at the same time share a version, in the name of the last one. An AI never shares one: when an AI and a person take turns, the text is saved each time it changes hands. So "Sam, through Claude" stands at the words of Claude and at no others, also if Claude was cut off before they were saved.
-- **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes.
+- **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes. It goes out when the app is back, also if nobody opens that page again. If the page is gone by then, the words go into that person's own folder.
 - **Files that are not text**, and texts above 8 MB, follow the rule for files. When two people changed them apart, both versions are kept.
 
 The tests kill the server before and after every step it takes on its disk, and at random moments under four people who type. Every word is in the file once.
@@ -1012,9 +1100,10 @@ crates/
   nbk-core        Refs, operations, access rules, errors. No I/O. Exists.
   nbk-search      The index over everything. Exists.
   nbk-store       The central database, node files, blobs, logs. Exists.
+  nbk-reach       Connections to other servers. Exists.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-live        Several people in one text at the same time. Exists.
-  nbk-sync        What a device holds, and the three ways to sync. Files and records exist.
+  nbk-sync        What a device holds, and the three ways to sync. Files, records and real folders exist.
   nbk-remote      How a device reaches its server over HTTP. Exists.
   nbk-server      Doors. HTTP and signing in exist.
   nbk-cli         The nbk program. `nbk serve` exists.
@@ -1026,6 +1115,7 @@ packages/
   app             The window, addresses, the tree and sharing, for every app
   users           The screens for people and avatars, which are part of the core
   editor          Edits Markdown, code and plain text
+  speed           Measures a running server from the outside. See SPEED.md.
 apps/
   web             The main app, in React and Vite
   shell           What the desktop and phone apps share

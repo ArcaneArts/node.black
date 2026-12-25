@@ -4,12 +4,13 @@
 import { type AppScreen, chooseIn, go, replace, toApp, toRef, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, nodeOf, partOf, refOf, refToRecord, useAsk, useClient, useList } from '@node-black/client';
 import { Act, acts, Browse, Canvas, closeMenu, Dialog, Form, Loading, Month, Nothing, OneOf, openMenu, PickOne, say, Screen, Section, show, SomeOf, type Thing, type Values, useClock, useWidth, useWords } from '@node-black/ui';
-import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronLeft, ChevronRight, Copy, FolderSearch, Globe, Layers, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronLeft, ChevronRight, Copy, FolderSearch, Globe, Layers, Pencil, Plus, Smartphone, Sparkles, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAnswers } from './answers.ts';
 import { add, answer, move, remove, whichOf } from './change.ts';
 import { useEvents } from './data.ts';
 import { addMonths, DAY, type DayNumber, fromDate, monthOf, partsOf, toDate, weekday, weekOf, zoneClock } from './days.ts';
+import { Elsewhere } from './elsewhere.tsx';
 import { EventPanel, middle } from './event-panel.tsx';
 import { daysOf, type Placed } from './events.ts';
 import { findTime } from './find-time.tsx';
@@ -85,6 +86,22 @@ export default function Calendar({ at, open }: AppScreen) {
     aim.current = on;
     go(to(next, on));
   }, [to]);
+
+  /** Which day another view is about: today if it is in sight. A month and a
+   * year lead back to where somebody was. */
+  const was = useRef(day);
+  const aboutDay = useCallback((): DayNumber => {
+    const { year } = partsOf(day);
+    const month = monthOf(view === 'month' ? weekOf(day) + MIDDLE : day);
+    const [first, last] = view === 'year' ? [Date.UTC(year, 0, 1) / DAY, Date.UTC(year, 11, 31) / DAY]
+      : view === 'month' ? [month, addMonths(month, 1) - 1]
+        : [day, HOURS(view) ? day + COUNT[view] - 1 : day];
+    const wide = view === 'month' || view === 'year';
+    return (wide ? [was.current, today] : [today]).find((one) => one >= first && one <= last) ?? first;
+  }, [view, day, today]);
+  useEffect(() => {
+    if (view !== 'month' && view !== 'year') was.current = aboutDay();
+  }, [view, aboutDay]);
 
   // A little more than what is in sight, so scrolling finds it there.
   const [from, until] = useMemo((): [DayNumber, DayNumber] => {
@@ -184,6 +201,8 @@ export default function Calendar({ at, open }: AppScreen) {
     if (it.uid !== 'draft') openMenu({ at: spot, about: it.title, acts: menu, on: it });
   }, [menu]);
 
+  /** Not the dates of tables and such, which another app cannot open. */
+  const own = useMemo(() => calendars.filter((it) => !it.other).map((it) => ({ ref: it.node.ref, name: it.node.name })), [calendars]);
   const changeable = useMemo(() => writable.map((it) => it.node), [writable]);
   const waiting = useWaiting(changeable);
   useAnswers(changeable);
@@ -198,13 +217,14 @@ export default function Calendar({ at, open }: AppScreen) {
     today: { label: 'Today', keys: 'T', does: () => show_(view, begin(view, today)) },
     before: { label: 'Before', icon: ChevronLeft, keys: 'ArrowLeft', does: () => step(-1) },
     after: { label: 'After', icon: ChevronRight, keys: 'ArrowRight', does: () => step(1) },
-    ...Object.fromEntries(Object.entries(VIEWS).map(([id, label], i) => [id, { label, keys: String(i + 1), on: () => view === id, does: () => show_(id as View, begin(id as View, day)) }])) as unknown as Record<View, { label: string; does: () => void }>,
+    ...Object.fromEntries(Object.entries(VIEWS).map(([id, label], i) => [id, { label, keys: String(i + 1), on: () => view === id, does: () => show_(id as View, begin(id as View, aboutDay())) }])) as unknown as Record<View, { label: string; does: () => void }>,
     quick: { label: 'Add from a sentence', icon: Sparkles, keys: 'Q', not: () => (into ? undefined : 'No calendar you can change'), does: () => into && quickAdd(into, zone, hour12) },
     find: { label: 'Find a time', icon: CalendarSearch, keys: 'F', does: () => find(null) },
     fresh: { label: 'New calendar', icon: CalendarPlus, does: () => show((shut) => <NewCalendar onClose={shut} />) },
+    elsewhere: { label: 'Use in another app', icon: Smartphone, not: () => (own.length > 0 ? undefined : 'There is no calendar yet'), does: () => show((shut) => <Elsewhere calendars={own} onClose={shut} />) },
     zone: { label: 'Another time zone', icon: Globe, does: () => show((shut) => <Zones onClose={shut} />) },
-  }), [view, day, today, into, zone, hour12, step, show_, find]);
-  const all = [screen.today, screen.before, screen.after, '-' as const, ...(Object.keys(VIEWS) as View[]).map((id) => screen[id]), '-' as const, screen.quick, screen.find, screen.fresh, screen.zone];
+  }), [view, today, into, own, zone, hour12, step, show_, find, aboutDay]);
+  const all = [screen.today, screen.before, screen.after, '-' as const, ...(Object.keys(VIEWS) as View[]).map((id) => screen[id]), '-' as const, screen.quick, screen.find, screen.fresh, screen.elsewhere, screen.zone];
 
   const { month, year } = partsOf(view === 'month' ? weekOf(day) + MIDDLE : HOURS(view) ? day + Math.floor(COUNT[view] / 2) : day);
   // What is on show, in the small month beside it. A month or a year would fill
@@ -260,7 +280,7 @@ export default function Calendar({ at, open }: AppScreen) {
     <Screen
       title={title} room={lists ? 'normal' : 'full'} acts={all}
       strip={strip ?? waiting}
-      tools={phone ? <Act quiet do={{ ...screen.today, icon: CalendarCheck }} /> : <><Act quiet do={screen.before} /><Act do={screen.today} /><Act quiet do={screen.after} /><OneOf<View> label="View" value={view} onPick={(next) => show_(next, begin(next, day))} options={(['day', 'week', 'month', 'agenda'] as const).map((id) => ({ id, name: VIEWS[id] }))} /></>}
+      tools={phone ? <Act quiet do={{ ...screen.today, icon: CalendarCheck }} /> : <><Act quiet do={screen.before} /><Act do={screen.today} /><Act quiet do={screen.after} /><OneOf<View> label="View" value={view} onPick={(next) => show_(next, begin(next, aboutDay()))} options={(['day', 'week', 'month', 'agenda'] as const).map((id) => ({ id, name: VIEWS[id] }))} /></>}
       main={into && <Act main do={{ label: 'New event', icon: Plus, keys: 'C', does: fresh }} />}
       panel={{ ...panel, icon: Layers, ...((phone || draft || one) && { open: side, onOpen: (on: boolean) => (on ? setSide(true) : close()) }) }}
     >

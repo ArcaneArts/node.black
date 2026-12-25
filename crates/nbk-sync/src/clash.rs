@@ -144,14 +144,22 @@ fn step_aside(tx: &Tx<'_>, here: &Here, node: &Node, folder: &NodeId) -> Result<
 
 /// Something was moved into a folder that is only here, because the server does
 /// not take that folder. The rest of the world still sees it where it was, so it
-/// goes back there.
+/// goes back there. And something that was made in such a folder and is somewhere
+/// else by now does not wait for it any more.
 pub(crate) fn come_back(tx: &Tx<'_>, here: &Here) -> Result<()> {
     for wait in waiting::everything(tx)? {
         let (Some(id), Some(into)) = (&wait.node, &wait.into) else {
             continue;
         };
-        let told = find(tx, id)?.is_some_and(|node| node.told.is_some());
-        if !told || !matches!(wait.what, What::Move { .. }) {
+        let Some(node) = find(tx, id)? else {
+            continue;
+        };
+        let told = node.told.is_some();
+        // Made in there and moved out again, so it never has to go in there.
+        let left =
+            !told && matches!(wait.what, What::Make { .. }) && node.parent.as_ref() != Some(into);
+        let went_in = told && matches!(wait.what, What::Move { .. });
+        if !left && !went_in {
             continue;
         }
         let mut stuck = None;
@@ -162,8 +170,14 @@ pub(crate) fn come_back(tx: &Tx<'_>, here: &Here) -> Result<()> {
             let waits = waiting::of_node(tx, &above.id)?;
             stuck = stuck.or(waits.into_iter().find_map(|wait| wait.stuck));
         }
-        if let Some(why) = stuck.filter(|why| !matches!(why, nbk_core::Error::Full { .. })) {
-            refuse(tx, here, &wait, why)?;
+        match stuck {
+            Some(_) if left => {
+                make_it_there(tx, id)?;
+            }
+            Some(why) if !matches!(why, nbk_core::Error::Full { .. }) => {
+                refuse(tx, here, &wait, why)?;
+            }
+            _ => {}
         }
     }
     Ok(())
@@ -231,6 +245,7 @@ fn adopt(tx: &Tx<'_>, here: &Here, ours: &Node, theirs: &Node) -> Result<()> {
         "UPDATE nodes SET parent = ?2 WHERE parent = ?1",
         &[&old, &new],
     )?;
+    crate::folder::adopt(tx, &ours.id, &theirs.id)?;
     nodes::forget(tx, &ours.id)?;
     let mut now = nodes::get(tx, &theirs.id)?;
     now.chosen |= ours.chosen;
@@ -250,6 +265,17 @@ pub(crate) fn keep_both(tx: &Tx<'_>, here: &Here, write: &Wait) -> Result<()> {
     let (Some(id), What::Write { hash, bytes, .. }) = (&write.node, &write.what) else {
         return Ok(());
     };
+    // Perhaps we threw away a folder with this in it, and only ever saw our own
+    // version. Theirs stays, and ours goes as it was meant to.
+    let mut thrown = false;
+    for above in nodes::way_up(tx, id)? {
+        let waits = waiting::of_node(tx, &above.id)?;
+        let trash = |w: &Wait| matches!(w.what, What::Trash { .. });
+        thrown |= above.id != *id && waits.iter().any(trash);
+    }
+    if thrown {
+        spare(tx, here, id, true)?;
+    }
     let node = nodes::get(tx, id)?;
     let folder = match &node.parent {
         Some(parent) if !is_limited(&node) => live_folder(tx, here, parent)?,
@@ -279,7 +305,12 @@ pub(crate) fn keep_both(tx: &Tx<'_>, here: &Here, write: &Wait) -> Result<()> {
     };
     note(tx, here, &note_)?;
     nodes::refresh(tx, id)?;
-    make_way(tx, here, &folder, &name)
+    make_way(tx, here, &folder, &name)?;
+    if thrown {
+        let ours = nodes::get(tx, &copy)?;
+        crate::door::throw_away(tx, here, &ours, None)?;
+    }
+    Ok(())
 }
 
 /// Whether not everybody who can open the folder around something can open it. A
@@ -327,7 +358,7 @@ fn replace_with_copy(
 /// A folder that is there, for something that has to go into this one. If
 /// somebody threw it away, there is a new one with the same name where it was. Not
 /// if it was closed to others, because the new one would be open to them.
-fn live_folder(tx: &Tx<'_>, here: &Here, folder: &NodeId) -> Result<Option<NodeId>> {
+pub(crate) fn live_folder(tx: &Tx<'_>, here: &Here, folder: &NodeId) -> Result<Option<NodeId>> {
     if is_live(tx, folder)? {
         return Ok(Some(folder.clone()));
     }
@@ -390,12 +421,7 @@ pub(crate) fn thrown_away(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()>
     }
     // What we had moved out of it before we heard. It went with the rest on the
     // server, so our copy becomes a new one.
-    let sql = "WITH RECURSIVE below (id) AS (
-                 SELECT ?1 UNION
-                 SELECT nodes.id FROM nodes JOIN below ON nodes.told_parent = below.id)
-               SELECT id FROM below";
-    let was_in = all(tx, sql, &[&node.as_str()], |r| crate::db::id(r, 0))?;
-    for id in was_in {
+    for id in nodes::told_below(tx, node)? {
         if id != *node && was_moved(tx, &id)? && is_live(tx, &id)? {
             copy_out(tx, here, &id)?;
         }
@@ -581,7 +607,7 @@ fn copy_out(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
             || node
                 .hash
                 .as_ref()
-                .is_some_and(|h| nodes::is_held(tx, h) == Ok(true))
+                .is_some_and(|h| nodes::is_near(tx, h) == Ok(true))
         {
             waiting::add(tx, None, Some(&copy), Some(&folder), &make, here.now)?;
             let mut new = Node::new(copy.clone(), Some(folder), "", "", node.holds);
@@ -661,6 +687,18 @@ pub(crate) fn spare(tx: &Tx<'_>, here: &Here, node: &NodeId, itself: bool) -> Re
         nodes::refresh(tx, &id)?;
     }
     Ok(())
+}
+
+/// Something in a folder that was thrown away here is closed to us by now. The
+/// folder stays with it, unless it was this very thing.
+pub(crate) fn spare_closed(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
+    let Some(node) = find(tx, id)? else {
+        return Ok(());
+    };
+    if node.gone || is_live(tx, id)? {
+        return Ok(());
+    }
+    spare(tx, here, id, true)
 }
 
 /// We cannot open something any more, or it is gone for good. The device lets go
@@ -764,9 +802,18 @@ pub(crate) fn refuse(tx: &Tx<'_>, here: &Here, wait: &Wait, why: nbk_core::Error
             crate::records::rebase(tx, id, change)?;
         }
     }
-    wait.node
-        .iter()
-        .try_for_each(|id| nodes::refresh(tx, &resolve(tx, id)?))
+    let Some(id) = &wait.node else { return Ok(()) };
+    let id = resolve(tx, id)?;
+    nodes::refresh(tx, &id)?;
+    if matches!(wait.what, What::Move { .. })
+        && !is_live(tx, &id)?
+        && !broken!("throws away what could not be moved out")
+    {
+        // It was moved out of something before that was thrown away here. It is back
+        // in there, and nobody wanted that to go.
+        spare(tx, here, &id, true)?;
+    }
+    Ok(())
 }
 
 fn refusal(wait: &Wait, name: String, why: nbk_core::Error) -> Note {

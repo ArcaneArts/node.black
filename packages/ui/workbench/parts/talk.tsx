@@ -1,12 +1,12 @@
 import { Clock, Crosshair, Reply, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Act, Comments, Compose, Letter, type LetterFile, type LetterSize, type LetterText, say, Shots, Thread } from '../../src/index.ts';
+import { Act, Comments, Compose, Letter, type LetterFile, type LetterSize, type LetterText, Poll, say, Shots, Thread } from '../../src/index.ts';
 import type { Specimen } from '../bench.ts';
 import { ago, EVERYONE, HOURS, host } from '../sample.tsx';
 import { reach } from './ask.tsx';
 
 const TALKS = [
-  { id: 'boats', remarks: [{ id: 'r1', who: 'lee', at: ago(4, HOURS), text: 'Can we lose these two? They are not our boats.' }, { id: 'r2', who: 'dana', at: ago(3, HOURS), text: 'They were there. I would leave them.' }] as const },
+  { id: 'boats', remarks: [{ id: 'r1', who: 'lee', at: ago(4, HOURS), text: 'Can we lose these two? They are not our boats.' }, { id: 'r2', who: 'dana', at: ago(3, HOURS), text: 'They were there. I would leave them.' }, { id: 'r5', who: 'sam', through: 'Claude on my laptop', at: ago(2, HOURS), text: 'The harbor office says they leave in March.' }] as const },
   { id: 'count', quote: 'about 140 of them', remarks: [{ id: 'r3', who: 'sam', at: ago(48), text: 'Is that people or boats? I count 128 people.', waiting: true }] as const },
   { id: 'mast', note: 'On the version from 12 Dec', remarks: [{ id: 'r4', who: 'claude', at: ago(260, HOURS), text: 'On a phone the headline runs into this mast.' }] as const },
 ];
@@ -55,6 +55,12 @@ export const TALK: Specimen[] = [
         ]}
       />
     ),
+  },
+  {
+    of: 'Poll', state: 'one answer', draw: () => <Poll label="When do we lift the boats?" note="open until Friday, 12:00" onPick={() => {}} options={[{ id: '0', name: 'Friday morning, before the wind comes', who: ['sam', 'dana', 'claude'] }, { id: '1', name: 'Saturday', who: ['lee'] }, { id: '2', name: 'Not at all', who: [] }]} />,
+  },
+  {
+    of: 'Poll', state: 'several answers, and it is over', draw: () => <Poll label="Who brings what?" many note="and it is over" options={[{ id: '0', name: 'Ropes', who: ['sam', 'dana'] }, { id: '1', name: 'Soup', who: ['lee', 'sam'] }, { id: '2', name: 'Good weather', who: ['dana'] }]} />,
   },
   {
     of: 'Shots', state: 'three, and one that is not there', wide: true, draw: () => (
