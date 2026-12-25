@@ -102,11 +102,22 @@ struct Reader<'a> {
     now: DateTime,
     zone: &'a Zone,
     zones: &'a Zones,
+    /// Whether the clock of whoever wrote it has 24 hours.
+    whole: bool,
     found: Found,
 }
 
-pub fn understood(text: &str, now: DateTime, zone: &Zone, zones: &Zones) -> Result<Understood> {
+/// `whole` is whether the clock of whoever wrote it has 24 hours. Then 7:00 is
+/// in the morning, and otherwise it is whichever is likely.
+pub fn understood(
+    text: &str,
+    now: DateTime,
+    zone: &Zone,
+    zones: &Zones,
+    whole: bool,
+) -> Result<Understood> {
     let mut all = Reader::new(text, now, zone, zones);
+    all.whole = whole;
     let before = all.reminders();
     let (url, guests) = all.links();
     all.times();
@@ -158,6 +169,7 @@ impl<'a> Reader<'a> {
             now,
             zone,
             zones,
+            whole: false,
             found: Found::default(),
         }
     }
@@ -794,7 +806,9 @@ impl<'a> Reader<'a> {
             }
             Some(_) => return None,
             // "9:30" could be either, "09:30" and "15:30" could not.
-            None if (1..=12).contains(&hour) && !(exact && digits.starts_with('0')) => {
+            None if (1..=12).contains(&hour)
+                && !(exact && (self.whole || digits.starts_with('0'))) =>
+            {
                 Clock::Half(hour, minute)
             }
             None if (0..24).contains(&hour) => Clock::Sure(at_time(hour, minute)),
