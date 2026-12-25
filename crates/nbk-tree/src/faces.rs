@@ -93,6 +93,7 @@ impl Inner {
                 tell: vec![],
                 only_for: None,
                 undo: Undo::Never,
+                needs: None,
             });
             saved.map_err(|e| self.wrong(e))?;
             self.tell();

@@ -949,3 +949,90 @@ async fn what_only_keeps_count_does_not_stop_an_undo() {
     assert_eq!(undo(&mine).await, ["list: changed_since"]);
     assert_eq!(fields().await["title"], "Kayak");
 }
+
+/// A driver says that an action needs an Admin, and guards it nowhere else. Then
+/// taking back what it did needs one too, and so does taking back the taking back.
+#[tokio::test(flavor = "multi_thread")]
+async fn undo_needs_the_level_of_the_action() {
+    let (stage, sam) = office().await;
+    let list = stage.make("/work", "list", "list").await;
+    let add = json!({ "ref": list, "action": "add", "input": { "title": "Boat" } });
+    let added = stage.ok(&stage.dana, "call", add).await["change"].clone();
+    let count = async || {
+        let all = json!({ "ref": list, "query": { "kind": "thing" } });
+        let all = stage.ok(&sam, "query", all).await["items"].clone();
+        all.as_array().unwrap().len()
+    };
+    let clear = json!({ "ref": list, "action": "clear" });
+    let refused = stage.run(&sam, "call", clear.clone()).await;
+    let needs = Level::Admin;
+    assert_eq!(refused, Err(Error::NoAccess { needs }));
+    let cleared = stage.ok(&stage.dana, "call", clear).await["change"].clone();
+
+    for preview in [true, false] {
+        let undo = json!({ "changes": [cleared], "preview": preview });
+        let undone = stage.ok(&sam, "undo", undo).await;
+        assert_eq!(whys(&undone), ["list: no_access"], "{undone:#}");
+    }
+    assert_eq!(count().await, 0);
+    let undo = json!({ "changes": [cleared] });
+    let undone = stage.ok(&stage.dana, "undo", undo).await;
+    assert_eq!(count().await, 1);
+    // Clearing it again this way is still clearing it, also after a restart.
+    let stage = stage.again();
+    let again = stage
+        .ok(&sam, "undo", json!({ "changes": undone["by"] }))
+        .await;
+    assert_eq!(whys(&again), ["list: no_access"], "{again:#}");
+    // What anybody with Write could do is theirs to take back.
+    let ours = stage.ok(&sam, "undo", json!({ "changes": [added] })).await;
+    assert_ne!(whys(&ours), ["list: no_access"], "{ours:#}");
+}
+
+/// Copying one record left a line in the log, and copying all of them did not.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_reads_all_of_it_is_in_the_log() {
+    let (stage, sam) = office().await;
+    let of_things = |list: &str| json!({ "ref": list, "query": { "kind": "thing" } });
+    let mut wrong = Vec::new();
+    for (n, op) in ["query", "tally", "record_changes", "call"]
+        .iter()
+        .enumerate()
+    {
+        let list = stage.make("/work", &format!("list {n}"), "list").await;
+        let add = json!({ "ref": list, "action": "add", "input": { "title": "Boat" } });
+        let ask = match *op {
+            "record_changes" => json!({ "ref": list, "after": 0 }),
+            "call" => json!({ "ref": list, "action": "today" }),
+            _ => of_things(&list),
+        };
+        let opened = async || {
+            let opened = json!({ "ref": list, "user": "sam" });
+            let opened = stage.ok(&stage.dana, "opened", opened).await;
+            opened["items"].as_array().unwrap().len()
+        };
+        // There is nothing in it yet, so there is nothing to read.
+        if *op != "call" {
+            stage.ok(&sam, op, ask.clone()).await;
+            assert_eq!(opened().await, 0, "{op}");
+        }
+        stage.ok(&stage.dana, "call", add).await;
+        stage.ok(&sam, op, ask).await;
+        if opened().await != 1 {
+            wrong.push(*op);
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "nobody can see that Sam did this: {wrong:?}"
+    );
+    // How far somebody has read is only theirs, and so is looking at that.
+    let list = stage.make("/work", "mine", "list").await;
+    let read_to = json!({ "ref": list, "action": "read_to", "input": { "at": 1 } });
+    stage.ok(&sam, "call", read_to).await;
+    let own = json!({ "ref": list, "query": { "kind": "mark" } });
+    stage.ok(&sam, "query", own).await;
+    let opened = json!({ "ref": list, "user": "sam" });
+    let opened = stage.ok(&stage.dana, "opened", opened).await;
+    assert_eq!(opened["items"], json!([]));
+}

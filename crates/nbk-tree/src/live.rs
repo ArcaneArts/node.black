@@ -485,7 +485,12 @@ impl Inner {
         self.guests(&at.place.id)
     }
 
-    pub fn arrive(&self, me: &Me, at: &Found, ask: op::Arrive) -> Vec<Present> {
+    pub fn arrive(&self, me: &Me, at: &Found, ask: op::Arrive) -> Result<Vec<Present>> {
+        // It goes to everybody who watches, each time somebody comes or moves.
+        let said = serde_json::to_string(&(&ask.screen, &ask.place));
+        if said.is_ok_and(|text| text.len() > LONGEST) {
+            return Err(Error::bad_input("place", "is too long to pass on"));
+        }
         let node = &at.place.id;
         let who = self.who(&me.by(None));
         let connection = me.connection.as_ref().map(|c| c.id.clone());
@@ -525,10 +530,10 @@ impl Inner {
             let which = nbk_store::Which::Node(node.to_string());
             let _ = self.storage.see(me.id().as_str(), which, me.now);
         }
-        match news {
+        Ok(match news {
             true => self.ring_here(node),
             false => self.guests(node),
-        }
+        })
     }
 
     pub fn leave(&self, me: &Me, ask: &op::Leave) -> Done {
@@ -676,7 +681,15 @@ pub(crate) async fn watch(tree: Tree, caller: Caller, ask: op::Watch) -> Result<
         let me = tree.me(&from)?;
         let mut on = Vec::new();
         for target in &ask.on {
-            on.push(tree.find_open(&me, target, true)?.place.id.clone());
+            // The same for what is closed and for what is not there.
+            let found = tree.find_open(&me, target, true).map_err(|e| match e {
+                Error::NotFound { .. } if matches!(target, Target::Ref(_)) => {
+                    let needs = Level::Read;
+                    Error::NoAccess { needs }
+                }
+                e => e,
+            })?;
+            on.push(found.place.id.clone());
         }
         let (mut waiting, mut told) = (VecDeque::new(), 0);
         if let Some(after) = ask.after {

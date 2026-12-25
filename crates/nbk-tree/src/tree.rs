@@ -325,7 +325,7 @@ impl Inner {
             Op::SetConnection(it) => Answer::SetConnection(self.set_connection(me, it, by)?),
 
             Op::Here(_) => Answer::Here(self.here(&at()?)),
-            Op::Arrive(it) => Answer::Arrive(self.arrive(me, &at()?, it)),
+            Op::Arrive(it) => Answer::Arrive(self.arrive(me, &at()?, it)?),
             Op::Leave(it) => Answer::Leave(self.leave(me, &it)),
             Op::Signal(it) => Answer::Signal(self.signal(me, &at()?, it)?),
             Op::Calls(_) => Answer::Calls(self.calls(me)?),
