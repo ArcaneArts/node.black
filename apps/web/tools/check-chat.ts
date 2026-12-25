@@ -437,7 +437,7 @@ export const CHAT: Check[] = [
       must(box !== null, 'it is not there');
       await touch(page, box.x + 140, box.y + 20, { hold: 700 });
       const all = await menu(page);
-      same(all, ['React', 'Reply', 'Pin', 'Copy text', 'Copy link', 'Mark as unread', 'Delete'], 'the menu');
+      same(all, ['React', 'Reply', 'Pin', 'Remind me', 'Copy text', 'Copy link', 'Mark as unread', 'Delete'], 'the menu');
     },
   },
   {
@@ -579,7 +579,7 @@ export const CHAT: Check[] = [
     name: 'chats: a message to somebody opens what there is, and starts what there is not', at: APP, on: { ...desktop, ...still },
     async run(page) {
       const pick = async (...who: string[]) => {
-        await page.getByRole('button', { name: 'New message' }).click();
+        await page.locator('.nb-bar').getByRole('button', { name: 'New message' }).click();
         for (const one of who) await page.getByRole('option', { name: one }).click();
         await page.getByRole('button', { name: 'Write', exact: true }).click();
       };
@@ -618,7 +618,7 @@ export const CHAT: Check[] = [
         Object.assign(line, { run: slow });
       });
       const pick = async () => {
-        await page.getByRole('button', { name: 'New message' }).click();
+        await page.locator('.nb-bar').getByRole('button', { name: 'New message' }).click();
         await page.getByRole('option', { name: 'Lee' }).click();
         await page.getByRole('button', { name: 'Write', exact: true }).click();
         await page.getByRole('dialog').waitFor({ state: 'detached' });
@@ -699,6 +699,79 @@ export const CHAT: Check[] = [
       await call(page, 'dana', 'send', { text: 'It was the only free hour.' }, null, 'node:general');
       await line(page, 'It was the only free hour.').waitFor();
       same(await by('It was the only free hour.'), ['Dana'], 'the next message of Dana');
+    },
+  },
+  {
+    name: 'chat: a poll is asked, answered, answered otherwise, and closed', at: `${CREW}/weather`, on: { ...desktop, ...still },
+    async run(page) {
+      await bar(page).waitFor();
+      await page.getByRole('button', { name: 'Ask everybody' }).click();
+      await page.keyboard.type('When do we lift the boats?');
+      same(await page.getByRole('dialog').getByRole('textbox', { name: /^Answer/ }).count(), 2, 'lines at first');
+      for (const [i, name] of ['Friday', 'Saturday', 'Friday'].entries()) await page.getByRole('textbox', { name: `Answer ${i + 1}` }).fill(name);
+      await page.getByRole('button', { name: 'Ask', exact: true }).click();
+      await page.getByText('This is there already').waitFor();
+      await page.getByRole('textbox', { name: 'Answer 3' }).fill('Not at all');
+      await page.getByRole('button', { name: 'Ask', exact: true }).click();
+      const poll = line(page, 'When do we lift the boats?').getByRole('radiogroup');
+      const answers = async () => (await poll.getByRole('radio').allInnerTexts()).map((one) => one.replace(/\s+/g, ' ').trim());
+      await poll.waitFor();
+      await poll.getByRole('radio', { name: 'Friday' }).click();
+      const asked = (await messages(page, 'node:weather')).at(-1)?.id ?? '';
+      await call(page, 'lee', 'vote', { picks: [0] }, asked, 'node:weather');
+      await until(page, async () => (await answers())[0]?.endsWith('2') ?? false, 'two do not count as two');
+      await poll.getByRole('radio', { name: 'Saturday' }).click();
+      await until(page, async () => (await answers())[0]?.endsWith('1') === true && (await answers())[1]?.endsWith('1') === true, 'the answer did not move');
+      await poll.getByRole('radio', { name: 'Saturday' }).click();
+      await line(page, 'When do we lift the boats?').getByText('1 person answered').waitFor();
+      await line(page, 'When do we lift the boats?').click({ button: 'right', position: { x: 60, y: 8 } });
+      await page.getByRole('menuitem', { name: 'Close the poll' }).click();
+      await line(page, 'When do we lift the boats?').getByText('it is over').waitFor();
+      must(await poll.getByRole('radio', { name: 'Friday' }).isDisabled(), 'one can still answer');
+    },
+  },
+  {
+    name: 'chat: a message goes out later, or now, or not at all, and only its writer sees it', at: `${APP}/d-claude`, on: { ...desktop, ...still },
+    async run(page) {
+      await line(page, 'Did anybody write over the holidays?').getByText(/^Goes out/).waitFor();
+      await bar(page).click();
+      await page.keyboard.type('Good morning');
+      await page.getByRole('button', { name: 'Send later' }).click();
+      await page.getByRole('button', { name: /^Tomorrow morning/ }).click();
+      const mine = line(page, 'Good morning');
+      await mine.getByText('Goes out 25 Dec, 9:00').waitFor();
+      await until(page, async () => !(await bar(page).innerText()).includes('Good morning'), 'the bar still has it');
+      same((await wire<{ items: unknown[] }>(page, 'query', { ref: 'node:d-claude', query: { kind: 'later' } }, 'claude')).items.length, 0, 'what the other one sees');
+      const choose = async (words: string, what: string) => { await line(page, words).click({ button: 'right' }); await page.getByRole('menuitem', { name: what }).click(); };
+      await choose('Good morning', 'Do not send');
+      await mine.waitFor({ state: 'detached' });
+      await page.locator('.nb-notice', { hasText: 'Not sent' }).getByRole('button', { name: 'Undo' }).click();
+      await mine.waitFor();
+      await choose('Good morning', 'Send now');
+      await until(page, async () => (await messages(page, 'node:d-claude')).at(-1)?.fields.text === 'Good morning' && (await mine.count()) === 1 && (await mine.getByText(/^Goes out/).count()) === 0, 'it did not go out, or twice');
+    },
+  },
+  {
+    name: 'chats: opens where somebody was, and does not read it for them', at: APP, on: { ...desktop, ...still },
+    async run(page) {
+      // Never here before: the first one, which is the most urgent.
+      await open1(page, 'Dana');
+      await page.getByText('And take the drill with you, please.').waitFor();
+      await page.waitForTimeout(1600);
+      same(await counted(page, 'Dana'), '2', 'what counts before they did something');
+      await page.getByText('And take the drill with you, please.').click();
+      await until(page, async () => (await counted(page, 'Dana')) === '', 'it still counts after they did');
+      // It clears by itself as long as they look at it.
+      await call(page, 'dana', 'send', { text: 'Thank you.' }, null, 'node:d-dana');
+      await page.getByText('Thank you.').waitFor();
+      await until(page, async () => (await counted(page, 'Dana')) === '', 'a new one in the open one keeps counting');
+      await row(page, 'weather').click();
+      await open1(page, 'weather');
+      await page.goto(page.url().replace(/\/apps.*/, `${APP}?new`));
+      await page.getByRole('dialog').getByText('New message').waitFor();
+      await page.keyboard.press('Escape');
+      await open1(page, 'weather');
+      must(!page.url().includes('new'), 'the address would open it again');
     },
   },
   {
