@@ -153,6 +153,7 @@ fn clock() -> Clock {
     Clock {
         now: now.timestamp().as_millisecond(),
         minutes: u16::try_from(i32::from(now.hour()) * 60 + i32::from(now.minute())).unwrap_or(0),
+        day: now.weekday().to_monday_zero_offset().unsigned_abs(),
     }
 }
 
