@@ -7,20 +7,24 @@
 use crate::drivers::Work;
 use crate::host::Eyes;
 use crate::people::Me;
-use crate::{Inner, Tree, limit, stored};
+use crate::{Inner, Tree, hold, limit, stored};
 use nbk_core::{
     Caller, Crumb, Error, Hit, Level, NodeId, Page, Part, Result, Suggested, Suggestion, Time,
     UserId, UserState, op,
 };
-use nbk_driver::{Cx, Holds, Item, Record, Value};
+use nbk_driver::{
+    Answer, Ask, Blob, Body, Cx, Holds, Host, Item, Outcome, Query, Record, Server, Tally, Value,
+    Wire, async_trait,
+};
 use nbk_search::{
     Change, Gate, Index, Moved, Moves, Opened, Person, Progress, Scraped, Source, Spot, Touched,
     Viewer,
 };
 use nbk_store::Entry;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// How long to rest when there is nothing to do, or when something went wrong.
@@ -248,6 +252,46 @@ impl Reading<'_> {
         }
     }
 
+    /// What a text is made from in the first place, in short, and the revision of
+    /// the records in the node at that moment. `None` if there is no such thing.
+    fn made_from(&self, node: &NodeId, thing: Option<&Moved>) -> Result<Option<(String, i64)>> {
+        let storage = &self.0.storage;
+        let wrong = |e| match e {
+            nbk_store::Error::NotFound { .. } => Ok(None),
+            e => Err(self.0.wrong(e)),
+        };
+        let Some(thing) = thing else {
+            let Some(entry) = self.entry(node)? else {
+                return Ok(None);
+            };
+            let blob = match storage.contents(node.as_str()) {
+                Ok(seen) => seen.it,
+                Err(e) => return wrong(e),
+            };
+            let rev = entry.inside.unwrap_or(0);
+            // The driver sees the name as well.
+            let both = blob.map(|blob| format!("{}/{}", blob.id, entry.name));
+            return Ok(both.map(|both| (in_short(both.as_bytes()), rev)));
+        };
+        let Part::Record { kind, id } = &thing.part else {
+            return Ok(None);
+        };
+        let id = match &thing.owner {
+            Some(user) => format!("{user}/{id}"),
+            None => id.clone(),
+        };
+        let seen = match storage.record(node.as_str(), kind, &id) {
+            Ok(seen) => seen,
+            Err(e) => return wrong(e),
+        };
+        let Some(record) = seen.it else {
+            return Ok(None);
+        };
+        let values = serde_json::to_vec(&record.fields);
+        let values = values.map_err(|e| Error::broken(e.to_string()))?;
+        Ok(Some((in_short(&values), seen.rev)))
+    }
+
     /// Users that a record or its facts name.
     fn about(&self, scraped: &mut Scraped, record: Option<(&Record, &nbk_driver::Kind)>) {
         let everybody = self.0.everybody();
@@ -290,18 +334,120 @@ impl Reading<'_> {
     }
 }
 
-/// The values of a record in a few letters. Two that are different are the same
-/// here once in more times than there will ever be records.
-fn in_short(record: &Record) -> Result<String> {
-    let values = serde_json::to_vec(&record.fields);
-    let mut hash = Sha256::new();
-    hash.update(values.map_err(|e| Error::broken(e.to_string()))?);
-    let hash = hash.finalize();
-    Ok(hash
-        .iter()
+/// Anything in a few letters. Two that are different are the same here once in
+/// more times than there will ever be records.
+fn in_short(bytes: &[u8]) -> String {
+    let hash = Sha256::digest(bytes);
+    hash.iter()
         .take(16)
         .map(|byte| format!("{byte:02x}"))
-        .collect())
+        .collect()
+}
+
+/// What a driver sees while it is asked for the text of something. It keeps which
+/// other records the driver looks at, because the text may have words of theirs.
+struct Looks {
+    eyes: Arc<Eyes>,
+    /// The record it is asked about, which is no other one.
+    item: Option<(String, String)>,
+    kinds: Mutex<BTreeSet<String>>,
+}
+
+impl Looks {
+    fn saw(&self, kind: &str) {
+        let mut kinds = hold(&self.kinds);
+        if !kinds.contains(kind) {
+            kinds.insert(kind.to_owned());
+        }
+    }
+}
+
+type Answered<T> = nbk_driver::Result<T>;
+
+/// For what has no place in a text that everybody finds, or cannot be noticed
+/// when it changes.
+fn not_here<T>(what: &str) -> Answered<T> {
+    let what = format!("{what} while text for searching is read");
+    Err(nbk_driver::Error::unsupported(what))
+}
+
+#[async_trait]
+impl Host for Looks {
+    async fn record(&self, node: &str, kind: &str, id: &str) -> Answered<Option<Record>> {
+        let itself = self
+            .item
+            .as_ref()
+            .is_some_and(|item| (item.0.as_str(), item.1.as_str()) == (kind, id));
+        if !itself {
+            self.saw(kind);
+        }
+        self.eyes.record(node, kind, id).await
+    }
+    async fn records(&self, node: &str, query: &Query) -> Answered<Vec<Record>> {
+        self.saw(&query.kind);
+        self.eyes.records(node, query).await
+    }
+    async fn everyones(&self, _: &str, _: &Query) -> Answered<Vec<(String, Record)>> {
+        // It would end up in a text that others find.
+        not_here("everybody's personal records")
+    }
+    async fn tally(
+        &self,
+        node: &str,
+        query: &Query,
+        by: Option<&str>,
+        sums: &[&str],
+    ) -> Answered<Vec<Tally>> {
+        self.saw(&query.kind);
+        self.eyes.tally(node, query, by, sums).await
+    }
+    async fn other(&self, _: &str) -> Answered<(nbk_driver::Node, Level, Arc<dyn Host>)> {
+        // Somebody who can open this node may not be able to open that one.
+        not_here("another node")
+    }
+    async fn people(&self, text: &str) -> Answered<Vec<nbk_driver::Person>> {
+        self.eyes.people(text).await
+    }
+    async fn changed(
+        &self,
+        node: &str,
+        kind: &str,
+        after: i64,
+        limit: usize,
+    ) -> Answered<Vec<nbk_driver::Moved>> {
+        self.saw(kind);
+        self.eyes.changed(node, kind, after, limit).await
+    }
+    async fn save(&self, _: &str, _: Outcome) -> Answered<()> {
+        not_here("saving")
+    }
+    async fn contents(&self, node: &str) -> Answered<Option<Body>> {
+        self.eyes.contents(node).await
+    }
+    async fn put_blob(&self, _: &str, _: &str, _: Body) -> Answered<Blob> {
+        not_here("saving bytes")
+    }
+    async fn blob(&self, node: &str, id: &str) -> Answered<Body> {
+        self.eyes.blob(node, id).await
+    }
+    async fn settings(&self, node: &str) -> Answered<Value> {
+        self.eyes.settings(node).await
+    }
+    async fn folder(&self, node: &str) -> Answered<PathBuf> {
+        self.eyes.folder(node).await
+    }
+    async fn secret(&self, _: &str, _: &str) -> Answered<Option<String>> {
+        not_here("a secret")
+    }
+    async fn connect(&self, _: &str, _: &Server) -> Answered<Box<dyn Wire>> {
+        not_here("another server")
+    }
+    async fn fetch(&self, _: &str, _: Ask, _: Option<u64>) -> Answered<Answer> {
+        not_here("another server")
+    }
+    fn new_id(&self) -> String {
+        self.eyes.new_id()
+    }
 }
 
 /// How far each type of record was read, as `{"event":12}`.
@@ -419,28 +565,46 @@ impl Source for Reading<'_> {
             kind: entry.kind.clone(),
             name: entry.name.clone(),
         };
+        let looks = Arc::new(Looks {
+            eyes: eyes.clone(),
+            item: match &item {
+                Item::Record(record) => Some((record.kind.clone(), record.id.clone())),
+                Item::Contents => None,
+            },
+            kinds: Mutex::default(),
+        });
         let cx = match &me {
-            Some(me) => tree.context(me, at, Level::Read, eyes),
+            Some(me) => {
+                let cx = tree.context(me, at, Level::Read, eyes);
+                Cx::new(cx.node, cx.caller, cx.now, looks.clone())
+            }
             None => {
                 let nobody = nbk_driver::Caller {
                     level: Level::Read,
                     ..nbk_driver::Caller::nobody()
                 };
-                Cx::new(at, nobody, (tree.clock)(), eyes)
+                Cx::new(at, nobody, (tree.clock)(), looks.clone())
             }
         };
-        // Before the driver reads anything. If it changes in between, the next look
-        // at it notices.
-        let stamp = self.stamp(node, thing)?.unwrap_or_default();
+        // Before the driver reads anything. If something changes in between, the
+        // next look at it notices.
+        let Some((made_from, rev)) = self.made_from(node, thing)? else {
+            return Ok(None);
+        };
         let asked = Work::new();
         let pieces = asked.ask(
             tree.patience,
             &known.kind.name,
             known.driver.scrape(&cx, &item),
         )?;
+        let needs: Vec<String> = hold(&looks.kinds).iter().cloned().collect();
+        let stamp = needs
+            .iter()
+            .fold(made_from, |stamp, kind| format!("{stamp} {kind}@{rev}"));
         let mut scraped = Scraped {
             pieces,
             stamp,
+            needs,
             ..Scraped::default()
         };
         let record = match &item {
@@ -460,31 +624,21 @@ impl Source for Reading<'_> {
         Ok(Some(scraped))
     }
 
-    fn stamp(&self, node: &NodeId, thing: Option<&Moved>) -> Result<Option<String>> {
-        let storage = &self.0.storage;
-        let found = match thing.map(|thing| (&thing.part, &thing.owner)) {
-            None => {
-                let Some(name) = self.entry(node)?.map(|entry| entry.name) else {
-                    return Ok(None);
-                };
-                let seen = storage.contents(node.as_str());
-                seen.map(|seen| Ok(seen.it.map(|blob| format!("{} {name}", blob.id))))
-            }
-            Some((Part::Record { kind, id }, owner)) => {
-                let id = match owner {
-                    Some(user) => format!("{user}/{id}"),
-                    None => id.clone(),
-                };
-                let seen = storage.record(node.as_str(), kind, &id);
-                seen.map(|seen| seen.it.as_ref().map(in_short).transpose())
-            }
-            Some((Part::Path(_), _)) => return Ok(None),
-        };
-        match found {
-            Ok(stamp) => stamp,
-            Err(nbk_store::Error::NotFound { .. }) => Ok(None),
-            Err(e) => Err(self.0.wrong(e)),
+    fn still(&self, node: &NodeId, thing: Option<&Moved>, stamp: &str) -> Result<bool> {
+        let mut parts = stamp.split(' ');
+        let was = parts.next().unwrap_or_default();
+        match self.made_from(node, thing)? {
+            Some((now, _)) if now == was => {}
+            _ => return Ok(false),
         }
+        for (kind, rev) in parts.filter_map(|part| part.split_once('@')) {
+            let rev = rev.parse().unwrap_or(0);
+            let since = self.0.storage.changed(node.as_str(), kind, rev, 1);
+            if !since.map_err(|e| self.0.wrong(e))?.it.is_empty() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     fn people(&self) -> Result<Vec<Person>> {

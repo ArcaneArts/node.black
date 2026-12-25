@@ -8,4 +8,5 @@ mod mbox;
 mod mutate;
 mod office;
 mod pdf;
+mod photo;
 mod text;

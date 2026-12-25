@@ -1,0 +1,14 @@
+# The controller reads this when it is switched on. Lee, not Sam.
+steam:
+  target: 98        # degrees
+  minutes_per_mm: 2.4
+  longest: 90
+alarm:
+  below: 90
+  sound: true
+probes:
+  - name: door
+    pin: 4
+  - name: back
+    pin: 5          # reads 2 degrees too low, corrected below
+    offset: 2

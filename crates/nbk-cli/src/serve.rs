@@ -5,6 +5,7 @@ use bytes::Bytes;
 use clap::Args;
 use nbk_core::Error;
 use nbk_formats::Apart;
+use nbk_search::Index;
 use nbk_server::{Door, Settings, Web};
 use nbk_store::Store;
 use nbk_tree::{Setup, Tree};
@@ -54,7 +55,7 @@ fn now() -> i64 {
 }
 
 /// Where programs keep things for one person.
-fn home() -> Result<PathBuf> {
+pub(crate) fn home() -> Result<PathBuf> {
     let var = |name| std::env::var_os(name).filter(|it| !it.is_empty());
     let home = || var("HOME").map(PathBuf::from);
     let found = if cfg!(target_os = "macos") {
@@ -92,40 +93,13 @@ impl Serve {
             Some(folder) => folder.clone(),
             None => home()?,
         };
-        let web = web(self.web.as_deref())?;
-        // First of all, so that nothing is made if somebody else has the port.
-        let listener = TcpListener::bind(self.listen).await;
-        let listener = listener.map_err(|e| format!("it cannot listen on {}: {e}", self.listen))?;
-        let at = listener.local_addr().map_err(|e| e.to_string())?;
-
-        let store = Store::open(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        let formats = Apart::this_program().map_err(|e| format!("reading files: {e}"))?;
-        let tree = Tree::open(Setup {
-            storage: Arc::new(store),
-            drivers: drivers::all(&formats),
-            kinds: drivers::kinds(),
-            clock: Arc::new(now),
-            patience: PATIENCE,
-            trouble: Arc::new(|text| eprintln!("nbk: {text}")),
-        });
-        let tree = tree.map_err(|e| e.to_string())?;
-        let first = self.first(&tree).await?;
-
-        let settings = Settings {
-            address: self.address.clone(),
-            uploads: folder.join("uploads"),
-            web,
-        };
-        let tends = tree.clone();
-        let tree = Arc::new(tree);
-        let door = Door::new(tree.clone(), tree, settings);
-        let door = door.map_err(|e| format!("{}: {e}", folder.display()))?;
-        self.greet(at, &folder, first.as_deref())?;
-        // Work that nobody has to ask for, next to the door. It ends with it.
-        let tending = tokio::spawn(async move { tends.tend().await });
-        let served = nbk_server::serve(listener, door, end()).await;
-        tending.abort();
-        served.map_err(|e| e.to_string())
+        let (address, web) = (self.address.clone(), self.web.as_deref());
+        let house = House::open(&folder, self.listen, address, web, Arc::new(now)).await?;
+        let first = self.first(&house.tree).await?;
+        let (address, folder) = (house.address(), house.folder().to_owned());
+        house
+            .serve(|| greet(&address, &folder, first.as_deref()))
+            .await
     }
 
     /// The code for the first person, as long as nobody has signed in yet. The
@@ -143,35 +117,117 @@ impl Serve {
             Err(e) => Err(format!("making the organization: {e}")),
         }
     }
+}
 
-    fn greet(&self, at: SocketAddr, folder: &Path, first: Option<&str>) -> Result<()> {
-        let mut address = match &self.address {
+fn greet(address: &str, folder: &Path, first: Option<&str>) -> Result<()> {
+    let mut out = std::io::stdout().lock();
+    let mut say = || {
+        writeln!(out, "node.black is at {address}")?;
+        writeln!(out, "Everything is kept in {}", folder.display())?;
+        if let Some(code) = first {
+            writeln!(
+                out,
+                "\nNobody has signed in yet. This link lets you in, once:"
+            )?;
+            writeln!(out, "{address}/invite/{code}")?;
+        }
+        out.flush()
+    };
+    // Started without a terminal, there is nobody to tell.
+    match say() {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+/// An organization that is open and has a port, and does not answer yet.
+pub(crate) struct House {
+    /// Everything in it.
+    pub tree: Tree,
+    folder: PathBuf,
+    listener: TcpListener,
+    at: SocketAddr,
+    settings: Settings,
+}
+
+impl House {
+    /// Opens the store and the tree in a folder. `address` is what people use,
+    /// if there is a proxy in front, and `web` a web app to use in place of our
+    /// own.
+    pub async fn open(
+        folder: &Path,
+        listen: SocketAddr,
+        address: Option<Url>,
+        web: Option<&Path>,
+        clock: Arc<dyn Fn() -> i64 + Send + Sync>,
+    ) -> Result<Self> {
+        let web = self::web(web)?;
+        // First of all, so that nothing is made if somebody else has the port.
+        let listener = TcpListener::bind(listen).await;
+        let listener = listener.map_err(|e| format!("it cannot listen on {listen}: {e}"))?;
+        let at = listener.local_addr().map_err(|e| e.to_string())?;
+
+        let store = Store::open(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        let formats = Apart::this_program().map_err(|e| format!("reading files: {e}"))?;
+        let tree = Tree::open(Setup {
+            storage: Arc::new(store),
+            drivers: drivers::all(&formats),
+            kinds: drivers::kinds(),
+            clock,
+            patience: PATIENCE,
+            trouble: Arc::new(|text| eprintln!("nbk: {text}")),
+        });
+        let tree = tree.map_err(|e| e.to_string())?;
+        // Can be removed at any time. It is made again from everything else.
+        let index = Index::open(&folder.join("search.db"));
+        let index = index.map_err(|e| format!("the search index: {e}"))?;
+        tree.search_with(index).map_err(|e| e.to_string())?;
+        Ok(Self {
+            tree,
+            folder: folder.to_owned(),
+            listener,
+            at,
+            settings: Settings {
+                address,
+                uploads: folder.join("uploads"),
+                web,
+            },
+        })
+    }
+
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// Where people find it.
+    pub fn address(&self) -> String {
+        let mut address = match &self.settings.address {
             Some(address) => address.to_string(),
             // By name, because passkeys need one.
-            None if at.ip().is_loopback() || at.ip().is_unspecified() => {
-                format!("http://localhost:{}", at.port())
+            None if self.at.ip().is_loopback() || self.at.ip().is_unspecified() => {
+                format!("http://localhost:{}", self.at.port())
             }
-            None => format!("http://{at}"),
+            None => format!("http://{}", self.at),
         };
         address.truncate(address.trim_end_matches('/').len());
-        let mut out = std::io::stdout().lock();
-        let mut say = || {
-            writeln!(out, "node.black is at {address}")?;
-            writeln!(out, "Everything is kept in {}", folder.display())?;
-            if let Some(code) = first {
-                writeln!(
-                    out,
-                    "\nNobody has signed in yet. This link lets you in, once:"
-                )?;
-                writeln!(out, "{address}/invite/{code}")?;
-            }
-            out.flush()
-        };
-        // Started without a terminal, there is nobody to tell.
-        match say() {
-            Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => Err(e.to_string()),
-            _ => Ok(()),
-        }
+        address
+    }
+
+    /// Opens the doors, says so, and answers until the program has to end.
+    pub async fn serve(self, say: impl FnOnce() -> Result<()>) -> Result<()> {
+        let tended = self.tree.clone();
+        let tree = Arc::new(self.tree);
+        let door = Door::new(tree.clone(), tree, self.settings);
+        let door = door.map_err(|e| format!("{}: {e}", self.folder.display()))?;
+        say()?;
+        // What has to happen with nobody asking, for as long as the doors are
+        // open.
+        let tending = tokio::spawn(async move { tended.tend().await });
+        let served = nbk_server::serve(self.listener, door, end()).await;
+        tending.abort();
+        // Whatever was still running is cut off by then.
+        let _ = tending.await;
+        served.map_err(|e| e.to_string())
     }
 }
 

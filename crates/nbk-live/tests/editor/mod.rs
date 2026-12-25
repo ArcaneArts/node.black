@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 #[derive(Default)]
 pub struct Editor {
     pub client: String,
+    /// What the server calls it.
+    pub known_as: String,
     /// Its connection, or none while it is away.
     pub connection: Option<String>,
     pub session: Option<String>,
@@ -35,7 +37,7 @@ impl Editor {
     fn take(&mut self, update: &Update) {
         self.version += 1;
         self.known = update.change.apply(&self.known).unwrap();
-        if update.client == self.client && !self.mine.is_empty() {
+        if update.client == self.known_as && !self.mine.is_empty() {
             self.mine.remove(0);
             self.confirmed += 1;
             return;
@@ -56,6 +58,10 @@ impl Editor {
         let updates = || serde_json::from_value::<Vec<Update>>(say["updates"].clone()).unwrap();
         match say["type"].as_str().unwrap() {
             "welcome" => {
+                say["client"]
+                    .as_str()
+                    .unwrap()
+                    .clone_into(&mut self.known_as);
                 self.session = say["session"].as_str().map(str::to_owned);
                 if let Some(text) = say["text"].as_str() {
                     // Some of its changes may have arrived without an answer.
@@ -82,7 +88,7 @@ impl Editor {
                     self.client
                 );
                 let updates = updates();
-                if updates.iter().any(|update| update.client == self.client) {
+                if updates.iter().any(|update| update.client == self.known_as) {
                     self.waiting = false;
                 }
                 updates.iter().for_each(|update| self.take(update));

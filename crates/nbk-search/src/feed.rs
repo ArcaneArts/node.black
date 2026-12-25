@@ -15,7 +15,7 @@ use crate::place::{self, Place, SLOTS, minute};
 use crate::sections::{self, sections};
 use crate::source::{Moved, Opened, Scraped, Source, Spot, Touched};
 use crate::words::{Words, tidy};
-use crate::{Index, hold, tags};
+use crate::{Index, guess, hold, tags};
 use nbk_core::{NodeId, Part, Ref, Time, UserId};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -50,9 +50,11 @@ enum What {
     /// Its contents changed just now, or something in it did.
     Contents = 2,
     Inside = 3,
+    /// A record changed that other texts in the node were made with.
+    MadeWith = 4,
     /// The same for what was there before the index was.
-    OldContents = 4,
-    OldInside = 5,
+    OldContents = 5,
+    OldInside = 6,
 }
 
 impl What {
@@ -62,7 +64,8 @@ impl What {
             1 => Self::List,
             2 => Self::Contents,
             3 => Self::Inside,
-            4 => Self::OldContents,
+            4 => Self::MadeWith,
+            5 => Self::OldContents,
             _ => Self::OldInside,
         }
     }
@@ -156,8 +159,21 @@ pub(crate) fn load(conn: &Connection) -> Result<(Map, New)> {
     for id in kinds.query_map((), |row| row.get::<_, String>(0))? {
         map.kinds.number(&id?);
     }
+    let mut marks: HashMap<Num, Mark> = HashMap::new();
+    let mut marked =
+        conn.prepare("SELECT num, mark FROM nodes INDEXED BY nodes_marked WHERE mark IS NOT NULL")?;
+    let mut rows = marked.query(())?;
+    while let Some(row) = rows.next()? {
+        let mark = serde_json::from_str(row.get_ref(1)?.as_str().map_err(rusqlite::Error::from)?);
+        marks.insert(row.get(0)?, mark.map_err(|_| Fault::Damaged)?);
+    }
+    // The highest number first, so that the map grows once.
+    let most: Option<Num> = conn.query_row("SELECT max(num) FROM nodes", (), |row| row.get(0))?;
+    if let Some(most) = most {
+        map.make_room(most);
+    }
     let mut nodes =
-        conn.prepare("SELECT num, parent, kind, flags, mark FROM nodes ORDER BY num")?;
+        conn.prepare("SELECT num, parent, kind, flags FROM nodes INDEXED BY nodes_in_short")?;
     let mut rows = nodes.query(())?;
     while let Some(row) = rows.next()? {
         let node = Node {
@@ -165,9 +181,8 @@ pub(crate) fn load(conn: &Connection) -> Result<(Map, New)> {
             kind: row.get(2)?,
             flags: row.get(3)?,
         };
-        let mark: Option<String> = row.get(4)?;
-        let mark = mark.map(|mark| serde_json::from_str(&mark).map_err(|_| Fault::Damaged));
-        map.set(row.get(0)?, node, mark.transpose()?);
+        let num = row.get(0)?;
+        map.set(num, node, marks.remove(&num));
     }
     // Numbers that were given out and are gone are not given out again.
     let past: i64 = fact(conn, "nums")?.unwrap_or(0);
@@ -197,6 +212,18 @@ pub(crate) fn rest(node: &NodeId, part: &Part) -> String {
     };
     let start = "node:".len() + node.as_str().len();
     at.to_string().split_off(start)
+}
+
+/// Something in a node, from the rest of its ref and whose it is.
+pub(crate) fn thing(id: &NodeId, part: &str, owner: &str) -> Result<Moved> {
+    let at: Ref = format!("node:{id}{part}")
+        .parse()
+        .map_err(|_| Fault::Damaged)?;
+    Ok(Moved {
+        part: at.part.ok_or(Fault::Damaged)?,
+        owner: owner.parse().ok(),
+        gone: false,
+    })
 }
 
 impl Index {
@@ -462,6 +489,7 @@ impl Index {
                 What::List => self.list(source, worker)?,
                 What::Contents | What::OldContents => self.contents(source, what, worker)?,
                 What::Inside | What::OldInside => self.inside(source, what, num, worker)?,
+                What::MadeWith => self.made_with(source, num, worker)?,
             }
             if started.elapsed() >= BITE {
                 break;
@@ -656,7 +684,7 @@ impl Index {
                     .execute([place])?;
             }
             if rows.len() < PAGE {
-                for table in ["marks", "waiting", "failed"] {
+                for table in ["marks", "waiting", "failed", "needs"] {
                     conn.execute(&format!("DELETE FROM {table} WHERE num = ?1"), [num])?;
                 }
             }
@@ -748,7 +776,10 @@ impl Index {
                         write_contents(conn, *num, None, worker)?;
                     }
                     Answer::Nothing => write_contents(conn, *num, None, worker)?,
-                    Answer::Text(text) => write_contents(conn, *num, Some(text), worker)?,
+                    Answer::Text(text) => {
+                        write_contents(conn, *num, Some(text), worker)?;
+                        add_needs(conn, *num, true, text)?;
+                    }
                 }
             }
             worker.read += read.len() as u64;
@@ -766,18 +797,37 @@ impl Index {
         let Some(id) = id else {
             return self.db().write(|conn| done_with(conn, what, num));
         };
-        let moves = source.moved(&id, &mark, PAGE)?;
-        let mut read = Vec::with_capacity(moves.all.len());
-        for moved in &moves.all {
-            let text = match moved.gone {
-                true => Answer::Nothing,
-                false => scrape(source, &id, Some(moved))?,
-            };
-            read.push((moved, text));
+        // As much as fits in one step, because many small steps cost more.
+        let (started, mut bytes) = (Instant::now(), 0);
+        let mut read = Vec::new();
+        let mut moves = source.moved(&id, &mark, PAGE)?;
+        loop {
+            for moved in std::mem::take(&mut moves.all) {
+                let text = match moved.gone {
+                    true => Answer::Nothing,
+                    false => scrape(source, &id, Some(&moved))?,
+                };
+                bytes += text.bytes();
+                read.push((moved, text));
+            }
+            if !moves.more || bytes > MEAL || started.elapsed() > BITE {
+                break;
+            }
+            moves = source.moved(&id, &moves.mark, PAGE)?;
         }
+        // Something that changed while this went on can be in there twice, and
+        // then only the last time counts.
+        let mut last = HashMap::new();
+        for (at, (moved, _)) in read.iter().enumerate() {
+            last.insert((rest(&id, &moved.part), moved.owner.clone()), at);
+        }
+        let last: HashSet<usize> = last.into_values().collect();
+        let mut at = 0..;
+        read.retain(|_| at.next().is_some_and(|at| last.contains(&at)));
         // In the order of the index, see `settle`.
         read.sort_by_key(|(_, text)| text.time());
         self.db().write(|conn| {
+            let mut made = Vec::new();
             for (moved, text) in &read {
                 let home = match &moved.owner {
                     Some(user) => self.part_of(conn, num, &id, user)?,
@@ -785,7 +835,10 @@ impl Index {
                 };
                 let part = rest(&id, &moved.part);
                 match text {
-                    Answer::Text(text) => write_part(conn, home, &part, text, worker)?,
+                    Answer::Text(text) => {
+                        write_part(conn, home, &part, text, worker)?;
+                        made.push(text);
+                    }
                     Answer::Failed => {
                         let owner = moved.owner.as_ref().map_or("", NodeId::as_str);
                         failed(conn, num, &part, owner)?;
@@ -793,6 +846,16 @@ impl Index {
                     }
                     Answer::Nothing => drop_part(conn, home, &part)?,
                 }
+            }
+            // First for the texts from before. The ones that were just read know of
+            // these changes.
+            let kinds = read.iter().filter_map(|(moved, _)| match &moved.part {
+                Part::Record { kind, .. } => Some(kind.as_str()),
+                Part::Path(_) => None,
+            });
+            changed_for_others(conn, num, &kinds.collect())?;
+            for text in made {
+                add_needs(conn, num, false, text)?;
             }
             self.is_deep(conn, num)?;
             let mut put = conn.prepare_cached("INSERT OR REPLACE INTO marks VALUES (?1, ?2)")?;
@@ -802,6 +865,75 @@ impl Index {
             }
             worker.read += read.len() as u64;
             Ok(())
+        })
+    }
+
+    /// Reads what was made with a record that changed since, a page of it.
+    fn made_with(&self, source: &dyn Source, num: Num, worker: &mut Worker) -> Result<()> {
+        type Next = (Num, String, String, String);
+        let (id, next) = self.db().read(|conn| {
+            let mut ask =
+                conn.prepare_cached("SELECT mark FROM waiting WHERE what = ?1 AND num = ?2")?;
+            let mark = ask.query_row((What::MadeWith as u8, num), |row| row.get(0));
+            let mark: String = mark.optional()?.unwrap_or_default();
+            let (home, part) = mark.split_once(' ').unwrap_or_default();
+            let Some(id) = node_id(conn, num)? else {
+                return Ok((None, vec![]));
+            };
+            // Everybody's own part of the node is in here as well.
+            let mut ask = conn.prepare_cached(
+                "SELECT t.num, n.owner, t.part, t.stamp FROM nodes n JOIN texts t ON t.num = n.num
+                 WHERE n.id = ?1 AND t.section = 0 AND t.needs <> '' AND (t.num, t.part) > (?2, ?3)
+                 ORDER BY t.num, t.part LIMIT ?4",
+            )?;
+            let after = home.parse::<Num>().unwrap_or(0);
+            let rows = ask.query_map((id.as_str(), after, part, PAGE as i64), |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })?;
+            let rows: Vec<Next> = rows.collect::<rusqlite::Result<_>>()?;
+            Ok((Some(id), rows))
+        })?;
+        let Some(id) = id else {
+            return self.db().write(|conn| done_with(conn, What::MadeWith, num));
+        };
+        let (started, mut bytes) = (Instant::now(), 0);
+        let (mut read, mut end) = (Vec::new(), None);
+        let count = next.len();
+        for (at, (home, owner, part, stamp)) in next.into_iter().enumerate() {
+            let thing = thing(&id, &part, &owner)?;
+            // Some were read after that change already.
+            if !source.still(&id, Some(&thing), &stamp)? {
+                let text = scrape(source, &id, Some(&thing))?;
+                bytes += text.bytes();
+                read.push((home, part.clone(), owner, text));
+            }
+            let last = at + 1 == count && count < PAGE;
+            end = (!last).then(|| format!("{home} {part}"));
+            if bytes > MEAL || started.elapsed() > BITE {
+                break;
+            }
+        }
+        // In the order of the index, see `settle`.
+        read.sort_by_key(|(.., text)| text.time());
+        self.db().write(|conn| {
+            for (home, part, owner, text) in &read {
+                match text {
+                    Answer::Text(text) => {
+                        write_part(conn, *home, part, text, worker)?;
+                        add_needs(conn, num, false, text)?;
+                    }
+                    Answer::Failed => {
+                        failed(conn, num, part, owner)?;
+                        drop_part(conn, *home, part)?;
+                    }
+                    Answer::Nothing => drop_part(conn, *home, part)?,
+                }
+            }
+            worker.read += read.len() as u64;
+            match &end {
+                Some(end) => set_mark(conn, What::MadeWith, num, end),
+                None => done_with(conn, What::MadeWith, num),
+            }
         })
     }
 
@@ -829,16 +961,7 @@ impl Index {
         worker.again = Some((num, part.clone(), owner.clone()));
         let id = self.db().read(|conn| node_id(conn, num))?;
         let thing = match &id {
-            Some(id) if !part.is_empty() => {
-                let at: Ref = format!("node:{id}{part}")
-                    .parse()
-                    .map_err(|_| Fault::Damaged)?;
-                Some(Moved {
-                    part: at.part.ok_or(Fault::Damaged)?,
-                    owner: owner.parse().ok(),
-                    gone: false,
-                })
-            }
+            Some(id) if !part.is_empty() => Some(thing(id, &part, &owner)?),
             _ => None,
         };
         let text = match &id {
@@ -857,6 +980,9 @@ impl Index {
                 (Some(id), Some(user)) => self.part_of(conn, num, id, &user)?,
                 _ => num,
             };
+            if let Answer::Text(text) = &text {
+                add_needs(conn, num, part.is_empty(), text)?;
+            }
             match &text {
                 Answer::Text(text) if part.is_empty() => {
                     write_contents(conn, num, Some(text), worker)
@@ -923,6 +1049,35 @@ impl Index {
     }
 }
 
+/// Remembers which other records a text was made with.
+fn add_needs(conn: &Connection, num: Num, own: bool, text: &Text) -> Result<()> {
+    let mut add = conn.prepare_cached("INSERT OR IGNORE INTO needs VALUES (?1, ?2, ?3)")?;
+    for kind in &text.needs {
+        add.execute((num, kind, own))?;
+    }
+    Ok(())
+}
+
+/// Some types of record in a node changed. Texts that were made with one of them
+/// are read again, from the start if that was going on already.
+fn changed_for_others(conn: &Connection, num: Num, kinds: &BTreeSet<&str>) -> Result<()> {
+    let mut ask = conn.prepare_cached("SELECT kind, own FROM needs WHERE num = ?1")?;
+    let rows = ask.query_map([num], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let rows: Vec<(String, bool)> = rows.collect::<rusqlite::Result<_>>()?;
+    for (_, own) in rows
+        .iter()
+        .filter(|(kind, _)| kinds.contains(kind.as_str()))
+    {
+        if *own {
+            wait_for(conn, What::Contents, num, "")?;
+        } else {
+            conn.prepare_cached("INSERT OR REPLACE INTO waiting VALUES (?1, ?2, '')")?
+                .execute((What::MadeWith as u8, num))?;
+        }
+    }
+    Ok(())
+}
+
 /// The number under which something in a node is found, for one user.
 pub(crate) fn find_part(
     conn: &Connection,
@@ -942,8 +1097,8 @@ pub(crate) fn find_part(
 /// Nodes with something in them that is to be read again, as far as the file
 /// knows.
 pub(crate) fn late(conn: &Connection) -> Result<HashSet<Num>> {
-    let mut ask = conn.prepare_cached("SELECT num FROM waiting WHERE what IN (?1, ?2)")?;
-    let whats = (What::Contents as u8, What::Inside as u8);
+    let mut ask = conn.prepare_cached("SELECT num FROM waiting WHERE what IN (?1, ?2, ?3)")?;
+    let whats = [What::Contents, What::Inside, What::MadeWith].map(|what| what as u8);
     let nums = ask.query_map(whats, |row| row.get(0))?;
     Ok(nums.collect::<rusqlite::Result<_>>()?)
 }
@@ -1005,6 +1160,7 @@ struct Text {
     tags: Vec<String>,
     people: Vec<UserId>,
     stamp: String,
+    needs: Vec<String>,
 }
 
 enum Answer {
@@ -1050,6 +1206,7 @@ fn read(scraped: Scraped) -> Option<Text> {
         tags: vec![],
         people: scraped.people,
         stamp: scraped.stamp,
+        needs: scraped.needs,
     };
     let mut any = false;
     for piece in scraped.pieces {
@@ -1138,6 +1295,7 @@ impl Row {
             tags: &self.tags,
             shared,
             stamp: "",
+            needs: "",
         };
         item.write(conn, place, texts, worker)?;
         Ok(place)
@@ -1161,6 +1319,8 @@ struct Item<'a> {
     shared: String,
     /// What a record was made from. For a node it is in its own row.
     stamp: &'a str,
+    /// The types of other records it was made with.
+    needs: &'a str,
 }
 
 impl Item<'_> {
@@ -1173,39 +1333,112 @@ impl Item<'_> {
     ) -> Result<()> {
         let title = Words::of(self.title);
         let of_title = spaced(title.iter());
-        let more = title.more();
-        let mut beside = spaced(more.iter().map(String::as_str));
-        beside.push_str(&self.shared);
+        let mut more = More::new(2);
+        more.words(&title);
+        more.name(&title);
+        more.shared(&self.shared);
         let mut put =
             conn.prepare_cached("INSERT INTO names (rowid, title, more) VALUES (?1, ?2, ?3)")?;
-        put.execute((
-            place,
-            &of_title,
-            format!("{beside} {}", tags::whole(&title)),
-        ))?;
+        put.execute((place, &of_title, &more.out))?;
         worker.learn(conn, &title)?;
+        worker.learn_shared(conn, &self.shared)?;
         for (at, (begins, text)) in texts.iter().enumerate() {
             let place = place + at as i64;
             let mut put = conn.prepare_cached(
-                "INSERT INTO texts VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                "INSERT INTO texts VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             )?;
             put.execute(rusqlite::params![
                 place, self.num, self.part, at as i64, begins, self.title, self.at, self.time,
-                self.tags, text, self.stamp
+                self.tags, text, self.stamp, self.needs
             ])?;
             let words = Words::of(text);
             if words.is_empty() {
                 continue;
             }
-            let more = words.more();
-            let more = spaced(more.iter().map(String::as_str)) + &beside;
+            let mut more = More::new(3);
+            more.words(&title);
+            more.words(&words);
+            more.shared(&self.shared);
             let mut put = conn.prepare_cached(
                 "INSERT INTO bodies (rowid, title, body, more) VALUES (?1, ?2, ?3, ?4)",
             )?;
-            put.execute((place, &of_title, spaced(words.iter()), more))?;
+            put.execute((place, &of_title, spaced(words.iter()), &more.out))?;
             worker.learn(conn, &words)?;
         }
         Ok(())
+    }
+}
+
+/// What a row is found by besides its words as they are.
+struct More {
+    out: String,
+    /// The shortest start of a word to keep.
+    least: usize,
+    starts: HashSet<String>,
+}
+
+impl More {
+    fn new(least: usize) -> Self {
+        Self {
+            out: String::new(),
+            least,
+            starts: HashSet::new(),
+        }
+    }
+
+    fn add(&mut self, word: &str) {
+        self.out.push_str(word);
+        self.out.push(' ');
+    }
+
+    /// The starts of all words, other ways to write them, and what was written
+    /// together.
+    fn words(&mut self, words: &Words) {
+        for other in words.others() {
+            self.add(other);
+        }
+        for (join, _) in words.joins() {
+            self.add(&tags::join(&join));
+        }
+        for at in 0..words.len() {
+            // Of a pair of characters, somebody may type the first alone.
+            match words.place(at).wide {
+                true => self.starts(words.get(at), 1, 1),
+                false => self.starts(words.get(at), self.least, tags::SHORT),
+            }
+        }
+        for other in words.others() {
+            self.starts(other, self.least, tags::SHORT);
+        }
+    }
+
+    fn starts(&mut self, word: &str, from: usize, to: usize) {
+        for letters in (from..=to).filter_map(|count| tags::letters(word, count)) {
+            if !self.starts.contains(letters) {
+                self.starts.insert(letters.to_owned());
+                self.add(&tags::start(letters));
+            }
+        }
+    }
+
+    /// Facts, and words that are not shown, such as the title in a PDF.
+    fn shared(&mut self, shared: &str) {
+        self.add(shared);
+        for word in shared.split(' ').filter(|word| tags::is_word(word)) {
+            self.starts(word, self.least, tags::SHORT);
+        }
+    }
+
+    /// The name as a whole, and what it starts with.
+    fn name(&mut self, title: &Words) {
+        if title.is_empty() {
+            return;
+        }
+        let first = title.get(0);
+        for letters in (1..=tags::SHORT).filter_map(|count| tags::letters(first, count)) {
+            self.add(&tags::first(letters));
+        }
+        self.add(&tags::whole(title));
     }
 }
 
@@ -1219,27 +1452,62 @@ fn spaced<'a>(words: impl Iterator<Item = &'a str>) -> String {
 }
 
 impl Worker {
-    /// Remembers words, so that somebody who mistypes one still finds it.
-    fn learn(&mut self, conn: &Connection, words: &Words) -> Result<()> {
+    /// Whether something is not in the file yet, as far as this knows.
+    fn is_new(&mut self, word: &str) -> bool {
         if self.known.len() > 1_000_000 {
             self.known.clear();
         }
-        for at in 0..words.len() {
-            let word = words.get(at);
-            let long = (3..=24).contains(&word.chars().count());
-            if words.place(at).wide || !long || !word.chars().all(char::is_alphabetic) {
-                continue;
+        let mut hash = DefaultHasher::new();
+        word.hash(&mut hash);
+        self.known.insert(hash.finish())
+    }
+
+    /// Remembers words: the longer ones to know which start with what somebody
+    /// typed, and all that have only letters for typing mistakes.
+    fn learn(&mut self, conn: &Connection, words: &Words) -> Result<()> {
+        let plain = (0..words.len()).filter(|at| !words.place(*at).wide);
+        for word in plain.map(|at| words.get(at)).chain(words.others()) {
+            self.learn_word(conn, word)?;
+        }
+        for (join, first) in words.joins() {
+            // The same can be put together in two ways. Then the one with the
+            // shorter first part says when it has to be looked at.
+            if self.is_new(&format!("{first}+{join}")) {
+                conn.prepare_cached(
+                    "INSERT INTO joins VALUES (?1, ?2)
+                     ON CONFLICT (word) DO UPDATE SET first = min(first, ?2)",
+                )?
+                .execute((join, first as i64))?;
             }
-            let mut hash = DefaultHasher::new();
-            word.hash(&mut hash);
-            if !self.known.insert(hash.finish()) {
-                continue;
-            }
+        }
+        Ok(())
+    }
+
+    fn learn_word(&mut self, conn: &Connection, word: &str) -> Result<()> {
+        let long = word.chars().count();
+        let letters = long >= 3 && word.chars().all(char::is_alphabetic);
+        if (long <= tags::SHORT && !letters) || !self.is_new(word) {
+            return Ok(());
+        }
+        conn.prepare_cached("INSERT OR IGNORE INTO words VALUES (?1)")?
+            .execute([word])?;
+        if letters && long <= guess::LONGEST {
             let back: String = word.chars().rev().collect();
-            conn.prepare_cached("INSERT OR IGNORE INTO words VALUES (?1)")?
-                .execute([word])?;
             conn.prepare_cached("INSERT OR IGNORE INTO sdrow VALUES (?1)")?
                 .execute([back])?;
+        }
+        Ok(())
+    }
+
+    /// The same for facts, such as `from=dana`, and words that are not shown.
+    fn learn_shared(&mut self, conn: &Connection, shared: &str) -> Result<()> {
+        for one in shared.split(' ') {
+            if tags::is_word(one) {
+                self.learn_word(conn, one)?;
+            } else if one.contains('=') && self.is_new(one) {
+                conn.prepare_cached("INSERT OR IGNORE INTO words VALUES (?1)")?
+                    .execute([one])?;
+            }
         }
         Ok(())
     }
@@ -1368,6 +1636,7 @@ fn write_part(
     people.dedup();
     tags.extend(people.into_iter().map(tags::user));
     let tags = tags.join(" ");
+    let needs = text.needs.join(" ");
     let texts = in_sections(&text.text);
     let mut ask = conn.prepare_cached(
         "SELECT title, at, time, tags, begins, text FROM texts WHERE num = ?1 AND part = ?2 ORDER BY section",
@@ -1389,9 +1658,10 @@ fn write_part(
     if same && count == texts.len() {
         // It says the same, but may be made from something else now.
         conn.prepare_cached(
-            "UPDATE texts SET stamp = ?3 WHERE num = ?1 AND part = ?2 AND stamp <> ?3",
+            "UPDATE texts SET stamp = ?3, needs = ?4
+             WHERE num = ?1 AND part = ?2 AND (stamp, needs) <> (?3, ?4)",
         )?
-        .execute((num, part, &text.stamp))?;
+        .execute((num, part, &text.stamp, &needs))?;
         return Ok(());
     }
     if count > 0 {
@@ -1414,6 +1684,7 @@ fn write_part(
         tags: &tags,
         shared,
         stamp: &text.stamp,
+        needs: &needs,
     };
     item.write(conn, place, &texts, worker)
 }

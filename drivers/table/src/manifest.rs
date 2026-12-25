@@ -40,9 +40,9 @@ pub(crate) fn row_fields() -> Vec<FieldDef> {
     vec![
         text("title", "Title").indexed(),
         text("text", "Text"),
-        text("pos", "Place in the order made by hand")
-            .required()
-            .indexed(),
+        // Not required: another app that adds a task knows nothing about it, and
+        // it is filled in then.
+        text("pos", "Place in the order made by hand").indexed(),
         text("parent", "Row this is a subtask of").indexed(),
         yes("done", "Done"),
         text("status", "Status").indexed(),

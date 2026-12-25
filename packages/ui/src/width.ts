@@ -1,9 +1,11 @@
-import { useSyncExternalStore } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 
 /** Below this a window is laid out like a phone, whatever it runs on. */
 export const PHONE = '(max-width: 699px)';
 /** From here there is room for a panel beside the page. */
-export const ROOMY = '(min-width: 1080px)';
+const ROOMY = 1080;
+/** What a list beside the page takes away from that. */
+export const Taken = createContext(0);
 export const CALM = '(prefers-reduced-motion: reduce)';
 
 export function useMedia(query: string): boolean {
@@ -22,7 +24,7 @@ export type Width = 'phone' | 'tablet' | 'desktop';
 /** How the window is laid out right now. */
 export function useWidth(): Width {
   const phone = useMedia(PHONE);
-  const roomy = useMedia(ROOMY);
+  const roomy = useMedia(`(min-width: ${ROOMY + useContext(Taken)}px)`);
   return phone ? 'phone' : roomy ? 'desktop' : 'tablet';
 }
 

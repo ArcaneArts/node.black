@@ -43,9 +43,10 @@ export interface CellOptions {
   /** To another cell, or out of the table. */
   onLeave: (to: 'next' | 'before' | 'under' | 'over' | 'out') => void;
   at: 'start' | 'end' | 'all' | { x: number; y: number };
+  extra?: Extension;
 }
 
-export function cellEditor({ parent, text, page, onText, onLeave, at }: CellOptions): EditorView {
+export function cellEditor({ parent, text, page, onText, onLeave, at, extra = [] }: CellOptions): EditorView {
   const all: Hosts = page.state.facet(hosts);
   const leave = (to: Parameters<CellOptions['onLeave']>[0]) => () => {
     onLeave(to);
@@ -104,6 +105,7 @@ export function cellEditor({ parent, text, page, onText, onLeave, at }: CellOpti
         EditorView.updateListener.of((update) => {
           if (update.docChanged && !update.transactions.some((tr) => tr.annotation(fromPage))) onText(update.state.doc.toString());
         }),
+        extra,
       ],
     }),
   });

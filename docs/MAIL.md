@@ -61,6 +61,9 @@ A rule that forwards mail uses the same way out. It does not pass on what anothe
 Everything that arrives is read [in a process of its own](FORMATS.md#reading-a-file-from-somebody-else). What a server says has limits on size, depth and time. A message made to trick somebody gets a warning when:
 
 - the name of the sender has somebody else's address in it
+- it has the name of somebody you wrote to before, and another address
+- it names more than one sender, since servers check only the first
+- it does not say who sent it
 - answers would go to another domain
 - the server found that it does not come from where it says
 - a link says one address and leads to another
@@ -86,7 +89,7 @@ The Mail app shows every inbox you can open, together or one at a time. A click 
 - **Writing** happens under the conversation, in a corner, or as the whole page. Every pause in typing saves it. Without a connection you can still answer, and it goes out when there is one again.
 - **A message is shown in a frame of its own.** Nothing in it can run, and it cannot ask any other server for anything.
 - **Reading marks it as read for everyone** who shares the inbox, because the server only knows one state. Whoever may only read changes nothing.
-- **A message becomes a task or an event** in any table or calendar you can write in. A comment on it leads back to the message.
+- **A message becomes a task or an event** in any table or calendar you can write in. It asks for a day where a table keeps days. A comment leads back to the message.
 
 To see it without a server: `pnpm --dir apps/web dev`, then `/apps/mail`. `?big=100000` adds an inbox with that many conversations.
 

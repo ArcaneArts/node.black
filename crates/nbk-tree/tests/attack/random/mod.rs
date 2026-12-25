@@ -557,6 +557,19 @@ impl World {
         changed.retain(|(id, node)| before.nodes.get(*id) != Some(node));
         let changed: BTreeSet<_> = changed.into_iter().map(|(id, _)| id).collect();
         for (seat, ear) in self.seats.iter().zip(&mut self.ears) {
+            // Who is given something is told what it is called, also if they are
+            // out at the moment and it is over when they come back.
+            let given = |model: &Model| {
+                let node = model.nodes.get(about)?;
+                let share = node.shares.get(&seat.user).copied()?;
+                Some((node.name.clone(), share))
+            };
+            if let Some((name, _)) = given(model).filter(|now| Some(now) != given(before).as_ref())
+                && seat.only.is_none()
+            {
+                ear.known.extend(words_in(&name));
+                ear.refs.insert(about.to_owned());
+            }
             if !model.works(seat) {
                 ear.gone = true;
                 continue;
@@ -588,7 +601,12 @@ impl World {
                 let nodes = before.nodes.keys();
                 nodes
                     .filter(|id| model.nodes.contains_key(*id))
-                    .map(|id| (id.clone(), model.level(seat, id), model.sees(seat, id)))
+                    .map(|id| {
+                        // In the trash it is in fewer lists.
+                        let level = model.level(seat, id);
+                        let thrown = level.is_some() && model.in_trash(id);
+                        (id.clone(), level, thrown)
+                    })
                     .collect()
             };
             ear.news |= near || was || all(before) != all(model);
