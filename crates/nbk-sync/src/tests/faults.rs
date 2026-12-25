@@ -11,6 +11,7 @@ thread_local! {
     static DIES_IN: Cell<Option<u32>> = const { Cell::new(None) };
     /// What somebody else does while the device is in the middle of something.
     static MEANWHILE: RefCell<Option<Box<dyn FnMut()>>> = const { RefCell::new(None) };
+    static PLAIN: Cell<bool> = const { Cell::new(false) };
     static IDS: Cell<Option<u64>> = const { Cell::new(None) };
 }
 
@@ -45,7 +46,10 @@ pub fn die_in(places: Option<u32>) {
 }
 
 pub fn broken(how: &'static str) -> bool {
-    BROKEN.get() == Some(how)
+    // To watch a whole play with one flaw, from the outside.
+    static ALWAYS: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let always = ALWAYS.get_or_init(|| std::env::var("NBK_FLAW").ok());
+    BROKEN.get() == Some(how) || always.as_deref() == Some(how)
 }
 
 /// Does something with one flaw.
@@ -54,6 +58,18 @@ pub fn with_flaw<T>(how: Option<&'static str>, work: impl FnOnce() -> T) -> T {
     let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
     BROKEN.set(None);
     done.unwrap_or_else(|e| std::panic::resume_unwind(e))
+}
+
+/// Does something on a disk where every copy takes room, whatever this one can do.
+pub fn on_a_plain_disk(work: impl FnOnce()) {
+    PLAIN.set(true);
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+    PLAIN.set(false);
+    done.unwrap_or_else(|e| std::panic::resume_unwind(e));
+}
+
+pub fn is_plain() -> bool {
+    PLAIN.get()
 }
 
 /// From here on, IDs are made in a fixed order, so that a run can be repeated.

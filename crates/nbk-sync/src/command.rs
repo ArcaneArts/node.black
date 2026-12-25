@@ -96,7 +96,12 @@ fn follow(
                 Heard::Online(on) => say(Line::Online(on)),
                 Heard::Trouble(e) => say(Line::Trouble(e.to_string())),
                 // Somebody has to come and sign in, so there is nothing to wait for.
-                Heard::SignedOut(true) => return Err(Error::SignedOut),
+                Heard::SignedOut(true) => {
+                    return Err(match device.status()?.cut_off {
+                        true => Error::CutOff,
+                        false => Error::SignedOut,
+                    });
+                }
                 Heard::SignedOut(false)
                 | Heard::Moving(_)
                 | Heard::Node(_)
