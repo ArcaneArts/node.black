@@ -304,3 +304,63 @@ impl Line {
         }
     }
 }
+
+/// Everything somebody watches happens at once, while they ask for something
+/// that is refused right away. What they are told waits in one queue, and the
+/// connection must never wait for room in it itself, or it is stuck for good, and
+/// stays when they are cut off.
+#[tokio::test]
+async fn a_connection_never_waits_for_itself() {
+    let server = Server::start().await;
+    let mut line = open(&server, &server.program("sam")).await.ok().unwrap();
+    for id in 0..64 {
+        line.watch(json!({"id": id})).await;
+    }
+    let (mut to, mut from) = line.0.split();
+    let taken = Message::text(json!({"id": 1, "op": "watch"}).to_string());
+    let busy = async {
+        for _ in 0..40 {
+            write(&server, "projects/README.md").await;
+            for _ in 0..100 {
+                to.feed(taken.clone()).await.expect("sent");
+            }
+            to.flush().await.expect("sent");
+        }
+        let last = json!({"id": "last", "op": "me"});
+        to.send(Message::text(last.to_string()))
+            .await
+            .expect("sent");
+    };
+    let answered = async {
+        while let Some(next) = from.next().await {
+            if matches!(next, Ok(Message::Text(text)) if text.contains(r#""id":"last""#)) {
+                return true;
+            }
+        }
+        false
+    };
+    let both = async { tokio::join!(busy, answered).1 };
+    let answered = tokio::time::timeout(Duration::from_secs(40), both).await;
+    assert_eq!(answered, Ok(true), "it is stuck");
+}
+
+/// Two letters of JSON can become a hundred times as much in memory.
+#[tokio::test]
+async fn millions_of_small_values_are_refused_before_they_are_read() {
+    let server = Server::start().await;
+    let sam = server.program("sam");
+    let many = format!(
+        r#"{{"id": 1, "op": "me", "x": [{}0]}}"#,
+        "0,".repeat(1_000_000)
+    );
+    let got = sam.send("POST", "/v1/me", many.clone()).await;
+    let said = got.json()["message"].to_string();
+    assert!(got.status == 400 && said.contains("values"), "{said}");
+    let mut line = open(&server, &sam).await.ok().unwrap();
+    line.0.send(Message::text(many)).await.expect("sent");
+    assert_eq!(line.closed().await, 1008);
+    // A long text is one value, whatever is in it.
+    let text = "a,{[\\\"".repeat(200_000);
+    let write = json!({"ref": "/projects/README.md", "text": text});
+    sam.post("/v1/write", write).await.ok();
+}
