@@ -196,6 +196,18 @@ The running memory of this project. If you are picking up the work, read this fi
 | A82 | In a table, the first date column is the one a calendar shows and the first person column is who a task is for, until somebody chooses others. |
 | A83 | Several people edit one text without Yjs or Loro. The server puts all changes in one order and keeps nothing beside the file, so an AI, a script or another program can rewrite it at any time. The price: two people without any server cannot work on one text together. |
 | A84 | A device that is signed out shows nothing until the same person signs in again, and keeps everything. A device that was cut off, or whose account was turned off, also removes the copies the server has. What was never sent is always set aside. In a real folder on disk, signing out only stops syncing. |
+| A85 | A key or connection with Read changes nothing at all, not even what belongs to its owner, such as marking something as read. |
+| A86 | An AI, script or device that an Admin connected to an avatar stops when that person is not its Admin any more. |
+| A87 | Deleting something for good needs Admin of everything inside it. Putting it in the trash needs Write. |
+| A88 | If something came from a folder you cannot open, you see its history and older versions only from the move on. |
+| A89 | Folders can be at most 250 deep in each other. |
+| A90 | The server does not run as root, because a file made to take over its reader could then reach the whole computer. `NBK_ALLOW_ROOT=1` is for containers that gave up that power. |
+| A91 | Your version of something you may not open any more, or that others changed at the same time, stays on your device as a note until you put it somewhere. It is not copied to your own folder by itself. |
+| A92 | What you type counts in the time zone of the device you use. What happens by itself, such as reminders, rules and quiet hours, uses the zone of your account. That follows your last device until you choose one. |
+| A93 | Something you just changed is found by the search a moment later. What an AI opens on your account does not count as used by you. |
+| A94 | On the first start of the desktop app your own folder is already chosen for syncing, unless it takes more than a quarter of the free space. |
+| A95 | Only an Admin of the whole organization, as a person and not through an AI, can let the server connect to private addresses, such as a mail server at home. |
+| A96 | A password for another service only goes to the servers it was tried with when somebody typed it. Pointing an inbox at another server means typing it again. |
 
 ## Open questions
 

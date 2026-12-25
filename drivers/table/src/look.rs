@@ -3,7 +3,7 @@
 
 use crate::field::{Field, HOWS, SUBTASKS, Type};
 use crate::filter::Filter;
-use crate::find::Wish;
+use crate::find::{Found, Wish, these};
 use crate::formula::{Ready, Rows, Work, ids, needs, row_of, title};
 use crate::reach::{Known, PAGE};
 use crate::table::{Input, Sheet};
@@ -213,10 +213,25 @@ fn shown(sheet: &Sheet, columns: Option<&Value>) -> Vec<usize> {
 pub(crate) async fn look(cx: &Cx, input: &Fields) -> Result<Outcome> {
     let mut sheet = Sheet::load(cx).await?;
     let (wish, view) = wish(cx, &mut sheet, input).await?;
+    if input.yes("order") {
+        return in_order(cx, &sheet, &wish, view.as_ref()).await;
+    }
     let limit = input.get("limit").and_then(Value::as_u64).unwrap_or(100);
     let limit = limit.clamp(1, PAGE as u64) as usize;
-    let after = input.get("after").cloned().unwrap_or_default();
-    let found = wish.find(cx, &sheet, &after, limit).await?;
+    let mut after = input.get("after").cloned().unwrap_or_default();
+    let found = match input.there("rows") {
+        Some(_) => {
+            let ids = input.list("rows");
+            let ids: Vec<&str> = ids.iter().take(PAGE).map(String::as_str).collect();
+            // Only what is in them. How many there are is another question.
+            after = true.into();
+            Found {
+                rows: these(cx, &ids).await?,
+                ..Found::default()
+            }
+        }
+        None => wish.find(cx, &sheet, &after, limit).await?,
+    };
 
     let mut known = Known::default();
     for row in &found.rows {
@@ -268,33 +283,72 @@ pub(crate) async fn look(cx: &Cx, input: &Fields) -> Result<Outcome> {
         }
         rows.push(out);
     }
+    let mut reply = json!({ "rows": rows, "next": found.next });
+    if after.is_null() {
+        whole(&mut reply, &sheet, &wish, &found, view.as_ref());
+    }
+    for (key, names) in [("titles", titles), ("people", people)] {
+        if !names.is_empty() {
+            reply[key] = names.into();
+        }
+    }
+    Ok(Outcome::default().reply(reply))
+}
+
+/// What an answer says about all of the rows, and not only those on the page.
+fn whole(reply: &mut Value, sheet: &Sheet, wish: &Wish, found: &Found, view: Option<&Record>) {
     let sums = |values: &[Val]| -> Value {
         let named = wish.totals.iter().zip(values);
         let named = named.map(|((at, _), v)| (sheet.fields[*at].id.clone(), v.json()));
         Value::Object(named.collect())
     };
-    let mut reply = json!({ "rows": rows, "next": found.next });
-    if after.is_null() {
-        reply["count"] = found.count.into();
-        reply["fields"] = wish.fields.iter().map(|at| about(&sheet, *at)).collect();
-        if !wish.totals.is_empty() {
-            reply["totals"] = sums(&found.totals);
-        }
-        if wish.grouped {
-            let group = |(value, count, totals): &(Val, u64, Vec<Val>)| {
-                let name = value.shown(&sheet.clock);
-                json!({ "value": value.json(), "name": name, "count": count, "totals": sums(totals) })
-            };
-            reply["groups"] = found.groups.iter().map(group).collect();
-        }
-        if let Some(view) = view {
-            reply["view"] =
-                json!({ "id": view.id, "name": view.text("name"), "type": view.text("type") });
+    reply["count"] = found.count.into();
+    reply["fields"] = wish.fields.iter().map(|at| about(sheet, *at)).collect();
+    if !wish.totals.is_empty() {
+        reply["totals"] = sums(&found.totals);
+    }
+    if wish.grouped {
+        let group = |(value, count, totals): &(Val, u64, Vec<Val>)| {
+            let name = value.shown(&sheet.clock);
+            json!({ "value": value.json(), "name": name, "count": count, "totals": sums(totals) })
+        };
+        reply["groups"] = found.groups.iter().map(group).collect();
+    }
+    if let Some(view) = view {
+        reply["view"] =
+            json!({ "id": view.id, "name": view.text("name"), "type": view.text("type") });
+    }
+}
+
+/// Only the order: the ID of every row, with subtasks below their task if the
+/// view shows them there. A grid asks for this once, and then for the rows that
+/// are in sight.
+async fn in_order(cx: &Cx, sheet: &Sheet, wish: &Wish, view: Option<&Record>) -> Result<Outcome> {
+    let (found, placed) = wish.order(cx, sheet).await?;
+    let nested = view.is_none_or(|v| v.text("subtasks") != "flat");
+    let here: BTreeSet<&str> = placed.iter().map(|one| one.id.as_str()).collect();
+    let mut order: Vec<&str> = Vec::new();
+    let mut under: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut each = vec![0_u64; found.groups.len()];
+    for one in &placed {
+        // One whose task is not in this list stands by itself.
+        let parent = one.parent.as_deref().filter(|p| nested && here.contains(p));
+        match parent {
+            Some(parent) => under.entry(parent).or_default().push(&one.id),
+            None => {
+                order.push(&one.id);
+                if let Some(count) = each.get_mut(one.group) {
+                    *count += 1;
+                }
+            }
         }
     }
-    for (key, names) in [("titles", titles), ("people", people)] {
-        if !names.is_empty() {
-            reply[key] = names.into();
+    let mut reply = json!({ "order": order, "under": under });
+    whole(&mut reply, sheet, wish, &found, view);
+    // How many of the rows in `order` are in each group, one after the other.
+    if let Some(groups) = reply.get_mut("groups").and_then(Value::as_array_mut) {
+        for (group, rows) in groups.iter_mut().zip(each) {
+            group["rows"] = rows.into();
         }
     }
     Ok(Outcome::default().reply(reply))

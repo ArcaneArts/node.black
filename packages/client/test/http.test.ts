@@ -207,6 +207,29 @@ test('a server that is gone for a while is found again', async (t) => {
   stop();
 });
 
+test('a request that failed once does not leave it offline, while the lasting connection lives on', async (t) => {
+  let up = true;
+  const { asked, base } = await serve(t, (_, to) => (up ? json(to, 200, {}) : to.writeHead(502).end()));
+  const line = new Played();
+  const wire = httpWire({ base, socket: () => line });
+  const stop = wire.watch({ on: [] }, () => {});
+  line.open();
+  assert.equal(wire.online.get(), true);
+  up = false;
+  await assert.rejects(wire.run('me', {}), Unreachable);
+  assert.equal(wire.online.get(), false);
+  // Nobody asks for anything more, and nothing is said over the connection.
+  await until('it keeps asking', () => asked.length >= 3);
+  assert.equal(wire.online.get(), false);
+  up = true;
+  await until('it is back', () => wire.online.get());
+  assert.equal(line.readyState, 1);
+  stop();
+  const before = asked.length;
+  await new Promise((later) => setTimeout(later, 700));
+  assert.equal(asked.length, before, 'and then it leaves the server alone');
+});
+
 test('where no lasting connection gets through, it asks', async (t) => {
   let happened = 7;
   let access = false;
