@@ -414,6 +414,7 @@ export const TABLE: Check[] = [
       await page.keyboard.press('Shift+ArrowDown');
       await line(page, HULL).click({ button: 'right' });
       same(await menu(page), ['Archive', 'Remove 2 rows'], 'the menu');
+      await until(page, 'the menu kept the keyboard', () => page.locator('.tb-type').evaluate((el) => el === document.activeElement));
       await page.keyboard.press('ControlOrMeta+Backspace');
       await line(page, HULL).waitFor({ state: 'detached' });
       await page.getByRole('button', { name: 'Undo' }).click();
