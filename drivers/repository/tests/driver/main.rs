@@ -216,7 +216,7 @@ async fn keeps_the_contract() {
         ("merge_pull", json!({ "how": "squash" })),
     ];
     let create = json!({ "readme": true });
-    let sample = Sample {
+    let mut sample = Sample {
         kind: "repository",
         create,
         steps,
@@ -224,6 +224,11 @@ async fn keeps_the_contract() {
     let driver = Arc::new(Prepared(driver()));
     let found = problems(driver.clone(), vec![sample.clone()]).await;
     assert_eq!(found, Vec::<String>::new());
+    // Suggestions are for a line in a commit. Who made it and when is different on
+    // the real core, and with that its ID.
+    sample
+        .steps
+        .retain(|(action, _)| *action != "apply_suggestions");
     let found = nbk_tree_test::problems(driver, vec![sample]).await;
     assert_eq!(found, Vec::<String>::new());
 }

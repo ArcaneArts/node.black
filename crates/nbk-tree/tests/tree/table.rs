@@ -384,6 +384,13 @@ impl Ways {
             self.tried += 1;
             for (id, from, input) in rows(place, list, thing, self.tried) {
                 let needs = match from {
+                    // It changes what its owner hears, and an AI that was
+                    // connected with Read changes nothing at all.
+                    Lowest::Read
+                        if id == "silence" && ["an AI", "an AI for this folder"].contains(&way) =>
+                    {
+                        Level::Write
+                    }
                     Lowest::Read => Level::Read,
                     Lowest::Write => Level::Write,
                     Lowest::Admin => Level::Admin,
