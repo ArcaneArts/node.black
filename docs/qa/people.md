@@ -25,6 +25,18 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | WHO-10 | Close the window and open it again. Press Jo, then Remove, and close the window | Jo's page closes. The message says that access was changed, and Undo gives it back |
 | WHO-11 | Share "archive" as Dana, switch "People from above" off, and close the window. Look at "archive" as Jo. Press Undo as Dana | Jo cannot open it, and then can |
 
+## A link for anybody
+
+| Step | Do | Then |
+| --- | --- | --- |
+| LINK-1 | As Dana, right-click "launch", press Share, and "Make a link" beside "Anybody with a link". Type what it is for, press "Make the link", then Copy | An address with `/open/link_` in it, shown this once |
+| LINK-2 | Open it in a window that remembers nothing | What is in "launch", from there down. No name of a person, not the name of the organization, and no way up |
+| LINK-3 | Open a note, a picture and a calendar in it | The note and the picture. The calendar "cannot be shown through a link" |
+| LINK-4 | As Dana, switch "People from above" off for a folder in "launch", and load the page of the link again | That folder is gone from the list. Its address says "is not here", like one that never was |
+| LINK-5 | Share "launch" again | The link is listed, with who made it and when it was last used |
+| LINK-6 | Open its menu and press "End it". Load the page of the link again | "This link does not work any more". Undo brings it back, for whoever made it |
+| LINK-7 | `nbk link /launch --until friday`, and `nbk share /launch` | An address, and below the people the link with when it ends and how to end it |
+
 ## A new person
 
 | Step | Do | Then |

@@ -1,10 +1,12 @@
 //! `nbk serve`: the store, the tree, every driver and the doors, in one process.
 
 use crate::backup::Keeping;
+use crate::programs::Between;
 use crate::{drivers, keep, limits, reach};
 use bytes::Bytes;
 use clap::Args;
 use nbk_core::Error;
+use nbk_dial::Dials;
 use nbk_formats::Apart;
 use nbk_import::Importing;
 use nbk_search::Index;
@@ -239,8 +241,16 @@ impl Place {
         let index = index.map_err(|e| format!("the search index: {e}"))?;
         tree.search_with(index).map_err(|e| e.to_string())?;
         let imports = folder.join("imports");
-        let core = Importing::new(Arc::new(tree.clone()), &self.formats, imports, self.clock);
+        let clock = self.clock.clone();
+        let core = Importing::new(Arc::new(tree.clone()), &self.formats, imports, clock);
         let core = core.map_err(|e| format!("{}: {e}", folder.display()))?;
+        let dials = nbk_dial::Setup {
+            core: Arc::new(core),
+            tree: tree.clone(),
+            clock: self.clock,
+            trouble: Arc::new(|text| eprintln!("nbk: {text}")),
+        };
+        let core = Dials::open(dials, &folder.join("programs.db")).map_err(|e| e.to_string())?;
         Ok(House {
             tree,
             store,
@@ -258,7 +268,7 @@ pub(crate) struct House {
     /// Everything in it.
     pub tree: Tree,
     store: Arc<Store>,
-    core: Importing,
+    core: Dials,
     folder: PathBuf,
     listener: TcpListener,
     at: SocketAddr,
@@ -298,14 +308,15 @@ impl House {
         let tended = self.tree.clone();
         // Everything goes through what stands around the tree, and signing in
         // straight to it.
-        let (core, tree) = (Arc::new(self.core), Arc::new(self.tree));
-        let door = Door::new(core, tree, self.settings);
+        let (dials, tree) = (self.core, Arc::new(self.tree));
+        let door = Door::new(Arc::new(dials.clone()), tree, self.settings);
         let door = door.map_err(|e| format!("{}: {e}", self.folder.display()))?;
+        door.with_programs(Arc::new(Between(dials.clone())));
         say()?;
         // What has to happen with nobody asking, for as long as the doors are
         // open.
         let keeping = Keeping::begin(&self.folder, self.store, tended.clone());
-        let tending = tokio::spawn(async move { tended.tend().await });
+        let tending = tokio::spawn(async move { tokio::join!(tended.tend(), dials.tend()) });
         // Only a device that gets through proves that others can.
         let (alone, mut came) = (self.at.ip().is_loopback(), BTreeSet::new());
         let served = nbk_server::serve_and_tell(self.listener, door, end(), |ip| {
@@ -330,7 +341,7 @@ fn got_through(ip: IpAddr) {
 }
 
 /// Waits until somebody wants the program to end.
-async fn end() {
+pub(crate) async fn end() {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};

@@ -16,6 +16,7 @@ mod bag;
 mod calls;
 mod choices;
 mod contents;
+mod dials;
 mod drivers;
 mod errands;
 mod faces;
@@ -48,6 +49,7 @@ mod tree;
 mod undo;
 mod zones;
 
+pub use dials::{Asker, Dialer, Passed};
 pub use safe::Safekeeping;
 pub use tree::Tree;
 

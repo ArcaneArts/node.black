@@ -64,7 +64,7 @@ fn notices_wait_until_they_are_seen_and_count_up() {
         .unwrap();
 
     let told = |unseen, before| -> Vec<(String, u64, Value, i64)> {
-        let found = store.notices("dana", unseen, before, 100).unwrap();
+        let found = store.notices("dana", unseen, None, before, 100).unwrap();
         found
             .into_iter()
             .map(|n| (n.node, n.times, n.value, n.by.at))
@@ -79,7 +79,19 @@ fn notices_wait_until_they_are_seen_and_count_up() {
     ];
     assert_eq!(told(false, None), expected);
     assert_eq!(store.count_unseen("dana").unwrap(), 5);
-    let second = store.notices("dana", false, None, 2).unwrap()[1].number;
+    let second = store.notices("dana", false, None, None, 2).unwrap()[1].number;
+    let of = |kinds: &[String]| {
+        let found = store.notices("dana", true, Some(kinds), None, 100);
+        found
+            .unwrap()
+            .into_iter()
+            .map(|it| it.node)
+            .collect::<Vec<_>>()
+    };
+    let ids = [things().id.clone(), page().id.clone()];
+    assert_eq!(of(&ids[1..]), ["page", "page"]);
+    assert_eq!(of(&ids).len(), 5);
+    assert!(of(&[]).is_empty());
     assert_eq!(told(true, Some(second)), expected[2..]);
 
     store.see("dana", Which::Node("page".into()), 30).unwrap();
@@ -99,7 +111,7 @@ fn notices_wait_until_they_are_seen_and_count_up() {
     );
     store.see("dana", Which::All, 50).unwrap();
     assert_eq!(store.count_unseen("dana").unwrap(), 0);
-    let seen: Vec<_> = store.notices("dana", false, None, 9).unwrap();
+    let seen: Vec<_> = store.notices("dana", false, None, None, 9).unwrap();
     let seen: Vec<_> = seen.iter().map(|n| n.seen.unwrap()).collect();
     assert_eq!(seen, [50, 30, 31, 50, 30, 50]);
     assert_eq!(store.count_unseen("lee").unwrap(), 3);
@@ -530,7 +542,7 @@ fn whoever_acts_as_somebody_else_is_always_named() {
     was(&store.changes(0, 9).unwrap().last().unwrap().by);
     was(&store.history("list", "thing", "a").unwrap()[0].by);
     was(&store.activity(&ask).unwrap()[0].by);
-    was(&store.notices("lee", true, None, 1).unwrap()[0].by);
+    was(&store.notices("lee", true, None, None, 1).unwrap()[0].by);
     let mut really: Vec<_> = store
         .openings(&ask)
         .unwrap()
@@ -665,7 +677,7 @@ fn a_file_stays_as_long_as_the_notice_does() {
         store.delete(gone).unwrap();
     }
     assert_eq!(store.clean_up().unwrap(), Cleaned::default());
-    let told = store.notices("lee", true, None, 9).unwrap();
+    let told = store.notices("lee", true, None, None, 9).unwrap();
     let blobs: Vec<_> = told.iter().rev().map(|n| n.blob.clone().unwrap()).collect();
     assert_eq!(blobs.iter().map(|b| b.id.clone()).collect::<Vec<_>>(), ids);
     assert_eq!(blobs[0].bytes, 4);

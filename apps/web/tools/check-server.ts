@@ -285,6 +285,45 @@ try {
     await lee.getByRole('button', { name: 'Use a passkey' }).click();
     await lee.locator('.nb-shell').waitFor();
   });
+  await step('somebody without an account opens a link, until it is ended', sam, async () => {
+    await sam.evaluate(async () => {
+      const make = (input: object) => fetch('/v1/create', { method: 'POST', body: JSON.stringify(input) });
+      await make({ in: '/projects', name: 'deep', kind: 'folder' });
+      await make({ in: '/projects/deep', name: 'code.ts', text: 'export const boats = 3;\n' });
+      await make({ in: '/projects', name: 'payroll', kind: 'folder' });
+      await fetch('/v1/limit', { method: 'POST', body: JSON.stringify({ ref: '/projects/payroll', on: true }) });
+    });
+    const ref = await sam.evaluate(async () => ((await (await fetch('/v1/get?ref=/projects')).json()) as { ref: string }).ref);
+    await sam.goto(`${origin}/at/projects?share=${ref}`);
+    const dialog = sam.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Make a link' }).click();
+    await dialog.getByRole('textbox', { name: 'What it is for' }).fill('Press');
+    await dialog.getByRole('button', { name: 'Make the link' }).click();
+    const address = (await dialog.getByText(/\/open\/link_/).innerText()).replace(/\s/g, '');
+    const anybody = await open(address);
+    await heading(anybody, 'projects');
+    await anybody.locator(row('launch.md')).dblclick();
+    await anybody.locator('.nb-canvas .cm-line', { hasText: 'On the 14th.' }).waitFor();
+    await anybody.goBack();
+    await anybody.locator(row('deep')).dblclick();
+    await anybody.locator(row('code.ts')).dblclick();
+    await anybody.locator('.nb-canvas .cm-line', { hasText: 'boats' }).waitFor();
+    const seen = [await anybody.locator('body').innerText()];
+    await anybody.goto(address);
+    await anybody.locator(row('launch.md')).waitFor();
+    seen.push(await anybody.locator('body').innerText());
+    const told = seen.join('\n').match(/Sam|Lee|payroll|made it|users/);
+    if (told) throw new Error(`a stranger reads ${told[0]}`);
+    await anybody.goto(`${address}/at/payroll`);
+    await anybody.getByText('payroll is not here').waitFor();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await dialog.getByText('Press', { exact: true }).waitFor();
+    await dialog.getByRole('button', { name: /^More/ }).last().click();
+    await sam.getByRole('menuitem', { name: 'End it' }).click();
+    await dialog.getByText('Press', { exact: true }).waitFor({ state: 'detached' });
+    await anybody.goto(address);
+    await anybody.getByText('This link does not work any more').waitFor();
+  });
   await step('the trash gives it back', sam, async () => {
     await sam.goto(`${origin}/at/projects`);
     await sam.locator(row('five megabytes.bin')).click({ button: 'right' });

@@ -8,7 +8,7 @@ use crate::{Inner, TOP, Tree, USERS, hold, ids, stored};
 use nbk_core::*;
 use nbk_driver::{Value, async_trait};
 use nbk_store::{By, Edit, To};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Somebody with an account.
@@ -175,8 +175,25 @@ impl Me {
         &self.person.id
     }
 
+    /// Whether this is anybody, who only has a link. The account it is on belongs
+    /// to whoever made it.
+    pub fn is_link(&self) -> bool {
+        let connection = self.connection.as_ref();
+        connection.is_some_and(|c| c.kind == ConnectionKind::Link)
+    }
+
+    /// What a link leads to, if this is somebody who only has one.
+    pub fn link(&self) -> Option<&NodeId> {
+        self.connection.as_ref().and_then(leads_to)
+    }
+
     /// What they may do somewhere, with the limits of their connection.
     pub fn level(&self, place: &Place) -> Option<Level> {
+        // Not what the one who made it may do, who is Admin in more places.
+        if self.is_link() {
+            let to = self.link().filter(|to| place.is_open_from(to));
+            return to.map(|_| Level::Read);
+        }
         let level = place.reach(self.id()).here.level(self.now);
         let level = self.capped(level, place.up().map(|p| &p.id));
         self.least(level, |other| other.level(place))
@@ -430,22 +447,30 @@ impl Inner {
 
     /// Looks a caller up. This happens at every call, so it ends the moment
     /// somebody is turned off or cut off.
+    ///
+    /// A link is nobody here. So whatever does not think of links refuses them.
     pub fn me(&self, caller: &Caller) -> Result<Me> {
+        self.whoever(caller, false).and_then(no_link)
+    }
+
+    /// The same, also for somebody who only has a link.
+    pub fn me_or_link(&self, caller: &Caller) -> Result<Me> {
         self.whoever(caller, false)
     }
 
     /// The same for something they did a moment ago, when their connection still
     /// worked.
     pub fn me_late(&self, caller: &Caller) -> Result<Me> {
-        self.whoever(caller, true)
+        self.whoever(caller, true).and_then(no_link)
     }
 
     /// Looks them up again after something slow.
     pub fn me_again(&self, me: &Me) -> Result<Me> {
+        let again = self.whoever(&me.caller, me.late).and_then(no_link)?;
         Ok(Me {
             // Or something that may only look could save after all.
             looking: me.looking,
-            ..self.whoever(&me.caller, me.late)?
+            ..again
         })
     }
 
@@ -467,7 +492,7 @@ impl Inner {
 
     /// Somebody who is not acting as anybody else.
     pub fn myself(&self, user: &NodeId, connection: Option<&str>) -> Result<Me> {
-        self.as_known(user, connection, false)
+        self.as_known(user, connection, false).and_then(no_link)
     }
 
     fn as_known(&self, user: &NodeId, connection: Option<&str>, late: bool) -> Result<Me> {
@@ -486,6 +511,9 @@ impl Inner {
                 let found = found.filter(|c| late || works(c, now));
                 let found = found.ok_or(Error::SignedOut)?;
                 if !late && !self.may_still_connect(&person, &found.made_by, now)? {
+                    return Err(Error::SignedOut);
+                }
+                if found.kind == ConnectionKind::Link && !self.may_still_show(&person, found, now) {
                     return Err(Error::SignedOut);
                 }
                 Some(found.clone())
@@ -509,6 +537,18 @@ impl Inner {
             rounds: 0,
             now,
             hidden: OnceLock::new(),
+        })
+    }
+
+    /// Whether a link still counts. Whoever made it let everybody in, and that ends
+    /// when they could not do it any more. It also ends when what it shows gets into
+    /// a folder with a list of its own, or the folder it is in gets one. Nobody
+    /// decided that strangers are on that list.
+    fn may_still_show(&self, person: &Person, link: &Conn, now: Time) -> bool {
+        let to = leads_to(link).and_then(|to| self.place(to).ok());
+        to.is_some_and(|(to, _)| {
+            let admin = to.reach(&person.id).here.level(now) >= Some(Level::Admin);
+            admin && to.lists().all(|list| link.within.contains(list))
         })
     }
 
@@ -601,8 +641,21 @@ impl Inner {
         made_by: &NodeId,
         new: Admit,
     ) -> Result<(Connection, String)> {
-        let key = ids::key("nbk")?;
+        // A door can tell the two apart, and lets a link in at one place only.
+        let key = ids::key(match new.kind {
+            ConnectionKind::Link => "link",
+            _ => "nbk",
+        })?;
+        let to = match new.kind {
+            ConnectionKind::Link => new.limits.only.iter().flatten().next(),
+            _ => None,
+        };
+        let within = match to {
+            Some(to) => self.place(to)?.0.lists().cloned().collect(),
+            None => BTreeSet::new(),
+        };
         let one = Conn {
+            within,
             id: format!("c{}", ids::record(by.at)?),
             name: new.name,
             kind: new.kind,
@@ -659,6 +712,24 @@ impl Inner {
         }
     }
 
+    /// The same for a link, which is nobody anywhere else.
+    fn open_link(&self, key: &str) -> Result<Caller> {
+        let everybody = self.everybody();
+        let found = everybody.keys.get(&ids::hash(key));
+        let (user, connection) = found.ok_or(Error::SignedOut)?.clone();
+        let me = self.me_or_link(&Caller {
+            user,
+            connection: Some(connection.clone()),
+            really: None,
+            zone: None,
+        })?;
+        if !me.is_link() {
+            return Err(Error::SignedOut);
+        }
+        hold(&self.people.used).insert(connection, me.now);
+        Ok(me.caller)
+    }
+
     fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller> {
         let everybody = self.everybody();
         let found = everybody.keys.get(&ids::hash(key));
@@ -710,6 +781,30 @@ impl Inner {
     }
 }
 
+/// What a link leads to. Nothing for any other connection.
+fn leads_to(one: &Conn) -> Option<&NodeId> {
+    let link = Some(one).filter(|one| one.kind == ConnectionKind::Link)?;
+    link.limits.only.as_ref()?.first()
+}
+
+fn no_link(me: Me) -> Result<Me> {
+    match me.is_link() {
+        true => Err(Error::SignedOut),
+        false => Ok(me),
+    }
+}
+
+/// When something ends that somebody connects. A key that ends leaves nothing
+/// behind that goes on. Signing in again does not count as an end.
+fn ends_with(me: &Me, wanted: Option<Time>) -> Option<Time> {
+    let ends = me.connection.as_ref();
+    let ends = ends.filter(|c| c.kind != ConnectionKind::Browser);
+    match (wanted, ends.and_then(|c| c.until)) {
+        (Some(until), Some(end)) => Some(until.min(end)),
+        (until, end) => until.or(end),
+    }
+}
+
 fn works(one: &Conn, now: Time) -> bool {
     one.on && one.until.is_none_or(|end| now < end)
 }
@@ -731,6 +826,9 @@ impl Accounts for Tree {
             .await
     }
 
+    async fn open_link(&self, key: &str) -> Result<Caller> {
+        self.0.open_link(key)
+    }
     async fn account(&self, handle: &str) -> Result<User> {
         Ok(self.0.person(handle)?.user())
     }
@@ -1072,14 +1170,93 @@ impl Inner {
         }
     }
 
+    /// Makes a link that shows a node to anybody who has it.
+    pub fn make_link(
+        &self,
+        me: &Me,
+        at: &crate::find::Found,
+        ask: op::MakeLink,
+        by: &By,
+    ) -> Result<Connected> {
+        at.whole()?;
+        self.as_themselves(me)?;
+        // Also not an avatar that is Admin here. Somebody could talk it into it
+        // with a text, and then the folder is open to everybody.
+        if me.ai {
+            let why = "an AI cannot make a link for anybody. Ask a person to do it";
+            return Err(Error::refused(why));
+        }
+        // Not what the node is called: whoever is Admin of one file in a folder
+        // reads this name, and may not know what the folder is called.
+        let name = ask.name.unwrap_or_else(|| "A link".into());
+        let new = Admit {
+            name: said_name(&name)?,
+            kind: ConnectionKind::Link,
+            limits: Limits {
+                level: Level::Read,
+                only: Some([at.place.id.clone()].into()),
+            },
+            until: ends_with(me, ask.until),
+        };
+        let (connection, key) = self.connect(me.id(), by, me.id(), new)?;
+        Ok(Connected { connection, key })
+    }
+
+    /// Ends a link to a node, whoever made it.
+    pub fn end_link(&self, at: &crate::find::Found, id: &str, by: &By) -> Result<Done> {
+        let missing = || Error::not_found("that link");
+        let everybody = self.everybody();
+        let leads_here = |c: &Conn| c.id == id && leads_to(c) == Some(&at.place.id);
+        let mut all = everybody.all.values();
+        let person = all.find(|p| p.account.connections.iter().any(leads_here));
+        self.change_account(&person.ok_or_else(missing)?.id, by, |account| {
+            let mut all = account.connections.iter_mut();
+            let one = all.find(|c| c.id == id).ok_or_else(missing)?;
+            one.on = false;
+            Ok(())
+        })?;
+        Ok(Done {})
+    }
+
+    /// The links that show a node to anybody.
+    pub fn links(&self, me: &Me, place: &Place) -> Vec<OpenLink> {
+        let everybody = self.everybody();
+        let mut out = Vec::new();
+        // In the trash nothing is shown to anybody.
+        if place.in_trash().is_some() {
+            return out;
+        }
+        // Whoever was turned off lets nobody in either.
+        let on = |person: &&Arc<Person>| person.account.state == UserState::On;
+        for person in everybody.all.values().filter(on) {
+            for one in &person.account.connections {
+                let Some(to) = leads_to(one).filter(|to| place.is_open_from(to)) else {
+                    continue;
+                };
+                if !works(one, me.now) || !self.may_still_show(person, one, me.now) {
+                    continue;
+                }
+                let to = place.up().find(|place| place.id == *to).unwrap_or(place);
+                out.push(OpenLink {
+                    id: one.id.clone(),
+                    name: one.name.clone(),
+                    to: me.level(to).map(|_| to.crumb()),
+                    by: person.name(),
+                    made: one.made,
+                    used: hold(&self.people.used).get(&one.id).copied(),
+                    until: one.until,
+                });
+            }
+        }
+        out
+    }
+
     pub fn add_connection(&self, me: &Me, ask: op::Connect, by: &By) -> Result<Connected> {
+        if ask.kind == ConnectionKind::Link {
+            return Err(Error::bad_input("kind", "cannot be a link. Use make_link"));
+        }
         let person = self.account_of(me, ask.user.as_deref(), Rights::Full)?;
         self.as_themselves(me)?;
-        // A key that ends leaves nothing behind that goes on. Signing in again
-        // does not count as an end.
-        let ends = me.connection.as_ref();
-        let ends = ends.filter(|c| c.kind != ConnectionKind::Browser);
-        let ends = ends.and_then(|c| c.until);
         let new = Admit {
             name: said_name(&ask.name)?,
             kind: ask.kind,
@@ -1087,10 +1264,7 @@ impl Inner {
                 level: ask.level,
                 only: self.limits(me, ask.only)?,
             },
-            until: match (ask.until, ends) {
-                (Some(until), Some(end)) => Some(until.min(end)),
-                (until, end) => until.or(end),
-            },
+            until: ends_with(me, ask.until),
         };
         let (connection, key) = self.connect(&person.id, by, me.id(), new)?;
         Ok(Connected { connection, key })
@@ -1115,6 +1289,10 @@ impl Inner {
         let (person, one) = self.change_account(&person.id, by, |account| {
             let mut all = account.connections.iter_mut();
             let one = all.find(|c| c.id == ask.id).ok_or_else(missing)?;
+            if one.kind == ConnectionKind::Link && (ask.level.is_some() || only.is_some()) {
+                let why = "a link shows one thing and nothing else. Make another one";
+                return Err(Error::refused(why));
+            }
             one.name = name.unwrap_or_else(|| one.name.clone());
             one.limits.level = ask.level.unwrap_or(one.limits.level);
             one.limits.only = only.unwrap_or_else(|| one.limits.only.clone());

@@ -526,6 +526,27 @@ answers! {
         pub kept_out: Vec<Has>,
         /// Who asked for access. Only told to Admins.
         pub asked: Vec<Asked>,
+        /// Links that show this to anybody who has them. Only told to Admins.
+        pub links: Vec<OpenLink>,
+    }
+
+    /// A link that shows something to anybody who has it.
+    struct OpenLink {
+        /// Its ID. The link itself was only shown once.
+        pub id: String,
+        /// The name it was given.
+        pub name: String,
+        /// What it leads to: this node, or a folder that this is in. Null for a
+        /// folder above that whoever asks cannot open.
+        pub to: Option<Crumb>,
+        /// Who made it. It ends when they are not an Admin there any more.
+        pub by: UserName,
+        /// When.
+        pub made: Time,
+        /// When somebody last used it.
+        pub used: Option<Time>,
+        /// When it ends by itself.
+        pub until: Option<Time>,
     }
 
     /// Someone who has access.
@@ -713,6 +734,9 @@ answers! {
         Device,
         /// Someone signed in with a browser.
         Browser,
+        /// A link that shows one thing to anybody who has it. Only `make_link`
+        /// makes one.
+        Link,
     }
 
     /// A new connection, with the key to use it.
@@ -1012,6 +1036,11 @@ answers! {
         pub r#ref: Option<Ref>,
         /// What that is called.
         pub name: Option<String>,
+        /// The kind of node that is, such as `channel`. Null for what is about no
+        /// kind in particular: who asks for access, and what you cannot open any
+        /// more. An app for one job shows those of its own kinds, and the app with
+        /// everything shows all.
+        pub kind: Option<String>,
         /// What happened.
         pub what: NoticeKind,
         /// The same in words.
@@ -1200,6 +1229,51 @@ answers! {
         pub until: Time,
     }
 
+    /// A code that lets a program join.
+    struct CodeToJoin {
+        /// The code, such as `7K3Q-M2ZD-81VX-R9TA-CW5E`. It is not shown again.
+        pub code: String,
+        /// Until when it works.
+        pub until: Time,
+        /// Something short to know the server by. The program shows the same.
+        pub server: String,
+    }
+
+    /// A program that stands for a node.
+    struct Program {
+        /// The node.
+        pub r#ref: Ref,
+        /// Whether one has joined. Without that, it waits for a code to be used.
+        pub joined: bool,
+        /// Whether it is connected right now.
+        pub here: bool,
+        /// Since when it is connected, or when it was last heard of. Null if it
+        /// never was.
+        pub since: Option<Time>,
+        /// Why it is not there, if that is known.
+        pub why: Option<String>,
+        /// What people are doing with it right now. Empty without Write.
+        pub uses: Vec<UseOf>,
+    }
+
+    /// Something that somebody does or did with a program.
+    struct UseOf {
+        /// Its ID, for `end_use`.
+        pub id: String,
+        /// What for, such as `terminal`.
+        pub what: String,
+        /// Who.
+        pub who: Who,
+        /// When it began.
+        pub at: Time,
+        /// When it was over. Null while it goes on.
+        pub ended: Option<Time>,
+        /// How it ended, if there is something to say about that.
+        pub how: Option<String>,
+        /// What it was for, if that is something you can look at.
+        pub about: Option<String>,
+    }
+
     /// Something that happens while you watch.
     #[serde(tag = "type", rename_all = "snake_case")]
     enum Event {
@@ -1237,6 +1311,13 @@ answers! {
             r#ref: Ref,
             /// The call, or null if it is over.
             call: Option<CallNow>,
+        },
+        /// A program that stands for a node came or left, or somebody began or
+        /// stopped using it. Ask again for `programs`. You hear this for everything
+        /// you can open, also without naming it.
+        Program {
+            /// The node.
+            r#ref: Ref,
         },
         /// There is a new notice for you.
         Notice {

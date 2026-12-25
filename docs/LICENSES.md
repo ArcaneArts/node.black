@@ -47,10 +47,13 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [notify-rust](https://github.com/hoodie/notify-rust), [tauri-winrt-notification](https://github.com/tauri-apps/winrt-notification) | MIT or Apache-2.0 | Notices on Linux and on Windows |
 | [objc2](https://github.com/madsmtm/objc2) with `block2` and Apple's frameworks | MIT, or Zlib, Apache-2.0 or MIT | Notices, the menu in Finder and the window of the tray on a Mac. Tauri brings most of it already. |
 | [Tauri](https://tauri.app), with its plugins for autostart, dialog, haptics, opener and single-instance | MIT or Apache-2.0 | The desktop and phone apps. It brings about 480 crates. All are permissive except five under MPL-2.0, which fits as well. |
+| [snow](https://github.com/mcginty/snow) | MIT or Apache-2.0 | The encrypted line between a computer and its server, and who is who on it |
+| [sysinfo](https://github.com/GuillaumeGomez/sysinfo) | MIT | What a computer is: its system, its name and its memory |
 | [tempfile](https://github.com/Stebalien/tempfile) | MIT or Apache-2.0 | Folders and files that remove themselves, and uploads on their way in |
 | [thiserror](https://github.com/dtolnay/thiserror) | MIT or Apache-2.0 | Error types |
 | [tokio](https://tokio.rs) | MIT | Waiting for many things at once |
-| [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) | MIT | The connection that stays open, in the apps and in devices |
+| [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) | MIT | The connection that stays open, in the apps, in devices and on computers |
+| [toml](https://github.com/toml-rs/toml) | MIT or Apache-2.0 | The settings file of a computer |
 | [unicode-normalization](https://github.com/unicode-rs/unicode-normalization) | MIT or Apache-2.0, and Unicode-3.0 | Telling when two names are the same |
 | [url](https://github.com/servo/rust-url), `percent-encoding` | MIT or Apache-2.0 | Reading and writing addresses |
 | [webauthn-rs](https://github.com/kanidm/webauthn-rs), `uuid` | MPL-2.0, MIT or Apache-2.0 | Checking passkeys. No OpenSSL since 0.6. |

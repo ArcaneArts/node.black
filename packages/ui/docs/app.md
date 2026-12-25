@@ -23,6 +23,7 @@ The window: places on the left, and tabs at the bottom where it is narrow. Not f
 - `tabs` are the three to five that matter most.
 - `loud` on a place means someone means this person. `count` alone is quieter.
 - `titlebar="mac"` leaves room for the three buttons of a Mac window.
+- `one` is for an app about one thing. On a phone it then has no tabs. The first page, which is any `Screen` or `Split` without a way back, has the `places` and the `person` at the top right, and its `main` floats at the bottom. A page that is not its `own`, such as the trash, gets an arrow.
 - `onFind` puts "Search" with its key above the places. For a phone, put a place for it in `tabs`.
 
 ```tsx
@@ -30,6 +31,16 @@ The window: places on the left, and tabs at the bottom where it is narrow. Not f
   at="mail"
   groups={[{ places: [home] }, { name: 'Apps', places: [mail] }]}
   tabs={[home, mail]}
+>
+  <Screen title="Inbox"><Text>Messages</Text></Screen>
+</Shell>
+```
+
+```tsx
+<Shell
+  at="mail"
+  groups={[{ places: [mail] }]}
+  one={{ home: { to: '/apps/mail', name: 'Mail' }, own: true, places: [mail], again: () => {} }}
 >
   <Screen title="Inbox"><Text>Messages</Text></Screen>
 </Shell>

@@ -22,6 +22,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A mail or a message that was waiting to be sent when a backup was made is sent again after restoring it, even if it had gone out since.
 - Restoring starts over if it was interrupted. It does not go on from where it was.
 
+## Computers
+
+- The computer believes the server about who asks. A server that somebody took over can say that it is Sam. What is off in the settings stays off.
+- A code is only in memory. If the server is started again, somebody makes a new one.
+- Who used a computer for what is in `programs.db`, which is not in the backups.
+- `nbk worker` does not start by itself when the computer does. Until then, `launchd`, `systemd` or the Task Scheduler can do it.
+- Certificates of your own authority are not accepted, only those that browsers trust. Without TLS it works, because the line is encrypted anyway.
+- Never run on Windows.
+
 ## Chat
 
 - A status for each person, and quiet hours for everything at once, wait for the core. A single channel can be quiet until a moment.
@@ -71,7 +80,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 Found by looking at every screen as somebody new, and left because it is small, a matter of taste, or somebody else's to decide.
 
-- An app for one job has no way to the trash on a phone. In the sidebar there is one.
 - The keyboard passes Search and every place in the sidebar, about twelve of them, before it reaches the page. There is no key that skips them.
 - Taking something away has four names: "Move to trash" for files, "Remove" for events, "Delete" for messages, "Done" for comments. Only the first can be found again later.
 - "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
@@ -85,6 +93,17 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - An app on a phone starts with a plain picture, light or dark like the phone, and only then has the colors of the person. The system draws that picture before we run.
 - A Word file, a PDF and a page of a mail keep their own white paper in high contrast.
 - What an Admin moves in the settings shows to them at once, also over a color of their own. Once they let go it is their own again.
+
+## Apps for one job
+
+- The number on the icon changes while the app is open, and otherwise only when the iPhone lets it work in the background. Android counts the waiting notices by itself.
+- Nobody has seen the number on an icon yet, or pressed a notice of such an app. The simulator that was used did not answer when it was asked for notices.
+- The bell of such an app counts to 100. The main app counts all.
+- On a computer, "Look everywhere" opens what it finds in the same app. Only on a phone does it lead to the other one.
+- What was opened in another app does not come back by itself. The phone has its own way back.
+- Dates that Calendar shows from tables are found by Tables, and in Calendar only by looking everywhere.
+- Tables has the screens for an app of its own, and no app yet.
+- Swiping and pulling are only there on the first page, and not for tasks in Tables.
 
 ## Components
 
@@ -335,6 +354,12 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
+- Through a link for anybody, a folder cannot be downloaded in one piece.
+- What is no file, note or folder, such as a calendar, shows nothing through a link. Neither does whatever the server has to take apart first: Word files, spreadsheets, slides and what is in an archive can only be downloaded, and lists have no small pictures.
+- A page behind a link does not follow along. What changed since is there after loading it again.
+- A link is shown once, when it is made. Whoever lost it makes another one and ends the first.
+- Where it says who opened something, a stranger with a link counts as whoever made it, "through" the name of the link.
+- That somebody made a link is not in the history of the folder. Admins see it where access is shown.
 - While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.
 
 ## Command line

@@ -319,6 +319,7 @@ impl Device {
                         nbk_core::Event::Here { .. }
                         | nbk_core::Event::Live { .. }
                         | nbk_core::Event::Call { .. }
+                        | nbk_core::Event::Program { .. }
                         | nbk_core::Event::People
                         | nbk_core::Event::Choices => {}
                     }

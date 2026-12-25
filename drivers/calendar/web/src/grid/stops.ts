@@ -5,6 +5,9 @@ import type { DayNumber } from '../days.ts';
 
 /** Nothing moved for this long, so it has stopped, or the computer is busy. */
 const QUIET = 140;
+/** For this long after it arrived, a browser may still move it: a glide from
+ * before goes on in another thread, and does not know that it was called off. */
+const ECHO = 700;
 
 /** Goes to `day` when it changes, and says where somebody stopped. Give the
  * result to the element that scrolls. */
@@ -28,6 +31,8 @@ export function useStops({ box, along, size, days, base, day, near, onDay, onFir
   /** It scrolls by itself and is not there yet. */
   const going = useRef(false);
   const last = useRef(-1);
+  /** Until then, only a hand takes it somewhere else. */
+  const rests = useRef(0);
   const quiet = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** What looks where it stopped. Always the newest, since the size of a step
    * can change while this waits, and the old one would find another year. */
@@ -55,6 +60,7 @@ export function useStops({ box, along, size, days, base, day, near, onDay, onFir
       const to = spot(el, wanted.current);
       if (Math.abs(at(el) - to) <= 1) {
         going.current = false;
+        rests.current = performance.now() + ECHO;
         return;
       }
       // Halfway is nobody's choice. A browser may still be on its way after a
@@ -65,6 +71,12 @@ export function useStops({ box, along, size, days, base, day, near, onDay, onFir
       return;
     }
     const nearest = Math.round(at(el) / size) * days + base;
+    if (nearest !== wanted.current && performance.now() < rests.current) {
+      going.current = true;
+      put(el, spot(el, wanted.current), 'instant');
+      lookSoon();
+      return;
+    }
     const to = spot(el, nearest);
     if (Math.abs(at(el) - to) > 1) put(el, to, 'smooth');
     if (nearest === wanted.current) return;
@@ -97,6 +109,7 @@ export function useStops({ box, along, size, days, base, day, near, onDay, onFir
   /** Whoever scrolls by hand decides where it goes. */
   const byHand = useCallback(() => {
     going.current = false;
+    rests.current = 0;
   }, []);
   return { onScroll, onWheel: byHand, onPointerDown: byHand, onTouchStart: byHand };
 }

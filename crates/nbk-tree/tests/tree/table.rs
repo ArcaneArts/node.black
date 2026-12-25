@@ -128,6 +128,8 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
         ),
         ("unshare", Admin, json!({ "ref": list, "user": "lee" })),
         ("limit", Admin, json!({ "ref": list, "on": false })),
+        ("make_link", Admin, at.clone()),
+        ("end_link", Admin, json!({ "ref": list, "id": "none" })),
         ("ask_access", Anybody, at.clone()),
         (
             "refuse_access",
@@ -219,6 +221,11 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             Read,
             json!({ "ref": list, "screen": "1", "to": "2" }),
         ),
+        ("join_code", Write, at.clone()),
+        ("programs", Anybody, json!({})),
+        ("cut_off", Write, at.clone()),
+        ("uses", Write, at.clone()),
+        ("end_use", Write, json!({ "ref": list, "id": "1" })),
         ("watch", Anybody, json!({})),
     ]
 }

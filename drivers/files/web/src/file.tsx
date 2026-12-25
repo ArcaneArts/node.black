@@ -8,6 +8,7 @@ import { BookOpen, BookOpenText, Code, Crosshair, Download, Globe, MessageSquare
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Boxed } from './boxed.tsx';
 import { Font } from './font.tsx';
+import { framesPdf } from './frames-pdf.ts';
 import { Grid } from './grid.tsx';
 import { ICONS } from './icons.ts';
 import { Inside } from './inside.tsx';
@@ -29,8 +30,6 @@ const APART = /\.eml$/i;
 /** The largest rich text to write in, in bytes. */
 const MOST = 1_500_000;
 const Pages = lazy(() => import('./pages.tsx'));
-/** Phones and tablets show the first page of a PDF in a frame, or nothing. */
-const framesPdf = () => navigator.pdfViewerEnabled !== false && !matchMedia('(pointer: coarse)').matches;
 /** How far to look for a picture in its folder, for going to the next. */
 const FAR = 5000;
 

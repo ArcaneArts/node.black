@@ -565,6 +565,27 @@ test('the action of a driver shows at once with a guess of its own', async (t) =
   assert.deepEqual(ids(), ['ev2', 'ev3']);
 });
 
+test('an app for one job marks its own notices and leaves the others', async (t) => {
+  const wire = standIn();
+  const { client } = open(t, { wire });
+  const all = await look(t, client, 'notices', {});
+  const items = all.now().data?.items ?? [];
+  const kinds = [...new Set(items.filter((one) => !one.seen).map((one) => one.kind))];
+  const mine = kinds.find((one) => one !== null);
+  assert.ok(mine && kinds.length > 1, `more than one kind is waiting: ${kinds}`);
+  const own = await look(t, client, 'notices', { kinds: [mine] });
+  assert.ok(own.now().data?.items.every((one) => one.kind === mine));
+  const others = () => all.now().data?.items.filter((one) => one.kind !== mine && !one.seen).length;
+  const before = others();
+  const left = items.filter((one) => one.kind !== mine && !one.seen).length;
+  client.do('see_notices', { kinds: [mine] });
+  assert.ok(own.now().data?.items.every((one) => one.seen), 'at once');
+  assert.equal(others(), before);
+  await calm();
+  assert.equal(others(), before);
+  assert.equal((await wire.run('me', {})).unseen, left);
+});
+
 test('a notice that was seen counts at once, and the server agrees', async (t) => {
   const wire = standIn();
   const { client } = open(t, { wire });

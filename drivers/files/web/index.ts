@@ -18,6 +18,7 @@ export default driver({
       look: () => import('./src/look.tsx'),
       embed: () => import('./src/embed.tsx'),
       screen: () => import('./src/file.tsx'),
+      opened: { screen: () => import('./src/opened.tsx'), room: ({ name }) => (['picture', 'video', 'web', 'pdf'].includes(whatIs(name)) ? 'full' : 'normal') },
     },
   },
 });

@@ -109,6 +109,11 @@ pub trait Accounts: Send + Sync {
     /// and never works for an AI.
     async fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller>;
 
+    /// Finds out what the key of a link opens. [`enter`](Accounts::enter) refuses
+    /// such a key, because anybody can have it. Whatever is wrong with a link, it is
+    /// [`Error::SignedOut`].
+    async fn open_link(&self, key: &str) -> Result<Caller>;
+
     /// Finds an account by the name of its folder or by its ID, for signing in.
     async fn account(&self, handle: &str) -> Result<User>;
 

@@ -353,7 +353,7 @@ fn a_large_file_goes_on_after_cuts() {
     mac.device.always(&"/".parse().unwrap(), true).unwrap();
     mac.work(&office);
     mac.make("film.mp4", &bytes);
-    for cut in [5 << 20, 9 << 20, 7 << 20] {
+    for cut in [5 << 20, 8 << 20, 5 << 20] {
         office.line.breaks_after(cut);
         mac.work(&office);
         assert!(office.line.down.load(Ordering::SeqCst), "it was cut");

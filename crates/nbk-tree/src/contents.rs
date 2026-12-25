@@ -243,6 +243,9 @@ impl Inner {
             }
         };
         self.looked_at(me, at, &known.kind);
+        if me.is_link() {
+            contents.rev = None;
+        }
         let bytes = part(&mut contents, bytes, ask, started)?;
         Ok((contents, bytes))
     }

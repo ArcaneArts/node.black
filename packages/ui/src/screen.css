@@ -60,6 +60,10 @@
 .nb-split-list { min-width: 0; min-height: 0; overflow-y: auto; padding: 0 10px 24px var(--edge); }
 .nb-split-page { min-width: 0; min-height: 0; overflow-y: auto; padding: 0 var(--edge) 32px 24px; display: flex; flex-direction: column; }
 
+/* Around a list, for what is drawn above it while it is pulled. */
+.nb-split-in { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.nb-split-in > .nb-split-list { flex: 1; }
+
 /* A list with a bar of its own, and a whole screen beside it. */
 .nb-split[data-whole] { height: 100%; grid-template-columns: 264px minmax(0, 1fr); }
 .nb-split-side { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -110,6 +114,36 @@
   .nb-split[data-whole] .nb-split-list { padding: 0 18px 96px; }
   .nb-split[data-whole] .nb-split-list > .nb-bar { margin-right: -18px; padding-right: 12px; }
   .nb-split-page { display: none; padding: 0 18px 96px; }
-  .nb-split[data-open] .nb-split-list { display: none; }
+  .nb-split[data-open] .nb-split-list, .nb-split[data-open] > .nb-split-in { display: none; }
   .nb-split[data-open]:not([data-whole]) .nb-split-page { display: flex; }
+}
+
+/* An app for one job on a phone. Nothing stands at the bottom, except for what its
+ * first page is for, where a thumb is. */
+.nb-corner { display: flex; align-items: center; gap: 2px; }
+.nb-corner > .nb-act { position: relative; color: var(--text); }
+.nb-corner .nb-lead { margin: 0; color: inherit; }
+.nb-corner .nb-count { position: absolute; top: 2px; right: 0; min-width: 16px; padding: 0 4px; font-size: 11px; line-height: 16px; box-shadow: 0 0 0 2px var(--ground); }
+.nb-float { position: absolute; z-index: 6; right: calc(18px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); }
+.nb-float > .nb-act { width: 56px; height: 56px; padding: 0; border-radius: 50%; background: var(--strong); color: var(--on-strong); box-shadow: 0 10px 28px -8px var(--shade), 0 2px 6px -2px var(--shade); }
+.nb-float > .nb-act > svg { width: 24px; height: 24px; }
+.nb-float > .nb-act > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.nb-shell[data-keyboard] .nb-float { display: none; }
+
+.nb-pull { position: absolute; z-index: 4; inset: calc(60px + env(safe-area-inset-top)) 0 auto; display: grid; place-items: center; height: 40px; pointer-events: none; color: var(--muted); }
+.nb-pull[data-state='still'] { visibility: hidden; }
+.nb-pull[data-state='far'], .nb-pull[data-state='busy'] { color: var(--text); }
+.nb-pull[data-state='busy'] > div { animation: nb-turn 800ms linear infinite; }
+.nb-split-in > .nb-pull { top: 0; }
+/* The finger is on the list now, and not on one row. */
+.nb-pull:not([data-state='still']) ~ * .nb-browse-row:active { background: none !important; }
+@keyframes nb-turn { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .nb-pull[data-state='busy'] > div { animation: nb-breathe 700ms ease-in-out infinite alternate; } }
+
+@media (max-width: 699px) {
+  .nb-shell[data-alone] .nb-foot { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .nb-shell[data-alone] :is(.nb-scroll, .nb-split-list, .nb-split-page):not(.nb-split[data-whole] > .nb-split-page) { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .nb-shell[data-alone] .nb-screen[data-room='full'] > .nb-screen-main > .nb-scroll { padding-bottom: 0; }
+  /* The last row can be pulled out from under the button. */
+  .nb-shell[data-alone] :has(> .nb-float) > .nb-scroll, .nb-shell[data-alone] .nb-screen-main:has(> .nb-float) .nb-split-list { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
 }

@@ -27,7 +27,7 @@ const worker = (version: string, files: string[]) => `// Made by vite.config.ts.
 const NAME = 'app-${version}';
 const FILES = ${JSON.stringify(files)};
 // What the server answers by itself.
-const SERVER = /^\\/(v1|auth|uploads|mcp|dav|git)(\\/|$)/;
+const SERVER = /^\\/(v1|auth|uploads|mcp|dav|git|open\\/[^/]+\\/v1)(\\/|$)/;
 addEventListener('install', (e) => e.waitUntil(caches.open(NAME).then((cache) => cache.addAll(['/', ...FILES])).then(() => skipWaiting())));
 addEventListener('activate', (e) => e.waitUntil(caches.keys().then((all) => Promise.all(all.filter((one) => one.startsWith('app-') && one !== NAME).map((one) => caches.delete(one)))).then(() => clients.claim())));
 addEventListener('fetch', (e) => {

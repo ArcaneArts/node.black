@@ -51,6 +51,9 @@ export interface Host extends Clock {
   Said?: ComponentType<{ text: string }> | undefined;
   /** Goes to an address in the app. */
   go: (to: string) => void;
+  /** For the arrow at the top. It gets where that leads, or nothing for the page
+   * before. Left out, it goes there like any link. */
+  back?: ((to?: string) => void) | undefined;
   /** Turns an address in the app into one a browser can open. */
   href: (to: string) => string;
   person: (id: string) => Person;
@@ -102,7 +105,15 @@ export const keyOf = (who: Who): string => (typeof who === 'string' ? who : `${w
 /** What a link needs: a real address to copy or open in a new tab, and a click
  * that stays in the app. */
 export function useLink(): (to: string) => { href: string; onClick: (e: MouseEvent) => void } {
-  const { go, href } = useHost();
+  return useLinkWith(useHost().go);
+}
+/** The same for the arrow that leads back. */
+export function useBack(anywhere: boolean): (to: string) => { href: string; onClick: (e: MouseEvent) => void } {
+  const { go, back } = useHost();
+  return useLinkWith(back ? (to) => back(anywhere ? undefined : to) : go);
+}
+function useLinkWith(go: (to: string) => void): (to: string) => { href: string; onClick: (e: MouseEvent) => void } {
+  const { href } = useHost();
   return (to) => ({
     href: href(to),
     onClick: (e) => {
