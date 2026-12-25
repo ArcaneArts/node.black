@@ -727,9 +727,9 @@ export const TABLE: Check[] = [
       const one = (name: string) => page.locator('.tb-line-of', { hasText: name });
       await one('Call Noor about the six people').waitFor();
       await one('Call Noor about the six people').locator('[data-row]').focus();
-      await page.keyboard.press('ArrowDown');
-      same(await page.evaluate(() => document.activeElement?.textContent), 'Order new fenders', 'the line below');
-      await page.keyboard.press('Space');
+      // Both within one frame, as fast hands do it.
+      const [, , below] = await Promise.all([page.keyboard.press('ArrowDown'), page.keyboard.press('Space'), page.evaluate(() => new Promise((done) => setTimeout(() => done(document.activeElement?.textContent), 100)))]);
+      same(below, 'Order new fenders', 'the line below');
       await has(page, 'Order new fenders', 'status', 'done');
       await page.locator('.tb-line-of[data-done]', { hasText: 'Order new fenders' }).waitFor();
       await add(page, 1).fill('Oil the winch');

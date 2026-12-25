@@ -71,7 +71,10 @@ export function ListView({ label, lines, store, columns, grouped, names, now, ma
     setAt(id);
     const [el, line] = [box.current, lines.at.get(id) ?? 0];
     if (el) el.scrollTop = Math.min(line * height, Math.max(el.scrollTop, (line + 1) * height - el.clientHeight));
-    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }));
+    // At once, if it is drawn: whoever presses down and Space quickly must not
+    // tick off the line before. One that is far away is drawn first.
+    const focus = () => { const line = box.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`); line?.focus({ preventScroll: true }); return line !== null && line !== undefined; };
+    if (!focus()) requestAnimationFrame(focus);
   };
 
   return (
