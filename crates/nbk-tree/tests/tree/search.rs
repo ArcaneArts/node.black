@@ -173,6 +173,58 @@ async fn personal_records_are_found_by_whoever_they_belong_to() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_driver_cannot_tell_what_is_personal_through_a_text() {
+    let (stage, _folder) = stage().await;
+    let sam = stage.person("Sam").await;
+    stage.share("/Projects", "sam", "read").await;
+    let call = |action: &str, input: Value| json!({ "ref": "/Projects/Things to do", "action": action, "input": input });
+    stage
+        .ok(&sam, "call", call("read_to", json!({ "at": 4242 })))
+        .await;
+    stage
+        .ok(&stage.dana, "call", call("add", json!({ "title": "nosy" })))
+        .await;
+    settle(&stage).await;
+    assert_eq!(
+        find(&stage, &stage.dana, "nosy").await,
+        ["nosy"],
+        "it was read"
+    );
+    assert!(find(&stage, &stage.dana, "4242").await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_text_with_words_of_another_record_changes_with_it() {
+    let (stage, _folder) = stage().await;
+    let sam = stage.person("Sam").await;
+    let at = "/Projects/Things to do";
+    let vote =
+        json!({ "kind": "vote", "id": "v1", "fields": { "by": stage.dana.user, "yes": true } });
+    let merge = |change: Value| json!({ "ref": at, "base": 0, "changes": [change] });
+    stage
+        .ok(&stage.dana, "merge", merge(json!({ "put": vote })))
+        .await;
+    settle(&stage).await;
+    assert_eq!(
+        find(&stage, &stage.dana, "vote anchor").await,
+        ["vote on Order a new anchor"]
+    );
+    let all = json!({ "ref": at, "query": { "kind": "thing", "limit": 9 } });
+    let id = stage.ok(&stage.dana, "query", all).await["items"][0]["id"].clone();
+    let fields = json!({ "title": "Buy rope" });
+    let patch = json!({ "patch": { "kind": "thing", "id": id, "fields": fields } });
+    stage.ok(&stage.dana, "merge", merge(patch)).await;
+    stage.share("/Projects", "sam", "read").await;
+    assert!(find(&stage, &sam, "anchor").await.is_empty(), "at once");
+    settle(&stage).await;
+    assert!(
+        find(&stage, &sam, "anchor").await.is_empty(),
+        "and for good"
+    );
+    assert_eq!(find(&stage, &sam, "vote rope").await, ["vote on Buy rope"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn names_are_suggested_with_the_last_ones_first() {
     let (stage, _folder) = stage().await;
     stage.person("Paula").await;

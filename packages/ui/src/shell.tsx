@@ -43,7 +43,7 @@ export function Shell({ groups, tabs, at, titlebar = 'browser', children }: {
           <div key={group.name ?? i} className="nb-side-group">
             {group.name && <h2>{group.name}</h2>}
             {group.places.map((one) => (
-              <a key={one.id} className="nb-place" {...link(one.to)} aria-current={at === one.id ? 'page' : undefined} data-news={one.loud || undefined}>
+              <a key={one.id} className="nb-place" {...link(one.to)} aria-current={at === one.id ? 'page' : undefined} data-news={(one.loud && one.count !== 0) || undefined}>
                 <LeadMark lead={one} size={one.face ? 14 : 17} />
                 <span>{one.name}</span>
                 {one.count !== undefined && <Count of={one.count} loud={one.loud ?? false} />}
