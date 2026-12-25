@@ -134,6 +134,9 @@ export const SEARCH: Check[] = [
   {
     name: 'search: a result opens at the words, and at the page of a PDF', at: '/search?q=slipway', on: desktop,
     async run(page) {
+      // The browser of this check has no viewer for PDFs, and those of people do.
+      // Without one we would draw the pages ourselves.
+      await page.evaluate(() => Object.defineProperty(navigator, 'pdfViewerEnabled', { value: true, configurable: true }));
       await results(page).getByText('lease 2026.pdf').click();
       await page.waitForFunction(() => document.querySelector('iframe')?.src.endsWith('#page=3'));
       await page.goto(new URL('/search?q=%22spare+key%22', page.url()).href);

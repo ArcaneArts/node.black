@@ -34,6 +34,8 @@ struct Memory {
     told: Mutex<Vec<(String, String)>>,
     /// Everybody who can open the node.
     people: Mutex<BTreeMap<String, Level>>,
+    /// Those who had access, and lost it.
+    gone: Mutex<BTreeSet<String>>,
     here: Mutex<BTreeSet<String>>,
     /// By runner, and by the person it runs as.
     wakes: Mutex<BTreeMap<(String, Option<String>), Time>>,
@@ -260,12 +262,22 @@ impl Rig {
 
     /// Gives somebody access to the node, or takes it away. Notices for everyone
     /// go to the people who have it, and so do runs they asked for.
+    ///
+    /// Also counts for a request that is still going on, when the driver asks
+    /// [`Cx::still`].
     pub fn give(&self, user: &str, level: Option<Level>) {
         let mut people = hold(&self.host.people);
+        let mut gone = hold(&self.host.gone);
         match level {
-            Some(level) => people.insert(user.into(), level),
-            None => people.remove(user),
-        };
+            Some(level) => {
+                people.insert(user.into(), level);
+                gone.remove(user);
+            }
+            None => {
+                people.remove(user);
+                gone.insert(user.into());
+            }
+        }
     }
 
     /// Says whether somebody is using node.black right now.
@@ -722,8 +734,15 @@ impl Rig {
         }
     }
 
-    /// Lets the driver take back the last change, for [`Undo::Driver`].
+    /// Lets the driver take back the last change, for [`Undo::Driver`], as
+    /// somebody with Write.
     pub async fn undo_by_driver(&self) -> Result<()> {
+        self.undo_by_driver_as(Level::Write).await
+    }
+
+    /// The same as somebody with another level. A driver may let only an Admin
+    /// take back what only an Admin can do.
+    pub async fn undo_by_driver_as(&self, level: Level) -> Result<()> {
         let old = hold(&self.host.before).pop();
         let old = old.ok_or_else(|| Error::not_found("a change to take back"))?;
         let now = self.state();
@@ -735,7 +754,7 @@ impl Rig {
         let other = old.records.iter();
         let other = other.filter(|(k, r)| now.records.get(*k) != Some(*r));
         let back = gone.chain(other.map(|(_, r)| Change::Put(r.clone())));
-        let cx = self.cx("sam", Level::Write);
+        let cx = self.cx("sam", level);
         let outcome = self.driver.undo(&cx, back.collect()).await?;
         self.save_as(&cx, None, outcome).await
     }
@@ -1124,6 +1143,16 @@ impl Host for Eyes {
         }
         let path = folder.as_ref().map(|f| f.path().to_owned());
         path.ok_or_else(|| Error::broken("there is no folder"))
+    }
+
+    async fn still(&self, _node: &str, needs: Level) -> Result<()> {
+        // Somebody the test never mentioned has whatever level it gave them.
+        let less = |level: &Level| *level < needs;
+        let less = hold(&self.of.people).get(&self.user).is_some_and(less);
+        if less || hold(&self.of.gone).contains(&self.user) {
+            return Err(Error::NoAccess { needs });
+        }
+        Ok(())
     }
 
     async fn secret(&self, _node: &str, name: &str) -> Result<Option<String>> {

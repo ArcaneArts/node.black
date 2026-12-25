@@ -226,6 +226,13 @@ pub(crate) fn record_of(change: &Change) -> Option<(&str, &str)> {
     }
 }
 
+/// Lets a change wait until everything that waits now is done.
+pub(crate) fn put_last(tx: &Tx<'_>, wait: &Wait) -> Result<()> {
+    let sql = "UPDATE waiting SET seq = (SELECT max(seq) + 1 FROM waiting) WHERE seq = ?1";
+    run(tx, sql, &[&wait.seq])?;
+    Ok(())
+}
+
 /// Writes a change down again after something about it is different.
 pub(crate) fn store(tx: &Tx<'_>, wait: &Wait) -> Result<()> {
     let sql = "UPDATE waiting SET node = ?2, into_ = ?3, what = ?4, stuck = ?5, request = ?6

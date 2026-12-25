@@ -6,6 +6,7 @@ use crate::guard::Guard;
 use crate::origin;
 use crate::passkeys::Passkeys;
 use crate::password::Passwords;
+use crate::protocols::Keys;
 use crate::reply::{Fail, Reply};
 use crate::sign_in::Proofs;
 use crate::texts::Texts;
@@ -44,12 +45,22 @@ pub struct Door {
     pub(crate) uploads: Uploads,
     pub(crate) texts: Texts,
     pub(crate) guard: Guard,
+    pub(crate) keys: Keys,
     pub(crate) passwords: Passwords,
     pub(crate) passkeys: Passkeys,
     pub(crate) proofs: Proofs,
     pub(crate) connecting: Connecting,
     /// Held while the ways somebody signs in are read, changed and written.
     pub(crate) changing: tokio::sync::Mutex<()>,
+}
+
+/// The header with the time zone of the device that somebody is at.
+const ZONE: &str = "nbk-zone";
+
+/// A time zone as somebody sent it. Whether there is one like it is for the core
+/// to say. The longest there are have about thirty letters.
+pub(crate) fn short(zone: &str) -> Option<String> {
+    Some(zone.trim().to_owned()).filter(|zone| !zone.is_empty() && zone.len() <= 64)
 }
 
 /// How someone showed who they are.
@@ -74,6 +85,7 @@ impl Door {
             uploads: Uploads::open(settings.uploads.clone())?,
             settings,
             guard: Guard::default(),
+            keys: Keys::default(),
             passwords: Passwords::default(),
             passkeys: Passkeys::default(),
             proofs: Proofs::default(),
@@ -100,7 +112,10 @@ impl Door {
                 key
             }
         };
-        Ok(self.accounts.enter(&key, act_as).await?)
+        let mut caller = self.accounts.enter(&key, act_as).await?;
+        let zone = parts.headers.get(ZONE).and_then(|zone| zone.to_str().ok());
+        caller.zone = zone.and_then(short);
+        Ok(caller)
     }
 
     /// The key for a connection that stays open. Opening one is a `GET`, and a
