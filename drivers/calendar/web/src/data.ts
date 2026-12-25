@@ -2,12 +2,12 @@
 // anything else with a date.
 
 import type { Entry, Input } from '@node-black/client';
-import { refToRecord, useAskAll, useList } from '@node-black/client';
+import { refToRecord, useAskAll, useClient, useList } from '@node-black/client';
 import { useKinds } from '@node-black/app';
 import { type Tint, TINTS } from '@node-black/ui';
 import { useMemo } from 'react';
 import { addMonths, DAY, type DayNumber, monthOf, toDate, type ZoneClock } from './days.ts';
-import { place, type Placed, row, type Seen } from './events.ts';
+import { colored, named, place, type Placed, row, type Seen } from './events.ts';
 
 /** A calendar on the list, with how whoever looks wants to see it. */
 export interface Listed {
@@ -36,7 +36,9 @@ export const lookInput = (ref: string, month: DayNumber, zone: string): Input<'c
  * once are there at once the next time, also without a connection. */
 export function useEvents(from: DayNumber, to: DayNumber, zone: ZoneClock): { events: readonly Placed[]; calendars: readonly Listed[]; loading: boolean; old: boolean; error: Error | undefined } {
   const { kind } = useKinds();
-  const { items: nodes, loading: finding, old, error } = useList('find', { shape: 'events' });
+  const { me } = useClient();
+  const { items, loading: finding, old, error } = useList('find', { shape: 'events' });
+  const nodes = useMemo(() => named(items, me), [items, me]);
   const months = useMemo(() => {
     const all: DayNumber[] = [];
     for (let month = monthOf(from); month <= to; month = addMonths(month, 1)) all.push(month);
@@ -59,14 +61,17 @@ export function useEvents(from: DayNumber, to: DayNumber, zone: ZoneClock): { ev
   }), [others, kind, from, to, zone]);
   const rows = useAskAll('query', useMemo(() => queries.map((one) => one.input), [queries]));
 
-  const calendars = useMemo(() => nodes.map((node, i): Listed => {
-    const at = ours.findIndex((one) => one.ref === node.ref);
-    const reply = at === -1 ? undefined : answers[at * months.length]?.data?.reply as LookReply | undefined;
-    return {
-      node, tint: reply?.color ?? TINTS[i % TINTS.length] ?? 'blue', hidden: reply?.hidden ?? false,
-      writes: at !== -1 && node.level !== 'read' && !reply?.follows, other: at === -1,
-    };
-  }), [nodes, ours, answers, months.length]);
+  const calendars = useMemo(() => {
+    const colors = colored(nodes, TINTS);
+    return nodes.map((node): Listed => {
+      const at = ours.findIndex((one) => one.ref === node.ref);
+      const reply = at === -1 ? undefined : answers[at * months.length]?.data?.reply as LookReply | undefined;
+      return {
+        node, tint: reply?.color ?? colors.get(node.ref) ?? 'blue', hidden: reply?.hidden ?? false,
+        writes: at !== -1 && node.level !== 'read' && !reply?.follows, other: at === -1,
+      };
+    });
+  }, [nodes, ours, answers, months.length]);
 
   const events = useMemo(() => {
     const all = new Map<string, Placed>();

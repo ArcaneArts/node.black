@@ -26,6 +26,9 @@ const PART = 64 << 20;
 const PACE = 2_000;
 /** How long an upload keeps trying without getting anywhere. */
 const PATIENCE = 120_000;
+/** How long to wait before asking whether the server is back, at first and at
+ * most. */
+const [SOON, SELDOM] = [500, 10_000];
 
 const wait = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -81,7 +84,19 @@ export function httpWire(options: HttpOptions = {}): Wire {
     if (there === now) return;
     there = now;
     for (const tell of told) tell();
+    seek(SOON);
   };
+  let seeking: ReturnType<typeof setTimeout> | undefined;
+  /** Asks until there is an answer. Everything that could wait is waiting by now,
+   * so nobody else asks. The lasting connection does not tell either: it can
+   * outlive the moment in which a request failed. */
+  function seek(after: number) {
+    clearTimeout(seeking);
+    if (there || watching.size === 0) return;
+    seeking = setTimeout(() => {
+      run('me', {}).catch(() => {}).finally(() => seek(Math.min(after * 2, SELDOM)));
+    }, after);
+  }
   async function to(path: string, init: RequestInit): Promise<Response> {
     try {
       const got = await ask(send, base + path, init);
@@ -214,7 +229,11 @@ export function httpWire(options: HttpOptions = {}): Wire {
     deaf = new AbortController();
     const { signal } = deaf;
     const page = globalThis.document as Document | undefined;
-    const wake = () => page?.hidden !== true && !asking && line.wake();
+    const wake = () => {
+      if (page?.hidden === true) return;
+      seek(0);
+      if (!asking) line.wake();
+    };
     globalThis.addEventListener?.('focus', wake, { signal });
     globalThis.addEventListener?.('online', wake, { signal });
     globalThis.addEventListener?.('offline', () => reached(false), { signal });
@@ -234,7 +253,9 @@ export function httpWire(options: HttpOptions = {}): Wire {
       return () => {
         one.stop();
         watching.delete(one);
-        if (watching.size === 0) deaf.abort();
+        if (watching.size > 0) return;
+        deaf.abort();
+        clearTimeout(seeking);
       };
     },
 
