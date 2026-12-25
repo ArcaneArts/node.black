@@ -332,6 +332,15 @@ async fn tell(seed: u64, steps: usize) {
             )
         });
         let gone: Vec<_> = gone.collect();
+        for (path, at, _) in story.here().await {
+            let ask = json!({ "ref": at, "limit": 50 });
+            let past = story.stage.ok(&story.stage.dana, "history", ask).await;
+            let past = past["items"].as_array().unwrap().iter();
+            let past: Vec<_> = past
+                .map(|it| format!("{} {}", it["at"], it["what"]))
+                .collect();
+            story.told.push(format!("{path} is {at}: {past:?}"));
+        }
         panic!(
             "seed {seed}: not the same\n{}\n{why}\ngone {gone:#?}",
             told(&story)

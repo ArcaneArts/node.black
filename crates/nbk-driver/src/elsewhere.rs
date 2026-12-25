@@ -62,8 +62,11 @@ pub trait Elsewhere: Send + Sync {
     async fn make_folder(&self, cx: &Cx, at: &str) -> Result<()>;
 
     /// Moves or renames a file, or a folder with all that is in it.
-    /// [`Error::Conflict`] if something is there already. If it was interrupted
-    /// before, this goes on with it.
+    /// [`Error::Conflict`] if something is there already, and
+    /// [`Error::NotFound`] if nothing is where it should come from, also if that is
+    /// because an earlier try worked: what is at the other end by now could be
+    /// something else, and the core finds that out. If a folder takes more than one
+    /// step and was interrupted, this goes on with the rest.
     async fn rename(&self, cx: &Cx, from: &str, to: &str, folder: bool) -> Result<()>;
 
     /// Removes a file if it still is this version, or a folder if it is empty. If

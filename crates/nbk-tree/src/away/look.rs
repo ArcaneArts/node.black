@@ -264,7 +264,19 @@ impl Inner {
         let known = self.known_in(it.folder)?;
         let mut by_name: HashMap<String, (NodeId, Known)> = HashMap::with_capacity(known.len());
         for (id, known) in known {
-            by_name.insert(known.name.clone(), (id, known));
+            let Some((other, was)) = by_name.remove(&known.name) else {
+                by_name.insert(known.name.clone(), (id, known));
+                continue;
+            };
+            // One thing over there is one here: the one that has its name. Whoever
+            // carries the other one finds out what else that is.
+            let (stays, goes) = match self.has_the_name(&other, &was)? {
+                true => ((other, was), id),
+                false => ((id, known), other),
+            };
+            by_name.insert(stays.1.name.clone(), stays);
+            self.note_known(vec![(goes.clone(), None)])?;
+            self.note_waits(vec![(goes, Some(Waits::default()))])?;
         }
         let (mut next, mut count) = (None::<String>, 0);
         let (mut fresh, mut gone) = (Vec::new(), Vec::new());
@@ -336,6 +348,17 @@ impl Inner {
         }
         self.tell();
         Ok(())
+    }
+
+    /// Whether a node is called what it is called over there, and is in its place.
+    fn has_the_name(&self, id: &NodeId, known: &Known) -> Result<bool> {
+        match self.place(id) {
+            Err(Error::NotFound { .. }) => Ok(false),
+            Ok((place, entry)) => Ok(place.in_trash().is_none()
+                && known.is_in_place(&entry)
+                && entry.name == known.name),
+            Err(e) => Err(e),
+        }
     }
 
     /// Something had to be called something else here, because another thing had its

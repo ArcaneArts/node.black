@@ -346,9 +346,7 @@ impl Elsewhere for Sheds {
         let mut shed = shed.now();
         shed.may_write(from)?;
         match (shed.things.contains_key(from), shed.things.contains_key(to)) {
-            // The last answer got lost.
-            (false, true) => {}
-            (false, false) => return Err(Error::not_found("it")),
+            (false, _) => return Err(Error::not_found("it")),
             (true, true) => return Err(Error::conflict("it")),
             (true, false) => {
                 if !shed.has_folder(to.rsplit_once('/').map_or("", |(folder, _)| folder)) {
