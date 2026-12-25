@@ -709,6 +709,7 @@ impl Source for Reading<'_> {
                 connection: None,
                 really: None,
                 zone: None,
+                proved: None,
             })?),
             None => None,
         };

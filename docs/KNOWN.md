@@ -99,7 +99,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
 - A search shows the source of a drawing (`.svg`) as if it were text.
 - The search page says "Search" three times, one next to the other.
-- The page of an account begins with AIs, also for somebody who has none and came to change a password. That is at the bottom of the panel.
+- The page of an account begins with AIs, also for somebody who has none and came to change how they sign in. That is at the bottom of the panel.
 - The folder of all people shows the short names, and everywhere else people have their real ones.
 - Dates are written with the weekday on a board and without it in a list.
 - Signing in does not say which organization it is for.
@@ -130,7 +130,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
 - One sign-in for all of our apps on a phone only works on an iPhone. On Android each app asks by itself. It is one key, so signing out in one app signs out all of them, and an account has one line for all of them.
-- An app signs in with a password only. Passkeys need the system's browser, and the server has no page for that yet.
+- An app cannot use a passkey itself. It opens the browser of the device for that, and somebody comes back to it by hand. The browser does not close by itself.
+- No app reads a picture with the camera. The camera of the phone does, and opens the browser. Whoever is signed in in the app and not in the browser types the code under the picture into the app: their account, "Let a device in".
 - An app trusts the certificates that browsers trust. A server with a certificate from a company's own authority cannot be reached.
 - A web view from 144 on tells a page about the edges of the screen, and older ones do not. On Android only the older kind was tried. The emulators with a newer one lost their own system services on GitHub and here.
 - When Android ends the only screen of an app and somebody opens the app in the same moment, it closes again and has to be opened once more. Tauri ends an app with its last screen.
@@ -215,7 +216,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 ## Web app
 
 - On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
-- Passkeys were tried with a device that the browser plays, and with no real one.
+- Passkeys were tried with a device that the browser plays, and with no real one. Authenticator apps were played by our own code, and no real one has read our picture.
 - Links to a file beside a page, and pictures there, do not work for somebody who cannot open the top. They see no path to that folder, and the server finds things only by a whole path or by their ID.
 - Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
 - A folder on that map shows at most twelve folders in it, and three levels.
@@ -362,9 +363,12 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - When the server is told to end, one of its threads sometimes panics, because the runtime under it is gone already. It was seen in three of five measuring runs, all on Linux. What the thread was doing was not looked into.
 - A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
 - Someone can fill the disk with uploads that are not finished, 50 at most. Each is removed after seven days.
-- Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
+- Showing again that it is you is forgotten when the server restarts, so changing how you sign in then asks once more.
 - At most half of the open files the system allows are connections; the other half is for the store and for uploads and downloads. When that many are open and all belong to people who are signed in, a new one is turned away. When some are strangers who have not signed in, the stranger who has been connected longest makes room.
-- When many people from many networks guess passwords at once, a person signing in for the first time from a new browser may be told to wait a few seconds and try again, because password checks use a lot of memory and only a few run at once. A browser that signed in before, and anybody already signed in, has a lane of its own and is never held up by guessing.
+- A stranger who guesses codes makes their owner type two in a row on a new computer, and goes on doing so until a right one comes. From the owner's own network they can also make a new browser wait, half a minute at most each time.
+- A stranger with thousands of computers could try pairs of codes for years. Nothing counts those apart from each network and one try a second for each account, because anything stricter would lock the owner out.
+- The secret of an authenticator app is in the central database as it is. Whoever can read the folder of the server can make codes. Passwords for other services are sealed there, and this is not.
+- Whoever scans a picture first can say yes with their own account, so the computer that shows it is signed in as them. It says whose account it is, and does not ask before.
 - A program that signs in with a key, such as a Git or calendar app, and anybody holding a link, is remembered only while the server runs, not across a restart the way a signed-in browser is. So just after a restart, while a stranger guesses the tries of that one account or link from many places, the program or the holder may be told to wait, at most half a minute at a time, until one try gets through and it is remembered again. Its own network's tries are counted apart, so the guessing from elsewhere only delays it and cannot shut it out.
 - Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
 - Only the number of connections limits how many Git programs run on the server at once. There is no limit for one account. Pushes to one repository take turns, but somebody with a key can keep many running for different ones.

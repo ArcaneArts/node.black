@@ -125,6 +125,11 @@ impl Server {
         }
     }
 
+    /// Everything it says about itself to anybody who asks.
+    pub(crate) async fn about_all(&self) -> Reply {
+        read(self.ask(Method::GET, "/auth/about")?.send().await?).await
+    }
+
     /// One step of signing in or out.
     pub(crate) async fn auth(&self, step: &str, body: &Value) -> Reply {
         read(

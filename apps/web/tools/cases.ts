@@ -227,6 +227,13 @@ export const CASES: readonly Case[] = [
   { id: 'sign-in', to: '/at?out' },
   { id: 'sign-in-invitation', to: '/invite/welcome' },
   { id: 'sign-in-old', to: '/invite/old' },
+  { id: 'sign-in-app', to: '/?out&number' },
+  { id: 'sign-in-scan', to: '/?out', then: async (page) => { await page.getByRole('button', { name: 'Use a phone that is signed in' }).click(); } },
+  { id: 'sign-in-demo', to: '/?out&made-up' },
+  { id: 'sign-in-first', to: '/?new' },
+  { id: 'sign-in-organization', to: '/invite/welcome?new' },
+  { id: 'sign-in-codes', to: '/invite/welcome', then: async (page) => { await page.getByRole('button', { name: 'Make a passkey' }).click(); } },
+  { id: 'let-in', to: '/let-in?code=K7QF-93MD' },
   { id: 'user-invite', to: '/at/users?me=dana', then: async (page) => {
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Person or AI' }).click();

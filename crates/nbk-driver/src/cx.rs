@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 
 /// Where a call is happening and who is behind it. The only way a driver can
@@ -53,6 +54,9 @@ pub struct Caller {
     pub ai: bool,
     /// Their level on this node.
     pub level: Level,
+    /// When they last showed who they are, if that was within the last hour. Use
+    /// [`Cx::proved`].
+    pub proved: Option<Time>,
 }
 
 impl Caller {
@@ -66,6 +70,7 @@ impl Caller {
             through: None,
             ai: false,
             level: Level::Write,
+            proved: None,
         }
     }
 }
@@ -399,6 +404,24 @@ impl Cx {
     /// the core looks again by itself before it saves.
     pub async fn still(&self, needs: Level) -> Result<()> {
         self.host.still(&self.node.id, needs).await
+    }
+    /// Makes sure that the person who is asking showed who they are within this
+    /// time, with a passkey or a code from their app, and gives [`Error::Prove`]
+    /// if not. For what somebody at an unlocked computer that is not theirs must
+    /// not get, such as a password in a vault. Ask in every call that gives it
+    /// out, and not only in the one that opens a screen.
+    ///
+    /// The core remembers it for an hour, so a longer time is the same as an
+    /// hour. It counts for the browser or the app they did it in and for no other.
+    /// An AI, a script and a runner never showed anything, and neither did
+    /// somebody who acts as someone else.
+    pub fn proved(&self, within: Duration) -> Result<()> {
+        let within = Time::try_from(within.as_millis()).unwrap_or(Time::MAX);
+        let ago = |at: Time| self.now.saturating_sub(at);
+        match self.caller.proved.map(ago) {
+            Some(ago) if (0..=within).contains(&ago) && !self.caller.ai => Ok(()),
+            _ => Err(Error::Prove),
+        }
     }
     /// A stand-in for a secret somebody typed in a field that holds a
     /// [`Secret`](crate::Holds::Secret), by that field's ID. It is text that

@@ -3,6 +3,8 @@
 //! and so is the only name server they may ask. It writes down every question, so
 //! that nothing gets out unnoticed.
 
+mod common;
+
 use hickory_proto::op::{Message, Query, ResponseCode};
 use hickory_proto::rr::{Name, RecordType};
 use nbk_domain::{Limits, Signs, Zone, Zones};
@@ -105,9 +107,8 @@ impl Sam {
             nbk,
             key: String::new(),
         };
-        let accept = json!({ "code": code, "password": "a long sentence", "app": "A test" });
-        let accepted = sam.post("/auth/accept", &accept).unwrap();
-        sam.key = accepted["key"].as_str().unwrap().to_owned();
+        let came = common::let_in(&sam.nbk.address, &code);
+        sam.key = came["key"].as_str().unwrap().to_owned();
         sam
     }
 

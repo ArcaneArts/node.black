@@ -161,9 +161,8 @@ async fn a_calendar_app_finds_where_to_begin() {
 async fn without_a_key_nobody_hears_what_is_here() {
     let server = Server::start().await;
     let key = server.core.key("sam", Key);
-    let accept = json!({"code": "invite-sam", "password": "a long sentence", "app": "A test"});
     let nobody = server.stranger();
-    nobody.post("/auth/accept", accept).await.ok();
+    let (_, keeps) = crate::client::come_in(&nobody, "invite-sam", Some("A test")).await;
 
     let mut cookie = server.stranger();
     cookie.cookies.insert("nbk".into(), key.clone());
@@ -172,7 +171,8 @@ async fn without_a_key_nobody_hears_what_is_here() {
         ("nothing", nobody.clone()),
         ("a cookie", cookie),
         ("a wrong key", app(&server, "sam", "wrong")),
-        ("the password", app(&server, "sam", "a long sentence")),
+        ("a code from the app", app(&server, "sam", &keeps.shows(1))),
+        ("a code on paper", app(&server, "sam", &keeps.codes[0])),
         ("the name of somebody else", app(&server, "dana", &key)),
         ("the name of nobody", app(&server, "nobody", &key)),
         (
@@ -227,7 +227,7 @@ async fn guessing_keys_gets_slow() {
     // Others are. This does not say whether there is a Sam.
     for name in ["sam", "nobody"] {
         let mut last = 0;
-        for n in 0..8 {
+        for n in 0..40 {
             let guess = from(name, &format!("guess {n}"), "198.51.100.4");
             let got = guess.get(REFS).await;
             last = got.status.as_u16();
@@ -237,11 +237,10 @@ async fn guessing_keys_gets_slow() {
         }
         assert_eq!(last, 429, "{name}");
     }
-    // Neither the phone nor signing in with a password noticed.
+    // Neither the phone nor signing in noticed.
     phone.get(REFS).await.ok();
-    let accept = json!({"code": "invite-sam", "password": "a long sentence", "app": "A test"});
     let there = server.stranger().with("x-forwarded-for", "198.51.100.4");
-    there.post("/auth/accept", accept).await.ok();
+    crate::client::come_in(&there, "invite-sam", Some("A test")).await;
 }
 
 #[tokio::test]

@@ -8,7 +8,6 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 
 | Library | License | For |
 | --- | --- | --- |
-| [argon2](https://github.com/RustCrypto/password-hashes) | MIT or Apache-2.0 | Keeping passwords as hashes |
 | [async-trait](https://github.com/dtolnay/async-trait) | MIT or Apache-2.0 | Async functions in the driver contract |
 | [axum](https://github.com/tokio-rs/axum), [hyper](https://hyper.rs), [tower-http](https://github.com/tower-rs/tower-http) and the small ones around them: `bytes`, `futures-util`, `http-body-util`, `hyper-util`, `tokio-util` | MIT, or MIT or Apache-2.0 | HTTP in both directions, WebSockets, and compressing answers |
 | [base64](https://github.com/marshallpierce/rust-base64) | MIT or Apache-2.0 | Files and passwords in mail, pictures inside a page and for an AI, and the names and keys of Git and calendar apps |
@@ -22,6 +21,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [gitoxide](https://github.com/GitoxideLabs/gitoxide): `gix-hash`, `gix-object`, `gix-odb`, `gix-ref`, `gix-validate` | MIT or Apache-2.0 | Reading Git repositories |
 | [hkdf](https://github.com/RustCrypto/KDFs), [hmac](https://github.com/RustCrypto/MACs) | MIT or Apache-2.0 | Making other keys from the one of the organization, naming the pieces of a backup, and proving to another name server that both know a key |
 | [hickory-dns](https://github.com/hickory-dns/hickory-dns): `hickory-proto` and `hickory-resolver` | MIT or Apache-2.0 | Reading and writing the messages of name servers, and asking them. The name server itself is ours |
+| [hkdf](https://github.com/RustCrypto/KDFs), [hmac](https://github.com/RustCrypto/MACs) | MIT or Apache-2.0 | Making other keys from the one of the organization, naming the pieces of a backup, and the codes of authenticator apps |
 | [html5ever](https://github.com/servo/html5ever) | MIT or Apache-2.0 | Reading HTML the way browsers do |
 | [if-addrs](https://github.com/messense/if-addrs) | MIT or BSD-3-Clause | The addresses of this computer, to say where a phone finds the server |
 | [image](https://github.com/image-rs/image) | MIT or Apache-2.0 | Small copies of pictures. We do not write our own picture decoders. |
@@ -37,6 +37,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
 | [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |
 | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, finding mentions in a message, links, tags and boxes to tick in a note, and links in what comes from another service |
+| [qrcodegen](https://github.com/nayuki/QR-Code-generator) | MIT | Pictures that a phone reads with its camera, for signing in |
 | [quick-xml](https://github.com/tafia/quick-xml) | MIT | The XML inside office files |
 | [roxmltree](https://github.com/RazrFalcon/roxmltree) | MIT or Apache-2.0 | Reading what calendar apps send over CalDAV |
 | [reqwest](https://github.com/seanmonstar/reqwest) | MIT or Apache-2.0 | HTTP from a device to its server, and fetching what an AI program says about itself |
@@ -46,7 +47,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [tokio-rustls](https://github.com/rustls/tokio-rustls), [rustls-native-certs](https://github.com/rustls/rustls-native-certs) | MIT or Apache-2.0, and ISC | TLS to other servers, with the authorities the computer trusts |
 | [schemars](https://github.com/GREsau/schemars) | MIT | Describing our types as JSON Schema, for MCP and the generated client |
 | [serde](https://serde.rs), [serde_json](https://github.com/serde-rs/json), [serde_path_to_error](https://github.com/dtolnay/path-to-error) | MIT or Apache-2.0 | Data in and out |
-| [sha2](https://github.com/RustCrypto/hashes) | MIT or Apache-2.0 | Naming blobs |
+| [sha1, sha2](https://github.com/RustCrypto/hashes) | MIT or Apache-2.0 | Naming blobs |
 | [notify-rust](https://github.com/hoodie/notify-rust), [tauri-winrt-notification](https://github.com/tauri-apps/winrt-notification) | MIT or Apache-2.0 | Notices on Linux and on Windows |
 | [objc2](https://github.com/madsmtm/objc2) with `block2` and Apple's frameworks | MIT, or Zlib, Apache-2.0 or MIT | Notices, the menu in Finder and the window of the tray on a Mac. Tauri brings most of it already. |
 | [Tauri](https://tauri.app), with its plugins for autostart, dialog, haptics, opener and single-instance | MIT or Apache-2.0 | The desktop and phone apps. It brings about 480 crates. All are permissive except five under MPL-2.0, which fits as well. |

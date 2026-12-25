@@ -183,7 +183,14 @@ fn place(conn: &Connection, node: &str, parent: &str, name: &str) -> Result<Opti
     let (old_parent, old_name, trashed): (Option<String>, String, bool) =
         conn.query_row(sql, [node], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
     let Some(old_parent) = old_parent else {
-        return Err(Error::refused("the top of the tree cannot be moved"));
+        if !parent.is_empty() {
+            return Err(Error::refused("the top of the tree cannot be moved"));
+        }
+        // It is in nothing, so it can only get another name.
+        let sql = "UPDATE nodes SET name = ?2, name_key = ?3 WHERE id = ?1";
+        conn.prepare_cached(sql)?
+            .execute([node, name, &name_key(name)])?;
+        return Ok((old_name != name).then(|| json!({ "parent": null, "name": old_name })));
     };
     if old_parent == parent && old_name == name {
         return Ok(None);

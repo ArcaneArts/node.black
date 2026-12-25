@@ -14,6 +14,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { crc32 } from 'node:zlib';
 import { chromium, type Page } from 'playwright';
+import { comeIn, shows } from './come-in.ts';
 
 const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
 const WEB = fileURLToPath(new URL('../dist', import.meta.url));
@@ -48,7 +49,9 @@ function zipOf(name: string, bytes: Buffer): Buffer {
 
 const browser = await chromium.launch();
 const wrong: string[] = [];
-const PASSWORD = 'ropes and tide tables';
+/** What Sam's authenticator app knows, and the codes that Sam keeps. */
+let secret = '';
+let codes: string[] = [];
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1, exact: true }).waitFor();
 let steps = 0;
@@ -79,11 +82,11 @@ try {
   const sam = await open(link);
   const { origin } = new URL(link);
   await step('the first link lets somebody in', sam, async () => {
-    await sam.getByRole('heading', { name: 'Welcome, Sam' }).waitFor();
-    const other = sam.getByRole('button', { name: 'Use a password instead' });
-    if (await other.count()) await other.click();
-    await sam.locator('input[type=password]').fill(PASSWORD);
-    await sam.getByRole('button', { name: 'Start' }).click();
+    await sam.getByRole('heading', { name: 'Make your organization' }).waitFor();
+    await sam.getByRole('textbox', { name: 'What is it called?' }).fill('Tidewater');
+    await sam.getByRole('textbox', { name: 'What are you called?' }).fill('Sam');
+    await sam.getByRole('button', { name: 'Continue' }).click();
+    ({ secret, codes } = await comeIn(sam, 'Sam'));
     await sam.getByRole('treegrid').or(sam.getByText(/^Nothing in/)).first().waitFor();
   });
   await step('a folder is made and named', sam, async () => {
@@ -170,6 +173,7 @@ try {
   await step('they come in with a passkey, and see nothing that is not theirs', lee, async () => {
     await lee.getByRole('heading', { name: 'Welcome, Lee' }).waitFor();
     await lee.getByRole('button', { name: 'Make a passkey' }).click();
+    await lee.getByRole('button', { name: 'I have them' }).click();
     await heading(lee, 'Shared with me');
     await lee.getByText('Nothing yet', { exact: true }).waitFor();
     await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
@@ -233,6 +237,20 @@ try {
     await sam.goBack();
     await sam.locator(row('films')).waitFor();
   });
+  await step('a phone that is signed in lets the device beside it in', lee, async () => {
+    const computer = await open(origin);
+    await computer.getByRole('button', { name: 'Use a phone that is signed in' }).click();
+    const code = await computer.locator('.nb-scan figcaption').innerText();
+    // What the camera of a phone would open.
+    await lee.goto(`${origin}/let-in?code=${code}`);
+    await lee.getByRole('button', { name: 'Sign it in' }).click();
+    await lee.getByRole('heading', { name: 'Done' }).waitFor();
+    await computer.locator('.nb-side').getByRole('link', { name: 'Lee' }).waitFor();
+    await computer.context().close();
+    // Once.
+    await lee.goto(`${origin}/let-in?code=${code}`);
+    await lee.getByText('this code was used, or is too old').waitFor();
+  });
   await step('a folder is shared with them, and they are told', sam, async () => {
     await sam.goto(`${origin}/at/projects?share=${await sam.evaluate(async () => ((await (await fetch('/v1/get?ref=/projects')).json()) as { ref: string }).ref)}`);
     await sam.getByRole('searchbox', { name: 'Add or find someone' }).fill('le');
@@ -284,7 +302,7 @@ try {
   });
   await step('the passkey lets them in again', lee, async () => {
     await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
-    await lee.getByRole('button', { name: 'Sign out' }).click();
+    await lee.getByRole('button', { name: 'Sign out', exact: true }).click();
     await lee.getByRole('heading', { name: 'Sign in' }).waitFor();
     await lee.getByRole('button', { name: 'Use a passkey' }).click();
     await lee.locator('.nb-shell').waitFor();
@@ -417,7 +435,7 @@ try {
       const proof = sam.getByRole('dialog', { name: 'Is it still you?' });
       await proof.or(sam.getByText('You can close this page.')).first().waitFor();
       if (await proof.count()) {
-        await proof.locator('input[type=password]').fill(PASSWORD);
+        await proof.getByRole('textbox', { name: 'Code from your authenticator app' }).fill(shows(secret, 30_000));
         await sam.keyboard.press('Enter');
       }
       const got = await fetch(`${origin}/auth/app_key`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: await heard, verifier }) });
@@ -428,12 +446,12 @@ try {
     }
     await sam.goto(origin);
   });
-  await step('signing out, and in again with the password', sam, async () => {
+  await step('signing out, and in again with a code on paper', sam, async () => {
     await sam.locator('.nb-side').getByRole('link', { name: 'Sam' }).click();
-    await sam.getByRole('button', { name: 'Sign out' }).click();
+    await sam.getByRole('button', { name: 'Sign out', exact: true }).click();
     await sam.getByRole('heading', { name: 'Sign in' }).waitFor();
-    await sam.getByRole('textbox', { name: 'Name' }).fill('sam');
-    await sam.locator('input[type=password]').fill(PASSWORD);
+    await sam.getByRole('button', { name: 'Use a code I kept' }).click();
+    await sam.getByRole('textbox', { name: 'Code' }).fill(codes[0] ?? '');
     await sam.keyboard.press('Enter');
     await sam.locator('.nb-shell').waitFor();
   });

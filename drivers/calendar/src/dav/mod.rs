@@ -408,7 +408,7 @@ fn problem(e: &Error) -> Answer {
         Error::NotFound { .. } => plain(404),
         // Somebody else changed it first.
         Error::Conflict { .. } => plain(412),
-        Error::NoAccess { .. } => refused(403, &d("need-privileges")),
+        Error::NoAccess { .. } | Error::Prove => refused(403, &d("need-privileges")),
         Error::BadInput { field, .. } if field == "uid" => refused(403, &c("no-uid-conflict")),
         Error::BadInput { field, .. } if field == "body" => plain(400),
         Error::BadInput { field, .. } if field == "token" => refused(403, &d("valid-sync-token")),

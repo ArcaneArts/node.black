@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Page } from 'playwright';
+import { comeIn as acceptAs } from './come-in.ts';
 
 const built = (name: string) => fileURLToPath(new URL(`../../../target/debug/${name}`, import.meta.url));
 const NBK = process.env.NBK ?? built('nbk');
@@ -96,11 +97,13 @@ try {
   };
   const comeIn = async (who: Page, address: string, name: string) => {
     await who.goto(address);
-    await who.getByRole('heading', { name: `Welcome, ${name}` }).waitFor();
-    const other = who.getByRole('button', { name: 'Use a password instead' });
-    if (await other.count()) await other.click();
-    await who.locator('input[type=password]').fill('ropes and tide tables');
-    await who.getByRole('button', { name: 'Start', exact: true }).click();
+    const first = who.getByRole('heading', { name: 'Make your organization' });
+    await first.or(who.getByRole('heading', { name: `Welcome, ${name}` })).waitFor();
+    if (await first.count()) {
+      await who.getByRole('textbox', { name: 'What is it called?' }).fill('Tidewater');
+      await who.getByRole('button', { name: 'Continue' }).click();
+    }
+    await acceptAs(who, name);
     await who.locator('.nb-shell').waitFor();
   };
   const paper = page.locator('.nb-write');

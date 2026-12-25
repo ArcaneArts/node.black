@@ -53,7 +53,7 @@ impl Fail {
         let words = match &self.error {
             Error::SignedOut => {
                 "sign in with the name of your account, and with a key made for this app on its \
-                 page. Your own password does not work here"
+                 page. Nothing else works here"
                     .to_owned()
             }
             Error::CutOff => "somebody cut this key off".to_owned(),

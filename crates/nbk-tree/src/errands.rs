@@ -477,6 +477,8 @@ impl Inner {
                 really: None,
                 // There is no device. It goes by the zone of the account.
                 zone: None,
+                // Nobody is there to show anything.
+                proved: None,
             },
             connection: Some(Conn {
                 id: format!("{NODE}{}", way.node),

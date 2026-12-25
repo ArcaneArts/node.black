@@ -1,6 +1,8 @@
 //! Starts the real program on an empty folder and uses it like an app does.
 //! Everything there is meets here: the store, the tree, every driver, the doors.
 
+mod common;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
@@ -29,7 +31,11 @@ fn command(folder: &Path) -> Command {
 
 impl Server {
     fn start(folder: &Path) -> Self {
-        let mut child = command(folder).spawn().expect("nbk starts");
+        Self::start_with(folder, &[])
+    }
+
+    fn start_with(folder: &Path, more: &[&str]) -> Self {
+        let mut child = command(folder).args(more).spawn().expect("nbk starts");
         let out = BufReader::new(child.stdout.take().expect("piped"));
         let (to, said) = channel();
         std::thread::spawn(move || {
@@ -95,8 +101,7 @@ impl Server {
     /// Sam's key, from the printed link.
     fn let_sam_in(&mut self) -> String {
         let code = self.code();
-        let accept = json!({"code": code, "password": "a long sentence", "app": "A test"});
-        let got = self.ok("/auth/accept", "", accept);
+        let got = common::let_in(&self.address, &code);
         assert_eq!(got["user"]["name"], "Sam Reed");
         got["key"].as_str().expect("a key").to_owned()
     }
@@ -197,12 +202,9 @@ fn until_somebody_is_in_every_start_prints_a_link() {
     let folder = tempfile::tempdir().unwrap();
     let first = Server::start(folder.path()).code();
     let mut server = Server::start(folder.path());
-    let old = json!({"code": first, "password": "a long sentence", "app": "A test"});
-    assert_eq!(
-        server.post("/auth/accept", "", &old).0,
-        404,
-        "only the last one works"
-    );
+    let old = json!({"code": first});
+    let got = server.post("/auth/new_authenticator", "", &old);
+    assert_eq!(got.0, 404, "only the last one works");
     server.let_sam_in();
 }
 
@@ -269,4 +271,24 @@ fn nobody_else_on_this_computer_can_open_the_folder() {
     std::fs::set_permissions(&own, PermissionsExt::from_mode(0o750)).unwrap();
     drop(Server::start(&own));
     assert_eq!(mode(&own), 0o750);
+}
+
+/// Sam lost every device and every code, and is the only Admin. Whoever starts the
+/// server can let them back in, and nobody else gets a link from that.
+#[test]
+fn whoever_starts_the_server_can_let_somebody_back_in() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut server = Server::start(folder.path());
+    let old = server.let_sam_in();
+    drop(server);
+    let mut child = command(folder.path());
+    let nobody = child.args(["--let-in", "nobody"]).output().unwrap();
+    let why = String::from_utf8(nobody.stderr).unwrap();
+    assert!(!nobody.status.success() && why.contains("nobody"), "{why}");
+
+    let mut again = Server::start_with(folder.path(), &["--let-in", "sam-reed"]);
+    let new = again.let_sam_in();
+    assert_ne!(old, new);
+    let me = again.ok("/v1/me", &new, json!({}));
+    assert_eq!(me["level"], "admin");
 }

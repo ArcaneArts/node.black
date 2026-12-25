@@ -1,6 +1,8 @@
 //! `nbk sync` against `nbk serve`: the real program on both ends, and two folders
 //! that stand for two computers.
 
+mod common;
+
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read};
@@ -33,6 +35,8 @@ struct Server {
     child: Child,
     address: String,
     key: String,
+    /// To come in once more with each.
+    codes: std::sync::Mutex<Vec<Value>>,
     _folder: tempfile::TempDir,
 }
 
@@ -57,24 +61,20 @@ impl Server {
             child,
             address,
             key: String::new(),
+            codes: Default::default(),
             _folder: folder,
         };
-        let accept = json!({ "code": code, "password": "a long sentence", "app": "A test" });
-        server.key = server.new_key("/auth/accept", accept);
+        let came = common::let_in(&server.address, &code);
+        server.key = came["key"].as_str().expect("a key").to_owned();
+        server.codes = came["codes"].as_array().expect("codes").clone().into();
         server
-    }
-
-    fn new_key(&self, path: &str, body: Value) -> String {
-        let got = self.ok(path, body);
-        got["key"].as_str().expect("a key").to_owned()
     }
 
     /// What `nbk login` gets for a computer, under its name.
     fn key_for(&self, computer: &str) -> String {
-        let me = self.ok("/v1/me", json!({}));
-        let user = me["user"]["handle"].as_str().unwrap();
-        let body = json!({ "user": user, "password": "a long sentence", "app": computer });
-        self.new_key("/auth/password", body)
+        let code = self.codes.lock().unwrap().pop().expect("one is left");
+        let came = common::with_code(&self.address, &code, computer);
+        came["key"].as_str().expect("a key").to_owned()
     }
 
     #[track_caller]

@@ -1,18 +1,17 @@
-//! Slowing down whoever guesses passwords, without locking out the owner.
+//! Slowing down whoever guesses, without locking out the owner.
 //!
 //! Locking an account after a few wrong tries would let anybody lock out
-//! anybody. So tries are counted apart, by where they come from:
+//! anybody. So nobody here ever waits longer than half a minute, however many
+//! others are guessing:
 //!
 //! - A browser that signed in as this user before has a count of its own. What
 //!   strangers do never slows it down.
-//! - Strangers are counted by account and network together, which stops one
-//!   computer from guessing one password.
-//! - Then by network alone, for one common password tried on everybody.
-//! - And by account alone, for many computers at once. That one never makes
-//!   anybody wait longer than half a minute, so the owner gets in from a new
-//!   computer even while it goes on. Only if it comes from their own network
-//!   do they share its count.
+//! - Strangers are counted by the network they come from. Whoever guesses from
+//!   the owner's own network can make them wait, and nobody else can.
+//! - And by account, for many computers at once. That is only against a flood.
 //!
+//! What makes guessing hopeless is something else: after a few wrong codes from
+//! an app it takes two in a row. See [`authenticator`](crate::authenticator).
 //! Passkeys are not counted, because there is nothing to guess.
 
 use std::collections::HashMap;
@@ -30,8 +29,6 @@ const MOST: usize = 50_000;
 pub(crate) enum Who {
     /// A browser that signed in as somebody before.
     Known(String),
-    /// Strangers from one network, on one account.
-    Here(String, Network),
     /// Everybody from one network.
     From(Network),
     /// Strangers from everywhere, on one account.
@@ -58,10 +55,9 @@ impl Who {
     /// How many wrong tries are free, and the longest wait after that.
     fn rule(&self) -> (u32, Duration) {
         let (free, longest) = match self {
-            Self::Known(_) => (10, 60),
-            Self::Here(..) => (5, 15 * 60),
-            Self::From(_) => (30, 5 * 60),
-            Self::Account(_) => (100, 30),
+            Self::Known(_) => (10, 30),
+            Self::From(_) => (30, 30),
+            Self::Account(_) => (300, 1),
         };
         (free, Duration::from_secs(longest))
     }
@@ -125,7 +121,7 @@ impl Guard {
         let mut counts = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         for who in all {
             match who {
-                Who::Known(_) | Who::Here(..) => {
+                Who::Known(_) => {
                     counts.remove(who);
                 }
                 Who::From(_) | Who::Account(_) => {
@@ -136,6 +132,12 @@ impl Guard {
             }
         }
     }
+}
+
+/// Fills in random bytes that nobody can guess.
+pub(crate) fn fill(bytes: &mut [u8]) -> nbk_core::Result<()> {
+    let wrong = |e| nbk_core::Error::broken(format!("the system gave no random numbers: {e}"));
+    getrandom::fill(bytes).map_err(wrong)
 }
 
 /// Makes room: everything old, and if that is not enough the older half.
@@ -157,13 +159,8 @@ mod tests {
         text.parse::<IpAddr>().unwrap().into()
     }
 
-    fn stranger(user: &str, from: &str) -> [Who; 3] {
-        let from = network(from);
-        [
-            Who::Here(user.into(), from),
-            Who::From(from),
-            Who::Account(user.into()),
-        ]
+    fn stranger(user: &str, from: &str) -> [Who; 2] {
+        [Who::From(network(from)), Who::Account(user.into())]
     }
 
     /// How many guesses get through in a day from someone who never rests.
@@ -179,38 +176,41 @@ mod tests {
     }
 
     #[test]
-    fn one_computer_gets_few_guesses() {
+    fn one_computer_is_slow() {
         let guard = Guard::default();
         let sam = |_| stranger("sam", "10.0.0.1").to_vec();
         let done = in_a_day(&guard, Instant::now(), sam);
-        assert!((5..150).contains(&done), "{done}");
+        assert!((30..3000).contains(&done), "{done}");
     }
 
     #[test]
-    fn many_computers_get_few_guesses_too() {
+    fn many_computers_get_no_flood_through() {
         let guard = Guard::default();
         let from = |n: u32| IpAddr::from(n.to_be_bytes()).to_string();
         let sam = |n| stranger("sam", &from(n + (10 << 24))).to_vec();
         let done = in_a_day(&guard, Instant::now(), sam);
-        assert!(done < 3500, "{done}");
+        assert!(done < 90_000, "{done}");
     }
 
     #[test]
-    fn the_owner_still_gets_in_while_it_goes_on() {
+    fn nobody_waits_longer_than_half_a_minute() {
         let (guard, now) = (Guard::default(), Instant::now());
         for n in 0..5000_u32 {
             let from = IpAddr::from((n + (10 << 24)).to_be_bytes()).to_string();
             let _ = guard.may_try(&stranger("sam", &from), now);
+            let _ = guard.may_try(&stranger("sam", "192.168.0.9"), now);
         }
         // At once from a browser that was there before.
         assert_eq!(guard.may_try(&[Who::Known("laptop".into())], now), Ok(()));
-        // And within half a minute from a new one.
-        let new = stranger("sam", "192.168.0.7");
-        let wait = guard.may_try(&new, now).expect_err("somebody is guessing");
-        assert!(wait <= Duration::from_secs(30), "{wait:?}");
-        assert_eq!(guard.may_try(&new, now + wait), Ok(()));
+        // Within a second from a new one, and later from where the guesses come.
+        for (from, longest) in [("192.168.0.7", 1), ("192.168.0.9", 30)] {
+            let new = stranger("sam", from);
+            let wait = guard.may_try(&new, now).expect_err("somebody is guessing");
+            assert!(wait <= Duration::from_secs(longest), "{from}: {wait:?}");
+            assert_eq!(guard.may_try(&new, now + wait), Ok(()));
+        }
         // Nobody else notices.
-        assert_eq!(guard.may_try(&stranger("dana", "192.168.0.7"), now), Ok(()));
+        assert_eq!(guard.may_try(&stranger("dana", "192.168.0.8"), now), Ok(()));
     }
 
     #[test]
@@ -231,12 +231,12 @@ mod tests {
     #[test]
     fn a_few_mistakes_cost_nothing_and_are_forgotten() {
         let (guard, now) = (Guard::default(), Instant::now());
-        let sam = stranger("sam", "10.0.0.1");
-        for _ in 0..4 {
+        let sam = [Who::Known("sam's laptop".into())];
+        for _ in 0..9 {
             assert_eq!(guard.may_try(&sam, now), Ok(()));
         }
         guard.was_right(&sam);
-        for _ in 0..5 {
+        for _ in 0..10 {
             assert_eq!(guard.may_try(&sam, now), Ok(()));
         }
         assert!(guard.may_try(&sam, now).is_err());

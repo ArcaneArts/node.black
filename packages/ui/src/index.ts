@@ -54,6 +54,7 @@ export { CommandBar, type Hit, type Inside, openCommandBar } from './command.tsx
 
 // Tell
 export { Front, Loading, NoAccess, NotHere, Nothing, Offline, say, Strip } from './tell.tsx';
+export { Codes, Scan } from './scan.tsx';
 
 // Words
 export { type Words, count, listed, quoted, size } from './words.ts';

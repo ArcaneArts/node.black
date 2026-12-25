@@ -1,6 +1,6 @@
 //! A small organization on real storage, with a door for programs.
 
-use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Limits, Op, Result};
+use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Limits, Op, Result, WayIn};
 use nbk_dial::{Dials, Setup};
 use nbk_driver::{Value, json};
 use nbk_store::Store;
@@ -50,7 +50,10 @@ fn open(folder: &Path, clock: &Arc<AtomicI64>) -> Dials {
 }
 
 async fn enter(tree: &Tree, code: &str) -> Caller {
-    let user = tree.accept(code).await.unwrap();
+    let user = tree
+        .accept(code, WayIn::with_codes(vec!["kept".into()]))
+        .await
+        .unwrap();
     let browser = Admit {
         name: "A browser".into(),
         kind: ConnectionKind::Browser,
