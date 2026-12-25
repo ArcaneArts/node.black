@@ -28,11 +28,11 @@ export interface ViewDoes {
   remove: () => void;
 }
 
-export function askFilterOf(fields: readonly Field[], people: readonly string[], old: OneFilter | undefined, done: (one: OneFilter) => void): void {
+export function askFilterOf(fields: readonly Field[], people: readonly string[], old: OneFilter | undefined, done: (one: OneFilter) => void, on?: Field): void {
   show((close) => (
     <Dialog title={old ? 'Change the filter' : 'Only rows where'} stays onClose={close}>
       <Form
-        fields={askFilter(fields, people)} start={old ? formOf(old, fields) : {}} does={old ? 'Save' : 'Filter'} onCancel={close}
+        fields={askFilter(fields, people)} start={old ? formOf(old, fields) : on ? { field: on.id } : {}} does={old ? 'Save' : 'Filter'} onCancel={close}
         onSave={(values) => {
           const one = filterFrom(values, fields);
           if (!one) return { '': 'Something is missing' };

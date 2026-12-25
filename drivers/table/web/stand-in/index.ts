@@ -101,7 +101,32 @@ const rowOf = ({ id, fields }: NodeRecord): Row => {
 const byPlace = (a: NodeRecord, b: NodeRecord): number => (String(a.fields.pos) < String(b.fields.pos) ? -1 : 1);
 const text = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' || typeof value === 'boolean' ? String(value) : '');
 
-function look(records: readonly NodeRecord[], input: Fields): Looked {
+/** Whether a row passes a filter. Days are compared as they are written, and of
+ * the words for one it knows today. */
+function passes(row: Fields, filter: unknown, now: number, me: string): boolean {
+  if (filter === null || filter === undefined) return true;
+  const { all, any, field: id, is, value } = filter as { all?: unknown[]; any?: unknown[]; field?: string; is?: string; value?: unknown };
+  if (all) return all.every((one) => passes(row, one, now, me));
+  if (any) return any.some((one) => passes(row, one, now, me));
+  const own = row[id ?? ''] ?? null;
+  const has = own === null ? [] : Array.isArray(own) ? own : [own];
+  const wanted = (Array.isArray(value) ? value : [value]).map((one: unknown) => (one === 'me' ? me : one === 'today' ? dated(now) : one));
+  const [first] = wanted as (string | number)[];
+  switch (is) {
+    case 'empty': return has.length === 0;
+    case 'filled': return has.length > 0;
+    case 'is': return value === false ? own !== true : has.includes(first);
+    case 'any_of': return wanted.some((one) => has.includes(one));
+    case 'none_of': case 'is_not': return !wanted.some((one) => has.includes(one));
+    case 'has': return text(own).toLowerCase().includes(text(first).toLowerCase());
+    case 'has_not': return !text(own).toLowerCase().includes(text(first).toLowerCase());
+    case 'before': case 'below': return own !== null && first !== undefined && (own as string | number) < first;
+    case 'after': case 'above': return own !== null && first !== undefined && (own as string | number) > first;
+    default: return true;
+  }
+}
+
+function look(records: readonly NodeRecord[], input: Fields, now: number, me: string): Looked {
   const all = records.filter((one) => one.kind === 'row' && one.fields.archived !== true).toSorted(byPlace);
   if (Array.isArray(input.rows)) {
     const wanted = new Set(input.rows as string[]);
@@ -112,6 +137,7 @@ function look(records: readonly NodeRecord[], input: Fields): Looked {
   const words = text(input.search).toLowerCase();
   const ids = new Set(all.map((one) => one.id));
   let top = words ? all.filter((one) => text(one.fields.title).toLowerCase().includes(words)) : all.filter((one) => typeof one.fields.parent !== 'string' || !ids.has(one.fields.parent));
+  top = top.filter((one) => passes(one.fields as Fields, view?.filter, now, me));
   const sort = (input.sort ?? view?.sort ?? []) as { field: string; down?: boolean }[];
   for (const { field: by, down } of sort.toReversed()) {
     const value = (one: NodeRecord): string | number | null => { const own = (one.fields as Fields)[by]; return typeof own === 'number' || typeof own === 'string' ? own : null; };
@@ -152,8 +178,8 @@ function withSubtasks(some: readonly NodeRecord[], all: readonly NodeRecord[]): 
 
 const PEOPLE = ['sam', 'dana', 'lee', 'claude'];
 
-const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, { records, now, newId }) => {
-  if (action === 'look') return { reply: look(records, input) };
+const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, { records, now, me, newId }) => {
+  if (action === 'look') return { reply: look(records, input, now, me) };
   const fields = records.filter((one) => one.kind === 'field').map((one) => readField(one));
   const status = fields.find((one) => one.type === 'status');
   const rows = records.filter((one) => one.kind === 'row').toSorted(byPlace);
@@ -222,6 +248,14 @@ const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, { records,
     case 'change_field': case 'change_view': case 'change_my_view':
       if (!on) throw new Error(`${action} needs the record it is about`);
       return { changes: [{ put: { ...on, fields: Object.fromEntries(Object.entries({ ...on.fields, ...input }).filter(([, value]) => value !== null)) as NodeRecord['fields'] } }], said: 'changed {name}', values: on.fields };
+    case 'add_view': case 'add_my_view': {
+      const id = newId();
+      const last = records.filter((one) => one.kind === 'view').toSorted(byPlace).at(-1);
+      return { changes: [{ put: { kind: action === 'add_view' ? 'view' : 'my_view', id, fields: { ...input, pos: `${text(last?.fields.pos)}m` } as NodeRecord['fields'] } }], said: 'added the view {name}', values: input, reply: { id } };
+    }
+    case 'remove_view': case 'remove_my_view':
+      if (!on) throw new Error(`${action} needs the record it is about`);
+      return { changes: [{ remove: { kind: on.kind, id: on.id } }], said: 'removed the view {name}', values: on.fields };
     case 'add_field': {
       const { options: given = [], after, before, back_name: _, ...own } = input as Fields & { options?: (string | Fields)[] };
       const base = text(own.name).toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'field';
