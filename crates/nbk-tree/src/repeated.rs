@@ -50,17 +50,22 @@ impl Inner {
                 change: saved.change,
             }),
             Op::SetSettings(_) | Op::SetQuota(_) => {
-                entry()?;
-                let bag = &self.place(&node)?.0.bag;
-                let settings = Settings {
-                    rev: saved.rev,
-                    quota: bag.quota,
-                    own: bag.own.clone(),
-                };
+                let is_admin = entry()?.level >= Some(Level::Admin);
+                let mut settings = self.place(&node)?.0.bag.settings(saved.rev);
+                if !is_admin {
+                    settings.servers.clear();
+                }
                 match op {
-                    Op::SetQuota(_) => Answer::SetQuota(settings),
+                    Op::SetQuota(_) => {
+                        settings.servers.clear();
+                        Answer::SetQuota(settings)
+                    }
                     _ => Answer::SetSettings(settings),
                 }
+            }
+            Op::AllowServers(_) => {
+                self.needs_top(me)?;
+                Answer::AllowServers(self.place(&node)?.0.bag.settings(saved.rev))
             }
             Op::Share(_) => Answer::Share(self.access_now(me, &node)?),
             Op::Unshare(_) => Answer::Unshare(self.access_now(me, &node)?),

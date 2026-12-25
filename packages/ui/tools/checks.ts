@@ -471,9 +471,43 @@ export const CHECKS: Check[] = [
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+K' : 'Control+K');
       await page.getByRole('combobox', { name: 'Search, or do something' }).waitFor();
       await page.keyboard.type('copy link');
-      await page.getByRole('option', { name: 'Copy link' }).waitFor();
+      await page.getByRole('option', { name: 'Copy link', exact: true }).waitFor();
       await page.keyboard.press('Enter');
       await page.getByText('Link copied').waitFor();
+    },
+  },
+  {
+    name: 'command bar: what is found inside comes below the names, and all of it has a key', at: '/screen/tree', on: desktop,
+    async run(page) {
+      await page.locator('.nb-side').getByRole('button', { name: /^Search/ }).click();
+      const field = page.getByRole('combobox', { name: 'Search, or do something' });
+      await field.fill('harbor');
+      const said = page.getByRole('option', { name: /Who has the key\?/ });
+      await said.waitFor();
+      same(await said.locator('mark').innerText(), 'harbor', 'marked');
+      // The last line is one up from the first.
+      await page.keyboard.press('ArrowUp');
+      same(await page.locator('[role=option][aria-selected=true]').innerText(), 'Only in api', 'last line');
+      await page.keyboard.press('ArrowDown');
+      same(await page.locator('[role=option][aria-selected=true]').innerText().then((text) => text.split('\n')[0]), 'harbor at dusk.png', 'first line');
+      await field.fill('fog');
+      await page.getByText('Not everything has been read yet').waitFor();
+    },
+  },
+  {
+    name: 'found: the arrow keys go from the field through the list and back', at: '/sheet/ask', on: desktop,
+    async run(page) {
+      const list = page.getByRole('list', { name: 'Results' });
+      await list.scrollIntoViewIfNeeded();
+      await list.getByRole('link').first().focus();
+      await page.keyboard.press('ArrowDown');
+      same(await page.evaluate(() => document.activeElement?.querySelector('b')?.textContent), 'Mika Holm', 'second');
+      await page.keyboard.press('ArrowUp');
+      same(await page.evaluate(() => document.activeElement?.querySelector('b')?.textContent), 'harbor plan.pdf', 'first');
+      // What is out of view has text, and draws none.
+      same(await list.locator('mark').allTextContents(), ['harbor', 'harbor', 'harbor', 'harbor', 'harbor'], 'marked');
+      await list.getByRole('link').first().click({ button: 'right' });
+      same(await menu(page), ['Open'], 'menu');
     },
   },
   {
@@ -481,6 +515,34 @@ export const CHECKS: Check[] = [
     async run(page) {
       await page.getByRole('button', { name: 'Comments, 1' }).tap();
       await page.getByRole('dialog', { name: 'Comments' }).getByText('Is that people or boats?').waitFor();
+    },
+  },
+  {
+    name: 'panel: its foot stays in sight while the rest scrolls, beside the page and as a flyout', at: '/screen/chat', on: { viewport: { width: 1440, height: 460 }, reducedMotion: 'reduce' },
+    async run(page) {
+      for (const [width, box] of [[1440, '.nb-panel'], [1000, '[role=dialog]'], [390, '[role=dialog]']] as const) {
+        await page.setViewportSize({ width, height: 460 });
+        if (!(await page.locator(`${box} .nb-footed`).count())) await page.getByRole('button', { name: 'About', exact: true }).click();
+        const scroller = page.locator(`${box} .nb-footed > [data-scroll]`);
+        await scroller.waitFor();
+        same(await scroller.locator('.nb-feed p').nth(2).locator('span').nth(1).innerText(), 'Sam, through Claude on my laptop, moved boat 28', 'who did it');
+        await page.waitForTimeout(400);
+        must(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight + 40), `${width}: there is nothing to scroll`);
+        for (const top of [0, 9999]) {
+          await scroller.evaluate((el, to) => { el.scrollTop = to; }, top);
+          const at = await page.locator(`${box} .nb-footed-foot`).boundingBox();
+          must(at !== null && at.height > 30 && at.y > 200 && at.y + at.height <= 461, `${width}, scrolled to ${top}: the foot is at ${JSON.stringify(at)}`);
+        }
+        await page.keyboard.press('Escape');
+      }
+    },
+  },
+  {
+    name: 'comments: say which AI wrote one on somebody\'s account', at: '/sheet/talk', on: desktop,
+    async run(page) {
+      const said = part(page, 'Comments: one chosen').locator('.nb-remark', { hasText: 'The harbor office says' });
+      same(await said.locator('b').innerText(), 'Sam', 'whose account');
+      same(await said.locator('i').innerText(), 'Claude on my laptop', 'who wrote it');
     },
   },
   {

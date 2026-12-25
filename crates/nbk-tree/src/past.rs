@@ -10,7 +10,7 @@ use nbk_core::{
 };
 use nbk_driver::{Fields, Holds, Value};
 use nbk_store::{Changed, Entry, Line, Logged, Opening};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 /// A place in the logs: the time and number of a line.
@@ -39,6 +39,12 @@ impl Inner {
             limit: 500,
             ..Default::default()
         };
+        if query.below.is_none()
+            && let Some(places) = self.only_in(me)?
+        {
+            query.within = places;
+            query.limit = limit.max(50);
+        }
         let mut items = Vec::new();
         loop {
             let page = self.storage.activity(&query);
@@ -61,6 +67,46 @@ impl Inner {
                 }
             }
         }
+    }
+
+    /// The places that everything somebody can open is in, if they cannot open
+    /// most of it anyway. Whoever has a few folders would else wait while what
+    /// happened in the whole organization is read, only to be left out.
+    ///
+    /// This decides nothing about access. What is found in there is still looked
+    /// at one by one.
+    fn only_in(&self, me: &Me) -> Result<Option<Vec<String>>> {
+        let limits = me.connection.as_ref().map(|connection| &connection.limits);
+        let places = match limits.and_then(|limits| limits.only.as_ref()) {
+            Some(only) => only.iter().cloned().collect::<Vec<_>>(),
+            None => {
+                let top = self.top()?;
+                if top.reach(me.id()).inside().level(me.now).is_some() {
+                    return Ok(None);
+                }
+                let shared = self.storage.shared_with(me.id().as_str());
+                let shared = shared.map_err(|e| self.wrong(e))?;
+                let shared = shared.iter().map(|(id, _)| stored::id(id));
+                let mut all = shared.collect::<Result<Vec<_>>>()?;
+                // Their own folder is theirs without a share.
+                all.push(me.id().clone());
+                all
+            }
+        };
+        let known: HashSet<&NodeId> = places.iter().collect();
+        let mut out = Vec::new();
+        for id in &places {
+            let (place, _) = match self.place(id) {
+                Ok(found) => found,
+                Err(Error::NotFound { .. }) => continue,
+                Err(e) => return Err(e),
+            };
+            // What is in another one of them is found there.
+            if !place.up().skip(1).any(|above| known.contains(&above.id)) {
+                out.push(id.to_string());
+            }
+        }
+        Ok(Some(out))
     }
 
     /// A node that is still there, and that somebody can open now.
@@ -575,14 +621,13 @@ impl Inner {
         let mut bag = place.bag.clone();
         bag.quota = bytes;
         let rev = self.set_bag(&place, by, entry.rev, &bag)?;
-        Ok(Settings {
-            rev,
-            quota: bag.quota,
-            own: match me.level(&place) {
-                Some(_) => bag.own,
-                None => Value::Null,
-            },
-        })
+        let mut out = bag.settings(rev);
+        if me.level(&place).is_none() {
+            out.own = Value::Null;
+        }
+        // Those are for whoever runs the organization.
+        out.servers.clear();
+        Ok(out)
     }
 
     /// Admin on the folder above. A quota is not lifted from the inside.

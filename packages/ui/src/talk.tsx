@@ -1,11 +1,12 @@
 // What people say to each other: comments on a thing, a chat, a mail thread.
 
-import { ArrowDown, Check, ChevronDown, CornerDownRight, SmilePlus } from 'lucide-react';
+import { ArrowDown, Check, ChevronDown, CornerDownRight, Download, Pin, SmilePlus } from 'lucide-react';
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import './talk.css';
-import { type Action, type Acts, Act, ActMenu, readyAll, under } from './acts.tsx';
+import { type Action, type Acts, Act, ActMenu, ActRow, readyAll, under } from './acts.tsx';
 import { Compose, type ComposeHandle } from './compose.tsx';
-import { keyOf, useHost, useWho, useWords } from './host.tsx';
+import { Dialog, show } from './dialog.tsx';
+import { keyOf, useHost, useLink, useWho, useWords } from './host.tsx';
 import { Ago, FaceAt, Faces, Status } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { pickSign } from './sign.tsx';
@@ -17,6 +18,8 @@ import { count } from './words.ts';
 export interface Remark {
   id: string;
   who: string;
+  /** The AI or script that wrote it on their account, by its name. */
+  through?: string | undefined;
   at: number;
   text: string;
   /** Written without a connection. */
@@ -90,7 +93,7 @@ function TalkView({ talk, on, can, onChoose, onReply, onDone }: {
       {talk.remarks.map((one) => (
         <div key={one.id} className="nb-remark">
           <FaceAt who={one.who} px={24} />
-          <p className="nb-remark-head"><b>{person(one.who).name}</b><Ago at={one.at} /></p>
+          <p className="nb-remark-head"><b>{person(one.who).name}</b>{one.through && <i title={`${one.through} wrote this on the account of ${person(one.who).name}`}>{one.through}</i>}<Ago at={one.at} /></p>
           {one === first && talk.quote && <q>{talk.quote}</q>}
           <div><SaidText text={one.text} /></div>
           {one.waiting && <Status live={{ tone: 'attention', text: 'Waiting to send' }} />}
@@ -112,9 +115,15 @@ export interface Message {
   /** An AI wrote it on that person's account: what the AI is called. It stands
    * where nobody can miss it. */
   through?: string | undefined;
+  /** A few words after the name, such as where it was written. */
+  aside?: string | undefined;
   at: number;
   /** Text, or what the editor or a `Canvas` draws. */
   body: ReactNode;
+  /** What hangs on it: `Shots`, or a `List` of the things it is about. */
+  under?: ReactNode;
+  /** The ID of whoever pinned it. */
+  pinned?: string | undefined;
   /** For a letter: who it went to. */
   to?: string | undefined;
   /** For a letter that is closed: its first words. */
@@ -122,8 +131,9 @@ export interface Message {
   edited?: boolean | undefined;
   /** Still going out, or it could not. */
   state?: 'sending' | 'waiting' | 'failed' | undefined;
-  /** Marks under it: `{ sign: '👍', who: ['sam'] }`. */
-  reactions?: readonly { sign: string; who: readonly string[] }[] | undefined;
+  /** Marks under it: `{ sign: '👍', who: ['sam'] }`. `others` are people without
+   * an account, of whom not every name may be known. */
+  reactions?: readonly { sign: string; who: readonly string[]; others?: { count: number; names: readonly string[] } | undefined }[] | undefined;
   /** Answers in their own thread. */
   replies?: { count: number; who: readonly Who[]; last: number } | undefined;
   /** What it answers. */
@@ -259,16 +269,18 @@ function Said<M extends Message>({ message, joined, marked, acts: given, quick, 
   } : undefined);
   return (
     <article className="nb-said" data-message={message.id} data-marked={marked || undefined} data-joined={joined || undefined} data-menu={menu || undefined} data-loud={message.loud || undefined} data-state={message.state} aria-label={`${name}${message.through ? ` through ${message.through}` : ''}, ${clock(message.at)}`} {...on}>
+      {message.pinned !== undefined && <p className="nb-said-answers"><Pin size={13} aria-hidden /><span>Pinned by {person(message.pinned).name}</span></p>}
       {message.answers && <p className="nb-said-answers"><CornerDownRight size={13} aria-hidden /><b>{person(message.answers.who).name}</b><span>{message.answers.text}</span></p>}
       {joined ? <time className="nb-said-time" title={weekday(message.at)}>{clock(message.at)}</time> : <FaceAt who={message.who} px={32} />}
       <div className="nb-said-in">
-        {!joined && <p className="nb-said-head"><b>{name}</b>{is === 'avatar' ? <i>AI</i> : message.through && <i title={`${message.through} wrote this on the account of ${name}`}>{message.through}</i>}{address && address !== name && <small>{address}</small>}<time title={weekday(message.at)}>{clock(message.at)}</time></p>}
-        <div className="nb-said-body">{typeof message.body === 'string' ? <SaidText text={message.body} /> : message.body}{message.edited && <small> (edited)</small>}</div>
+        {!joined && <p className="nb-said-head"><b>{name}</b>{is === 'avatar' ? <i>AI</i> : message.through && <i title={`${message.through} wrote this on the account of ${name}`}>{message.through}</i>}{(message.aside ?? (address !== name && address)) && <small>{message.aside ?? address}</small>}<time title={weekday(message.at)}>{clock(message.at)}</time></p>}
+        {message.body !== '' && <div className="nb-said-body">{typeof message.body === 'string' ? <SaidText text={message.body} /> : message.body}{message.edited && <small> (edited)</small>}</div>}
+        {message.under && <div className="nb-said-under">{message.under}</div>}
         {message.state && <Status live={STATE[message.state]} />}
         {message.reactions && message.reactions.length > 0 && (
           <div className="nb-reactions">
             {message.reactions.map((one) => (
-              <button key={one.sign} type="button" aria-pressed={one.who.includes(me)} title={one.who.map((id) => person(id).name).join(', ')} onClick={() => onReact?.(message, one.sign)}><span>{one.sign}</span>{one.who.length}</button>
+              <button key={one.sign} type="button" aria-pressed={one.who.includes(me)} title={[...(one.others?.names ?? []), ...one.who.map((id) => person(id).name)].join(', ')} onClick={() => onReact?.(message, one.sign)}><span>{one.sign}</span>{one.who.length + (one.others?.count ?? 0)}</button>
             ))}
             {onReact && <button type="button" aria-label="React with something else" onClick={(e) => pickSign(under(e.currentTarget), (sign) => onReact(message, sign))}><SmilePlus size={14} /></button>}
           </div>
@@ -288,6 +300,44 @@ function Said<M extends Message>({ message, joined, marked, acts: given, quick, 
     </article>
   );
 }
+
+export interface Shot {
+  id: string;
+  /** What it shows, for someone who cannot see it. */
+  name: string;
+  /** Its address. */
+  source: string;
+  /** How large it is, if that is known, for its shape. */
+  width?: number | undefined;
+  height?: number | undefined;
+  /** Where a press leads. Without it, the picture opens large, right here. */
+  to?: string | undefined;
+  /** Keeps it on this device. */
+  onSave?: (() => void) | undefined;
+}
+
+/** Pictures that came with a message, side by side. Their place is kept free
+ * while they load, so nothing around them moves. */
+export function Shots({ label, all }: { label: string; all: readonly Shot[] }) {
+  const link = useLink();
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
+  return (
+    <div className="nb-shots" role="group" aria-label={label}>
+      {all.map((one) => {
+        const inner = broken.has(one.id) ? <span>{one.name}</span> : <img src={one.source} alt={one.name} loading="lazy" draggable={false} onError={() => setBroken((now) => new Set(now).add(one.id))} />;
+        const shape = { aspectRatio: String(Math.min(2.4, Math.max(0.6, (one.width ?? 4) / (one.height ?? 3)))) };
+        return one.to ? <a key={one.id} className="nb-shot" style={shape} title={one.name} {...link(one.to)}>{inner}</a>
+          : <button key={one.id} type="button" className="nb-shot" style={shape} title={one.name} onClick={() => openShot(one)}>{inner}</button>;
+      })}
+    </div>
+  );
+}
+
+const openShot = ({ name, source, onSave }: Shot) => show((close) => (
+  <Dialog title={name} wide onClose={close} foot={onSave && <ActRow><Act do={{ label: 'Download', icon: Download, does: onSave }} /></ActRow>}>
+    <img className="nb-shot-large" src={source} alt={name} />
+  </Dialog>
+));
 
 function Letter<M extends Message>({ message, acts, quick, open, onOpen, fixed }: { message: M; acts: Acts<M>; quick: readonly Action<M>[]; open: boolean; onOpen: () => void; fixed: boolean }) {
   const { moment } = useWords();

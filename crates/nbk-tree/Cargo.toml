@@ -11,8 +11,10 @@ publish.workspace = true
 [dependencies]
 getrandom.workspace = true
 imara-diff = "0.2.0"
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-fat", "tzdb-bundle-always"] }
 nbk-core.workspace = true
 nbk-driver.workspace = true
+nbk-reach.workspace = true
 nbk-search.workspace = true
 nbk-store.workspace = true
 serde.workspace = true
@@ -23,6 +25,7 @@ tokio = { workspace = true, features = ["io-util", "rt", "sync", "time"] }
 [dev-dependencies]
 nbk-example-calendar = { path = "../../drivers/example-calendar" }
 nbk-example-note = { path = "../../drivers/example-note" }
+nbk-sync.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 

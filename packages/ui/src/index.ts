@@ -11,7 +11,7 @@ export { travel } from './travel.ts';
 export { useWidth, type Width } from './width.ts';
 
 // A screen
-export { Beside, type Panel, Screen, Section, Split, type Tab, Tabs } from './screen.tsx';
+export { Beside, type Panel, Screen, Section, Split, type Tab, Tabs, WithFoot } from './screen.tsx';
 export type { PathPart, Suggest, Suggested } from './path.tsx';
 export { copyText } from './copy.ts';
 export { Canvas, Code, Copy, Go, Headline, Mark, Prose, Strong, Text } from './text.tsx';
@@ -23,12 +23,12 @@ export { Checklist, type Did, Facts, Feed, List, type Row } from './list.tsx';
 export { Heading, Keep, Look, type LookAt, Summary } from './look.tsx';
 export { Figure, Largest, type Part, Trend, Used } from './charts.tsx';
 export { History, type Version } from './history.tsx';
-export { Ago, Count, Face, Faces, type Lead, People, Status, SyncMark, Tag } from './marks.tsx';
+export { Ago, Count, Face, Faces, type Lead, type Marks, People, Status, SyncMark, Tag } from './marks.tsx';
 
 export { type Pin, Picture, Steps } from './picture.tsx';
 
 // Talk
-export { Comments, type Message, type Remark, type Talk, Thread, type ThreadHandle } from './talk.tsx';
+export { Comments, type Message, type Remark, type Shot, Shots, type Talk, Thread, type ThreadHandle } from './talk.tsx';
 export { pickSign } from './sign.tsx';
 export { Compose, type ComposeHandle, type Offer } from './compose.tsx';
 export { Letter, type LetterFile, type LetterHandle, type LetterSize, type LetterText } from './letter.tsx';
@@ -45,7 +45,9 @@ export { type Field, Form, type Holds, type Value, type Values } from './form.ts
 export { OneOf, type Option, SomeOf, Switch } from './choose.tsx';
 export { type Address, Addresses, type Reachable, readAddresses, writeAddress, wrongAddress } from './addresses.tsx';
 export { Month, type Pickable, PickOne, PickPerson, PickPlace, PickTime, type PlaceToPick } from './pick.tsx';
-export { CommandBar, type Filter, Find, type Hit, openCommandBar } from './find.tsx';
+export { type Filter, type FilterOption, Find } from './find.tsx';
+export { Found, type FoundLine } from './found.tsx';
+export { CommandBar, type Hit, type Inside, openCommandBar } from './command.tsx';
 
 // Tell
 export { Front, Loading, NoAccess, NotHere, Nothing, Offline, say, Strip } from './tell.tsx';

@@ -2,12 +2,9 @@
 // They show how the parts go together. Copy from here.
 
 import { Backups, Lending } from './briefs.tsx';
-import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Code as CodeIcon, Hash, LayoutGrid, Mail, MessagesSquare, MessageSquare, NotebookText, Pencil, Plus, Reply, Search, Settings, Share2, Table2, Waves } from 'lucide-react';
+import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Code as CodeIcon, FolderSearch, Hash, LayoutGrid, Mail, MessagesSquare, MessageSquare, NotebookText, Pencil, Plus, Reply, Search, Settings, Share2, Table2, Waves } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Act, ActMenu, Browse, Board, Canvas, Checklist, CommandBar, Comments, Compose, closeMenu, Dialog, DropArea, Facts, Feed, Find, Form, Heading, Headline, History, Keep, Largest, Loading, Mark, type Message, Month, NoAccess, Nothing, Offline, OneOf, openCommandBar, openMenu, People, pickSign, PickTime, say, show,
-  type Place, Screen, Section, Shell, size, SomeOf, type Sort, Split, Status, Summary, Tabs, Tag, Text, Thread, type ThreadHandle, useWords,
-} from '../../src/index.ts';
+import { Act, ActMenu, Board, Browse, Canvas, Checklist, closeMenu, CommandBar, Comments, Compose, Dialog, DropArea, Facts, Feed, Find, Form, Heading, Headline, History, Keep, Largest, Loading, Mark, type Message, Month, NoAccess, Nothing, Offline, OneOf, openCommandBar, openMenu, People, pickSign, PickTime, type Place, say, Screen, Section, Shell, show, size, SomeOf, type Sort, Split, Status, Summary, Tabs, Tag, Text, Thread, type ThreadHandle, useWords, WithFoot } from '../../src/index.ts';
 import { Art } from '../art.tsx';
 import type { Example } from '../bench.ts';
 import { adding, ago, DAY, drawNode, HOURS, host, mailActs, MovePlace, node, type Node, nodeActs, NOW, PICTURES, TREE } from '../sample.tsx';
@@ -26,10 +23,15 @@ const PLACES: Record<string, Place> = {
 };
 const get = (...ids: string[]): Place[] => ids.flatMap((id) => PLACES[id] ?? []);
 
+const INSIDE = [
+  { id: 'm1', name: 'Who has the key?', face: 'lee', note: 'Lee · harbor', text: 'The harbor master has the key to the crane, and she is back on Monday.' },
+  { id: 'm2', name: 'launch brief.md', icon: NotebookText, note: 'Page 2', text: '…we open on the 14th, in the old harbor office, with about 140 people.' },
+];
+
 function Window({ at, children }: { at: string; children: ReactNode }) {
   return (
     <Shell
-      at={at}
+      at={at} onFind={openCommandBar}
       groups={[
         { places: get('tree', 'shared', 'me') },
         { name: 'Apps', places: get('calendar', 'mail', 'chat', 'tables', 'notes', 'code') },
@@ -38,7 +40,11 @@ function Window({ at, children }: { at: string; children: ReactNode }) {
       tabs={[...get('tree', 'mail', 'chat'), { id: 'apps', name: 'Apps', to: '/screen/tree', icon: LayoutGrid }, ...get('me')]}
     >
       {children}
-      <CommandBar search={(text) => TREE.filter((one) => one.name.toLowerCase().includes(text.toLowerCase())).slice(0, 6).map((one) => ({ ...drawNode(one), note: '/projects/api', to: '/screen/tree' }))} />
+      <CommandBar
+        names={(text) => TREE.flatMap((one) => { const from = one.name.toLowerCase().indexOf(text.toLowerCase()); return from < 0 ? [] : [{ ...drawNode(one), marks: [[from, from + text.length]] as const, note: 'projects / api', to: '/screen/tree' }]; }).slice(0, 6)}
+        inside={async (text) => ({ hits: INSIDE.flatMap((one) => { const from = one.text.toLowerCase().indexOf(text.toLowerCase()); return from < 0 ? [] : [{ ...one, textMarks: [[from, from + text.length]] as const, to: '/screen/chat' }]; }), says: text === 'fog' ? 'Not everything has been read yet, so more may turn up.' : undefined })}
+        all={(text) => [{ id: 'all', name: `All results for "${text}"`, icon: Search, to: '/screen/search' }, { id: 'all-here', name: 'Only in api', icon: FolderSearch, to: '/screen/search' }]}
+      />
     </Shell>
   );
 }
@@ -170,7 +176,7 @@ function Channel() {
   return (
     <Screen
       title="harbor" back={{ to: '/screen/chats', name: 'Chat' }} lead={{ icon: Hash }} who={{ ids: ALL, here: ['dana', 'claude'], onPress: () => {} }}
-      panel={{ name: 'About', closed: true, children: <><Heading lead={{ icon: Hash }} name="harbor">For everything on the water</Heading><People who={ALL} onPress={() => {}} /></> }}
+      panel={{ name: 'About', closed: true, children: <WithFoot foot={<Compose label="Ask about harbor" onSend={() => {}} />}><Heading lead={{ icon: Hash }} name="harbor">For everything on the water</Heading><People who={ALL} onPress={() => {}} /><Feed most={30} happened={Array.from({ length: 30 }, (_, i) => ({ id: `d${i}`, who: 'sam', through: i === 2 ? 'Claude on my laptop' : undefined, did: `moved boat ${30 - i}`, at: ago(30 + i * 7) }))} /></WithFoot> }}
       foot={<Compose label="Message #harbor" files onSend={() => {}} suggest={{ '@': (typed) => ALL.map((id) => ({ id, name: host.person(id).name, face: id })).filter((one) => one.name.toLowerCase().startsWith(typed.toLowerCase())) }} />}
     >
       <Thread
