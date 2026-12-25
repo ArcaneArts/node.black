@@ -157,3 +157,21 @@ fn quit(app: AppHandle) {
 fn fits(app: AppHandle, height: f64) -> Done {
     tray::fits(&app, height).map_err(text)
 }
+
+#[cfg(test)]
+mod tests {
+    /// See the top of this file. On a Mac nobody would notice.
+    #[test]
+    fn no_command_runs_while_tauri_holds_its_plugins() {
+        let all = include_str!("commands.rs").lines();
+        let commands: Vec<&str> = all
+            .filter(|line| line.starts_with("#[tauri::command"))
+            .collect();
+        assert!(commands.len() > 5);
+        assert!(
+            commands
+                .iter()
+                .all(|line| *line == "#[tauri::command(async)]")
+        );
+    }
+}
