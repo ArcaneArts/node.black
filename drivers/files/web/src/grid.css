@@ -1,5 +1,5 @@
 /* A table. The head and the numbers of the rows stay where they are. */
-.grd { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 240px; border-radius: 14px; background: var(--panel); overflow: hidden; }
+.grd { position: relative; display: flex; flex-direction: column; min-height: 240px; border-radius: 14px; background: var(--panel); overflow: hidden; }
 .grd-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; outline: none; font-variant-numeric: tabular-nums; }
 .grd-all { position: relative; min-width: 100%; }
 .grd-line { display: flex; height: 32px; line-height: 32px; white-space: pre; }

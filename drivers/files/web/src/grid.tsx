@@ -6,6 +6,7 @@ import { type Entry, useAsk, useAskAll } from '@node-black/client';
 import { Canvas, count, Loading, Tabs } from '@node-black/ui';
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './grid.css';
+import './whole.css';
 import { whyNot } from './reading.tsx';
 import { type Column, columnsIn, columnsOf, HIGH, PAGE, rowsIn, scrollFor, type Sheet, sheetOf } from './sheet.ts';
 
@@ -25,7 +26,7 @@ export function Grid({ node, not }: {
   if (!sheet && names.current.length < 2) return <Loading />;
   return (
     <Canvas reason="A table, drawn only where it is in view" label={node.name} tall>
-      <div className="grd">
+      <div className="grd fil-whole">
         {!sheet ? <div className="grd-scroll"><Loading /></div> : <Cells key={at} node={node} at={at} sheet={sheet} />}
         {names.current.length > 1 && (
           <div className="grd-tabs">
