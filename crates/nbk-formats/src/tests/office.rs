@@ -169,3 +169,41 @@ fn refuses_other_files() {
     // Word before 2007.
     assert!(office::read(Cursor::new(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")).is_err());
 }
+
+/// The same addresses as in HTML, and nothing that a click could run.
+#[test]
+fn links_lead_to_the_web_or_nowhere() {
+    let text = r#"<w:document><w:body><w:p><w:hyperlink r:id="rId5"><w:r><w:t>x</w:t></w:r></w:hyperlink></w:p></w:body></w:document>"#;
+    for (address, more, real) in [
+        (
+            "https://bakery.example/",
+            "TargetMode=\"External\"",
+            Some("https://bakery.example/"),
+        ),
+        (
+            "https://bank.example@e.example/",
+            "TargetMode=\"External\"",
+            Some("https://e.example/"),
+        ),
+        ("javascript:alert(1)", "TargetMode=\"External\"", None),
+        ("java&#10;script:alert(1)", "TargetMode=\"External\"", None),
+        ("file:///etc/passwd", "TargetMode=\"External\"", None),
+        // Inside the file, as it says, and yet with a colon.
+        ("/javascript:alert(1)", "", None),
+    ] {
+        let links = format!(
+            r#"<Relationships><Relationship Id="rId5" Type="x/hyperlink" Target="{address}" {more}/></Relationships>"#
+        );
+        let file = zip(&[
+            ("_rels/.rels", TOP.as_bytes()),
+            ("word/document.xml", text.as_bytes()),
+            ("word/_rels/document.xml.rels", links.as_bytes()),
+        ]);
+        let Block::Paragraph(spans) = &read(&file).blocks[0] else {
+            panic!("no text for {address}");
+        };
+        assert_eq!(spans[0].link.as_deref(), real, "{address}");
+    }
+    let content = r#"<office:document-content><office:body><office:text><text:p><text:a xlink:href="javascript:alert(1)">x</text:a></text:p></office:text></office:body></office:document-content>"#;
+    assert!(!read(&open(content)).markdown().contains("javascript"));
+}

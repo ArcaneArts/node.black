@@ -110,6 +110,23 @@ pub(crate) struct Me {
 }
 
 impl Me {
+    /// Somebody as they are, for asking what is theirs with nobody connected.
+    pub fn of(person: Arc<Person>, now: Time) -> Self {
+        Self {
+            caller: Caller {
+                user: person.id.clone(),
+                connection: None,
+                really: None,
+            },
+            ai: person.account.avatar,
+            person,
+            connection: None,
+            really: None,
+            now,
+            hidden: OnceLock::new(),
+        }
+    }
+
     pub fn id(&self) -> &NodeId {
         &self.person.id
     }
@@ -405,7 +422,10 @@ impl Inner {
         };
         let user = by.user.as_deref().and_then(name);
         let really = by.really.as_deref().and_then(name);
-        let through = by.through.as_deref().map(|id| {
+        // A runner is no app that somebody uses.
+        let through = by.through.as_deref();
+        let through = through.filter(|_| crate::runs::runner_of(by).is_none());
+        let through = through.map(|id| {
             let of = user.as_ref().and_then(|u| everybody.all.get(&u.id));
             let one = of.and_then(|p| p.connection(id));
             Through {
@@ -444,8 +464,19 @@ impl Inner {
             // has an account.
             self.needs_top(&me)?;
             let other = self.person(other)?.id.clone();
-            caller.really = Some(std::mem::replace(&mut caller.user, other));
-            self.me(&caller)?;
+            let real = std::mem::replace(&mut caller.user, other);
+            caller.really = Some(real.clone());
+            let acted = self.me(&caller)?;
+            // They get to know, once until they have seen it.
+            let text = "acted as you";
+            let what = NoticeKind::Impersonated;
+            let mut tell = self.core_tells(what, acted.id(), text, Value::Null)?;
+            tell.group = Some(format!("acted {real}"));
+            let by = By {
+                user: Some(real.to_string()),
+                ..self.nobody()
+            };
+            self.tell_now(acted.id(), &by, vec![tell])?;
         }
         Ok(caller)
     }
@@ -556,7 +587,10 @@ impl Inner {
             top: top.crumb(),
             level,
             users: stored::id(USERS)?.into(),
-            unseen: 0,
+            unseen: {
+                let unseen = self.storage.count_unseen(me.id().as_str());
+                unseen.map_err(|e| self.wrong(e))?
+            },
         })
     }
 
