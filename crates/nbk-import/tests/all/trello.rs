@@ -35,10 +35,10 @@ pub async fn a_board_becomes_a_table() {
     let expected = [
         ("lists", 4),
         ("cards", 8),
-        ("checklists", 1),
+        ("checklist", 1),
         ("comments", 3),
         ("people", 4),
-        ("files", 1),
+        ("file", 1),
     ];
     assert_eq!(holds, expected);
     let done = stage

@@ -155,7 +155,8 @@ pub async fn a_workspace_becomes_a_folder_of_channels() {
         .ok(&stage.dana, "activity", json!({ "under": general }))
         .await
         .to_string();
-    assert!(log.contains("brought in 8 messages from Slack"), "{log}");
+    assert!(log.contains("brought in {count} messages from {service}"));
+    assert!(log.contains(r#""count":8,"service":"Slack""#), "{log}");
     // Once it is done, there is nothing to go on with.
     let again = stage
         .refused(&stage.dana, "run_import", json!({ "id": seen.id }))

@@ -454,7 +454,6 @@ pub fn trello() -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use nbk_formats::export::{Service, service, slack, trello};
     use std::io::Cursor;
 
