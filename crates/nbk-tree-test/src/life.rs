@@ -14,15 +14,29 @@ const MOST: usize = 100;
 /// what its driver lists.
 type State = BTreeMap<String, Value>;
 
+/// Who uses the actions of a sample.
+#[derive(Clone, Copy, PartialEq)]
+pub enum By {
+    /// For each one, somebody with exactly the level it needs. What belongs to
+    /// one person may be missing for the next, and then it is left out.
+    Each,
+    /// One person for all of them.
+    One,
+}
+
 struct Life {
     stage: Stage,
+    by: By,
+    /// Whether it had trouble from the first moment, such as an inbox that is
+    /// connected to nothing.
+    stuck: bool,
     kind: Kind,
     /// The node, by its ref.
     at: String,
     wrong: Vec<String>,
 }
 
-pub async fn live(driver: Arc<dyn Driver>, sample: Sample) -> Vec<String> {
+pub async fn live(driver: Arc<dyn Driver>, sample: Sample, by: By) -> Vec<String> {
     let Some(kind) = driver.manifest().kind(sample.kind).cloned() else {
         return vec!["is not in the manifest".into()];
     };
@@ -32,7 +46,7 @@ pub async fn live(driver: Arc<dyn Driver>, sample: Sample) -> Vec<String> {
     };
     let input = match sample.create {
         Value::Null => json!({}),
-        input => input,
+        input => stage.linked(&input),
     };
     let new = json!({ "in": "/", "name": "A sample", "kind": kind.id, "input": input });
     let made = stage.run(&stage.dana, "create", new).await;
@@ -43,12 +57,16 @@ pub async fn live(driver: Arc<dyn Driver>, sample: Sample) -> Vec<String> {
     };
     let mut life = Life {
         stage,
+        by,
+        stuck: false,
         kind,
         at,
         wrong: Vec::new(),
     };
+    life.stuck = !life.health().await["stuck"].is_null();
     life.look().await;
     for (action, input) in sample.steps {
+        let input = life.stage.linked(&input);
         life.act(action, input).await;
     }
     if life.kind.sync == SyncWay::File && !life.kind.holds_nodes {
@@ -150,10 +168,10 @@ impl Life {
     /// Asks everything that only looks, as somebody who may only read, and as
     /// somebody who may not even do that.
     async fn look(&mut self) {
-        let (rita, nora) = (self.stage.rita.clone(), self.stage.nora.clone());
-        let before = self.seen(&rita).await;
+        let (lee, nora) = (self.stage.lee.clone(), self.stage.nora.clone());
+        let before = self.seen(&lee).await;
         for op in ["get", "describe", "get_status", "history", "backlinks"] {
-            if let Err(e) = self.ask(&rita, op, json!({})).await {
+            if let Err(e) = self.ask(&lee, op, json!({})).await {
                 self.wrong(format!("{op} fails for somebody with Read: {e}"));
             }
             match self.ask(&nora, op, json!({})).await {
@@ -165,7 +183,7 @@ impl Life {
         for it in list.unwrap_or_default() {
             let at = it["ref"].clone();
             let is_file = it["kind"] == json!("file");
-            if is_file && let Err(e) = self.ask(&rita, "read", json!({ "ref": at })).await {
+            if is_file && let Err(e) = self.ask(&lee, "read", json!({ "ref": at })).await {
                 self.wrong(format!("{at} is listed and cannot be read: {e}"));
             }
         }
@@ -185,12 +203,12 @@ impl Life {
             {
                 let id = record["id"].as_str().unwrap_or_default();
                 let at = nbk_core::Ref::record(self.node(), &*def.id, id).to_string();
-                if let Err(e) = self.ask(&rita, "read", json!({ "ref": at })).await {
+                if let Err(e) = self.ask(&lee, "read", json!({ "ref": at })).await {
                     self.wrong(format!("a {} cannot be read as a file: {e}", def.id));
                 }
             }
         }
-        if self.seen(&rita).await != before {
+        if self.seen(&lee).await != before {
             self.wrong("something is different after only looking");
         }
         self.quiet("while only looking");
@@ -225,7 +243,10 @@ impl Life {
         let needs: Level = serde_json::from_value(def["needs"].clone()).unwrap_or(Level::Write);
         let undo: Undo = serde_json::from_value(def["undo"].clone()).unwrap_or_default();
         let (who, not_they) = self.stage.people(needs);
-        let (who, not_they) = (who.clone(), not_they.clone());
+        let (mut who, not_they) = (who.clone(), not_they.clone());
+        if self.by == By::One {
+            who = self.stage.dana.clone();
+        }
         let other = self.stage.another(&who).clone();
         let (before, others_before) = (self.seen(&who).await, self.seen(&other).await);
 
@@ -239,7 +260,13 @@ impl Life {
                 .into_iter()
                 .flatten()
                 .filter_map(|record| record["id"].as_str());
-            call["on"] = ids.max().into();
+            let Some(newest) = ids.max() else {
+                if self.by == By::One {
+                    self.wrong(format!("there is no {on} to try action {action} on"));
+                }
+                return;
+            };
+            call["on"] = newest.into();
         } else if def["below"] == json!(true) {
             let at = input.as_object_mut().and_then(|input| input.remove("at"));
             let path = at.as_ref().and_then(Value::as_str).unwrap_or_default();
@@ -379,10 +406,10 @@ impl Life {
 
     /// Somebody writes the file, with no action.
     async fn write(&mut self) {
-        let (sam, rita) = (self.stage.sam.clone(), self.stage.rita.clone());
+        let (sam, lee) = (self.stage.sam.clone(), self.stage.lee.clone());
         let before = self.seen(&sam).await;
         let text = "# Roof\n\nThe roof is done.\n";
-        let refused = self.ask(&rita, "write", json!({ "text": text })).await;
+        let refused = self.ask(&lee, "write", json!({ "text": text })).await;
         if !matches!(refused, Err(Error::NoAccess { .. })) {
             self.wrong(format!(
                 "somebody with Read writes it, and hears {refused:?}"
@@ -391,7 +418,7 @@ impl Life {
         if let Err(e) = self.ask(&sam, "write", json!({ "text": text })).await {
             return self.wrong(format!("cannot be written: {e}"));
         }
-        let read = self.ask(&rita, "read", json!({})).await.unwrap_or_default();
+        let read = self.ask(&lee, "read", json!({})).await.unwrap_or_default();
         if read["text"] != json!(text) {
             self.wrong(format!("what was written reads as {read}"));
         }
@@ -441,6 +468,11 @@ impl Life {
             .await;
     }
 
+    async fn health(&self) -> Value {
+        let status = self.ask(&self.stage.lee, "get_status", json!({})).await;
+        status.unwrap_or_default()["health"].take()
+    }
+
     /// Time passes, and runners do what they do.
     async fn work(&mut self) {
         for _ in 0..3 {
@@ -449,11 +481,8 @@ impl Life {
                 self.wrong(format!("runners cannot run: {e}"));
             }
         }
-        let status = self.ask(&self.stage.rita, "get_status", json!({})).await;
-        let health = status
-            .map(|status| status["health"].clone())
-            .unwrap_or_default();
-        if !health["stuck"].is_null() {
+        let health = self.health().await;
+        if !self.stuck && !health["stuck"].is_null() {
             self.wrong(format!("is stuck when nobody does anything: {health}"));
         }
         self.quiet("while runners ran");
@@ -462,26 +491,15 @@ impl Life {
     /// The program ends and starts again. Then the node goes to the trash, comes
     /// back, and is removed for good.
     async fn end(mut self) -> Self {
-        let (dana, rita) = (self.stage.dana.clone(), self.stage.rita.clone());
-        let (all, some) = (self.seen(&dana).await, self.seen(&rita).await);
-        let Self {
-            stage,
-            kind,
-            at,
-            wrong,
-        } = self;
-        let stage = match stage.again() {
+        let (dana, lee) = (self.stage.dana.clone(), self.stage.lee.clone());
+        let (all, some) = (self.seen(&dana).await, self.seen(&lee).await);
+        let stage = match self.stage.again() {
             Ok(stage) => stage,
             Err(e) => panic!("the tree does not start again: {e}"),
         };
-        let mut this = Self {
-            stage,
-            kind,
-            at,
-            wrong,
-        };
+        let mut this = Self { stage, ..self };
         this.is_like(&dana, &all, "after a restart").await;
-        this.is_like(&rita, &some, "after a restart").await;
+        this.is_like(&lee, &some, "after a restart").await;
         for op in ["trash", "restore"] {
             if let Err(e) = this.ask(&dana, op, json!({})).await {
                 this.wrong(format!("{op} fails: {e}"));

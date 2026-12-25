@@ -280,8 +280,13 @@ impl Inner {
                     let who = it.who.user.as_ref().map(|user| user.id.as_str());
                     same(it) && who == logged.by.user.as_deref()
                 };
-                let own = page.items.iter().position(theirs);
-                let found = own.or_else(|| page.items.iter().position(same));
+                // A driver talks about what is in the node. A password that was
+                // kept in the same step is another change, with no words.
+                let ours = logged.line.id.starts_with('_');
+                let about = |it: &Happened| theirs(it) && (ours || it.what != What::Settings);
+                let find = |fits: &dyn Fn(&Happened) -> bool| page.items.iter().position(fits);
+                let own = find(&about).or_else(|| find(&theirs));
+                let found = own.or_else(|| find(&same));
                 if let Some(found) = found {
                     page.items[found].said.push(Said {
                         who: own.is_none().then(|| self.who(&logged.by)),
@@ -575,14 +580,13 @@ impl Inner {
         let mut bag = place.bag.clone();
         bag.quota = bytes;
         let rev = self.set_bag(&place, by, entry.rev, &bag)?;
-        Ok(Settings {
-            rev,
-            quota: bag.quota,
-            own: match me.level(&place) {
-                Some(_) => bag.own,
-                None => Value::Null,
-            },
-        })
+        let mut out = bag.settings(rev);
+        if me.level(&place).is_none() {
+            out.own = Value::Null;
+        }
+        // Those are for whoever runs the organization.
+        out.servers.clear();
+        Ok(out)
     }
 
     /// Admin on the folder above. A quota is not lifted from the inside.

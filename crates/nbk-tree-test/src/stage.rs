@@ -10,8 +10,11 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// 2026-12-25, some time in the morning.
-const START: i64 = 1_798_185_600_000;
+/// The same moment as in the other half of the test, because samples have times
+/// in them.
+const START: i64 = 1_798_128_000_000;
+/// What samples link to. They cannot know the ID of anything.
+const LINKED: &str = "node:k29x";
 
 pub struct Stage {
     pub tree: Tree,
@@ -20,9 +23,11 @@ pub struct Stage {
     /// Write.
     pub sam: Caller,
     /// Read.
-    pub rita: Caller,
+    pub lee: Caller,
     /// Nothing.
     pub nora: Caller,
+    /// A file that links can point at, by its ref.
+    other: String,
     driver: Arc<dyn Driver>,
     clock: Arc<AtomicI64>,
     trouble: Arc<Mutex<Vec<String>>>,
@@ -103,7 +108,7 @@ impl Stage {
         let mut others = Vec::new();
         for (name, level) in [
             ("sam", Some(Level::Write)),
-            ("rita", Some(Level::Read)),
+            ("lee", Some(Level::Read)),
             ("nora", None),
         ] {
             run(&tree, &dana, "add_user", json!({ "name": name })).await?;
@@ -114,14 +119,24 @@ impl Stage {
                 run(&tree, &dana, "share", share).await?;
             }
         }
+        // Drivers may connect to servers that a test starts.
+        let set = json!({ "servers": ["127.0.0.1"] });
+        run(&tree, &dana, "allow_servers", set).await?;
+        let new = json!({ "in": "/", "name": "Notes.txt", "kind": "kit_file" });
+        let other = run(&tree, &dana, "create", new).await?;
+        let other = other["entry"]["ref"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
         let mut others = others.into_iter();
         let mut next = || others.next().ok_or_else(|| Error::broken("nobody came"));
         Ok(Self {
             sam: next()?,
-            rita: next()?,
+            lee: next()?,
             nora: next()?,
             tree,
             dana,
+            other,
             driver,
             clock,
             trouble,
@@ -157,8 +172,8 @@ impl Stage {
     /// Whoever has a level, and somebody who does not.
     pub fn people(&self, level: Level) -> (&Caller, &Caller) {
         match level {
-            Level::Read => (&self.rita, &self.nora),
-            Level::Write => (&self.sam, &self.rita),
+            Level::Read => (&self.lee, &self.nora),
+            Level::Write => (&self.sam, &self.lee),
             Level::Admin => (&self.dana, &self.sam),
         }
     }
@@ -166,9 +181,15 @@ impl Stage {
     /// Somebody else who can open the node.
     pub fn another(&self, who: &Caller) -> &Caller {
         match who.user == self.dana.user {
-            true => &self.rita,
+            true => &self.lee,
             false => &self.dana,
         }
+    }
+
+    /// What a sample says, with links that lead somewhere.
+    pub fn linked(&self, input: &Value) -> Value {
+        let text = input.to_string().replace(LINKED, &self.other);
+        text.parse().unwrap_or_default()
     }
 
     pub fn wait(&self, milliseconds: i64) {

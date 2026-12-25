@@ -418,6 +418,8 @@ impl World {
                 level: self.level(user, &id(TOP)),
                 users: id(TOP).into(),
                 unseen: 0,
+                zone: "UTC".into(),
+                zone_chosen: false,
             }),
             Op::Kinds(_) => Answer::Kinds(vec![manifest()]),
             Op::Get(it) => {

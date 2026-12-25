@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 /// A short life of one node: how to make it, then actions to use on it. An
 /// action that works on a record gets the newest record of that type.
+#[derive(Debug, Clone)]
 pub struct Sample {
     /// The kind to make.
     pub kind: &'static str,

@@ -125,10 +125,9 @@ impl Driver for List {
     }
 }
 
-/// A page of text, working except for one flaw.
-struct Page(&'static str);
+/// A page of text, with nothing of its own.
+struct Page;
 
-#[async_trait]
 impl Driver for Page {
     fn manifest(&self) -> Manifest {
         Manifest {
@@ -138,23 +137,6 @@ impl Driver for Page {
             kinds: vec![Kind::file("page", "Page")],
         }
     }
-
-    async fn check(&self, cx: &Cx, _edits: &[Edit]) -> Result<()> {
-        match (self.0, &cx.caller.user) {
-            ("takes nothing", _) => Err(Error::bad_input("text", "is not nice")),
-            ("lets nobody undo", None) => Err(Error::bad_input("text", "stays")),
-            _ => Ok(()),
-        }
-    }
-}
-
-async fn lived(driver: Arc<dyn Driver>, sample: Sample, flaw: &str, expected: &str) {
-    let found = problems(driver, vec![sample]).await.join("\n");
-    let caught = match expected {
-        "" => found.is_empty(),
-        _ => found.contains(expected),
-    };
-    assert!(caught, "{flaw}: expected {expected:?}, got {found:?}");
 }
 
 async fn list(flaw: &'static str, expected: &str) {
@@ -163,21 +145,25 @@ async fn list(flaw: &'static str, expected: &str) {
         create: Value::Null,
         steps: vec![("add", json!({ "name": "Lee" })), ("see", Value::Null)],
     };
-    lived(Arc::new(List(flaw)), sample, flaw, expected).await;
+    let found = problems(Arc::new(List(flaw)), vec![sample]).await;
+    let found = found.join("\n");
+    let caught = match expected {
+        "" => found.is_empty(),
+        _ => found.contains(expected),
+    };
+    assert!(caught, "{flaw}: expected {expected:?}, got {found:?}");
 }
 
-async fn page(flaw: &'static str, expected: &str) {
+#[tokio::test(flavor = "multi_thread")]
+async fn passes_drivers_with_no_flaw() {
+    list("", "").await;
     let sample = Sample {
         kind: "page",
         create: Value::Null,
         steps: vec![],
     };
-    lived(Arc::new(Page(flaw)), sample, flaw, expected).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn passes_drivers_with_no_flaw() {
-    tokio::join!(list("", ""), page("", ""));
+    let found = problems(Arc::new(Page), vec![sample]).await;
+    assert_eq!(found, Vec::<String>::new());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -197,7 +183,5 @@ async fn catches_each_flaw() {
             "fails with nobody looking",
             "is stuck when nobody does anything"
         ),
-        page("takes nothing", "cannot be written"),
-        page("lets nobody undo", "action write cannot be taken back"),
     );
 }

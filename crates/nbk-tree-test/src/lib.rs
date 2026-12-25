@@ -9,7 +9,10 @@
 //! reads the same, that it is all there after a restart, and that nothing goes
 //! wrong with nobody looking.
 //!
-//! Both take the same [`Sample`]s:
+//! It lives twice: once with the least that each action needs, and once with one
+//! person who does everything, because some of it belongs to whoever began it.
+//!
+//! Both halves take the same [`Sample`]s:
 //!
 //! ```no_run
 //! # use std::sync::Arc;
@@ -23,6 +26,7 @@ mod stage;
 
 pub use nbk_driver_test::Sample;
 
+use life::By;
 use nbk_driver::Driver;
 use std::sync::Arc;
 
@@ -31,10 +35,14 @@ use std::sync::Arc;
 pub async fn problems(driver: Arc<dyn Driver>, samples: Vec<Sample>) -> Vec<String> {
     let mut out = Vec::new();
     for sample in samples {
-        let kind = sample.kind;
-        let life = life::live(driver.clone(), sample).await;
-        out.extend(life.into_iter().map(|wrong| format!("{kind}: {wrong}")));
+        for by in [By::One, By::Each] {
+            for wrong in life::live(driver.clone(), sample.clone(), by).await {
+                let wrong = format!("{}: {wrong}", sample.kind);
+                if !out.contains(&wrong) {
+                    out.push(wrong);
+                }
+            }
+        }
     }
-    out.dedup();
     out
 }
