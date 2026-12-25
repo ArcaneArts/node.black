@@ -1,0 +1,57 @@
+// The page of every app. Rust says which app it is and which server it belongs to.
+
+import { go, replace, Start } from '@node-black/app';
+import { say } from '@node-black/ui';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { StrictMode, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { DRIVERS } from '../../web/src/drivers.ts';
+import { closeOnBack, swipeBack } from './back.ts';
+import { type About, about, isPhone, onArrived, phone } from './phone.ts';
+import { afterSignIn, keepShared } from './shared.tsx';
+import { type Place, placeNow, shellAuth, Where } from './start.tsx';
+import { shellWire } from './wire.ts';
+
+const here = await about();
+document.title = here.name;
+// A phone has no console to look at. In builds for ourselves, what goes wrong is in its log.
+if (here.debug) {
+  const said = (what: string, e: unknown) => void invoke('said', { line: `page: ${what} ${e instanceof Error ? `${e.message}\n${e.stack}` : String(e)}` });
+  addEventListener('error', (e) => said('error', e.error ?? e.message));
+  addEventListener('unhandledrejection', (e) => said('nobody caught', e.reason));
+}
+if (here.system === 'ios') swipeBack();
+if (here.system === 'android') closeOnBack();
+const wire = shellWire();
+await onArrived(here, ({ link, shared }) => {
+  void keepShared(wire, shared);
+  const ours = here.debug && /^\/(try|lists)(\?.*)?$/.exec(link ?? '');
+  if (ours) location.href = `/${ours[1]}.html${ours[2] ?? ''}`;
+  else if (here.debug && link === '/dev') location.href = convertFileSrc('', 'nbk-dev');
+  else if (link) void follow(link);
+});
+
+/** Links lead somewhere on our server, and nowhere else. */
+async function follow(link: string) {
+  if (link.startsWith('/')) return go(link);
+  const [to, ours] = [new URL(link), await placeNow()];
+  if (ours && new URL(ours.address).host === to.host) go(to.pathname + to.search);
+  else say(`That link is for another server, ${to.host}`);
+}
+
+const auth = shellAuth();
+
+void afterSignIn(wire);
+
+function Shell({ about, last }: { about: About; last: Awaited<ReturnType<typeof placeNow>> }) {
+  // Without anybody signed in it begins at the address, so a wrong one is never for good.
+  const [place, setPlace] = useState<Place | null>(last?.signed_in ? last : null);
+  if (!place) return <Where app={about.name} last={last?.address} onFound={(found) => { replace(found.invite ? `/invite/${encodeURIComponent(found.invite)}` : '/'); setPlace(found); }} />;
+  // Links that somebody copies or sends lead to the server, and not into this app.
+  const origin = new URL(place.address).origin;
+  const share = isPhone(about) ? (what: { text?: string; url?: string }) => void phone.share(what).catch(() => {}) : null;
+  return <Start key={place.address} wire={wire} auth={auth} origin={origin} share={share} drivers={DRIVERS} {...(about.only ? { only: about.only } : {})} titlebar={about.system === 'macos' ? 'mac' : 'browser'} />;
+}
+
+const root = document.getElementById('root');
+if (root) createRoot(root).render(<StrictMode><Shell about={here} last={await placeNow()} /></StrictMode>);
