@@ -141,6 +141,8 @@ function Window({ titlebar, onWaiting }: Around) {
   const top: Place | undefined = me && me.level !== null ? { id: 'tree', name: me.top.name, to: toPath('/'), icon: Waves } : undefined;
   const waiting = useWaiting();
   useEffect(() => { if (waiting !== undefined) onWaiting?.(waiting); }, [waiting, onWaiting]);
+  // Nothing waits for somebody who signed out.
+  useEffect(() => () => onWaiting?.(0), [onWaiting]);
   const notices: Place = { id: 'notices', name: 'Notices', to: '/notices', icon: Bell, count: waiting ?? 0, loud: true };
   const shared: Place = { id: 'shared', name: 'Shared with me', to: '/shared', icon: Share2 };
   const appPlaces = apps.map((one): Place => ({ id: `app-${one.id}`, name: one.name, icon: one.icon, to: toApp(one.id), ...counts.get(one.id) }));

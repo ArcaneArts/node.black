@@ -227,6 +227,9 @@ export const ALONE: Check[] = [
       must(await general.locator('b').evaluate((el) => Number(getComputedStyle(el).fontWeight) >= 600), 'general has nothing new');
       await touch(page, box.x + 60, box.y + 20, { dx: 160 });
       await until(page, async () => general.locator('b').evaluate((el) => Number(getComputedStyle(el).fontWeight) < 600), 'it is still new');
+      const weather = await boxOf(page, '[role=row]:has(b:text-is("weather"))');
+      await touch(page, weather.x + 260, weather.y + 20, { dx: -160 });
+      await page.getByText('You hear nothing of weather').waitFor();
       await page.goto(new URL('/?only=calendar', page.url()).href);
       await title(page, 'December');
       const days = await boxOf(page, '[role=treegrid]');

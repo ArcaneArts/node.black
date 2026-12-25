@@ -84,6 +84,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 ## Apps for one job
 
 - The number on the icon changes while the app is open, and otherwise only when the iPhone lets it work in the background. Android counts the waiting notices by itself.
+- Nobody has seen the number on an icon yet, or pressed a notice of such an app. The simulator that was used did not answer when it was asked for notices.
 - The bell of such an app counts to 100. The main app counts all.
 - On a computer, "Look everywhere" opens what it finds in the same app. Only on a phone does it lead to the other one.
 - What was opened in another app does not come back by itself. The phone has its own way back.
