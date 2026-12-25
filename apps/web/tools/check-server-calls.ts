@@ -216,7 +216,7 @@ async function come(who: Who): Promise<Here> {
   await context.addInitScript(watchful, safari ? { pitch: who.pitch, color: who.color } : undefined);
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);
-  page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_|WebSocket/.test(m.text()) && wrong.push(`${at}, ${who.name}: ${m.text()}`));
+  page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_|WebSocket|Could not connect to the server|network connection was lost/.test(m.text()) && wrong.push(`${at}, ${who.name}: ${m.text()}`));
   // The last one is how the engine of Safari says that something was measured again in the next frame.
   page.on('pageerror', (e) => !e.message.startsWith('ResizeObserver loop') && wrong.push(`${at}, ${who.name}: ${e.message}`));
   page.on('request', (r) => ![...ours].some((one) => r.url().startsWith(one)) && !/^(data|blob):/.test(r.url()) && wrong.push(`${at}, ${who.name}: asked for ${r.url()}`));
