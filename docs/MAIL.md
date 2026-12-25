@@ -27,7 +27,7 @@ If two nodes say that they have the same domain, only the one that was made firs
 - **Nobody can fill it.** Everything has a limit: 50 MB for a letter, 512 MB for all that are arriving, 100 people in one, 200 connections, and for one network 10 connections, 300 letters and 1 GB an hour. A slow sender is cut off after a minute of nothing, or 15 minutes for one letter. A [quota](DESIGN.md) on the folder counts too.
 - **It says yes when the letter is saved** in every inbox it is for. Before that, the other server keeps it and tries again. The same letter twice is one message.
 
-**Who sent it.** SPF, DKIM and DMARC are checked. The result stands on top of the message, where the [warnings](#what-strangers-write) read it. If the domain in "From" says that forged mail should be refused, it is refused. If it cannot be proven, it goes to spam, and the message says why. Somebody new whose domain does not vouch for them is asked to come again in a minute. Real servers do, and most programs that send junk do not.
+**Who sent it.** SPF, DKIM and DMARC are checked. The result stands on top of the message, where the [warnings](#what-strangers-write) read it. If the domain in "From" says that forged mail should be refused, it is refused. If it cannot be proven, it goes to spam, and the message says why. The same if it could not be checked, because a forger can make the check take too long. Somebody new whose domain does not vouch for them is asked to come again in a minute. Real servers do, and most programs that send junk do not.
 
 **Junk is learned by hand.** "This is spam" and "Move to inbox" are lessons. After five of each sort, an inbox compares new mail with what it was shown. It learns from its own people only, and nothing leaves it. An answer counts as a sign that a letter was good.
 
@@ -190,6 +190,7 @@ Addresses of our own:
 
 - Two whole programs on this Mac with a made-up domain each, and a name server of the test's own as the only one they can ask. It fails if a question is about anything else. Writing, answering, somebody who does not exist, a server that is gone and comes back, an inbox in the trash.
 - The door, from outside: 15 ways to ask it to pass something on, six ways to hide a second letter in the first, slow senders, crowds, guessing names, letters without an end, commands slipped in before the encryption, and a disk that is full.
+- Who sent it: a bank and a forger on a name server of the test's own. Signatures that leave out the sender, that belong to somebody else, or that lead to a name server that never answers.
 - Sending: refused, put off for days, no server there, the next one on the list, hung up without a word, stopped when some have it, a chosen server, the limit for a day, and an address that was taken away in between.
 - Junk: twelve lessons, then one of each sort.
 - A second domain of the same name, an inbox that asks for keys that are not lent to it, and a folder that is full.

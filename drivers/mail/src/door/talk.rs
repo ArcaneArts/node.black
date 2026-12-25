@@ -91,6 +91,8 @@ struct Talk<'a> {
     envelope: Envelope,
     spf: Option<Spf>,
     mistakes: usize,
+    /// Commands since the last letter.
+    idle: usize,
 }
 
 /// What to do after a command.
@@ -164,6 +166,7 @@ pub(super) async fn talk(shared: &Arc<Shared>, stream: TcpStream, ip: IpAddr) ->
         envelope: Envelope::default(),
         spf: None,
         mistakes: 0,
+        idle: 0,
     };
     // Whoever talks before we said hello does not listen anyway.
     if let Way::Open(stream) = &talk.way {
@@ -235,6 +238,11 @@ impl Talk<'_> {
     }
 
     async fn command(&mut self, line: &str) -> io::Result<Next> {
+        self.idle += 1;
+        if self.idle > self.shared.door.limits.idle {
+            self.say("421 4.7.0 Come again with a letter").await?;
+            return Ok(Next::HangUp);
+        }
         let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
         let rest = rest.trim();
         match verb.to_ascii_uppercase().as_str() {
@@ -493,6 +501,7 @@ impl Talk<'_> {
                 }
             }
         }
+        self.idle = 0;
         self.go("250 2.0.0 It is here").await
     }
 }

@@ -23,7 +23,10 @@ const PATIENCE: Duration = Duration::from_secs(20);
 
 /// Checks letters.
 #[derive(Clone)]
-pub struct Checks(Option<MessageAuthenticator>);
+pub struct Checks {
+    auth: Option<MessageAuthenticator>,
+    patience: Duration,
+}
 
 /// What came of it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -60,7 +63,17 @@ impl Spf {
 impl Checks {
     /// Asks nobody and says nothing. For a server that only talks to itself.
     pub fn none() -> Self {
-        Self(None)
+        Self {
+            auth: None,
+            patience: PATIENCE,
+        }
+    }
+
+    /// Waits this long at most for all answers about one letter. For tests.
+    #[must_use]
+    pub fn patient(mut self, patience: Duration) -> Self {
+        self.patience = patience;
+        self
     }
 
     /// Asks this name server, or the one the computer uses.
@@ -78,18 +91,21 @@ impl Checks {
                 MessageAuthenticator::new(config, options).map_err(wrong)?
             }
         };
-        Ok(Self(Some(auth)))
+        Ok(Self {
+            auth: Some(auth),
+            patience: PATIENCE,
+        })
     }
 
     /// Whether this address may send for the domain of the sender. Without a
     /// sender it is about the name of the server.
     pub(super) async fn spf(&self, ip: IpAddr, helo: &str, name: &str, from: &str) -> Spf {
         let nothing = || Spf::nothing(domain_of(from).unwrap_or(helo));
-        let Some(auth) = &self.0 else {
+        let Some(auth) = &self.auth else {
             return nothing();
         };
         let about = parameters(ip, helo, name, from);
-        match timeout(PATIENCE, auth.verify_spf(about)).await {
+        match timeout(self.patience, auth.verify_spf(about)).await {
             Ok(output) => Spf {
                 pass: output.result() == SpfResult::Pass,
                 output,
@@ -109,7 +125,7 @@ impl Checks {
         spf: &Spf,
         bytes: &[u8],
     ) -> Verdict {
-        let Some(auth) = &self.0 else {
+        let Some(auth) = &self.auth else {
             return Verdict {
                 header: format!("Authentication-Results: {name}; none\r\n"),
                 ..Verdict::default()
@@ -137,10 +153,14 @@ impl Checks {
             let dmarc = auth.verify_dmarc(about).await;
             (dkim, dmarc)
         };
-        let Ok((dkim, dmarc)) = timeout(PATIENCE, looking).await else {
+        let Ok((dkim, dmarc)) = timeout(self.patience, looking).await else {
+            // Whoever sent it can make that happen, with a signature that leads to a
+            // name server of their own that never answers. So it is no excuse.
+            let whom = domain_of(letter.from()).unwrap_or("nobody");
             return Verdict {
                 header: format!("Authentication-Results: {name}; none\r\n"),
-                ..Verdict::default()
+                junk: Some(unsure(whom)),
+                refuse: false,
             };
         };
         let shown = letter.from().to_owned();
@@ -155,6 +175,12 @@ impl Checks {
             .with_dmarc_result(&dmarc)
             .to_header();
         let failed = matches!(dmarc.result(), DmarcResult::Fail(_));
+        // The domain has a say in this, and something went wrong before we knew. A
+        // signature that cannot be looked up is enough for that.
+        let is_unsure = matches!(
+            dmarc.result(),
+            DmarcResult::TempError(_) | DmarcResult::PermError(_)
+        );
         let signed = dkim.iter().any(|one| *one.result() == DkimResult::Pass);
         let whom = domain_of(&shown).unwrap_or("nobody").to_owned();
         let junk = match () {
@@ -163,6 +189,7 @@ impl Checks {
             () if failed && dmarc.policy() != Policy::None => {
                 Some(format!("It is not from {whom}, whatever it says"))
             }
+            () if is_unsure && dmarc.policy() != Policy::None => Some(unsure(&whom)),
             () if failed || (spf.output.result() == SpfResult::Fail && !signed) => {
                 Some(format!("Nothing proves that it is from {whom}"))
             }
@@ -174,6 +201,10 @@ impl Checks {
             junk,
         }
     }
+}
+
+fn unsure(whom: &str) -> String {
+    format!("Nobody could check whether it is from {whom}")
 }
 
 /// Whether a signature says anything about who wrote it. One that leaves out the
@@ -244,6 +275,15 @@ pub(super) fn domain_of(address: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+    use hickory_proto::op::{Message, ResponseCode};
+    use hickory_proto::rr::rdata::TXT;
+    use hickory_proto::rr::{RData, Record, RecordType};
+    use mail_auth::common::crypto::{RsaKey, Sha256};
+    use mail_auth::dkim::DkimSigner;
+    use std::collections::BTreeMap;
+    use tokio::net::UdpSocket;
 
     #[test]
     fn a_letter_that_is_only_work_is_not_looked_at() {
@@ -266,6 +306,190 @@ mod tests {
             ("no end", "X: y\r\n".repeat(100_000)),
         ] {
             assert!(too_much(text.as_bytes()).is_some(), "{what}");
+        }
+    }
+
+    /// Every name server there is. It knows these texts, says nothing at all about a
+    /// name with `slow` in it, and that everything else does not exist.
+    async fn world(texts: &[(&str, &str)]) -> SocketAddr {
+        let texts: BTreeMap<String, String> = texts
+            .iter()
+            .map(|(name, text)| (format!("{name}."), (*text).to_owned()))
+            .collect();
+        let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let at = udp.local_addr().unwrap();
+        tokio::spawn(async move {
+            let mut room = [0; 4096];
+            while let Ok((long, from)) = udp.recv_from(&mut room).await {
+                let asked = Message::from_vec(&room[..long]).unwrap();
+                let question = asked.queries[0].clone();
+                let name = question.name().to_string().to_lowercase();
+                assert!(name.ends_with("test."), "asked about {name}");
+                if name.contains("slow") {
+                    continue;
+                }
+                let mut answer = Message::response(asked.metadata.id, asked.metadata.op_code);
+                answer.add_query(question.clone());
+                match texts.get(&name) {
+                    Some(text) if question.query_type() == RecordType::TXT => {
+                        let parts = text.as_bytes().chunks(200);
+                        let text = TXT::try_new(parts).unwrap();
+                        let text =
+                            Record::from_rdata(question.name().clone(), 60, RData::TXT(text));
+                        answer.add_answer(text);
+                    }
+                    Some(_) => {}
+                    None => answer.metadata.response_code = ResponseCode::NXDomain,
+                }
+                let _ = udp.send_to(&answer.to_vec().unwrap(), from).await;
+            }
+        });
+        at
+    }
+
+    const LETTER: &str = "From: Bank <pay@bank.test>\r\nTo: sam@y.test\r\nSubject: Pay\r\n\
+                          Date: Fri, 25 Dec 2026 10:00:00 +0000\r\nMessage-ID: <1@bank.test>\r\n\
+                          \r\nNow.\r\n";
+
+    /// A key, and the text that says so in a domain.
+    fn key() -> (RsaKey<Sha256>, String) {
+        use aws_lc_rs::encoding::AsDer;
+        use aws_lc_rs::rsa::{KeyPair, KeySize};
+        use aws_lc_rs::signature::KeyPair as _;
+        let pair = KeyPair::generate(KeySize::Rsa2048).unwrap();
+        let private: aws_lc_rs::encoding::Pkcs8V1Der<'_> = pair.as_der().unwrap();
+        let public: aws_lc_rs::encoding::PublicKeyX509Der<'_> = pair.public_key().as_der().unwrap();
+        let text = format!("v=DKIM1; k=rsa; p={}", STANDARD.encode(public.as_ref()));
+        let private = rustls::pki_types::PrivatePkcs8KeyDer::from(private.as_ref().to_vec());
+        (RsaKey::from_key_der(private.into()).unwrap(), text)
+    }
+
+    fn signed(key: RsaKey<Sha256>, domain: &str, headers: &[&str], letter: &str) -> String {
+        signed_by(key, domain, "one", headers, letter)
+    }
+
+    fn signed_by(
+        key: RsaKey<Sha256>,
+        domain: &str,
+        selector: &str,
+        headers: &[&str],
+        letter: &str,
+    ) -> String {
+        let signer = DkimSigner::from_key(key).domain(domain).selector(selector);
+        let signer = signer.headers(headers.iter().copied());
+        let signature = signer.sign(letter.as_bytes()).unwrap();
+        signature.to_header() + letter
+    }
+
+    async fn judge(at: SocketAddr, ip: &str, from: &str, letter: &str) -> Verdict {
+        let checks = Checks::asking(Some(at)).unwrap();
+        let checks = checks.patient(Duration::from_millis(1500));
+        let ip = ip.parse().unwrap();
+        let spf = checks.spf(ip, "out.x.test", "mail.y.test", from).await;
+        let letter = letter.as_bytes();
+        checks
+            .judge(ip, "out.x.test", "mail.y.test", from, &spf, letter)
+            .await
+    }
+
+    #[tokio::test]
+    async fn a_domain_says_what_happens_to_mail_in_its_name() {
+        let (mine, text) = key();
+        let at = world(&[
+            ("bank.test", "v=spf1 ip4:192.0.2.1 -all"),
+            ("_dmarc.bank.test", "v=DMARC1; p=quarantine"),
+            ("one._domainkey.bank.test", &text),
+            ("strict.test", "v=spf1 -all"),
+            ("_dmarc.strict.test", "v=DMARC1; p=reject"),
+            ("eve.test", "v=spf1 ip4:203.0.113.9 -all"),
+        ])
+        .await;
+        // From their own server, or signed by them, on its way through another one.
+        let it = judge(at, "192.0.2.1", "pay@bank.test", LETTER).await;
+        assert!(it.junk.is_none() && !it.refuse, "{it:?}");
+        assert!(it.header.contains("spf=pass") && it.header.contains("dmarc=pass"));
+        let letter = signed(mine, "bank.test", &["From", "Subject"], LETTER);
+        let it = judge(at, "203.0.113.9", "list@eve.test", &letter).await;
+        assert!(it.junk.is_none(), "{it:?}");
+        // Changed on the way.
+        let it = judge(
+            at,
+            "203.0.113.9",
+            "list@eve.test",
+            &letter.replace("Now", "Not"),
+        )
+        .await;
+        let not = Some("It is not from bank.test, whatever it says".to_owned());
+        assert_eq!((it.junk, it.refuse), (not.clone(), false));
+        // Somebody who may send for their own domain, and writes as the bank.
+        let it = judge(at, "203.0.113.9", "me@eve.test", LETTER).await;
+        assert_eq!(it.junk, not);
+        assert!(it.header.contains("spf=pass") && it.header.contains("dmarc=fail"));
+        let strict = LETTER.replace("bank.test", "strict.test");
+        let it = judge(at, "203.0.113.9", "me@eve.test", &strict).await;
+        assert!(it.refuse, "they want it refused: {it:?}");
+        // A domain that says nothing about itself.
+        let plain = LETTER.replace("bank.test", "plain.test");
+        let it = judge(at, "203.0.113.9", "me@plain.test", &plain).await;
+        assert!(it.junk.is_none() && !it.refuse, "{it:?}");
+        // Two senders, or none.
+        for odd in [
+            LETTER.replace("From: ", "From: Sam <sam@y.test>\r\nFrom: "),
+            LETTER.replace("From: Bank <pay@bank.test>\r\n", ""),
+        ] {
+            assert!(
+                judge(at, "192.0.2.1", "pay@bank.test", &odd)
+                    .await
+                    .junk
+                    .is_some()
+            );
+        }
+    }
+
+    /// A signature that proves nothing, and one that keeps us from finding out.
+    #[tokio::test]
+    async fn nobody_gets_around_that_with_a_signature() {
+        let (mine, text) = key();
+        let (other, _) = key();
+        let at = world(&[
+            ("_dmarc.bank.test", "v=DMARC1; p=quarantine"),
+            ("one._domainkey.bank.test", &text),
+            ("one._domainkey.eve.test", &text),
+        ])
+        .await;
+        let judge =
+            |letter: String| async move { judge(at, "203.0.113.9", "me@eve.test", &letter).await };
+        // It does not cover who it is from. So it stays right whoever that is.
+        let letter = signed(mine, "bank.test", &["Subject"], LETTER);
+        let it = judge(letter).await;
+        assert!(it.junk.is_some(), "{it:?}");
+        // With another key.
+        let letter = signed(other, "bank.test", &["From"], LETTER);
+        assert!(judge(letter).await.junk.is_some());
+        // One that is right in itself, and leads to a name server that never answers.
+        let slow = |domain: &str, selector: &str, letter: &str| {
+            signed_by(key().0, domain, selector, &["From"], letter)
+        };
+        let many = (0..4).fold(LETTER.to_owned(), |letter, n| {
+            slow("eve.test", &format!("slow{n}"), &letter)
+        });
+        let long = "x".repeat(70);
+        for (letter, waits) in [
+            (slow("eve.test", "slow", LETTER), true),
+            (slow("bank.test", "slow", LETTER), true),
+            (many, true),
+            // No name can be that long, so nobody can be asked.
+            (slow("bank.test", &long, LETTER), false),
+        ] {
+            let start = std::time::Instant::now();
+            let it = judge(letter.clone()).await;
+            assert!(it.junk.is_some() && !it.refuse, "{it:?}: {letter}");
+            let time = start.elapsed();
+            assert!(time < Duration::from_secs(5), "{time:?}");
+            assert!(
+                !waits || time > Duration::from_secs(1),
+                "nobody was asked: {time:?}"
+            );
         }
     }
 }

@@ -20,6 +20,8 @@ use crate::thread;
 use crate::work::{Set, Work};
 use nbk_driver::*;
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+use tokio::time::timeout;
 
 /// The type of a sender address, and the field that says that a domain of ours has
 /// it.
@@ -31,6 +33,10 @@ const DAYS: i64 = 4 * 24 * 60 * 60 * 1000;
 const LATE: i64 = 4 * 60 * 60 * 1000;
 /// Servers of one domain that are tried.
 const SERVERS: usize = 5;
+/// How long one server may take until it wants the letter, and until it says that it
+/// has it. One that is slow on purpose would keep everything else waiting.
+const GREETING: Duration = Duration::from_secs(90);
+const TAKING: Duration = Duration::from_secs(4 * 60);
 /// People outside that one inbox can write to in a day, unless its domain says
 /// something else.
 const DAILY: i64 = 500;
@@ -578,6 +584,8 @@ impl Way<'_> {
     fn limits(&self) -> crate::net::Limits {
         let mut limits = self.mail.limits;
         limits.message = self.raw.len();
+        limits.silence = limits.silence.min(GREETING / 3);
+        limits.taken = limits.taken.min(TAKING);
         limits
     }
 
@@ -661,11 +669,15 @@ impl Way<'_> {
                 tls,
             };
             let (name, limits) = (self.domain.host(), self.limits());
-            let met = match tls {
-                Tls::Later => Smtp::greet(cx, &server, &name, limits).await,
-                _ => Smtp::meet(cx, &server, &name, limits).await,
+            let meeting = async {
+                match tls {
+                    Tls::Later => Smtp::greet(cx, &server, &name, limits).await,
+                    _ => Smtp::meet(cx, &server, &name, limits).await,
+                }
             };
-            match met {
+            let met = timeout(GREETING, meeting).await;
+            let slow = || Trouble::Gone("It takes too long to say hello.".into());
+            match met.unwrap_or_else(|_| Err(slow())) {
                 Ok(mut smtp) => return Ok(smtp.each(self.from, people, self.raw).await),
                 Err(Trouble::Ours(e @ (Error::Broken { .. } | Error::Conflict { .. }))) => {
                     return Err(e);

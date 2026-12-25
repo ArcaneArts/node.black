@@ -96,6 +96,9 @@ pub struct Limits {
     pub whole: Duration,
     /// Mistakes until we hang up. An address that is not here is one.
     pub mistakes: usize,
+    /// Commands until a letter came in. Otherwise somebody could sit here for an hour
+    /// and only say that they are still there.
+    pub idle: usize,
     /// How long to wait before the greeting. Programs that send junk do not wait
     /// for it.
     pub greeting: Duration,
@@ -118,6 +121,7 @@ impl Default for Limits {
             arriving: Duration::from_secs(15 * 60),
             whole: Duration::from_secs(60 * 60),
             mistakes: 10,
+            idle: 300,
             greeting: Duration::from_millis(500),
             gray: Some(Duration::from_secs(60)),
         }

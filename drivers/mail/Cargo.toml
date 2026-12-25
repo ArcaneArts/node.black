@@ -23,6 +23,8 @@ tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] 
 tokio-rustls = { version = "0.26.6", default-features = false }
 
 [dev-dependencies]
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["alloc", "aws-lc-sys"] }
+hickory-proto = { version = "0.26.4", default-features = false, features = ["std"] }
 nbk-driver-test.workspace = true
 nbk-tree-test.workspace = true
 nbk-mail-testserver = { path = "testserver" }

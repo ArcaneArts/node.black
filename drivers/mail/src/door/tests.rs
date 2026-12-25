@@ -378,6 +378,23 @@ async fn whoever_guesses_is_sent_away() {
 }
 
 #[tokio::test]
+async fn whoever_only_says_that_they_are_there_has_to_go() {
+    let limits = Limits { idle: 6, ..quick() };
+    let stage = stage(limits).await;
+    let mut other = stage.come().await;
+    // Four commands and a letter, twice. That is fine for as long as they like.
+    for _ in 0..2 {
+        other.begin("kim@x.test", "sam@y.test").await;
+        assert!(other.say(LETTER.trim_end()).await.starts_with("250"));
+    }
+    for _ in 0..6 {
+        assert!(other.say("NOOP").await.starts_with("250"));
+    }
+    assert!(other.say("NOOP").await.starts_with("421"));
+    assert_eq!(other.hear().await, "");
+}
+
+#[tokio::test]
 async fn a_letter_that_goes_in_circles_stops_here() {
     let stage = stage(quick()).await;
     let mut other = stage.come().await;

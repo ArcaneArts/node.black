@@ -20,6 +20,7 @@ use crate::work::{Set, Work};
 use nbk_driver::*;
 use nbk_formats::mail::Person;
 use std::collections::BTreeSet;
+use std::time::Instant;
 
 /// How long mail from an AI waits, so that somebody can stop it.
 const AI_WAITS: i64 = 60_000;
@@ -374,6 +375,9 @@ pub(crate) async fn run(mail: &Mail, cx: &Cx, memo: Value) -> Result<Outcome> {
         Ok(out)
     };
     let ours = own::addresses(cx).await?;
+    // A run that takes too long is cut off, wherever it is. So the rest waits for the
+    // next one.
+    let until = Instant::now() + mail.shift;
     let mut others = Vec::new();
     for state in ["sending", "sent", "waiting"] {
         for it in cx.all(of(state)).await? {
@@ -389,6 +393,7 @@ pub(crate) async fn run(mail: &Mail, cx: &Cx, memo: Value) -> Result<Outcome> {
                     }
                     "sending" => own::in_doubt(cx, it).await?,
                     _ if it.number("at").unwrap_or_default() > cx.now => {}
+                    _ if Instant::now() > until => {}
                     _ => own::deliver(mail, cx, it, &mut daily).await?,
                 },
             }
