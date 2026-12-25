@@ -173,7 +173,7 @@ fn rule_settings() -> Vec<FieldDef> {
         any("only", FILTER),
         any(
             "do",
-            "What to do: { set, to }, { tell: \"who\" or \"everyone\" or \"admins\", text } or { add: values, under }",
+            "What to do: { set, to }, { tell: \"who\" or \"everyone\" or \"admins\", text } or { add: values, under }. In a text, {Name} is what a field says, and {when} is the day a date rule waited for, such as today or 23 Dec",
         ),
     ]
 }

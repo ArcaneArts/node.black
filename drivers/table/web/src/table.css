@@ -74,8 +74,8 @@
 .tb-group > button { position: sticky; left: 0; z-index: 2; display: inline-flex; align-items: center; gap: 9px; height: 100%; padding: 0 12px 0 15px; background: var(--ground); font-weight: 600; }
 .tb-group > button > svg, .tb-group small { color: var(--muted); font-weight: 400; }
 .tb-group > span { position: absolute; top: 0; height: 100%; padding: 0 10px; text-align: right; color: var(--muted); line-height: var(--line); font-variant-numeric: tabular-nums; }
-.tb-add { position: absolute; left: 0; width: 100%; }
-.tb-add > * { position: sticky; left: 0; width: min(100%, 720px); height: 100%; }
+.tb-add { position: absolute; left: 0; z-index: 4; width: 100%; }
+.tb-add > * { position: sticky; left: 0; width: min(var(--space), 860px); height: 100%; }
 .tb-quick { display: flex; align-items: center; gap: 10px; height: 100%; min-height: 34px; padding: 0 10px 0 29px; color: var(--muted); }
 .tb-quick > input { flex: 1; min-width: 120px; height: 100%; padding: 0; border: 0; background: none; outline: none; color: var(--text); }
 .tb-quick > input::placeholder { color: var(--muted); opacity: 1; }
@@ -86,6 +86,12 @@
   .tb-name:hover > i::after { opacity: 1; }
   .tb-name:hover > button { color: var(--text); }
   .tb-fold:hover { background: var(--fill-2); color: var(--text); }
+}
+@media (max-width: 699px) {
+  /* What was understood stands over the line, and not past the edge. */
+  .tb-quick { position: relative; padding-left: 14px; }
+  .tb-marks { position: absolute; left: 12px; right: 12px; bottom: 100%; flex-wrap: wrap; padding: 8px; border-radius: 12px; background: var(--panel); box-shadow: 0 6px 20px -6px var(--shade); }
+  .tb-marks > button { min-height: 32px; }
 }
 @media (pointer: coarse) {
   .tb-quick { min-height: 44px; }

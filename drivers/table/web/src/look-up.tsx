@@ -63,11 +63,11 @@ export function FoundList({ id, field, found, at, value, onAt, onPick }: { id: s
 }
 
 // inside a canvas: the month under a date
-export function DayList({ value, understood, onPick }: { value: number | null; understood: string | undefined; onPick: (day: string) => void }) {
-  const { date } = useWords();
+export function DayList({ value, understood, onPick }: { value: number | null; understood: number | undefined; onPick: (day: string) => void }) {
+  const { date, heading } = useWords();
   return (
     <div className="tb-days" onPointerDown={(e) => e.preventDefault()}>
-      {understood !== undefined && <p>{understood}</p>}
+      {understood !== undefined && <p>{heading(understood)}</p>}
       <Month key={value ?? 0} value={value} onPick={(day) => onPick(date(day))} />
     </div>
   );

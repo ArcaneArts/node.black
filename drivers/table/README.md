@@ -55,6 +55,8 @@ Dates can be typed the way people do: `tomorrow`, `friday`, `in 3 days`, `today-
 
 A rule waits for a row that is added, a field that changes, a date that is reached or a row that enters a view. It can set a field, tell somebody or add a row. What it does is part of the same step, and undone with it.
 
+A text can say what is in a field, `{Owner}`, and for a rule that waits for a date also its day, `{when}`: today, yesterday, 23 Dec. A rule makes up for the time the server was off, so "today" is only right if it is worked out when the text goes out.
+
 A rule runs at most once for a row in one step, and a row that a rule added does not set off rules for new rows. So two rules that undo each other both run once, and it ends there.
 
 ## For other apps
@@ -62,6 +64,18 @@ A rule runs at most once for a row in one step, and a row that a rule added does
 A table with something that can be done is a list of `tasks`. One with a date that counts has `events`, and one with mail addresses or phone numbers has `people`. The first date and the first person that are added count, until somebody chooses others with `main`.
 
 Every view is also a CSV file below the table, such as `Board.csv`.
+
+## The grid
+
+`web/` has the screens. The driver works out everything: which rows, in which order, in which groups, with which results. The browser only draws, so there is no second place that sorts or calculates.
+
+1. `look` with `limit: 100` brings the first page, so something is there at once.
+2. `look` with `order: true` brings the IDs of all rows in their order, and nothing else.
+3. `look` with `rows: [...]` brings the ones that come into sight. They are kept by ID, so a new row at the top asks for nothing again.
+
+What somebody types goes to the driver as it is, and `tomorrow` or `1.200,50` is read there. The screen shows a guess until the answer comes. A new row brings its own `id`, so it can be typed into before the server knows it.
+
+One field has the keyboard for the whole grid. It types, copies, pastes and speaks to a screen reader, and what is selected is drawn over the cells.
 
 ## Speed
 

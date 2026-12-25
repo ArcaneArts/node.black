@@ -111,16 +111,21 @@ export function Grid(props: GridProps) {
   const [resized, setResized] = useState<{ field: string; width: number } | null>(null);
   const [moved, setMoved] = useState<{ field: string; to: number } | null>(null);
   const [seen, setSeen] = useState<Seen>({ top: 0, bottom: 40, left: 0, right: 12 });
+  /** How wide the part is that can be seen. */
+  const [space, setSpace] = useState(0);
   /** A row that is on its way, to be selected once it is there. */
   const wanted = useRef<{ id: string; column: number } | null>(null);
 
-  const wide = useMemo(() => columns.map((column) => (column.field.id === resized?.field ? { ...column, width: resized.width } : column)), [columns, resized]);
+  // On a phone a wide name would leave no room for anything beside it.
+  const most = space > 0 && space < 600 ? Math.round(space * 0.52) : Infinity;
+  const wide = useMemo(() => columns.map((column, i) => (column.field.id === resized?.field ? { ...column, width: resized.width } : i < frozen && column.width > most ? { ...column, width: most } : column)), [columns, resized, frozen, most]);
   const starts = useMemo(() => wide.reduce((all, { width }) => [...all, (all.at(-1) ?? 0) + width], [SIDE]), [wide]);
   const [stay, whole] = [starts[frozen] ?? SIDE, starts[wide.length] ?? SIDE];
 
   const look = useCallback(() => {
     const at = box.current;
     if (!at) return;
+    setSpace(at.clientWidth);
     const top = Math.max(0, Math.floor(at.scrollTop / height) - MORE);
     // Also past the end: a line that is added there must be drawn at once, or the
     // field under it is gone for a moment, and the keyboard with it.
@@ -221,8 +226,15 @@ export function Grid(props: GridProps) {
   const understood = useMemo(() => {
     if (!typing || active?.type !== 'date' || typing.text.trim() === '') return undefined;
     const [mark] = readQuick(typing.text, { now: props.now, people: [], choices: [], labels: [], dates: true, times: active.time }).marks;
-    return mark?.is === 'date' ? words.heading(words.fromDate(mark.day) ?? 0) : undefined;
+    return mark?.is === 'date' ? (words.fromDate(mark.day) ?? undefined) : undefined;
   }, [typing, active, words]);
+
+  // A day, a number or an address is mostly written anew, so typing replaces it.
+  // In a text people go on where it ends.
+  const opened = typing !== null && !typing.over;
+  useLayoutEffect(() => {
+    if (opened && active && !['text', 'long_text'].includes(active.type)) field.current?.select();
+  }, [opened]);
 
   const change = (cells: readonly Cell[]) => { if (cells.length > 0) steps.do(() => setCells(table, cells)); };
   const why = !may ? 'You can read this table. Changing it needs Write.' : undefined;
@@ -499,7 +511,7 @@ export function Grid(props: GridProps) {
 
   return (
     <Canvas reason="A grid of cells that are selected, typed into, filled and pasted into, of any length" label={label} tall>
-      <div className="tb" style={{ '--line': `${height}px` }}>
+      <div className="tb" style={{ '--line': `${height}px`, '--space': `${space}px` }}>
         <div
           className="tb-scroll" ref={box} role="grid" aria-label={label} aria-rowcount={lines.at.size + 1} aria-colcount={columns.length} aria-multiselectable
           data-scroll onScroll={() => { look(); put(); }} onPointerDown={down} onClick={tap}
@@ -560,7 +572,7 @@ export function Grid(props: GridProps) {
           <div className="tb-under nb-glass" ref={under} data-own onPointerDown={(e) => e.preventDefault()}>
             {chosen(active)
               ? <FoundList id={list} field={active} found={found} at={marked} value={picked} onAt={setMarked} onPick={pick} />
-              : <DayList value={typeof value === 'number' ? value : typeof value === 'string' ? words.fromDate(value) : null} understood={understood} onPick={(day) => keep(day)} />}
+              : <DayList value={understood ?? (typeof value === 'number' ? value : typeof value === 'string' ? words.fromDate(value) : null)} understood={understood} onPick={(day) => keep(day)} />}
           </div>
         )}
       </div>

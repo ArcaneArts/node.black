@@ -306,6 +306,20 @@ export const TABLE: Check[] = [
       await page.touchscreen.tap(box.x + 120, box.y + 17);
       await page.locator('.tb-type[data-on]').waitFor();
       await page.keyboard.press('Escape');
+      // A day that is there already is replaced, and what was understood of a
+      // new task can be seen and pressed.
+      await page.locator('.tb-scroll').evaluate((el) => { el.scrollLeft = 260; });
+      await cell(page, HULL, 'due').tap();
+      await cell(page, HULL, 'due').tap();
+      await page.keyboard.type('tomorrow');
+      await page.keyboard.press('Enter');
+      await has(page, HULL, 'due', '2026-12-25');
+      await add(page).tap();
+      await page.keyboard.type('Oil it tomorrow @dana');
+      await page.getByRole('button', { name: /^Dana\. Keep/ }).tap();
+      await page.keyboard.press('Enter');
+      await has(page, 'Oil it @dana', 'due', '2026-12-25');
+      await page.locator('.tb-scroll').evaluate((el) => { el.scrollLeft = 0; });
       const far = () => page.locator('.tb-scroll').evaluate((el) => el.scrollLeft);
       await touch(page, 330, box.y + 17, { dx: -270 });
       await until(page, 'the finger did not scroll', async () => (await far()) > 50);
