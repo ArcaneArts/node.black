@@ -35,7 +35,7 @@ async fn a_bad_driver_hurts_only_its_own_call() {
         ("unknown line", "no line called invented"),
         ("half a line", "has no value for title"),
         ("contents", "has no contents of its own"),
-        ("one good and one bad", "expected Text"),
+        ("one good and one bad", "has to be text"),
     ] {
         let input = call(&list, "misbehave", Value::Null, json!({ "how": how }));
         let start = Instant::now();

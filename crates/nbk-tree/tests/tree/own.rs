@@ -324,7 +324,7 @@ async fn a_node_is_made_with_what_its_kind_takes() {
     for (kind, of, field) in [("box", "file", "text"), ("card", "front", "title")] {
         for (input, wrong, why) in [
             (json!({ "nope": 1 }), "nope", "there is no such field"),
-            (json!({ "title": 1 }), "title", "expected Text"),
+            (json!({ "title": 1 }), "title", "has to be text"),
             (
                 json!({ "owner": "nobody" }),
                 "owner",

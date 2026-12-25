@@ -53,11 +53,11 @@ pub const ID: &str = "@id";
 /// One test on a field.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Only {
-    /// The field, or [`ID`].
+    /// The field, or `@id` for the ID of the record.
     pub field: String,
     /// How to compare.
     pub is: Is,
-    /// What to compare with. Not used by [`Is::Missing`] and [`Is::There`].
+    /// What to compare with. Not used by `missing` and `there`.
     #[serde(default)]
     pub value: Value,
 }
@@ -75,7 +75,7 @@ pub enum Is {
     /// Less than a number or time, or before a text. Never holds for a field
     /// that is missing or holds something else.
     Below,
-    /// This much or more. As picky as [`Is::Below`].
+    /// This much or more. As picky as `below`.
     AtLeast,
     /// A text that has this text in it, in any letter case of A to Z. Or a list
     /// that has this value in it.

@@ -3,6 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 /// Everything a driver adds, as plain data. The API, CLI, MCP tools, menus and
 /// logs are built from this without calling the driver.
@@ -739,6 +740,37 @@ impl FieldDef {
     }
 }
 
+/// What it takes in a few words, for whoever sends it.
+impl fmt::Display for Holds {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Text => "text",
+            Self::Number => "a number",
+            Self::Bool => "true or false",
+            Self::Time => "a time, in milliseconds since 1970",
+            Self::Date => "a day, such as 2026-12-24",
+            Self::User => "the ID of an avatar",
+            Self::Node => "a ref, such as node:k29x",
+            Self::Blob => "a file here, by its ref",
+            // Such as an area nobody has given a name yet.
+            Self::OneOf(all) if all.is_empty() => "text",
+            Self::OneOf(all) => return write!(f, "one of {}", choices(all).join(", ")),
+            Self::Many(one) => return write!(f, "a list, each {one}"),
+            Self::Any => "JSON",
+            Self::Secret => "a password or key",
+        })
+    }
+}
+
+/// What to choose from, each once. A driver may take the name of a choice as well
+/// as its ID, and either will do.
+pub fn choices(all: &[String]) -> Vec<&str> {
+    let same = |one: &str| one.to_lowercase().replace(['_', '-'], " ");
+    let mut seen = BTreeSet::new();
+    let all = all.iter().map(String::as_str);
+    all.filter(|one| seen.insert(same(one))).collect()
+}
+
 impl Holds {
     fn fits(&self, value: &Value) -> bool {
         match self {
@@ -834,7 +866,7 @@ pub fn check_change(defs: &[FieldDef], before: &Fields, fields: &Fields) -> Resu
             return Err(Error::bad_input(id, "is worked out and cannot be set"));
         }
         if !value.is_null() && !def.holds.fits(value) {
-            return Err(Error::bad_input(id, format!("expected {:?}", def.holds)));
+            return Err(Error::bad_input(id, format!("has to be {}", def.holds)));
         }
     }
     match defs

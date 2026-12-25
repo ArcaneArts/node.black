@@ -230,17 +230,33 @@ fn whoever_cannot_open_the_top_begins_with_what_they_have() {
         "only=/press",
     ];
     let made: Value = serde_json::from_str(&server.ok(&new)).expect("JSON");
-    let mut command = server.command(&["ls"]);
-    command.env("NBK_SERVER", &server.address);
-    command.env("NBK_KEY", made["key"].as_str().expect("a key"));
-    let out = command.output().expect("nbk runs");
-    let (said, beside) = (String::from_utf8(out.stdout), String::from_utf8(out.stderr));
-    let (said, beside) = (said.expect("text"), beside.expect("text"));
+    let run = |words: &[&str]| {
+        let mut command = server.command(words);
+        command.env("NBK_SERVER", &server.address);
+        command.env("NBK_KEY", made["key"].as_str().expect("a key"));
+        let out = command.output().expect("nbk runs");
+        let (said, beside) = (String::from_utf8(out.stdout), String::from_utf8(out.stderr));
+        (said.expect("text"), beside.expect("text"))
+    };
+    let (said, beside) = run(&["ls"]);
     assert!(
         said.starts_with("press/") && !said.contains("legal"),
         "{said}"
     );
     assert!(beside.contains("cannot open the top"), "{beside}");
+
+    // What it finds can be typed in the next command, by whoever found it.
+    let new = ["op", "create", "in=/press", "name=kit.md", "text=Pennants"];
+    server.ok(&new);
+    let mine = server.ok(&["find", "Pennants"]);
+    assert!(mine.starts_with("/press/kit.md"), "{mine}");
+    let (theirs, _) = run(&["find", "Pennants"]);
+    let at = theirs.split_whitespace().next().expect("something");
+    assert!(
+        at.starts_with("node:") && theirs.contains("  press/kit.md"),
+        "{theirs}"
+    );
+    assert_eq!(run(&["cat", at]).0.trim(), "Pennants");
 }
 
 #[test]
