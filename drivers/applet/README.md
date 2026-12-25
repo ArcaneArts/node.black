@@ -37,7 +37,8 @@ What an app can use is [a list of kinds](web/src/kit/plan.ts): tables, calendars
 
 They can change what it does with the places others agreed to. They cannot add a place, because the page asks again. Three things keep that small:
 
-- **It changes nothing by itself.** A change goes through only within ten seconds after the person pressed something in the app, and at most 20 for one press.
+- **It changes nothing by itself.** A change goes through only within ten seconds after the person pressed something in the app, and at most 20 for one press. The browser says that somebody pressed something, and the frame says that it was in there. The page wants both, because each alone can be wrong: a press on the page looks the same to the browser, and a frame can be taken over.
+- **It does not take the keys.** Whoever types on the page goes on typing there, whatever an app opens.
 - **The page says so.** If somebody else changed the app since you agreed, a line at the top says who and when, until you say that it is all right.
 - **Everything can be taken back**, and each change shows a way to do that at once.
 

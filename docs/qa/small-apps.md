@@ -41,6 +41,9 @@ Lee has opened and allowed `out today` for these. Sam changes its code with the 
 | APP-20 | Put `fetch('https://example.org');` in that place | The app says on which line it has a mistake, because there is no `fetch` |
 | APP-21 | Leave out a bracket | The page says what is wrong and on which line, with a way to the code |
 | APP-22 | In the menu at the top choose "Take back what it may use" | It asks again |
+| APP-24 | Look at the question itself | Under each place it says where it is, such as "In Tidewater / booking" |
+| APP-25 | As Sam, put `useEffect(() => { const t = setInterval(() => act('rows', 'add', { title: 'x', start: today() }).catch(() => {}), 200); return () => clearInterval(t); }, []);` in front of `const midnight`. As Lee, open the app from its folder, and press the line at the top several times | Nothing is added. After a press on something in the app there is something |
+| APP-26 | Put `useEffect(() => { for (;;) act('rows', 'add', {}).catch(() => {}); }, []);` in that place, and open the app | It says that it was stopped, or stays empty. The page around it still answers |
 
 ## What does not work yet
 
@@ -48,7 +51,7 @@ See [KNOWN.md](../KNOWN.md#small-apps).
 
 ## Checked without a person
 
-- `pnpm --dir apps/web check:applet`: Sam writes an app, Dana opens it, and then Sam turns it against Dana. 15 steps on a real server, in Chrome and Safari's engine.
+- `pnpm --dir apps/web check:applet`: Sam writes an app, Dana opens it, and then Sam turns it against Dana. 19 steps on a real server, in Chrome and Safari's engine.
 - `pnpm --dir drivers/applet/web check`, and `check:webkit` for Safari's engine: apps that try to get out, workers that were taken over, forged screens and ways from the page. Our builder runs the one in Chrome.
 
 ## Never tested

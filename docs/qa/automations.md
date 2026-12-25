@@ -32,6 +32,10 @@ Sam runs the folder this is in, and cannot open `legal`.
 | AUTO-11 | Press "Turn on" | "It cannot act for you", because Sam cannot open one of its places |
 | AUTO-12 | As Dana, wait up to five minutes and open Notices. Then open the automation and press "Turn on" | One notice says why it stopped. After that it is on and acts for Dana again |
 
+| AUTO-21 | As Dana, throw the automation away and take it out of the trash again | "It was changed, and does nothing until somebody turns it on again" |
+| AUTO-22 | As Sam, "Change" the message of the last step, save, and write what was there before | It is still off. Dana has to turn it on |
+| AUTO-23 | Turn it on as Dana. Write a letter to support with the subject `@everyone about booking` | The message in the chat has these words, and nobody gets a notice that they were called |
+
 ## By the clock, and one of your own
 
 | Step | Do | Then |
@@ -41,6 +45,7 @@ Sam runs the folder this is in, and cannot open `legal`.
 | AUTO-15 | In `/launch`, "Add", "Automation", and call it `done is good`. Press "Say what starts it", choose the tasks, "A row changes", and only if "Done" changes. Save | "When done of a row changes in tasks" |
 | AUTO-16 | "Add a step", "Do something somewhere", choose the launch chat, then "Send". Write `Good work: `, press "Put in" and choose "A link to it". Add the step and switch it on | The step is there, it is on, and it acts for Mika |
 | AUTO-17 | Mark a task in `/launch/tasks` as done, and look in `/launch/chat` | "Good work", with a link to the task |
+| AUTO-24 | Give one of yours a step that writes a letter: "Do something somewhere", an inbox, "Write and send". Run it | The letter is in the outbox and does not go out until somebody presses "Send again" |
 | AUTO-18 | As Noor, look for any of these three | Nothing. Noor is from outside and hears nothing of them |
 
 ## What to know

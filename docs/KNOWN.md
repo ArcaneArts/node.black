@@ -66,7 +66,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - An address that can be called from outside does not start one yet.
 - A form that was sent starts one, like any other new row. The automation cannot tell the two apart.
 - On the page, steps that find, move, link or write something can be moved and removed, and changed only with `save`. The same goes for a condition with several in it.
-- Words from a mail go into a chat message as they are. So `@everyone` in a subject calls everyone in that channel.
+- A run that waits until a time from a closed place shows that time to everybody who can open the automation.
+- A step on something new that turns out to be a link fails, because it follows only links that it was given.
+- Whoever may change an automation can give it another name, and that name stands beside what it did, also in places they cannot open.
 - A mail of more than 5 MB arrives without its list of files at first, so a condition about files does not hold for it.
 - A run that waits is stopped when the automation is changed, also by a change that has nothing to do with it.
 - Whoever sees that it did something sees its name, also if they cannot open it.

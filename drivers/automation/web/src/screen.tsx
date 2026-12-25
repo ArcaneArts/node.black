@@ -5,7 +5,7 @@ import { type KindScreen, NodeScreen, useKinds, useMe } from '@node-black/app';
 import { type Description, type NodeRecord, Problem, useAsk, useAskAll, useClient, useList, useRecords } from '@node-black/client';
 import { Act, ActMenu, ActRow, type Acts, Headline, List, Loading, Mark, Nothing, type Row, say, Section, Strip, Switch, Text } from '@node-black/ui';
 import { ArrowDown, ArrowUp, Clock, FilePlus, Files, Filter, FlaskConical, MessageSquare, Pencil, Play, Plus, Trash2, UserRound, Workflow } from 'lucide-react';
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { openConds } from './conds.tsx';
 import { addStep, allSteps, type Cond, type Does, freeId, moveStep, outOfOrder, type Plan, readPlan, type Start, type Step, withStep } from './model.ts';
 import { pickNode } from './pick.tsx';
@@ -45,7 +45,9 @@ export default function Automation({ node }: KindScreen): ReactNode {
   const others = steps.data?.items ?? NONE;
   /** What this person sees. Turning it on is about that, and not about what
    * somebody made of it a moment ago. */
-  const base = Math.min(start.data?.rev ?? 0, steps.data?.rev ?? 0);
+  const [saved, setSaved] = useState({ at: '', rev: 0 });
+  // Whoever saved it has seen all of it, also before the page has asked again.
+  const base = Math.max(saved.at === node.ref ? saved.rev : 0, Math.min(start.data?.rev ?? 0, steps.data?.rev ?? 0));
   const records = useMemo(() => [...first, ...others, ...titles.records], [first, others, titles.records]);
   const plan = useMemo(() => readPlan(records), [records]);
   const refs = useMemo(() => (first[0]?.fields.places ?? []) as string[], [first]);
@@ -64,7 +66,8 @@ export default function Automation({ node }: KindScreen): ReactNode {
     const stands = action === 'save' || action === 'turn_on';
     const doing = client.do('call', { ref: node.ref, action, on: null, input, ...(stands && { base }) }, { quiet: true });
     try {
-      const { reply } = await doing.done;
+      const { reply, rev } = await doing.done;
+      if (action === 'save') setSaved({ at: node.ref, rev });
       say(typeof said === 'string' ? said : said(reply), action === 'save' ? doing.undo : undefined);
     } catch (e) {
       const error = e instanceof Problem ? e.wrong.error : '';

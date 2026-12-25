@@ -276,6 +276,12 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A131 | A small app can use tables, calendars, notes, channels, files, folders and repositories, and nothing else, whoever agrees. A new kind is closed to apps until somebody decides otherwise, such as vaults and computers. |
 | A132 | Above every small app a line says who wrote it, and never to type a code for signing in there. The app cannot reach that line. |
 | A133 | An app changes something only within ten seconds after a press, at most 20 times for one press. It cannot write web or mail addresses, or have guests in an event. If somebody else changes it, it goes on running with a line at the top, and asks again only if it wants more places. |
+| A134 | An automation that was thrown away is off when somebody takes it out of the trash, also with the folder it is in, and also if the same person does. One that was changed and changed back is off as well. Whoever had it on is told, and turns it on again. |
+| A135 | An automation follows a link only if whoever turned it on named that link. Somebody could put one where new things are written to, and have something changed that they can only read. |
+| A136 | What arrives calls nobody. `@everyone`, or the name of somebody, out of a letter or a row stays a word when an automation passes it on. What is written in the step itself still calls people. |
+| A137 | A run says no numbers from the places it worked in, because whoever can open the automation may not open those. |
+| A138 | Whoever runs an avatar does not hear of what it opened that is closed to them, not even that there was something. Others may have given it that. |
+| A139 | A press counts for a small app only if it was in the app. An app cannot take the keys from the page around it, cannot call everyone in a channel, and is stopped if it says more than 1,000 things in a second. |
 
 ## Open questions
 

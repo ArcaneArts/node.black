@@ -120,7 +120,11 @@ Whoever turns it on sends the revision of what they have seen, as `base`, and no
 
 The core keeps who stands behind a node, and [decides everything about access](DESIGN.md#nodes-that-act-for-somebody). A driver can write none of it.
 
-What a node was refused can have something in its words that not everybody here may know. So it is for whoever stands behind the node, and not for a record that everybody can read.
+What a node was refused can have something in its words that not everybody here may know. So it is for whoever stands behind the node, and not for a record that everybody can read. The same goes for how many things there were.
+
+A runner belongs to the time in which somebody turned the node on. If they turn it off, or on again, while it works, `behind` says that it stopped and `ask` refuses. Look at `behind` before anything that goes out without asking, such as a notice.
+
+On the other side, `Caller::by_itself` says that such a node is calling. Nobody has seen what it does. So a driver that writes to people outside keeps it until somebody sends it, as the mail does.
 
 **A folder of its own.** A repository is a real folder on the server that Git works on. That folder and the records cannot be saved in one step, so the driver has `settle`: look at the folder, and return what the records have not heard. It runs after a push, after an action that went wrong, at every start and after a restore, and doing it twice changes nothing. Whoever pushed gets the end of the answer when the records are in line, or after ten seconds. Actions, runners and `settle` take turns on such a node. Two things never wait for a turn: requests in its own protocol, because one can take as long as a slow connection, and actions that need only Read and change nothing. Actions and pushes that changed the folder are taken back by the driver, in `undo`.
 
