@@ -34,7 +34,7 @@ let at = 'starting';
 async function open(address: string): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   // It really writes to the disk. A crowded one takes seconds to rename a file.
-  page.setDefaultTimeout(Number(process.env.NBT ?? 180_000));
+  page.setDefaultTimeout(180_000);
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}: ${e.message}`));
   await page.goto(address);
