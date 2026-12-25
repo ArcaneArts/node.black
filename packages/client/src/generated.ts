@@ -960,6 +960,13 @@ export type Notice = {
   file: StoredBlob | null;
   /** Its ID. */
   id: string;
+  /**
+   * The kind of node that is, such as `channel`. Null for what is about no
+   * kind in particular: who asks for access, and what you cannot open any
+   * more. An app for one job shows those of its own kinds, and the app with
+   * everything shows all.
+   */
+  kind: string | null;
   /** What that is called. */
   name: string | null;
   /** It came while you wanted to have quiet. Show it, and make no sound. */
@@ -1846,6 +1853,8 @@ export interface Operations {
       has?: string | null | undefined;
       /** Only in this kind of node. */
       kind?: string | null | undefined;
+      /** Only in one of these kinds of node. */
+      kinds?: string[] | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /**
@@ -1869,6 +1878,8 @@ export interface Operations {
     input: {
       /** Only this kind of node. */
       kind?: string | null | undefined;
+      /** Only one of these kinds of node. */
+      kinds?: string[] | null | undefined;
       /** How many at most. Left out, 8. */
       limit?: number | null | undefined;
       /**
@@ -1974,6 +1985,8 @@ export interface Operations {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
+      /** Only these kinds. */
+      kinds?: string[] | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /** Only what was somewhere below this. */
@@ -2715,6 +2728,11 @@ export interface Operations {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
+      /**
+       * Only those with one of these as their `kind`, for an app that is about
+       * one thing: `channel` and `direct` for messages.
+       */
+      kinds?: string[] | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /** Only the ones you have not seen. */
@@ -2727,6 +2745,11 @@ export interface Operations {
     input: {
       /** Which ones. Left out, all of them. */
       ids?: string[] | null | undefined;
+      /**
+       * Only those with one of these as their `kind`. All others stay as they
+       * are.
+       */
+      kinds?: string[] | null | undefined;
     };
     answer: Done;
   };

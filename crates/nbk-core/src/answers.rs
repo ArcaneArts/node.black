@@ -1012,6 +1012,11 @@ answers! {
         pub r#ref: Option<Ref>,
         /// What that is called.
         pub name: Option<String>,
+        /// The kind of node that is, such as `channel`. Null for what is about no
+        /// kind in particular: who asks for access, and what you cannot open any
+        /// more. An app for one job shows those of its own kinds, and the app with
+        /// everything shows all.
+        pub kind: Option<String>,
         /// What happened.
         pub what: NoticeKind,
         /// The same in words.

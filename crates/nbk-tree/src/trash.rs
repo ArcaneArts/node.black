@@ -61,7 +61,9 @@ impl Inner {
             for stored in &page {
                 let place = self.place_of(stored)?;
                 let theirs = me.level(&place) >= Some(Level::Write);
-                if !theirs || under.as_ref().is_some_and(|u| !place.is_in(u)) {
+                let is_other = ask.kinds.as_ref();
+                let is_other = is_other.is_some_and(|kinds| !kinds.contains(&stored.kind));
+                if !theirs || is_other || under.as_ref().is_some_and(|u| !place.is_in(u)) {
                     continue;
                 }
                 items.push(self.trashed_entry(me, &place, stored)?);

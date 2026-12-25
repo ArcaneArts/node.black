@@ -251,7 +251,7 @@ pub fn everything(store: &Store) -> Vec<String> {
     out.push(format!("{:?}", store.changes(0, 99999).unwrap()));
     out.push(format!(
         "{:?}",
-        store.notices("sam", false, None, 999).unwrap()
+        store.notices("sam", false, None, None, 999).unwrap()
     ));
     let ask = Ask {
         limit: 9999,

@@ -384,7 +384,9 @@ impl Inner {
             Op::React(it) => Answer::React(self.react(me, by, &at()?, &it, work)?),
             Op::Resolve(it) => Answer::Resolve(self.resolve(me, by, &at()?, &it, work)?),
             Op::Notices(it) => Answer::Notices(self.notices(me, &it)?),
-            Op::SeeNotices(it) => Answer::SeeNotices(self.see_notices(me, it.ids)?),
+            Op::SeeNotices(it) => {
+                Answer::SeeNotices(self.see_notices(me, it.ids, it.kinds.as_deref())?)
+            }
             Op::ReadNotice(it) => Answer::ReadNotice(self.read_notice(me, &it.id)?),
             Op::GetNoticeSettings(_) => Answer::GetNoticeSettings(self.notice_settings(me)?),
             Op::SetQuiet(it) => Answer::SetQuiet(self.set_quiet(me, it)?),
