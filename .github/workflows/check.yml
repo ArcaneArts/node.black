@@ -67,3 +67,6 @@ jobs:
         run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
       - if: runner.os == 'Linux'
         run: pnpm --dir apps/web check:server
+      # Three people in one call, who really hear and see each other.
+      - if: runner.os == 'Linux'
+        run: pnpm --dir apps/web check:calls
