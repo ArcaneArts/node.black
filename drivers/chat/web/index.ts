@@ -3,6 +3,7 @@
 
 import { driver, type KindWeb } from '@node-black/app';
 import { Hash, MessageCircle, MessagesSquare } from 'lucide-react';
+import { give } from './src/given.ts';
 import { isNew, newIn } from './src/list.ts';
 
 const now: KindWeb['now'] = (status) => {
@@ -15,8 +16,8 @@ const screen: KindWeb['screen'] = () => import('./src/channel.tsx');
 export default driver({
   id: 'chat',
   kinds: {
-    channel: { icon: Hash, screen, now, adds: { label: 'Channel', name: 'talk' } },
-    direct: { icon: MessageCircle, screen, now },
+    channel: { icon: Hash, screen, now, adds: { label: 'Channel', name: 'talk' }, menu: ['topic', 'bring_in'] },
+    direct: { icon: MessageCircle, screen, now, menu: ['topic'] },
   },
   apps: [{
     id: 'chat',
@@ -25,6 +26,7 @@ export default driver({
     // Mail has messages too, so what is counted are only the kinds above.
     finds: { shape: 'messages' },
     screen: () => import('./src/app.tsx'),
+    takes: give,
     // How many messages mean this person, or else in how many places there is
     // something new.
     count: (all) => {

@@ -54,6 +54,19 @@ pub(crate) fn key(kind: &str) -> Result<String> {
     Ok(format!("{kind}_{}", letters(&random::<32>()?)))
 }
 
+/// A code for an invitation, short enough to type: `k7qf-93md-xwpt-2hva`. It has
+/// 80 bits, which nobody guesses while it lasts.
+pub(crate) fn code() -> Result<String> {
+    let all = letters(&random::<16>()?);
+    let four = |at: usize| &all[at..at + 4];
+    Ok([four(0), four(4), four(8), four(12)].join("-"))
+}
+
+/// How such a code is kept, however somebody typed it.
+pub(crate) fn hash_code(typed: &str) -> String {
+    hash(&nbk_core::plain_code(typed))
+}
+
 /// How a key is kept, so that whoever reads the storage cannot use it. Nobody
 /// can try out every key, so it needs no slow hash.
 pub(crate) fn hash(key: &str) -> String {

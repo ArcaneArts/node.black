@@ -4,7 +4,7 @@ use crate::acting::{From, Vetted};
 use crate::drivers::{WROTE, Work};
 use crate::find::Found;
 use crate::people::Me;
-use crate::{Inner, hold, not_yet};
+use crate::{Inner, hold};
 use nbk_core::*;
 use nbk_driver::{Activity, Blob, Change, Fields, File, Outcome, Stream, SyncWay};
 use nbk_store::{Base, By, Held};
@@ -21,24 +21,27 @@ use tokio::runtime::Handle;
 /// uploaded one can use it, so knowing the hash of a file is not enough to get
 /// at it.
 #[derive(Default)]
-pub(crate) struct Uploads(Mutex<HashMap<(NodeId, String), (Held, Time)>>);
+pub(crate) struct Uploads(Mutex<HashMap<(String, String), (Held, Time)>>);
 
 /// How long an upload waits to be used.
 const WAITS: Time = 24 * 60 * 60 * 1000;
+
+/// The largest file that somebody without an account can send, in bytes.
+pub(crate) const FROM_STRANGERS: u64 = 25 * 1024 * 1024;
 
 /// The most that is sent as text inside an answer.
 const LONGEST_TEXT: u64 = 1024 * 1024;
 
 impl Uploads {
-    fn add(&self, user: &NodeId, held: Held, now: Time) {
+    fn add(&self, me: &Me, held: Held, now: Time) {
         let mut all = hold(&self.0);
         all.retain(|_, (_, since)| now - *since < WAITS);
-        all.insert((user.clone(), held.blob().id.clone()), (held, now));
+        all.insert((me.holder(), held.blob().id.clone()), (held, now));
     }
 
-    pub fn find(&self, user: &NodeId, blob: &str) -> Result<Held> {
+    pub fn find(&self, me: &Me, blob: &str) -> Result<Held> {
         let all = hold(&self.0);
-        let found = all.get(&(user.clone(), blob.to_owned()));
+        let found = all.get(&(me.holder(), blob.to_owned()));
         let missing = || Error::bad_input("blob", "upload it first");
         Ok(found.ok_or_else(missing)?.0.clone())
     }
@@ -59,7 +62,7 @@ impl Inner {
             return Err(Error::bad_input("text", why));
         }
         if let Some(blob) = blob {
-            return self.uploads.find(me.id(), blob).map(Some);
+            return self.uploads.find(me, blob).map(Some);
         }
         let mut from: Bytes = match (text, bytes) {
             (Some(text), _) => Box::new(Cursor::new(text.into_bytes())),
@@ -69,6 +72,21 @@ impl Inner {
         self.keep_bytes("contents", &mut from).map(Some)
     }
 
+    /// An older version of this very node, to write it again. Whoever may write
+    /// here can read it already. Anything else has to be uploaded, or knowing a
+    /// hash would be enough to get at it.
+    fn older(&self, me: &Me, at: &Found, blob: &str) -> Result<Option<Held>> {
+        if at.part.is_some() || at.entry.bytes.is_none() {
+            return Ok(None);
+        }
+        let mut all = self.versions_for(me, at)?.into_iter();
+        if !all.any(|version| version.blob.id == blob) {
+            return Ok(None);
+        }
+        self.keep_bytes("contents", &mut self.blob(blob, 0)?)
+            .map(Some)
+    }
+
     fn keep_bytes(&self, label: &str, from: &mut Bytes) -> Result<Held> {
         let held = self.storage.put_blob(label, from);
         held.map_err(|e| self.wrong(e))
@@ -76,10 +94,18 @@ impl Inner {
 
     pub fn upload(&self, me: &Me, ask: op::Upload, bytes: Option<Bytes>) -> Result<Blob> {
         let missing = || Error::bad_input("bytes", "send the bytes to keep");
-        let label = ask.label.unwrap_or_else(|| "attachments".into());
-        let held = self.keep_bytes(&label, &mut bytes.ok_or_else(missing)?)?;
+        let mut bytes = bytes.ok_or_else(missing)?;
+        let mut label = ask.label.unwrap_or_else(|| "attachments".into());
+        if me.is_link() {
+            bytes = Box::new(bytes.take(FROM_STRANGERS + 1));
+            label = "attachments".into();
+        }
+        let held = self.keep_bytes(&label, &mut bytes)?;
         let blob = held.blob().clone();
-        self.uploads.add(me.id(), held, (self.clock)());
+        if me.is_link() && blob.bytes > FROM_STRANGERS {
+            return Err(Error::bad_input("bytes", "can be 25 MB at most"));
+        }
+        self.uploads.add(me, held, (self.clock)());
         Ok(blob)
     }
 
@@ -92,7 +118,14 @@ impl Inner {
         bytes: Option<Bytes>,
         work: &Work,
     ) -> Result<Entry> {
-        let held = self.contents(me, ask.text, ask.blob.as_deref(), bytes)?;
+        let old = match &ask.blob {
+            Some(blob) if ask.text.is_none() && bytes.is_none() => self.older(me, at, blob)?,
+            _ => None,
+        };
+        let held = match old {
+            Some(old) => Some(old),
+            None => self.contents(me, ask.text, ask.blob.as_deref(), bytes)?,
+        };
         let missing = || Error::bad_input("text", "send bytes, text or a blob");
         let held = held.ok_or_else(missing)?;
         let known = self.drivers.get(&at.entry.kind)?;
@@ -157,11 +190,23 @@ impl Inner {
         ask: &op::Read,
         work: &Work,
     ) -> Result<(Contents, Bytes)> {
-        if ask.r#as.is_some() {
-            return not_yet("reading in another format");
-        }
         let known = self.drivers.get(&at.entry.kind)?;
         let name = at.entry.name.clone();
+        if let Some(format) = ask.r#as.as_deref() {
+            let format = crate::formats::ending(format)?;
+            // It may be in this format already.
+            let is_it = match &at.part {
+                None => crate::formats::is_in(&name, &format),
+                Some(Part::Path(path)) => crate::formats::is_in(path, &format),
+                Some(Part::Record { .. }) => false,
+            };
+            if !is_it {
+                let (mut contents, bytes) = self.read_as(me, at, &format, ask, work)?;
+                self.was_opened(me, &at.place.id, at.part.as_ref());
+                let bytes = part(&mut contents, bytes, ask, false)?;
+                return Ok((contents, bytes));
+            }
+        }
         // Storage can start in the middle. Everything else is read from the
         // start, up to there.
         let from = ask.from.unwrap_or(0);
@@ -195,8 +240,18 @@ impl Inner {
                     _ => return Err(Error::unsupported(format!("reading a {}", known.kind.name))),
                 };
                 let cx = self.cx(me, at)?;
-                let read = known.driver.read(&cx, path);
-                let body = work.ask(self.patience, &known.kind.name, read)?;
+                let body = match from {
+                    0 => work.ask(
+                        self.patience,
+                        &known.kind.name,
+                        known.driver.read(&cx, path),
+                    )?,
+                    from => {
+                        started = true;
+                        let read = known.driver.read_from(&cx, path, from);
+                        work.ask(self.patience, &known.kind.name, read)?
+                    }
+                };
                 let name = path.rsplit('/').next().unwrap_or_default();
                 let mut contents = of(name.to_owned(), None);
                 contents.bytes = body.bytes;
@@ -209,8 +264,22 @@ impl Inner {
             }
         };
         self.looked_at(me, at, &known.kind);
+        if me.is_link() {
+            contents.rev = None;
+        }
         let bytes = part(&mut contents, bytes, ask, started)?;
         Ok((contents, bytes))
+    }
+
+    /// Writes down for the access log that somebody read many things in a node at
+    /// once, such as a week of events or everything that was said. It says nothing
+    /// about what they like to open, because apps ask for this all the time.
+    pub fn was_read(&self, me: &Me, at: &Found) {
+        self.storage.opened(nbk_store::Opened {
+            node: at.place.id.to_string(),
+            item: None,
+            by: me.by(None),
+        });
     }
 
     /// Writes down for the access log that somebody opened something. Not if it is

@@ -1,9 +1,9 @@
 // The page of every app. Rust says which app it is and which server it belongs to.
 
-import { go, replace, Start } from '@node-black/app';
+import { type AppProps, go, replace, Start } from '@node-black/app';
 import { openCommandBar, say } from '@node-black/ui';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
-import { StrictMode, useState } from 'react';
+import { StrictMode, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DRIVERS } from '../../web/src/drivers.ts';
 import { closeOnBack, swipeBack } from './back.ts';
@@ -44,14 +44,32 @@ const auth = shellAuth();
 
 void afterSignIn(wire);
 
+/** What only a phone has: the other apps beside this one, its notices, and the
+ * number on the icon. */
+function onPhone(here: About, origin: string): Pick<AppProps, 'leads' | 'tells' | 'onWaiting'> {
+  if (!isPhone(here)) return {};
+  return {
+    tells: { may: phone.mayTell, ask: phone.askToTell },
+    ...(here.only && {
+      // It names the server, because the other app may belong to another one.
+      leads: async (app: string | undefined, address: string) => {
+        for (const one of new Set([app ?? 'main', 'main'])) if (await phone.leave(`nbk-${one}:${origin}${address}`)) return true;
+        return false;
+      },
+      onWaiting: (count: number) => void phone.badge(count),
+    }),
+  };
+}
+
 function Shell({ about, last }: { about: About; last: Awaited<ReturnType<typeof placeNow>> }) {
   // Without anybody signed in it begins at the address, so a wrong one is never for good.
   const [place, setPlace] = useState<Place | null>(last?.signed_in ? last : null);
-  if (!place) return <Where app={about.name} last={last?.address} onFound={(found) => { replace(found.invite ? `/invite/${encodeURIComponent(found.invite)}` : '/'); setPlace(found); }} />;
+  const around = useMemo(() => (place ? onPhone(about, new URL(place.address).origin) : {}), [about, place]);
+  if (!place) return <Where app={about.name} last={last?.address} onFound={(found) => { replace(found.invite ? `/invite/${encodeURIComponent(found.invite)}` : found.code ? `/in/${encodeURIComponent(found.code)}` : '/'); setPlace(found); }} />;
   // Links that somebody copies or sends lead to the server, and not into this app.
   const origin = new URL(place.address).origin;
   const share = isPhone(about) ? (what: { text?: string; url?: string }) => void phone.share(what).catch(() => {}) : null;
-  return <Start key={place.address} wire={wire} auth={auth} origin={origin} share={share} drivers={DRIVERS} {...(about.only ? { only: about.only } : {})} titlebar={about.system === 'macos' ? 'mac' : 'browser'} />;
+  return <Start key={place.address} wire={wire} auth={auth} origin={origin} share={share} drivers={DRIVERS} {...(about.only ? { only: about.only } : {})} {...around} titlebar={about.system === 'macos' ? 'mac' : 'browser'} />;
 }
 
 const root = document.getElementById('root');

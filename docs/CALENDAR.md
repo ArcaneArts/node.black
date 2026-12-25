@@ -39,13 +39,24 @@ What happens in cases that could go either way:
 
 ## Private events
 
-Others see "Busy" and when. The title, place, notes, links and tags are in a record only whoever made the event can read, so they are not in search, activity, files or invitations. Someone with Write can still move or remove the event. A private event has no guests, because everybody could see who comes.
+Others see "Busy" and when. The title, place, notes, links and tags are in a record only whoever made the event can read, so they are not in search, activity, files or invitations. Someone with Write can still move or remove the event.
+
+In the app a private event has no guests, because everybody could see who comes. One from a phone or a file can have them:
+
+- Who invited and who comes are kept in that same record. Only whoever made the event sees them, in the app and in their calendar apps.
+- Nobody on that list hears about it from us. The program that made the event writes to them.
+- What people here had answered goes when an event becomes private, and does not come back if it becomes public again.
+- Letters about it that still wait in the calendar go when an event becomes private, because they say the title and who was asked.
+- Lines of a file that we do not understand are kept in that record too.
+- Only whoever made it opens it again. Nobody with Write can do that by undoing something, also not by undoing what happened before it became private. An Admin of the calendar can take back anything, and so can take back that it became private.
+- An answer to somebody outside is refused, because the letter would lie in the calendar for others to read.
 
 ## People
 
 Somebody here gets a notice with the invitation as a file, also without access to the calendar, and can add it to one of their own. A mail address gets a letter: a record with the `.ics` that waits in the calendar until the mail account of whoever invites takes it along. `receive` takes in what comes back.
 
 - An answer counts only if it comes from the address that was invited, and only if that address is on the list.
+- A file, or an event saved by a phone, answers only for whoever saves it. What other people here said stays as it is. For a guest with only an address the file is all there is, so that counts.
 - Only whoever invited can call something off. It then stays in the calendar, crossed out.
 - When all of it moves, everybody is asked again. When one time moves, the answers stay and everybody hears about it.
 - Quick add invites full addresses and never first names. It says which names it found, so a screen can offer them.
@@ -95,6 +106,8 @@ How the server lets apps in is in [the design](DESIGN.md#git-and-calendar-apps).
 Every event has a version of its own for each person, since reminders and private events differ. A program that sends invitations by mail itself keeps doing so. People here are told by us.
 
 ## The screens
+
+**Comments** on an event stand at the end of its panel, for the whole series. A notice about one is told by Calendar, and opens the event with it.
 
 In [`web`](../drivers/calendar/web/index.ts), as an app of its own and inside the main one. It shows every calendar somebody can open over each other, wherever it lives in the tree.
 

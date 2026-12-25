@@ -4,12 +4,16 @@
 //! was empty when the demo took it, and that has our mark in it.
 
 use crate::post::Post;
-use crate::{Clock, Error, Filled, Large, Result, Size, fill_with};
+use crate::{Clock, Error, Filled, HashOf, Large, Result, Size, fill_with};
+use nbk_core::{Accounts, WayIn};
+use nbk_store::Store;
 use nbk_tree::Tree;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, TryLockError};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
 /// The file that says a folder is ours.
 const MARK: &str = "demo.json";
@@ -76,6 +80,10 @@ impl Demo {
             return Err(Error::NotOurs { at: folder });
         }
         let good = found.filter(|mark| mark.filled.is_some());
+        let codes = |mark: &Mark| mark.filled.as_ref().is_some_and(|it| !it.codes.is_empty());
+        if good.as_ref().is_some_and(|mark| !codes(mark)) {
+            return Err(Error::Old { at: folder });
+        }
         let mark = match good {
             Some(mark) => mark,
             None => {
@@ -177,17 +185,67 @@ impl Demo {
         self.post.is_some()
     }
 
-    /// Fills the tree in this folder, unless that was done before. `password` is
-    /// what the doors keep for [`PASSWORD`](crate::PASSWORD).
-    pub async fn fill(&mut self, tree: &Tree, password: &str) -> Result<&Filled> {
+    /// Makes the organization in this folder, unless that was done before. After
+    /// that the store can be opened like any other.
+    ///
+    /// `grow` opens a tree over the store it is given, with this
+    /// [`clock`](Self::clock).
+    ///
+    /// One that was interrupted is made again anyway, so nothing waits for the
+    /// disk on the way. All of it is flushed at the end.
+    pub async fn fill(
+        &mut self,
+        grow: impl FnOnce(Arc<Store>) -> nbk_core::Result<Tree>,
+        hash: HashOf,
+    ) -> Result<&Filled> {
         if self.mark.filled.is_none() {
+            let (store, filling) = Store::open_to_fill(&self.folder)?;
+            let store = Arc::new(store);
+            let tree = grow(store.clone())?;
             let Mark { size, large, .. } = &self.mark;
             let post = self.post.as_ref();
-            let filled = fill_with(tree, &self.clock, *size, large, post, password).await?;
+            let filled = fill_with(&tree, &self.clock, *size, large, post, hash).await?;
+            drop(tree);
+            close(store).await;
+            filling.finish()?;
+            // Only now, because this says that all of it is there.
             self.mark.filled = Some(filled);
             self.write()?;
         }
         Ok(self.mark.filled.get_or_insert_default())
+    }
+
+    /// Makes sure that everybody's code still opens the door, whatever somebody did
+    /// to their account while trying it.
+    pub async fn keep_codes(&self, tree: &Tree, hash: HashOf) -> Result<()> {
+        let codes = self.mark.filled.iter().flat_map(|filled| &filled.codes);
+        for (who, code) in codes {
+            // Somebody may have removed them, or given them another name.
+            let Ok(user) = tree.account(who).await else {
+                continue;
+            };
+            let hash = hash(code);
+            if !tree.way_in(&user.id).await?.codes.contains(&hash) {
+                let add = Box::new(move |way: &mut WayIn| {
+                    way.codes.push(hash);
+                    Ok(())
+                });
+                tree.change_way_in(&user.id, add).await?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Closes a store once nobody else has it. What a tree was still doing when it
+/// was dropped ends by itself, within moments. If it does not, the store is still
+/// in use, and finishing it says so.
+async fn close(store: Arc<Store>) {
+    for _ in 0..6_000 {
+        if Arc::strong_count(&store) == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
 
@@ -256,6 +314,14 @@ mod tests {
         assert_eq!(names(&folder), [MARK]);
         // Once it was, it stays.
         demo.mark.filled = Some(Filled::default());
+        demo.write().unwrap();
+        // One from when there were passwords is not opened, and not removed either.
+        let old = Demo::open(&folder, Size::Normal, &[]);
+        assert!(matches!(old, Err(Error::Old { .. })));
+        assert_eq!(names(&folder), [MARK]);
+        let mut filled = Filled::default();
+        filled.codes.insert("dana".into(), "dana-1".into());
+        demo.mark.filled = Some(filled);
         demo.write().unwrap();
         fs::write(folder.join("org.db"), "everything").unwrap();
         let again = Demo::open(&folder, Size::Normal, &[]).unwrap();

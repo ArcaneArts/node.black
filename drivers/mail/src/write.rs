@@ -51,7 +51,8 @@ pub(crate) async fn answer(work: &mut Work<'_>, old: &Record, input: &Fields) ->
     let account = crate::sync::account(work.cx).await?;
     let identities = work.all(Query::of("identity", 0)).await?;
     let own = account.iter().chain(&identities);
-    let own: BTreeSet<_> = own.map(|a| a.text("address").to_lowercase()).collect();
+    let mut own: BTreeSet<_> = own.map(|a| a.text("address").to_lowercase()).collect();
+    own.extend(crate::own::addresses(work.cx).await?);
     let texts =
         |field: &str| -> Vec<String> { old.texts(field).into_iter().map(str::to_owned).collect() };
     let received = [texts("to"), texts("cc")].concat();
@@ -61,11 +62,17 @@ pub(crate) async fn answer(work: &mut Work<'_>, old: &Record, input: &Fields) ->
     draft.set("how", Some(how));
     draft.flag("quote", true);
     draft.set("changed", Some(work.cx.now));
-    // From the address it was sent to.
-    let from = received.iter().find(|t| own.contains(&address::plain(t)));
+    // From the address it was sent to. The door knows it, also for a hidden copy.
+    let came = old.text(crate::arrive::CAME_TO).to_owned();
+    let mut to = [vec![came], received.clone()].concat().into_iter();
+    let from = to.find_map(|to| {
+        let plain = address::plain(&to);
+        let bare = crate::own::without_tag(&plain);
+        [plain, bare].into_iter().find(|one| own.contains(one))
+    });
     let from = match old.yes("mine") {
         true => Some(old.text("from").to_owned()),
-        false => from.map(|t| address::plain(t)),
+        false => from,
     };
     let from = from.filter(|f| own.contains(&f.to_lowercase()));
     let text = input
@@ -167,8 +174,14 @@ pub(crate) async fn send(
 pub(crate) fn stop(work: &mut Work<'_>, it: &Record) -> Result<()> {
     still_here(it)?;
     let mut it = it.clone();
-    it.set("state", Some("stopped"));
     work.say("stopped", &send::shown(&it));
+    if it.yes("some") {
+        // Some have it already, so it cannot be as if nothing had happened.
+        crate::own::stop(work, &mut it);
+        work.put(it);
+        return Ok(());
+    }
+    it.set("state", Some("stopped"));
     work.put(it);
     Ok(())
 }
@@ -185,6 +198,10 @@ fn still_here(it: &Record) -> Result<()> {
 /// Makes something in the outbox a draft again, for whoever asks.
 pub(crate) fn edit(work: &mut Work<'_>, it: &Record) -> Result<()> {
     still_here(it)?;
+    if it.yes("some") {
+        let why = "has reached some of them already. Stop it, and write another one";
+        return Err(Error::bad_input("on", why));
+    }
     let mut draft = written("draft", work.cx.new_id(), &it.fields);
     draft.set("changed", Some(work.cx.now));
     work.remove("outgoing", &it.id);
@@ -204,6 +221,7 @@ pub(crate) fn retry(work: &mut Work<'_>, it: &Record) -> Result<()> {
     it.set("at", Some(work.cx.now + wait));
     it.set("tries", None::<i64>);
     it.set("problem", None::<&str>);
+    crate::own::again(&mut it);
     work.say("retried", &send::shown(&it));
     work.wake("send", work.cx.now + wait);
     work.put(it);

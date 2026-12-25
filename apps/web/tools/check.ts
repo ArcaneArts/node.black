@@ -4,16 +4,22 @@
 
 import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollFrames, start, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
+import { ALONE } from './check-alone.ts';
 import { CALENDAR } from './check-calendar.ts';
 import { CHAT } from './check-chat.ts';
 import { CODE_CHECKS } from './check-code.ts';
+import { DOMAIN } from './check-domain.ts';
+import { EMBED } from './check-embed.ts';
 import { FILE } from './check-file.ts';
+import { LOG } from './check-log.ts';
 import { MAIL } from './check-mail.ts';
 import { NOTES } from './check-notes.ts';
 import { SEARCH } from './check-search.ts';
 import { SIGN_IN } from './check-sign-in.ts';
 import { TABLE } from './check-table.ts';
+import { FORM } from './check-form.ts';
 import { USER } from './check-user.ts';
+import { WAY_BACK } from './check-way-back.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
 const FOLDER = ['Open', 'Search inside', 'Share', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Move to trash'];
@@ -24,6 +30,22 @@ const heading = (page: Page, name: string) => page.getByRole('heading', { name, 
 const dialog = (page: Page) => page.getByRole('dialog');
 
 const CHECKS: Check[] = [
+  {
+    name: 'tree: back is not undone by the page it leaves', at: '/at/projects', on: desktop,
+    async run(page) {
+      await page.locator(row('crew')).dblclick();
+      await heading(page, 'crew');
+      // The moment between the new address and the new page, made long enough to
+      // have something happen in it.
+      await page.evaluate(() => Object.assign(document, { startViewTransition: (change: () => void) => { setTimeout(change, 700); return { ready: Promise.resolve() }; } }));
+      await page.evaluate(() => history.back());
+      await page.waitForURL(/\/at\/projects$/);
+      await other(page, 'dana', 'move', { ref: 'node:crew', name: 'team' });
+      await heading(page, 'projects');
+      await page.waitForTimeout(200);
+      same(new URL(page.url()).pathname, '/at/projects', 'the address');
+    },
+  },
   {
     name: 'tree: right-click, the button and the keyboard open the same menu', at: '/at/projects/api', on: desktop,
     async run(page) {
@@ -104,7 +126,7 @@ const CHECKS: Check[] = [
       await page.keyboard.type('oars');
       await page.keyboard.press('Enter');
       await page.locator(row('oars')).waitFor();
-      await page.locator('.nb-panel').getByText('Sam added oars').waitFor();
+      await page.locator('.nb-panel').getByText('Sam added it').waitFor();
       same(await page.locator('.nb-panel').getByText(/renamed/).count(), 0, 'renamed');
       same(await page.locator('[role=row][aria-selected=true] b').innerText(), 'oars', 'chosen row');
       const before = await page.locator('[role=row]').count();
@@ -294,11 +316,11 @@ const CHECKS: Check[] = [
       await heading(page, 'tide table, 2027 & later.md');
       await page.locator('.cm-activeLine', { hasText: 'Low at six.' }).waitFor();
       await page.waitForFunction(() => location.pathname.startsWith('/at/projects/api/code/main/docs/') && location.search === '?line=3');
-      await page.goto(new URL('/node/code%23pull/12', page.url()).href);
-      await page.getByText('Pull request 12 has no page yet').waitFor();
-      await page.waitForFunction(() => location.pathname === '/at/projects/api/code' && location.search === '?on=pull/12');
+      await page.goto(new URL('/node/code%23pull/water', page.url()).href);
+      await heading(page, 'Let the water rise and fall');
+      await page.waitForFunction(() => location.pathname === '/at/projects/api/code' && location.search === '?on=pull/water');
       await page.reload();
-      await page.getByText('Pull request 12 has no page yet').waitFor();
+      await heading(page, 'Let the water rise and fall');
     },
   },
   {
@@ -353,6 +375,23 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'sharing: a link for anybody is made, shown once, listed and ended', at: '/at/projects/boathouse?share=node:boathouse', on: desktop,
+    async run(page) {
+      await dialog(page).getByRole('button', { name: 'Make a link' }).click();
+      await dialog(page).getByText('nbk link /projects/boathouse').waitFor();
+      await dialog(page).getByRole('textbox', { name: 'What it is for' }).fill('For the press');
+      await dialog(page).getByRole('button', { name: 'Make the link' }).click();
+      await dialog(page).getByText(/\/open\/link_/).waitFor();
+      await dialog(page).getByRole('button', { name: 'Done' }).click();
+      const mine = dialog(page).getByText('For the press', { exact: true });
+      await mine.waitFor();
+      same(await dialog(page).getByText(/link_/).count(), 0, 'the key, a second time');
+      await mine.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'End it' }).click();
+      await mine.waitFor({ state: 'detached' });
+    },
+  },
+  {
     name: 'sharing: a folder that is closed while it is open says so, and does not look empty', at: '/at/projects/boathouse?me=lee', on: desktop,
     async run(page) {
       await heading(page, 'boathouse');
@@ -375,6 +414,20 @@ const CHECKS: Check[] = [
       await dialog(page).getByRole('button', { name: 'Ask for Write' }).click();
       const asked = await other(page, 'dana', 'get_access', { ref: 'node:boathouse' }) as { asked: { user: { id: string }; level: string }[] };
       same(asked.asked.map((one) => [one.user.id, one.level]), [['lee', 'write']], 'who asked');
+    },
+  },
+  {
+    name: 'sharing: editing on a phone stays in one sheet and Back keeps the filter', at: '/at/projects/api?share=node:api', on: phone,
+    async run(page) {
+      const find = dialog(page).getByRole('searchbox');
+      await find.fill('Le');
+      await dialog(page).getByText('Lee', { exact: true }).click();
+      same(await dialog(page).count(), 1, 'sheets');
+      await find.waitFor({ state: 'hidden' });
+      await dialog(page).getByRole('radio', { name: /Write/ }).waitFor();
+      await dialog(page).getByRole('button', { name: 'Back', exact: true }).click();
+      same(await find.inputValue(), 'Le', 'filter');
+      await dialog(page).getByText('Lee', { exact: true }).waitFor();
     },
   },
   {
@@ -452,7 +505,12 @@ const CHECKS: Check[] = [
       await page.evaluate(() => {
         const real = document.startViewTransition.bind(document);
         Object.assign(window, { moves: 0 });
-        document.startViewTransition = ((change: () => void) => { (window as unknown as { moves: number }).moves += 1; return real(change); }) as typeof document.startViewTransition;
+        // A page may crossfade, but rows and pictures must not move into the title.
+        document.startViewTransition = ((change: () => void) => {
+          if (document.querySelector('[style*="view-transition-name"]')) throw new Error('shared transition on navigation');
+          (window as unknown as { moves: number }).moves += 1;
+          return real(change);
+        }) as typeof document.startViewTransition;
       });
       const moves = () => page.evaluate(() => (window as unknown as { moves: number }).moves);
       const into = async () => { await page.locator(row('contracts')).dblclick(); await heading(page, 'contracts'); };
@@ -496,7 +554,7 @@ const CHECKS: Check[] = [
     async run(page) {
       const place = page.locator('.nb-side').getByRole('link', { name: /^Notices/ });
       same((await place.innerText()).replace(/\s+/g, ' '), 'Notices 3', 'count');
-      await page.getByText('wants access to boathouse, 10 times · 10:15').dblclick();
+      await page.getByText('wants access to boathouse, 10 times').dblclick();
       // Whoever is asked wants to answer, so sharing opens.
       await dialog(page).getByText('Share boathouse').waitFor();
       await page.keyboard.press('Escape');
@@ -553,4 +611,24 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...SEARCH, ...CALENDAR, ...FILE, ...MAIL, ...NOTES, ...CHAT, ...CODE_CHECKS, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));
+// One in a line, so that two people who add one do not meet here.
+const ALL = [
+  CHECKS,
+  ALONE,
+  WAY_BACK,
+  SEARCH,
+  CALENDAR,
+  FILE,
+  LOG,
+  EMBED,
+  MAIL,
+  NOTES,
+  CHAT,
+  CODE_CHECKS,
+  TABLE,
+  FORM,
+  DOMAIN,
+  USER,
+  SIGN_IN,
+];
+await runChecks(ALL.flat(), await start((to) => to.slice(1), { mode: 'made-up' }));

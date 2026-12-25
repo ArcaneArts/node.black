@@ -4,6 +4,7 @@
 use crate::bag::Bag;
 use crate::{Inner, hold, stored};
 use nbk_core::{Crumb, Error, Gate, NodeId, Reach, Ref, Result, Rev, Share, Spot, Time};
+use nbk_driver::Value;
 use nbk_store::Entry;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -78,6 +79,21 @@ impl Place {
     /// This node and every one above it, up to the top.
     pub fn up(&self) -> impl Iterator<Item = &Place> {
         std::iter::successors(Some(self), |place| place.above.as_deref())
+    }
+
+    /// This and all it is in that has a list of its own: what is limited, and the
+    /// folders of people.
+    pub fn lists(&self) -> impl Iterator<Item = &NodeId> {
+        let own = self.up().filter(|p| p.limited || p.bag.user.is_some());
+        own.map(|place| &place.id)
+    }
+
+    /// Whether somebody who is let in at a node gets in here as well. Something on
+    /// the way with a list of its own keeps them out, and so does the folder of a
+    /// person.
+    pub fn is_open_from(&self, node: &NodeId) -> bool {
+        let mut way = self.up().take_while(|place| place.id != *node);
+        self.is_in(node) && way.all(|place| !place.limited && place.bag.user.is_none())
     }
 
     /// Whether this is a node or somewhere below it.
@@ -209,8 +225,16 @@ impl Inner {
         entry: &Entry,
         above: Option<Arc<Place>>,
     ) -> Result<Arc<Place>> {
-        let shares = self.storage.shares(id.as_str());
-        let bag = self.storage.settings(id.as_str());
+        // Said by the same look that gave the revision. So a list of files, which
+        // hardly ever have either, is one question and not three for each.
+        let shares = match entry.shared {
+            true => self.storage.shares(id.as_str()),
+            false => Ok(BTreeMap::new()),
+        };
+        let bag = match entry.has_settings {
+            true => self.storage.settings(id.as_str()),
+            false => Ok(Value::Null),
+        };
         Ok(Arc::new(Place {
             id: id.clone(),
             rev: entry.rev,

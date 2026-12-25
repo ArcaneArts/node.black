@@ -296,3 +296,53 @@ async fn nonsense_does_not_hurt() {
     }
     server.stranger().get("/").await.ok();
 }
+
+/// Whoever has no access is answered from the head of a request. What comes after
+/// it must not be in the way of their next one, which may have the right key.
+#[tokio::test]
+async fn a_refusal_does_not_cost_the_next_request() {
+    let server = Server::start().await;
+    let key = server.core.key("sam", nbk_core::ConnectionKind::Key);
+    let ask = |key: &str, more: &str| {
+        format!(
+            "POST /v1/me HTTP/1.1\r\nHost: a\r\nAuthorization: Bearer {key}\r\n\
+             Content-Type: application/json\r\n{more}\r\n\r\n"
+        )
+    };
+    let mut line = say(&server, &ask("nbk_wrong", "Content-Length: 2")).await;
+    // It arrives a little later, as from every program that sends it by itself.
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    line.write_all(b"{}").await.expect("still listens");
+    let next = ask(&key, "Connection: close\r\nContent-Length: 2") + "{}";
+    line.write_all(next.as_bytes()).await.expect("still there");
+    let heard = hear(&mut line).await;
+    let answers: Vec<_> = heard.matches("HTTP/1.1 ").collect();
+    assert_eq!(answers.len(), 2, "{heard}");
+    assert!(heard.starts_with("HTTP/1.1 401"), "{heard}");
+    assert!(heard.contains("HTTP/1.1 200"), "{heard}");
+}
+
+/// One that would take too long is not waited for, and the answer says so.
+#[tokio::test]
+async fn a_refusal_of_something_large_says_that_the_line_ends() {
+    let server = Server::start().await;
+    for (more, most) in [
+        ("Content-Length: 900000000", 1),
+        ("Content-Length: 10\r\nExpect: 100-continue", 1),
+        // Never sends the rest.
+        ("Content-Length: 10", 10),
+    ] {
+        let ask = format!(
+            "POST /v1/me HTTP/1.1\r\nHost: a\r\nAuthorization: Bearer nbk_wrong\r\n{more}\r\n\r\n"
+        );
+        let began = Instant::now();
+        let heard = hear(&mut say(&server, &ask).await).await;
+        assert!(began.elapsed() < Duration::from_secs(most), "{more}");
+        assert!(heard.starts_with("HTTP/1.1 401"), "{more}: {heard}");
+        let head = heard.to_lowercase();
+        assert!(
+            head.contains("\r\nconnection: close\r\n"),
+            "{more}: {heard}"
+        );
+    }
+}

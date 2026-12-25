@@ -28,11 +28,25 @@ export interface KindWeb {
   screen?: Lazy<KindScreen>;
   /** A look at it, beside a list. Fill a `Look` from `@node-black/ui`. */
   look?: Lazy<{ node: Entry }>;
+  /** Itself in the middle of a text, alive, such as the coming days of a
+   * calendar: `![Harbor](node:k29x)` in a note. Start from `Embed` in
+   * `@node-black/ui`. Without it there is a card with its name and what is going
+   * on. Whoever reads the text sees only what they may see: the app asks for the
+   * node first, and draws nothing of yours for somebody without access. */
+  embed?: Lazy<KindEmbed>;
+  /** What somebody sees who only has a link to one, or to a folder with one in it.
+   * They have no account, and your driver is never asked anything: there is the
+   * node, and with `read` its contents. Leave out what is about people. Without
+   * it, the page says that it cannot be shown through a link. */
+  opened?: KindOpened;
   /** People who cannot open one still see what it is and can open its page,
    * such as somebody's account. The page gets a node whose `level` is null. */
   open?: true;
   /** A large picture, for a folder that is shown as pictures. */
   cover?: (node: Entry, address: AddressOf) => string | undefined;
+  /** Whether a name on the way to something it lists is only a word of its driver,
+   * such as the `inside` of an archive. The path on the screen leaves it out. */
+  unsaid?: (names: readonly string[], at: number) => boolean;
   /** What is going on with it, in a few words, for its row: `4 unread`. It is
    * made from the numbers and the health the driver reports. Without this, a
    * node that is stuck still says why. */
@@ -49,12 +63,33 @@ export interface KindWeb {
   adds?: { label: string; icon?: Icon; name: string } | { label: string; icon?: Icon; does: (folder: Entry) => void; in?: 'users' } | undefined;
 }
 
+/** A kind on the page behind a link for anybody. */
+export interface KindOpened {
+  screen: Lazy<{ node: Entry }>;
+  /** How much room it needs, as on a `Screen`. */
+  room?: (node: Entry) => 'normal' | 'reading' | 'full';
+  /** False if there is nothing to download. */
+  saves?: false;
+}
+
 export interface KindScreen {
   node: Entry;
   /** Which part of it somebody came for: the path of something its driver
    * lists, or a record. Going from one part to the next keeps the screen, and
    * asks nobody. `useAddress()(node, { at })` is where a part opens. */
   at: Part;
+}
+
+/** What stands after the node in the address of an embed. */
+export interface KindEmbed {
+  node: Entry;
+  /** Something its driver lists, such as `src/holds.rs` in a repository. Whether
+   * it is there, your screen has to ask. */
+  path: string | undefined;
+  /** Which part of it, or which one: `{ type: 'view', id: 'board' }` for
+   * `node:k29x#view/board`. People write these by hand too, so it may be
+   * anything. Show the whole thing if it makes no sense. */
+  part: { type: string; id: string } | undefined;
 }
 
 /** An app: every node of one kind or shape, wherever it lives, side by side.
@@ -69,6 +104,14 @@ export interface AppWeb {
   finds: { kind: string } | { shape: string };
   /** The whole app. */
   screen: Lazy<AppScreen>;
+  /** Its list has a field for searching at the top. Then an app that is only this
+   * one has no other button for it, and the list says how to look everywhere:
+   * `useEverywhere`. */
+  seeks?: true;
+  /** Somebody shared something from another app of their phone. It is kept, and
+   * then the app opens at `?new`, where it asks where that goes. Left out where
+   * an app has no use for it. */
+  takes?: (it: { text: string; files: readonly File[] }) => void;
   /** How many are waiting, for the number beside its name. It is made from the
    * status of everything the app finds. */
   count?: (all: readonly { node: Entry; status: Status }[]) => { count: number; loud?: boolean };

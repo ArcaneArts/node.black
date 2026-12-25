@@ -9,13 +9,13 @@ use crate::own::QUEUE;
 use crate::people::Me;
 use crate::{Inner, Tree, hold, stored};
 use nbk_core::{Error, Level, NodeId, Result, Rev, Time};
-use nbk_driver::{Change, Cx, Outcome, Undo, Value, When};
+use nbk_driver::{Arrival, Change, Cx, Outcome, Undo, Value, When};
 use nbk_store::{Base, By, Changed, Save};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
@@ -29,6 +29,9 @@ const LONGEST_PAUSE: Time = 60 * 60 * 1000;
 /// How often a run that depends on the whole node is worked out again at once,
 /// while others keep changing it. After that it waits like one that failed.
 const FASTER: u32 = 30;
+/// How long something that comes in waits for its turn at a node. Whoever brings
+/// it tries again later.
+const LINE: Duration = Duration::from_secs(60);
 /// How many changed records to look through at a time.
 const PAGE: usize = 500;
 /// How often something has to fail in a row before people are told.
@@ -48,6 +51,8 @@ pub(crate) struct Runs {
     looking: Mutex<()>,
     /// Runners that run by the clock, all the time, or after a change.
     chores: Mutex<HashMap<(String, String), Chore>>,
+    /// Runners that somebody outside gave a reason to run, by node.
+    pub asked: Mutex<HashSet<(String, String)>>,
     /// Runners that failed, and when to try again.
     failed: Mutex<HashMap<Whose, Failed>>,
     /// Runs that go on beside the turns at a folder.
@@ -88,9 +93,24 @@ struct Job {
     number: Option<i64>,
     often: Option<Often>,
     /// What to tell it in place of its memo.
-    told: Option<Value>,
+    told: Option<About>,
     /// What must not run twice at once.
     slot: Whose,
+}
+
+/// Something that only the core can tell a runner.
+pub(crate) struct Told {
+    pub node: String,
+    pub runner: String,
+    pub it: Value,
+}
+
+/// What a run is about, for one that is not about what it did before.
+enum About {
+    /// Something is over, or a program somewhere else said it.
+    Said(Value),
+    /// Something came in. Its bytes are not saved yet.
+    Came(Arrival, Arc<Vec<u8>>),
 }
 
 /// How a run went.
@@ -313,8 +333,67 @@ impl Inner {
 }
 
 impl Inner {
+    /// Finds every node that waits for something to happen elsewhere, and lets it
+    /// look for what it missed. Once for each.
+    fn find_listeners(&self) -> Result<()> {
+        let kinds = self.drivers.with_runners(|when| *when == When::Elsewhere);
+        let kinds: Vec<_> = kinds.iter().map(String::as_str).collect();
+        let mut after: Option<(String, String)> = None;
+        while !kinds.is_empty() {
+            let from = after
+                .as_ref()
+                .map(|(kind, id)| (kind.as_str(), id.as_str()));
+            let page = self.storage.of_kinds(&kinds, from, 500);
+            let page = page.map_err(|e| self.wrong(e))?;
+            let Some(last) = page.last() else { break };
+            after = Some((last.kind.clone(), last.id.clone()));
+            for entry in &page {
+                let id = stored::id(&entry.id)?;
+                if !hold(&self.listening).knows(&id) {
+                    self.hears_of(&id)?;
+                    self.wakes_for_news(&id);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Something happened. Whoever waits for that hears of it soon.
+    pub fn after_change_elsewhere(&self, changed: &Changed) {
+        if changed.only_for.is_some() || hold(&self.listening).is_empty() {
+            return;
+        }
+        let place = stored::id(&changed.node).and_then(|id| self.place(&id));
+        let Ok((place, _)) = place else { return };
+        let mut listeners = hold(&self.listening).at(&place);
+        listeners.remove(&place.id);
+        if let Some(own) = crate::errands::node_of(&changed.by) {
+            listeners.remove(&own);
+        }
+        for node in listeners {
+            self.wakes_for_news(&node);
+        }
+    }
+
+    fn wakes_for_news(&self, node: &NodeId) {
+        let Ok(entry) = self.storage.entry(node.as_str()) else {
+            return;
+        };
+        let known = self.drivers.find(&entry.kind);
+        let runners = known.into_iter().flat_map(|known| &known.kind.runners);
+        let (when, next) = (Often::Once, (self.clock)() + SOON);
+        for def in runners.filter(|def| def.when == When::Elsewhere) {
+            let key = (node.to_string(), def.id.clone());
+            let mut chores = hold(&self.runs.chores);
+            // One that is waiting stays, or something that happens all the time
+            // would put it off forever.
+            chores.entry(key).or_insert(Chore { when, next });
+        }
+    }
+
     /// Finds every node that has something to do by the clock.
     pub fn find_chores(&self) -> Result<()> {
+        self.find_listeners()?;
         let kinds = self
             .drivers
             .with_runners(|when| matches!(when, When::Every(_) | When::Always));
@@ -345,7 +424,7 @@ impl Inner {
             let when = match def.when {
                 When::Every(seconds) => Often::Every(Time::from(seconds.max(1)) * 1000),
                 When::Always => Often::Always,
-                When::Changed | When::Asked => continue,
+                When::Changed | When::Asked | When::Elsewhere | When::Arrives => continue,
             };
             let mut chores = hold(&self.runs.chores);
             let known = chores.entry((node.to_owned(), def.id.clone()));
@@ -400,7 +479,11 @@ impl Inner {
                 slot: Whose::default(),
             });
         }
-        for ((node, runner), chore) in &*hold(&self.runs.chores) {
+        let asked = std::mem::take(&mut *hold(&self.runs.asked));
+        for ((node, runner), chore) in &mut *hold(&self.runs.chores) {
+            if asked.contains(&(node.clone(), runner.clone())) {
+                chore.next = now;
+            }
             if chore.next <= now {
                 jobs.push(Job {
                     node: node.clone(),
@@ -513,35 +596,93 @@ impl Inner {
         hold(&self.runs.running).remove(&job.slot);
     }
 
-    /// Tells the driver of a node that a call there is over.
-    pub fn end_call(&self, over: Over) {
-        let told = match serde_json::to_value(&over.it) {
-            Ok(told) => told,
-            Err(e) => return (self.trouble)(&format!("a call that cannot be written: {e}")),
-        };
+    /// Gives something to a node that came in for it from outside. It is saved
+    /// when this returns.
+    pub fn arrives(&self, node: &str, arrival: &Arrival, bytes: &Arc<Vec<u8>>) -> Result<()> {
+        let entry = self.storage.entry(node).map_err(|e| self.wrong(e))?;
+        let kind = &self.drivers.get(&entry.kind)?.kind;
+        let runner = kind.runners.iter().find(|def| def.when == When::Arrives);
+        let nothing = || Error::unsupported(format!("bringing something to {}", kind.name));
         let mut job = Job {
-            node: over.node.to_string(),
-            runner: over.runner.clone(),
+            node: entry.id.clone(),
+            runner: runner.ok_or_else(nothing)?.id.clone(),
             user: None,
             through: None,
             number: None,
             often: None,
-            told: Some(told),
+            told: Some(About::Came(arrival.clone(), bytes.clone())),
+            slot: Whose::default(),
+        };
+        job.slot = job.whose();
+        let place = self.place(&stored::id(node)?)?.0;
+        self.has_room_for_door(&place, bytes.len() as u64)?;
+        let until = Instant::now() + LINE;
+        let busy = || Error::Unavailable {
+            what: "a node that is busy".into(),
+        };
+        loop {
+            // One after the other, or two of a conversation would not see each
+            // other.
+            if !hold(&self.runs.running).insert(job.slot.clone()) {
+                if Instant::now() > until {
+                    return Err(busy());
+                }
+                std::thread::sleep(Duration::from_millis(20));
+                continue;
+            }
+            let done = self.try_job(&job);
+            hold(&self.runs.running).remove(&job.slot);
+            match done {
+                Ok(Done::Ran) => return Ok(()),
+                Ok(Done::Nothing) => return Err(Error::not_found(format!("node {node}"))),
+                // Somebody changed the same thing at that moment.
+                Ok(Done::Later | Done::Faster) | Err(Error::Conflict { .. })
+                    if Instant::now() < until => {}
+                Ok(_) => return Err(busy()),
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    /// Tells the driver of a node that a call there is over.
+    pub fn end_call(&self, over: Over) {
+        let it = match serde_json::to_value(&over.it) {
+            Ok(it) => it,
+            Err(e) => return (self.trouble)(&format!("a call that cannot be written: {e}")),
+        };
+        let told = Told {
+            node: over.node.to_string(),
+            runner: over.runner.clone(),
+            it,
+        };
+        if let Err(e) = self.tell_runner(told) {
+            self.call_over_later(over, &e);
+        }
+    }
+
+    /// Runs a runner by itself, right now, with something that only the core can
+    /// tell it. An error if it is busy, and whoever asked tries again.
+    pub fn tell_runner(&self, told: Told) -> Result<()> {
+        let mut job = Job {
+            node: told.node,
+            runner: told.runner,
+            user: None,
+            through: None,
+            number: None,
+            often: None,
+            told: Some(About::Said(told.it)),
             slot: Whose::default(),
         };
         job.slot = job.whose();
         if !hold(&self.runs.running).insert(job.slot.clone()) {
-            // Another one there is over at the same moment.
-            let busy = Error::Unavailable {
+            // Another one there was told something at the same moment.
+            return Err(Error::Unavailable {
                 what: "the runner".into(),
-            };
-            return self.call_over_later(over, &busy);
+            });
         }
         let done = self.try_job(&job);
         hold(&self.runs.running).remove(&job.slot);
-        if let Err(e) = done {
-            self.call_over_later(over, &e);
-        }
+        done.map(drop)
     }
 
     fn try_job(&self, job: &Job) -> Result<Done> {
@@ -622,7 +763,19 @@ impl Inner {
             let memo = match job.user {
                 Some(_) => Value::Null,
                 None => match &job.told {
-                    Some(told) => told.clone(),
+                    Some(About::Said(told)) => told.clone(),
+                    Some(About::Came(arrival, bytes)) => {
+                        let mut bytes = bytes.as_slice();
+                        let held = self.storage.put_blob("messages", &mut bytes);
+                        let held = held.map_err(|e| self.wrong(e))?;
+                        let arrival = Arrival {
+                            blob: held.blob().id.clone(),
+                            ..arrival.clone()
+                        };
+                        eyes.hold(held);
+                        let told = serde_json::to_value(arrival);
+                        told.map_err(|e| Error::broken(e.to_string()))?
+                    }
                     None => {
                         let memo = self.storage.memo(&job.node, &job.runner);
                         memo.map_err(|e| self.wrong(e))?
@@ -763,6 +916,7 @@ impl Inner {
             only_for: run.by.user.clone().filter(|_| vetted.personal),
             // It may have told another server.
             undo: Undo::Never,
+            needs: None,
         });
         drop(along);
         let saved = saved.map_err(|e| self.wrong(e))?;

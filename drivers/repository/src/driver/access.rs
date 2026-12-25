@@ -4,7 +4,8 @@
 //! some branches: what nobody may do to them, whatever their level. The same
 //! rules hold for a push and for every action that moves a branch.
 
-use super::kind::RULE;
+use super::kind::{MIRROR, RULE};
+use super::releases;
 use super::tips::HEADS;
 use crate::git::{Id, RefChange, Repo};
 use nbk_driver::*;
@@ -34,9 +35,9 @@ pub struct Gate {
     pub ways: Vec<String>,
 }
 
-/// The rules that hold for one person.
+/// The rules that hold for one person, and the tags that releases are about.
 #[derive(PartialEq)]
-pub struct Rules(Vec<Rule>);
+pub struct Rules(Vec<Rule>, Vec<String>);
 
 impl Rules {
     pub async fn of(cx: &Cx) -> Result<Self> {
@@ -58,7 +59,14 @@ impl Rules {
                 ways: texts(rule, "ways"),
             })
             .collect(),
+            releases::tags(cx).await?,
         ))
+    }
+
+    /// The same, but the releases of these tags do not hold them.
+    pub fn without(mut self, tags: &[String]) -> Self {
+        self.1.retain(|tag| !tags.contains(tag));
+        self
     }
 
     fn on(&self, branch: &str) -> impl Iterator<Item = &Rule> {
@@ -89,6 +97,12 @@ impl Rules {
     /// wanted it.
     pub fn allow(&self, repo: &Repo, change: &RefChange) -> std::result::Result<(), String> {
         let Some(branch) = change.branch_name() else {
+            if let Some(tag) = change.tag_name()
+                && change.old.is_some()
+                && self.1.iter().any(|released| released == tag)
+            {
+                return Err(format!("{tag} is a release, so it stays where it is"));
+            }
             let known = change.tag_name().is_some() || change.name.starts_with("refs/notes/");
             return if known {
                 Ok(())
@@ -165,10 +179,15 @@ fn texts(record: &Record, field: &str) -> Vec<String> {
 
 /// Only an Admin decides what is protected, also from a device that was offline.
 pub fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
-    let rules = edits
-        .iter()
-        .filter_map(Edit::record)
-        .any(|r| r.kind == RULE);
+    // Where a password is sent is decided by an Admin as well.
+    let moved = |edit: &Edit| {
+        let address = |r: &Option<Record>| r.as_ref().map(|r| r.text("address").to_owned());
+        address(&edit.before) != address(&edit.after)
+    };
+    let rules = edits.iter().any(|edit| {
+        let kind = edit.record().map_or("", |record| record.kind.as_str());
+        kind == RULE || kind == MIRROR && moved(edit)
+    });
     if rules && cx.caller.user.is_some() && cx.caller.level < Level::Admin {
         let needs = Level::Admin;
         return Err(Error::NoAccess { needs });

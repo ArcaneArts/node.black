@@ -122,7 +122,7 @@ export function Where({ app, device, finds, onFound }: {
           return wrong === undefined ? undefined : { address: wrong };
         }}
       >
-        {open && <Strip title={`${hostOf(open.address)} is not protected.`}>Anybody on the same network can read what you do there, and your password. That is fine at home, and nowhere else.</Strip>}
+        {open && <Strip title={`${hostOf(open.address)} is not protected.`}>Anybody on the same network can read what you do there, and take over your sign-in. That is fine at home, and nowhere else.</Strip>}
       </Form>
       <Text quiet small>Whoever runs it knows the address. An invitation is a link, and has it inside.</Text>
     </Front>

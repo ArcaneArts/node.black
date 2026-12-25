@@ -40,6 +40,7 @@ mod graph;
 mod id;
 mod import;
 mod merge;
+mod mirror;
 mod objects;
 mod path;
 mod refs;
@@ -59,6 +60,7 @@ pub use error::{Error, Result};
 pub use graph::Strand;
 pub use id::Id;
 pub use merge::{Check, Conflict, Conflicts, How, Merge, Merged, Part, Side, Solved};
+pub use mirror::{Carry, Mirrored, Request};
 pub use path::RepoPath;
 pub use refs::{Branch, Branches, Move, RefChange, Tag};
 pub use search::{Found, FoundLine, Matches, Search};
@@ -101,6 +103,13 @@ impl Git {
     /// read. If this fails, nothing is left behind.
     pub fn import(&self, from: &Path, folder: &Path) -> Result<Repo> {
         import::import(self, from, folder)
+    }
+
+    /// Makes a repository beside another one, or opens it if it is there. It
+    /// can use every object of the other one, and the other one knows nothing
+    /// about it.
+    pub fn beside(&self, other: &Path, folder: &Path) -> Result<Repo> {
+        import::beside(self, other, folder)
     }
 
     /// Opens a bare repository.

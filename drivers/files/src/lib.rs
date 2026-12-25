@@ -8,13 +8,16 @@
 //! | `text.md` | Its text as Markdown, for an AI or for reading along |
 //! | `about.json` | What it is, by its contents, and what a picture or a song says about itself |
 //! | `small.jpg` | A small copy of a picture, the cover of a song, or the picture some documents bring |
+//! | `preview.jpg` | A copy of a picture that every browser can show, as large as it or nearly |
+//! | `plays.mp4`, `plays.m4a` | A copy of a film or a song that every browser plays. `plays.json` has it made, and says how far it is. |
 //! | `inside/…` | The files in an archive |
 //! | `parts/…` | The files that came with a letter |
 //! | `mails/…` | The letters in a mailbox, each like a `.eml` |
 //!
 //! A file in an archive, a letter or a mailbox has the same things below it.
 //!
-//! `table/0/100` is a hundred rows of the first sheet of a table, from row 100
+//! `log.json` and `log/…` are for reading and searching a log of any length, see
+//! `log.rs`. `table/0/100` is a hundred rows of the first sheet of a table, from row 100
 //! on, as JSON. `letter.json` is a letter with its page made safe, and
 //! `people.json` everybody in a file with contacts. They are for a screen and are
 //! not listed.
@@ -22,15 +25,19 @@
 mod below;
 mod kept;
 mod letters;
+mod log;
 mod reader;
 mod room;
+mod spots;
 
 use kept::Kept;
 use nbk_driver::*;
+use nbk_formats::film::Films;
 use nbk_formats::kind::{self, Group};
 use nbk_formats::{Apart, Error as Unread};
 use reader::Reader;
 use room::{Held, Room};
+use spots::Spots;
 
 /// Adds the `folder` and `file` kinds.
 #[derive(Debug, Clone, Default)]
@@ -38,6 +45,8 @@ pub struct Files {
     reader: Reader,
     room: Room,
     kept: Kept,
+    spots: Spots,
+    films: Option<Films>,
 }
 
 /// How much of a plain text search gets to see. Nobody looks for a word in the
@@ -51,6 +60,13 @@ impl Files {
     /// right here, which is only for phones and tests.
     pub fn apart(mut self, apart: Apart) -> Self {
         self.reader = Reader::Apart(apart);
+        self
+    }
+
+    /// Makes copies of films that a browser does not play, if a program for that is
+    /// installed. Without this there are none.
+    pub fn films(mut self, films: Films) -> Self {
+        self.films = Some(films);
         self
     }
 }
@@ -124,7 +140,9 @@ impl Driver for Files {
             Ok(found) => {
                 // The title inside is worth finding, and people know a file by
                 // its name.
-                let title = found.title.filter(|t| *t != piece.title);
+                let begins: String = found.text.chars().take(400).collect();
+                let title = found.title;
+                let title = title.filter(|t| *t != piece.title && !begins.contains(t.as_str()));
                 piece.text = title
                     .into_iter()
                     .chain([found.text])
@@ -152,17 +170,38 @@ impl Driver for Files {
         after: Option<&str>,
         limit: usize,
     ) -> Result<Vec<Thing>> {
+        for _ in 0..AGAIN {
+            match self.below(cx, at, after, limit).await {
+                Err(Error::Conflict { .. }) => {}
+                done => return done,
+            }
+        }
         self.below(cx, at, after, limit).await
     }
 
     async fn read(&self, cx: &Cx, at: &str) -> Result<Body> {
-        self.read_below(cx, at).await
+        self.read_from(cx, at, 0).await
+    }
+
+    async fn read_from(&self, cx: &Cx, at: &str, from: u64) -> Result<Body> {
+        // Whoever reads on from the middle has the beginning of the one before.
+        for _ in (0..AGAIN).take_while(|_| from == 0) {
+            match self.read_below(cx, at, from).await {
+                Err(Error::Conflict { .. }) => {}
+                done => return done,
+            }
+        }
+        self.read_below(cx, at, from).await
     }
 }
 
+/// How often it begins again if somebody saves the file while it is being read. They
+/// asked for the file as it is, and that is the new one.
+const AGAIN: usize = 4;
+
 /// `2026-12-24T12:30:00`, with a `Z` if it is in UTC. A camera only knows its own
 /// clock, so without one it may be some hours off.
-fn moment(text: &str) -> Option<Time> {
+pub(crate) fn moment(text: &str) -> Option<Time> {
     let at: jiff::civil::DateTime = text.trim_end_matches('Z').parse().ok()?;
     let at = jiff::tz::TimeZone::UTC.to_timestamp(at).ok()?;
     Some(at.as_millisecond())

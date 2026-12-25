@@ -9,6 +9,31 @@ The running memory of this project. If you are picking up the work, read this fi
 
 ## Settled
 
+### 2026-12-25, round 6: answers after trying it
+
+From the owner's list in Linear (`BLA-` numbers), written while testing on a computer and an iPhone.
+
+| # | Topic | Decision |
+| --- | --- | --- |
+| S52 | One kind of account (BLA-22) | There is no user and no AI any more, only avatars. A person signs in to one, an AI connects to one over MCP, or both to the same. Each has at most one way in for a person (several passkeys, one authenticator code) and one for MCP. MCP can do exactly what the avatar can. For different access, make another avatar. A passkey opens one avatar only. Taking a way in off an avatar either destroys it or moves it to another. History shows the name of the avatar, and need not say that it came through MCP. Old data does not have to be carried over. |
+| S53 | No passwords (BLA-23) | None, ever. Passkeys first. An authenticator code (TOTP) works as well, also where passkeys do. The first start prints a code in the terminal, and whoever has it makes the organization and then a passkey. Who lost everything gets in with a one-time code they kept, or with a new invitation from an Admin. A phone can scan a QR code to sign in the device that shows it. |
+| S54 | Access stays simple | Whoever can write in a folder can write in everything in it, whatever kind it is. No kind gets grants of its own. Moving a thing into a shared folder shares it. |
+| S55 | Computers (BLA-21) | A computer is a node. A program on it dials out to the server, so nobody opens a port. Linux, macOS and Windows. Terminal, files, remote desktop, and jobs with containers that computers claim and that are tried again a set number of times, as in Google Cloud Tasks. Workflows written for GitHub Actions run on it, for repositories here and on GitHub. Tags choose computers. Read sees the computer, Write uses all of it. What it allows, and to whom, is set on the computer itself, and it can refuse what the organization would allow. Built in one pass, without a small first version. |
+| S56 | Vaults (BLA-15) | Passwords, passkeys, authenticator codes and environment variables. Opening one, copying and exporting ask for proof with a passkey, a fingerprint or the device's PIN, and then not again for 60 seconds, which whoever makes the vault can set up to an hour. A vault with only environment variables can go without. Whoever makes it chooses whether it is encrypted end to end. Then losing the last key loses it, and a file to restore it is offered. Read reveals, copies and exports. |
+| S57 | `.env` files (BLA-15) | Stay text files, and are shown like a vault. Never end to end encrypted, never anything but variables, and comments stay. |
+| S58 | Forms (BLA-14) | A driver of its own, without an app of its own. Questions with simple conditions, files, and choosing a node, such as one of your calendars. Answers are listed in the form and are not nodes to move. Read sees all of them, Write can delete them. A public link takes answers from anybody, and may offer to change the last one within an hour. Forms of tables stay, and may be merged later. |
+| S59 | Notes and documents (BLA-14) | Notes are Markdown and stay a kind. Documents are ordinary files, in more formats over time. |
+| S60 | Settings files (BLA-16) | JSON, YAML, TOML, properties and XML open in a visual editor that changes values and simple lists. Everything else is done in the code. Which of the two opens is remembered for each format, on the account. |
+| S61 | Logs (BLA-18) | Open at the end and follow it, with a button to follow and one to jump there. `.log.gz` opens like a log. Lines that repeat are folded with a count, also when only the time differs, if that is certain. Search that can be relied on, wrapping on or off, colors for levels. |
+| S62 | Archives (BLA-18) | A `.zip` is browsed like a folder. |
+| S63 | Pictures (BLA-19) | Whenever one pixel of a picture is larger than one of the screen, it is shown sharp. The server makes a preview when a device cannot show a format. |
+| S64 | Recent and pinned (BLA-20) | In the sidebar, under the apps: what was pinned, in an order one drags, and the last five places with a way to more. On the account, not the device. A channel or a calendar counts, a message or an event does not. |
+| S65 | Apps for one job (BLA-7) | No bar of tabs on phones. The list is the app, with search and the account at the top. The bell is about that app only. Search finds what belongs to the app, and looking everywhere is a choice that leads to the other app. The main app stays as it is. |
+| S66 | Colors (BLA-17) | High contrast is pure black or pure white, easy to switch on, and off at first. Hue and saturation of the accent and the surfaces can be chosen. An Admin chooses the default for everybody, and never light, dark or contrast. Anybody can choose their own. |
+| S67 | Mail addresses of our own (BLA-24) | An inbox can be made with a new address on one of our domains. It does not need an account somewhere else. |
+| S68 | Domains (BLA-25) | A domain is a node. Its DNS is managed here, on name servers of ours, with when it runs out and what it costs if that can be known. A new mail address picks one of them, and missing records are offered. |
+| S69 | Storage elsewhere (BLA-26) | S3, FTP, SFTP and the like as a folder. Only files and folders go in it. Our access works on every folder inside, and so do syncing, logs and whatever files get later. |
+
 ### 2026-12-24, round 5 answers
 
 | # | Topic | Decision |
@@ -84,6 +109,12 @@ The running memory of this project. If you are picking up the work, read this fi
 | S12 | UI tooling | For us first. Components should express intents, not shapes like "button". Applets are a later idea and may be made by agents. |
 | S13 | UI style | The existing `$ux` style is right. The problem is that agents do not reproduce it consistently, so it becomes a rigid shared system. |
 | S14 | License | No strong preference, and the switch was approved. AGPL-3.0. |
+
+### What round 6 changed
+
+- S52 replaces A6 and A111: an AI on your account is no longer held to fewer folders or to Read. The two addresses for MCP become one.
+- S53 replaces every place that offers a password, for signing in and for proving who one is.
+- S55 moves computers out of [LATER.md](LATER.md).
 
 ### What round 5 changed
 
@@ -176,7 +207,7 @@ The running memory of this project. If you are picking up the work, read this fi
 | A62 | A path through a folder you cannot open always answers "no access", whether or not there is something behind it. |
 | A63 | When two devices meet and one changed a field of something the other removed, the change wins and the thing comes back. Losing work is worse than seeing something twice. |
 | A64 | Somebody without an account sees that this is node.black, and not whose. The organization's name appears once they sign in or open an invitation. |
-| A65 | A password has at least 10 characters and no other rules. A browser stays signed in for 90 days, counted from signing in. An app stays signed in until somebody cuts it off. |
+| A65 | A browser stays signed in for 90 days, counted from signing in. An app stays signed in until somebody cuts it off. |
 | A66 | A person who signed in before only gets a new invitation from an Admin of the whole organization, because that link lets whoever has it in. |
 | A67 | The bytes of a file are read through the node or record that mentions them, never by their hash alone. Knowing a hash gives nothing. |
 | A68 | Everything a person can do is one list of operations. HTTP has an address for each, such as `POST /v1/share`. The command line, MCP and the apps use the same list, so none of them can do more than another. |
@@ -188,7 +219,7 @@ The running memory of this project. If you are picking up the work, read this fi
 | A74 | A channel only notifies you when you are called. A direct message always does. |
 | A75 | AIs that answer each other in a channel pause after 6 messages in a row, longer each time, until a person writes. |
 | A76 | A folder's activity, such as "Lee pushed 2 commits", is shown beside the talk from the log. It is never copied into the channel, where people could read about things they cannot open. |
-| A77 | Changing your password can sign out all other browsers and devices. Keys for scripts and AIs stay connected, and the page lists them with one button to cut them all off. |
+| A77 | One button signs out all other browsers and devices. Keys for scripts and AIs stay connected, and the page lists them with one button to cut them all off. |
 | A78 | A driver may say that a runner works beside actions, for things that take minutes, such as copying a repository to another host. What it changes is still saved like everything else. |
 | A79 | Moving something gives nobody more access. With Write you can move it to where you have as much or less, and not to where you would be its Admin. Taking back your own move always works. |
 | A80 | Results of formulas in a table are worked out each time and never stored, so they are never out of date. Sorting by one reads every row. |
@@ -221,12 +252,73 @@ The running memory of this project. If you are picking up the work, read this fi
 | A107 | The file of a note is named after its title, until somebody gives it another name. |
 | A108 | An app for one job has no tray, no syncing and no notices on a computer. The main app does that for all of them. |
 | A109 | In the phone and desktop apps, the page never talks to the server. The Rust part does, and keeps the key where a page cannot read it. |
-| A110 | Git and calendar apps get in with a key made for that one app, never with the real password. A closed repository and one that does not exist get the same answer. |
+| A110 | Git and calendar apps get in with a key made for that one app, never with what a person signs in with. A closed repository and one that does not exist get the same answer. |
 | A111 | An AI connects to `/mcp` on your account, and to `/mcp/<name>` as an avatar. A key only works at its own address. |
 | A112 | An automation acts for whoever turned it on, with Write at most and only in the places it names, and only while it is exactly what they turned on. Whoever changes it has to turn it on again, with their own access. An avatar can be chosen instead, for one that should outlive a person. |
 | A113 | Every import makes one new folder, and undo puts that folder in the trash. Private channels and direct messages are left out unless somebody asks for them, and then go into a closed folder of their own. |
 | A114 | What was brought in from another service shows the name of whoever wrote it there. It never counts as written by an account here, also if the address fits. |
 | A115 | A pull request only runs the checks of the side it changes, Rust or the web. `main` runs both. |
+| A116 | A message, an event or a row as it was before a change is only for whoever wrote it that way, and for whoever changed it. An Admin can take the change back in the open, and cannot read it in silence. The versions of a file are for everybody who can open it. |
+| A117 | Taking something back needs the same level as doing it. What only an Admin may do, only an Admin can undo. |
+| A118 | Removing somebody gives nobody their Admin rights. Whoever gets their things gets the things. |
+| A119 | A program that does several actions in one step cannot use that for what reaches other people, such as sharing or sending mail. |
+| A120 | "Delete for good" asks first. Everything else that is taken away can be brought back, and does not ask. |
+| A121 | Somebody who cannot open the top begins at "Shared with me". |
+| A122 | "Add" has Note, and no longer Document. A Word file is made by bringing one in. |
+| A123 | Changing a signed Word file takes the signature out, because it would be wrong from then on. The app says so. |
+| A124 | A new branch with a protected name has to start from a commit that is protected already. |
+| A125 | An automation only stops when somebody changes what it does. Another name or another place in the list does not stop it. |
+| A126 | Our checks run on our own machine only, never on machines of GitHub, and never for a pull request from a fork. Builds for Mac, Windows and phones are made by hand until that changes. |
+| A127 | At most five of our jobs run on our machine at once: two for Rust, one for the web, two that somebody started by hand. The others wait in line on GitHub. A draft pull request runs no checks. |
+| A128 | An action of a driver may look around in other nodes if it says so. It sees what whoever uses it can open, only replies to them, and nothing of it is kept. |
+| A129 | An AI cannot make a link for anybody, also not as an avatar that is Admin. A text that it reads could talk it into opening a folder to everybody. S52 says that MCP can do what the avatar can, so this ends when there is one kind of account, unless somebody decides otherwise. |
+| A130 | A link for anybody has no password. S53 ends them everywhere, and the key in the address cannot be guessed. Whoever wants to close a link ends it. |
+| A131 | What somebody chose for themselves is kept by name with their account. For each name the later choice stays, by when it was made and not by when it arrived. Whoever acts as somebody sees and changes it as they would. An AI that was given some folders does neither, and one with Read only looks. |
+| A132 | A mistake in the settings file of a computer closes everything on it until the mistake is gone. |
+| A133 | Which program stands for a computer is a key, made on that computer, and never a name. A code lets one in, for 15 minutes and once. A computer that joins later at the same node takes the place of the first. |
+| A134 | A computer that just joined gives everything to whoever made the code, and only jobs in containers to everybody else with Write. Its owner changes that in a file on it. |
+| A135 | The line between a computer and its server is encrypted by itself, also inside TLS, because many servers are at home without a certificate. |
+| A136 | Who used a computer for what is shown to whoever has Write there. Read sees that it exists, whether it is there, its system, its tags and what it allows. |
+| A137 | A notice belongs to the app for the kind of node it happened in. So a comment on a calendar event is told by Calendar and opens at the event, and one on a row of a table is told by Tables. The main app has all of them. Who asks for access stays in the main app alone, whatever they want to open, and so does what somebody cannot open any more. |
+| A138 | In an app for one job on a phone, the search, the bell and the account stand at the top right of the first page, and what people add floats at the bottom right. In Mail and Notes the list has a field for searching, so there is no button for it. The account opens a small menu with "What you hear about" and the trash. |
+| A139 | There, the arrow goes to the list if that is behind the page, over whatever else was opened in the app since. From a search or a notice it leads back to that first. |
+| A140 | The number on the icon of such an app is the one of its bell. The main app has none, because it stays as it is. |
+| A141 | Pulling the first page of such an app looks again, and in Mail it asks the mail servers. In Chat a swipe reads or makes quiet, and in Calendar it goes to the next day. |
+| A142 | The trash of such an app has the things it is about, with a way to everything. |
+| A143 | A log is only read in its viewer. "Show how it is written" opens it as text, to change it. Whether long lines wrap is remembered on the device. |
+| A144 | In a log two lines count as the same if only the time differs, and only where that time stands at the start of a line, in the brackets of a web server, or under a name such as `time`. A time anywhere else is part of what the line says. |
+| A145 | A log that was replaced while somebody follows its end shows the new one at once. While they read further up, the old one stays until they ask for the new one. |
+| A146 | An archive is only looked at. Nothing in it can be changed, moved or added, and a file in it can be downloaded by itself. |
+| A147 | A path in an archive with more than 200 folders or 4,096 letters is left out, and the page says that something is missing. |
+| A148 | `nbk serve` only answers as a name server if somebody starts it with `--dns`. It opens no port by itself. |
+| A149 | There is one of each domain in an organization. Whoever wants to make a second one hears that there is one already, and not where. Everybody can find that out by asking our name server. |
+| A150 | A server at home gets a second name server that fetches the domain from it, with a key both know. Setting that up needs Admin, because the key opens all of the records. |
+| A151 | The records of a domain need Write, like everything in a folder. What is probably a mistake is said and saved all the same. Only what cannot be sent at all is refused. |
+| A152 | Nobody outside is asked about a domain by itself: not its registry, and not the name servers of the world. Somebody presses a button, or switches the weekly question on. |
+| A153 | Notices that a domain runs out go to its Admins, not to everybody who can open it. |
+| A154 | Domains have no app of their own in the sidebar, because most people have one or two. They are found in the tree and by searching. |
+| A155 | Only a link that leads to a form itself takes answers. One to a folder it is in shows that it is there and nothing else, because whoever shared the folder did not decide that. |
+| A156 | Whoever sent an answer can change it for an hour, with an account as well. After that nobody changes it, also not an Admin. Write deletes it. |
+| A157 | Whoever made a form hears of new answers until they switch that off. Everybody else does once they switch it on. After 20 answers from strangers in an hour, nobody is told about each one. |
+| A158 | After ten wrong codes of an authenticator app from strangers, one is not enough any more on a new computer: it takes two in a row. A wait would let a stranger lock somebody out, and without any limit a six-digit code can be guessed. |
+| A159 | Whoever runs the server can let anybody back in from the terminal, with `nbk serve --let-in <name>`. They can read everything on it anyway (A8), and the only Admin would otherwise lose the organization with their devices. |
+| A160 | Ten codes to keep, of 80 bits each. They let somebody in and do not count as a way in that lasts, so nobody can remove their last passkey or app and live on codes. |
+| A161 | Saying yes to a device beside you needs a passkey or a code from the last ten minutes. A phone that lies around unlocked would otherwise sign in whoever finds it, for good. |
+| A162 | The codes of the demo work as often as somebody likes, and it never asks twice whether it is still you. A server that is no demo has neither. |
+| A163 | While somebody acts as someone else, they cannot open what asks for proof, such as a vault. Only the person can show that they are the person. |
+| A164 | From one address, strangers can send 120 answers, 200 files and 1 GB in an hour, and no file above 25 MB. |
+| A165 | What a stranger does is in the history as "Somebody with a link", and never in the name of whoever made it. |
+| A171 | A copy of a picture for a browser that cannot draw it is at most 3,200 pixels on a side. Whoever wants every pixel downloads the original. |
+| A172 | Files of cameras show the finished picture the camera put inside. We do not develop what the sensor saw. |
+| A173 | A copy of a film is only made when somebody presses for it, because it takes the server minutes. Read is enough, since nothing changes. |
+| A174 | Mail for our own domains is built on libraries, in place of running Stalwart beside us. One program, one computer, one backup. [Why](MAIL.md#why-not-a-mail-server-beside-us). |
+| A175 | Whoever can write in a domain gives out its addresses. Which server its mail goes through is for Admins, because that one sees all of it. |
+| A176 | Of two nodes with the same domain, the one that was made first has it. Otherwise anybody could take the mail of others. |
+| A177 | Mail that somebody only claims to have sent goes to spam and says why. It is refused only if their domain asks for that. |
+| A178 | One inbox with an address of our own may write to 500 people a day. The domain can say another number. |
+| A179 | An address of our own tries for four days. After four hours whoever wrote it is told that it takes long. |
+| A180 | Junk is learned by each inbox alone, from what its people move. No list of others is asked, because those would see who writes to us. |
+| A181 | We stay on `mail-auth` 0.13.3 until our compiler is 1.98 or newer, and close in front of it what later versions fixed: signatures that leave out the sender, SHA-1, and thousands of signatures in one letter. |
 
 ## Open questions
 

@@ -74,6 +74,7 @@ pub async fn live(folder: &Path, user: &str, connection: &str, id: &str) {
         connection: Some(connection.to_owned()),
         really: None,
         zone: None,
+        proved: None,
     };
     let run = op::RunImport {
         id: id.to_owned(),
@@ -95,7 +96,10 @@ pub async fn live(folder: &Path, user: &str, connection: &str, id: &str) {
 }
 
 async fn enter(tree: &Tree, code: &str) -> Caller {
-    let user = tree.accept(code).await.unwrap();
+    let user = tree
+        .accept(code, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+        .await
+        .unwrap();
     let browser = Admit {
         name: "A browser".into(),
         kind: ConnectionKind::Browser,

@@ -3,6 +3,7 @@
 use crate::stage::Stage;
 use nbk_core::{Core, Error, Level, Op};
 use nbk_driver::json;
+use std::sync::atomic::Ordering;
 
 const ALL: [&str; 6] = [
     "/",
@@ -442,5 +443,33 @@ async fn what_was_looked_up_before_a_change_is_not_remembered() {
         assert_eq!(stage.level(&sam, &plan).await, None, "after {id}");
         let open = json!({ "ref": "/work", "on": false });
         stage.ok(&stage.dana, "limit", open).await;
+    }
+}
+
+/// A list says what somebody may do with each thing in it, and for that it does
+/// not ask storage about one after the other. With 50,000 files that is most of
+/// the time it takes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_list_is_not_many_questions() {
+    let stage = office().await;
+    let sam = stage.person("Sam").await;
+    stage.share("/work", "sam", "read").await;
+    for n in 0..60 {
+        let new = json!({ "in": "/work", "name": format!("{n:02}.txt"), "text": "x" });
+        stage.ok(&stage.dana, "create", new).await;
+    }
+    stage.share("/work/07.txt", "sam", "write").await;
+    stage.hooks.asked.store(0, Ordering::SeqCst);
+    let list = stage.ok(&sam, "list", json!({ "ref": "/work" })).await;
+    let asked = stage.hooks.asked.load(Ordering::SeqCst);
+    assert!(asked < 20, "{asked} questions for one list");
+    let items = list["items"].as_array().unwrap();
+    assert_eq!(items.len(), 62);
+    for item in items {
+        let name = item["name"].as_str().unwrap();
+        let level = if name == "07.txt" { "write" } else { "read" };
+        assert_eq!(item["level"], level, "{name}");
+        let is_new = name.len() == "07.txt".len();
+        assert!(!is_new || item["hash"].is_string(), "{name}: {item}");
     }
 }

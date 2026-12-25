@@ -7,11 +7,12 @@ import type { Branch } from './model.ts';
 export * from './model.ts';
 
 type Input = Record<string, unknown>;
-const askFor = (ref: string, action: string, input: Input) => ({ ref, action, input });
+const askFor = (ref: string, action: string, input: Input, on?: string) => ({ ref, action, input, ...(on !== undefined && { on }) });
 
-/** One question to the driver, kept up to date while it is on screen. */
-export function useLook<T>(ref: string, action: string, input: Input | null): Omit<State<unknown>, 'data'> & { data: T | undefined } {
-  const { data, ...rest } = useAsk('call', input && askFor(ref, action, input));
+/** One question to the driver, kept up to date while it is on screen. `on` is
+ * the pull request it is about. */
+export function useLook<T>(ref: string, action: string, input: Input | null, on?: string): Omit<State<unknown>, 'data'> & { data: T | undefined } {
+  const { data, ...rest } = useAsk('call', input && askFor(ref, action, input, on));
   return { ...rest, data: data?.reply as T | undefined };
 }
 

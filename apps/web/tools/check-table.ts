@@ -80,6 +80,38 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'table: typing what is chosen already keeps it, and pressing it takes it out', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      await pick(page, CRANE, 'tags');
+      await page.keyboard.type('har');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('boa');
+      await page.keyboard.press('Enter');
+      await has(page, CRANE, 'tags', ['harbor', 'boats']);
+      await page.getByRole('option', { name: 'Harbor' }).click();
+      await has(page, CRANE, 'tags', ['boats']);
+      await page.keyboard.press('Enter');
+      same(await page.locator('.tb-found').count(), 0, 'lists after a second Enter');
+    },
+  },
+  {
+    name: 'table: what fits nothing in the list is never dropped without a word', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      await pick(page, HULL, 'owner');
+      await page.keyboard.type('nobody we know');
+      await page.keyboard.press('Enter');
+      await page.getByText(/nobody here is called nobody we know/).waitFor();
+      await has(page, HULL, 'owner', 'lee');
+      await pick(page, HULL, 'status');
+      await page.keyboard.type('sleeping');
+      await page.keyboard.press('Enter');
+      await page.getByText(/sleeping is not one of/).waitFor();
+      await has(page, HULL, 'status', 'doing');
+    },
+  },
+  {
     name: 'table: done is crossed off at once, and Command+Z and Shift bring both back', at: TASKS, on: desktop,
     async run(page) {
       await ready(page);
@@ -193,6 +225,22 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'table: Add begins a task and never finishes it, in groups as well', at: `${TASKS}?view=list`, on: desktop,
+    async run(page) {
+      await page.locator('.tb-line-of').first().waitFor();
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.keyboard.type('A pennant for each boat');
+      await page.keyboard.press('Enter');
+      await has(page, 'A pennant for each boat', 'status', 'to_do');
+      await page.goto(page.url().replace('view=list', 'view=by_status'));
+      await ready(page);
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.keyboard.type('Another pennant');
+      await page.keyboard.press('Enter');
+      await has(page, 'Another pennant', 'status', 'to_do');
+    },
+  },
+  {
     name: 'table: groups fold, and a row added in one belongs to it', at: `${TASKS}?view=by_status`, on: desktop,
     async run(page) {
       await ready(page);
@@ -213,6 +261,16 @@ export const TABLE: Check[] = [
       await pick(page, CRANE, 'title');
       await page.keyboard.press('ControlOrMeta+ArrowLeft');
       await line(page, 'Ask how long it takes').waitFor({ state: 'detached' });
+    },
+  },
+  {
+    name: 'table: the menu of a table is short, and what programs do is not in it', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      await page.getByRole('button', { name: 'More' }).first().click();
+      const all = await menu(page);
+      must(all.length > 3 && all.length < 13, `${all.length} entries: ${all.join(', ')}`);
+      same(all.filter((one) => ['Add several', 'Change several', 'Paste', 'Show rows', 'Look at a CSV file', 'Fill in'].includes(one)), [], 'entries for programs');
     },
   },
   {
@@ -509,6 +567,20 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'table: a row leads to others of the same table, from the grid and from the row', at: `${TASKS}?row=t3`, on: desktop,
+    async run(page) {
+      const fact = page.locator('.tb-fact', { hasText: 'Waits for' });
+      await fact.getByRole('button', { name: 'Add' }).click();
+      await page.getByRole('dialog').getByRole('searchbox').fill('crane');
+      await page.getByRole('list', { name: 'Rows' }).getByText(CRANE).click();
+      await fact.getByRole('link', { name: CRANE }).waitFor();
+      // In the same table only the ID is kept. The driver refuses anything else.
+      await has(page, 'Write the launch page', 'waits', ['t1']);
+      await fact.getByRole('button', { name: `Take out ${CRANE}` }).click();
+      await has(page, 'Write the launch page', 'waits', null);
+    },
+  },
+  {
     name: 'table: files are added to a row and taken out', at: `${TASKS}?row=t3`, on: desktop,
     async run(page) {
       const files = page.locator('.tb-files');
@@ -596,7 +668,7 @@ export const TABLE: Check[] = [
     name: 'table: a form is filled in, says thank you, and asks for something else', at: `${TASKS}?view=ask`, on: phone,
     async run(page) {
       await page.getByRole('button', { name: 'Send' }).tap();
-      await page.getByText('What is it? is needed').waitFor();
+      await page.getByText('This needs an answer').waitFor();
       await page.getByRole('textbox', { name: 'What is it?' }).fill('Two more life jackets');
       await page.getByRole('button', { name: 'Send' }).tap();
       await page.getByText('Thank you. We will have a look.').waitFor();
@@ -609,14 +681,79 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'tables: what is mine to do is ticked off, opened, and comes back', at: '/apps/tables', on: desktop,
+    async run(page) {
+      const mine = (name: string) => page.locator('.tb-mine .tb-line-of', { hasText: name });
+      await mine('Call Noor about the six people').first().waitFor();
+      // Only what is mine and not done, wherever it is.
+      same(await mine('Print the map').count(), 0, 'what is done');
+      same(await mine(CRANE).count(), 0, 'what is for Dana');
+      await page.getByRole('checkbox', { name: 'Done: Call Noor about the six people' }).click();
+      await has(page, 'Call Noor about the six people', 'done', true);
+      await mine('Call Noor about the six people').first().waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await has(page, 'Call Noor about the six people', 'status', 'to_do');
+      await mine('Call Noor about the six people').first().waitFor();
+      await mine('Invite the harbor office').locator('[data-row]').click();
+      await page.locator('.tb-one').waitFor();
+      same(await page.getByRole('textbox', { name: 'Task', exact: true }).inputValue(), 'Invite the harbor office', 'the row');
+      await page.goBack();
+      await page.getByRole('list', { name: 'Tables' }).getByText('launch tasks').click();
+      await ready(page);
+    },
+  },
+  {
+    name: 'tables: as an app of its own a table opens in it, and Back leads to all of them', at: '/?only=tables', on: phone,
+    async run(page) {
+      await page.getByRole('list', { name: 'Tables' }).getByText('launch tasks').tap();
+      await page.locator('.tb-row').first().waitFor();
+      await page.getByRole('tab', { name: 'List', exact: true }).tap();
+      await page.locator('.tb-line-of', { hasText: 'Order new fenders' }).locator('[data-row]').tap();
+      await page.locator('.tb-one').waitFor();
+      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).tap();
+      await page.getByRole('link', { name: 'Back to Tables' }).tap();
+      await page.getByRole('list', { name: 'Tables' }).waitFor();
+      await page.locator('.tb-mine .tb-line-of', { hasText: 'Invite the harbor office' }).locator('[data-row]').tap();
+      await page.locator('.tb-one').waitFor();
+    },
+  },
+  {
+    name: 'tables: a task from anywhere, into the list that is chosen', at: '/apps/tables?new', on: desktop,
+    async run(page) {
+      const field = page.getByRole('dialog').getByRole('textbox', { name: 'What is to do?' });
+      await field.waitFor();
+      await until(page, 'the field has no keyboard', () => field.evaluate((el) => el === document.activeElement));
+      await page.keyboard.type('Buy lamp oil tomorrow @sam');
+      await page.keyboard.press('Enter');
+      await has(page, 'Buy lamp oil', 'due', '2026-12-25');
+      await page.keyboard.press('Escape');
+      await page.locator('.tb-mine .tb-line-of', { hasText: 'Buy lamp oil' }).waitFor();
+      same(new URL(page.url()).search, '', 'the address');
+    },
+  },
+  {
+    name: 'tables: a new one starts from a template, in the app and in a folder', at: '/apps/tables', on: phone,
+    async run(page) {
+      const dialog = page.getByRole('dialog');
+      await page.getByRole('button', { name: 'New', exact: true }).tap();
+      await page.getByRole('menuitem', { name: 'New table' }).tap();
+      await dialog.getByRole('radio', { name: /^Contacts/ }).tap();
+      await dialog.getByRole('textbox', { name: 'Name' }).fill('people we know');
+      await dialog.getByRole('button', { name: 'Make the table' }).tap();
+      await page.getByText('people we know is in').waitFor();
+      const made = (await run(page, 'find', { kind: 'table' })) as { items: { name: string; ref: string }[] };
+      must(made.items.some((one) => one.name === 'people we know'), 'there is no such table');
+    },
+  },
+  {
     name: 'table: the list is walked, ticked off and added to with the keyboard', at: `${TASKS}?view=list`, on: desktop,
     async run(page) {
       const one = (name: string) => page.locator('.tb-line-of', { hasText: name });
       await one('Call Noor about the six people').waitFor();
       await one('Call Noor about the six people').locator('[data-row]').focus();
-      await page.keyboard.press('ArrowDown');
-      same(await page.evaluate(() => document.activeElement?.textContent), 'Order new fenders', 'the line below');
-      await page.keyboard.press('Space');
+      // Both within one frame, as fast hands do it.
+      const [, , below] = await Promise.all([page.keyboard.press('ArrowDown'), page.keyboard.press('Space'), page.evaluate(() => new Promise((done) => setTimeout(() => done(document.activeElement?.textContent), 100)))]);
+      same(below, 'Order new fenders', 'the line below');
       await has(page, 'Order new fenders', 'status', 'done');
       await page.locator('.tb-line-of[data-done]', { hasText: 'Order new fenders' }).waitFor();
       await add(page, 1).fill('Oil the winch');

@@ -125,7 +125,9 @@ impl Inner {
         let (Some(node), Some(folder)) = (&wait.node, &wait.into) else {
             return Ok(Sent::Done);
         };
-        self.upload_for(wait)?;
+        if !self.upload_for(wait)? {
+            return self.nothing_to_send(wait);
+        }
         let create = op::Create {
             r#in: Target::from(folder.clone()),
             id: Some(node.clone()),
@@ -179,7 +181,9 @@ impl Inner {
         if told.hash != *on && !broken!("writes over what somebody else wrote") {
             return self.keep_both(wait);
         }
-        self.upload_for(wait)?;
+        if !self.upload_for(wait)? {
+            return self.nothing_to_send(wait);
+        }
         let base = if broken!("writes over what somebody else wrote") {
             None
         } else {
@@ -242,7 +246,13 @@ impl Inner {
         };
         if let nbk_core::Error::Taken { .. } = &e
             && let Some(node) = self.db.read(|c| find(c, id))?
-            && let Some(folder) = wait.into.clone().or_else(|| node.parent.clone())
+            && let at = match broken!("looks for a name where it is not") {
+                true => node.parent.as_ref(),
+                false => node.told_parent(),
+            }
+            // Without a new place, it is the folder where the server has it. Here it can
+            // be somewhere else already, because of what comes after this.
+            && let Some(folder) = wait.into.as_ref().or(at).cloned()
         {
             let name = name.clone().unwrap_or(node.name);
             return self.name_is_taken(wait, &folder, &name);
@@ -380,7 +390,14 @@ impl Inner {
         let What::Ask { op, input } = &wait.what else {
             return Ok(Sent::Done);
         };
-        let op = op::Op::parse(op, input.clone())?;
+        let mut op = op::Op::parse(op, input.clone())?;
+        if let op::Op::SetChoices(ask) = &mut op {
+            // What was chosen elsewhere meanwhile is newer than this. How long
+            // ago holds up even if the clock of this device is wrong.
+            let waited = self.clock.now().saturating_sub(wait.at);
+            let waited = u64::try_from(waited).unwrap_or_default();
+            ask.ago = Some(ask.ago.unwrap_or_default().saturating_add(waited));
+        }
         let attached = self.upload_attached(wait)?;
         match self.request(wait, op) {
             Err(e) if attached && needs_upload(&e) => Ok(Sent::Again),
@@ -442,7 +459,7 @@ impl Inner {
         self.note(|tx| {
             if let Some(mut now) = waiting::find(tx, wait.seq)? {
                 if let (What::Make { .. }, Some(node)) = (&now.what, &now.node)
-                    && clash::make_it_there(tx, node)?
+                    && clash::make_it_where_it_can_be(tx, &here, node)?
                 {
                     // Perhaps we may put it where it is by now.
                     return Ok(());
@@ -506,11 +523,23 @@ impl Inner {
         Ok(Sent::Again)
     }
 
-    /// Brings the contents of a change to the server.
-    fn upload_for(&self, wait: &Wait) -> Result<()> {
+    fn nothing_to_send(&self, wait: &Wait) -> Result<Sent> {
+        let here = self.here();
+        self.note(|tx| clash::nothing_to_send(tx, &here, wait))?;
+        Ok(Sent::Again)
+    }
+
+    /// Brings the contents of a change to the server. `false` if they are nowhere any
+    /// more.
+    fn upload_for(&self, wait: &Wait) -> Result<bool> {
         let Some((hash, bytes)) = wait.contents() else {
-            return Ok(());
+            return Ok(true);
         };
+        // If somebody wrote to the file they are in, that is only known once the
+        // folder was looked at. Until then they count as being there.
+        if !self.db.read(|c| nodes::is_near(c, hash))? && !broken!("waits for what is gone") {
+            return Ok(false);
+        }
         let name = match &wait.node {
             Some(id) => self.db.read(|c| find(c, id))?.map(|node| node.name),
             None => None,
@@ -518,7 +547,8 @@ impl Inner {
         let name = name.unwrap_or_default();
         let moving = self.moving(&name, Way::Up, bytes, 0);
         let moving = moving.of(wait.node.as_ref(), Some(&wait.request));
-        self.upload(&name, hash, bytes, &moving)
+        self.upload(&name, hash, bytes, &moving)?;
+        Ok(true)
     }
 
     /// The same for files that records or an action mention and that are here. Says

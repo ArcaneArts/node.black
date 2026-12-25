@@ -44,12 +44,40 @@ Things in lanes that are moved from one to the next, such as tasks by status. Dr
 
 A handful of rows, each with a name and at most one more line. In a panel, a page or a dialog. A row can go somewhere (`to`), do something (`onOpen`), show more (`unfold`), or have a menu (`acts`). For columns or thousands of rows use `Browse`.
 
+With `onPlace` people put the rows in order, by a grip at the end of each: with a mouse, a finger or the arrow keys. It gets the row and the ID of the one it now stands in front of, or null for the end. Give back the promise of what saves it, and a no from the server puts the row back.
+
 ```tsx
 <List
   label="Devices"
   rows={[{ id: 'mac', name: 'MacBook', aside: 'This one', note: 'Keeps 20 GB', icon: Laptop }]}
   acts={[{ id: 'device.out', label: 'Sign out', does: () => { say('Signed out'); } }]}
 />
+```
+
+## Embed
+
+Something that lives elsewhere, in the middle of a text and alive. Its name leads to the thing itself, `note` says which part of it this is, and something long scrolls in its own frame. A driver says how its kinds look there with `embed` in its `web/index.ts`. Keep it to what somebody reading the text wants to see, and to one or two small things to do.
+
+```tsx
+<Embed name="holds.rs" note="lines 10 to 24" to="/at/code/holds.rs" lead={{ icon: NotebookText }}>
+  <Text>What is in it</Text>
+</Embed>
+```
+
+## EmbedPicture
+
+A picture in a text, with nothing around it. `instead` is for one that the browser cannot draw.
+
+```tsx
+<EmbedPicture src="/harbor.png" name="Harbor at dusk" to="/at/harbor.png" instead={<Text>harbor.png</Text>} />
+```
+
+## EmbedEmpty
+
+What stands in the text when the thing itself does not. `closed` is the same for something without access and something that is gone, and never says what it was. `waiting` calls `onNear` when it comes near the screen, so a page with fifty of them asks for the ones in sight.
+
+```tsx
+<EmbedEmpty why="closed" />
 ```
 
 ## Checklist
@@ -101,10 +129,10 @@ Where a thing is, and the "Always sync" switch. In every `Summary` of something 
 
 ## Feed
 
-What happened lately, newest first. For messages use `Thread`.
+What happened lately, newest first. For messages use `Thread`. In a folder, say which thing it was: put its name in `did`, or in `about` where the words have no place for it, and lead there with `to`.
 
 ```tsx
-<Feed happened={[{ id: '1', who: 'dana', did: 'changed the title', at: 0 }]} />
+<Feed happened={[{ id: '1', who: 'dana', did: 'changed the title', at: 0 }, { id: '2', who: 'lee', did: 'commented', about: 'launch brief.md', to: '/at/launch/launch%20brief.md', at: 0 }]} />
 ```
 
 ## History

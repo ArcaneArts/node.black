@@ -98,6 +98,8 @@ pub fn of(mut file: impl ReadSeek, name: &str) -> Result<Kind> {
     }
     match readable(&start) {
         Some(text) => Ok(written(&text, &name)),
+        // It does not say so in its first bytes, so its name has to agree.
+        None if name.ends_with(".tga") => Ok(kind(Group::Picture, "image/x-tga")),
         None => Ok(kind(Group::Other, "application/octet-stream")),
     }
 }
@@ -138,11 +140,14 @@ fn kind(group: Group, media: &str) -> Kind {
     }
 }
 
+/// What a camera keeps of a photo, with a finished picture inside.
+const RAW: &str = "image/x-raw";
+
 /// Files that say what they are in their first bytes.
 fn magic(start: &[u8]) -> Option<(Group, &'static str)> {
     use Group::{Font, Office, Other, Pdf, Picture, Rtf, Sound, Video};
     let at = |from: usize, what: &[u8]| start.get(from..).is_some_and(|s| s.starts_with(what));
-    let first: [(&[u8], Group, &str); 29] = [
+    let first: [(&[u8], Group, &str); 35] = [
         (b"\x89PNG\r\n\x1a\n", Picture, "image/png"),
         (b"\xff\xd8\xff", Picture, "image/jpeg"),
         (b"GIF87a", Picture, "image/gif"),
@@ -154,6 +159,13 @@ fn magic(start: &[u8]) -> Option<(Group, &'static str)> {
         (b"\0\0\0\x0cJXL ", Picture, "image/jxl"),
         (b"8BPS", Picture, "image/vnd.adobe.photoshop"),
         (b"qoif", Picture, "image/qoi"),
+        (b"DDS ", Picture, "image/vnd.ms-dds"),
+        // The files of cameras that do not begin like a TIFF.
+        (b"FUJIFILMCCD-RAW", Picture, RAW),
+        (b"IIRO", Picture, RAW),
+        (b"IIRS", Picture, RAW),
+        (b"MMOR", Picture, RAW),
+        (b"IIU\0", Picture, RAW),
         (b"{\\rtf", Rtf, "application/rtf"),
         (b"ID3", Sound, "audio/mpeg"),
         (b"fLaC", Sound, "audio/flac"),
@@ -199,6 +211,13 @@ fn magic(start: &[u8]) -> Option<(Group, &'static str)> {
             false => (Sound, "audio/ogg"),
         });
     }
+    // The simplest pictures there are: `P6 640 480 255`.
+    if let [b'P', b'1'..=b'7', space, next, ..] = start
+        && space.is_ascii_whitespace()
+        && (next.is_ascii_digit() || matches!(next, b'#' | b'W'))
+    {
+        return Some((Picture, "image/x-portable-anymap"));
+    }
     // A few bytes may stand before it.
     if start.windows(5).take(1024).any(|w| w == b"%PDF-") {
         return Some((Pdf, "application/pdf"));
@@ -206,7 +225,10 @@ fn magic(start: &[u8]) -> Option<(Group, &'static str)> {
     if at(4, b"ftyp") {
         return Some(match start.get(8..12)? {
             b"avif" | b"avis" => (Picture, "image/avif"),
-            b"heic" | b"heix" | b"hevc" | b"mif1" | b"msf1" => (Picture, "image/heic"),
+            b"heic" | b"heix" | b"hevc" | b"hevx" | b"heim" | b"heis" | b"mif1" | b"msf1" => {
+                (Picture, "image/heic")
+            }
+            b"crx " => (Picture, RAW),
             b"M4A " | b"M4B " => (Sound, "audio/mp4"),
             b"qt  " => (Video, "video/quicktime"),
             _ => (Video, "video/mp4"),
@@ -229,19 +251,28 @@ fn zipped(file: impl ReadSeek, name: &str) -> Kind {
     let Ok(mut zip) = Zip::open(file) else {
         return kind(Group::Archive, "application/zip");
     };
-    if let Some(at) = zip.find("mimetype")
-        && let Ok(media) = zip.read(at, 200)
-    {
-        let media = String::from_utf8_lossy(&media).trim().to_owned();
-        if media.starts_with("application/vnd.oasis.opendocument.") {
-            return kind(Group::Office, &media);
-        }
-        if media == "application/epub+zip" {
-            return kind(Group::Archive, &media);
-        }
+    let says = zip.find("mimetype").map(|at| zip.read(at, 200));
+    let says = says.and_then(Result::ok).unwrap_or_default();
+    of_zip(zip.names(), &String::from_utf8_lossy(&says), name)
+}
+
+/// What a zip is, by the names of what is in it, for whoever has read only its
+/// list. `says` is what stands in its file `mimetype`, if it has one.
+pub fn of_zip<'a>(names: impl Iterator<Item = &'a str> + Clone, says: &str, name: &str) -> Kind {
+    let says = says.trim();
+    if says.starts_with("application/vnd.oasis.opendocument.") {
+        return kind(Group::Office, says);
     }
+    if says == "application/epub+zip" {
+        return kind(Group::Archive, says);
+    }
+    let has = |part: &str| {
+        let mut names = names.clone();
+        names.any(|n| n.trim_start_matches('/').eq_ignore_ascii_case(part))
+    };
     // Apple's own. We cannot read them, but most have a picture inside.
-    if zip.find("Index/Document.iwa").is_some() {
+    if has("Index/Document.iwa") {
+        let name = name.to_ascii_lowercase();
         let media = match name.rsplit('.').next() {
             Some("numbers") => "application/vnd.apple.numbers",
             Some("key") => "application/vnd.apple.keynote",
@@ -255,7 +286,7 @@ fn zipped(file: impl ReadSeek, name: &str) -> Kind {
         ("xl/workbook.xml", "spreadsheetml.sheet"),
         ("ppt/presentation.xml", "presentationml.presentation"),
     ] {
-        if zip.find(part).is_some() {
+        if has(part) {
             return kind(Group::Office, &format!("{office}.{what}"));
         }
     }

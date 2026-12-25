@@ -11,19 +11,20 @@ struct ShareArgs: Decodable {
   let files: [String]?
 }
 
+struct BadgeArgs: Decodable { let count: Int }
+struct LeaveArgs: Decodable { let link: String }
+
 /// The phone, for the pages and for Rust. Reminders and background work have files of their own.
 class PhonePlugin: Plugin {
   private weak var web: WKWebView?
+  // Only the top corners of a docked keyboard show through to this view.
+  // Match the sheet (--panel) even when the app overrides the system theme.
+  private let behindKeys = UIView()
   private static weak var one: PhonePlugin?
 
   override init() {
     super.init()
     PhonePlugin.one = self
-    // Both have to be in place before the app has finished launching. This runs early enough,
-    // and `load` does not: it waits for a page.
-    Notices.shared.listen()
-    Work.shared.register()
-    QuickAdd.listen()
   }
 
   @objc public override func load(webview: WKWebView) {
@@ -45,10 +46,19 @@ class PhonePlugin: Plugin {
     // On an iPad it may float somewhere, and then it covers nothing that matters.
     let hides = note.name == UIResponder.keyboardWillHideNotification || keys.maxY < holder.bounds.maxY - 1
     let covered = hides ? 0 : max(0, holder.bounds.maxY - keys.minY)
+    if covered > 0 && behindKeys.superview !== holder {
+      behindKeys.isUserInteractionEnabled = false
+      behindKeys.backgroundColor = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 26/255, green: 26/255, blue: 28/255, alpha: 1) : .white
+      }
+      behindKeys.frame = CGRect(x: 0, y: holder.bounds.height, width: holder.bounds.width, height: 0)
+      holder.insertSubview(behindKeys, belowSubview: web)
+    }
     let time = info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
     let curve = info[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 7
     UIView.animate(withDuration: time, delay: 0, options: [UIView.AnimationOptions(rawValue: curve << 16), .beginFromCurrentState]) {
       web.frame = CGRect(x: 0, y: 0, width: holder.bounds.width, height: holder.bounds.height - covered)
+      self.behindKeys.frame = CGRect(x: 0, y: web.frame.maxY, width: holder.bounds.width, height: covered)
     }
   }
 
@@ -110,7 +120,10 @@ class PhonePlugin: Plugin {
   @objc public func askToTell(_ invoke: Invoke) {
     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { yes, _ in
       // What was set before is only taken from here on.
-      if yes { Notices.shared.plan() }
+      if yes {
+        Notices.shared.plan()
+        Notices.shared.badge(Notices.shared.count)
+      }
       invoke.resolve(["may": yes ? "yes" : "no"])
     }
   }
@@ -124,6 +137,20 @@ class PhonePlugin: Plugin {
   @objc public func remind(_ invoke: Invoke) throws {
     try Notices.shared.remind(try invoke.parseArgs(AllNotices.self).all)
     invoke.resolve()
+  }
+
+  /// The number on the icon. iOS leaves it out until somebody allowed notices.
+  @objc public func badge(_ invoke: Invoke) throws {
+    Notices.shared.badge(try invoke.parseArgs(BadgeArgs.self).count)
+    invoke.resolve()
+  }
+
+  /// Opens a link that another app of ours takes. iOS says no if there is none.
+  @objc public func leave(_ invoke: Invoke) throws {
+    guard let link = URL(string: try invoke.parseArgs(LeaveArgs.self).link) else { return invoke.reject("this is not a link") }
+    DispatchQueue.main.async {
+      UIApplication.shared.open(link, options: [:]) { went in invoke.resolve(["went": went]) }
+    }
   }
 
   /// What is really waiting in the phone, and not what we meant to set.

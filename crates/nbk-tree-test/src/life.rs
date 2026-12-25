@@ -98,12 +98,21 @@ impl Life {
         let kind = &described["kind"];
         for def in kind["records"].as_array().into_iter().flatten() {
             let kind = def["id"].as_str().unwrap_or_default();
+            // Undo leaves what only keeps count as it is.
+            let fields = def["fields"].as_array().into_iter().flatten();
+            let counts = fields.filter(|field| field["keeps_count"] == json!(true));
+            let counts: Vec<_> = counts.filter_map(|field| field["id"].as_str()).collect();
             let mut all = Vec::new();
             let mut after = Value::Null;
             loop {
                 let query = json!({ "kind": kind, "limit": 200, "after": after });
                 let page = self.ask(who, "query", json!({ "query": query })).await?;
-                let items = page["items"].as_array().cloned().unwrap_or_default();
+                let mut items = page["items"].as_array().cloned().unwrap_or_default();
+                for item in &mut items {
+                    if let Some(fields) = item["fields"].as_object_mut() {
+                        fields.retain(|field, _| !counts.contains(&field.as_str()));
+                    }
+                }
                 after = match items.last().filter(|_| page["more"] == json!(true)) {
                     Some(last) => json!({ "values": [], "id": last["id"] }),
                     None => Value::Null,
@@ -231,9 +240,9 @@ impl Life {
     async fn act(&mut self, action: &str, mut input: Value) {
         // People may have defined something in the step before.
         let kind = self.ask(&self.stage.dana, "describe", json!({})).await;
-        let kind = kind
-            .map(|described| described["kind"].clone())
-            .unwrap_or_default();
+        let described = kind.unwrap_or_default();
+        let kind = described["kind"].clone();
+        let inside = json!(described["entry"]["inside"].as_i64().unwrap_or(0));
         let defs = kind["actions"].as_array().cloned().unwrap_or_default();
         let Some(def) = defs.into_iter().find(|def| def["id"] == json!(action)) else {
             return self.wrong(format!(
@@ -275,6 +284,10 @@ impl Life {
         if !input.is_null() {
             call["input"] = input;
         }
+        if def["stands"] == json!(true) {
+            // They let it act for them, and say what they have seen.
+            call["base"] = inside;
+        }
 
         if def["anyone"] != json!(true) {
             match self.ask(&not_they, "call", call.clone()).await {
@@ -290,7 +303,7 @@ impl Life {
             ));
         }
         self.stage.wait(1000);
-        let done = match self.ask(&who, "call", call).await {
+        let done = match self.ask(&who, "call", call.clone()).await {
             Ok(done) => done,
             Err(e) => return self.wrong(format!("action {action} failed on its sample: {e}")),
         };
@@ -319,9 +332,25 @@ impl Life {
                 let when = format!("after undoing action {action} twice");
                 self.is_like(&who, &before, &when).await;
             }
+            if def["stands"] == json!(true) {
+                self.stand_again(action, call, &who).await;
+            }
         }
         self.look().await;
         self.quiet(&format!("with action {action}"));
+    }
+
+    /// Undo turned it off, and no undo turns it on again. What comes next in the
+    /// sample may need somebody behind it.
+    async fn stand_again(&mut self, action: &str, mut call: Value, who: &Caller) {
+        self.stage.wait(1000);
+        let described = self.ask(who, "describe", json!({})).await;
+        call["base"] = described.unwrap_or_default()["entry"]["inside"].take();
+        if let Err(e) = self.ask(who, "call", call).await {
+            self.wrong(format!(
+                "action {action} fails after it was taken back: {e}"
+            ));
+        }
     }
 
     /// Either everybody else reads what somebody did, or it was only theirs and
@@ -389,14 +418,14 @@ impl Life {
             self.wrong(format!("action {action} cannot be taken back: {undone}"));
             return None;
         }
-        self.is_like(who, before, &format!("after undoing action {action}"))
+        self.is_like_but_on(who, before, &format!("after undoing action {action}"))
             .await;
         let again = self.undo(who, &undone["by"]).await;
         if again["changes"] != undone["by"] {
             self.wrong(format!("undoing action {action} cannot be undone: {again}"));
             return None;
         }
-        self.is_like(
+        self.is_like_but_on(
             who,
             after,
             &format!("after undoing the undo of action {action}"),
@@ -405,8 +434,36 @@ impl Life {
         Some(again["by"].clone())
     }
 
+    /// The same, but for who stands behind it. That is nothing undo brings back, so
+    /// what the driver works out from it can be another.
+    async fn is_like_but_on(&mut self, who: &Caller, expected: &State, when: &str) {
+        if self.kind.acts_by.is_empty() {
+            return self.is_like(who, expected, when).await;
+        }
+        let now = self.seen(who).await;
+        let (now, expected) = (self.written(&now), self.written(expected));
+        self.are_like(&now, &expected, when);
+    }
+
+    /// Everything but what the driver works out.
+    fn written(&self, state: &State) -> State {
+        let mut state = state.clone();
+        for def in &self.kind.records {
+            let all = state.get_mut(&format!("records of {}", def.id));
+            let all = all.and_then(Value::as_array_mut).into_iter().flatten();
+            for fields in all.filter_map(|record| record["fields"].as_object_mut()) {
+                fields.retain(|id, _| !def.fields.iter().any(|f| f.worked_out && f.id == *id));
+            }
+        }
+        state
+    }
+
     async fn is_like(&mut self, who: &Caller, expected: &State, when: &str) {
         let now = self.seen(who).await;
+        self.are_like(&now, expected, when);
+    }
+
+    fn are_like(&mut self, now: &State, expected: &State, when: &str) {
         let parts = expected
             .iter()
             .filter(|(part, was)| now.get(*part) != Some(was));

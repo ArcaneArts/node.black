@@ -1,10 +1,61 @@
 # Mail
 
-Status: the driver is written and tested against servers on the same computer. It has never talked to a real provider. The screens are written and tested with made-up mail, not yet with the driver behind them. The code is [`drivers/mail`](../drivers/mail/src/lib.rs), with the screens in [`web`](../drivers/mail/web/index.ts).
+Status: the driver is written and tested against servers on the same computer. It has never talked to a real provider. The screens are tested with made-up mail, and the main things on the real program with a mail server beside it. The code is [`drivers/mail`](../drivers/mail/src/lib.rs), with the screens in [`web`](../drivers/mail/web/index.ts).
 
-An inbox is a node. It belongs to an account somewhere else, so the truth is on that server. We keep a copy of everything and send changes back. Deleting the node only lets go of the account.
+An inbox is a node. It gets its mail in one of two ways, or both:
 
-Share an inbox with Write and it is a shared address. Nothing else has to be set up for that.
+- **An address of our own**, on a [domain that is kept here](DOMAINS.md). Mail comes straight to this server and goes out from it. Nobody else has it. See [below](#addresses-of-our-own).
+- **An account somewhere else**, such as at Fastmail. Then the truth is on that server. We keep a copy of everything and send changes back. Deleting the node only lets go of the account.
+
+Share an inbox with Write and it is a shared address. Nothing else has to be set up for that. A conversation can be given to one of the people who can open it. They are told, and the others see whose it is.
+
+## Addresses of our own
+
+Status: written, and tested between two servers on one Mac. It has never seen the internet. [What takes the owner](NEEDS-YOU.md#mail) has the steps.
+
+The domain says which addresses there are and where each leads: `sam@example.org` to an inbox, `*@example.org` for everything that nobody else has. An inbox can have several, and several people can have one inbox, because that is ordinary access to the node. `sam+shop@example.org` is `sam@example.org`. `postmaster` and `abuse` always work, and go to the first address there is unless they have their own.
+
+If two nodes say that they have the same domain, only the one that was made first counts. Otherwise anybody in the organization could make a second one, and read and write mail as somebody else.
+
+### Mail that comes in
+
+`nbk serve --mail 0.0.0.0:25 --mail-name mail.example.org` opens the door. Anybody can come to it and say anything, so:
+
+- **It only takes what is for us.** Who has no address here hears that before the letter is sent. It never passes anything on, and there is no way to sign in, so there is nothing to guess.
+- **It never answers with a letter.** What it does not want it refuses while the sender is still there. So somebody whose address was made up never gets our "could not be delivered".
+- **One letter is one letter.** It ends with CR LF `.` CR LF and with nothing else. A line that ends any other way spoils all of it. Two servers that see different ends can be made to believe that a stranger wrote as your bank, which is called SMTP smuggling.
+- **Nobody can fill it.** Everything has a limit: 50 MB for a letter, 512 MB for all that are arriving, 100 people in one, 200 connections, and for one network 10 connections, 300 letters and 1 GB an hour. A slow sender is cut off after a minute of nothing, or 15 minutes for one letter. A [quota](DESIGN.md) on the folder counts too.
+- **It says yes when the letter is saved** in every inbox it is for. Before that, the other server keeps it and tries again. The same letter twice is one message.
+
+**Who sent it.** SPF, DKIM and DMARC are checked. The result stands on top of the message, where the [warnings](#what-strangers-write) read it. If the domain in "From" says that forged mail should be refused, it is refused. If it cannot be proven, it goes to spam, and the message says why. The same if it could not be checked, because a forger can make the check take too long. Somebody new whose domain does not vouch for them is asked to come again in a minute. Real servers do, and most programs that send junk do not.
+
+**Junk is learned by hand.** "This is spam" and "Move to inbox" are lessons. After five of each sort, an inbox compares new mail with what it was shown. It learns from its own people only, and nothing leaves it. An answer counts as a sign that a letter was good.
+
+### Mail that goes out
+
+It is signed with the key of the domain (DKIM) and goes straight to the server that the other domain names, encrypted if that one can. A domain that insists on encryption (MTA-STS) gets it, or no letter. The key was made here and [never leaves the core](DRIVERS.md#what-some-kinds-need).
+
+Each server answers for itself, so a letter to five people can reach three. What is left is kept with it:
+
+- **Not now.** Tried again after 1, 2, 4 and more minutes, up to every three hours, for four days. After four hours whoever wrote it hears that it takes long.
+- **No, or four days are over.** Whoever wrote it gets an answer in the same conversation that says whom it did not reach, and why. That answer never leaves the inbox. If it reached nobody, it stays in the outbox to be changed.
+- **Not known.** Only those who were being told at that moment are in doubt. Everything about [never sending twice](#sending) holds for each of them.
+
+From one address of a domain to another one, nothing goes over the network.
+
+**A server at home** can often receive and not send, because the provider closes port 25, or because large services take nothing from an address at home. So a domain can send through another server that takes a password. The mail is still signed here.
+
+**One inbox may write to 500 people a day**, unless its domain says otherwise. So whoever gets into one cannot send junk to the world and ruin the name of the domain.
+
+### Why not a mail server beside us
+
+The plan was to run [Stalwart](https://github.com/stalwartlabs/stalwart). It is good, and free software. We built on libraries of the same people in place of it:
+
+- **One program, one computer.** A second server has its own store, its own accounts, its own backup and its own updates. Everything that is easy here, such as sharing an inbox, undo or restoring yesterday, would have to be kept in line between the two.
+- **The truth would be there and not here.** That is right for an account somebody has elsewhere, and a detour for one of our own.
+- **What we need of it is small.** Reading mail, checking who sent it and signing are libraries. The door is about 2,000 lines, and a third of them are tests.
+
+What it has and we do not: IMAP for other mail programs, calendars over CalDAV, clusters, and years of dealing with real junk. Somebody who needs those runs it and connects the inbox to it like to any other server.
 
 ## Connecting
 
@@ -81,16 +132,16 @@ Everything that arrives is read [in a process of its own](FORMATS.md#reading-a-f
 
 Text aimed at an AI is only text. Nothing in a message is ever carried out.
 
-**Notes between colleagues are comments on a message.** Comments belong to the core, and the driver cannot read them. So there is no way for one to end up in a mail.
+**Notes between colleagues are comments on a message.** They stand below the conversation, in an inbox that more than one person can open. Comments belong to the core, and the driver cannot read them. So there is no way for one to end up in a mail.
 
 ## The screens
 
 The Mail app shows every inbox you can open, together or one at a time. A click on an inbox in the tree opens the same app with only that one.
 
-- **The list** says who, what and when, and is bold if something is new. Behind the inbox are what waits for an answer, what you put off, and the rest.
+- **The list** says who, what and when, and is bold if something is new. Among several inboxes, a shared one is named. Behind the inbox are what waits for an answer, what you put off, and the rest.
 - **A long list** is read in slices of time. New mail only changes the first slice, so nothing moves under somebody who has scrolled down.
 - **Sorting shows at once**, for one or for many, and one Undo takes all of it back. It also works without a connection.
-- **Writing** happens under the conversation, in a corner, or as the whole page. Every pause in typing saves it. Without a connection you can still answer, and it goes out when there is one again.
+- **Writing** happens under the conversation, in a corner, or as the whole page. A new letter comes from your own address, and "From" offers every other one you may write from. Every pause in typing saves it. Without a connection you can still answer, and it goes out when there is one again.
 - **A message is shown in a frame of its own.** Nothing in it can run, and it cannot ask any other server for anything.
 - **Reading marks it as read for everyone** who shares the inbox, because the server only knows one state. Whoever may only read changes nothing.
 - **A message becomes a task or an event** in any table or calendar you can write in. It asks for a day where a table keeps days. A comment leads back to the message.
@@ -135,6 +186,17 @@ The list was scrolled in a browser with 100,000 made-up conversations. 32 rows a
 
 ## How it was tested
 
+Addresses of our own:
+
+- Two whole programs on this Mac with a made-up domain each, and a name server of the test's own as the only one they can ask. It fails if a question is about anything else. Writing, answering, somebody who does not exist, a server that is gone and comes back, an inbox in the trash.
+- The door, from outside: 15 ways to ask it to pass something on, six ways to hide a second letter in the first, slow senders, crowds, guessing names, letters without an end, commands slipped in before the encryption, and a disk that is full.
+- Who sent it: a bank and a forger on a name server of the test's own. Signatures that leave out the sender, that belong to somebody else, or that lead to a name server that never answers.
+- Sending: refused, put off for days, no server there, the next one on the list, hung up without a word, stopped when some have it, a chosen server, the limit for a day, and an address that was taken away in between.
+- Junk: twelve lessons, then one of each sort.
+- A second domain of the same name, an inbox that asks for keys that are not lent to it, and a folder that is full.
+
+An account somewhere else:
+
 - The [test kit](DRIVERS.md#how-drivers-are-tested), on a live connection.
 - Changes on both sides, against a modern server, an average one, one with nothing but the basics, and one like Gmail. After each, both sides are compared message by message.
 - The connection cut at 20 different places, and after the server did something but before it said so.
@@ -146,3 +208,4 @@ The list was scrolled in a browser with 100,000 made-up conversations. 32 rows a
 - Four messages of one conversation, arriving in each of the 24 possible orders.
 - A newsletter with scripts, a hidden picture, a lying link, hidden orders for an AI, and a file that claims to be a picture. Reading it loads nothing.
 - The screens, in Chromium, used the way a person would: only with the keyboard, with a finger, without a connection, with Read only, and on a screen 320 pixels wide. `pnpm --dir apps/web check mail` does it.
+- Two people in one inbox, in Chromium, on the real program with the mail server beside it: connecting, answering, a mail as a task and as an event, giving a mail to somebody, talking about it, a rule, and the mail server gone and back. `pnpm --dir apps/web check:server-mail` does it.

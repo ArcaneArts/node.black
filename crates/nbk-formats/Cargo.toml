@@ -12,7 +12,7 @@ publish.workspace = true
 default = ["apart"]
 # Starting the readers in a process of their own. Phones cannot do that, and
 # call the readers directly.
-apart = ["dep:nix", "dep:rustix", "dep:tokio"]
+apart = ["dep:nix", "dep:rustix", "dep:tempfile", "dep:tokio"]
 
 [dependencies]
 nbk-driver.workspace = true
@@ -20,21 +20,27 @@ base64 = "0.22.1"
 chardetng = "1.0.0"
 emojis = "0.9.1"
 encoding_rs = "0.8.44"
+crc32fast = "1.5"
 flate2 = "1.1.11"
+heic = { version = "0.2.1", features = ["backend-rust"] }
 html5ever = "0.40.1"
-image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "tiff", "webp"] }
+image = { version = "0.25.10", default-features = false, features = ["bmp", "dds", "gif", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp"] }
 imagesize = "0.15.0"
 jiff = { version = "1.1.1", default-features = false, features = ["std", "serde"] }
 kamadak-exif = "0.6.2"
 lofty = "0.25.5"
+memchr = "2.8"
+miniz_oxide = { version = "0.9.1", features = ["block-boundary"] }
 mail-parser = { version = "0.11.9", features = ["full_encoding"] }
 percent-encoding = "2.3.2"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 quick-xml = "=0.42.0"
+regex = "1.13.2"
 serde.workspace = true
 serde_json.workspace = true
+tempfile = { workspace = true, optional = true }
 thiserror.workspace = true
-tokio = { workspace = true, features = ["io-util", "process", "sync", "time"], optional = true }
+tokio = { workspace = true, features = ["fs", "io-util", "process", "rt", "sync", "time"], optional = true }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, optional = true }

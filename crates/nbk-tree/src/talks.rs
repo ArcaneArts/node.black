@@ -8,6 +8,7 @@
 use crate::acting::Vetted;
 use crate::contents::Slowly;
 use crate::drivers::{Known, Work, stored as with_ours};
+use crate::faces::PICTURE;
 use crate::find::Found;
 use crate::passage::{self, Anchor, Compared, LONGEST};
 use crate::people::Me;
@@ -42,7 +43,7 @@ pub(crate) type Passages = Mutex<HashMap<(NodeId, String), (String, Option<Span>
 
 /// Whether a type of record is the core's own.
 pub(crate) fn is_ours(kind: &str) -> bool {
-    matches!(kind, TALK | REMARK | REACTION)
+    matches!(kind, TALK | REMARK | REACTION | PICTURE)
 }
 
 /// Adds the types of record that comments are made of to a kind, and what the
@@ -86,6 +87,8 @@ pub(crate) fn with_talks(kind: &mut Kind) {
         REACTION,
         vec![talk(), text("remark"), user(), text("emoji"), time("at")],
     ));
+    let blob = FieldDef::new("blob", "Picture", Holds::Blob).required();
+    kind.records.push(RecordDef::new(PICTURE, vec![blob]));
     for (id, text) in [
         ("_commented", "commented"),
         ("_answered", "answered a comment"),
@@ -168,6 +171,9 @@ impl Inner {
                 notices: vec![],
                 also: it.tell,
                 undo: Undo::Automatic,
+                needs: None,
+                goes_by: vec![],
+                stand: None,
             })
         })?;
         Ok(saved.reply.as_str().unwrap_or_default().to_owned())
@@ -429,7 +435,7 @@ impl Inner {
             };
             let rev = talk.rev.unwrap_or_default();
             if let std::collections::btree_map::Entry::Vacant(free) = versions.entry(rev) {
-                free.insert(self.version_text(at, rev)?);
+                free.insert(self.version_text(me, at, rev)?);
             }
             let was = versions.get(&rev).and_then(Option::as_deref);
             let range = anchor.from..anchor.to;
@@ -461,10 +467,9 @@ impl Inner {
         Ok(passage::text_of(bytes))
     }
 
-    /// The text a node had at a revision.
-    fn version_text(&self, at: &Found, rev: Rev) -> Result<Option<String>> {
-        let all = self.storage.versions(&at.entry.id);
-        let all = all.map_err(|e| self.wrong(e))?;
+    /// The text a node had at a revision, if that was where they could open it.
+    fn version_text(&self, me: &Me, at: &Found, rev: Rev) -> Result<Option<String>> {
+        let all = self.versions_for(me, at)?;
         // The newest that is not newer.
         match all.into_iter().find(|version| version.rev <= rev) {
             Some(version) => self.blob_text(&version.blob),
@@ -617,7 +622,15 @@ impl Inner {
                     fields.insert("rev".into(), rev.into());
                 }
                 match words {
-                    true => self.version_text(at, rev)?,
+                    true => {
+                        let theirs = self.versions_for(me, at)?;
+                        let sees = theirs.iter().any(|version| version.rev <= rev);
+                        // The same as for reading it.
+                        if !sees && self.known_since(me, &at.place)? > 0 {
+                            return Err(Error::not_found("that version"));
+                        }
+                        self.version_text(me, at, rev)?
+                    }
                     false => None,
                 }
             }

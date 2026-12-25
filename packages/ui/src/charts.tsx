@@ -63,7 +63,7 @@ export function Used({ parts, limit, say = said, children }: {
       <ul>
         {parts.map((one, i) => {
           const inner = <><i data-part={shade(one, i)} aria-hidden /><b>{one.name}</b><small>{say(one.size)}</small></>;
-          return <li key={one.id}>{one.to ? <a {...link(one.to, one.id)}>{inner}</a> : <span>{inner}</span>}</li>;
+          return <li key={one.id}>{one.to ? <a {...link(one.to)}>{inner}</a> : <span>{inner}</span>}</li>;
         })}
       </ul>
     </div>

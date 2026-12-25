@@ -1,9 +1,10 @@
 //! `nbk demo`: the same server, on a made-up organization.
 
-use crate::serve::{House, home};
+use crate::reach::Others;
+use crate::serve::{House, Place, Ways, for_a_phone, for_whom, home};
 use crate::{keep, limits};
 use clap::Args;
-use nbk_demo::{Filled, Large, PASSWORD, PEOPLE, Size};
+use nbk_demo::{Filled, Large, PEOPLE, Size};
 use std::io::Write as _;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -22,6 +23,14 @@ pub struct Demo {
     /// Where to listen. The default is only for this computer
     #[arg(long, default_value = "127.0.0.1:4748", env = "NBK_DEMO_LISTEN")]
     listen: SocketAddr,
+    /// Let phones and other computers in the same network in, and say at which
+    /// addresses they find it
+    #[arg(long)]
+    lan: bool,
+    /// Where it answers as a name server, for the domain in it. No other computer
+    /// can ask
+    #[arg(long, default_value = "127.0.0.1:4753", env = "NBK_DEMO_DNS")]
+    dns: SocketAddr,
     /// Use the web app in this folder, and not the one in the program
     #[arg(long)]
     web: Option<PathBuf>,
@@ -60,7 +69,14 @@ impl Demo {
         let mut demo = demo.map_err(|e| e.to_string())?;
         let clock = demo.clock().tells();
         let web = self.web.as_deref();
-        let house = House::open(demo.folder(), self.listen, None, web, clock).await?;
+        let ways = Ways {
+            dns: Some(self.dns),
+            // Another demo may have that port.
+            dns_elsewhere: true,
+            ..Ways::default()
+        };
+        let listen = for_whom(self.listen, self.lan);
+        let place = Place::take(demo.folder(), listen, None, web, ways, clock).await?;
         if !self.tiny
             && let Err(why) = demo.open_mail().await
         {
@@ -70,12 +86,14 @@ impl Demo {
         if demo.filled().is_none() {
             say("Making Tidewater. This takes a few seconds, and only the first time.")?;
         }
-        let hash = nbk_server::password_hash(PASSWORD).await;
-        let hash = hash.map_err(|e| e.to_string())?;
         let (new, began) = (demo.filled().is_none(), Instant::now());
-        let filled = demo.fill(&house.tree, &hash).await;
+        let hash = nbk_server::code_hash;
+        let filled = demo.fill(|store| place.grow(store), hash).await;
         let filled = filled.map_err(|e| e.to_string())?.clone();
         let made = began.elapsed().as_secs_f32();
+        let house = place.open()?.made_up();
+        let kept = demo.keep_codes(&house.tree, hash).await;
+        kept.map_err(|e| e.to_string())?;
         nbk_demo::read_for_search(&house.tree).await;
         if new && !self.large.is_empty() {
             let read = began.elapsed().as_secs_f32() - made;
@@ -83,27 +101,47 @@ impl Demo {
                 "Made in {made:.0} s, and read for the search in another {read:.0} s."
             ))?;
         }
-        let mut told = tell(&house, &filled);
+        let others = house.others().await;
+        let mut told = tell(&house, &filled, &others);
         if demo.has_mail() {
             told += "\nMail works between these people and whoever is in their inboxes. It never \
                      leaves this computer.\n";
         }
+        if let Some(at) = house.answers_at() {
+            told += &format!(
+                "\nIt answers for plover.example, on this computer only:\n  \
+                 dig @{} -p {} www.plover.example\n",
+                at.ip(),
+                at.port()
+            );
+        }
+        told += &others.text;
         house.serve(|| say(&told)).await
     }
 }
 
 /// Everything somebody needs to start trying.
-fn tell(house: &House, filled: &Filled) -> String {
+fn tell(house: &House, filled: &Filled, others: &Others) -> String {
+    let address = house.address();
     let mut out = format!(
-        "Tidewater is at {}\n\
+        "Tidewater is at {address}\n\
          Everything is kept in {}. With --reset it starts over.\n\n\
-         Everybody signs in with the same password: {PASSWORD}\n\n",
-        house.address(),
+         Open one of these to be that person. They work as often as you like:\n\n",
         house.folder().display()
     );
-    let widest = PEOPLE.iter().map(|p| p.handle.len()).max().unwrap_or(0);
+    let code = |handle: &str| filled.codes.get(handle).map_or("", String::as_str);
+    let widest = PEOPLE.iter().map(|p| code(p.handle).len()).max();
+    let widest = widest.unwrap_or(0) + address.len() + 4;
     for person in PEOPLE {
-        out += &format!("  {:widest$}  {}\n", person.handle, person.about);
+        let link = format!("{address}/in/{}", code(person.handle));
+        out += &format!("  {link:widest$}  {}\n", person.about);
+    }
+    out += &format!(
+        "\nIn an app or on another device, type only the end of it as the code, such as {}.\n",
+        code("dana")
+    );
+    if let Some(best) = &others.best {
+        out += &for_a_phone(&format!("{best}/in/{}", code("dana")));
     }
     out + &format!(
         "\nThe key of Claude, who is an avatar, for a program that acts as it:\n  {}\n",

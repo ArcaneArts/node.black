@@ -1,6 +1,7 @@
 // What a cell looks like. The words come from `say`, and what has a face or a
 // color of its own is drawn.
 
+import { nodeOf, refOf, useNode } from '@node-black/client';
 import { Face, type Tint, usePerson } from '@node-black/ui';
 import { Check, File, Star } from 'lucide-react';
 import { memo } from 'react';
@@ -17,6 +18,13 @@ export function Pill({ name, tint, group }: { name: string; tint?: Tint | undefi
 function Somebody({ id, named }: { id: string; named: boolean }) {
   const { name } = usePerson(id);
   return <span className="tb-person" title={named ? undefined : name}><Face who={id} size="small" />{named && <span>{name}</span>}</span>;
+}
+
+// Only the core knows its name, and whether this person may see it.
+// inside a canvas: something in the tree that a cell leads to
+function LinkTo({ to }: { to: string }) {
+  const { data, error, loading } = useNode(refOf(nodeOf(to)));
+  return <span className="tb-to" data-shut={error !== undefined || undefined}>{data?.name ?? (error ? 'No access' : loading ? ' ' : to)}</span>;
 }
 
 // inside a canvas: what is in one cell
@@ -38,7 +46,8 @@ export const CellView = memo(function CellView({ field, row, names }: { field: F
       return <Pill name={choice?.name ?? String(value)} tint={choice?.tint} group={field.type === 'status' ? (choice?.group ?? '') : ''} />;
     }
     case 'several_of': return <span className="tb-several">{listOf(value).map((id) => { const choice = choiceOf(field, id); return <Pill key={id} name={choice?.name ?? id} tint={choice?.tint} />; })}</span>;
-    case 'relation': case 'link': return <span className="tb-several">{listOf(value).map((ref) => { const title = names.title(ref); return <span key={ref} className="tb-to" data-shut={title === null || undefined}>{title ?? (title === null ? 'No access' : ' ')}</span>; })}</span>;
+    case 'link': return <span className="tb-several">{listOf(value).map((ref) => <LinkTo key={ref} to={ref} />)}</span>;
+    case 'relation': return <span className="tb-several">{listOf(value).map((ref) => { const title = names.title(ref); return <span key={ref} className="tb-to" data-shut={title === null || undefined}>{title ?? (title === null ? 'No access' : ' ')}</span>; })}</span>;
     case 'files': return <span className="tb-several">{say(field, row, names).split(', ').map((name, i) => <span key={`${name}${i}`} className="tb-to"><File size={12} aria-hidden />{name}</span>)}</span>;
     case 'progress': {
       if (typeof value !== 'number') break;
