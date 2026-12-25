@@ -103,6 +103,21 @@ fn come_back(device: &Device, stop: &AtomicBool) -> Result<()> {
     Ok(())
 }
 
+/// Why the server does not know us any more. Whoever is cut off in the middle of a
+/// request only hears that they are signed out, so this asks once more.
+fn why_out(device: &Device) -> Result<Error> {
+    if let Err(e @ crate::Error::Server(Error::CutOff)) =
+        crate::server::ask(&*device.it.server, nbk_core::op::GetMe {}, None)
+    {
+        device.it.signed_out(e)?;
+        device.it.forget_if_cut_off()?;
+    }
+    Ok(match device.status()?.cut_off {
+        true => Error::CutOff,
+        false => Error::SignedOut,
+    })
+}
+
 fn follow(
     device: &Device,
     heard: &std::sync::mpsc::Receiver<Heard>,
@@ -132,12 +147,7 @@ fn follow(
                 Heard::Online(on) => say(Line::Online(on)),
                 Heard::Trouble(e) => say(Line::Trouble(e.to_string())),
                 // Somebody has to come and sign in, so there is nothing to wait for.
-                Heard::SignedOut(true) => {
-                    return Err(match device.status()?.cut_off {
-                        true => Error::CutOff,
-                        false => Error::SignedOut,
-                    });
-                }
+                Heard::SignedOut(true) => return Err(why_out(device)?),
                 Heard::SignedOut(false)
                 | Heard::Moving(_)
                 | Heard::Node(_)

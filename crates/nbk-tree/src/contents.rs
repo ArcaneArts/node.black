@@ -248,7 +248,7 @@ impl Inner {
     }
 
     /// Writes down for the access log that somebody read many things in a node at
-    /// once, such as a week of a calendar or all of a conversation. It says nothing
+    /// once, such as a week of events or everything that was said. It says nothing
     /// about what they like to open, because apps ask for this all the time.
     pub fn was_read(&self, me: &Me, at: &Found) {
         self.storage.opened(nbk_store::Opened {
