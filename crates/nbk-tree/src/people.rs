@@ -165,7 +165,12 @@ impl Me {
 
     /// What they may do somewhere, with the limits of their connection.
     pub fn level(&self, place: &Place) -> Option<Level> {
-        let level = place.reach(self.id()).here.level(self.now);
+        let mut level = place.reach(self.id()).here.level(self.now);
+        if self.looking {
+            // Refused before a driver is asked. What it does in a folder, or
+            // outside, could not be stopped any more when it comes to saving.
+            level = level.min(Some(Level::Read));
+        }
         let Some(connection) = &self.connection else {
             return level;
         };
@@ -397,7 +402,11 @@ impl Inner {
 
     /// Looks them up again after something slow.
     pub fn me_again(&self, me: &Me) -> Result<Me> {
-        self.whoever(&me.caller, me.late)
+        Ok(Me {
+            // Or something that may only look could save after all.
+            looking: me.looking,
+            ..self.whoever(&me.caller, me.late)?
+        })
     }
 
     fn whoever(&self, caller: &Caller, late: bool) -> Result<Me> {

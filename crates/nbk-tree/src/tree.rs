@@ -216,7 +216,8 @@ impl Inner {
     /// Only an AI is let off asking for access by itself. Whoever can give it
     /// hears that it ran into something.
     fn refused(&self, me: &Me, op: &Op, e: &Error) {
-        if let (true, Error::NoAccess { needs }) = (me.ai, e) {
+        // Something that looks around for them is not them asking.
+        if let (true, Error::NoAccess { needs }) = (me.ai && !me.looking, e) {
             // If it is closed, they only hear that. Whoever decides hears what it
             // was for.
             let needs = match op.about().needs {
