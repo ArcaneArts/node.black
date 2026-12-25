@@ -143,12 +143,24 @@ pub async fn come_in(client: &Client<'_>, code: &str, app: Option<&str>) -> (Got
 }
 
 pub async fn try_to_come_in(client: &Client<'_>, code: &str, app: Option<&str>) -> (Got, Keeps) {
+    let new = begin_to_come_in(client, code).await;
+    go_on_to_come_in(client, code, app, &new).await
+}
+
+/// Opens an invitation and gets a new authenticator app ready.
+pub async fn begin_to_come_in(client: &Client<'_>, code: &str) -> Value {
     let ask = serde_json::json!({ "code": code });
-    let new = client
-        .post("/auth/new_authenticator", ask)
-        .await
-        .ok()
-        .json();
+    let new = client.post("/auth/new_authenticator", ask).await;
+    new.ok().json()
+}
+
+/// Types what that app shows.
+pub async fn go_on_to_come_in(
+    client: &Client<'_>,
+    code: &str,
+    app: Option<&str>,
+    new: &Value,
+) -> (Got, Keeps) {
     let used = now();
     let mut keeps = Keeps {
         secret: new["secret"].as_str().expect("a secret").into(),

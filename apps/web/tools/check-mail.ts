@@ -474,7 +474,9 @@ export const MAIL: Check[] = [
       await gone(page, 'Crane on Friday');
       await undo(page);
       await row(page, 'Crane on Friday').waitFor();
-      await row(page, FRIDAY).tap();
+      // At once. On a busy machine a tap in steps takes as long as holding it.
+      const other = await boxOf(page, `[role=row]:has(b:text-is("${FRIDAY}"))`);
+      await touch(page, other.x + other.width / 3, other.y + other.height / 2);
       await title(page, FRIDAY);
       same(await row(page, 'Crane on Friday').isVisible(), false, 'the list is still there');
       await page.goBack();
