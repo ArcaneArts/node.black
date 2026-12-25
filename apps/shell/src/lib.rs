@@ -1,11 +1,14 @@
 //! What every node.black app shares: its window, its tray, and the Rust that keeps working when
 //! no window is open. An app adds a name, an icon and a few words about itself. See `docs/APPS.md`.
 
+mod clock;
 #[cfg(desktop)]
 mod desktop;
 mod handed;
 mod line;
 mod links;
+#[cfg_attr(desktop, allow(dead_code))]
+mod news;
 #[cfg(debug_assertions)]
 mod ours;
 #[cfg_attr(desktop, allow(dead_code))]
@@ -94,6 +97,16 @@ fn about(app: tauri::AppHandle) -> Result<About, String> {
 ///
 /// If the app cannot start at all, for example because the system has no web view.
 pub fn run(context: tauri::Context) {
+    // An iPhone may start us only to work. Then there is never a window, and Tauri never begins.
+    #[cfg(target_os = "ios")]
+    {
+        if let Some(home) = std::env::home_dir() {
+            let ours = home.join("Library/Application Support");
+            work::lives_in(ours.join(&context.config().identifier));
+        }
+        tauri_plugin_nbk_phone::early();
+    }
+
     let builder = tauri::Builder::default()
         .manage(links::Waiting::default())
         .manage(line::Line::default())

@@ -4,6 +4,10 @@
 //!
 //! There may be no page and no Tauri at all. Android starts a process for this alone.
 
+use crate::{
+    line,
+    news::{self, News, Whose},
+};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -38,6 +42,13 @@ impl Moment {
     pub fn over(&self) -> bool {
         STOP.load(Ordering::Relaxed) || Instant::now() >= self.until
     }
+
+    /// Comes back when the time is over.
+    async fn ends(&self) {
+        while !self.over() {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
 }
 
 /// One time that we were let work, for "last looked 10 minutes ago".
@@ -67,8 +78,23 @@ pub(crate) fn looked(folder: &Path) -> Vec<Looked> {
     serde_json::from_slice(&kept).unwrap_or_default()
 }
 
-/// Works for as long as it may, and returns early when there is nothing left to do.
-fn work(folder: &Path, why: Why, most: Duration) {
+/// What the native half knows and we do not. There may be no Tauri to ask.
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(default)]
+struct Told {
+    /// The key to the server, if somebody is signed in.
+    key: Option<String>,
+    /// Which app this is: `main`, `calendar`.
+    app: String,
+    /// Which others are on the phone.
+    others: Vec<String>,
+    /// Where it looks for notices to show.
+    tell: PathBuf,
+}
+
+/// Works for as long as it may, and returns early when there is nothing left to do. Notices to show
+/// are in the file `told.tell` after that, for the native half.
+fn work(folder: &Path, why: Why, most: Duration, told: &Told) {
     STOP.store(false, Ordering::Relaxed);
     let begun = Instant::now();
     let moment = Moment {
@@ -76,7 +102,9 @@ fn work(folder: &Path, why: Why, most: Duration) {
         until: begun + most,
     };
     // The sync engine goes here.
-    let _ = moment.over();
+    if !moment.over() {
+        news(folder, told, moment);
+    }
 
     let mut all = looked(folder);
     let at = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -93,20 +121,52 @@ fn work(folder: &Path, why: Why, most: Duration) {
     });
 }
 
+/// Asks the server what is new.
+fn news(folder: &Path, told: &Told, moment: Moment) {
+    let Some(server) = line::from_disk(folder, told.key.clone()) else {
+        return;
+    };
+    let whose = Whose {
+        app: &told.app,
+        others: &told.others,
+    };
+    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    else {
+        return;
+    };
+    let news = runtime.block_on(async {
+        tokio::select! {
+            news = news::all(&server, folder, whose) => news,
+            () = moment.ends() => News::default(),
+        }
+    });
+    if news != News::default() {
+        let _ = serde_json::to_vec(&news).map(|all| fs::write(&told.tell, all));
+    }
+}
+
 /// Called from `Work.swift`.
 #[cfg(target_os = "ios")]
 mod ios {
     use super::{Duration, FOLDER, Ordering, STOP, Why, work};
+    use std::ffi::{CStr, c_char};
 
-    // SAFETY: nothing else in the app has this name.
+    // SAFETY: nothing else in the app has this name. `told` is text that ends with a zero and stays
+    // until this returns, because Swift makes it for the call.
     #[unsafe(no_mangle)]
-    extern "C" fn nbk_work(why: i32, seconds: f64) {
+    unsafe extern "C" fn nbk_work(why: i32, seconds: f64, told: *const c_char) {
         let why = if why == 0 { Why::Left } else { Why::Regular };
+        // SAFETY: as above.
+        let told = unsafe { CStr::from_ptr(told) };
+        let told = serde_json::from_slice(told.to_bytes()).unwrap_or_default();
         if let Some(folder) = FOLDER.get() {
             work(
                 folder,
                 why,
                 Duration::from_secs_f64(seconds.clamp(0.0, 600.0)),
+                &told,
             );
         }
     }
@@ -138,10 +198,13 @@ mod android {
         _: JClass<'_>,
         folder: JString<'_>,
         why: jint,
+        told: JString<'_>,
     ) {
         let why = if why == 0 { Why::Left } else { Why::Regular };
+        let told = env.get_string(&told).map(String::from).unwrap_or_default();
+        let told = serde_json::from_str(&told).unwrap_or_default();
         if let Ok(folder) = env.get_string(&folder) {
-            work(&PathBuf::from(String::from(folder)), why, MOST);
+            work(&PathBuf::from(String::from(folder)), why, MOST, &told);
         }
     }
 
@@ -160,9 +223,19 @@ mod tests {
     fn remembers_the_last_times_and_no_more() {
         let folder = tempfile::tempdir().unwrap();
         for _ in 0..KEPT + 5 {
-            work(folder.path(), Why::Regular, Duration::from_secs(1));
+            work(
+                folder.path(),
+                Why::Regular,
+                Duration::from_secs(1),
+                &Told::default(),
+            );
         }
-        work(folder.path(), Why::Left, Duration::from_secs(1));
+        work(
+            folder.path(),
+            Why::Left,
+            Duration::from_secs(1),
+            &Told::default(),
+        );
         let all = looked(folder.path());
         assert_eq!(all.len(), KEPT);
         assert_eq!(all.last().unwrap().why, Why::Left);
@@ -172,7 +245,12 @@ mod tests {
     fn a_broken_file_is_not_the_end() {
         let folder = tempfile::tempdir().unwrap();
         fs::write(folder.path().join(FILE), "{").unwrap();
-        work(folder.path(), Why::Left, Duration::from_secs(1));
+        work(
+            folder.path(),
+            Why::Left,
+            Duration::from_secs(1),
+            &Told::default(),
+        );
         assert_eq!(looked(folder.path()).len(), 1);
     }
 
