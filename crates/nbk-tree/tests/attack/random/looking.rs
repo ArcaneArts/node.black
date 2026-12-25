@@ -314,6 +314,7 @@ impl World {
                 "changes" => json!({ "after": self.dice.one_in(4).then_some(0) }),
                 "read_notice" => json!({ "id": self.dice.below(30).to_string() }),
                 "connections" | "opened_by" | "opened_in" => json!({ "user": user }),
+                "get_job" | "job_output" => json!({ "id": self.dice.below(30).to_string() }),
                 "get_record" => json!({ "ref": format!("{at}#{kind}/mine") }),
                 "query" | "tally" => json!({ "ref": at, "query": { "kind": kind } }),
                 "record_changes" => json!({ "ref": at, "after": 0 }),

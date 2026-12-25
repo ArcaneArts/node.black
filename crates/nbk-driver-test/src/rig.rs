@@ -30,6 +30,7 @@ struct Memory {
     blobs: Mutex<BTreeMap<String, (String, Vec<u8>)>>,
     activity: Mutex<Vec<String>>,
     notices: Mutex<Vec<(To, String)>>,
+    jobs: Mutex<Vec<JobAsk>>,
     /// Who really got a notice, and what it said.
     told: Mutex<Vec<(String, String)>>,
     /// Everybody who can open the node.
@@ -655,6 +656,7 @@ impl Rig {
             outcome.activity.extend(more.activity);
             outcome.notices.extend(more.notices);
             outcome.wakes.extend(more.wakes);
+            outcome.jobs.extend(more.jobs);
             edits = self.edits(&first, &next);
         }
         if !edits.is_empty() {
@@ -677,6 +679,20 @@ impl Rig {
             }
             if wake.mine && cx.caller.user.is_none() {
                 return Err(Error::broken("a wake of nobody"));
+            }
+        }
+        for job in &outcome.jobs {
+            let somebody = cx.caller.user.is_some() || self.host.behind_now().is_some();
+            if !somebody || cx.caller.level < Level::Write {
+                return Err(Error::broken("a job of somebody who may not start one"));
+            }
+            let asked =
+                |def: &RunnerDef| job.over == Some(def.id.clone()) && def.when == When::Asked;
+            if job.over.is_some() && !self.kind.runners.iter().any(asked) {
+                return Err(Error::broken("a job that is over has no runner to tell"));
+            }
+            for file in &job.files {
+                self.has_blob(&file.blob)?;
             }
         }
         if let Some(runner) = runner {
@@ -715,6 +731,7 @@ impl Rig {
             self.deliver(notice, text, did_it, &mut heard).await;
         }
         hold(&self.host.notices).extend(told);
+        hold(&self.host.jobs).extend(outcome.jobs);
         Ok(())
     }
 
@@ -1057,6 +1074,12 @@ impl Rig {
     /// as they would be on the way out.
     pub fn asked(&self) -> Vec<String> {
         hold(&self.host.asked).clone()
+    }
+
+    /// The jobs it asked for so far. Nothing runs them here. Say how one went with
+    /// [`tell`](Rig::tell) and a [`JobOver`].
+    pub fn jobs(&self) -> Vec<JobAsk> {
+        hold(&self.host.jobs).clone()
     }
 
     /// Something happened at a place the node was given. Its number is the next one.

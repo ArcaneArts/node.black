@@ -25,6 +25,7 @@ mod find;
 mod formats;
 mod host;
 mod ids;
+mod jobs;
 mod keys;
 mod links;
 mod live;
@@ -54,6 +55,7 @@ mod undo;
 mod zones;
 
 pub use dials::{Asker, Dialer, Passed};
+pub use jobs::Asked;
 pub use post::Whose;
 pub use safe::Safekeeping;
 pub use strangers::{News, Served};

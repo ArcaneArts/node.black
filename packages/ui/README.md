@@ -29,6 +29,7 @@ Read this page, then the one page below that covers your job. Copy from the [exa
 | A mail somebody writes | `Letter` |
 | Passwords, keys or variables | `Covered` |
 | Remarks about a thing | `Comments`, in the `panel` |
+| What a program printed | `Printed` |
 | Several fields to fill in | `Form` |
 | One setting that is on or off | `Switch` |
 | Hundreds of values somebody else named, such as in a file | `Settings` |

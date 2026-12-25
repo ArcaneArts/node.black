@@ -1,6 +1,6 @@
 import { ChevronRight, FileText, GitBranch, Laptop, MessageCircle, NotebookText, Smartphone } from 'lucide-react';
 import { useState } from 'react';
-import { Ago, Beside, Board, Browse, Checklist, Count, Covered, Embed, EmbedEmpty, EmbedPicture, Face, Faces, Facts, Feed, Figure, Heading, History, Keep, Largest, List, Look, People, Section, type Sort, Status, Summary, SyncMark, Tabs, Tag, TINTS, Trend, Used, Act, ActRow, Go, Picture, Steps, Headline, Mark, Prose, Text, Strong, Code, Copy, Canvas, useWords, size } from '../../src/index.ts';
+import { Act, ActRow, Ago, Beside, Board, Browse, Canvas, Checklist, Code, Copy, Count, Covered, Embed, EmbedEmpty, EmbedPicture, Face, Faces, Facts, Feed, Figure, Go, Heading, Headline, History, Keep, Largest, List, Look, Mark, People, Picture, Printed, Prose, Section, size, type Sort, Status, Steps, Strong, Summary, SyncMark, Tabs, Tag, Text, TINTS, Trend, Used, useWords } from '../../src/index.ts';
 import { Art } from '../art.tsx';
 import type { Specimen } from '../bench.ts';
 import { ago, DAY, drawNode, HOURS, host, node, nodeActs, type Node, NOW, PICTURES, TREE } from '../sample.tsx';
@@ -118,6 +118,9 @@ export const MARKS: Specimen[] = [
   { of: 'Embed', state: 'part of a file, with something to do', wide: true, draw: () => <Embed name="lease.pdf" note="page 3 of 12" to="/lease.pdf" lead={{ icon: FileText }} end={<Act quiet do={{ label: 'Next page', icon: ChevronRight, does: () => {} }} />}><Prose text={'The boathouse is let until the end of March.\n\n- Rent on the first\n- Heating is on us'} /></Embed> },
   { of: 'Embed', state: 'only a name, and what is going on', wide: true, draw: () => <Embed name="talk" to="/talk" lead={{ icon: MessageCircle }} live={{ tone: 'quiet', text: '4 new' }} /> },
   { of: 'EmbedPicture', state: 'nothing around it', wide: true, draw: () => <EmbedPicture src={HARBOR} name="harbor at dusk.png" to="/harbor" instead={<Text>harbor at dusk.png</Text>} /> },
+  { of: 'Printed', state: 'while more comes', wide: true, draw: () => <Printed label="What the job printed" live text={`$ cargo test\n   Compiling harbor v0.4.0\n\u001b[32m    Finished\u001b[0m in 12.4 s\n\nrunning 3 tests\ntest tides::high ... \u001b[32mok\u001b[0m\ntest tides::low ... \u001b[1;31mFAILED\u001b[0m\n\u001b[33mwarning\u001b[0m: the jetty is \u001b[2m(probably)\u001b[0m wet\n\u001b[34mnote\u001b[0m: a line that is far too long for a phone and goes on for quite a while until it reaches the other side of the harbor\n`} /> },
+  { of: 'Printed', state: 'long, without its beginning', wide: true, draw: () => <Printed label="A long one" before="Only the end is here." text={Array.from({ length: 400 }, (_, i) => `line ${i + 1} of what it said`).join('\n')} /> },
+  { of: 'Printed', state: 'nothing', wide: true, draw: () => <Printed label="Nothing" text="" /> },
   { of: 'EmbedEmpty', state: 'waiting, closed, offline, broken', wide: true, draw: () => <>{(['waiting', 'closed', 'away', 'broken'] as const).map((why) => <EmbedEmpty key={why} why={why} />)}</> },
   { of: 'Canvas', state: 'an empty frame', draw: () => <Canvas reason="Shows the frame in the workbench" label="A drawing"><Art seed={3} /></Canvas> },
 ];

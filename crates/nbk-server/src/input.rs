@@ -199,6 +199,9 @@ mod tests {
             "set_settings.own",
             "signal.values",
             "signal_call.values",
+            "start_job.env",
+            "start_job.files",
+            "start_job.secrets",
             "tally.query",
         ];
         assert_eq!(json, want);

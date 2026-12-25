@@ -35,6 +35,7 @@ nbk-files = { path = "../../drivers/files" }
 nbk-form = { path = "../../drivers/form" }
 nbk-formats.workspace = true
 nbk-import.workspace = true
+nbk-jobs.workspace = true
 nbk-link.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
 nbk-notes = { path = "../../drivers/notes" }

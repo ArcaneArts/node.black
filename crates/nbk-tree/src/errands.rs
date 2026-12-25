@@ -155,6 +155,11 @@ impl Way {
     }
 }
 
+/// The node that acts for somebody, if this is how.
+pub(crate) fn acts_as(through: Option<&str>) -> Option<NodeId> {
+    Way::parse(through?).map(|way| way.node)
+}
+
 /// The node behind a change that was made for somebody.
 pub(crate) fn node_of(by: &By) -> Option<NodeId> {
     by.through.as_deref()?.strip_prefix(NODE)?.parse().ok()
@@ -212,6 +217,27 @@ impl Inner {
         };
         let wrong = |e| Error::broken(format!("who stands behind a node cannot be read: {e}"));
         serde_json::from_value(kept.value).map(Some).map_err(wrong)
+    }
+
+    /// Whom a job runs for that a node starts by itself: whoever stands behind it, with
+    /// no more than they gave it. Nobody, if nobody does by now.
+    pub fn job_for(&self, node: &NodeId) -> Result<Option<nbk_driver::JobFor>> {
+        let Some(grant) = self.grant(node)? else {
+            return Ok(None);
+        };
+        let way = Way {
+            node: node.clone(),
+            rounds: 0,
+            with: None,
+        };
+        match self.acting(&grant.user, &way.text()) {
+            Ok(_) => Ok(Some(nbk_driver::JobFor {
+                user: grant.user.to_string(),
+                through: Some(way.text()),
+            })),
+            Err(Error::CutOff | Error::SignedOut) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// What a node goes by right now.

@@ -356,6 +356,11 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A211 | What the server keeps of an ordinary vault is sealed with the key that passwords for other services are sealed with. So the same piece of paper that opens a backup also brings vaults back. |
 | A212 | The log of who opened what says which entry was shown, copied or exported, by its ID, and its Admins see it with names while the vault is open. The activity that everybody reads says only that something was changed. |
 | A213 | An encrypted vault can be made without saving its file. The offer comes once, and is in its menu later. |
+| A214 | A job belongs to a node, such as a folder, a computer or a repository, and not to a queue that somebody has to make first. Read there sees it with its output, Write starts and stops it. |
+| A215 | A job runs for whoever started it, on computers where they have Write. A computer in somebody's own folder only takes jobs from that folder, or that name it, because what runs after a push may be written by somebody else. |
+| A216 | A job is tried once unless it says otherwise. A computer that went away counts as a try. |
+| A217 | A computer ends its jobs when it has not heard of the server for a minute, and the server gives them to another one after a minute and a half. So a job never runs twice at once, and one that was cut off waits that long. |
+| A218 | Jobs and what they printed are not in the backups, and are kept for 90 days. |
 
 ## Open questions
 

@@ -63,6 +63,8 @@ pub(crate) enum Bell {
     Call(NodeId, Arc<Option<CallNow>>),
     /// The program that stands for a node came or left, or is used by others now.
     Program(NodeId),
+    /// Something about a job of a node is different.
+    Job(NodeId, String),
     /// These users were told something.
     Told(Arc<Vec<String>>),
     /// This user chose something for themselves.
@@ -471,6 +473,14 @@ impl Inner {
             Bell::Program(node) => match self.place(node) {
                 Ok((place, _)) if me.sees(&place) => vec![Event::Program {
                     r#ref: node.clone().into(),
+                }],
+                Ok(_) | Err(Error::NotFound { .. }) => vec![],
+                Err(e) => return Err(e),
+            },
+            Bell::Job(node, id) => match self.place(node) {
+                Ok((place, _)) if me.sees(&place) => vec![Event::Job {
+                    r#ref: node.clone().into(),
+                    id: id.clone(),
                 }],
                 Ok(_) | Err(Error::NotFound { .. }) => vec![],
                 Err(e) => return Err(e),

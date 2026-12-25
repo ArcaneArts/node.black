@@ -5,6 +5,7 @@ use super::common::{
     Counted, Happened, answer, changed_by, first_answer, list, row, say, set_usage, usage_here,
     write_json,
 };
+use super::keep::ask_for_jobs;
 use super::read::node_mentions;
 use super::tell::{blobs_are_known, nobody_is_forgotten, tell, wake};
 use super::total::keep_up;
@@ -115,6 +116,7 @@ pub(super) fn outcome(conn: &Connection, it: Doing<'_>, outcome: Outcome) -> Res
         };
         wake(conn, node, by, &asked)?;
     }
+    ask_for_jobs(conn, node, by, &outcome.jobs)?;
     let lines = outcome.activity.into_iter();
     let lines = lines.map(|said| Line::from_driver(kind, said));
     say(conn, node, by, lines.collect::<Result<_>>()?)?;
