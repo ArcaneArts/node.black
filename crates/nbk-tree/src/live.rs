@@ -70,11 +70,17 @@ pub(crate) struct Message {
     pub values: Fields,
 }
 
+/// Whether it is the same person through the same connection. Their time zone may
+/// have changed on the way.
+fn is_same(one: &Caller, other: &Caller) -> bool {
+    one.user == other.user && one.connection == other.connection
+}
+
 impl Message {
     fn event(&self) -> Event {
         Event::Live {
             r#ref: self.node.clone().into(),
-            who: self.who.clone(),
+            who: Box::new(self.who.clone()),
             message: self.message.clone(),
             values: self.values.clone(),
         }
@@ -254,6 +260,7 @@ impl Inner {
                 user: None,
                 through: None,
                 really: None,
+                name: None,
             };
             it.rev = None;
             let it = Box::new(it);
@@ -420,7 +427,9 @@ impl Inner {
                 who: who.clone(),
             }],
             Bell::Live(it) if opens(&it.node)? => vec![it.event()],
-            Bell::Between(it, to) if to == caller && opens(&it.node)? => vec![it.event()],
+            Bell::Between(it, to) if is_same(to, caller) && opens(&it.node)? => {
+                vec![it.event()]
+            }
             // Without naming it, or nobody could be called.
             Bell::Call(node, call) => match self.place(node) {
                 Ok((place, _)) if me.sees(&place) => vec![Event::Call {
