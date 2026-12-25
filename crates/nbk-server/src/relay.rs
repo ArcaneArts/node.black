@@ -24,7 +24,7 @@ use turn_server_proto::api::{
 };
 use turn_server_proto::server::TurnServer;
 use turn_server_proto::stun::agent::Transmit;
-use turn_server_proto::types::stun::attribute::Username;
+use turn_server_proto::types::stun::attribute::{Userhash, Username};
 use turn_server_proto::types::stun::message::{Message, MessageClass};
 use turn_server_proto::types::{AddressFamily, Instant as Moment, TransportType};
 
@@ -153,6 +153,15 @@ impl Guests {
         seen.get(name).is_some_and(|at| at.elapsed() < WORKS)
     }
 
+    /// The name that somebody sent a hash of.
+    fn behind(&self, hash: &[u8; 32]) -> Option<String> {
+        let seen = hold(&self.seen);
+        let mut names = seen.keys();
+        names
+            .find(|name| Userhash::compute(name, REALM) == *hash)
+            .cloned()
+    }
+
     fn password(&self, username: &str) -> String {
         let mut hash = Sha256::new();
         hash.update(self.secret.as_bytes());
@@ -221,13 +230,18 @@ impl Exchange {
         if let Ok(message) = Message::from_bytes(bytes)
             && message.class() == MessageClass::Request
         {
-            let Ok(name) = message.attribute::<Username>() else {
-                return !self.people.contains_key(&from) || self.is_here(from);
+            // Browsers say their name. Newer programs may send a hash of it.
+            let hash = message.attribute::<Userhash>().ok();
+            let name = match message.attribute::<Username>() {
+                Ok(name) => Some(name.username().to_owned()),
+                Err(_) => match &hash {
+                    None => return !self.people.contains_key(&from) || self.is_here(from),
+                    Some(hash) => self.guests.behind(hash.hash()),
+                },
             };
-            let name = name.username().to_owned();
-            if !self.guests.is_in(&name) {
+            let Some(name) = name.filter(|name| self.guests.is_in(name)) else {
                 return false;
-            }
+            };
             if self.known.insert(name.clone()) {
                 let password = self.guests.password(&name);
                 self.server.add_user(name.clone(), password);
@@ -349,6 +363,7 @@ impl Exchange {
 mod tests {
     use super::*;
     use turn_client_proto::api::{TurnClientApi, TurnConfig, TurnEvent, TurnRecvRet};
+    use turn_client_proto::stun::auth::Feature;
     use turn_client_proto::types::TurnCredentials;
     use turn_client_proto::udp::TurnClientUdp;
 
@@ -400,7 +415,11 @@ mod tests {
             let n = self.browsers.len();
             let at = SocketAddr::from(([198, 51, 100, 7], 4000 + n as u16));
             let credentials = TurnCredentials::new(&told.username, &told.credential);
-            let config = TurnConfig::new(credentials);
+            let mut config = TurnConfig::new(credentials);
+            // Every other one says its name the way browsers do.
+            if n % 2 == 0 {
+                config.set_anonymous_username(Feature::Disabled);
+            }
             self.browsers.push(Browser {
                 at,
                 client: TurnClientUdp::allocate(at, self.exchange.listens, config),

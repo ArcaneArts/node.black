@@ -1422,7 +1422,8 @@
         },
         {
           "id": "called",
-          "when": "asked"
+          "when": "asked",
+          "whole": true
         }
       ],
       "provides": [
@@ -2902,7 +2903,8 @@
         },
         {
           "id": "called",
-          "when": "asked"
+          "when": "asked",
+          "whole": true
         }
       ],
       "provides": [
