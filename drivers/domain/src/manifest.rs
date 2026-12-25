@@ -66,6 +66,8 @@ fn records() -> Vec<RecordDef> {
         time("fetched", "Last fetched"),
         text("problem", "Problem"),
         text("key_name", "Name of the key"),
+        // How its mail works, if it has mail here. See `mail.rs`.
+        field("mail", "Mail", Holds::Any),
     ];
     vec![
         RecordDef::new("domain", [kept, details()].concat()),
@@ -78,6 +80,15 @@ fn records() -> Vec<RecordDef> {
             ],
         ),
         RecordDef::new("record", line.chain([yes("off", "Switched off")]).collect()),
+        // `sam@example.org`, or `*@example.org` for everything nobody else has, and
+        // the inbox it leads to.
+        RecordDef::new(
+            "address",
+            vec![
+                text("address", "Address").required().indexed(),
+                field("to", "Leads to", Holds::Node).required().indexed(),
+            ],
+        ),
         // Other name servers that fetch all of it.
         RecordDef::new(
             "reader",
@@ -151,11 +162,52 @@ fn actions() -> Vec<ActionDef> {
             .now(),
         ActionDef::new("unfollow", "Look after it here").needs(Level::Admin),
         ActionDef::new("fetch_now", "Fetch it now").now(),
+        // Mail.
+        ActionDef::new("mail", "Look at its mail")
+            .needs(Level::Read)
+            .now(),
+        ActionDef::new("mail_on", "Have mail here")
+            .input(vec![text("host", "Name of the mail server")]),
+        ActionDef::new("mail_off", "Have no mail here any more").needs(Level::Admin),
+        ActionDef::new("mail_records", "Add the records mail needs").input(vec![
+            field("only", "Only these", Holds::Many(Box::new(Holds::Text))),
+            yes("replace", "Also where something else is there"),
+            text("ipv4", "IPv4 address of the mail server"),
+            text("ipv6", "IPv6 address of the mail server"),
+        ]),
+        ActionDef::new("mail_settings", "Change how its mail goes out")
+            .needs(Level::Admin)
+            .input(vec![
+                text("host", "Name of the mail server"),
+                text("relay_host", "Send it through this server"),
+                number("relay_port", "Port of that server"),
+                field(
+                    "relay_tls",
+                    "Protection",
+                    Holds::OneOf(["always", "later", "never"].map(str::to_owned).into()),
+                ),
+                text("relay_user", "Signs in there as"),
+                field("relay_password", "Password there", Holds::Secret),
+                text("relay_spf", "What that server wants in SPF"),
+                number("daily", "People one inbox may write to in a day"),
+            ]),
+        ActionDef::new("look_at_mail", "Check what the world sees of its mail").outside(),
+        ActionDef::new("add_address", "Add an address").input(vec![
+            text("name", "In front of the @, or * for everything else").required(),
+            field("to", "The inbox it leads to", Holds::Node).required(),
+        ]),
+        ActionDef::new("change_address", "Lead it somewhere else")
+            .on("address")
+            .input(vec![
+                field("to", "The inbox it leads to", Holds::Node).required(),
+            ]),
+        ActionDef::new("remove_address", "Remove this address").on("address"),
     ]
 }
 
 pub(crate) fn manifest() -> Manifest {
     let line = |id: &str, text: &str| ActivityDef::new(id, text);
+    let same = |id: &str| (id.to_owned(), id.to_owned());
     Manifest {
         id: "domain".into(),
         version: "0.1.0".into(),
@@ -192,6 +244,12 @@ pub(crate) fn manifest() -> Manifest {
                 line("follows", "had {name} fetched from {from}"),
                 line("no_follow", "had {name} looked after here"),
                 line("fetched", "{name} changed on {from}"),
+                line("mail_on", "turned on mail for {name}"),
+                line("mail_off", "turned off mail for {name}"),
+                line("mail_settings", "changed how the mail of {name} goes out"),
+                line("mail_records", "added {count} records for mail"),
+                line("address", "led {address} to an inbox"),
+                line("no_address", "removed {address}"),
             ],
             runners: vec![
                 // Whether it runs out soon, and what the registry says.
@@ -202,11 +260,18 @@ pub(crate) fn manifest() -> Manifest {
                 RunnerDef::new("notice", When::Changed),
                 RunnerDef::new("tell", When::Asked),
             ],
-            provides: vec![Provides {
-                shape: "domains".into(),
-                record: "domain".into(),
-                fields: [("name".to_owned(), "name".to_owned())].into(),
-            }],
+            provides: vec![
+                Provides {
+                    shape: "domains".into(),
+                    record: "domain".into(),
+                    fields: [same("name"), ("post".to_owned(), "mail".to_owned())].into(),
+                },
+                Provides {
+                    shape: "addresses".into(),
+                    record: "address".into(),
+                    fields: ["address", "to"].map(same).into(),
+                },
+            ],
             notices: vec![
                 NoticeDef::new("soon", "{name} runs out on {runs_out}"),
                 NoticeDef::new("renews", "{name} renews on {runs_out}{cost}"),

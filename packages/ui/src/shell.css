@@ -30,6 +30,7 @@
   /* Above the tabs. Whatever ends above them makes room for this as well. */
   :root:has(.nb-during:not(:empty)) { --during: 60px; }
   .nb-during { position: fixed; inset: auto 10px calc(66px + env(safe-area-inset-bottom)); z-index: 21; padding: 0; }
+  .nb-shell[data-alone] .nb-during { bottom: calc(6px + env(safe-area-inset-bottom)); }
   .nb-main { height: 100%; }
   .nb-tabbar {
     position: fixed; inset: auto 0 0; z-index: 20; display: grid; grid-template-columns: repeat(var(--tabs), minmax(0, 1fr));

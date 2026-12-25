@@ -314,6 +314,14 @@ ALTER TABLE nodes ADD COLUMN total_trash INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE changes ADD COLUMN needs TEXT;
 ",
         ),
+        Step::Sql(
+            "
+-- Where the bytes of a version are: 0 for here. 1 if they are somewhere else, so
+-- nobody needs them here. 2 if nobody has read them there, and `blob` is only a
+-- mark for them and not their hash.
+ALTER TABLE contents ADD COLUMN away INTEGER NOT NULL DEFAULT 0;
+",
+        ),
     ],
 };
 

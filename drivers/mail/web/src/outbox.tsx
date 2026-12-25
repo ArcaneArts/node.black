@@ -15,7 +15,7 @@ function shortOut(out: Out, moment: (at: number) => string, name: string): strin
     case 'sending': case 'sent': return `${by}, on its way`;
     case 'unknown': return 'Not known whether it went out';
     case 'failed': return `Did not go out. ${out.problem ?? ''}`;
-    case 'stopped': return `${by}, stopped`;
+    case 'stopped': return `${by}, does not go out by itself`;
     default: {
       const never: never = out.state;
       return never;

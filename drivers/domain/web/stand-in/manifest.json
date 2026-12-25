@@ -122,6 +122,14 @@
               "worked_out": false
             },
             {
+              "id": "mail",
+              "name": "Mail",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
               "id": "registrar",
               "name": "Bought at",
               "holds": "text",
@@ -321,6 +329,30 @@
               "holds": "bool",
               "required": false,
               "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "address",
+          "fields": [
+            {
+              "id": "address",
+              "name": "Address",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "Leads to",
+              "holds": "node",
+              "required": true,
+              "indexed": true,
               "worked_out": false
             }
           ],
@@ -966,6 +998,255 @@
           "input": [],
           "undo": "automatic",
           "can_wait": false
+        },
+        {
+          "id": "mail",
+          "name": "Look at its mail",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "mail_on",
+          "name": "Have mail here",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "host",
+              "name": "Name of the mail server",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "mail_off",
+          "name": "Have no mail here any more",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "mail_records",
+          "name": "Add the records mail needs",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "only",
+              "name": "Only these",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "replace",
+              "name": "Also where something else is there",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ipv4",
+              "name": "IPv4 address of the mail server",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ipv6",
+              "name": "IPv6 address of the mail server",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "mail_settings",
+          "name": "Change how its mail goes out",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "host",
+              "name": "Name of the mail server",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "relay_host",
+              "name": "Send it through this server",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "relay_port",
+              "name": "Port of that server",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "relay_tls",
+              "name": "Protection",
+              "holds": {
+                "one_of": [
+                  "always",
+                  "later",
+                  "never"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "relay_user",
+              "name": "Signs in there as",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "relay_password",
+              "name": "Password there",
+              "holds": "secret",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "relay_spf",
+              "name": "What that server wants in SPF",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "daily",
+              "name": "People one inbox may write to in a day",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "look_at_mail",
+          "name": "Check what the world sees of its mail",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "never",
+          "can_wait": false
+        },
+        {
+          "id": "add_address",
+          "name": "Add an address",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "In front of the @, or * for everything else",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "The inbox it leads to",
+              "holds": "node",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "change_address",
+          "name": "Lead it somewhere else",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "address",
+          "below": false,
+          "input": [
+            {
+              "id": "to",
+              "name": "The inbox it leads to",
+              "holds": "node",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_address",
+          "name": "Remove this address",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "address",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
         }
       ],
       "activity": [
@@ -1036,6 +1317,30 @@
         {
           "id": "fetched",
           "text": "{name} changed on {from}"
+        },
+        {
+          "id": "mail_on",
+          "text": "turned on mail for {name}"
+        },
+        {
+          "id": "mail_off",
+          "text": "turned off mail for {name}"
+        },
+        {
+          "id": "mail_settings",
+          "text": "changed how the mail of {name} goes out"
+        },
+        {
+          "id": "mail_records",
+          "text": "added {count} records for mail"
+        },
+        {
+          "id": "address",
+          "text": "led {address} to an inbox"
+        },
+        {
+          "id": "no_address",
+          "text": "removed {address}"
         }
       ],
       "runners": [
@@ -1065,7 +1370,16 @@
           "shape": "domains",
           "record": "domain",
           "fields": {
-            "name": "name"
+            "name": "name",
+            "post": "mail"
+          }
+        },
+        {
+          "shape": "addresses",
+          "record": "address",
+          "fields": {
+            "address": "address",
+            "to": "to"
           }
         }
       ],

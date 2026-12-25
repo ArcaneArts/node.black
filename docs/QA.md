@@ -33,14 +33,17 @@ They are in the order a new person would meet things. Each stands alone.
 | [Domains](qa/domains.md) | `DNS-` | Records, zone files, name servers, when it runs out, two servers |
 | [Code](qa/code.md) | `CODE-` | Browsing, pull requests, review, `git clone` and `git push` |
 | [Tables](qa/tables.md) | `TAB-` | Columns, views, a row as a page, forms, rules, pasting from Excel |
+| [Forms](qa/forms.md) | `FORM-` | Questions with conditions, answers, a link that anybody can fill in |
 | [Chat](qa/chat.md) | `CHAT-` | Channels, threads, direct messages, mentions, cards, files |
 | [Calls](qa/calls.md) | `CALL-` | Talking in a channel or a direct message, cameras, a shared screen |
+| [Automations](qa/automations.md) | `AUTO-` | One that works already, who gets nothing through it, by the clock, one of your own |
 | [Search](qa/search.md) | `FIND-` | Words, filters, what other people must not find |
 | [The desktop app and synced folders](qa/desktop.md) | `DESK-` | The tray, a real folder on disk, no connection, Finder |
 | [The phone apps](qa/phones.md) | `PHONE-` | Seven apps on the iPhone simulator and the Android emulator |
 | [Computers](qa/computers.md) | `COMP-` | Joining, what a computer allows, who uses it |
 | [An app for one job](qa/one-job.md) | `ONE-` | Its list, its bell, its search, and the way to the other apps |
 | [The command line, scripts and AIs](qa/ai.md) | `AI-` | `nbk`, HTTP and MCP |
+| [Small apps](qa/small-apps.md) | `APP-` | Opening one, what it asks for, having an AI make one, and what it must not do |
 | [Backup and restore](qa/safe.md) | `SAFE-` | Copies, restoring, taking everything out, encryption |
 | [One day of work](qa/day.md) | `DAY-` | One story through all of it |
 

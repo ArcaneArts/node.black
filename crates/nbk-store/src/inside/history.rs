@@ -36,6 +36,7 @@ fn read(r: &Row<'_>) -> Result<Was> {
             through: r.get(5)?,
             really: r.get(6)?,
             request: None,
+            way: None,
         },
         did,
         before: read_json(&r.get::<_, String>(2)?)?,

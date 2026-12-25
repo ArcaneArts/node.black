@@ -2,6 +2,7 @@
 //! that are broken on purpose, and settings read back.
 
 mod attack;
+mod away;
 mod backups;
 mod blobs;
 mod crowd;

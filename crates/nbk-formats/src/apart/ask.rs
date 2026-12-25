@@ -5,7 +5,7 @@ use super::{Apart, wire};
 use crate::component::Components;
 use crate::{
     Result, Source, archive, doc, export, html, ics, kind, lines, mail, markdown, mbox, media,
-    notebook, office, packed, pdf, photo, rtf, table, text, vcf,
+    notebook, office, packed, pdf, photo, rtf, script, table, text, vcf,
 };
 use serde::{Deserialize, Serialize};
 
@@ -102,6 +102,8 @@ questions! {
     photo() -> photo::Photo { |file, _limits| photo::read(file.parts()) }
     /// See [`photo::thumbnail`].
     thumbnail(side: u32) -> photo::Small { |file, _limits| photo::thumbnail(file.parts(), side) }
+    /// See [`photo::preview`].
+    preview(side: u32) -> photo::Small { |file, _limits| photo::preview(file.parts(), side) }
     /// See [`media::read`].
     media() -> media::Media { |file, _limits| media::read(file.parts()) }
 
@@ -151,6 +153,10 @@ questions! {
     pdf() -> doc::Document { |file, limits| pdf::read(&file.bytes(limits.input)?) }
     /// See [`rtf::read`].
     rtf() -> doc::Document { |file, limits| rtf::read(&file.bytes(limits.input)?) }
+    /// See [`script::run`].
+    script(kit: usize) -> String {
+        |file, limits| script::run(&file.bytes(limits.input)?, kit, limits.memory / 2)
+    }
     /// See [`notebook::markdown`].
     notebook() -> String { |file, limits| notebook::markdown(&file.bytes(limits.input)?) }
     /// See [`office::read`].

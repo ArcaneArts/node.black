@@ -1,0 +1,81 @@
+export const uses = { hulls: { at: '/workshop/hulls', may: 'write' } };
+
+const kilos = (weight) => (Math.round(weight * 10) / 10) + ' kg';
+
+export default function App() {
+  const { rows, fields, loading, error } = useRows('hulls', { sort: ['number'] });
+  const [weighing, setWeighing] = useState(null);
+  const [moved, setMoved] = useState(null);
+  if (loading) return <Loading />;
+  if (error) return <Strip tone="trouble">{error}</Strip>;
+
+  // The stages come from the table, so a new one there shows up here too.
+  const stages = fields.find((field) => field.id === 'status').options;
+  const last = stages[stages.length - 1];
+  const ready = rows.filter((row) => row.status === last).length;
+  const without = rows.filter((row) => !stages.includes(row.status));
+  const hull = rows.find((row) => row.id === weighing);
+
+  const move = async (id, to) => {
+    const row = rows.find((one) => one.id === id);
+    await act('hulls', 'set', { status: to }, id);
+    setMoved({ id, name: row.title, from: row.status, to });
+  };
+  const takeBack = async () => {
+    await act('hulls', 'set', { status: moved.from || null }, moved.id);
+    setMoved(null);
+  };
+
+  const list = (label, some, next) => (
+    <List
+      label={label}
+      rows={some.map((row) => ({
+        id: row.id,
+        name: row.title,
+        icon: 'sailboat',
+        note: row.goes_to,
+        end: row.weight == null ? 'Not weighed' : kilos(row.weight) + (row.too_heavy > 0 ? ', ' + kilos(row.too_heavy) + ' too heavy' : ''),
+      }))}
+      acts={[
+        ...(next ? [{ label: 'To ' + next, does: (id) => move(id, next) }] : []),
+        { label: 'Weigh', does: (id) => setWeighing(id) },
+      ]}
+    />
+  );
+
+  if (rows.length === 0) return <Nothing title="No hulls yet">Add them in the table called hulls.</Nothing>;
+  return (
+    <>
+      <Headline><Strong>{rows.length - ready}</Strong> in the works, {ready} {last.toLowerCase()}.</Headline>
+      {moved && (
+        <Strip tone="quiet" title={moved.name + ' is at ' + moved.to + ' now'}>
+          <Act plain label="Take back" icon="undo" does={takeBack} />
+        </Strip>
+      )}
+      {without.length > 0 && <Section title="No stage yet">{list('No stage yet', without, stages[0])}</Section>}
+      {stages.map((stage, at) => {
+        const here = rows.filter((row) => row.status === stage);
+        return (
+          <Section key={stage} title={stage}>
+            {here.length === 0 ? <Text quiet small>No hull here</Text> : list(stage, here, stages[at + 1])}
+          </Section>
+        );
+      })}
+      {hull && (
+        <Dialog title={'Weigh ' + hull.title} onClose={() => setWeighing(null)}>
+          <Form
+            fields={[{ id: 'weight', name: 'Weight', holds: 'number', unit: 'kg', required: true, help: 'Without oars' }]}
+            start={hull.weight == null ? {} : { weight: hull.weight }}
+            does="Save"
+            onSave={async ({ weight }) => {
+              if (!(weight > 0)) return { weight: 'This has to be more than 0' };
+              await act('hulls', 'set', { weight }, hull.id);
+              setWeighing(null);
+              say(hull.title + ' weighs ' + kilos(weight));
+            }}
+          />
+        </Dialog>
+      )}
+    </>
+  );
+}

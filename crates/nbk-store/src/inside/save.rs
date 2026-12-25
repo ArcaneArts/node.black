@@ -43,7 +43,8 @@ pub(super) fn save(conn: &Connection, save: Save) -> Result<(Saved, Option<Note>
     let ran = ran(&save);
     let outcome = save.outcome;
     let asked = outcome.wakes;
-    let wakes = Wakes { ran, asked };
+    let way = save.by.way.clone();
+    let wakes = Wakes { ran, asked, way };
     for change in outcome.changes {
         saving.apply(change)?;
     }
