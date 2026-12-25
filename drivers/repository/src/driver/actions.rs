@@ -4,8 +4,8 @@ use super::access::Rules;
 use super::door::Arriving;
 use super::kind::{ABOUT, RULE, TIP};
 use super::tips::{self, HEADS, TAGS};
-use super::{below, open, person, wait};
-use crate::git::{self, Content, Git, Id, NewCommit, RefChange, Repo, RepoPath, Tidy};
+use super::{below, open, person, reviewing, wait};
+use crate::git::{self, Content, EntryKind, Git, Id, NewCommit, RefChange, Repo, RepoPath, Tidy};
 use nbk_driver::*;
 use std::io;
 use tokio::runtime::Handle;
@@ -110,7 +110,7 @@ pub async fn act(cx: &Cx, call: &Call) -> Result<Outcome> {
             | "set_main",
             _,
         ) => names(cx, call).await,
-        (other, _) => Err(Error::unsupported(format!("action {other}"))),
+        _ => reviewing::act(cx, call).await,
     }
 }
 
@@ -263,32 +263,46 @@ async fn one_file(cx: &Cx, call: &Call) -> Result<Outcome> {
     commit(cx, branch, input, &message, edits).await
 }
 
-/// `files` is a list of `{"path", "text"}`, `{"path", "file"}` with a saved
-/// blob, or `{"path", "gone": true}`.
-async fn several_files(cx: &Cx, input: &Fields) -> Result<Outcome> {
-    let files = input.get("files").and_then(Value::as_array);
+/// Files as people send them: a list of `{"path", "text"}`, `{"path", "file"}`
+/// with a saved blob, `{"path", "contents"}` with the ID of contents that are in
+/// the repository, or `{"path", "gone": true}`.
+pub async fn edits(cx: &Cx, field: &str, files: &Value) -> Result<Vec<git::Edit>> {
+    let wrong = |why: &str| Error::bad_input(field, why);
     let mut edits = Vec::new();
-    for file in files.into_iter().flatten() {
-        let wrong = |why: &str| Error::bad_input("files", why);
+    for file in files.as_array().into_iter().flatten() {
         let file = file
             .as_object()
             .ok_or_else(|| wrong("has something in it that is no file"))?;
         let path = need(file, "path")?
             .parse()
             .map_err(|_| wrong("has a path that is none"))?;
-        let bytes = file.get("text").and_then(Value::as_str);
         let to = if file.get("gone").and_then(Value::as_bool) == Some(true) {
             Content::Gone
         } else if let Some(blob) = text(file, "file") {
             Content::Bytes(cx.blob(blob).await?)
+        } else if let Some(id) = commit_id(file, "contents")? {
+            let program = file.get("kind").and_then(Value::as_str) == Some("program");
+            let kind = if program {
+                EntryKind::Program
+            } else {
+                EntryKind::File
+            };
+            Content::Known(kind, id)
         } else {
-            let text = bytes.ok_or_else(|| wrong("needs a text, a file or gone for each path"))?;
+            let text = file.get("text").and_then(Value::as_str);
+            let text = text.ok_or_else(|| wrong("needs something for each path"))?;
             Content::Bytes(text.into())
         };
         edits.push(git::Edit { path, to });
     }
+    Ok(edits)
+}
+
+async fn several_files(cx: &Cx, input: &Fields) -> Result<Outcome> {
+    let edits = edits(cx, "files", &input["files"]).await?;
     let message = format!("Change {}", files_text(&edits));
-    commit(cx, need(input, "branch")?.into(), input, &message, edits).await
+    let branch = need(input, "branch")?.into();
+    commit(cx, branch, input, &message, edits).await
 }
 
 fn files_text(edits: &[git::Edit]) -> String {
