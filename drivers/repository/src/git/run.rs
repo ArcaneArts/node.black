@@ -23,6 +23,9 @@ pub(super) const LONG: Duration = Duration::from_secs(60 * 60);
 const MOST: u64 = 256 * 1024 * 1024;
 /// How long Git gets to clean up after it is told to stop.
 const GRACE: Duration = Duration::from_secs(2);
+/// The same for a push, which can have a lot to clean up.
+#[cfg(unix)]
+const TIDY: Duration = Duration::from_secs(20);
 
 /// Settings for every run. They win over those in the repository.
 const SETTINGS: &[(&str, &str)] = &[
@@ -245,6 +248,10 @@ impl Run {
                 .env(format!("GIT_CONFIG_KEY_{at}"), name)
                 .env(format!("GIT_CONFIG_VALUE_{at}"), value);
         }
+        // Git starts others for the real work. In a group of its own, they can
+        // be stopped together.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut self.command, 0);
         self.command.spawn().map_err(|e| {
             // The same error comes back for a missing program and for a missing
             // folder to run it in.
@@ -286,20 +293,22 @@ fn watch(child: Arc<Mutex<Child>>, late: Arc<AtomicBool>, limit: Duration) -> Se
     watch
 }
 
-/// Asks Git to stop, so that it can remove its lock files, and ends it if it
-/// does not.
+/// Asks Git and everything it started to stop, so that they can remove their lock
+/// files, and ends them if they do not.
 pub(super) fn stop(child: &Mutex<Child>) {
     #[cfg(unix)]
+    let tell = |signal| {
+        let mut child = hold(child);
+        // Still ours: it has not been waited for.
+        if let (Ok(None), Ok(id)) = (child.try_wait(), i32::try_from(child.id()))
+            && let Some(id) = rustix::process::Pid::from_raw(id)
+        {
+            let _ = rustix::process::kill_process_group(id, signal);
+        }
+    };
+    #[cfg(unix)]
     {
-        let ask = |child: &mut Child| {
-            // Still ours: it has not been waited for.
-            if let (Ok(None), Ok(id)) = (child.try_wait(), i32::try_from(child.id()))
-                && let Some(id) = rustix::process::Pid::from_raw(id)
-            {
-                let _ = rustix::process::kill_process(id, rustix::process::Signal::TERM);
-            }
-        };
-        ask(&mut hold(child));
+        tell(rustix::process::Signal::TERM);
         let mut waited = Duration::ZERO;
         while waited < GRACE {
             if !matches!(hold(child).try_wait(), Ok(None)) {
@@ -308,9 +317,53 @@ pub(super) fn stop(child: &Mutex<Child>) {
             std::thread::sleep(Duration::from_millis(5));
             waited += Duration::from_millis(5);
         }
+        tell(rustix::process::Signal::KILL);
     }
     let _ = hold(child).kill();
     let _ = hold(child).wait();
+}
+
+/// Stops a push. Git gets the objects with a second program, in a folder that it
+/// removes if something goes wrong. If both ended at the same moment, that folder
+/// would stay, because one still writes while the other one tidies up. So the
+/// second goes first, and Git finds out by itself.
+pub(super) fn stop_push(child: &Mutex<Child>) {
+    #[cfg(unix)]
+    {
+        let id = hold(child).id();
+        for other in in_group(id).into_iter().filter(|other| *other != id) {
+            let other = i32::try_from(other).ok();
+            if let Some(other) = other.and_then(rustix::process::Pid::from_raw) {
+                let _ = rustix::process::kill_process(other, rustix::process::Signal::TERM);
+            }
+        }
+        let mut waited = Duration::ZERO;
+        while waited < TIDY {
+            if !matches!(hold(child).try_wait(), Ok(None)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+            waited += Duration::from_millis(5);
+        }
+    }
+    stop(child);
+}
+
+/// The programs in a process group. None if the system does not tell.
+#[cfg(unix)]
+fn in_group(group: u32) -> Vec<u32> {
+    let listed = Command::new("ps").args(["-A", "-o", "pid=,pgid="]).output();
+    let Ok(listed) = listed else {
+        return Vec::new();
+    };
+    let listed = String::from_utf8_lossy(&listed.stdout);
+    let both = listed.lines().filter_map(|line| {
+        let mut words = line.split_whitespace();
+        Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+    });
+    both.filter(|(_, of): &(u32, u32)| *of == group)
+        .map(|(id, _)| id)
+        .collect()
 }
 
 fn hold<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -473,4 +526,34 @@ pub(super) fn joined(word: &str, value: impl AsRef<OsStr>) -> OsString {
     let mut arg = OsString::from(word);
     arg.push(value);
     arg
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use rustix::process::{Pid, test_kill_process};
+
+    /// Git leaves the real work to others, and ending only Git would leave them
+    /// running.
+    #[test]
+    fn what_it_started_is_stopped_with_it() {
+        let git = Git::default();
+        let mut run = git.run("version");
+        run.command = Command::new("/bin/sh");
+        run.command.args(["-c", "sleep 600 & echo $!; wait"]);
+        run.command.stdout(Stdio::piped());
+        let mut child = run.start().unwrap();
+        let mut said = [0; 32];
+        let read = child.stdout.as_mut().unwrap().read(&mut said).unwrap();
+        let other = word(&said[..read]).trim().parse().unwrap();
+        let other = Pid::from_raw(other).unwrap();
+        assert!(test_kill_process(other).is_ok());
+        stop(&Mutex::new(child));
+        let mut left = 200;
+        while test_kill_process(other).is_ok() {
+            left -= 1;
+            assert!(left > 0, "it is still at work");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
 }

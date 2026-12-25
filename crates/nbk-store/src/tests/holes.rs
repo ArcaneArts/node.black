@@ -7,6 +7,7 @@ use super::faults::{fails_from, fails_once, when, works_again};
 use super::kinds::*;
 use super::steps::an_old_store;
 use crate::db::{Db, IfMissing, Layout, Step};
+use crate::disk::Flush;
 use crate::types::*;
 use crate::{Error, Storage, Store};
 use nbk_driver::{Activity, Change, json};
@@ -237,7 +238,7 @@ const NUMBERS: Layout = Layout {
 
 fn numbers(folder: &Path) -> Db {
     let path = folder.join("numbers.db");
-    Db::open(&path, NUMBERS, IfMissing::Make, 2).unwrap()
+    Db::open(&path, NUMBERS, IfMissing::Make, 2, Flush::Always).unwrap()
 }
 
 fn add(db: &Db, n: i64) -> crate::Result<()> {
