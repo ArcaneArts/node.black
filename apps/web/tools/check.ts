@@ -287,9 +287,7 @@ const CHECKS: Check[] = [
       await dialog(page).getByRole('button', { name: 'Add event' }).click();
       await dialog(page).getByText('Title is needed').waitFor();
       await dialog(page).getByRole('textbox', { name: 'Title' }).fill('Regatta');
-      await dialog(page).getByRole('button', { name: 'Starts' }).click();
-      await page.getByRole('button', { name: 'Thu 31 Dec' }).click();
-      await page.keyboard.press('Escape');
+      await dialog(page).getByRole('textbox', { name: /^Starts/ }).fill('2026-12-31');
       await dialog(page).getByRole('button', { name: 'Add event' }).click();
       await page.getByText('Add event: launch').waitFor();
       await page.goto(new URL('/apps/calendar', page.url()).href);

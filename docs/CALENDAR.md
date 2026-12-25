@@ -83,6 +83,7 @@ In [`web`](../drivers/calendar/web/index.ts), as an app of its own and inside th
 - **Find a time** puts the day of each calendar side by side, with the best times under it.
 - **Add from a sentence** marks what each word was taken for while you type.
 - **Invitations for people elsewhere** wait until you send them. You choose the inbox, and answers come back to its address. `envelope` writes that address into the letter, and leaves out the people here who have no mail address.
+- **A calendar file** in the tree stays a file. [`file.tsx`](../drivers/calendar/web/src/file.tsx) draws the events in it for the page of that file, and offers to add them to a calendar or to make one from them.
 - **A link to an event**, and a notice about one, opens it on its day. A series opens at its next time.
 
 Only what is in sight is drawn. With 20,000 events in a year that is about 500 of them. Scrolling took 16.7 ms a frame, and 17 to 33 ms for the slowest 1%, on a Mac that was busy with other work.

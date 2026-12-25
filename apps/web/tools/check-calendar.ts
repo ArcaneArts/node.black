@@ -131,6 +131,32 @@ export const CALENDAR: Check[] = [
       await page.waitForURL('**/week/2026-12-21');
     },
   },
+  ...([['week', '2026-12-21', '2026-12-28'], ['month', '2026-12-01', '2027-01-01']] as const).map(([view, from, to]): Check => ({
+    name: `calendar: going on while a ${view} still settles does not lead back`, at: `/apps/calendar/${view}/${from}`, on: desktop,
+    async run(page) {
+      await page.locator('.cal-event').first().waitFor();
+      await page.waitForTimeout(300);
+      const went = await page.evaluate(async (name) => {
+        const all: string[] = [];
+        for (const how of ['pushState', 'replaceState'] as const) {
+          const was = history[how].bind(history);
+          history[how] = (state: unknown, unused: string, to?: string | URL | null) => { all.push(String(to).slice(-10)); was(state, unused, to); };
+        }
+        const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+        const by = document.querySelector(name === 'week' ? '.cal-column' : '.cal-week')!.getBoundingClientRect();
+        // Far enough that it settles on the next one, a moment after this.
+        document.querySelector(name === 'week' ? '.cal-hours' : '.cal-month')!.scrollBy(name === 'week' ? { left: by.width * 0.7 } : { top: by.height * 0.7 });
+        await wait(110);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        await wait(0);
+        const until = performance.now() + 120;
+        while (performance.now() < until);
+        await wait(1200);
+        return all;
+      }, view);
+      same(went, [to], 'where it went');
+    },
+  })),
   {
     name: 'calendar: a month moves things by days and keeps their time', at: '/apps/calendar/month/2026-12-01', on: desktop,
     async run(page) {

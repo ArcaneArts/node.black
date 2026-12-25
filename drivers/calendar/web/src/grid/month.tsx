@@ -32,6 +32,11 @@ export function Weeks({ events, day, now, hour12, chosen, makes, starts = 0, onD
   const wide = size.width / 7;
   const [first, setFirst] = useState(weekOf(day, starts));
   const wanted = useRef(weekOf(day, starts));
+  /** It scrolls by itself, and is not there yet. */
+  const going = useRef(false);
+  const byHand = () => {
+    going.current = false;
+  };
   const quiet = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useLayoutEffect(() => {
@@ -52,6 +57,8 @@ export function Weeks({ events, day, now, hour12, chosen, makes, starts = 0, onD
     if (!el || week === wanted.current || size.height === 0) return;
     const near = Math.abs(week - wanted.current) <= 7 * 12;
     wanted.current = week;
+    going.current = true;
+    clearTimeout(quiet.current);
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.scrollTo({ top: ((week - base) / 7) * high, behavior: near && !calm ? 'smooth' : 'instant' });
   }, [day, starts, high, base, size.height]);
@@ -63,6 +70,13 @@ export function Weeks({ events, day, now, hour12, chosen, makes, starts = 0, onD
     clearTimeout(quiet.current);
     quiet.current = setTimeout(() => {
       if (el.dataset.holds) return;
+      if (going.current) {
+        // A busy computer stopped halfway. Where that is was nobody's choice.
+        going.current = false;
+        const top = ((wanted.current - base) / 7) * high;
+        if (Math.abs(el.scrollTop - top) > 1) el.scrollTo({ top, behavior: 'instant' });
+        return;
+      }
       const nearest = Math.round(el.scrollTop / high) * 7 + base;
       const off = Math.abs(el.scrollTop - ((nearest - base) / 7) * high);
       if (off > 1) el.scrollTo({ top: ((nearest - base) / 7) * high, behavior: 'smooth' });
@@ -134,7 +148,7 @@ export function Weeks({ events, day, now, hour12, chosen, makes, starts = 0, onD
   const lines = Math.max(1, Math.floor((high - TOP - 2) / LINE));
   const names = Array.from({ length: 7 }, (_, i) => NAMES[(i + starts) % 7]);
   return (
-    <div ref={box} className="cal-month" onScroll={onScroll} onKeyDown={onKeyDown} onClick={onPress}>
+    <div ref={box} className="cal-month" onScroll={onScroll} onWheel={byHand} onPointerDown={byHand} onTouchStart={byHand} onKeyDown={onKeyDown} onClick={onPress}>
       <div className="cal-names" aria-hidden>{names.map((name) => <span key={name}>{name}</span>)}</div>
       <div style={{ position: 'relative', height: REACH * 2 * high }}>
         {size.height > 0 && Array.from({ length: weeks + 2 }, (_, i) => first + i * 7).map((week) => (

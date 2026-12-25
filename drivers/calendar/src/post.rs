@@ -25,8 +25,11 @@ pub async fn envelope(cx: &Cx, letter: &Record, given: &Fields) -> Result<Outcom
             if !matches!(person.name.as_str(), "ORGANIZER" | "ATTENDEE") {
                 continue;
             }
+            let own = person.param("X-NBK-USER") == Some(letter.text("by")) || person.value == by;
             person.params.retain(|param| param.name != "X-NBK-USER");
-            if person.value != by {
+            // Answers go to whoever invites, so that is the inbox. A guest was
+            // asked at an address, and answers with that one.
+            if !own || (person.name == "ATTENDEE" && person.value != by) {
                 continue;
             }
             person.value = format!("mailto:{address}");

@@ -70,6 +70,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - One event with a reminder of its own has it for all its times.
 - Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
 - `understand` and `quick_add` know English only.
+- The page of a file does not show the events in an `.ics` file yet. What draws them is ready.
+- An invitation leaves an inbox only when somebody opens the calendar and sends it. Nothing sends it by itself.
 - The block of a new event says "New event" until it is saved.
 - The week starts on Monday for everybody.
 - Things from other drivers show at most 500 for the days in sight.

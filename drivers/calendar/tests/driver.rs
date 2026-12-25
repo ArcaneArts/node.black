@@ -109,6 +109,10 @@ fn party() -> Vec<(&'static str, Value)> {
                 "guests": ["lee", "Pat <pat@example.org>"],
             }),
         ),
+        (
+            "envelope",
+            json!({ "address": "sam@example.org", "name": "Sam" }),
+        ),
         ("sent", Value::Null),
         ("invite", json!({ "guests": ["robin@example.org", "dana"] })),
         ("answer", json!({ "answer": "yes", "note": "with cake" })),
@@ -118,21 +122,19 @@ fn party() -> Vec<(&'static str, Value)> {
     ]
 }
 
-const FAIR: &str = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART;VALUE=DATE:20261224\r\nSUMMARY:Fair\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-
 #[tokio::test]
 async fn keeps_the_contract() {
     // The file of an invitation is what a calendar takes in later. Where it is
     // kept follows from what is in it, so a first try finds out.
     let rig = calendar().await;
-    for (action, input) in party().into_iter().take(3) {
+    for (action, input) in party().into_iter().take(4) {
         let on = rig.kind().unwrap().action(action).unwrap().on.clone();
         let on = on.and_then(|kind| rig.records(&kind).pop()).map(|r| r.id);
         act(&rig, action, on.as_deref(), input).await;
     }
     let letter = rig.records("letter").pop().unwrap().text("file").to_owned();
     let mut party = party();
-    party.insert(3, ("receive", json!({ "file": letter })));
+    party.insert(4, ("receive", json!({ "file": letter })));
     let week = json!({ "from": "2026-12-21", "to": "2027-01-18", "zone": "Europe/Amsterdam" });
     let sentence = json!({ "text": "lunch with Dana friday 12:30 at the harbor" });
     let samples = vec![
@@ -167,8 +169,6 @@ async fn keeps_the_contract() {
             ("busy", week.clone()),
             ("find_time", with_more(week, json!({ "minutes": 30 }))),
             ("remove", Value::Null),
-            ("save_file", json!({ "name": "x", "text": FAIR })),
-            ("remove_file", json!({ "name": "x" })),
             (
                 "add",
                 json!({ "title": "Fair", "start": "2026-12-24", "end": "2026-12-26" }),

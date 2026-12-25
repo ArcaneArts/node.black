@@ -59,6 +59,11 @@ export function Hours({ events, day, count, now, hour12, chosen, makes, zones, o
   const [first, setFirst] = useState(day);
   const quiet = useRef<ReturnType<typeof setTimeout>>(undefined);
   const wanted = useRef(day);
+  /** It scrolls by itself, and is not there yet. */
+  const going = useRef(false);
+  const byHand = () => {
+    going.current = false;
+  };
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -92,6 +97,8 @@ export function Hours({ events, day, count, now, hour12, chosen, makes, zones, o
     if (!el || wanted.current === day || size.width === 0) return;
     const near = Math.abs(day - wanted.current) <= count * 2;
     wanted.current = day;
+    going.current = true;
+    clearTimeout(quiet.current);
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.scrollTo({ left: (day - base) * wide, behavior: near && !calm ? 'smooth' : 'instant' });
   }, [day, wide, count, base, size.width]);
@@ -104,6 +111,13 @@ export function Hours({ events, day, count, now, hour12, chosen, makes, zones, o
     clearTimeout(quiet.current);
     quiet.current = setTimeout(() => {
       if (el.dataset.holds) return;
+      if (going.current) {
+        // A busy computer stopped halfway. Where that is was nobody's choice.
+        going.current = false;
+        const left = (wanted.current - base) * wide;
+        if (Math.abs(el.scrollLeft - left) > 1) el.scrollTo({ left, behavior: 'instant' });
+        return;
+      }
       const nearest = Math.round(el.scrollLeft / wide) + base;
       const off = Math.abs(el.scrollLeft - (nearest - base) * wide);
       if (off > 1) el.scrollTo({ left: (nearest - base) * wide, behavior: 'smooth' });
@@ -212,7 +226,7 @@ export function Hours({ events, day, count, now, hour12, chosen, makes, zones, o
   );
   const heldBar = moving && movingLong ? layBars([moving], chunk, 28 * 4)[0] : undefined;
   return (
-    <div ref={box} className="cal-hours" onScroll={onScroll} onKeyDown={onKeyDown} onClick={onPress} style={{ '--side': `${side}px`, '--hour': `${hour}px` } as React.CSSProperties}>
+    <div ref={box} className="cal-hours" onScroll={onScroll} onWheel={byHand} onPointerDown={byHand} onTouchStart={byHand} onKeyDown={onKeyDown} onClick={onPress} style={{ '--side': `${side}px`, '--hour': `${hour}px` } as React.CSSProperties}>
       <div className="cal-wide" style={{ width: side + REACH * 2 * wide, height: top + hour * 24 }}>
         <div className="cal-head" style={{ height: top }}>
           <div className="cal-corner" data-still>
