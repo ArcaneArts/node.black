@@ -74,6 +74,13 @@ impl Device {
         Ok(self.it.run(request, Some(bytes))?)
     }
 
+    /// The same with contents that are in a file. If this works, the file belongs to
+    /// the device from then on and is gone from where it was, without anything of it
+    /// in memory. If it does not work, the file is still there.
+    pub fn send_file(&self, request: Request, file: &std::path::Path) -> nbk_core::Result<Ran> {
+        Ok(self.it.run_with_file(request, file)?)
+    }
+
     /// Opens contents to read them bit by bit.
     pub fn open_contents(&self, read: op::Read) -> nbk_core::Result<(Contents, Bytes)> {
         Ok(self.it.open(read)?)
@@ -165,6 +172,37 @@ impl Inner {
             other => return self.pass_on(other, id, bytes),
         };
         Ok(Ran::Done(done))
+    }
+
+    fn run_with_file(&self, mut request: Request, file: &std::path::Path) -> Result<Ran> {
+        let about = |e: std::io::Error| Error::io(file, &e);
+        let storing = self.storing.read();
+        let mut from = std::fs::File::open(file).map_err(about)?;
+        // Where a disk can share the bytes of two files, this takes no room.
+        let (hash, size) = self.cache.put_file(file, &mut from)?;
+        drop(from);
+        self.save(|tx| self.keep_contents(tx, &hash, size))?;
+        drop(storing);
+        let blob = Some(hash.clone());
+        match &mut request.op {
+            Op::Create(ask) => ask.blob = blob,
+            Op::Write(ask) => ask.blob = blob,
+            Op::Upload(_) => {
+                std::fs::remove_file(file).map_err(about)?;
+                let blob = Blob {
+                    id: hash,
+                    bytes: size,
+                };
+                return Ok(Ran::Done(Answer::Upload(blob)));
+            }
+            other => {
+                let what = format!("a file for {}", other.about().id);
+                return Err(nbk_core::Error::unsupported(what).into());
+            }
+        }
+        let ran = self.run(request, None)?;
+        std::fs::remove_file(file).map_err(about)?;
+        Ok(ran)
     }
 
     /// The node something is about, as far as this device knows it.

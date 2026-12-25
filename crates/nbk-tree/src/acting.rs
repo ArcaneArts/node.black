@@ -4,7 +4,7 @@ use crate::drivers::{EDITED, Known, Work, stored as with_ours};
 use crate::find::Found;
 use crate::host::Eyes;
 use crate::people::Me;
-use crate::{Inner, hold, not_yet};
+use crate::{Inner, hold};
 use nbk_core::*;
 use nbk_driver::{
     Activity, Call, Change, Cx, Driver, Edit, FieldDef, Fields, Holds, Kind, Notice, Outcome,
@@ -14,6 +14,7 @@ use nbk_store::{Base, By, Save, Saved};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::runtime::Handle;
 
 /// Kinds of nodes whose fields people define, with the revision they were worked
@@ -25,6 +26,30 @@ pub(crate) type Turns = Mutex<HashMap<NodeId, Arc<tokio::sync::Mutex<()>>>>;
 
 /// How often to try again when somebody else was first.
 const TRIES: usize = 20;
+
+/// Who says what should change.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum From {
+    /// A driver, when somebody or a runner asked it to do something.
+    Driver,
+    /// A device that was away. It only knows records.
+    Device,
+    /// A driver that looked at its folder. Only then does it know who did
+    /// something earlier.
+    Folder,
+}
+
+/// What somebody is doing with a node that has a folder of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Working {
+    /// Making it. Whoever does has the turn already, and if it goes wrong there
+    /// will be no node.
+    Making,
+    /// Changing it, so it takes a turn.
+    Changing,
+    /// Most likely only looking. Nobody waits for that.
+    Looking,
+}
 
 /// Something a driver returned, checked and ready to be saved.
 pub(crate) struct Vetted {
@@ -90,6 +115,24 @@ impl Inner {
         node: &NodeId,
         base: Option<Base>,
         work: &Work,
+        work_out: impl FnMut(&Me, &Found, &Arc<Eyes>, &Cx) -> Result<Vetted>,
+    ) -> Result<Saved> {
+        self.change_by(me, by, node, base, Working::Changing, work, work_out)
+    }
+
+    /// The same, for what may turn out to change nothing.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each is another thing to work with"
+    )]
+    pub fn change_by(
+        &self,
+        me: &Me,
+        by: &By,
+        node: &NodeId,
+        base: Option<Base>,
+        working: Working,
+        work: &Work,
         mut work_out: impl FnMut(&Me, &Found, &Arc<Eyes>, &Cx) -> Result<Vetted>,
     ) -> Result<Saved> {
         // Before the driver does its work again, which may reach outside.
@@ -100,6 +143,18 @@ impl Inner {
             }
         }
         let mut turn = None;
+        // A folder cannot be worked on by two at once, and what happened in it
+        // does not go away when an answer is thrown away. So everyone takes turns
+        // there, apart from those who only look.
+        let own = self.is_own(&self.place(node)?.1.kind);
+        let my_turn = || {
+            let what = "a node that is busy".into();
+            let turn = self.turn_for(node, self.patience.max(crate::own::QUEUE));
+            turn.ok_or(Error::Unavailable { what })
+        };
+        if own && working == Working::Changing {
+            turn = Some(my_turn()?);
+        }
         for tries in 0.. {
             // Looked at each time, because it may have been taken away.
             let (me, at) = self.again(me, node, Level::Read)?;
@@ -108,6 +163,42 @@ impl Inner {
             let (contents, records) = self.revs_now(node.as_str())?;
             let eyes = self.eyes(me, &at)?;
             let cx = self.cx_with(me, &at, eyes.clone());
+            let vetted = work_out(me, &at, &eyes, &cx);
+            let noticed = vetted.as_ref().is_ok_and(changes_something);
+            let looking = working == Working::Looking && turn.is_none();
+            if own && looking && noticed {
+                // It did more than look, such as a review by somebody who may
+                // only read. Whoever works on the folder must not find the
+                // records changed under them.
+                turn = Some(my_turn()?);
+                continue;
+            }
+            let nothing = |vetted: &Vetted| !changes_something(vetted);
+            if working == Working::Looking
+                && base.is_none()
+                && vetted.as_ref().is_ok_and(nothing)
+                && eyes.typed().is_empty()
+            {
+                // Nothing to keep, so the disk has nothing to do.
+                let of_a_file = self.drivers.get(&at.entry.kind)?.kind.sync == SyncWay::File;
+                return vetted.map(|vetted| Saved {
+                    node: node.to_string(),
+                    rev: if of_a_file { contents } else { records },
+                    change: None,
+                    reply: vetted.outcome.reply,
+                    repeated: false,
+                    shown: true,
+                });
+            }
+            // From here on something may be different in the folder, whatever
+            // comes of this.
+            let in_folder = own && eyes.was_at_folder();
+            let trouble = |e: Error| {
+                if in_folder && working != Working::Making {
+                    self.after_trouble(me, node, &e);
+                }
+                e
+            };
             let Vetted {
                 outcome,
                 kind,
@@ -115,14 +206,16 @@ impl Inner {
                 notices,
                 also,
                 undo,
-            } = work_out(me, &at, &eyes, &cx)?;
-            if me.only_looks() && says_something(&outcome, &notices) {
+            } = vetted.map_err(trouble)?;
+            if me.only_looks() && noticed {
                 let needs = Level::Write;
-                return Err(Error::NoAccess { needs });
+                return Err(trouble(Error::NoAccess { needs }));
             }
             let known = self.drivers.get(&at.entry.kind)?;
             let doer = (!me.ai).then(|| me.id());
-            let mut tell = self.tells(doer, &at.place, &cx.node, known, &kind, &notices, work)?;
+            let mut tell = self
+                .tells(doer, &at.place, &cx.node, known, &kind, &notices, work)
+                .map_err(trouble)?;
             tell.extend(also);
             let told: Vec<_> = tell.iter().map(|tell| tell.user.clone()).collect();
             // What changes no record of a file is saved with its contents, also if
@@ -130,16 +223,24 @@ impl Inner {
             let inside = known.kind.sync != SyncWay::File
                 || outcome.changes.iter().any(|c| record_of(c).is_some());
             let rev = if inside { records } else { contents };
-            self.has_room(me, &at.place, weight(&outcome, &eyes.held()))?;
+            self.has_room(me, &at.place, weight(&outcome, &eyes.held()))
+                .map_err(trouble)?;
             // Whoever took something away in the meantime was told that it is
             // done. With another level it is worked out again, and refused if it
-            // is not enough.
+            // is not enough. In a folder it has happened already, and must not
+            // happen twice.
             let along = self.along();
-            let (me, still) = &self.again(me, node, Level::Read)?;
-            still.in_use(me)?;
-            if still.level < at.level && tries < TRIES {
-                continue;
-            }
+            let still = self.again(me, node, Level::Read);
+            let still = still.and_then(|(me, still)| still.in_use(&me).map(|()| (me, still)));
+            let me = match still {
+                Ok((me, still)) if still.level >= at.level => me,
+                Ok(_) if !in_folder && tries < TRIES => continue,
+                gone => {
+                    drop(along);
+                    let needs = at.level.unwrap_or(Level::Read);
+                    return Err(trouble(gone.err().unwrap_or(Error::NoAccess { needs })));
+                }
+            };
             let saved = self.storage.save(Save {
                 node: node.to_string(),
                 kind,
@@ -158,16 +259,21 @@ impl Inner {
                 Ok(saved) => {
                     self.tell();
                     self.live.told(told);
+                    self.keep_secrets(by, node, eyes.typed())?;
+                    if in_folder {
+                        self.measure_quietly(node);
+                    }
                     return Ok(saved);
                 }
-                Err(e) if Self::is_stale(&e) && base.is_none() && tries < TRIES => {
+                // What happened in a folder must not happen twice.
+                Err(e) if Self::is_stale(&e) && base.is_none() && tries < TRIES && !in_folder => {
                     // From now on one after the other, or with many at once
                     // nobody would get through.
                     if turn.is_none() {
                         turn = self.turn(node);
                     }
                 }
-                Err(e) => return Err(self.wrong(e)),
+                Err(e) => return Err(trouble(self.wrong(e))),
             }
         }
         Err(Error::broken("ran out of numbers"))
@@ -175,12 +281,21 @@ impl Inner {
 
     /// Waits for a turn at a node, but not for longer than a driver may take.
     fn turn(&self, node: &NodeId) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+        self.turn_for(node, self.patience)
+    }
+
+    /// The same, with more patience.
+    pub fn turn_for(
+        &self,
+        node: &NodeId,
+        patience: Duration,
+    ) -> Option<tokio::sync::OwnedMutexGuard<()>> {
         let turn = {
             let mut turns = hold(&self.turns);
             turns.retain(|_, turn| Arc::strong_count(turn) > 1);
             turns.entry(node.clone()).or_default().clone()
         };
-        let wait = async { tokio::time::timeout(self.patience, turn.lock_owned()).await };
+        let wait = async { tokio::time::timeout(patience, turn.lock_owned()).await };
         Handle::current().block_on(wait).ok()
     }
 
@@ -188,7 +303,12 @@ impl Inner {
         let known = self.drivers.get(&at.entry.kind)?;
         let base = ask.base.map(Base::Whole);
         let node = &at.place.id;
-        let saved = self.change(me, by, node, base, work, |me, now, eyes, cx| {
+        let def = known.kind.action(&ask.action);
+        let working = match def.is_some_and(|def| def.needs == Level::Read) {
+            true => Working::Looking,
+            false => Working::Changing,
+        };
+        let saved = self.change_by(me, by, node, base, working, work, |me, now, eyes, cx| {
             let kind = self.kind_of(&now.place, &now.entry)?;
             let missing = || Error::not_found(format!("action {}", ask.action));
             let def = kind.action(&ask.action).ok_or_else(missing)?;
@@ -233,8 +353,8 @@ impl Inner {
                 }
             }
             let act = known.driver.act(cx, &call);
-            let outcome = work.ask(self.patience, &kind.name, act)?;
-            let vetted = self.vet(cx, eyes, known, &kind, outcome, false, work)?;
+            let outcome = work.ask(self.patience_with(known), &kind.name, act)?;
+            let vetted = self.vet(cx, eyes, known, &kind, outcome, From::Driver, work)?;
             Ok(Vetted {
                 undo: def.undo.clone(),
                 ..vetted
@@ -304,7 +424,7 @@ impl Inner {
                     return Ok(());
                 }
             }
-            Holds::Secret => return not_yet("typing a secret"),
+            Holds::Secret => eyes.type_secret(field, text)?,
             _ => return Ok(()),
         };
         *value = new.into();
@@ -324,7 +444,7 @@ impl Inner {
         known: &Known,
         kind: &Arc<Kind>,
         mut outcome: Outcome,
-        from_device: bool,
+        from: From,
         work: &Work,
     ) -> Result<Vetted> {
         let mut step = Step {
@@ -338,7 +458,7 @@ impl Inner {
         step.apply(std::mem::take(&mut outcome.changes))?;
         // A device has only changed records. What follows from that is the
         // driver's to say, and saved with it.
-        if from_device {
+        if from == From::Device {
             let edits = step.edits();
             let follow = known.driver.follow(cx, &edits);
             let more = work.ask(self.patience, &step.kind.name, follow)?;
@@ -361,7 +481,7 @@ impl Inner {
             && touched.into_iter().all(|(of, _)| eyes.is_personal(of));
         outcome.changes = std::mem::take(&mut step.changes);
         let kind = step.kind;
-        let notices = self.vet_words(cx, &kind, &mut outcome)?;
+        let notices = self.vet_words(cx, &kind, &mut outcome, from)?;
         // What is only theirs is in no list that others read, whatever the driver
         // has to say about it.
         if personal {
@@ -384,32 +504,25 @@ impl Inner {
         })
     }
 
-    /// The same for putting back what was there before. For an Admin the driver is
-    /// asked with nobody as the caller, because whether it is valid is all that
-    /// matters then. Everybody else may do with undo what they may do by hand.
-    /// What is personal was valid when its owner wrote it.
+    /// The same for putting back what was there before. The driver is asked with
+    /// nobody as the caller, because whether it is valid is all that matters now.
+    /// Whether they may was asked before. What is personal was valid when its
+    /// owner wrote it.
     pub fn vet_undo(
         &self,
-        me: &Me,
         at: &Found,
         known: &Known,
         mut outcome: Outcome,
         work: &Work,
     ) -> Result<Vetted> {
-        let asks = (at.level < Some(Level::Admin)).then_some(me);
-        let eyes = self.host(&at.entry.id, known, asks, false);
-        let cx = match asks {
-            Some(me) => self.cx_with(me, at, eyes.clone()),
-            None => {
-                let node = nbk_driver::Node {
-                    id: at.entry.id.clone(),
-                    kind: at.entry.kind.clone(),
-                    name: at.entry.name.clone(),
-                };
-                let nobody = nbk_driver::Caller::nobody();
-                Cx::new(node, nobody, (self.clock)(), eyes.clone())
-            }
+        let eyes = self.host(&at.entry.id, known, None, false);
+        let node = nbk_driver::Node {
+            id: at.entry.id.clone(),
+            kind: at.entry.kind.clone(),
+            name: at.entry.name.clone(),
         };
+        let nobody = nbk_driver::Caller::nobody();
+        let cx = Cx::new(node, nobody, (self.clock)(), eyes.clone());
         let is_own = |change: &Change| {
             // The core's own records are no business of the driver either.
             kind_of(change).is_some_and(|of| eyes.is_personal(of) || crate::talks::is_ours(of))
@@ -418,18 +531,33 @@ impl Inner {
         let (own, shared): (Vec<_>, Vec<_>) = changes.into_iter().partition(is_own);
         outcome.changes = shared;
         let kind = self.kind_of(&at.place, &at.entry)?;
-        let mut vetted = self.vet(&cx, &eyes, known, &kind, outcome, false, work)?;
+        let mut vetted = self.vet(&cx, &eyes, known, &kind, outcome, From::Driver, work)?;
         vetted.outcome.changes.extend(own);
         Ok(vetted)
     }
 
     /// Checks what a driver wants to say, and to whom.
-    fn vet_words(&self, cx: &Cx, kind: &Kind, outcome: &mut Outcome) -> Result<Vec<Notice>> {
+    fn vet_words(
+        &self,
+        cx: &Cx,
+        kind: &Kind,
+        outcome: &mut Outcome,
+        from: From,
+    ) -> Result<Vec<Notice>> {
         let missing =
             |what: &str, id: &str| Error::broken(format!("{} has no {what} called {id}", kind.id));
         for line in &outcome.activity {
             let ours = line.id.starts_with('_');
-            if line.by.is_some() {
+            if let Some(by) = &line.by
+                && from == From::Folder
+            {
+                // Whoever it was may have left since. That must not keep the
+                // folder from being settled.
+                if !by.is_empty() && by.parse::<NodeId>().is_err() {
+                    let why = format!("{by} is not the ID of a user");
+                    return Err(Error::broken(why));
+                }
+            } else if line.by.is_some() {
                 let why = "only something that was found out later can be by somebody else";
                 return Err(Error::broken(why));
             }
@@ -507,7 +635,7 @@ impl Inner {
                     values: Fields::new(),
                 });
             }
-            self.vet(cx, eyes, known, &kind, outcome, true, work)
+            self.vet(cx, eyes, known, &kind, outcome, From::Device, work)
         })?;
         let rev = saved.rev;
         Ok(Merged { rev, replaced })
@@ -646,14 +774,6 @@ impl Inner {
         }
         Ok(history)
     }
-}
-
-/// Whether there is anything to save.
-fn says_something(outcome: &Outcome, notices: &[Notice]) -> bool {
-    !outcome.changes.is_empty()
-        || !outcome.activity.is_empty()
-        || !outcome.wakes.is_empty()
-        || !notices.is_empty()
 }
 
 fn part_of(record: &Record) -> Option<Part> {
@@ -842,6 +962,15 @@ fn defined(known: &Known, records: Vec<Record>) -> Result<Kind> {
 fn there(eyes: &Eyes, kind: &str, id: &str) -> Result<Record> {
     let missing = || Error::not_found(format!("{kind} {id}"));
     eyes.one(kind, id)?.1.ok_or_else(missing)
+}
+
+/// Whether there is anything in it that somebody else could notice.
+fn changes_something(vetted: &Vetted) -> bool {
+    let outcome = &vetted.outcome;
+    !outcome.changes.is_empty()
+        || !outcome.activity.is_empty()
+        || !outcome.wakes.is_empty()
+        || !vetted.notices.is_empty()
 }
 
 fn kind_of(change: &Change) -> Option<&str> {

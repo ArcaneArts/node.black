@@ -191,8 +191,10 @@ impl Inner {
         let told: Told = serde_json::from_value(it.value).map_err(wrong)?;
         let node = stored::id(&it.node)?;
         let place = self.place(&node).ok();
+        // Only to know which of the values are times or people, also for somebody
+        // who cannot open the node. The values themselves are theirs already.
+        let kind = place.as_ref().map(|(_, entry)| entry.kind.clone());
         let open = place.filter(|(place, _)| me.sees(place));
-        let kind = open.as_ref().map(|(_, entry)| entry.kind.clone());
         let mut values = told.values;
         if matches!(told.what, NoticeKind::Mentioned | NoticeKind::Commented) {
             self.with_what_was_said(&node, open.is_some(), &mut values);

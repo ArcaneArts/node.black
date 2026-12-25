@@ -305,8 +305,9 @@ Search results are filtered by access before they are counted. A count is a leak
 - **What counts is the change, not the name on it.** An AI on your account has your name on what it does. If you went on with something it made, undoing the AI leaves that alone.
 - **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
 - **Undoing an undo** puts everything back. It is a change like any other.
-- Undo needs what the change itself needed. Taking back a share takes Admin, a quota Admin of the folder above, and your own vote only Read. For an Admin the driver only says whether the result is valid. For everybody else it decides as if they did it by hand.
+- Undo needs what the change itself needed. Taking back a share takes Admin, and so does what a driver lets only an Admin do, such as protecting a branch. A quota takes Admin of the folder above, and your own vote only Read.
 - Undo lists what it left alone. About places you cannot open, it only lists what you did yourself.
+- In a node with a folder of its own, the driver takes a change back in the folder too. If somebody pushes at the same moment, undo looks again, so that the push stays.
 
 ### Telling people, and asking for access
 
@@ -613,6 +614,8 @@ A device has a small database of its own and a folder with contents, in [`crates
 | Order is kept for one node, for one name in a folder, and around everything that moves or removes more than itself | Everything else goes side by side |
 | A change the server refuses holds up what depends on it and nothing else | One stuck file does not stop the others |
 | No decision depends on the time of day | People set clocks |
+
+A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/src/lib.rs): ordinary HTTPS, with the operations from the one list. Whatever is larger than 4 MB goes up in parts, and goes on after a cut or a restart with the part that was missing. Downloads do too. Only an answer in the server's own words counts as a no. A login page of a hotel, a proxy or a server that is starting means the same as no connection.
 
 **When two sides did something different:**
 
@@ -944,7 +947,8 @@ crates/
   nbk-store       The central database, node files, blobs, logs. Exists.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-live        Several people in one text at the same time. Exists.
-  nbk-sync        What a device holds, and the three ways to sync
+  nbk-sync        What a device holds, and the three ways to sync. Files and records exist.
+  nbk-remote      How a device reaches its server over HTTP. Exists.
   nbk-server      Doors. HTTP and signing in exist.
   nbk-cli         The nbk program. `nbk serve` exists.
 drivers/          One folder per driver, screens included. Two examples exist.

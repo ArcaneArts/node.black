@@ -34,6 +34,7 @@ impl Tree {
             sharing: Default::default(),
             defined: Default::default(),
             runs: Default::default(),
+            salt: Default::default(),
             turns: Default::default(),
             passages: Default::default(),
             index: Default::default(),
@@ -70,7 +71,7 @@ impl Tree {
         let mut done = tokio::task::spawn_blocking(move || work(&tree, &doing));
         // A driver that waits forever is stopped sooner than this. One that never
         // pauses cannot be stopped at all.
-        let patience = self.0.patience + Duration::from_millis(500);
+        let more = Duration::from_millis(500);
         loop {
             tokio::select! {
                 done = &mut done => return done.unwrap_or_else(|e| {
@@ -78,7 +79,7 @@ impl Tree {
                     Err(Error::broken("the server made a mistake"))
                 }),
                 () = tokio::time::sleep(Duration::from_millis(250)) => {
-                    if now.give_up_after(patience) {
+                    if now.give_up(more) {
                         return Err(Error::Unavailable { what: "the driver".into() });
                     }
                 }
@@ -306,7 +307,10 @@ impl Inner {
             Op::UndoSince(it) => Answer::UndoSince(self.undo_since(me, by, &it, work)?),
 
             Op::Backlinks(_) => return not_yet("backlinks"),
-            Op::SetSecret(_) => return not_yet("keeping a secret for a node"),
+            Op::SetSecret(it) => {
+                self.type_secret(me, by, &at()?, &it)?;
+                Answer::SetSecret(Done {})
+            }
             Op::AskAccess(it) => Answer::AskAccess(self.ask_access(me, &it)?),
             Op::RefuseAccess(it) => Answer::RefuseAccess(self.refuse(me, &at()?, &it.user)?),
             Op::RemoveUser(_) => return not_yet("removing a user"),
@@ -368,11 +372,11 @@ impl Core for Tree {
 
     async fn answer(
         &self,
-        _caller: &Caller,
-        _node: &Target,
-        _ask: nbk_driver::Ask,
+        caller: &Caller,
+        node: &Target,
+        ask: nbk_driver::Ask,
     ) -> Result<nbk_driver::Answer> {
-        not_yet("a protocol of a node's own")
+        self.pass_on(caller, node, ask).await
     }
 
     async fn watch(&self, caller: &Caller, watch: op::Watch) -> Result<Box<dyn Events>> {

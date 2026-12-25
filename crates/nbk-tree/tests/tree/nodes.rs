@@ -235,6 +235,44 @@ async fn the_same_request_twice_is_done_once() {
     assert_eq!(stage.ok(&stage.dana, "tally", count).await[0]["count"], 2);
 }
 
+/// A device picks the ID of what it makes. If the answer gets lost, it asks again
+/// with the same request, and must hear that it worked.
+#[tokio::test(flavor = "multi_thread")]
+async fn making_something_twice_with_one_request_makes_one() {
+    let stage = Stage::new().await;
+    let lee = stage.person("Lee").await;
+    stage.make("/", "work", "folder").await;
+    stage.share("/work", "lee", "write").await;
+    let send = |who: &nbk_core::Caller, request: &str, name: &str| {
+        let id = "a-file-of-a-device";
+        let input = json!({ "in": "/work", "id": id, "name": name, "text": "hi" });
+        let request = nbk_core::Request {
+            op: Op::parse("create", input).unwrap(),
+            id: Some(request.into()),
+        };
+        let (tree, who) = (stage.tree.clone(), who.clone());
+        async move {
+            let made = tree.run(&who, request).await?;
+            nbk_core::Result::Ok(serde_json::to_value(made).unwrap())
+        }
+    };
+    let first = send(&stage.dana, "r1", "a.txt").await.unwrap();
+    // Somebody can have done something with it before the second try.
+    let rename = json!({ "ref": "/work/a.txt", "name": "b.txt" });
+    stage.ok(&lee, "move", rename).await;
+    let again = send(&stage.dana, "r1", "a.txt").await.unwrap();
+    assert_eq!(first["entry"]["ref"], again["entry"]["ref"]);
+    assert_eq!(again["entry"]["name"], "b.txt");
+    let list = stage.ok(&lee, "list", json!({ "ref": "/work" })).await;
+    assert_eq!(list["items"].as_array().unwrap().len(), 1);
+    // Another request with that ID is about something else, and so is the same
+    // one from somebody else.
+    for (who, request) in [(&stage.dana, "r2"), (&lee, "r1")] {
+        let no = send(who, request, "c.txt").await.unwrap_err();
+        assert!(matches!(no, nbk_core::Error::Refused { .. }), "{no}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn everything_is_there_after_a_restart() {
     let stage = Stage::new().await;

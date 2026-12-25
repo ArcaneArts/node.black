@@ -372,7 +372,7 @@ impl Inner {
         };
         let mut it = self.event(changed, id.into(), name, what(&changed.what));
         it.can_undo = needs.is_some_and(|needs| level >= Some(needs))
-            && changed.undo == nbk_driver::Undo::Automatic;
+            && changed.undo != nbk_driver::Undo::Never;
         if changed.what == "trashed" && !changed.was["trashed"].is_null() {
             it.what = What::Restored;
         }

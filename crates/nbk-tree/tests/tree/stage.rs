@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub type Result<T> = nbk_core::Result<T>;
-type Did<T> = nbk_driver::Result<T>;
+pub type Did<T> = nbk_driver::Result<T>;
 
 pub struct Stage {
     pub tree: Tree,
@@ -37,6 +37,7 @@ fn open(
         drivers: vec![
             Arc::new(Basics),
             Arc::new(Lists),
+            Arc::new(crate::own::Boxes),
             Arc::new(nbk_example_calendar::Calendars),
             Arc::new(nbk_example_note::Notes),
         ],
@@ -102,6 +103,11 @@ impl Stage {
             after_edit,
             folder,
         }
+    }
+
+    /// Where storage keeps everything.
+    pub fn path(&self) -> &std::path::Path {
+        self.folder.path()
     }
 
     pub fn wait(&self, milliseconds: i64) {

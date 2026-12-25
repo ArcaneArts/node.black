@@ -107,6 +107,8 @@ pub(crate) struct Live {
     heard: u64,
     /// When we last did.
     heard_at: Duration,
+    /// Nobody tells us, because this server cannot.
+    asks: bool,
     /// What is being worked on.
     busy: HashSet<Job>,
     sending: HashMap<i64, Vec<Slot>>,
@@ -137,6 +139,8 @@ pub(crate) enum Job {
 /// How often to ask what happened on the server if nothing says that something
 /// did.
 const LISTEN: Duration = Duration::from_secs(60);
+/// The same if the server has no way to say so.
+const ASK: Duration = Duration::from_secs(5);
 
 /// What there is to do about nodes, in the order that it matters.
 const TODO: [&str; 5] = ["check", "look", "kind", "records", "fetch"];
@@ -236,7 +240,12 @@ impl Device {
         while !self.it.live().stop {
             let after = self.it.db.read(about::last).ok().flatten();
             let watch = nbk_core::op::Watch { on: vec![], after };
-            if let Ok(events) = self.it.server.watch(watch) {
+            let events = self.it.server.watch(watch);
+            let cannot = matches!(events, Err(nbk_core::Error::Unsupported { .. }));
+            if std::mem::replace(&mut self.it.live().asks, cannot) != cannot {
+                self.it.bell.notify_all();
+            }
+            if let Ok(events) = events {
                 // Whatever happened while nobody listened.
                 self.nudge();
                 for event in events {
@@ -302,6 +311,13 @@ impl Device {
     }
 }
 
+impl Live {
+    /// Everything that did not work may be tried now.
+    pub fn forget_failures(&mut self) {
+        self.later.clear();
+    }
+}
+
 impl Inner {
     pub fn live(&self) -> MutexGuard<'_, Live> {
         hold(&self.live)
@@ -357,7 +373,8 @@ impl Inner {
             return Ok(Err(Some(live.ask_at - now)));
         }
         // Also now and then for no reason, in case nobody tells us.
-        let late = now >= live.heard_at + LISTEN;
+        let ask_at = live.heard_at + if live.asks { ASK } else { LISTEN };
+        let late = now >= ask_at;
         let behind = live.heard < live.nudges || !live.online || late;
         if behind && !live.busy.contains(&Job::CatchUp) {
             live.asked = live.nudges;
@@ -410,6 +427,9 @@ impl Inner {
                 live.busy.insert(job.clone());
                 return Ok(Ok(job));
             }
+        }
+        if live.asks && ask_at > now {
+            soonest = soonest.into_iter().chain([ask_at]).min();
         }
         Ok(Err(soonest.map(|at| at.saturating_sub(now))))
     }

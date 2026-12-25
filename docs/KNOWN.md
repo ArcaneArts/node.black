@@ -51,7 +51,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## The demo
 
 - Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
-- Repositories, tables, mail, comments and notices are not in it yet. Each comes once `nbk` can hold it.
+- Repositories and mail are not in it yet. Each comes once `nbk` can hold it.
 - Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
 - There is no video in it, because we do not make one ourselves.
 
@@ -107,6 +107,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - One event with a reminder of its own has it for all its times.
 - Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
 - `understand` and `quick_add` know English only.
+- The page of a file does not show the events in an `.ics` file yet. What draws them is ready.
+- An invitation leaves an inbox only when somebody opens the calendar and sends it. Nothing sends it by itself.
+- The block of a new event says "New event" until it is saved.
+- The week starts on Monday for everybody.
+- Things from other drivers show at most 500 for the days in sight.
+- Calendars in the list cannot be put in another order or in groups.
+- The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
 ## Web app
 
 - On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
@@ -117,7 +124,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
 - There is no preview for PDFs and office documents. They can be downloaded.
-- Comments on words are only in the list. The page does not mark the words, and new ones cannot point at any.
 - An older version of a page does not show what it changed. Code does.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
 - Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
@@ -149,13 +155,14 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
-- Not built yet, and says so: what points at a node, secrets, removing a user, protocols of a node's own, and connecting to other servers.
+- Not built yet, and says so: what points at a node, removing a user, and connecting to other servers.
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
 - A comment on a file in a repository does not follow the file when that gets another name.
 - What people say in comments is not found by the search yet.
 - Whoever writes a comment on something in a repository or a table is the only one who hears of the first answer. The core does not know who wrote a line of code.
-- Undo in a node that syncs its own way, such as a repository, is not built yet.
+- What a driver started in a folder cannot be stopped. After five minutes the core gives up on it, and looks at the folder again 20 seconds and 10 minutes later.
+- A runner in a node with a folder of its own keeps everybody else from changing it until it is done.
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
 - A folder's size counts what is in its trash, also for people for whom that is gone. The size of a node counts drafts, so others can see that somebody has one and how long it is.
 - Somebody with Write can move something to a folder where a friend is Admin. The friend can share it with themselves there, and keeps that when it is moved back.
@@ -224,4 +231,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
-- Large uploads go in one piece until the server takes parts.
+- A device hears of a change within five seconds, because it asks. The server has no way to say so over HTTP yet, and notices do not arrive that way either.
+- A server with a certificate of its own, or one from a company, is not trusted. Only the usual authorities are.
+- A device uses a proxy only if the environment names one, as in `HTTPS_PROXY`, and none was tried. The proxy in the settings of the system is not used.
+- `create` that is sent twice without an ID for the new node says that the name is taken. Devices always send one.

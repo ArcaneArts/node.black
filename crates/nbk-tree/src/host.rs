@@ -4,11 +4,12 @@
 use crate::contents::{Slowly, Waiting};
 use crate::drivers::{Known, OWNER};
 use crate::find::Found;
+use crate::own::Typed;
 use crate::people::Me;
 use crate::runs::Run;
 use crate::talks::is_ours;
 use crate::{Inner, hold, ids, not_yet};
-use nbk_core::{ConnectionKind, Level, Result};
+use nbk_core::{ConnectionKind, Hidden, Level, Result};
 use nbk_driver::{
     Answer, Ask, Blob, Body, Caller, Change, Cx, Error, Host, ID, Is, Moved, Node, Outcome, Person,
     Query, Record, Server, Tally, Test, Value, Wire, async_trait,
@@ -17,6 +18,7 @@ use nbk_store::{Error as Stored, Held};
 use std::collections::BTreeSet;
 use std::io::Cursor;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use tokio::io::AsyncReadExt;
 use tokio::runtime::Handle;
@@ -36,6 +38,11 @@ pub(crate) struct Eyes {
     new: bool,
     /// Blobs that were stored for this call.
     held: Mutex<Vec<Held>>,
+    /// Secrets that came with this call. They are kept once it has worked.
+    typed: Mutex<Vec<Typed>>,
+    /// Whether the driver asked for its folder, so something may be different in
+    /// there, whatever comes of this call.
+    at_folder: AtomicBool,
     /// The run this is for, if a runner is working.
     run: Option<Arc<Run>>,
     /// The same eyes, for what outlives a borrow.
@@ -68,6 +75,22 @@ impl Eyes {
 
     pub fn held(&self) -> Vec<Held> {
         hold(&self.held).clone()
+    }
+
+    /// Takes a secret somebody typed, and gives what the driver gets for it.
+    pub fn type_secret(&self, name: &str, secret: &str) -> Result<String> {
+        let mut typed = hold(&self.typed);
+        typed.retain(|(known, _)| known != name);
+        typed.push((name.to_owned(), Hidden::new(secret)));
+        self.tree.stand_in(&self.node, name)
+    }
+
+    pub fn typed(&self) -> Vec<Typed> {
+        hold(&self.typed).clone()
+    }
+
+    pub fn was_at_folder(&self) -> bool {
+        self.at_folder.load(Ordering::Acquire)
     }
 
     pub fn is_personal(&self, kind: &str) -> bool {
@@ -382,11 +405,27 @@ impl Host for Eyes {
     }
 
     async fn folder(&self, _node: &str) -> Answered<PathBuf> {
-        not_yet("a folder of a node's own").map_err(for_driver)
+        let entry = self.tree.storage.entry(&self.node);
+        let entry = entry.map_err(|e| for_driver(self.tree.wrong(e)))?;
+        if !self.tree.is_own(&entry.kind) {
+            return Err(Error::unsupported("a folder for a kind that has none"));
+        }
+        self.at_folder.store(true, Ordering::Release);
+        let folder = self.tree.storage.folder(&self.node);
+        folder.map_err(|e| for_driver(self.tree.wrong(e)))
     }
 
-    async fn secret(&self, _node: &str, _name: &str) -> Answered<Option<String>> {
-        Ok(None)
+    async fn secret(&self, _node: &str, name: &str) -> Answered<Option<String>> {
+        let new = hold(&self.typed).iter().any(|(known, _)| known == name);
+        let known = new || {
+            let known = self.tree.storage.secret(&self.node, name);
+            known.map_err(|e| for_driver(self.tree.wrong(e)))?.is_some()
+        };
+        if !known {
+            return Ok(None);
+        }
+        let stand_in = self.tree.stand_in(&self.node, name);
+        stand_in.map(Some).map_err(for_driver)
     }
 
     async fn connect(&self, _node: &str, _to: &Server) -> Answered<Box<dyn Wire>> {
@@ -433,6 +472,8 @@ impl Inner {
             personal: personal.map(|r| r.id.clone()).collect(),
             new,
             held: Mutex::default(),
+            typed: Mutex::default(),
+            at_folder: AtomicBool::new(false),
             run,
             this: this.clone(),
         })

@@ -1,15 +1,16 @@
 // Text somebody can read, and type in right where they read it. It saves by
 // itself, and what others changed meanwhile comes in.
 
-import { NodeCard, textHosts, useMe } from '@node-black/app';
 import { type Doing, type Entry, Problem, useAsk, useClient, useGoing } from '@node-black/client';
-import { type Editor, TextEditor } from '@node-black/editor';
+import { type Editor, PageChanges, type Quote, TextEditor, weave } from '@node-black/editor';
 import { Canvas, Loading, NotHere, Nothing, say } from '@node-black/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMe } from '../setup.tsx';
+import { NodeCard, textHosts } from '../text.tsx';
 import { Changes } from './changes.tsx';
 import type { FileVersion } from './versions.ts';
-import { weave } from './weave.ts';
 
+export type TextKind = 'page' | 'code' | 'plain';
 export type Saving = 'saved' | 'typing' | 'saving' | 'stuck';
 
 /** So long after the last letter it is saved. */
@@ -17,9 +18,18 @@ const REST = 1200;
 /** And at least this often while somebody goes on typing. */
 const MOST = 10_000;
 
-export function Words({ node, what, can, past, before, onSaving, onEditor }: {
+/** Words that a comment is about. `look` is for when nobody said where. */
+export interface Marked {
+  id: string;
+  who: string;
+  quote: string;
+  at: { from: number; to: number } | null | 'look';
+  from: number;
+}
+
+export function Words({ node, what, can, past, before, onSaving, onEditor, marks, chosen, onTalk, onQuote, focus = false, onText }: {
   node: Entry;
-  what: 'page' | 'code' | 'plain';
+  what: TextKind;
   can: boolean;
   /** An older version to look at. */
   past: FileVersion | undefined;
@@ -28,10 +38,18 @@ export function Words({ node, what, can, past, before, onSaving, onEditor }: {
   onSaving: (how: Saving) => void;
   /** Once somebody has put the cursor in it. */
   onEditor: (editor: Editor | null) => void;
+  marks: readonly Marked[];
+  /** The comment that is open. */
+  chosen: string | null;
+  onTalk: (id: string) => void;
+  /** Somebody wants to comment on what they selected. */
+  onQuote?: (it: Quote) => void;
+  focus?: boolean;
+  onText?: (text: string, editor: Editor) => void;
 }) {
   const { data, error } = useAsk('read', { ref: node.ref });
   const old = useAsk('read', past ? { ref: node.ref, rev: past.rev } : null).data;
-  const older = useAsk('read', before && what !== 'page' ? { ref: node.ref, rev: before.rev } : null).data;
+  const older = useAsk('read', before ? { ref: node.ref, rev: before.rev } : null).data;
   const client = useClient();
   const folder = node.above.at(-1)?.ref;
   const hosts = useMemo(() => textHosts(client, node), [client, folder]);
@@ -43,12 +61,22 @@ export function Words({ node, what, can, past, before, onSaving, onEditor }: {
     if (start === undefined && typeof data?.text === 'string') setStart(data.text);
   }, [data, start]);
   const made = useRef<Editor | null>(null);
+  const [ready, setReady] = useState(false);
+  const talks = useMemo(() => {
+    const text = made.current?.text ?? start ?? '';
+    return marks.map(({ id, who, quote, at, from }) => ({ id, who, quote, at: at === 'look' ? nearest(text, quote, from) : at }));
+  }, [marks, ready]);
 
   if (past) {
-    if (typeof old?.text !== 'string' || (before && what !== 'page' && !older)) return <Loading />;
-    return what !== 'page' && typeof older?.text === 'string'
-      ? <Changes name={node.name} before={older.text} after={old.text} />
-      : <Canvas reason="A page as it looks when it is done" label={`${node.name}, as it was`} tall={what !== 'page'}><TextEditor id={`${node.ref}@${past.rev}`} file={old.text} show={show} locked Card={NodeCard} /></Canvas>;
+    if (typeof old?.text !== 'string' || (before && !older)) return <Loading />;
+    if (what !== 'page' && typeof older?.text === 'string') return <Changes name={node.name} before={older.text} after={old.text} />;
+    return (
+      <Canvas reason="A page as it looks when it is done" label={`${node.name}, as it was`} tall={what !== 'page'}>
+        {what === 'page' && typeof older?.text === 'string'
+          ? <PageChanges before={older.text} after={old.text} show={hosts} Card={NodeCard} />
+          : <TextEditor id={`${node.ref}@${past.rev}`} file={old.text} show={show} locked Card={NodeCard} />}
+      </Canvas>
+    );
   }
   if (start === undefined) {
     if (data) return <Nothing title="This is too large to show here">It can be downloaded, and opened with a program on your computer.</Nothing>;
@@ -57,10 +85,25 @@ export function Words({ node, what, can, past, before, onSaving, onEditor }: {
   return (
     <Canvas reason="Text is changed right where it is read" label={node.name} tall={what !== 'page'}>
       <div style={{ height: what === 'page' ? undefined : '100%' }} onFocus={() => can && onEditor(made.current)}>
-        <TextEditor id={node.ref} file={start} show={show} locked={!can} onChange={change} onSave={save} onReady={(one) => { made.current = one; editor.current = one; if (!one) onEditor(null); }} Card={NodeCard} />
+        <TextEditor
+          id={node.ref} file={start} show={show} locked={!can} focus={focus} Card={NodeCard} onSave={save}
+          onChange={(one) => { change(); onText?.(one.text, one); }}
+          onReady={(one) => { made.current = one; editor.current = one; setReady(one !== null); if (one) onText?.(one.text, one); else onEditor(null); }}
+          talks={talks} chosenTalk={chosen} onTalk={onTalk} onQuote={onQuote}
+        />
       </div>
     </Canvas>
   );
+}
+
+/** The place of these words that is closest to where they were. */
+function nearest(text: string, quote: string, from: number): { from: number; to: number } | null {
+  let best = -1;
+  for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
+    if (best >= 0 && Math.abs(at - from) >= Math.abs(best - from)) break;
+    best = at;
+  }
+  return best < 0 ? null : { from: best, to: best + quote.length };
 }
 
 /** Saves what somebody types, and lets in what others typed. */
