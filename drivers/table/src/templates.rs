@@ -171,7 +171,7 @@ pub(crate) async fn create(cx: &Cx, input: Fields) -> Result<Outcome> {
             "when": "date", "field": "due", "days": 0, "at": "09:00",
             "zone": cx.caller.zone,
             "only": { "field": "done", "is": "is", "value": false },
-            "do": [{ "tell": "who", "text": "{title} is due today" }],
+            "do": [{ "tell": "who", "text": "Due {when}: {title}" }],
         }));
         rules::settle(&mut rule, &[], &sheet)?;
         all.push(rule);

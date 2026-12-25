@@ -223,6 +223,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Undoing something does not run rules, and neither does taking it back again.
 - A status stays a status. Turning another column into one means adding a status and moving the values.
 - Commas in the name of somebody break the name in two when it is pasted.
+- After every change, the grid asks for the order of all rows again. With 100,000 rows that is 0.9 MB each time.
+- The server does not know anybody's time zone yet and works in UTC. A single day typed into a cell is worked out on the screen and right. Pasted times, and views such as "Late", are off by the difference.
+- Copying rows that were never in sight brings them first, and has to be done a second time.
+- On the screen there is only the grid so far, and a board or a calendar is drawn as one too. Adding a column or a view, filters, rules and importing need the command line or an AI.
 
 ## Sync
 

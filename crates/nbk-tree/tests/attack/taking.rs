@@ -369,7 +369,7 @@ async fn a_connection_of_somebody_who_is_off_does_nothing() {
     ground.ok(&ground.dana, "turn_user", off).await;
     let made = ground.tree.admit(&sam.user, browser()).await;
     if let Ok((_, key)) = made {
-        assert_eq!(ground.tree.enter(&key, None).await, Err(Error::SignedOut));
+        assert_eq!(ground.tree.enter(&key, None).await, Err(Error::CutOff));
     }
     assert_eq!(
         ground
