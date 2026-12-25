@@ -48,12 +48,21 @@ impl Tree {
             .await
     }
 
-    /// A secret somebody typed for a node, for a door that has to prove that it
-    /// knows it. Never say it to anybody.
-    pub async fn secret_for_door(&self, node: &str, name: &str) -> Result<Option<Hidden>> {
-        let (node, name) = (node.to_owned(), name.to_owned());
-        self.wait(move |tree, _| Ok(tree.owned(&node, &name)?.secret))
-            .await
+    /// Signs with a secret somebody typed for a node, for a door that has to prove
+    /// that it knows it. The secret itself stays in here. `None` if there is none.
+    /// See [`Cx::mac`](nbk_driver::Cx::mac).
+    pub async fn mac_for_door(
+        &self,
+        node: &str,
+        secret: &str,
+        bytes: &[u8],
+    ) -> Result<Option<Vec<u8>>> {
+        let (node, name, bytes) = (node.to_owned(), secret.to_owned(), bytes.to_owned());
+        self.wait(move |tree, _| {
+            let secret = tree.owned(&node, &name)?.secret;
+            secret.map(|secret| mac(&secret, &bytes)).transpose()
+        })
+        .await
     }
 
     /// Hears of every change from here on.

@@ -12,7 +12,6 @@ publish.workspace = true
 nbk-driver.workspace = true
 base64 = "0.23.1"
 hickory-proto = { version = "0.26.4", default-features = false, features = ["std"] }
-hmac = "0.13.0"
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -20,6 +19,7 @@ sha2.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "sync", "time"] }
 
 [dev-dependencies]
+hmac = "0.13.0"
 nbk-driver-test.workspace = true
 nbk-tree-test.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }

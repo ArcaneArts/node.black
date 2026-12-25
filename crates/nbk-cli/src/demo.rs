@@ -1,6 +1,6 @@
 //! `nbk demo`: the same server, on a made-up organization.
 
-use crate::serve::{House, for_whom, home};
+use crate::serve::{House, Ways, for_whom, home};
 use crate::{keep, limits};
 use clap::Args;
 use nbk_demo::{Filled, Large, PASSWORD, PEOPLE, Size};
@@ -69,6 +69,7 @@ impl Demo {
             for_whom(self.listen, self.lan),
             None,
             web,
+            Ways::default(),
             clock,
         )
         .await?;
