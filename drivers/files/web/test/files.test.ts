@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { placeOf } from '../src/places.ts';
-import { whatIs } from '../src/what.ts';
+import { smallOf, whatIs } from '../src/what.ts';
 
 test('a name says what a file is, whatever its letters', () => {
   assert.deepEqual(['a.PNG', 'launch brief.md', 'x.tar.gz', 'Makefile', '.gitignore', 'notes', 'main.rs', 'png', 'song.flac', 'lease 2026.pdf', 'Offer.DOCX', 'costs.xlsx', 'letter.eml', 'index.html', 'default.nix'].map(whatIs), ['picture', 'page', 'reading', 'code', 'code', 'other', 'code', 'other', 'sound', 'pdf', 'reading', 'reading', 'reading', 'web', 'code']);
+});
+
+test('a list asks for small pictures, and only where there are any', () => {
+  const asked = (name: string) => smallOf(name, ({ below = 'all of it' } = {}) => below);
+  assert.deepEqual(['a.JPG', 'b.png', 'map.svg', 'c.avif', 'from a phone.heic', 'plan.md', 'png'].map(asked), ['small.jpg', 'small.jpg', 'all of it', 'all of it', undefined, undefined, undefined]);
 });
 
 test('a place that another program wrote is left alone unless it makes sense', () => {

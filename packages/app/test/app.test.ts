@@ -7,6 +7,8 @@ const { refInto, refToRecord } = await load<typeof import('@node-black/client')>
 const { below, readRoute, toApp, toPath, toRef } = await load<typeof import('../src/route.ts')>('/src/route.ts');
 const { arriving, sorted } = await load<typeof import('../src/tree/rows.ts')>('/src/tree/rows.ts');
 const { called, letIn, levelsFor } = await load<typeof import('../src/sharing/words.ts')>('/src/sharing/words.ts');
+const { plainly } = await load<typeof import('../src/text.tsx')>('/src/text.tsx');
+const { aboutOf } = await load<typeof import('../src/notices.tsx')>('/src/notices.tsx');
 const { toInput } = await load<typeof import('../src/call-acts.tsx')>('/src/call-acts.tsx');
 
 const entry = (name: string, more: Partial<Entry> = {}): Entry => ({
@@ -72,4 +74,16 @@ test('sharing with an avatar names whoever could not get in without it', () => {
 
 test('a field nobody filled in is not sent, and zero and no are', () => {
   assert.deepEqual(toInput({ title: 'Regatta', where: '', at: null, seats: 0, whole_day: false, note: undefined }), { title: 'Regatta', seats: 0, whole_day: false });
+});
+
+test('a notice says what happened, where, when and how it begins', () => {
+  const notice = { times: 1, name: 'launch.md', who: { user: { id: 'sam', name: 'Sam', avatar: false }, through: null, really: null }, said: { id: 'mentioned', text: 'mentioned you', values: { text: 'Can you open that day, [@Lee](node:lee)?' }, holds: {} } } as unknown as Parameters<typeof aboutOf>[0];
+  assert.equal(aboutOf(notice, 'mentioned you', '9:59 pm'), 'mentioned you · launch.md · 9:59 pm · "Can you open that day, @Lee?"');
+  assert.equal(aboutOf({ ...notice, times: 3, said: { ...notice.said, values: {} } }, 'shared launch.md with you', '9:59 pm'), 'shared launch.md with you, 3 times · 9:59 pm');
+});
+
+test('Markdown becomes plain words, wherever it is cut off', () => {
+  assert.equal(plainly('# Launch\n\nWe **open** on the `14th`.\n- ask [Lee](node:lee)\n1. row'), 'Launch We open on the 14th. ask Lee row');
+  assert.equal(plainly('see [the plan](node:k2'), 'see the plan');
+  assert.equal(plainly('row [2] of 3'), 'row [2] of 3');
 });
