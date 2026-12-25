@@ -73,10 +73,13 @@ function over(mine: readonly Mine[], theirs: ChangeSet): { mine: Mine[]; theirs:
   return { mine: moved, theirs: other };
 }
 
+/** What others did, one after the other, as it is for the text on the screen. */
+export const steps = Annotation.define<readonly { client: string; change: ChangeSet }[]>();
+
 /** What the page has to do for a new state. It is nobody's to undo. */
-const step = (next: Shared, changes: ChangeSet | null): TransactionSpec => ({
+const step = (next: Shared, changes: ChangeSet | null, by: readonly { client: string; change: ChangeSet }[] = []): TransactionSpec => ({
   ...(changes && !changes.empty ? { changes } : {}),
-  annotations: [settled.of(next), Transaction.addToHistory.of(false), Transaction.remote.of(true)],
+  annotations: [settled.of(next), steps.of(by), Transaction.addToHistory.of(false), Transaction.remote.of(true)],
   filter: false,
 });
 
@@ -85,6 +88,7 @@ export function take(state: Shared, updates: readonly Update[]): TransactionSpec
   let { known, version, confirmed } = state;
   let mine: readonly Mine[] = state.mine;
   let seen: ChangeSet | null = null;
+  const by: { client: string; change: ChangeSet }[] = [];
   for (const { client, change: json } of updates) {
     const change = ChangeSet.fromJSON(json);
     known = applied(change, known);
@@ -96,9 +100,10 @@ export function take(state: Shared, updates: readonly Update[]): TransactionSpec
     }
     const moved = over(mine, change);
     mine = moved.mine;
+    by.push({ client, change: moved.theirs });
     seen = seen ? seen.compose(moved.theirs) : moved.theirs;
   }
-  return step({ ...state, known, version, confirmed, mine }, seen);
+  return step({ ...state, known, version, confirmed, mine }, seen, by);
 }
 
 /** Starts from the whole text again, after being away for longer. What was typed

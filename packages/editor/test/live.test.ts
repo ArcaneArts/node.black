@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { EditorState, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import { guestsIn } from '../src/live/guests.ts';
 import { Live, type LiveOptions } from '../src/live/live.ts';
 import type { Ask, Join, Tell } from '../src/live/say.ts';
 
@@ -141,4 +142,19 @@ test('somebody who uses the name of this editor does not answer for it', async (
   line(0).say({ type: 'updates', version: 1, updates: [{ client: 'sam/a', by: 'sam', change: [8, [0, ' word']] }] });
   assert.equal(live.now.safe, true);
   assert.equal(page.state.doc.toString(), 'Eve, one word');
+});
+
+test('the cursor of others goes along with what they type, and stays in front of what somebody else does', async (t) => {
+  const { line, page, type } = start(t);
+  line(0).hears.open();
+  const guest = (client: string, at: number) => ({ client, who: { id: client, name: client }, ranges: [[at, at] as [number, number]] });
+  line(0).welcome('one two', { here: [guest('sam/a', 0), guest('lee', 3), guest('kim', 3)] });
+  const places = () => Object.fromEntries(guestsIn(page.state).map(({ client, ranges }) => [client, ranges[0]?.[1]]));
+  assert.deepEqual(places(), { lee: 3, kim: 3 });
+  const update = (client: string, change: (number | (number | string)[])[]) => ({ client, by: client, change });
+  // Several at once, and between them something that was typed here and is on its way.
+  type('!');
+  line(0).say({ type: 'updates', version: 0, updates: [update('lee', [3, [0, ' and'], 4]), update('lee', [7, [0, ' a half'], 4]), update('kim', [[0, '> '], 18])] });
+  assert.equal(page.state.doc.toString(), '> one and a half two!');
+  assert.deepEqual(places(), { lee: 16, kim: 5 });
 });
