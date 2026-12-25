@@ -159,6 +159,9 @@ impl Inner {
                 by.request = None;
             }
         }
+        if !preview {
+            self.rest_in_trash();
+        }
         undoing.done.sort_unstable();
         Ok(Undone {
             changes: undoing.done,

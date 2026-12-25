@@ -312,6 +312,8 @@ Search results are filtered by access before they are counted. A count is a leak
 - If the program dies during a run, it is done again, and saving the same thing twice changes nothing.
 - A runner that fails is tried again after 2, 4, 8 seconds and so on, up to an hour. After three times in a row the node says that it is stuck, and why.
 - What a runner changed is no reason for itself to run again.
+- A runner never saves over what somebody changed while it ran. It is asked again.
+- In a node with a folder of its own, runners take turns with everybody else, unless they only read the folder and say so.
 - In the trash, runners rest.
 
 ### Comments

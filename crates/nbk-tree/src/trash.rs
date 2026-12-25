@@ -31,6 +31,7 @@ impl Inner {
             let base = base.unwrap_or(at.entry.rev);
             self.edit(&at.place, by, base, To::Trashed(true))?;
         }
+        self.rest_in_trash();
         Ok(Done {})
     }
 
