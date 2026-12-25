@@ -6,6 +6,7 @@ use crate::guard::Guard;
 use crate::origin;
 use crate::passkeys::Passkeys;
 use crate::password::Passwords;
+use crate::protocols::Keys;
 use crate::reply::{Fail, Reply};
 use crate::sign_in::Proofs;
 use crate::texts::Texts;
@@ -44,6 +45,7 @@ pub struct Door {
     pub(crate) uploads: Uploads,
     pub(crate) texts: Texts,
     pub(crate) guard: Guard,
+    pub(crate) keys: Keys,
     pub(crate) passwords: Passwords,
     pub(crate) passkeys: Passkeys,
     pub(crate) proofs: Proofs,
@@ -83,6 +85,7 @@ impl Door {
             uploads: Uploads::open(settings.uploads.clone())?,
             settings,
             guard: Guard::default(),
+            keys: Keys::default(),
             passwords: Passwords::default(),
             passkeys: Passkeys::default(),
             proofs: Proofs::default(),
