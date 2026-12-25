@@ -63,6 +63,17 @@ export function useHost(): Host {
   return host;
 }
 
+/** The clock of the app, for a screen that draws time itself, such as a
+ * calendar: what time it is, in which zone, and whether hours go to 12. To
+ * write a time in words use `useWords`. */
+export function useClock(): { now: () => number; timeZone: string; hour12: boolean } {
+  const { now, timeZone, hour12 } = useHost();
+  return useMemo(() => {
+    const own = new Intl.DateTimeFormat(undefined, { hour: 'numeric', timeZone }).resolvedOptions();
+    return { now, timeZone: timeZone ?? own.timeZone, hour12: hour12 ?? own.hour12 ?? false };
+  }, [now, timeZone, hour12]);
+}
+
 /** Times, said the way this person reads them. */
 export function useWords(): Words {
   const { now, timeZone, hour12 } = useHost();

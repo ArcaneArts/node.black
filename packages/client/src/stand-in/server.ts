@@ -69,7 +69,7 @@ export interface World {
   happened?: readonly { on: string; who: string; through?: string; at: number; said: string }[];
   threads?: readonly { on: string; id: string; place?: unknown; rev?: number; remarks: readonly { who: string; at: number; text: string }[] }[];
   here?: readonly { on: string; who: string; place?: unknown }[];
-  notices?: readonly { to: string; what: Notice['what']; on?: string; who?: string; at: number; said: string; times?: number; seen?: boolean }[];
+  notices?: readonly { to: string; what: Notice['what']; on?: string; who?: string; at: number; said: string; times?: number; seen?: boolean; /** Which sentence of its driver it is. */ id?: string; /** What came with it, as text. */ file?: string }[];
   /** What acts as somebody: AIs, scripts and devices. */
   connections?: readonly PlayedConnection[];
   /** Makes what is in a node when somebody first looks, for very large ones. */
@@ -141,6 +141,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   const log: { it: Happened; request: string | undefined; undo: (() => void) | undefined; touches: string; who: string; own?: boolean; since?: { who: string; at: number } | null }[] = [];
   const answered = new Map<string, unknown>();
   const notices: (Notice & { to: string })[] = [];
+  /** What came with a notice, by its ID. */
+  const brought = new Map<string, string>();
   const present = new Map<string, Present[]>();
   const watchers = new Set<{ who: () => string; on: readonly string[]; hear: (event: Event) => void }>();
   const onlineTells = new Set<() => void>();
@@ -840,6 +842,11 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return next;
     },
     notices: ({ unseen, after, limit }) => page(notices.filter((one) => one.to === caller && !(unseen && one.seen)).map(({ to: _, ...one }) => one), after, limit),
+    read_notice: ({ id }) => {
+      const text = notices.some((one) => one.to === caller && one.id === id) ? brought.get(id) : undefined;
+      if (text === undefined) return fail({ error: 'refused', why: 'nothing came with this notice' });
+      return { name: 'file', rev: null, blob: { id: `${id}-file`, bytes: text.length }, bytes: text.length, text };
+    },
     see_notices: ({ ids }) => {
       for (const one of notices) if (one.to === caller && (!ids || ids.includes(one.id))) one.seen = true;
       return {};
@@ -878,7 +885,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
 
   for (const one of world.nodes) add(one);
   for (const one of world.happened ?? []) log.push({ it: { change: null, ref: refOf(one.on), name: nodes.get(one.on)?.name ?? one.on, who: whoIs(one.who, one.through), at: one.at, what: 'nothing', rev: null, said: [{ id: 'seed', text: one.said, values: {}, holds: {} }], can_undo: false }, request: undefined, undo: undefined, touches: one.on, who: one.who });
-  for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? refOf(one.on) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, what: one.what, said: { id: one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false, file: null });
+  for (const [i, one] of (world.notices ?? []).entries()) if (one.file !== undefined) brought.set(`seed${i}`, one.file);
+  for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? refOf(one.on) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, what: one.what, said: { id: one.id ?? one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false, file: one.file === undefined ? null : { id: `seed${i}-file`, bytes: one.file.length } });
   for (const one of world.threads ?? []) {
     threads.set(one.on, [...(threads.get(one.on) ?? []), { id: one.id, ref: refOf(one.on), place: one.place ?? null, passage: null, rev: one.rev ?? null, remarks: one.remarks.map((each, i) => ({ id: `${one.id}-${i}`, who: whoIs(each.who), at: each.at, edited: null, text: each.text, cannot_open: [], reactions: [] })), resolved: null }]);
   }
