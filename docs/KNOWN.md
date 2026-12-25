@@ -43,6 +43,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - `Board` draws all its cards, and was never measured with many.
 - A finger that holds a card on a `Board` lifts it, so on a phone its menu is only on the page of the card.
 
+## Apps
+
+- On the Android emulator a long list scrolled at about 20 frames a second. The Mac was too busy for a fair test. Try it on a real phone first.
+- The page of a phone app on Android runs under the clock, and in dark mode the clock is black on black. The phone plugin in [APPS.md](APPS.md#the-plugins-we-write) fixes both and is not written yet.
+- On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
+- Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
+
 ## File formats
 
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
@@ -97,3 +104,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Searching code without minding capital letters works for English. For other alphabets it depends on how the server's Git was built.
 - Repositories with SHA-256 IDs cannot be imported. The import says so.
 - Files kept with Git LFS show up as the small text files that stand for them.
+
+## Server
+
+- A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
+- Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
+- Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
+- There can be as many connections as the system lets a program open files, which is only 256 on some Macs. After that, new ones are turned away. `nbk serve` has to raise that limit.
+- Whoever starts a download and never reads it keeps that connection until they leave.
