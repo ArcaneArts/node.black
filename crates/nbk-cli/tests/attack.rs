@@ -606,3 +606,93 @@ fn a_calendar_follows_another_only_if_an_admin_says_so() {
         "{merged:?}, and Sam's own event: {new:?}"
     );
 }
+
+/// Dana has a private event in a calendar of the team. The others see that Dana
+/// is busy, and not a word more, wherever they look.
+#[test]
+fn a_private_event_says_busy_and_nothing_else() {
+    let (_server, sam) = start();
+    let (dana, lee) = (person(&sam, "Dana"), person(&sam, "Lee"));
+    let at = sam.make("/", "team", "calendar", json!({}));
+    sam.share(&at, &dana, "write");
+    sam.share(&at, &lee, "read");
+    let act = |action: &str, on: Value, input: Value| {
+        let mut call = json!({ "ref": at, "action": action, "input": input });
+        if !on.is_null() {
+            call["on"] = on;
+        }
+        dana.ok("call", call)
+    };
+    let event = json!({
+        "title": "zebra lawyer", "start": "2026-12-28T12:00", "end": "PT45M", "private": true,
+        "place": "okapi street", "notes": "about the gnu",
+    });
+    act("add", Value::Null, event);
+    let events = json!({ "ref": at, "query": { "kind": "event" } });
+    let id = dana.ok("query", events)["items"][0]["id"].clone();
+    act(
+        "change",
+        id.clone(),
+        json!({ "title": "zebra judge", "notes": "the gnu won" }),
+    );
+    act("move", id.clone(), json!({ "start": "2026-12-29T15:00" }));
+    let window = json!({ "from": "2026-12-20", "to": "2027-01-10" });
+    let look = json!({ "ref": at, "action": "look", "input": window });
+    let seen = dana.ok("call", look.clone());
+    assert!(seen.to_string().contains("zebra judge"), "{seen}");
+
+    let words = ["zebra", "okapi", "gnu", "lawyer", "judge"];
+    let part = |kind: &str, id: &Value| format!("{at}#{kind}/{}", id.as_str().unwrap());
+    let numbers: Vec<i64> = (0..100).collect();
+    let mut told = Vec::new();
+    for (who, name) in [(&sam, "Sam"), (&lee, "Lee")] {
+        let mut asks = vec![
+            ("call", look.clone()),
+            (
+                "call",
+                json!({ "ref": at, "action": "busy", "input": window }),
+            ),
+            (
+                "call",
+                json!({ "ref": at, "action": "open", "on": id, "input": {} }),
+            ),
+            ("activity", json!({})),
+            ("activity", json!({ "under": at })),
+            ("history", json!({ "ref": at })),
+            ("history", json!({ "ref": part("event", &id) })),
+            ("record_changes", json!({ "ref": at, "after": 0 })),
+            ("changes", json!({ "after": 0 })),
+            ("list", json!({ "ref": at })),
+            ("get_status", json!({ "ref": at })),
+            ("notices", json!({})),
+            ("undo", json!({ "changes": numbers, "preview": true })),
+            (
+                "undo_since",
+                json!({ "since": 0, "user": "dana", "preview": true }),
+            ),
+            ("get_record", json!({ "ref": part("event", &id) })),
+            ("read", json!({ "ref": part("event", &id) })),
+            ("read", json!({ "ref": at })),
+            ("search", json!({ "text": "zebra" })),
+            ("suggest", json!({ "text": "zeb" })),
+        ];
+        let kinds = [
+            "event", "change", "guest", "answer", "mine", "detail", "details", "reminder", "letter",
+        ];
+        for kind in kinds {
+            asks.push(("query", json!({ "ref": at, "query": { "kind": kind } })));
+        }
+        for (op, input) in asks {
+            let got = who.run(op, input.clone());
+            // What they ask for themselves can come back in the answer.
+            let asked = input.to_string();
+            let found = words
+                .iter()
+                .find(|w| got.text.contains(**w) && !asked.contains(**w));
+            if let Some(word) = found {
+                told.push(format!("{name} finds {word} by {op} {asked}: {}", got.text));
+            }
+        }
+    }
+    assert!(told.is_empty(), "{}", told.join("\n"));
+}
