@@ -57,7 +57,20 @@ CAL-23 and CAL-24 were done with vdirsyncer 0.21, a program for the command line
 | CAL-25 | Open Calendar in a narrow window or on a phone | Today as a list, with the week above it |
 | CAL-26 | Press the small bar under the week | The whole month |
 
+## Tasks and rows with a date
+
+As Sam, in the week after this one.
+
+| Step | Do | Then |
+| --- | --- | --- |
+| CAL-27 | Look above the hours | Tasks from the table `launch/tasks`, each on the day it is due. They are drawn lightly, with a circle |
+| CAL-28 | Press one, then Open | The task in its table |
+| CAL-29 | Change its date there, and go back to the calendar | It is on the new day |
+| CAL-30 | In the list of calendars, press "tasks". Load the page again | They are gone, and stay gone in this browser. Pressing it once more brings them back |
+
 ## What does not work yet
+
+- Tasks cannot be moved or ticked off in the calendar, only in their table.
 
 - The week starts on Monday for everybody.
 - Typing a sentence works in English only.
@@ -72,6 +85,7 @@ The whole list is under [Calendar in KNOWN.md](../KNOWN.md#calendar).
 
 - Apple's Calendar beyond signing in. On an iPhone simulator with iOS 26.4 it found the server and signed in over `https`. The simulator then had no switch for calendars, so nothing was fetched. A real iPhone or Mac was never connected.
 - Thunderbird and DAVx⁵.
+- CAL-29 was done through the server and not by hand in the table.
 - An invitation by mail to or from another provider, such as Google or Outlook.
 - A browser other than Chromium.
 - The app on a real phone.

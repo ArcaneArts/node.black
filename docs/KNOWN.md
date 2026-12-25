@@ -134,7 +134,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - An invitation leaves an inbox only when somebody opens the calendar and sends it. Nothing sends it by itself.
 - The block of a new event says "New event" until it is saved.
 - The week starts on Monday for everybody.
-- Things from other drivers show at most 500 for the days in sight.
+- Things from other drivers show at most 500 for the days in sight, cannot be changed in the calendar, and are hidden for one browser and not for a person.
 - Calendars in the list cannot be put in another order or in groups.
 - The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
 - Of real programs, vdirsyncer keeps calendars in step over CalDAV. Apple's Calendar was only seen to sign in, on a simulator that then offered no calendars. Thunderbird and DAVx5 were never tried.

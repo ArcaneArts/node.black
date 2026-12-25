@@ -429,6 +429,27 @@ export const CALENDAR: Check[] = [
     },
   },
   {
+    name: 'calendar: tasks with a date stand among the events, and can be hidden', at: `${WEEK}?tasks`, on: desktop,
+    async run(page) {
+      await event(page, 'Launch call').waitFor();
+      await page.evaluate(async (at) => {
+        const { wire } = window as unknown as { wire: { run: (op: string, input: unknown) => Promise<unknown> } };
+        const put = (id: string, fields: object) => ({ put: { kind: 'row', id, fields: { done: false, ...fields } } });
+        // One list keeps a day, under a name of its own, and the other a moment.
+        await wire.run('merge', { ref: 'node:by-day', base: 0, changes: [put('jetty', { title: 'Paint the jetty', deadline: '2026-12-23' }), put('later', { title: 'Next year', deadline: '2027-06-01' })] });
+        await wire.run('merge', { ref: 'node:by-time', base: 0, changes: [put('ropes', { title: 'Order ropes', due: at })] });
+      }, Date.UTC(2026, 11, 24, 9));
+      await event(page, 'Paint the jetty').waitFor();
+      must((await heard(page, 'Paint the jetty'))[0]?.includes('Wednesday 23 December') ?? false, 'it is on another day');
+      await event(page, 'Order ropes').waitFor();
+      await page.getByRole('group', { name: 'Calendars' }).getByRole('button', { name: 'Harbor work' }).click();
+      await event(page, 'Paint the jetty').waitFor({ state: 'detached' });
+      await event(page, 'Order ropes').click();
+      await page.getByRole('button', { name: 'Open', exact: true }).click();
+      await page.waitForURL(/ropes/);
+    },
+  },
+  {
     name: 'calendar: hiding a calendar hides what is in it', at: WEEK, on: desktop,
     async run(page) {
       await event(page, 'Check the engines').waitFor();
