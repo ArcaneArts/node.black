@@ -13,6 +13,7 @@ import { SEARCH } from './check-search.ts';
 import { SIGN_IN } from './check-sign-in.ts';
 import { TABLE } from './check-table.ts';
 import { USER } from './check-user.ts';
+import { WAY_BACK } from './check-way-back.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
 const FOLDER = ['Open', 'Search inside', 'Share', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Move to trash'];
@@ -510,4 +511,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...SEARCH, ...CALENDAR, ...FILE, ...MAIL, ...NOTES, ...CHAT, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));
+await runChecks([...CHECKS, ...WAY_BACK, ...SEARCH, ...CALENDAR, ...FILE, ...MAIL, ...NOTES, ...CHAT, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));

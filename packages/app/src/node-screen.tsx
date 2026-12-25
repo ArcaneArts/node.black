@@ -214,7 +214,7 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
       who={closed || !people || node.level === null ? undefined : { ids: (access?.users ?? []).map((one) => one.user.id), here: online ? [...new Set(others.map((one) => one.user.id).filter((id) => id !== me?.user.id))] : [], onPress: () => go(withQuery(query, { share: node.ref })) }}
       acts={[...(acts ?? []), ...(acts?.length ? ['-' as const] : []), ...all.filter((one) => one === '-' || (one.id !== 'node.open' && !(at?.kind === 'path' && one.id === 'node.rename')))]} on={node}
       {...(tools !== undefined && { tools })} {...(main !== undefined && !closed && { main })}
-      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put it back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(address(back)) }); } }} />}{strip}</>}
+      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(address(back)) }); } }} />}{strip}</>}
       panel={mine} foot={closed ? undefined : foot} room={room}
     >
       {closed ? <Closed node={node} /> : children}

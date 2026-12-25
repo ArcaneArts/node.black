@@ -51,8 +51,10 @@ function useRoomForName(bar: RefObject<HTMLElement | null>, phone: boolean, agai
     if (!at || !phone) return;
     const fit = () => {
       at.removeAttribute('data-tight');
-      const name = at.querySelector('h1');
-      if (name && name.scrollWidth > name.clientWidth + 1) at.setAttribute('data-tight', '');
+      const [name, does] = [at.querySelector('h1'), at.querySelector('.nb-bar-does')];
+      if (!name || !does) return;
+      const [is, next] = [name.getBoundingClientRect(), does.getBoundingClientRect()];
+      if (name.scrollWidth > name.clientWidth + 1 || is.right > next.left - 8) at.setAttribute('data-tight', '');
     };
     fit();
     const size = new ResizeObserver(fit);

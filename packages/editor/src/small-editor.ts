@@ -4,7 +4,7 @@
 import { history, standardKeymap } from '@codemirror/commands';
 import { syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
-import { EditorSelection, EditorState, type Extension, Prec, Text } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState, type Extension, Prec, Text } from '@codemirror/state';
 import { drawSelection, EditorView, keymap, placeholder } from '@codemirror/view';
 import { classHighlighter } from '@lezer/highlight';
 import './editor.css';
@@ -35,8 +35,12 @@ export interface SmallOptions extends Pick<Hosts, 'find' | 'open' | 'picture' | 
 /** In code, or at the end of "```js" that is about to become some. */
 const inCode = (state: EditorState) => ['code', 'fence'].includes(describe(state, state.doc.lineAt(state.selection.main.head)).kind);
 
+/** What stands in the field while it is empty, and what it is called. */
+const named = (label: string): Extension => [placeholder(label), EditorView.contentAttributes.of({ 'aria-label': label })];
+
 export class SmallEditor {
   readonly view: EditorView;
+  private readonly label = new Compartment();
 
   constructor({ parent, text, selection, now, ...all }: SmallOptions) {
     const { label, suggest, onFiles } = now();
@@ -93,16 +97,21 @@ export class SmallEditor {
           keymap.of(standardKeymap),
           syntaxHighlighting(classHighlighter),
           fine ? drawSelection() : [],
-          placeholder(label),
+          this.label.of(named(label)),
           EditorView.lineWrapping,
           EditorView.editorAttributes.of({ class: 'ed-page ed-small' }),
-          EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', 'aria-label': label, enterkeyhint: now().enter === 'sends' ? 'send' : 'enter' }),
+          EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', enterkeyhint: now().enter === 'sends' ? 'send' : 'enter' }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) now().onText(update.state.doc.toString());
           }),
         ],
       }),
     });
+  }
+
+  /** "Write the first comment" is wrong as soon as there is one. */
+  call(label: string): void {
+    this.view.dispatch({ effects: this.label.reconfigure(named(label)) });
   }
 
   clear(): void {

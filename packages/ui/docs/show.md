@@ -101,10 +101,10 @@ Where a thing is, and the "Always sync" switch. In every `Summary` of something 
 
 ## Feed
 
-What happened lately, newest first. For messages use `Thread`.
+What happened lately, newest first. For messages use `Thread`. In a folder, say which thing it was: put its name in `did`, or in `about` where the words have no place for it, and lead there with `to`.
 
 ```tsx
-<Feed happened={[{ id: '1', who: 'dana', did: 'changed the title', at: 0 }]} />
+<Feed happened={[{ id: '1', who: 'dana', did: 'changed the title', at: 0 }, { id: '2', who: 'lee', did: 'commented', about: 'launch brief.md', to: '/at/launch/launch%20brief.md', at: 0 }]} />
 ```
 
 ## History

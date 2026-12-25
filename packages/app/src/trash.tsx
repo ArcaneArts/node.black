@@ -38,8 +38,8 @@ export function Trash() {
     { id: 'bytes', name: 'Size', size: 'number', matters: 3, of: (one) => size(bytesOf(one) ?? 0) },
   ], [who]);
   const acts = useMemo((): Acts<Entry> => [
-    { id: 'trash.back', label: 'Put back', icon: Undo2, keys: 'Enter', does: (on) => back([on]) },
-    { id: 'trash.look', label: 'Look at it', icon: ArrowRight, does: (on) => go(toRef(on.ref)) },
+    { id: 'trash.open', label: 'Open', icon: ArrowRight, keys: 'Enter', does: (on) => go(toRef(on.ref)) },
+    { id: 'trash.back', label: 'Put back', icon: Undo2, does: (on) => back([on]) },
     '-',
     {
       id: 'trash.delete', label: 'Delete for good', icon: Trash2, not: (on) => (!online ? 'Needs a connection' : on.level === 'admin' ? undefined : 'Needs Admin'),
