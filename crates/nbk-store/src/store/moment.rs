@@ -241,6 +241,34 @@ impl Moment<'_> {
         Ok((true, Some(mark)))
     }
 
+    /// The SHA-256 of every blob that something mentions, sorted. Ask before
+    /// reading `org.db`.
+    pub fn mentioned(&self) -> Result<Vec<[u8; 32]>> {
+        self.central(|central| {
+            central.read(|conn| {
+                let sql = "SELECT blob FROM contents UNION SELECT blob FROM attached
+                           UNION SELECT blob FROM notices WHERE blob IS NOT NULL ORDER BY 1";
+                let mut find = conn.prepare(sql)?;
+                let found = find.query_map([], |r| r.get::<_, Hash>(0))?;
+                let found = found.map(|blob| blob.map(Hash::bytes));
+                Ok(found.collect::<rusqlite::Result<_>>()?)
+            })
+        })
+    }
+
+    /// Looks whether a database is damaged. That is an error, which says how.
+    pub fn check_database(&self, name: &str) -> Result<()> {
+        match name {
+            "org.db" => self.central(Still::check),
+            name => Still::open(&self.store.folder.join(name))?.check(),
+        }
+    }
+
+    fn central<T>(&self, look: impl FnOnce(&Still) -> Result<T>) -> Result<T> {
+        let again = || Error::refused("org.db was read already, take a new moment");
+        look(self.central.borrow().as_ref().ok_or_else(again)?)
+    }
+
     /// Reads one of [`Self::databases`], piece by piece. All pieces together are a
     /// database file that is complete without a log.
     ///
@@ -274,9 +302,9 @@ impl Moment<'_> {
 
     /// The nodes that have a folder on disk, and where it is. Other programs may
     /// write there, so whoever reads one has to see to it that it is still.
-    pub fn folders(&self) -> impl Iterator<Item = (&str, PathBuf)> {
-        let path = |node: &String| self.store.folders.join(node);
-        self.folders.iter().map(move |node| (&**node, path(node)))
+    pub fn folders(&self) -> Vec<(String, PathBuf)> {
+        let path = |node: &String| (node.clone(), self.store.folders.join(node));
+        self.folders.iter().map(path).collect()
     }
 }
 

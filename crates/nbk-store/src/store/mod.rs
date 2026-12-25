@@ -18,6 +18,7 @@ use crate::types::*;
 use crate::{Error, Held, Result, Secret, Storage, hold};
 use moment::Looks;
 pub use moment::{Database, Moment};
+pub use reached::say_restored;
 use nbk_driver::{Blob, Change, Kind, Moved, Query, Record, SyncWay, Tally, Time, Value};
 use nodes::let_go;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -142,6 +143,7 @@ impl Store {
             in_doubt: Mutex::default(),
             _lock: lock,
         };
+        store.look_for_restored()?;
         store.look_for_older()?;
         store.pick_up()?;
         // If this does not work now, the lines wait where they are.

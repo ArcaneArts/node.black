@@ -35,7 +35,7 @@ pub use error::{Error, Result};
 pub use key::{Key, NotAKey};
 pub use seal::Secret;
 pub use storage::Storage;
-pub use store::{Database, Limits, Moment, Store};
+pub use store::{Database, Limits, Moment, Store, say_restored};
 pub use types::*;
 
 pub(crate) use blobs::Hash;

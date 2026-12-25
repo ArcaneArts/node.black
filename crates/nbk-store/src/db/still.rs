@@ -44,6 +44,20 @@ impl Still {
         look(&self.conn).map_err(|e| e.about(&self.path))
     }
 
+    /// Lets SQLite look whether its pages make sense.
+    pub fn check(&self) -> Result<()> {
+        self.read(|conn| {
+            let said: String = conn.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+            match said == "ok" {
+                true => Ok(()),
+                false => Err(Error::Damaged {
+                    file: String::new(),
+                    why: said,
+                }),
+            }
+        })
+    }
+
     /// Hands over every page in order. Together they are the whole file.
     pub fn pages(&self, each: &mut dyn FnMut(&[u8]) -> Result<()>) -> Result<()> {
         self.read(|conn| {

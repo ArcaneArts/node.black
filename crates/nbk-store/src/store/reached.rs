@@ -14,8 +14,41 @@ use std::path::Path;
 
 /// The name of that file.
 pub(super) const REACHED: &str = "reached";
+/// Only there after a backup was restored, until the store was opened once.
+const RESTORED: &str = "restored";
+
+/// Says that a whole backup was just put in this folder, for the first time it is
+/// opened. `at` is the time in milliseconds since 1970. `whole` is false if
+/// `org.db` is from an older state than other files in it. Then nothing is cleaned
+/// up until somebody calls [`Store::accept_older`].
+///
+/// Only between [`Unfinished::begin`](crate::Unfinished::begin) and
+/// [`finish`](crate::Unfinished::finish), which flushes it.
+pub fn say_restored(folder: &Path, at: i64, whole: bool) -> Result<()> {
+    let path = folder.join(RESTORED);
+    let written = std::fs::write(&path, format!("{at} {whole}"));
+    written.map_err(|e| Error::io(&path, &e))
+}
 
 impl Store {
+    /// Goes on from a backup that was restored.
+    pub(super) fn look_for_restored(&self) -> Result<()> {
+        let path = self.folder.join(RESTORED);
+        let about = |e| Error::io(&path, &e);
+        let text = match std::fs::read_to_string(&path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+            text => text.map_err(about)?,
+        };
+        let (at, whole) = text.split_once(' ').unwrap_or_default();
+        let (at, whole) = (at.parse().unwrap_or(0), whole == "true");
+        self.central
+            .write(move |conn| central::go_on(conn, at, whole))?;
+        passed!("a restored store goes on");
+        // If the program dies before this, it leaves out some more numbers.
+        std::fs::remove_file(&path).map_err(about)?;
+        flush_folder(&self.folder)
+    }
+
     /// Compares the two when the store opens.
     pub(super) fn look_for_older(&self) -> Result<()> {
         let path = self.folder.join(REACHED);
