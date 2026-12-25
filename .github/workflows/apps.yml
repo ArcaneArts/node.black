@@ -46,8 +46,8 @@ jobs:
     runs-on: ${{ contains(fromJSON('["mac", "iphone"]'), matrix.app) && 'macos-latest' || matrix.app == 'windows' && 'windows-latest' || 'ubuntu-24.04' }}
     env:
       platform: ${{ contains(fromJSON('["iphone", "android"]'), matrix.app) && matrix.app || 'desktop' }}
-      # All of them take longer. Start this by hand to get all of a branch.
-      apps: ${{ github.event_name == 'pull_request' && 'main calendar' || 'main calendar chat code mail notes tables' }}
+      # Every app of our own, in the order they were made.
+      apps: main chat
     timeout-minutes: 60
     defaults:
       run:

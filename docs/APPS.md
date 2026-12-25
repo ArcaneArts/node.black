@@ -96,7 +96,7 @@ apps/
     src/            The Rust, without Tauri. Builds and tests in seconds.
     web/            The window of the tray
   main/             The app with everything
-  calendar/ chat/ code/ mail/ notes/ tables/     One job each
+  chat/             One job, as an app of its own. The others follow.
   web/              The same page for a browser
 ```
 
@@ -148,12 +148,7 @@ An app is a folder with three files, one of them a picture:
 | | Shows | The share sheet offers it | Quick add from its icon |
 | --- | --- | --- | --- |
 | node.black | Everything | Anything | Search |
-| Calendar | Every calendar, and dates from other places | Calendar files | New event |
 | Chat | Channels and conversations | Anything | New message |
-| Code | Repositories, issues, pull requests | Nothing | |
-| Mail | Every mailbox | Anything | New mail |
-| Notes | Pages and Markdown | Text and pictures | New note |
-| Tables | Every table | CSV | New row |
 
 1. `apps/notes/tauri.conf.json`:
 
