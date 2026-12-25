@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { applet } from '@node-black/applet-web/build';
+import { isWordFrame, wordFrame } from '@node-black/word/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -12,9 +13,10 @@ function offline(): Plugin {
     apply: 'build',
     generateBundle(_, bundle) {
       // Only for the pages of a PDF, on a phone. The browser keeps them once they
-      // were used, and nobody else has to load two megabytes.
+      // were used, and nobody else has to load two megabytes. The frame for small apps
+      // is of no use without the server.
       const rare = /\.bcmap$|assets\/(pdf|pages|jbig2|openjpeg|qcms)[.\w-]*$/;
-      const files = [...Object.keys(bundle).filter((one) => !rare.test(one)), ...readdirSync(new URL('./public/', import.meta.url))].filter((one) => !one.endsWith('.map')).map((one) => `/${one}`).sort();
+      const files = [...Object.keys(bundle).filter((one) => !rare.test(one) && !isWordFrame(one) && !one.startsWith('frames/')), ...readdirSync(new URL('./public/', import.meta.url))].filter((one) => !one.endsWith('.map')).map((one) => `/${one}`).sort();
       const version = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 12);
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: worker(version, files.filter((one) => one !== '/index.html')) });
     },
@@ -42,7 +44,7 @@ addEventListener('fetch', (e) => {
 // and for the pictures. It goes in a folder of its own, so it is never sent by
 // a server by mistake.
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), applet(), offline()],
+  plugins: [react(), applet(), wordFrame(), offline()],
   // The made-up organization is large, and nobody downloads it. In the real one, a
   // warning mostly means that something came in which only one page needs.
   build: mode === 'made-up' ? { chunkSizeWarningLimit: 2000, outDir: 'dist-made-up' } : { chunkSizeWarningLimit: 600, outDir: 'dist' },
