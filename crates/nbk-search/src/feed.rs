@@ -13,7 +13,7 @@ use crate::db::{Db, Fault, Result, fact, set_fact};
 use crate::map::{DEEP, GONE, HOLDS, MARKED, MOST, Map, Mark, Node, Num, TRASHED};
 use crate::place::{self, Place, SLOTS, minute};
 use crate::sections::{self, Sheet, sections};
-use crate::source::{Moved, Opened, Scraped, Source, Spot, Touched};
+use crate::source::{Moved, Names, Opened, Scraped, Source, Spot, Touched};
 use crate::words::{Words, tidy};
 use crate::{Index, guess, hold, tags};
 use nbk_core::{NodeId, Part, Ref, Time, UserId};
@@ -796,10 +796,11 @@ impl Index {
 
     /// Reads what changed in a node, a page of it.
     fn inside(&self, source: &dyn Source, what: What, num: Num, worker: &mut Worker) -> Result<()> {
-        let (id, mark) = self.db().read(|conn| {
+        let (id, mark, stamp) = self.db().read(|conn| {
             let mut ask = conn.prepare_cached("SELECT mark FROM marks WHERE num = ?1")?;
             let mark: Option<String> = ask.query_row([num], |row| row.get(0)).optional()?;
-            Ok((node_id(conn, num)?, mark.unwrap_or_default()))
+            let stamp = names_stamp(conn, num)?;
+            Ok((node_id(conn, num)?, mark.unwrap_or_default(), stamp))
         })?;
         let Some(id) = id else {
             return self.db().write(|conn| done_with(conn, what, num));
@@ -822,6 +823,14 @@ impl Index {
             }
             moves = source.moved(&id, &moves.mark, PAGE)?;
         }
+        // Once the records are known. If its driver cannot say what there is, then
+        // nothing is, or old names would be found.
+        let names = match moves.more {
+            true => None,
+            false => source
+                .names(&id, &stamp)
+                .unwrap_or_else(|_| Some(Names::default())),
+        };
         // Something that changed while this went on can be in there twice, and
         // then only the last time counts.
         let mut last = HashMap::new();
@@ -865,8 +874,14 @@ impl Index {
                 add_needs(conn, num, false, text)?;
             }
             self.is_deep(conn, num)?;
-            let mut put = conn.prepare_cached("INSERT OR REPLACE INTO marks VALUES (?1, ?2)")?;
+            let mut put = conn.prepare_cached(
+                "INSERT INTO marks (num, mark) VALUES (?1, ?2)
+                 ON CONFLICT (num) DO UPDATE SET mark = ?2",
+            )?;
             put.execute((num, &moves.mark))?;
+            if let Some(names) = &names {
+                write_names(conn, num, &id, names, worker)?;
+            }
             if !moves.more {
                 done_with(conn, what, num)?;
             }
@@ -1054,6 +1069,61 @@ impl Index {
             times: 1,
         }]);
     }
+}
+
+/// What the names of everything that is listed below a node were made from.
+pub(crate) fn names_stamp(conn: &Connection, num: Num) -> Result<String> {
+    let mut ask = conn.prepare_cached("SELECT names FROM marks WHERE num = ?1")?;
+    let stamp: Option<String> = ask.query_row([num], |row| row.get(0)).optional()?;
+    Ok(stamp.unwrap_or_default())
+}
+
+/// Adds the names that are new, and takes out those that are gone. Most stay as
+/// they are, however many there are.
+fn write_names(
+    conn: &Connection,
+    num: Num,
+    id: &NodeId,
+    names: &Names,
+    worker: &mut Worker,
+) -> Result<()> {
+    let mut old: HashSet<String> = {
+        let mut ask =
+            conn.prepare_cached("SELECT part FROM texts WHERE num = ?1 AND part >= '/' AND part < '0'")?;
+        let rows = ask.query_map([num], |row| row.get(0))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    // They have no time of their own. The node's is never too new.
+    let changed = conn
+        .prepare_cached("SELECT changed FROM nodes WHERE num = ?1")?
+        .query_row([num], |row| row.get(0))
+        .optional()?;
+    for path in &names.all {
+        let part = rest(id, &Part::Path(path.clone()));
+        if old.remove(&part) {
+            continue;
+        }
+        let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let text = Text {
+            title: tidy(name),
+            text: String::new(),
+            author: String::new(),
+            at: None,
+            time: changed.unwrap_or(0),
+            // The folders it is in count as words that are not shown.
+            tags: Words::of(&tidy(folder)).iter().map(str::to_owned).collect(),
+            people: vec![],
+            stamp: String::new(),
+            needs: vec![],
+        };
+        write_part(conn, num, &part, &text, worker)?;
+    }
+    for part in &old {
+        drop_part(conn, num, part)?;
+    }
+    conn.prepare_cached("UPDATE marks SET names = ?2 WHERE num = ?1")?
+        .execute((num, &names.stamp))?;
+    Ok(())
 }
 
 /// Remembers which other records a text was made with.

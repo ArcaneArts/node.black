@@ -601,6 +601,11 @@ impl<'a, 'c> Look<'a, 'c> {
         };
         let owner = owner.as_ref().map_or("", NodeId::as_str);
         let thing = feed::thing(&id, &part, owner)?;
+        // Of everything that is listed there is one stamp for all of it.
+        let stamp = match part.starts_with('/') {
+            true => feed::names_stamp(self.conn, num)?,
+            false => stamp,
+        };
         Ok(self.source.still(&id, Some(&thing), &stamp)?)
     }
 
