@@ -852,7 +852,9 @@ answers! {
     /// Something that happens while you watch.
     #[serde(tag = "type", rename_all = "snake_case")]
     enum Event {
-        /// Something changed. Ask again for whatever you show of it.
+        /// Something changed. Ask again for whatever you show of it. If you were
+        /// away, and it is gone or closed to you by now, it has no name: you may
+        /// never have known it.
         Changed {
             /// The change.
             it: Box<Happened>,
