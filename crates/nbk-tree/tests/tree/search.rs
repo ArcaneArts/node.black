@@ -385,7 +385,9 @@ async fn files_that_a_driver_lists_are_found_by_name() {
             .ok(who, "search", json!({ "text": "jetty plan" }))
             .await;
         let refs = titles(&page["items"], "ref").into_iter();
-        refs.filter(|at| !at.contains('#')).collect::<Vec<_>>()
+        // With nothing else left, it guesses and finds the other plan.
+        let listed = refs.filter(|at| at.contains("/old/"));
+        listed.collect::<Vec<_>>()
     };
     let found = files(&stage.dana).await;
     assert_eq!(found.len(), 1, "{found:?}");
