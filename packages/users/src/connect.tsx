@@ -52,7 +52,7 @@ export function Choose({ account: { user, map, own, said, holds }, start, exampl
   return (
     <Form
       fields={[
-        { id: 'name', name: 'Name', holds: 'text', required: true, ...(example && { example }), help: `History will say "${user.name}${user.avatar ? '' : `, through ${String(values.name || '…').slice(0, 60)}`}"` },
+        { id: 'name', name: 'Name', holds: 'text', required: true, ...(example && { example }), help: `History will say "${user.name}, through ${String(values.name || '…').slice(0, 60)}"` },
         ...(user.avatar ? [] : [{ id: 'level', name: 'What may it do?', holds: { one_of: ['read', 'write'] }, options: { read: { name: 'Only open things' }, write: { name: 'Also change them' } }, help: 'Either way it can never decide who has access.' } as const]),
       ]}
       start={values} does={does} {...(no && { no })} onCancel={onCancel} onChange={setValues}
