@@ -131,7 +131,28 @@ export function play(now: number): { driver: PlayedDriver; lists: Record<string,
   };
   const put = (kind: string, id: string, fields: Record<string, unknown>): Change => ({ put: { kind, id, fields } });
   /** What changes something, or answers about a pull request. */
-  const act: PlayedDriver['act'] = ({ action, on, input }, { records, me, now: at_, newId }: Acting) => {
+  const people: Record<string, string> = { sam: 'Sam', dana: 'Dana', lee: 'Lee', claude: 'Claude' };
+  /** A new commit on a branch. */
+  const write = (branch: string, me: string, when: number, title: string, edits: readonly [string, string | null][]) => {
+    const parent = tips.get(branch) ?? '';
+    const files = new Map(known.get(parent)?.files);
+    const changes = edits.map(([path, text]): FileChange => {
+      const before = files.get(path);
+      if (text === null) files.delete(path);
+      else files.set(path, text);
+      return { what: text === null ? 'removed' : before === undefined ? 'added' : 'changed', path, was: null, lines: apart(before ?? '', text ?? ''), new: text === null ? null : ['file', idOf(text)] };
+    });
+    const id = idOf(`${parent} ${title} ${when}`);
+    const person = { name: people[me] ?? me, email: `${me}@example.org`, time: when };
+    known.set(id, { commit: { id, parents: [parent], author: person, committer: person, title, body: '' }, files, changes });
+    tips.set(branch, id);
+    for (const name of [branch, id]) list(name);
+    return { said: `changed ${edits[0]?.[0] ?? ''} on ${branch}`, reply: { commit: id }, changes: [put('tip', branch, { name: `refs/heads/${branch}`, commit: id })] };
+  };
+  const act: PlayedDriver['act'] = ({ action, on, input, at: into = '' }, { records, me, now: at_, newId }: Acting) => {
+    const branch = [...tips.keys()].find((name) => into.startsWith(`${name}/`)) ?? '';
+    const path = into.slice(branch.length + 1);
+    const message = String(input.message ?? '');
     const pulls = records.filter((one) => one.kind === 'pull');
     const patch = (fields: Record<string, unknown>): Change[] => (on ? [{ patch: { kind: 'pull', id: on.id, fields } }] : []);
     const values = { ...on?.fields };
@@ -144,6 +165,22 @@ export function play(now: number): { driver: PlayedDriver; lists: Record<string,
         return { changes: [put('pull', id, { into: 'main', ...input, number, author: me, head: tips.get(from), state: 'open', opened: at_, changed: at_ })], said: 'opened pull request {number}, {title}', values: { ...input, number }, reply: { id, number } };
       }
       case 'change_pull': return { changes: patch(input), said: 'changed pull request {number}, {title}', values };
+      case 'make_branch': {
+        const name = String(input.name);
+        if (tips.has(name)) throw new Problem({ error: 'bad_input', field: 'name', why: 'is taken' });
+        tips.set(name, at(String(input.from || 'main'))?.commit.id ?? '');
+        list(name);
+        return { said: `made the branch ${name}`, changes: [put('tip', name, { name: `refs/heads/${name}`, commit: tips.get(name) })] };
+      }
+      case 'write_file':
+      case 'remove_file':
+      case 'move_file': {
+        const [then, now_] = [at(String(input.seen))?.files.get(path), at(branch)?.files.get(path)];
+        if (input.seen && then !== now_) throw new Problem({ error: 'conflict', what: branch, current: null });
+        if (action === 'write_file') return write(branch, me, at_, message || `Change ${path}`, [[path, String(input.text)]]);
+        if (action === 'remove_file') return write(branch, me, at_, message || `Remove ${path}`, [[path, null]]);
+        return write(branch, me, at_, message || `Move ${path}`, [[path, null], [String(input.to), now_ ?? '']]);
+      }
       case 'close_pull': return { changes: patch({ state: 'closed', ended: at_, by: me }), said: 'closed pull request {number}, {title}', values };
       case 'reopen_pull': return { changes: patch({ state: 'open', ended: null, by: null }), said: 'opened pull request {number} again, {title}', values };
       case 'review': return on ? { changes: [put('review', newId(), { pull: on.id, who: me, says: input.says, text: input.text ?? '', commit: input.seen, at: at_, counts: true })], said: input.says === 'approved' ? 'approved pull request {number}, {title}' : 'wrote about pull request {number}, {title}', values } : {};
@@ -210,6 +247,25 @@ export function play(now: number): { driver: PlayedDriver; lists: Record<string,
         const files: Record<string, string> = {};
         for (const name of names) files[name] = commits.find(touches(start + name))?.commit.id ?? '';
         return { files, commits: Object.fromEntries(Object.values(files).map((id) => [id, known.get(id)?.commit])) };
+      }
+      case 'find_files': return { files: [...(at(from)?.files.keys() ?? [])].filter((path) => text('words').toLowerCase().split(/\s+/).every((word) => path.toLowerCase().includes(word))).slice(0, Number(input.limit ?? 50)) };
+      case 'search': {
+        const [wanted, folders] = [text('text').toLowerCase(), (input.inside ?? []) as string[]];
+        const files = [...(at(from)?.files ?? [])].filter(([path]) => folders.length === 0 || folders.some((one) => path === one || path.startsWith(`${one}/`)));
+        return {
+          files: files.flatMap(([path, all]) => {
+            const lines = all.split('\n').flatMap((line, i) => (line.toLowerCase().includes(wanted) ? [{ line: i + 1, text: line, at: line.toLowerCase().indexOf(wanted) }] : []));
+            return lines.length > 0 ? [{ path, lines }] : [];
+          }),
+          more: false,
+        };
+      }
+      case 'blame': {
+        // Whoever first had this line in the file.
+        const [path, line] = [text('path'), Number(input.line ?? 1)];
+        const words = at(from)?.files.get(path)?.split('\n')[line - 1] ?? '';
+        const found = past(from).filter(touches(path)).findLast((one) => one.files.get(path)?.split('\n').includes(words));
+        return found ? { parts: [{ line, count: 1, commit: found.commit.id, path, was: line, before: null }], commits: [found.commit] } : { parts: [], commits: [] };
       }
       default: return undefined;
     }

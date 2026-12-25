@@ -4,6 +4,7 @@
 //   …/code?at=fix/login           the files on another one, or at a commit
 //   …/code/fix/login/src/main.rs  a file on it
 //   …/code/main/src?show=history  what happened to a folder
+//   …/code?show=search&q=tide     what is in the files
 //   …/code?commit=9fceb02…        a commit
 //   …/code?on=pull/k3x&show=changes  a pull request, and what it changes
 
@@ -12,7 +13,7 @@ import type { Entry } from '@node-black/client';
 import { useMemo } from 'react';
 import { type Place, pathOf } from './data.ts';
 
-export type Side = 'files' | 'history' | 'branches' | 'pulls';
+export type Side = 'files' | 'history' | 'branches' | 'pulls' | 'search';
 /** The sides of one pull request. */
 export type PullSide = 'talk' | 'changes' | 'commits';
 type Spot = Pick<Place, 'name' | 'path'>;
@@ -27,8 +28,10 @@ export interface Places {
   commit: string | null;
   /** The lines somebody came for: `12-20`. */
   line: string | null;
-  /** The address of a file or a folder. */
-  to: (spot: Spot, side?: Side) => string;
+  /** What somebody looks for. */
+  sought: string;
+  /** The address of a file or a folder, and of a line in it. */
+  to: (spot: Spot, side?: Side, line?: number) => string;
   toCommit: (id: string) => string;
   toPull: (id: string, side?: PullSide) => string;
   /** The top of the main branch. */
@@ -45,17 +48,18 @@ export function usePlaces(node: Entry): Places {
     const commit = query.get('commit');
     // The top of a branch is no path that the server would know: `fix/login` is
     // one name, and a commit is not listed anywhere.
-    const to: Places['to'] = ({ name, path }, side = 'files') => {
-      const show = side === 'files' ? [] : [`show=${side}`];
-      return path ? address(node, { at: { kind: 'path', path: pathOf({ name, path }) }, query: show.join('') })
+    const to: Places['to'] = ({ name, path }, side = 'files', line) => {
+      const show = [...(side === 'files' ? [] : [`show=${side}`]), ...(line === undefined ? [] : [`line=${line}`])];
+      return path ? address(node, { at: { kind: 'path', path: pathOf({ name, path }) }, query: show.join('&') })
         : address(node, { query: [`at=${encodeURIComponent(name)}`, ...show].join('&') });
     };
     return {
-      side: show === 'history' || show === 'branches' || show === 'pulls' ? show : 'files',
+      side: show === 'history' || show === 'branches' || show === 'pulls' || show === 'search' ? show : 'files',
       pullSide: show === 'changes' || show === 'commits' ? show : 'talk',
       at: query.get('at'),
       commit: commit && /^[0-9a-f]{7,40}$/.test(commit) ? commit : null,
       line: query.get('line'),
+      sought: query.get('q') ?? '',
       to,
       home: (side = 'files') => address(node, { query: side === 'files' ? '' : `show=${side}` }),
       toCommit: (id) => address(node, { query: `commit=${id}` }),

@@ -18,6 +18,25 @@ On the demo, as Sam unless a step says who. The repository is `/booking/boathous
 | CODE-10 | Go back to the repository and press Branches | `low-tide` and `both-boats`, with how far they are from the main one, and the tag `trial-1`. |
 | CODE-11 | Open the three dots and choose "New branch", with the name `mine` | It is in the list of branches. |
 
+## Searching, and who wrote it
+
+| ID | Do | What should happen |
+| --- | --- | --- |
+| CODE-22 | In the repository, press Search and type `ten minutes` | Every line with these words, with its file and number. |
+| CODE-23 | Search for `pub fn` and open a line in `holds.rs` | The file, at that line. On the right it says who wrote it and with which commit. |
+| CODE-24 | Press another line | It says who wrote that one. |
+| CODE-25 | Go back | The search is there as you left it. |
+
+## Changing a file
+
+| ID | Do | What should happen |
+| --- | --- | --- |
+| CODE-26 | Open `src/holds.rs` on `main` and press the pencil. Type something at the end and press Save, twice | It is refused, because `main` only changes through a pull request. What you typed is still there. |
+| CODE-27 | In the same dialog, choose "On a new branch, and ask for a review" | A pull request opens, with your change in it. |
+| CODE-28 | Open the same file on that new branch, change it again and save | "Saved on …". The file shows it, and the pull request has one more commit. |
+| CODE-29 | Open the three dots and choose "Rename or move this file", to `src/held.rs` | It opens under its new name. |
+| CODE-30 | Open the three dots and choose "Remove this file" | The folder without it. |
+
 ## Pull requests
 
 | ID | Do | What should happen |
@@ -40,7 +59,7 @@ On the demo, as Sam unless a step says who. The repository is `/booking/boathous
 
 ## What does not work yet
 
-- Searching in code, who wrote a line, protecting a branch, solving conflicts and editing a file have no page. See [KNOWN.md](../KNOWN.md#repositories).
+- Solving conflicts, adding a file and a list of what is protected have no page. See [KNOWN.md](../KNOWN.md#repositories).
 - The faces in a commit are empty rings, because Git only knows a name.
 
 ## Never tested

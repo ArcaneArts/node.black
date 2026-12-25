@@ -60,7 +60,7 @@ export interface Acting {
 export interface PlayedDriver {
   manifest: Manifest;
   /** Returns what should change, like a real one. */
-  act?: (does: { action: string; on: NodeRecord | undefined; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[]; text?: string; said?: string; values?: Record<string, unknown>; reply?: unknown };
+  act?: (does: { action: string; on: NodeRecord | undefined; input: Record<string, unknown>; /** The path of something it lists. */ at?: string }, cx: Acting) => { changes?: readonly Change[]; text?: string; said?: string; values?: Record<string, unknown>; reply?: unknown };
   /** What is in a new node, from what its kind asks for. */
   create?: (made: { kind: string; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[] };
   /** How a node is doing, for whoever asks, such as how much they have not
@@ -753,7 +753,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (missing) fail({ error: 'bad_input', field: missing.id, why: 'is required' });
       const record = on ? recordsOf(node, def.on ?? '').get(`${def.on}/${on}`) : undefined;
       if (on && !record) fail({ error: 'not_found', what: on });
-      const out = played.driver.act?.({ action, on: record, input: input ?? {} }, acting(node)) ?? {};
+      const out = played.driver.act?.({ action, on: record, input: input ?? {}, at: aim(ref).into }, acting(node)) ?? {};
       if (out.text !== undefined) {
         const before = node.versions.at(-1);
         node.versions.push({ rev: node.rev + 1, by: caller, at: now(), text: out.text, picture: undefined, bytes: new TextEncoder().encode(out.text).length });
