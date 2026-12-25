@@ -169,7 +169,7 @@ impl Inner {
         bytes: Option<Bytes>,
         work: &Work,
     ) -> Result<Answer> {
-        self.run_as(&self.me(caller)?, request, bytes, work)
+        self.run_as(&self.me_or_link(caller)?, request, bytes, work)
     }
 
     fn run_as(
@@ -209,6 +209,9 @@ impl Inner {
     /// What every operation has to pass. It goes by the list of operations, so
     /// one that is added there is checked here from the start.
     fn gate(&self, me: &Me, op: &Op) -> Result<Option<Found>> {
+        if me.is_link() {
+            only_looks(op)?;
+        }
         let at = match op.target() {
             None => None,
             Some(target) => Some(self.find(me, target, follows(op))?),
@@ -282,6 +285,8 @@ impl Inner {
             Op::Merge(it) => Answer::Merge(self.merge(me, by, &at()?, it, work)?),
             Op::GetStatus(_) => Answer::GetStatus(self.status(me, &at()?, work)?),
 
+            Op::MakeLink(it) => Answer::MakeLink(self.make_link(me, &at()?, it, by)?),
+            Op::EndLink(it) => Answer::EndLink(self.end_link(&at()?, &it.id, by)?),
             Op::GetAccess(_) => Answer::GetAccess(self.get_access(me, &at()?)?),
             Op::Share(it) => Answer::Share(self.share(me, by, &at()?, it)?),
             Op::Unshare(it) => Answer::Unshare(self.unshare(me, by, &at()?, &it)?),
@@ -360,6 +365,19 @@ fn follows(op: &Op) -> bool {
     )
 }
 
+/// What anybody may do who only has a link: look at what is there now, and take it
+/// along. What it said before may be the reason why it was changed.
+fn only_looks(op: &Op) -> Result<()> {
+    match op {
+        Op::Get(_) | Op::List(_) => Ok(()),
+        Op::Read(read) if read.rev.is_none() && read.blob.is_none() => Ok(()),
+        _ => {
+            let needs = Level::Read;
+            Err(Error::NoAccess { needs })
+        }
+    }
+}
+
 #[async_trait]
 impl Core for Tree {
     async fn run(&self, caller: &Caller, request: Request) -> Result<Answer> {
@@ -402,7 +420,7 @@ impl Core for Tree {
     async fn open(&self, caller: &Caller, read: op::Read) -> Result<(Contents, Bytes)> {
         let caller = caller.clone();
         self.wait(move |tree, work| {
-            let me = tree.me(&caller)?;
+            let me = tree.me_or_link(&caller)?;
             let op = Op::from(read.clone());
             let at = tree.gate(&me, &op);
             let at = at.inspect_err(|e| tree.refused(&me, &op, e))?;

@@ -539,6 +539,27 @@ operations! {
         on: bool,
     }
 
+    /// Makes a link that shows a node, and what is in it, to anybody who has the
+    /// link. They need no account, and can look and download. A folder in it with a
+    /// list of its own stays closed. The answer has the secret part of the link,
+    /// once: `/open/` and the key.
+    MakeLink "make_link" (Changes, Needs::Level(Level::Admin), of r#ref) -> Connected {
+        /// The node.
+        r#ref: Target,
+        /// A name to recognize it by. Left out, the name of the node.
+        name: Option<String>,
+        /// When it ends by itself, in milliseconds since 1970. Left out, never.
+        until: Option<Time>,
+    }
+
+    /// Ends a link, whoever made it. Which ones there are is in `get_access`.
+    EndLink "end_link" (Changes, Needs::Level(Level::Admin), of r#ref) -> Done {
+        /// The node it leads to.
+        r#ref: Target,
+        /// The ID of the link.
+        id: String,
+    }
+
     /// Asks the Admins of something for access to it. However often this is
     /// used, they get one notice.
     AskAccess "ask_access" (Changes, Needs::SignIn) -> Done {

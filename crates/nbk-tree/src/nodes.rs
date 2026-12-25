@@ -65,7 +65,8 @@ impl Inner {
         entry.total = Some(stored.total.now).filter(|_| !hides);
         entry.made = Some(stored.made);
         entry.changed = Some(stored.changed);
-        entry.changed_by = Some(self.who(&stored.changed_by));
+        // Whoever only has a link learns nobody's name.
+        entry.changed_by = Some(self.who(&stored.changed_by)).filter(|_| !me.is_link());
         entry.limited = place.limited;
         entry.link = place.link.clone();
         entry
@@ -278,13 +279,30 @@ impl Inner {
             return Ok(Page { items, next });
         }
         at.whole()?;
-        let found = self.storage.children(at.place.id.as_str(), after, limit);
-        let found = found.map_err(|e| self.wrong(e))?;
-        let full = found.len() == limit;
-        let next = found.last().filter(|_| full).map(|last| last.name.clone());
-        let entry = |stored: &Stored| Ok(self.entry(me, &*self.place_of(stored)?, stored));
-        let items = found.iter().map(entry).collect::<Result<_>>()?;
-        Ok(Page { items, next })
+        let mut after = ask.after.clone();
+        loop {
+            let found = self
+                .storage
+                .children(at.place.id.as_str(), after.as_deref(), limit);
+            let found = found.map_err(|e| self.wrong(e))?;
+            let last = found.last().filter(|_| found.len() == limit);
+            let last = last.map(|last| last.name.clone());
+            let entry = |stored: &Stored| Ok(self.entry(me, &*self.place_of(stored)?, stored));
+            let mut items = found.iter().map(entry).collect::<Result<Vec<Entry>>>()?;
+            if !me.is_link() {
+                return Ok(Page { items, next: last });
+            }
+            // Others see that something is there and closed. Somebody who only has
+            // a link does not, and not by where the page ends either.
+            items.retain(|entry| entry.level.is_some());
+            match items.last() {
+                None if last.is_some() => after = last,
+                end => {
+                    let next = last.and(end.map(|entry| entry.name.clone()));
+                    return Ok(Page { items, next });
+                }
+            }
+        }
     }
 
     /// An error unless nothing ever had this ID. What was deleted keeps its own,

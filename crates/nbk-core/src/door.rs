@@ -101,6 +101,10 @@ pub trait Accounts: Send + Sync {
     /// connection or the account off, and [`Error::SignedOut`] if the key ended by
     /// itself or never was one.
     ///
+    /// The key of a link starts with `link_`. It lets in anybody who has it, so a
+    /// door takes it at one place only, and asks for the password there if the link
+    /// has one.
+    ///
     /// `act_as` is somebody to act as. It needs Admin on the whole organization,
     /// and never works for an AI.
     async fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller>;
@@ -125,6 +129,13 @@ pub trait Accounts: Send + Sync {
 
     /// Keeps something about a user, or forgets it if it is null.
     async fn set_secret(&self, user: &UserId, name: &str, value: Value) -> Result<()>;
+}
+
+/// Under which name a door keeps the password of a link, as a
+/// [secret](Accounts::set_secret) of whoever made it. The core only looks whether
+/// there is one.
+pub fn link_password(link: &str) -> String {
+    format!("link {link}")
 }
 
 /// A connection to make for someone who was let in.

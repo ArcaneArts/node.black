@@ -360,6 +360,28 @@ answers! {
         pub kept_out: Vec<Has>,
         /// Who asked for access. Only told to Admins.
         pub asked: Vec<Asked>,
+        /// Links that show this to anybody who has them. Only told to Admins.
+        pub links: Vec<OpenLink>,
+    }
+
+    /// A link that shows something to anybody who has it.
+    struct OpenLink {
+        /// Its ID. The link itself was only shown once.
+        pub id: String,
+        /// The name it was given.
+        pub name: String,
+        /// What it leads to: this node, or a folder that this is in.
+        pub to: Crumb,
+        /// Who made it. It ends when they are not an Admin there any more.
+        pub by: UserName,
+        /// When.
+        pub made: Time,
+        /// When somebody last used it.
+        pub used: Option<Time>,
+        /// When it ends by itself.
+        pub until: Option<Time>,
+        /// Whether it asks for a password.
+        pub locked: bool,
     }
 
     /// Someone who has access.
@@ -525,6 +547,9 @@ answers! {
         Device,
         /// Someone signed in with a browser.
         Browser,
+        /// A link that shows one thing to anybody who has it. Only `make_link`
+        /// makes one.
+        Link,
     }
 
     /// A new connection, with the key to use it.
