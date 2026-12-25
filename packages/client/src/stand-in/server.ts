@@ -27,6 +27,8 @@ export interface Seed {
   called?: string | undefined;
   status?: Answer<'get_status'> | undefined;
   records?: readonly NodeRecord[] | undefined;
+  /** Records of a personal type, by the user they belong to. */
+  personal?: Readonly<Record<string, readonly NodeRecord[]>> | undefined;
   settings?: unknown;
   quota?: number | undefined;
   /** What its driver lists in it and does not store as nodes, such as the files
@@ -41,6 +43,7 @@ export interface Acting {
   node: string;
   me: string;
   now: number;
+  /** What everybody sees, and of the personal types only this person's. */
   records: readonly NodeRecord[];
   newId: () => string;
 }
@@ -49,6 +52,9 @@ export interface PlayedDriver {
   manifest: Manifest;
   /** Returns what should change, like a real one. */
   act?: (does: { action: string; on: NodeRecord | undefined; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[]; said?: string; values?: Record<string, unknown>; reply?: unknown };
+  /** How a node is doing, for whoever asks, such as how much they have not
+   * read. Without it a node says what its seed says. */
+  status?: (cx: Acting) => Answer<'get_status'>;
 }
 
 export interface World {
@@ -87,6 +93,8 @@ interface Node {
   link: string | undefined;
   trashed: { by: string; at: number } | undefined;
   records: Map<string, NodeRecord>;
+  /** The same for what only one person sees, by user. */
+  own: Map<string, Map<string, NodeRecord>>;
   versions: Version[];
   settings: unknown;
   lists: Readonly<Record<string, string>> | undefined;
@@ -121,7 +129,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   const kinds = new Map<string, { kind: Kind; driver: PlayedDriver }>();
   for (const driver of world.drivers) for (const kind of driver.manifest.kinds) kinds.set(kind.id, { kind, driver });
   const threads = new Map<string, Thread[]>();
-  const log: { it: Happened; request: string | undefined; undo: (() => void) | undefined; touches: string; who: string }[] = [];
+  const log: { it: Happened; request: string | undefined; undo: (() => void) | undefined; touches: string; who: string; own?: boolean }[] = [];
   const answered = new Map<string, unknown>();
   const notices: (Notice & { to: string })[] = [];
   const present = new Map<string, Present[]>();
@@ -140,7 +148,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const node: Node = {
       id: seed.id, name: seed.name, kind: seed.kind, parent: seed.parent, made: versions[0]?.at ?? at, changed: at, by: seed.by ?? me, rev: versions.length, inside: seed.records ? 1 : 0,
       shares: new Map(Object.entries(seed.shares ?? {})), limited: seed.limited ?? false, avatar: seed.avatar ?? false, called: seed.called, link: undefined, trashed: undefined,
-      records: new Map((seed.records ?? []).map((one) => [`${one.kind}/${one.id}`, one])), versions, settings: seed.settings ?? {}, lists: seed.lists, quota: seed.quota ?? null, status: seed.status ?? { health: 'fine', stats: [] },
+      records: new Map((seed.records ?? []).map((one) => [`${one.kind}/${one.id}`, one])), own: new Map(Object.entries(seed.personal ?? {}).map(([user, all]) => [user, new Map(all.map((one) => [`${one.kind}/${one.id}`, one]))])), versions, settings: seed.settings ?? {}, lists: seed.lists, quota: seed.quota ?? null, status: seed.status ?? { health: 'fine', stats: [] },
     };
     nodes.set(node.id, node);
     if (node.parent !== null) children.set(node.parent, [...(children.get(node.parent) ?? []), node.id]);
@@ -275,8 +283,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     return [...new Set(Object.keys(node.lists ?? {}).filter((one) => one.startsWith(start)).map((one) => start + one.slice(start.length).split('/')[0]))].map((one) => listed(node, one));
   };
 
-  const tellAll = (event: Event, about: string) => {
+  const tellAll = (event: Event, about: string, only?: string) => {
     for (const watcher of watchers) {
+      if (only !== undefined && watcher.who() !== only) continue;
       const before = caller;
       caller = watcher.who();
       const node = nodes.get(about);
@@ -288,20 +297,20 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   };
   let request: string | undefined;
   /** Writes down what was done, and tells whoever is watching. */
-  const did = (node: Node, what: What, text: string, values: Record<string, unknown> = {}, undo?: () => void, ref: string = refOf(node.id)) => {
+  const did = (node: Node, what: What, text: string, values: Record<string, unknown> = {}, undo?: () => void, ref: string = refOf(node.id), own = false) => {
     change += 1;
     sums.clear();
     orders.clear();
     if (what !== 'records') node.rev += 1;
     const at = now();
-    for (const one of chain(node.id)) {
+    for (const one of own ? [] : chain(node.id)) {
       one.changed = at;
       one.by = caller;
     }
     const said: Said = { id: what, text, values, holds: {} };
     const it: Happened = { change, ref: ref as Happened['ref'], name: node.name, who: whoIs(caller), at, what, rev: what === 'contents' || what === 'made' ? (node.versions.at(-1)?.rev ?? null) : null, said: [said], can_undo: undo !== undefined };
-    log.push({ it, request, undo, touches: node.id, who: caller });
-    tellAll({ type: 'changed', it, parent: node.parent }, node.id);
+    log.push({ it, request, undo, touches: node.id, who: caller, own });
+    tellAll({ type: 'changed', it, parent: node.parent }, node.id, own ? caller : undefined);
     return change;
   };
   const tellSomebody = (to: string, what: Notice['what'], text: string, node: Node | undefined, times = 1) => {
@@ -371,19 +380,36 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   const userOf = (node: Node): Answer<'me'>['user'] => ({ id: node.id, handle: node.name, name: node.called ?? node.name, avatar: node.avatar, state: 'on', picture: null, made: node.made });
   const top = () => [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
 
+  const isPersonal = (node: Node, type: string) => kinds.get(node.kind)?.kind.records.some((one) => one.id === type && one.personal) ?? false;
+  /** Where records of a type are. A personal type has a place for each user. */
+  const recordsOf = (node: Node, type: string, user = caller): Map<string, NodeRecord> => {
+    if (!isPersonal(node, type)) return node.records;
+    const own = node.own.get(user) ?? new Map<string, NodeRecord>();
+    node.own.set(user, own);
+    return own;
+  };
+  const acting = (node: Node): Acting => ({ node: refOf(node.id), me: caller, now: now(), records: [...node.records.values(), ...(node.own.get(caller)?.values() ?? [])], newId: () => `r${(made += 1)}` });
   const apply = (node: Node, changes: readonly Change[]): (() => void) => {
-    const before = new Map(node.records);
+    const who = caller;
+    // What each of them replaces, so taking it back leaves everything else.
+    const were: { type: string; key: string; had: NodeRecord | undefined }[] = [];
+    const set = (type: string, key: string, to: NodeRecord | undefined) => {
+      const into = recordsOf(node, type, who);
+      if (to) into.set(key, to);
+      else into.delete(key);
+    };
     for (const one of changes) {
-      if ('put' in one) node.records.set(`${one.put.kind}/${one.put.id}`, one.put);
-      else if ('patch' in one) {
-        const key = `${one.patch.kind}/${one.patch.id}`;
-        const had = node.records.get(key) ?? fail({ error: 'not_found', what: one.patch.id });
-        node.records.set(key, { ...had, fields: Object.fromEntries(Object.entries({ ...had.fields, ...one.patch.fields }).filter(([, value]) => value !== null)) });
-      } else if ('remove' in one) node.records.delete(`${one.remove.kind}/${one.remove.id}`);
+      const about = 'put' in one ? one.put : 'patch' in one ? one.patch : 'remove' in one ? one.remove : undefined;
+      if (!about) continue;
+      const key = `${about.kind}/${about.id}`;
+      const had = recordsOf(node, about.kind, who).get(key);
+      if ('patch' in one && !had) fail({ error: 'not_found', what: about.id });
+      were.push({ type: about.kind, key, had });
+      set(about.kind, key, 'put' in one ? one.put : 'patch' in one && had ? { ...had, fields: Object.fromEntries(Object.entries({ ...had.fields, ...one.patch.fields }).filter(([, value]) => value !== null)) } : undefined);
     }
     node.inside += 1;
     return () => {
-      node.records = before;
+      for (const { type, key, had } of were.toReversed()) set(type, key, had);
       node.inside += 1;
     };
   };
@@ -391,7 +417,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const out: Answer<'undo'> = { changes: [], by: [], skipped: [] };
     for (const one of picked.toSorted((a, b) => (b.it.change ?? 0) - (a.it.change ?? 0))) {
       const number = one.it.change ?? 0;
-      const since = log.find((later) => (later.it.change ?? 0) > number && later.touches === one.touches && later.who !== one.who && later.it.what === one.it.what);
+      const since = log.find((later) => (later.it.change ?? 0) > number && later.touches === one.touches && !later.own && later.who !== one.who && later.it.what === one.it.what);
       const skip = (why: Answer<'undo'>['skipped'][number]['why']) => out.skipped.push({ change: number, ref: one.it.ref, name: one.it.name, why });
       if (since) skip({ why: 'changed_since', who: since.it.who, at: since.it.at });
       else if (!one.undo) skip({ why: 'cannot_be_undone' });
@@ -402,7 +428,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
         one.undo = undefined;
         one.it.can_undo = false;
         const node = nodes.get(one.touches);
-        if (node) out.by.push(did(node, one.it.what, 'undid a change'));
+        if (node) out.by.push(did(node, one.it.what, 'undid a change', {}, undefined, refOf(node.id), one.own));
       }
     }
     return out;
@@ -540,14 +566,14 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     get_record: ({ ref }) => {
       const node = need(ref, 'read');
       const part = partOf(ref);
-      const record = part.kind === 'record' ? node.records.get(`${part.type}/${part.id}`) : undefined;
+      const record = part.kind === 'record' ? recordsOf(node, part.type).get(`${part.type}/${part.id}`) : undefined;
       return record ? { record, rev: node.inside } : fail({ error: 'not_found', what: ref });
     },
     query: ({ ref, query }) => {
       const node = need(ref, 'read');
-      return { ...find(query, node.records.values()), rev: node.inside };
+      return { ...find(query, recordsOf(node, query.kind ?? '').values()), rev: node.inside };
     },
-    tally: ({ ref, query, by, sums }) => tally(query, need(ref, 'read').records.values(), by, sums ?? []),
+    tally: ({ ref, query, by, sums }) => tally(query, recordsOf(need(ref, 'read'), query.kind ?? '').values(), by, sums ?? []),
     call: ({ ref, action, on, input, base }) => {
       const node = need(ref, 'read');
       const played = kinds.get(node.kind);
@@ -557,12 +583,14 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (base !== undefined && base !== null && base !== node.inside) fail({ error: 'conflict', what: node.name, current: node.inside });
       const missing = def.input.find((one) => one.required && (input?.[one.id] ?? null) === null);
       if (missing) fail({ error: 'bad_input', field: missing.id, why: 'is required' });
-      const record = on ? node.records.get(`${def.on}/${on}`) : undefined;
+      const record = on ? recordsOf(node, def.on ?? '').get(`${def.on}/${on}`) : undefined;
       if (on && !record) fail({ error: 'not_found', what: on });
-      const out = played.driver.act?.({ action, on: record, input: input ?? {} }, { node: refOf(node.id), me: caller, now: now(), records: [...node.records.values()], newId: () => `r${(made += 1)}` }) ?? {};
+      const out = played.driver.act?.({ action, on: record, input: input ?? {} }, acting(node)) ?? {};
       if (!out.changes?.length) return { reply: out.reply ?? null, rev: node.inside, change: null };
       const undo = apply(node, out.changes);
-      const number = did(node, 'records', out.said ?? def.name.toLowerCase(), out.values, def.undo === 'automatic' ? undo : undefined, on && def.on ? refToRecord(node.id, def.on, on) : refOf(node.id));
+      // What is somebody's own is nobody else's news.
+      const own = out.changes.every((one) => isPersonal(node, 'put' in one ? one.put.kind : 'patch' in one ? one.patch.kind : 'remove' in one ? one.remove.kind : ''));
+      const number = did(node, 'records', out.said ?? def.name.toLowerCase(), out.values, def.undo === 'automatic' ? undo : undefined, on && def.on ? refToRecord(node.id, def.on, on) : refOf(node.id), own);
       return { reply: out.reply ?? null, rev: node.inside, change: number };
     },
     merge: ({ ref, changes }) => {
@@ -570,7 +598,10 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       did(node, 'records', 'changed {name}', { name: node.name }, apply(node, changes));
       return { rev: node.inside, replaced: [] };
     },
-    get_status: ({ ref }) => need(ref, 'read').status,
+    get_status: ({ ref }) => {
+      const node = need(ref, 'read');
+      return kinds.get(node.kind)?.driver.status?.(acting(node)) ?? node.status;
+    },
     get_access: ({ ref }) => accessOf(need(ref, 'read')),
     share: ({ ref, user, level, only_here, until }) => {
       const node = need(ref, 'admin');
@@ -628,11 +659,11 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (first && !log.some((one) => one.touches === node.id && one.it.what === 'made')) {
         log.unshift({ it: { change: 0, ref: refOf(node.id), name: node.name, who: whoIs(first.by), at: first.at, what: 'made', rev: first.rev, said: [{ id: 'seed', text: 'added it', values: {}, holds: {} }], can_undo: false }, request: undefined, undo: undefined, touches: node.id, who: first.by });
       }
-      return page(log.filter((one) => one.touches === node.id && (partOf(ref).kind === 'node' || one.it.ref === ref)).map((one) => one.it).toReversed(), after, limit);
+      return page(log.filter((one) => !one.own && one.touches === node.id && (partOf(ref).kind === 'node' || one.it.ref === ref)).map((one) => one.it).toReversed(), after, limit);
     },
     activity: ({ under, user, after, limit }) => {
       const id = under ? find1(under).id : undefined;
-      return page(log.filter((one) => levelOf(one.touches) !== null && (!user || one.who === user) && (!id || chain(one.touches).some((up) => up.id === id))).map((one) => one.it).sort((a, b) => b.at - a.at), after, limit);
+      return page(log.filter((one) => !one.own && levelOf(one.touches) !== null && (!user || one.who === user) && (!id || chain(one.touches).some((up) => up.id === id))).map((one) => one.it).sort((a, b) => b.at - a.at), after, limit);
     },
     undo: (input) => {
       const { changes, preview } = input;
