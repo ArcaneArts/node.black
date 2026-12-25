@@ -65,6 +65,22 @@ A file that somebody else saves, such as an AI, comes in as the difference to th
 
 What this costs: two people without any server cannot work on one text together.
 
+## Comments on words
+
+```tsx
+<TextEditor … talks={talks} chosenTalk={open} onTalk={setOpen} onQuote={(it) => writeAbout(it)} />
+```
+
+- `talks` are the comments that are about words: `id`, `who`, `quote`, and `at`, the place the server gave (`passage` of a comment thread). The words get marked, and in a page a face stands beside the paragraph if there is room. From then on the marks move with the words.
+- `onTalk` is called when somebody presses them. `chosenTalk` is the one that is open. It is shown inverted and comes into view.
+- `onQuote` puts a button at whatever somebody selects. It gets `quote` and `from` for the server, and `words`, the same without marks, for showing. ⌥⌘M does the same from the keyboard, and opens the comment the cursor is in. `wordsIn` in `@node-black/editor/small` turns any Markdown into plain words.
+
+It works in pages, code and plain text. In a table, the whole cell is marked.
+
+## Older versions
+
+`<PageChanges before={older} after={newer} />` shows a page as it looks when it is done, with new words marked and removed ones struck through where they were. It goes by what somebody reads: a word that became bold is a change, and `*` instead of `_` is not. For code there is `Compare`.
+
 ## What a page asks of the program around it
 
 The editor knows nothing about nodes or servers. Each of these is optional, and what is missing is not offered.
@@ -108,6 +124,7 @@ Keys, phone keyboards, dictation, dragging and pasting all pass through `settle.
 | `blocks.ts` | Enter, Backspace, Tab, lists, headings, quotes, code |
 | `structure.ts`, `marks.ts`, `widgets.ts` | Drawing |
 | `table.ts`, `grid.ts`, `cell.ts` | Tables. The cell somebody is in has an editor of its own. |
+| `changes.ts` | What is different from an older version of a page |
 | `outline.ts` | What a text says, without an editor. HTML and messages are drawn from it. |
 | `fromhtml.ts`, `html.ts`, `clip.ts` | Paste, copy, and a page as HTML |
 | `../code` | Code, marks beside lines, find |

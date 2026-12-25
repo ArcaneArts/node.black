@@ -28,6 +28,8 @@ interface Letter extends Span {
 interface Block extends Span {
   letters: Letter[];
   heading: number;
+  /** How many lists and quotes it is in. */
+  deep: number;
   cell: { table: number; row: number; column: number } | null;
 }
 
@@ -47,6 +49,7 @@ function blocksOf(state: EditorState): Block[] {
     const line = doc.line(number);
     const info = describe(state, line);
     const { kind, leaf } = info;
+    const deep = info.items.length + info.quotes;
     if (kind === 'blank' || kind === 'under' || kind === 'fence' || kind === 'front' || kind === 'rule') continue;
     if (kind === 'table') {
       if (!info.first || !leaf) continue;
@@ -56,6 +59,7 @@ function blocksOf(state: EditorState): Block[] {
         to: leaf.from + cell.to,
         letters: lettersOf(read(cell.text, defined), (at) => leaf.from + cell.from + at),
         heading: 0,
+        deep,
         cell: { table: leaf.from, row: y, column: x },
       })));
       continue;
@@ -67,12 +71,37 @@ function blocksOf(state: EditorState): Block[] {
         const from = all.at(-1)?.to ?? start;
         all.push({ from, to: from + show.length, show, marks: [] });
         return all;
-      }, []), heading: 0, cell: null });
+      }, []), heading: 0, deep, cell: null });
       continue;
     }
     if (leaf && !info.first) continue;
-    out.push({ from: line.from, to: flat.parts.at(-1)?.to ?? line.to, letters: lettersOf(read(flat.text, defined), (at) => toFile(flat, at)), heading: info.kind === 'heading' ? info.level : 0, cell: null });
+    out.push({ from: line.from, to: flat.parts.at(-1)?.to ?? line.to, letters: lettersOf(read(flat.text, defined), (at) => toFile(flat, at)), heading: info.kind === 'heading' ? info.level : 0, deep, cell: null });
   }
+  return out;
+}
+
+interface Hunk {
+  gone: Span;
+  put: Span;
+}
+
+const LETTER = /[\p{L}\p{N}\p{M}]/u;
+const inWord = (text: string, at: number) => LETTER.test(text.charAt(at - 1)) && LETTER.test(text.charAt(at));
+
+/** What is different, in whole words, because nobody reads "2 1 3 0" as 210 and
+ * 230. Words that were replaced one after the other are one change. */
+function wholeWords(was: string, now: string): Hunk[] {
+  const out: Hunk[] = [];
+  between(was, now).iterChanges((fromA, toA, fromB, toB) => {
+    const [gone, put] = [{ from: fromA, to: toA }, { from: fromB, to: toB }];
+    while (gone.from > 0 && put.from > 0 && was[gone.from - 1] === now[put.from - 1] && (inWord(was, gone.from) || inWord(now, put.from))) [gone.from, put.from] = [gone.from - 1, put.from - 1];
+    while (gone.to < was.length && put.to < now.length && was[gone.to] === now[put.to] && (inWord(was, gone.to) || inWord(now, put.to))) [gone.to, put.to] = [gone.to + 1, put.to + 1];
+    const last = out.at(-1);
+    const both = (one: Hunk) => one.gone.from < one.gone.to && one.put.from < one.put.to;
+    const beside = last && both(last) && both({ gone, put }) && /^[^\p{L}\p{N}\n|]{0,3}$/u.test(was.slice(last.gone.to, gone.from));
+    if (last && (beside || gone.from < last.gone.to || put.from < last.put.to)) [last.gone.to, last.put.to] = [Math.max(last.gone.to, gone.to), Math.max(last.put.to, put.to)];
+    else out.push({ gone, put });
+  });
   return out;
 }
 
@@ -81,19 +110,20 @@ const meet = (a: Span, b: Span) => a.from < b.to && b.from < a.to;
 class Gone extends WidgetType {
   readonly text: string;
   /** Null inside a line. */
-  readonly block: { heading: number } | null;
-  constructor(text: string, block: { heading: number } | null) {
+  readonly block: { heading: number; deep: number } | null;
+  constructor(text: string, block: { heading: number; deep: number } | null) {
     super();
     this.text = text;
     this.block = block;
   }
   override eq(other: Gone): boolean {
-    return other.text === this.text && other.block?.heading === this.block?.heading;
+    return other.text === this.text && other.block?.heading === this.block?.heading && other.block?.deep === this.block?.deep;
   }
   override toDOM(): HTMLElement {
     const dom = document.createElement('del');
     dom.textContent = this.text;
     dom.className = this.block ? `ed-gone ed-gone-block${this.block.heading > 0 ? ` ed-heading ed-h${this.block.heading}` : ''}` : 'ed-gone';
+    if (this.block) dom.style.setProperty('--in', String(this.block.deep));
     return dom;
   }
 }
@@ -111,15 +141,14 @@ interface Changes {
   cells: CellChange[];
 }
 
-/** An older text, read the way the page reads its own. */
-const older = (text: string) => EditorState.create({ doc: text, extensions: [EditorState.lineSeparator.of('\n'), markdownLanguage([]), names] });
+/** A text without an editor, read the way the page reads its own. */
+export const asPage = (text: string) => EditorState.create({ doc: text, extensions: [EditorState.lineSeparator.of('\n'), markdownLanguage([]), names] });
 
-function changesOf(was: string, state: EditorState): Changes {
+export function changesOf(was: string, state: EditorState): Changes {
   const now = state.doc.toString();
-  const hunks: { gone: Span; put: Span }[] = [];
-  between(was, now).iterChanges((fromA, toA, fromB, toB) => hunks.push({ gone: { from: fromA, to: toA }, put: { from: fromB, to: toB } }));
+  const hunks = wholeWords(was, now);
   if (hunks.length === 0) return { marks: Decoration.none, cells: [] };
-  const [blocks, old] = [blocksOf(state), blocksOf(older(was))];
+  const [blocks, old] = [blocksOf(state), blocksOf(asPage(was))];
   const marks: Range<Decoration>[] = [];
   const cells = new Map<string, CellChange>();
   const cellOf = ({ table, row, column }: NonNullable<Block['cell']>): CellChange => {
@@ -171,7 +200,7 @@ function changesOf(was: string, state: EditorState): Changes {
       else {
         const line = state.doc.lineAt(put.from);
         const above = put.from === line.from;
-        marks.push(Decoration.widget({ widget: new Gone(text, { heading: block.heading }), block: true, side: above ? -1 : 1 }).range(above ? line.from : line.to));
+        marks.push(Decoration.widget({ widget: new Gone(text, { heading: block.heading, deep: block.deep }), block: true, side: above ? -1 : 1 }).range(above ? line.from : line.to));
       }
     }
     if (inline.length > 0) marks.push(Decoration.widget({ widget: new Gone(inline.join(' '), null), side: -1 }).range(put.from));

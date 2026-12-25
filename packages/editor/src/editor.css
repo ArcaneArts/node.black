@@ -291,5 +291,5 @@
 /* What changed in a page. */
 .ed-new { padding: 2px 3px; margin: 0 -3px; border-radius: 4px; background: var(--fill-3); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .ed-gone { color: var(--muted); text-decoration: line-through var(--faint); }
-.ed-gone + .ed-new, .ed-table .ed-gone { margin-right: 5px; }
-.ed-gone-block { display: block; max-width: 660px; padding: 0 0 6px; }
+.ed-gone:not(.ed-gone-block) { margin-right: 5px; }
+.ed-gone-block { display: block; max-width: 660px; padding: 0 0 6px calc(var(--in) * var(--step)); }

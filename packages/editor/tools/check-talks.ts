@@ -103,4 +103,17 @@ export const TALK_CHECKS: Check[] = [
       same(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, 'scrolls sideways');
     },
   },
+  {
+    name: 'changes: a page shows what is new and what is gone, also in a table',
+    at: 'changes',
+    async run(page) {
+      const all = (kind: string) => page.locator(kind).allInnerTexts();
+      same((await all('.ed-new')).map((one) => one.trim()), ['21', 'looks', 'by phone', 'We write down what broke', '230', 'come in March. Until then Dana sends the invoices.']);
+      same(await all('.ed-gone'), ['14', 'is looking', 'See who has the boat right now', 'We used to write bookings on the wall. It worked until somebody painted the wall.', '210', 'can wait.']);
+      same(await page.locator('td', { hasText: '230' }).innerText(), '210 230');
+      await page.locator('.cm-content').click();
+      await page.keyboard.type('x');
+      must(!(await page.locator('.cm-content').innerText()).includes('x21'), 'it can be changed');
+    },
+  },
 ];
