@@ -204,6 +204,7 @@ Certificates are checked against the list Mozilla keeps, which is built in, and 
 | Taking and choosing pictures | An ordinary file field gives the system's menu | The same | The page |
 | Calendar | Every calendar in one | Calendar files | New event |
 | Notes | Every note you can open | Text and pictures | New note |
+| Mail | Your inboxes | Anything | New mail |
 
 ### The phone plugin
 

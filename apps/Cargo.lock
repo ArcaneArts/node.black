@@ -2585,6 +2585,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-mail"
+version = "0.0.0"
+dependencies = [
+ "nbk-shell",
+ "nbk-shell-build",
+ "serde_json",
+ "tauri",
+]
+
+[[package]]
 name = "nbk-main"
 version = "0.0.0"
 dependencies = [
