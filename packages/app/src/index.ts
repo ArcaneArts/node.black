@@ -11,6 +11,7 @@ export { KeepHere, Lately, NodeComments, NodeScreen, useAdmins, useOfflineStrip,
 export { download, useNodeActs } from './node-acts.tsx';
 export { callAction, toField, toInput } from './call-acts.tsx';
 export { pickFolder } from './places.tsx';
+export { askWhen, soon } from './when.tsx';
 export { type Auth, whyNot } from './sign-in/auth.ts';
 export { proven } from './sign-in/prove.tsx';
 export { Start } from './sign-in/start.tsx';

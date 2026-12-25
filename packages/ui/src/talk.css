@@ -30,7 +30,7 @@
 .nb-said[data-joined] { margin-top: 0; padding-block: 2px; }
 .nb-said[data-loud] { background: color-mix(in srgb, var(--attention) 9%, transparent); }
 .nb-said[data-menu] { background: var(--fill-2); }
-.nb-said[data-state='sending'] .nb-said-body { opacity: 0.55; }
+.nb-said:is([data-state='sending'], [data-state='later']) .nb-said-body { opacity: 0.55; }
 .nb-said[data-marked], .nb-noted[data-marked] { animation: nb-marked 2.4s var(--ease); }
 @keyframes nb-marked { 0%, 45% { background: var(--fill-3); } }
 @media (prefers-reduced-motion: reduce) { .nb-said[data-marked], .nb-noted[data-marked] { background: var(--fill-3); } }
