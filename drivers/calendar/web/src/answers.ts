@@ -10,7 +10,7 @@ const taken = new Set<string>();
  * as whoever invited has the calendar open. The notice about it stays. */
 export function useAnswers(calendars: readonly Entry[]): void {
   const client = useClient();
-  const { items } = useList('notices', { unseen: true, limit: 50 });
+  const { items } = useList('notices', { unseen: true, kinds: ['calendar'], limit: 50 });
   useEffect(() => {
     for (const { id, file, said } of items) {
       if (!file || said.id !== 'answered' || taken.has(id)) continue;

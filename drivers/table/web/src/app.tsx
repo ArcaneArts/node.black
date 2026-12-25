@@ -1,9 +1,9 @@
 // The Tables app: what is mine to do, wherever it is, and below that every
 // table somebody can open.
 
-import { type AppScreen, go, replace, toApp, useAddress, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
+import { actsOn, type AppScreen, go, replace, toApp, useAddress, useNodeActs, useOfflineStrip, useRoute, useSetup, withQuery } from '@node-black/app';
 import { type Entry, nodeOf, partOf, refOf, useAskAll, useClient, useList, useNode } from '@node-black/client';
-import { type Action, ActMenu, type Acts, Canvas, List, Loading, NotHere, Nothing, openMenu, say, Screen, Section, useWidth, useWords } from '@node-black/ui';
+import { type Action, ActMenu, type Acts, Canvas, List, Loading, NotHere, Nothing, openMenu, type Row, say, Screen, Section, useWidth, useWords } from '@node-black/ui';
 import { ArrowRight, CircleCheck, Plus, Table2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { setCells } from './change.ts';
@@ -86,6 +86,10 @@ function All() {
     replace(withQuery(query, { new: null }));
     if (lists.length > 0) newTask(lists); else if (home) newTable(home);
   }, [isNew]);
+  // In an app of its own, holding a table offers what the tree would.
+  const { only } = useSetup();
+  const nodeActs = useNodeActs();
+  const rowActs = only ? actsOn(nodeActs.filter((one) => one === '-' || one.id !== 'node.open'), (row: Row & { node: Entry }) => row.node) : [];
   const path = (one: Entry) => one.above.slice(1).map((each) => each.name).join(' / ') || one.above[0]?.name;
   return (
     <Screen title="Tables" room="reading" strip={strip} acts={[toAdd, toMake]} main={<ActMenu main label="New" icon={Plus} about="New" acts={[toAdd, toMake]} on={undefined} />}>
@@ -109,7 +113,7 @@ function All() {
             </Section>
           ))}
           <Section title="Tables">
-            <List label="Tables" rows={tables.map((one) => ({ id: one.ref, name: one.name, icon: Table2, note: path(one), to: address(one) }))} />
+            <List label="Tables" acts={rowActs} rows={tables.map((one) => ({ node: one, id: one.ref, name: one.name, icon: Table2, note: path(one), to: address(one) }))} />
           </Section>
         </>
       )}

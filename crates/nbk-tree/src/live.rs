@@ -727,7 +727,7 @@ pub(crate) async fn watch(tree: Tree, caller: Caller, ask: op::Watch) -> Result<
                 call: Some(call),
             }));
         }
-        let newest = tree.storage.notices(me.id().as_str(), false, None, 1);
+        let newest = tree.storage.notices(me.id().as_str(), false, None, None, 1);
         let newest = newest.map_err(|e| tree.wrong(e))?;
         let noticed = newest.first().map_or(0, |it| it.number);
         Ok((on, waiting, told, noticed))

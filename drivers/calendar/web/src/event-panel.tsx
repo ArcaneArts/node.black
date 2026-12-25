@@ -2,9 +2,9 @@
 // place. The grid stays in sight.
 
 import type { AnswerTo } from './types.ts';
-import { go, toRef } from '@node-black/app';
-import { useAsk, useClient } from '@node-black/client';
-import { Act, ActRow, Facts, Form, Go, Heading, Loading, Prose, Tag, Text, useWords, type Values } from '@node-black/ui';
+import { go, NodeComments, toRef } from '@node-black/app';
+import { refToRecord, useAsk, useClient } from '@node-black/client';
+import { Act, ActRow, Facts, Form, Go, Heading, Loading, Prose, Section, Tag, Text, useWords, type Values } from '@node-black/ui';
 import { CalendarSearch, Pencil, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { answer, change, isComing, remove, whichOf } from './change.ts';
@@ -108,6 +108,8 @@ export function EventPanel({ one, zone, hour12, onClose, onFindTime }: { one: Pl
         </ActRow>
       )}
       {full?.touched !== undefined && <Text quiet>Last changed at {clock(full.touched)}</Text>}
+      {/* Of the whole series, like its notes. A notice about one leads here. */}
+      {real && <Section title="Comments"><NodeComments node={calendar} about={refToRecord(calendar.ref, 'event', seen.id)} /></Section>}
     </>
   );
 }

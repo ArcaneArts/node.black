@@ -79,7 +79,7 @@ export interface World {
   happened?: readonly { on: string; who: string; through?: string; at: number; said: string }[];
   threads?: readonly { on: string; id: string; place?: unknown; rev?: number; remarks: readonly { who: string; at: number; text: string }[] }[];
   here?: readonly { on: string; who: string; place?: unknown }[];
-  notices?: readonly { to: string; what: Notice['what']; on?: string; who?: string; at: number; said: string; times?: number; seen?: boolean; /** Which sentence of its driver it is. */ id?: string; /** What came with it, as text. */ file?: string }[];
+  notices?: readonly { to: string; what: Notice['what']; on?: string; /** Which part of it: `#event/call`. */ about?: string; /** For one in a node that is closed to them, the kind that is. */ kind?: string; who?: string; at: number; said: string; times?: number; seen?: boolean; /** Which sentence of its driver it is. */ id?: string; /** What came with it, as text. */ file?: string }[];
   /** What acts as somebody: AIs, scripts and devices. */
   connections?: readonly PlayedConnection[];
   /** Makes what is in a node when somebody first looks, for very large ones. */
@@ -398,6 +398,13 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     if (what === 'access') for (const watcher of watchers) queueMicrotask(() => plugged && watcher.hear({ type: 'access' }));
     return change;
   };
+  /** The kind of node a notice is about, for the app that is about that kind. */
+  const aboutKind = (one: Notice & { to: string }): string | null => {
+    if (one.kind !== null) return one.kind;
+    const node = one.ref === null ? undefined : nodes.get(nodeOf(one.ref));
+    return node && one.what !== 'asked' && (one.what === 'driver' || reach(node.id, one.to) > 0) ? node.kind : null;
+  };
+  const tells = (one: Notice & { to: string }, unseen: boolean | undefined, of: string[] | null | undefined) => one.to === caller && !(unseen && one.seen) && (!of || of.includes(aboutKind(one) ?? ''));
   const tellSomebody = (to: string, what: Notice['what'], text: string, node: Node | undefined, times = 1) => {
     const had = notices.find((one) => !one.seen && one.to === to && one.what === what && one.ref === (node ? refOf(node.id) : null) && one.who?.user?.id === caller);
     if (had) {
@@ -405,9 +412,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       had.at = now();
       return;
     }
-    const notice = { to, id: `n${(made += 1)}`, who: whoIs(caller), ref: node ? refOf(node.id) : null, name: node?.name ?? null, what, said: { id: what, text, values: {}, holds: {} }, at: now(), times, seen: false, file: null, quiet: false };
+    const notice = { to, id: `n${(made += 1)}`, who: whoIs(caller), ref: node ? refOf(node.id) : null, name: node?.name ?? null, kind: null, what, said: { id: what, text, values: {}, holds: {} }, at: now(), times, seen: false, file: null, quiet: false };
     notices.unshift(notice);
-    for (const watcher of watchers) if (watcher.who() === to && watcher.on.length === 0) queueMicrotask(() => plugged && watcher.hear({ type: 'notice', it: notice }));
+    for (const watcher of watchers) if (watcher.who() === to && watcher.on.length === 0) queueMicrotask(() => plugged && watcher.hear({ type: 'notice', it: { ...notice, kind: aboutKind(notice) } }));
   };
 
   const checkName = (name: string) => {
@@ -617,7 +624,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     },
     find: ({ kind, shape, under, after, limit }) => page(sorted(readable(under).filter((one) => (!kind || one.kind === kind) && (!shape || kinds.get(one.kind)?.kind.provides.some((each) => each.shape === shape)))).map((one) => entryOf(one)), after, limit),
     search: (input) => ({ ...page(search(findable(input.under), input, now()), input.after, input.limit ?? 50), reading }),
-    suggest: ({ text, what, under, kind, limit }) => {
+    suggest: ({ text, what, under, kind, kinds: of, limit }) => {
       const like = text.trim().toLowerCase();
       const all = what ?? 'all';
       const offer = (one: Node, name: string, person: boolean): Answer<'suggest'> => {
@@ -627,7 +634,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
         return [{ ref, name, kind: person ? '' : one.kind, user: person ? userName(one.id) : null, above: person ? [] : above, marks: like ? [[at, at + like.length]] : [] }];
       };
       const people = all === 'all' || all === 'people' ? [...nodes.values()].filter((one) => one.kind === 'user').flatMap((one) => offer(one, one.called ?? one.name, true)) : [];
-      const inTree = all === 'people' ? [] : readable(under).filter((one) => one.kind !== 'user' && (!kind || one.kind === kind) && (all !== 'folders' || holds(one))).flatMap((one) => offer(one, one.name, false));
+      const inTree = all === 'people' ? [] : readable(under).filter((one) => one.kind !== 'user' && (!kind || one.kind === kind) && (!of || of.includes(one.kind)) && (all !== 'folders' || holds(one))).flatMap((one) => offer(one, one.name, false));
       const last = lately(caller);
       const used = (one: Answer<'suggest'>[number]) => { const at = last.indexOf(nodeOf(one.ref)); return at < 0 ? last.length : at; };
       if (!like) return [...people, ...inTree].filter((one) => used(one) < last.length).sort((a, b) => used(a) - used(b)).slice(0, limit ?? 8);
@@ -689,7 +696,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       did(node, 'trashed', 'put it in the trash', {}, () => { node.trashed = undefined; });
       return {};
     },
-    list_trash: ({ after, limit }) => page([...nodes.values()].filter((one) => one.trashed && reach(one.id, caller) >= 2).sort((a, b) => (b.trashed?.at ?? 0) - (a.trashed?.at ?? 0)).map((one) => entryOf(one)), after, limit),
+    list_trash: ({ kinds: of, after, limit }) => page([...nodes.values()].filter((one) => one.trashed && reach(one.id, caller) >= 2 && (!of || of.includes(one.kind))).sort((a, b) => (b.trashed?.at ?? 0) - (a.trashed?.at ?? 0)).map((one) => entryOf(one)), after, limit),
     restore: ({ ref, to }) => {
       const node = need(ref, 'write');
       if (to) place(node, need(to, 'write').id);
@@ -1046,14 +1053,14 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       did(node, 'nothing', on ? 'marked a comment as done' : 'opened a comment again', {}, () => threads.set(node.id, all));
       return next;
     },
-    notices: ({ unseen, after, limit }) => page(notices.filter((one) => one.to === caller && !(unseen && one.seen)).map(({ to: _, ...one }) => one), after, limit),
+    notices: ({ unseen, kinds: of, after, limit }) => page(notices.filter((one) => tells(one, unseen, of)).map((one) => { const { to: _, ...its } = one; return { ...its, kind: aboutKind(one) }; }), after, limit),
     read_notice: ({ id }) => {
       const text = notices.some((one) => one.to === caller && one.id === id) ? brought.get(id) : undefined;
       if (text === undefined) return fail({ error: 'refused', why: 'nothing came with this notice' });
       return { name: 'file', rev: null, blob: { id: `${id}-file`, bytes: text.length }, bytes: text.length, text };
     },
-    see_notices: ({ ids }) => {
-      for (const one of notices) if (one.to === caller && (!ids || ids.includes(one.id))) one.seen = true;
+    see_notices: ({ ids, kinds: of }) => {
+      for (const one of notices) if (tells(one, true, of) && (!ids || ids.includes(one.id))) one.seen = true;
       return {};
     },
     get_choices: () => ({ values: chosenBy(caller) }),
@@ -1141,7 +1148,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   for (const one of world.nodes) add(one);
   for (const one of world.happened ?? []) log.push({ it: { change: null, ref: refOf(one.on), name: nodes.get(one.on)?.name ?? one.on, who: whoIs(one.who, one.through), at: one.at, what: 'nothing', rev: null, said: [{ id: 'seed', text: one.said, values: {}, holds: {} }], can_undo: false }, request: undefined, undo: undefined, touches: one.on, who: one.who });
   for (const [i, one] of (world.notices ?? []).entries()) if (one.file !== undefined) brought.set(`seed${i}`, one.file);
-  for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? refOf(one.on) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, what: one.what, said: { id: one.id ?? one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false, quiet: false, file: one.file === undefined ? null : { id: `seed${i}-file`, bytes: one.file.length } });
+  for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? (`${refOf(one.on)}${one.about ?? ''}` as Notice['ref']) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, kind: one.kind ?? null, what: one.what, said: { id: one.id ?? one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false, quiet: false, file: one.file === undefined ? null : { id: `seed${i}-file`, bytes: one.file.length } });
   for (const one of world.threads ?? []) {
     // About the node, or a record in it: `code#pull/12`.
     threads.set(nodeOf(one.on), [...(threads.get(nodeOf(one.on)) ?? []), { id: one.id, ref: refOf(one.on), place: one.place ?? null, passage: null, rev: one.rev ?? null, remarks: one.remarks.map((each, i) => ({ id: `${one.id}-${i}`, who: whoIs(each.who), at: each.at, edited: null, text: each.text, cannot_open: [], reactions: [] })), resolved: null }]);

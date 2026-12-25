@@ -184,6 +184,9 @@ operations! {
         under: Option<Target>,
         /// Only in this kind of node.
         kind: Option<String>,
+        /// Only in these kinds of node, with the comments there. `kind` leaves
+        /// comments out.
+        kinds: Option<Vec<String>>,
         /// Only what this user wrote, sent or made.
         by: Option<String>,
         /// Only what comes with something: `file`, `link`, `picture`.
@@ -215,6 +218,8 @@ operations! {
         under: Option<Target>,
         /// Only this kind of node.
         kind: Option<String>,
+        /// Only one of these kinds of node.
+        kinds: Option<Vec<String>>,
         /// How many at most. Left out, 8.
         limit: Option<usize>,
     }
@@ -301,6 +306,8 @@ operations! {
     ListTrash "list_trash" (Looks, Needs::SignIn) -> Page<Entry> {
         /// Only what was somewhere below this.
         under: Option<Target>,
+        /// Only these kinds.
+        kinds: Option<Vec<String>>,
         /// Where the last page ended.
         after: Option<String>,
         /// How many at most.
@@ -989,6 +996,9 @@ operations! {
         /// Only the ones you have not seen.
         #[serde(default)]
         unseen: bool,
+        /// Only those with one of these as their `kind`, for an app that is about
+        /// one thing: `channel` and `direct` for messages.
+        kinds: Option<Vec<String>>,
         /// Where the last page ended.
         after: Option<String>,
         /// How many at most.
@@ -999,6 +1009,9 @@ operations! {
     SeeNotices "see_notices" (Changes, Needs::SignIn) -> Done {
         /// Which ones. Left out, all of them.
         ids: Option<Vec<String>>,
+        /// Only those with one of these as their `kind`. All others stay as they
+        /// are.
+        kinds: Option<Vec<String>>,
     }
 
     /// The file that came with a notice, as text. You may read it even if you

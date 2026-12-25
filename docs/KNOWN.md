@@ -80,7 +80,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 Found by looking at every screen as somebody new, and left because it is small, a matter of taste, or somebody else's to decide.
 
-- An app for one job has no way to the trash on a phone. In the sidebar there is one.
 - The keyboard passes Search and every place in the sidebar, about twelve of them, before it reaches the page. There is no key that skips them.
 - Taking something away has four names: "Move to trash" for files, "Remove" for events, "Delete" for messages, "Done" for comments. Only the first can be found again later.
 - "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
@@ -90,6 +89,17 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - The folder of all people shows the short names, and everywhere else people have their real ones.
 - Dates are written with the weekday on a board and without it in a list.
 - Signing in does not say which organization it is for.
+
+## Apps for one job
+
+- The number on the icon changes while the app is open, and otherwise only when the iPhone lets it work in the background. Android counts the waiting notices by itself.
+- Nobody has seen the number on an icon yet, or pressed a notice of such an app. The simulator that was used did not answer when it was asked for notices.
+- The bell of such an app counts to 100. The main app counts all.
+- On a computer, "Look everywhere" opens what it finds in the same app. Only on a phone does it lead to the other one.
+- What was opened in another app does not come back by itself. The phone has its own way back.
+- Dates that Calendar shows from tables are found by Tables, and in Calendar only by looking everywhere.
+- Tables has the screens for an app of its own, and no app yet.
+- Swiping and pulling are only there on the first page, and not for tasks in Tables.
 
 ## Components
 

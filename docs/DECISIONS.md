@@ -279,6 +279,12 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A134 | A computer that just joined gives everything to whoever made the code, and only jobs in containers to everybody else with Write. Its owner changes that in a file on it. |
 | A135 | The line between a computer and its server is encrypted by itself, also inside TLS, because many servers are at home without a certificate. |
 | A136 | Who used a computer for what is shown to whoever has Write there. Read sees that it exists, whether it is there, its system, its tags and what it allows. |
+| A137 | A notice belongs to the app for the kind of node it happened in. So a comment on a calendar event is told by Calendar and opens at the event, and one on a row of a table is told by Tables. The main app has all of them. Who asks for access stays in the main app alone, whatever they want to open, and so does what somebody cannot open any more. |
+| A138 | In an app for one job on a phone, the search, the bell and the account stand at the top right of the first page, and what people add floats at the bottom right. In Mail and Notes the list has a field for searching, so there is no button for it. The account opens a small menu with "What you hear about" and the trash. |
+| A139 | There, the arrow goes to the list if that is behind the page, over whatever else was opened in the app since. From a search or a notice it leads back to that first. |
+| A140 | The number on the icon of such an app is the one of its bell. The main app has none, because it stays as it is. |
+| A141 | Pulling the first page of such an app looks again, and in Mail it asks the mail servers. In Chat a swipe reads or makes quiet, and in Calendar it goes to the next day. |
+| A142 | The trash of such an app has the things it is about, with a way to everything. |
 
 ## Open questions
 

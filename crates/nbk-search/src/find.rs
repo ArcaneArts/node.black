@@ -36,6 +36,9 @@ pub struct Ask {
     pub under: Option<NodeId>,
     /// Only in this kind of node.
     pub kind: Option<String>,
+    /// Only in one of these kinds, with what people say about them. A comment is
+    /// of no kind itself, so [`Ask::kind`] leaves it out.
+    pub kinds: Option<Vec<String>>,
     /// Only what this user wrote, sent or made.
     pub by: Option<UserId>,
     /// Only what comes with something: `file`, `link`, `picture`, or any other
@@ -314,6 +317,20 @@ impl<'a, 'c> Look<'a, 'c> {
         self.always.push(Expr::Any(any));
     }
 
+    /// Narrows it down to nodes of these kinds, what is in them, and the comments
+    /// on both. Comments are not marked with a kind, so the map says where one is.
+    fn only_in(&mut self, kinds: &[String]) {
+        let all = self.sight.map().kinds.all();
+        let all: HashSet<u16> = all
+            .filter(|(_, id)| kinds.iter().any(|kind| id == kind))
+            .map(|(number, _)| number)
+            .collect();
+        let mut any: Vec<Expr> = all.iter().map(|&n| Expr::Word(tags::kind(n))).collect();
+        any.push(Expr::Word(tags::has("comment")));
+        self.always.push(Expr::Any(any));
+        self.sight.only_in(all);
+    }
+
     /// Asks for everything there is. SQLite only looks for words, and these are on
     /// each of them.
     fn anything(&mut self) {
@@ -436,6 +453,9 @@ impl<'a, 'c> Look<'a, 'c> {
         }
         if let Some(kind) = &ask.kind {
             self.only_kinds(|id| id == kind);
+        }
+        if let Some(kinds) = &ask.kinds {
+            self.only_in(kinds);
         }
         if !typed.kinds.is_empty() {
             let kinds = std::mem::take(&mut typed.kinds);

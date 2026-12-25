@@ -437,3 +437,34 @@ async fn files_that_a_driver_lists_are_found_by_name() {
         "{refs:?}"
     );
 }
+
+/// An app for one job finds what is in its kinds, also what people said there, and
+/// nothing about the rest.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_for_one_job_finds_what_is_in_its_kinds() {
+    let (stage, _folder) = stage().await;
+    let sam = stage.person("Sam").await;
+    for (at, text) in [
+        ("/Projects/Things to do", "which anchor, the heavy one?"),
+        ("/Projects/Harbor plan.md", "no anchor in this plan"),
+    ] {
+        let say = json!({ "ref": at, "text": text });
+        stage.ok(&stage.dana, "comment", say).await;
+    }
+    settle(&stage).await;
+    let found = async |who: &Caller, kinds: Value| {
+        let ask = json!({ "text": "anchor", "kinds": kinds });
+        let page = stage.ok(who, "search", ask).await;
+        let mut all = titles(&page["items"], "title");
+        all.sort();
+        all
+    };
+    let list = ["Comment on Things to do", "Order a new anchor"];
+    let note = ["Comment on Harbor plan.md"];
+    let dana = &stage.dana;
+    assert_eq!(found(dana, json!(["list"])).await, list);
+    assert_eq!(found(dana, json!(["example_note"])).await, note);
+    assert_eq!(found(dana, json!(["list", "example_note"])).await.len(), 3);
+    assert_eq!(found(dana, json!(null)).await.len(), 3);
+    assert_eq!(found(&sam, json!(["list", "example_note"])).await.len(), 0);
+}

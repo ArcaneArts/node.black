@@ -2,12 +2,14 @@ import { ArrowLeft, PanelRight } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './screen.css';
 import { type Acts, ActMenu, useOffer } from './acts.tsx';
+import { Corner, useAlone } from './alone.tsx';
 import { Dialog } from './dialog.tsx';
-import { useLink } from './host.tsx';
+import { useBack } from './host.tsx';
 import { useUnder } from './lines.ts';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { Count, Faces, type Lead, LeadMark } from './marks.tsx';
 import { PathBar, type PathPart, type Suggest } from './path.tsx';
+import { type Aside, useAside, usePull } from './pull.tsx';
 import type { Icon } from './types.ts';
 import { Taken, useWidth } from './width.ts';
 
@@ -21,9 +23,10 @@ export interface Panel {
   children: ReactNode;
   /** `button` puts it behind a button where there is no room, and it opens as
    * a flyout. `foot` does the same, and on a phone the button stands next to
-   * `History`, which leaves more room for the name. `gone` leaves it out, for a
-   * look at what opens anyway. */
-  narrow?: 'button' | 'foot' | 'gone';
+   * `History`, which leaves more room for the name. `menu` has no button, because
+   * an action opens it with `open`. `gone` leaves it out, for a look at what opens
+   * anyway. */
+  narrow?: 'button' | 'foot' | 'menu' | 'gone';
   /** Closed until someone asks for it. */
   closed?: boolean;
   /** To open and close it from outside. */
@@ -105,11 +108,21 @@ export function Screen<T = void>(props: {
   /** `reading` keeps lines short. `full` has no edges, for `Split` and
    * `Canvas`. */
   room?: 'normal' | 'reading' | 'full';
+  /** What pulling the first page of an app for one job does. Left out, it looks
+   * again for everything on it. */
+  pull?: (() => Promise<unknown> | void) | undefined;
+  /** For a finger that goes sideways over the page of an app for one job, such as to
+   * the next day. Rows with a `swipe` keep theirs, so use one or the other. */
+  aside?: Aside | undefined;
   children: ReactNode;
 }) {
-  const { path, suggest, title, lead, back, who, acts = [], on, tools, main, strip, panel, foot, room = 'normal', children } = props;
+  const { path, suggest, title, lead, back: given, who, acts = [], on, tools, main, strip, panel, foot, room = 'normal', pull, aside, children } = props;
   const width = useWidth();
-  const link = useLink();
+  const link = useBack(given === undefined);
+  const alone = useAlone(given !== undefined);
+  const first = alone?.first === true;
+  // Without tabs, a page that every app has needs a way back too.
+  const back = given ?? (alone && !first ? alone.home : undefined);
   const scroller = useRef<HTMLDivElement>(null);
   const [beside, setBeside] = useState(!panel?.closed);
   const [flyout, setFlyout] = useState(false);
@@ -127,11 +140,13 @@ export function Screen<T = void>(props: {
   const bar = useRef<HTMLElement>(null);
   useRoomForName(bar, width === 'phone', `${name} ${who?.ids.length} ${panel?.count}`);
   useUnder(scroller, room);
+  const pulled = usePull(scroller, first && room !== 'full' ? (pull ?? alone.again) : undefined);
+  useAside(scroller, first ? aside : undefined);
   const { on: menu } = useMenuOn(acts.length > 0 ? (at) => openMenu({ at, about: name, acts, on: on as T }) : undefined);
   const showsPanel = panel && isOpen && roomy;
   const PanelIcon = panel?.icon ?? PanelRight;
   const inFoot = narrow === 'foot' && width === 'phone' && foot !== undefined && foot !== null && foot !== false;
-  const button = panel && (roomy || narrow !== 'gone') && (
+  const button = panel && (roomy || (narrow !== 'gone' && narrow !== 'menu')) && (
     <button
       type="button"
       className="nb-act nb-panel-button"
@@ -150,11 +165,12 @@ export function Screen<T = void>(props: {
   return (
     <div className="nb-screen" data-room={room} data-beside={showsPanel || undefined}>
       <div className="nb-screen-main" {...menu}>
-        <div className="nb-scroll" data-scroll data-head="64" data-foot={foot ? 120 : width === 'phone' ? 74 : 0} ref={scroller}>
+        {pulled}
+        <div className="nb-scroll" data-scroll data-head="64" data-foot={foot ? 120 : width === 'phone' && (!alone || first) ? 74 : 0} ref={scroller}>
           <header className="nb-bar" ref={bar}>
             <div className="nb-feather" aria-hidden><i /><i /><i /></div>
             {back && (
-              <a className="nb-act nb-back" data-kind="icon" data-always={title !== undefined || undefined} {...link(back.to)} aria-label={`Back to ${back.name}`}><ArrowLeft size={18} /></a>
+              <a className="nb-act nb-back" data-kind="icon" data-always={title !== undefined || undefined} {...link(back.to)} aria-label={alone && !alone.own ? 'Back' : `Back to ${back.name}`}><ArrowLeft size={18} /></a>
             )}
             {lead && <LeadMark lead={lead} />}
             {path && title === undefined ? <PathBar path={path} {...(suggest && { suggest })} /> : <h1 className="nb-title" title={name.length > 40 ? name : undefined}>{name}</h1>}
@@ -163,12 +179,13 @@ export function Screen<T = void>(props: {
               {acts.length > 0 && <ActMenu acts={acts} on={on as T} about={name} />}
               {tools}
               {!inFoot && button}
-              {main}
+              {first ? <Corner of={alone} /> : main}
             </div>
           </header>
           {strip}
           {children}
         </div>
+        {first && main && <div className="nb-float">{main}</div>}
         {foot && (
           <div className="nb-foot" data-button={inFoot || undefined}>
             <div className="nb-feather" data-up aria-hidden><i /><i /><i /></div>
@@ -202,7 +219,7 @@ const LIST = 264;
  * and notes. It goes inside a `Screen` with `room="full"`. With a `title` it is
  * the other way round: the list has a bar of its own, and what is chosen is a
  * whole `Screen`, with its own bar, `panel` and `foot`. */
-export function Split({ list, label, title, tools, none, children }: {
+export function Split({ list, label, title, tools, main, pull, none, children }: {
   list: ReactNode;
   /** What the list is, such as `Messages`. */
   label: string;
@@ -210,6 +227,11 @@ export function Split({ list, label, title, tools, none, children }: {
   title?: string;
   /** One or two icons next to the title: `<Act quiet …/>` */
   tools?: ReactNode;
+  /** What people come to the list to do, such as write a note. It stands after the
+   * `tools`, and at the bottom right on a phone in an app for one job. */
+  main?: ReactNode;
+  /** What pulling the list does there. Left out, it looks again. */
+  pull?: (() => Promise<unknown> | void) | undefined;
   /** What stands beside the list while nothing is chosen: `<Nothing …>` with the
    * first thing to do. Left out where the list is empty too, and on a phone. */
   none?: ReactNode;
@@ -221,10 +243,13 @@ export function Split({ list, label, title, tools, none, children }: {
   // What is chosen is a screen, and names the tab itself.
   useTitle(open ? null : (title ?? null));
   useUnder(top, label);
+  const alone = useAlone(open);
+  const first = alone?.first === true;
+  const pulled = usePull(top, first ? (pull ?? alone.again) : undefined);
   if (title === undefined) {
     return (
       <div className="nb-split" data-open={open || undefined}>
-        <section className="nb-split-list" aria-label={label} data-scroll>{list}</section>
+        <div className="nb-split-in">{pulled}<section ref={top} className="nb-split-list" aria-label={label} data-scroll>{list}</section></div>
         <section className="nb-split-page" data-scroll>{open ? children : none}</section>
       </div>
     );
@@ -234,14 +259,16 @@ export function Split({ list, label, title, tools, none, children }: {
   return (
     <div className="nb-split" data-whole data-open={open || undefined}>
       <div className="nb-split-side">
+        {pulled}
         <section ref={top} className="nb-split-list nb-scroll" aria-label={label} data-scroll data-head="64">
           <header className="nb-bar">
             <div className="nb-feather" aria-hidden><i /><i /><i /></div>
             <Title className="nb-title">{title}</Title>
-            {tools && <div className="nb-bar-does">{tools}</div>}
+            {(tools || main || first) && <div className="nb-bar-does">{tools}{first ? <Corner of={alone} /> : main}</div>}
           </header>
           {list}
         </section>
+        {first && main && <div className="nb-float">{main}</div>}
       </div>
       <div className="nb-split-page" data-none={!open || undefined}><Taken value={LIST}>{open ? children : none}</Taken></div>
     </div>

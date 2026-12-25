@@ -16,6 +16,7 @@ struct AllNotices: Decodable { let all: [Notice] }
 struct News: Decodable {
   let tell: [Notice]
   let remind: [Notice]?
+  let count: Int?
 }
 
 /// Notices, now and at a time.
@@ -56,6 +57,14 @@ class Notices: NSObject, UNUserNotificationCenterDelegate {
 
   func tell(_ one: Notice, _ done: @escaping (Error?) -> Void) { center.add(request(one, nil), withCompletionHandler: done) }
 
+  /// The last number we wanted on the icon. Before somebody allowed notices, iOS
+  /// drops it.
+  private(set) var count = 0
+  func badge(_ count: Int) {
+    self.count = count
+    center.setBadgeCount(count) { _ in }
+  }
+
   static let found = FileManager.default.temporaryDirectory.appendingPathComponent("tell.json")
   /// What work in the background found on the server. `work.rs` leaves it in a file.
   func tellFound() {
@@ -65,6 +74,7 @@ class Notices: NSObject, UNUserNotificationCenterDelegate {
     for one in news.tell { tell(one) { _ in } }
     // Without an answer the phone keeps what it has.
     if let all = news.remind { try? remind(all) }
+    if let count = news.count { badge(count) }
   }
 
   private func request(_ one: Notice, _ trigger: UNNotificationTrigger?) -> UNNotificationRequest {

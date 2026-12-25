@@ -292,6 +292,14 @@ export class Client {
     this.refresh(this.hold(op, input), 0);
   }
 
+  /** Asks again for everything that is on screen, for somebody who wants to be
+   * sure. Done once all of it was answered, or could not be. */
+  async lookAgain(): Promise<void> {
+    const all = [...this.held.values()].filter((one) => one.users > 0);
+    for (const held of all) this.refresh(held, 0);
+    await Promise.allSettled(all.map((one) => one.fetching));
+  }
+
   /** Asks once. Without a connection it answers with what this device has, and
    * with what was done on it since. */
   async ask<O extends OpId>(op: O, input: Input<O>): Promise<Answer<O>> {
