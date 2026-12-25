@@ -4,7 +4,7 @@
 //! the main one and holds the list of its plugins meanwhile. A command that then changes a window
 //! hears of that at once on Windows, needs the same list, and waits for itself for good.
 
-use super::{desk::Desk, tray};
+use super::{desk::Desk, driven, tray};
 use crate::line;
 use nbk_desktop::{Does, Pause, Tray};
 use std::path::PathBuf;
@@ -136,6 +136,9 @@ fn do_it(app: AppHandle, desk: &Desk, what: Does) -> Done {
 }
 
 fn pick(app: &AppHandle, title: &str) -> Option<PathBuf> {
+    if driven::is() {
+        return driven::pick();
+    }
     let folder = app.dialog().file().set_title(title).blocking_pick_folder();
     folder.and_then(|it| it.into_path().ok())
 }

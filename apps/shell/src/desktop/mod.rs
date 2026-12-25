@@ -6,6 +6,7 @@
 
 mod commands;
 mod desk;
+mod driven;
 #[cfg(target_os = "macos")]
 mod finder;
 mod notices;
@@ -24,7 +25,7 @@ const QUIET: &str = "--quiet";
 pub(crate) fn plugins(builder: Builder<Wry>) -> Builder<Wry> {
     // Started with the computer, it leaves in front whatever is there.
     #[cfg(target_os = "macos")]
-    let builder = builder.activate_ignoring_other_apps(!is_quiet());
+    let builder = builder.activate_ignoring_other_apps(!is_quiet() && !driven::is());
     builder
         // Has to be the first plugin. Opening the app twice shows the window that is there, and on
         // Windows and Linux a link arrives as a second start.
@@ -48,7 +49,7 @@ fn is_quiet() -> bool {
 #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
 pub(crate) fn before(app: &mut App) {
     #[cfg(target_os = "macos")]
-    if is_quiet() {
+    if is_quiet() || driven::is() {
         app.set_activation_policy(tauri::ActivationPolicy::Accessory);
     }
 }
@@ -63,6 +64,7 @@ pub(crate) fn start(app: &mut App) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     finder::begin(&handle);
     watch();
+    driven::begin(&handle);
     if is_quiet() {
         return Ok(());
     }
@@ -75,9 +77,15 @@ pub(crate) fn start(app: &mut App) -> tauri::Result<()> {
 
 /// Brings the window back, or makes a new one.
 pub(crate) fn show(app: &AppHandle) {
+    let there = app.get_webview_window("main");
+    if driven::is() && there.is_some() {
+        return;
+    }
     #[cfg(target_os = "macos")]
-    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
-    if let Some(window) = app.get_webview_window("main") {
+    if !driven::is() {
+        let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+    }
+    if let Some(window) = there {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
@@ -233,6 +241,13 @@ fn window(app: &AppHandle) -> tauri::Result<()> {
     let window = window
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
+    let window = match driven::is() {
+        true => window
+            .focused(false)
+            .always_on_bottom(true)
+            .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled),
+        false => window,
+    };
     window.build()?;
     Ok(())
 }
