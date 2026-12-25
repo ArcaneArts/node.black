@@ -12,7 +12,7 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | WHO-2 | The same for "money" | "Kept out, except Admins", and Lee has "Only this folder" |
 | WHO-3 | As Lee, open "money", and then "invoices" in it | "money" opens. "You cannot open invoices", and a button to ask |
 | WHO-4 | As Mika, right-click "workshop" and press Share | "Lee and Dana decide who can open this. You have Write." Nothing can be changed |
-| WHO-5 | As Noor, sign in | One folder, and nothing about the rest. There is no Tidewater at the left |
+| WHO-5 | As Noor, sign in, and press "Shared with me" | Noor's own folder, and then the one folder that Noor was given, "photos". There is no Tidewater at the left |
 | WHO-6 | As Noor, change the end of the address to `/at/launch`, and then to `/at/nothing-like-this` | The same answer for both. A guest does not learn what there is |
 
 ## Asking and giving

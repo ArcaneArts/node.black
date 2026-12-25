@@ -45,7 +45,7 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 | TREE-20 | Right-click `poster.svg`, press "Move to trash". Press Undo | It goes, and comes back |
 | TREE-21 | Press `press note.md`, hold ⌘ and press `shot list.md`, press Backspace. Press Undo once | Both go, and both come back |
 | TREE-22 | Right-click `price list.csv`, press Download | The file is with your other downloads |
-| TREE-23 | Right-click `website text.md`, press "Copy link". Open the link as Jo, in another browser | Jo is on that page. The link goes on working after the file is renamed or moved |
+| TREE-23 | Right-click `website text.md`, press "Copy link". Open the link as Jo, in another browser | "Link copied. It keeps working if this is moved or renamed." Jo is on that page |
 
 ## Older versions
 

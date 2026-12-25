@@ -49,12 +49,12 @@ export function useVersions(node: Entry): Versions {
 
   const bringBack = async () => {
     if (!past) return;
-    // By what is in it. The server takes the ID of a blob only from whoever
-    // uploaded it, or knowing one would be enough to get at a file.
-    const old = { ref: node.ref, rev: past.rev };
-    const { text } = await client.ask('read', old);
-    const bytes = text === null || text === undefined ? await fetch(client.wire.address(old)).then((got) => (got.ok ? got.blob() : Promise.reject(new Error('This version could not be read')))) : undefined;
-    const it = act('write', { ref: node.ref, ...(!bytes && { text }) }, { bytes });
+    const { text } = await client.ask('read', { ref: node.ref, rev: past.rev });
+    // What is not text goes there once more. The server takes the name of stored
+    // bytes only from somebody who just sent them, or a name could be guessed.
+    const bytes = text === null ? await fetch(client.wire.address({ ref: node.ref, rev: past.rev })).then((got) => (got.ok ? got.blob() : null), () => null) : undefined;
+    if (bytes === null) return say('That version could not be read. Try again later');
+    const it = act('write', { ref: node.ref, ...(bytes ? {} : { text }) }, bytes ? { bytes } : {});
     setRev(null);
     say(`${node.name.length > 50 ? 'The file' : node.name} is back to ${moment(past.at)}`, it.undo);
   };

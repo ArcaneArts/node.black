@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { linksOf } from '../src/pdf-links.ts';
 import { placeOf } from '../src/places.ts';
 import { columnsIn, columnsOf, HIGH, lettersOf, rowsIn, scrollFor, sheetOf } from '../src/sheet.ts';
 import { smallOf, whatIs, writtenAs } from '../src/what.ts';
@@ -55,4 +56,23 @@ test('a place that another program wrote is left alone unless it makes sense', (
   assert.deepEqual(placeOf({ place: { x: 0.5, y: 1 } }), { x: 0.5, y: 1 });
   assert.deepEqual(placeOf({ place: { quote: 'about 140', line: 'x' } }), { quote: 'about 140', line: 'x' });
   for (const place of [null, 'here', { x: 3, y: 0 }, { x: 0.1 }, { page: 4 }, { x: Number.NaN, y: 0 }]) assert.equal(placeOf({ place }), null);
+});
+
+test('a PDF leads to the web and to its own pages, and to nothing else', async () => {
+  const marks = [
+    { subtype: 'Link', url: 'https://harbor.example/', rect: [10, 20, 110, 40] },
+    { subtype: 'Link', url: 'javascript:alert(1)', rect: [0, 0, 1, 1] },
+    { subtype: 'Link', url: 'file:///etc/passwd', rect: [0, 0, 1, 1] },
+    { subtype: 'Link', dest: 'costs', rect: [10, 50, 60, 60] },
+    { subtype: 'Link', dest: [{ num: 9, gen: 0 }, { name: 'XYZ' }], rect: [0, 0, 1, 1] },
+    { subtype: 'Link', dest: 'gone', rect: [0, 0, 1, 1] },
+    { subtype: 'Text', url: 'https://harbor.example/', rect: [0, 0, 1, 1] },
+  ];
+  // A page 100 high, which counts from the bottom.
+  const page = { getAnnotations: async () => marks, getViewport: () => ({ convertToViewportPoint: (x: number, y: number) => [x, 100 - y] }) };
+  const file = { getDestination: async (name: string) => (name === 'costs' ? [2] : null), getPageIndex: async () => { throw new Error('no such page'); } };
+  assert.deepEqual(await linksOf(file as never, page as never), [
+    { left: 10, top: 60, width: 100, height: 20, to: 'https://harbor.example/' },
+    { left: 10, top: 40, width: 50, height: 10, to: { page: 3 } },
+  ]);
 });
