@@ -569,6 +569,11 @@ impl Inner {
         if !puts.is_empty() && !personal && !self.may_put_back(me, at, &puts, work)? {
             return Ok(Some(Err(Skip::NoAccess)));
         }
+        if !preview {
+            // Before it. If the program ends in between, it is off and still says
+            // that it was turned on, and not the other way round.
+            self.not_turned_on(&at.place.id, changes)?;
+        }
         if preview || puts.is_empty() {
             return Ok(Some(Ok(None)));
         }

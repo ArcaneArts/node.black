@@ -217,8 +217,9 @@ impl Inner {
             by: me.by(None),
         });
         // What an AI opens on somebody's account says nothing about what they
-        // like to open themselves. Nor does what a stranger opens with a link.
-        let others = me.really.is_some() || me.is_link();
+        // like to open themselves. Neither does what a driver looks at for them, or
+        // what a stranger opens with a link.
+        let others = me.really.is_some() || me.looking || me.is_link();
         let themselves = !others && (!me.ai || me.person.account.avatar);
         if let Some(index) = self.index.get().filter(|_| themselves) {
             index.opened(me.id(), &at, me.now);
