@@ -270,13 +270,14 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A125 | An automation only stops when somebody changes what it does. Another name or another place in the list does not stop it. |
 | A126 | Our checks run on our own machine only, never on machines of GitHub, and never for a pull request from a fork. Builds for Mac, Windows and phones are made by hand until that changes. |
 | A127 | At most five of our jobs run on our machine at once: two for Rust, one for the web, two that somebody started by hand. The others wait in line on GitHub. A draft pull request runs no checks. |
-| A128 | A link for anybody has no password. S53 ends them everywhere, and the key in the address cannot be guessed. Whoever wants to close a link ends it. |
-| A129 | An AI cannot make a link for anybody, also not as an avatar that is Admin. A text that it reads could talk it into opening a folder to everybody. S52 says that MCP can do what the avatar can, so this ends when there is one kind of account, unless somebody decides otherwise. |
-| A130 | Only a link that leads to a form itself takes answers. One to a folder it is in shows that it is there and nothing else, because whoever shared the folder did not decide that. |
-| A131 | Whoever sent an answer can change it for an hour, with an account as well. After that nobody changes it, also not an Admin. Write deletes it. |
-| A132 | Whoever made a form hears of new answers until they switch that off. Everybody else does once they switch it on. After 20 answers from strangers in an hour, nobody is told about each one. |
-| A133 | From one address, strangers can send 120 answers, 200 files and 1 GB in an hour, and no file above 25 MB. |
-| A134 | What a stranger does is in the history as "Somebody with a link", and never in the name of whoever made it. |
+| A128 | An action of a driver may look around in other nodes if it says so. It sees what whoever uses it can open, only replies to them, and nothing of it is kept. |
+| A129 | A link for anybody has no password. S53 ends them everywhere, and the key in the address cannot be guessed. Whoever wants to close a link ends it. |
+| A130 | An AI cannot make a link for anybody, also not as an avatar that is Admin. A text that it reads could talk it into opening a folder to everybody. S52 says that MCP can do what the avatar can, so this ends when there is one kind of account, unless somebody decides otherwise. |
+| A131 | Only a link that leads to a form itself takes answers. One to a folder it is in shows that it is there and nothing else, because whoever shared the folder did not decide that. |
+| A132 | Whoever sent an answer can change it for an hour, with an account as well. After that nobody changes it, also not an Admin. Write deletes it. |
+| A133 | Whoever made a form hears of new answers until they switch that off. Everybody else does once they switch it on. After 20 answers from strangers in an hour, nobody is told about each one. |
+| A134 | From one address, strangers can send 120 answers, 200 files and 1 GB in an hour, and no file above 25 MB. |
+| A135 | What a stranger does is in the history as "Somebody with a link", and never in the name of whoever made it. |
 
 ## Open questions
 

@@ -172,6 +172,8 @@ impl Inner {
                 also: it.tell,
                 undo: Undo::Automatic,
                 needs: None,
+                goes_by: vec![],
+                stand: None,
             })
         })?;
         Ok(saved.reply.as_str().unwrap_or_default().to_owned())

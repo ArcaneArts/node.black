@@ -131,9 +131,17 @@ pub(crate) struct Me {
     pub connection: Option<Conn>,
     /// Whether that may have ended since they did this.
     pub late: bool,
+    /// Whether a driver looks around for them. Then nothing may change, whatever
+    /// they could change themselves.
+    pub looking: bool,
     pub really: Option<NodeId>,
     /// Whether an AI is doing this.
     pub ai: bool,
+    /// Others this may not have more than either, if a node does this for
+    /// somebody. See [`errands`](crate::errands).
+    pub also: Vec<Me>,
+    /// How many such nodes are behind this one.
+    pub rounds: u32,
     pub now: Time,
     /// Every folder with something in it that they cannot open, once somebody
     /// asked.
@@ -154,7 +162,10 @@ impl Me {
             person,
             connection: None,
             late: false,
+            looking: false,
             really: None,
+            also: vec![],
+            rounds: 0,
             now,
             hidden: OnceLock::new(),
         }
@@ -194,7 +205,8 @@ impl Me {
             return to.map(|_| Level::Read);
         }
         let level = place.reach(self.id()).here.level(self.now);
-        self.capped(level, place.up().map(|p| &p.id))
+        let level = self.capped(level, place.up().map(|p| &p.id));
+        self.least(level, |other| other.level(place))
     }
 
     /// What they would have at something if it was in another folder, such as the
@@ -202,7 +214,13 @@ impl Me {
     pub fn level_in(&self, place: &Place, folder: &Place) -> Option<Level> {
         let level = place.reach_in(folder, self.id()).here.level(self.now);
         let way = folder.up().map(|p| &p.id);
-        self.capped(level, std::iter::once(&place.id).chain(way))
+        let level = self.capped(level, std::iter::once(&place.id).chain(way));
+        self.least(level, |other| other.level_in(place, folder))
+    }
+
+    /// No more than any of the others who are behind this.
+    fn least(&self, level: Option<Level>, of: impl Fn(&Self) -> Option<Level>) -> Option<Level> {
+        self.also.iter().map(of).fold(level, Option::min)
     }
 
     /// No more than what they came through may have. `way` leads up from where
@@ -212,6 +230,12 @@ impl Me {
         level: Option<Level>,
         way: impl IntoIterator<Item = &'a NodeId>,
     ) -> Option<Level> {
+        let level = match self.looking {
+            // Refused before a driver is asked. What it does in a folder, or
+            // outside, could not be stopped any more when it comes to saving.
+            true => level.min(Some(Level::Read)),
+            false => level,
+        };
         let Some(connection) = &self.connection else {
             return level;
         };
@@ -249,7 +273,7 @@ impl Me {
     /// would keep them from hearing of something.
     pub fn only_looks(&self) -> bool {
         let connection = self.connection.as_ref();
-        connection.is_some_and(|c| c.limits.level < Level::Write)
+        self.looking || connection.is_some_and(|c| c.limits.level < Level::Write)
     }
 
     /// For what is only about the caller's own account, and changes it.
@@ -292,6 +316,9 @@ impl Me {
     /// the same ID, and must not get the answer to this one. Neither may an AI
     /// that sees less than whoever it works for.
     pub fn request(&self, id: &str) -> String {
+        if let Some(errand) = self.errand_request(id) {
+            return errand;
+        }
         let limited = |c: &&Conn| c.kind == ConnectionKind::Ai || c.limits != Limits::NONE;
         match self.connection.as_ref().filter(limited) {
             Some(connection) => format!("{}/{}/{id}", self.id(), connection.id),
@@ -460,10 +487,15 @@ impl Inner {
     pub fn me_again(&self, me: &Me) -> Result<Me> {
         let again = self.whoever(&me.caller, me.late)?;
         // Whoever came with a link was let in as that before.
-        match me.is_link() {
-            true => Ok(again),
-            false => no_link(again),
-        }
+        let again = match me.is_link() {
+            true => again,
+            false => no_link(again)?,
+        };
+        Ok(Me {
+            // Or something that may only look could save after all.
+            looking: me.looking,
+            ..again
+        })
     }
 
     fn whoever(&self, caller: &Caller, late: bool) -> Result<Me> {
@@ -488,6 +520,9 @@ impl Inner {
     }
 
     fn as_known(&self, user: &NodeId, connection: Option<&str>, late: bool) -> Result<Me> {
+        if let Some(node) = connection.filter(|id| id.starts_with(crate::errands::NODE)) {
+            return self.acting(user, node);
+        }
         let now = (self.clock)();
         let everybody = self.everybody();
         let person = everybody.all.get(user);
@@ -520,7 +555,10 @@ impl Inner {
             person,
             connection,
             late,
+            looking: false,
             really: None,
+            also: vec![],
+            rounds: 0,
             now,
             hidden: OnceLock::new(),
         })
@@ -678,9 +716,10 @@ impl Inner {
                 everybody.all.get(&u.id).or_else(left)
             });
             let one = of.and_then(|p| p.connection(id));
+            let node = || self.signs_as(id).unwrap_or_else(|| id.to_owned());
             Through {
                 id: id.to_owned(),
-                name: one.map_or_else(|| id.to_owned(), |c| c.name.clone()),
+                name: one.map_or_else(node, |c| c.name.clone()),
             }
         });
         Who {

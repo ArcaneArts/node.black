@@ -259,6 +259,17 @@ async fn names_are_suggested_with_the_last_ones_first() {
         names(&stage, dana, json!({ "text": "" })).await,
         ["Harbor plan.md"]
     );
+    // What a driver looks at for somebody is not what they like to open.
+    let window = stage.make("/", "window", "around").await;
+    let other = json!({ "in": "/Projects", "name": "Other.txt", "text": "x" });
+    stage.ok(dana, "create", other).await;
+    settle(&stage).await;
+    let with = json!({ "op": "read", "with": { "ref": "/Projects/Other.txt" } });
+    let look = json!({ "ref": window, "action": "see", "input": with });
+    let seen = stage.ok(dana, "call", look).await;
+    assert_eq!(seen["reply"]["text"], "x");
+    let last = names(&stage, dana, json!({ "text": "" })).await;
+    assert!(!last.iter().any(|name| name == "Other.txt"), "{last:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -1,4 +1,4 @@
-use crate::{Blob, Fields, Record, Time};
+use crate::{Blob, Fields, Record, Stand, Time};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -36,6 +36,11 @@ pub struct Outcome {
     pub wakes: Vec<Wake>,
     /// For runners: what to hand to the next run, saved with the changes.
     pub memo: Value,
+    /// Whether whoever uses this action lets the node act for them from now on.
+    /// Only for a kind that [acts](crate::Kind::acts_by) and an action that says
+    /// so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stand: Option<Stand>,
 }
 
 /// One change.
@@ -206,6 +211,12 @@ impl Outcome {
             at,
             mine: true,
         });
+        self
+    }
+    /// Whoever uses this action lets the node act for them, see
+    /// [`Outcome::stand`].
+    pub fn stand(mut self, stand: Stand) -> Self {
+        self.stand = Some(stand);
         self
     }
     /// Sets the answer.

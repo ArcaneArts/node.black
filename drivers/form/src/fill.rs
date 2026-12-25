@@ -118,7 +118,10 @@ async fn clean(
         let text = value.as_str().ok_or_else(|| bad("has to be a text"))?;
         let text = plain(text);
         match text.chars().count() > most {
-            true => Err(wrong(&one.label, format!("has more than {most} characters"))),
+            true => Err(wrong(
+                &one.label,
+                format!("has more than {most} characters"),
+            )),
             false => Ok(Value::from(text.trim_end())),
         }
     };
