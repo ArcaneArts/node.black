@@ -8,8 +8,19 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A file that only a notice still needs is in nobody's storage total.
 - Changing contents and records of one node takes two saves.
 - If a flush itself fails and the program then dies, the change that was refused can still turn up. Sending the same request again is safe.
+- Making thousands of nodes at once gets slower as the store grows, because SQLite moves its log into the file after every 4 MB. A longer log would be faster and would make somebody wait longer now and then.
 - Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
+
+## Chat
+
+- A status for each person, and quiet hours for everything at once, wait for the core. A single channel can be quiet until a moment.
+- Every message gives search its sender and whether it has a file. Asking search for those waits for the core.
+- What a message said before it was edited or deleted stays in the history of the channel, for everyone who can open it.
+- A direct message belongs to whoever started it. If that person is removed, it goes to whoever gets their things, like the rest of their folder.
+- Two people who start a direct message with each other at the same moment get two.
+- For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
+- Emoji of your own are not there yet.
 
 ## Mail
 
@@ -20,13 +31,14 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A domain that keeps its mail at Google or Microsoft is not recognized, because we cannot ask for `MX` records. The servers have to be typed in.
 - Each message is held in memory once while it is fetched or sent. More than 100 MB is not fetched, and more than 25 MB of files is not sent.
 - When a label that only is a mark on a message gets another name, the server keeps the old one.
-
-## Drafts
-
-- Zooming a picture with a trackpad in Safari was written and never tried there.
+- HTML mail is shown as its text. The screens can show cleaned HTML and ask for outside pictures, but the driver does not deliver either yet.
+- The screens were only tried with made-up mail, and only in Chromium.
+- Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
+- A draft that was written without a connection is not in the list of drafts until there is one again.
 
 ## Components
 
+- Zooming a picture with a trackpad in Safari was written and never tried there.
 - Only tried in Chromium. Safari and Firefox have not been looked at.
 - `Thread` draws every message it is given. It was tried with 200 at a time out of 100,000.
 - On an iPhone, adding older messages while the page still glides may stop the glide. That was not tried on a real one.
@@ -46,10 +58,21 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
 
+## Calendar
+
+- An invitation to one time of a series, without the series, is an event by itself. If the rest arrives later, that is a second event.
+- Tasks in a calendar file (`VTODO`) are left out, and the import says so.
+- A file that repeats in two ways at once, with two rules or with `EXRULE`, is refused. Programs stopped writing those long ago.
+- Reminders by mail, or counted from the end of an event, are kept in the file and do nothing here.
+- One event with a reminder of its own has it for all its times.
+- Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
+- `understand` and `quick_add` know English only.
 ## Web app
 
 - There is no server behind it yet. `apps/web` runs on made-up data in memory.
-- A user has no page of their own yet, only a look beside the list.
+- The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
+- A folder on that map shows at most twelve folders in it, and three levels.
+- Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
 - There is no preview for PDFs and office documents. They can be downloaded.
 - Comments on words are only in the list. The page does not mark the words, and new ones cannot point at any.
 - An older version of a page does not show what it changed. Code does.
@@ -66,9 +89,20 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Without a connection, search and the lists that were never opened are empty.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
 
+## Search
+
+- Of one text, 16 MB are indexed. What comes after that is not found.
+- Two words that are more than 32 KB apart in a long text do not find it together, unless one of them is in its name.
+- Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
+- A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
+- `before:` and `after:` read years, months and days. `last week` is looked for as text.
+- What a driver lists and does not store, such as the files in a repository, is not in the index. A repository has its own search for code.
+- Comments are not found yet.
+- If somebody's account is turned off while the index is being made, their personal records are read after the next start.
+
 ## The tree
 
-- Not built yet, and says so: search, what points at a node, comments, notices, runners, secrets, asking for access, removing a user, protocols of a node's own, and connecting to other servers.
+- Not built yet, and says so: what points at a node, comments, notices, runners, secrets, asking for access, removing a user, protocols of a node's own, and connecting to other servers.
 - Undo in a node that syncs its own way, such as a repository, is not built yet.
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
 - Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.
@@ -94,3 +128,19 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Searching code without minding capital letters works for English. For other alphabets it depends on how the server's Git was built.
 - Repositories with SHA-256 IDs cannot be imported. The import says so.
 - Files kept with Git LFS show up as the small text files that stand for them.
+- A link in a repository, or a file from another repository in it, is listed below a branch as something of its own and cannot be opened there.
+- Notes in Git can be pushed and fetched, and nothing shows them.
+- A pull request cannot merge itself once everything is ready. Somebody has to press.
+- A branch can be brought up to date with a merge, not with a rebase.
+- A line that a comment is about is lost if the file was renamed and more than half of it changed.
+- Whoever may write can report a check. There is no way to say that only a certain program may.
+
+## Server
+
+- A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
+- Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
+- Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
+- There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
+- Work that a driver does by itself, such as fetching mail or sending a reminder, does not run yet. The tree has to start it.
+- Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
+- Whoever starts a download and never reads it keeps that connection until they leave.

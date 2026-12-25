@@ -40,12 +40,7 @@ SQLite and not PGlite, because PGlite allows [one connection](https://electric.a
 
 ## Calendar
 
-The suggested first driver after the main four stages, because it is small and proves that [apps are views](DESIGN.md#two-ways-in).
-
-- A calendar is a node, and each event in it is a record. On disk it is a folder of `.ics` files.
-- `/calendar` shows every calendar you can see, merged. `/calendar/{ref}` shows one.
-- Read lets someone see it, Write lets them add and change events, Admin lets them share it.
-- CalDAV gives Apple Calendar and phones access.
+Built. See [CALENDAR.md](CALENDAR.md).
 
 ## Mail
 
@@ -53,7 +48,9 @@ Built for accounts at another provider: see [MAIL.md](MAIL.md). What waits is an
 
 ## Chat
 
-In the style of Slack or Teams. A channel is a node and its messages are records. The Chat app lists every channel you can see. Who is in a channel is who has access to it. Files dropped into a channel are files in the tree.
+Built. [Its own page](../drivers/chat/README.md) says how it works.
+
+Still later: voice and video, and importing from Slack.
 
 ## Drivers made by AIs
 

@@ -113,6 +113,15 @@ These were asked for on every kind of node. Two of the three do not need the dri
 
 `scrape` answers for one item at a time and always gives the same answer for the same item. So the index can be rebuilt at any moment, and when we add embeddings they use the same text. No driver will need to change.
 
+Facts are what people narrow a search with. Any name works, as in `status:done`. These mean the same everywhere, so use them where they fit:
+
+| Fact | Holds |
+| --- | --- |
+| `from`, `to`, `cc` | The ID of a user, or a name and an address |
+| `who` | Users it is about |
+| `has` | What comes with it: `file`, `link`, `picture`. For `has:file`. |
+| Yes or no, such as `done` | For `is:done` and `-is:done` |
+
 ## How drivers are tested
 
 [`nbk-driver-test`](../crates/nbk-driver-test/src/lib.rs) plays the part of the core, in memory. Every driver passes the same test, called `problems`. Give it a few sample actions and it checks that:
@@ -123,13 +132,14 @@ These were asked for on every kind of node. Two of the three do not need the dri
 - undo returns to exactly what was there
 - every record survives becoming a file and coming back
 - damaged and half-written files give an error and never a crash
+- a kind that is one file copes with whatever people write into it: nothing, words, bytes that are no text, a letter cut in half, and two megabytes
 - looking at something changes nothing
 - search can find something in it
 - what belongs to one person is not told to everyone, and Read changes nothing else
 - everything it lists can be read, page by page too, and a path cannot climb out
 - settling twice changes nothing the second time
 
-The test is tested too. It is run against sixteen drivers that are each broken in one way, and it has to catch them all.
+The test is tested too. It is run against twenty drivers that are each broken in one way, and it has to catch them all.
 
 It is a stand-in. The same checks have to pass on the real core once that exists, which is [step 2 of the foundation](FOUNDATION.md#the-steps).
 
@@ -142,6 +152,7 @@ The contract stays at version 0 until files, a records driver, repositories and 
 ## Working on drivers in parallel
 
 - One driver is one folder in `drivers/`, screens included. Work on a driver stays in that folder.
+- It is in the program once it has a line in [`crates/nbk-cli/src/drivers.rs`](../crates/nbk-cli/src/drivers.rs), and its screens once they have one in `apps/web/src/drivers.ts`.
 - Drivers never use each other. If two need to meet, they do it through a shape such as `events`.
 - If the contract is missing something, that is a separate change to `nbk-driver`, reviewed by itself, before the driver that needs it.
 - A driver is ready when `problems` finds none and its own tests pass.

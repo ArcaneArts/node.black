@@ -57,3 +57,14 @@ pub(super) fn prepare(conn: &Connection) -> Result<()> {
     crate::tests::settings::remember(conn);
     Ok(())
 }
+
+/// One more setting, for the connection that writes.
+///
+/// Every change in a group can be refused by itself, so SQLite keeps the pages
+/// it touches as they were before. It does that in a file unless told
+/// otherwise. That took most of the time when many changes came together, and a
+/// file that only matters until the group is saved is no use to anybody.
+pub(super) fn prepare_to_write(conn: &Connection) -> Result<()> {
+    conn.pragma_update(None, "temp_store", "memory")?;
+    Ok(())
+}

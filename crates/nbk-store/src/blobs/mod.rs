@@ -12,27 +12,30 @@ pub(crate) use hash::Hash;
 pub use held::Held;
 
 use crate::disk::{Disk, NewFile};
-#[cfg(test)]
 use crate::hold;
 use crate::types::Cleaned;
 use crate::{Error, Result};
 use held::Holds;
 use nbk_driver::Blob;
 use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// How much of a blob is in memory at once.
 const PART: usize = 128 * 1024;
 
-/// All blobs, in 256 folders named after the first two letters of the hash.
+/// All blobs, in up to 256 folders named after the first two letters of the hash.
+/// Each is made with the first blob in it.
 pub(crate) struct Blobs {
     disk: Arc<dyn Disk>,
     folder: PathBuf,
     holds: Arc<Holds>,
     next: AtomicU64,
+    /// Folders that are there, and whose names survive losing power.
+    folders: Mutex<HashSet<String>>,
     /// Only for a store that is broken on purpose: blobs that were promised and
     /// are not in place yet.
     #[cfg(test)]
@@ -49,23 +52,21 @@ impl Blobs {
             folder: folder.to_owned(),
             holds: Arc::default(),
             next: AtomicU64::new(0),
+            folders: Mutex::default(),
             #[cfg(test)]
             late: std::sync::Mutex::default(),
         };
         let unfinished = blobs.unfinished();
-        let folders = (0..=255).map(|n| folder.join(format!("{n:02x}")));
-        for one in [folder.to_owned(), unfinished.clone()]
-            .into_iter()
-            .chain(folders)
-        {
+        for one in [folder, &unfinished] {
             step!("make a folder for blobs");
-            let made = blobs.disk.make_folder(&one);
-            made.map_err(|e| Error::io(&one, &e))?;
+            let made = blobs.disk.make_folder(one);
+            made.map_err(|e| Error::io(one, &e))?;
         }
         // Every time, not only when something was made. The program may have
         // died last time between making a folder and flushing it.
         blobs.flush(folder)?;
         blobs.flush(folder.parent().unwrap_or(Path::new(".")))?;
+        hold(&blobs.folders).extend(blobs.list(folder)?);
 
         for name in blobs.list(&unfinished)? {
             step!("throw away a half-written blob");
@@ -99,6 +100,7 @@ impl Blobs {
         // Held from before it has its name, so cleaning up cannot take it.
         let hold_on = self.holds.take(hash);
         let place = self.place(hash);
+        self.make_folder(&hash.to_string()[..2])?;
         #[cfg(test)]
         if broken!("mentions a blob before it is in place") {
             for (file, place) in hold(&self.late).drain(..) {
@@ -118,6 +120,22 @@ impl Blobs {
         passed!("a blob is safe");
         let id = hash.to_string();
         Ok(Held::new(Blob { id, bytes }, label, hold_on))
+    }
+
+    /// Makes one of the folders, unless it is there. Its name is flushed before
+    /// anyone else may rely on it, so whoever comes second waits for that.
+    fn make_folder(&self, name: &str) -> Result<()> {
+        let mut folders = hold(&self.folders);
+        if !folders.contains(name) {
+            let folder = self.folder.join(name);
+            step!("make a folder for blobs");
+            let made = self.disk.make_folder(&folder);
+            made.map_err(|e| Error::io(&folder, &e))?;
+            passed!("a folder for blobs is made");
+            self.flush(&self.folder)?;
+            folders.insert(name.to_owned());
+        }
+        Ok(())
     }
 
     /// Reads a blob from the start. If the bytes turn out not to match the
@@ -148,8 +166,10 @@ impl Blobs {
     /// either the hold is seen here, or the answer is yes.
     pub fn clean_up(&self, mentioned: impl Fn(Hash) -> Result<bool>) -> Result<Cleaned> {
         let mut cleaned = Cleaned::default();
-        for n in 0..=255 {
-            let start = format!("{n:02x}");
+        let mut starts: Vec<String> = hold(&self.folders).iter().cloned().collect();
+        starts.sort_unstable();
+        // The one for half-written files has a longer name.
+        for start in starts.into_iter().filter(|start| start.len() == 2) {
             let folder = self.folder.join(&start);
             for name in self.list(&folder)? {
                 // Anything else in here is not ours to remove.

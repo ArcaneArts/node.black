@@ -165,7 +165,7 @@ A driver's manifest lists its actions and what they ask for. Every client is bui
 | Client | Moving an event |
 | --- | --- |
 | CLI | `nbk do /projects/launch move --on standup --start 2026-12-25T10:00` |
-| HTTP | `POST /v1/nodes/{ref}/actions/move` |
+| HTTP | `POST /v1/call` with the same input as below |
 | WebSocket | `{"op":"call","ref":"…","action":"move","on":"…","input":{"start":…}}` |
 | MCP | tool `node_call` with `ref`, `action`, `on` and `input` |
 | Web | A menu entry and a form, with no code written for them |
@@ -178,7 +178,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 
 | Operations | Do |
 | --- | --- |
-| `get`, `describe`, `list`, `find`, `search`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. |
+| `get`, `describe`, `list`, `find`, `search`, `suggest`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. `suggest` gives names while somebody types. |
 | `create`, `link`, `move`, `trash`, `restore`, `delete` | Change the tree. `delete` is for good, and only works on what is in the trash. |
 | `read`, `write`, `upload`, `query`, `tally`, `get_record`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, and `call` uses an action. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
@@ -197,6 +197,30 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 - The same node can be read in several formats, requested with `Accept` over HTTP or `--as` in the CLI. A document gives Markdown, HTML or RTF.
 
 MCP gets about eight general tools (`node_get`, `node_list`, `node_read`, `node_call` and so on), not one tool per kind of node. An AI calls `describe` to learn a new kind. The tool list stays the same size as drivers are added.
+
+### Over HTTP
+
+[`crates/nbk-server`](../crates/nbk-server/src/lib.rs) makes this from the list of operations. There is no code for a single one of them, apart from how contents travel.
+
+```text
+POST /v1/list                              {"ref": "/projects", "limit": 50}
+GET  /v1/list?ref=/projects&limit=50       the same, for what only looks
+POST /v1/write?ref=/notes.md&base=4        the body is the contents
+GET  /v1/read?ref=/film.mp4                the contents, or a part of them
+```
+
+- Anything that changes something is a `POST`. Its input is in the body, because addresses end up in logs. Only where contents take the body does the input go in the address. A short text can also go in the input, and then nothing is in the address.
+- `request` is the request ID, and `act_as` is somebody to act as. Both go beside the input, everywhere.
+- An error has the fields from the one list and a `message` in words. The HTTP status follows from the error.
+- Contents come with their hash as `ETag`, their revision as `nbk-rev`, and in parts if asked. They are asked for again every time, which is cheap with the hash, because access can end.
+- A large upload can go on after a break. It follows the IETF's [Resumable Uploads for HTTP](https://datatracker.ietf.org/doc/draft-ietf-httpbis-resumable-upload/), draft 16. What the server says it has is flushed to disk.
+- An upload reaches the core only once all of it is here. So a slow sender holds up nobody, and one that breaks off leaves nothing behind. The price is that a large file is written twice.
+
+**Files from strangers** come from the same address as the app, so a page among them could act as whoever opens it. Three things prevent that:
+
+1. What a file is depends on its ending and a fixed list. Anything unknown is a download, and no file is ever sent as a script or a style sheet.
+2. HTML and SVG are opened in the browser's sandbox, without scripts, without our address and without loading anything from outside.
+3. The app's own pages only run scripts from the server, and no file counts as one.
 
 The CLI is `nbk`. `node` belongs to Node.js, `black` is a Python formatter and `nb` is a note-taking tool.
 
@@ -237,7 +261,7 @@ Two more rules belong to the tree:
 - Asking for a path that leads through a folder you cannot see says "no access", whether or not there is something. Otherwise the answer would tell.
 - Only someone with Admin on the folder above can set a quota, so nobody lifts their own.
 
-Search results are filtered by access before they are counted. A count is a leak.
+Search results are filtered by access before they are counted. A count is a leak, and so is the order they come in. [Search](#search) says how.
 
 ### One gate for everything
 
@@ -264,6 +288,20 @@ Search results are filtered by access before they are counted. A count is a leak
 It is asked on the thread of the one call it is for. If it panics, that call fails. If it takes too long, the call fails and whatever it returns later is not saved. Everything it returns is checked before anything is saved: the types of all fields, blobs that nobody stored, refs that are none, sentences without their values, and changes to what others see by somebody who only has Read.
 
 If two people change the same node at once, the second one is worked out again from what the first one left. After the first try they take turns, so nobody waits forever.
+
+### Signing in
+
+With a password or a passkey. Whoever is in becomes a **connection**: a browser, a device, a key for a script or an AI. They are all in one list on the account, and each can be cut off, which counts from the next request on.
+
+- An invitation is a link that works once. The new person sets a password or a passkey with it.
+- A passkey is enough by itself, and nobody types a name. It belongs to the name of the server, so there are none at an address made of numbers.
+- Passwords have at least 10 characters and no other rules. They are kept as Argon2id hashes, with 48 MB of memory for each check.
+- A browser gets its key in a cookie that no page can read. A request with a cookie has to come from a page of ours, or it is refused. Apps and scripts send a key instead.
+- Changing how you sign in needs a password or passkey from the last ten minutes. A script or an AI can never do it. So a stolen key does not become a stolen account.
+
+**Guessing gets slow, and nobody can be locked out by it.** After a few wrong passwords the next try has to wait, longer each time. Tries are counted apart for each network, and a browser that signed in before has a count of its own. So a stranger who guesses your password all day does not slow down your own computer. On a new one you wait half a minute at most, or up to 15 minutes if the guessing comes from your own network. A passkey never waits.
+
+A wrong name, a wrong password and an account that is turned off all get the same answer after the same time.
 
 ### Two ways to connect an AI
 
@@ -370,7 +408,7 @@ The access log is not that safe. Who opened what is kept in memory and written d
 
 **Saving safely.** Forcing each change to disk by itself allowed about 230 changes a second, against about 26,000 without. So changes that arrive together share one trip to the disk, and none is confirmed before that trip is done.
 
-Whoever wants to save joins a queue for that file. If nobody is saving, they take the whole queue, save it as one group and tell the others. While they wait for the disk, the next group forms. The busier it gets, the more changes share a flush.
+Whoever wants to save joins a queue for that file. If nobody is saving, they take the whole queue, save it as one group and tell the others. While they wait for the disk, the next group forms. The busier it gets, the more changes share a flush. Each change in a group can still be refused by itself. What SQLite needs for that is kept in memory and not in a file, which made creating many nodes at once 5 to 7 times faster.
 
 **What an error means.** If a disk error comes back, the change was not confirmed. It is almost certainly not saved, but it can still turn up if the very last flush failed and the program then died, because the change was already in SQLite's log. This is why a save has a request ID. Sending it again is safe either way.
 
@@ -570,6 +608,20 @@ Everything we do with Git is one Rust module, [`drivers/repository/src/git`](../
 
 Measured without optimizing our own code, on a Mac so busy that around 500 programs were waiting for its 16 cores. So these are close to the worst case. `tests/git/measuring.rs` measures again.
 
+The **driver** puts such a folder in the tree. Branches and commits stay in the folder, and the records say where each branch and tag was last seen. After a push, an edit or a crash the two are compared, and what the records had not heard becomes a line in the activity list. So live updates, history and undo work for branches too. Undoing an edit moves the branch back, unless somebody has added to it since.
+
+Below the node, `main/src/lib.rs` is a file on a branch, and a commit's ID in place of `main` is the same file as it was then. Everything a screen shows is an action that needs Read, such as `commits`, `diff`, `blame` and `search`. So the command line and an AI can ask the same questions.
+
+An Admin can protect branches by a pattern such as `release/*`: commits cannot be taken out, the branch cannot be removed, or it changes only through a pull request. The rules hold for pushes and for every action, and can leave out certain people.
+
+**Pull requests** are records in the node.
+
+- They follow their branch. When somebody merges by hand and pushes the result, or a crash comes between moving the branch and writing it down, the pull request still ends up as merged.
+- A protected branch can ask for a number of approvals, for certain checks and for one way of merging. An approval by someone who may only read is shown and does not count. An approval is for one target branch, and a rule can make it end with the next commit.
+- Checks come from outside. A program reports `passed` or `failed` for a commit with the action `report_check`.
+- Comments on lines are ordinary comments on the pull request that name a commit, a file and a line. `follow_lines` says where those lines are now, also in a file that was renamed. A suggestion is applied with one press, or several as one commit.
+- Conflicts can be solved in the browser, while merging or on the branch itself.
+
 A project is an ordinary folder that holds a repository next to its documents and files. Cloning gets the repository and nothing else.
 
 Running CI needs somewhere to run code, and that is part of the parked cloud work. Until then a repository can mirror to GitHub and use its CI.
@@ -607,6 +659,91 @@ Running this on a private network removes a lot of exposure, and we stop dependi
 
 Every change records who, through what, which node and the revisions before and after. Live updates, sync, the search index, undo and the activity screen all read that log. The search index can be deleted and rebuilt at any time.
 
+## Search
+
+One index for everything: nodes, the records in them, and what drivers list below them. It is [`crates/nbk-search`](../crates/nbk-search/src/lib.rs), on SQLite's own text index, with no other server and no other library. It holds nothing that is not somewhere else, so it can be deleted at any time and makes itself again while people work.
+
+### Finding things
+
+```text
+harbor plan            both words, in any order, the start of a word is enough
+"harbor master"        these words after one another
+-draft                 not this word
+from:dana has:file     any fact a driver gave when it was scraped
+kind:calendar in:projects before:2026-12-01 after:2026-11 on:yesterday
+```
+
+- **Words** are found with and without accents, `Müller` also as `mueller`. `HarborMaster_v2.md` is found by `harbor`, `master`, `harbormaster` and `md`. Japanese, Chinese and Thai have no spaces, so they are kept as pairs of characters.
+- **Names while typing**, for links, the path bar and pickers, come from the same index: nodes and people, with what you used lately first. `projects/ap` is what starts with `ap` in a folder called `projects`.
+- **Who** wrote something counts as a word. `sam invoice` finds an invoice that Sam sent.
+- **Mistakes** are forgiven when there are fewer than five results: a wrong, missing or swapped letter, the second half of a compound such as `plan` in `Hafenplan`, two words written as one. If there is nothing at all, one word may be missing.
+- **The order** comes from where the words are, how close together, how new it is, and how often you opened it. Names count about three times as much as text. What you open is only ever used for you.
+- **Long texts** are kept in sections of 32 KB, and a result says how many characters into the text it is.
+
+Nothing typed is an error. What makes no sense is looked for as text.
+
+### Nobody learns what they cannot open
+
+The rule is stronger than leaving out results: **an answer is the same, down to the order, as if everything you cannot open was not there.** Three things follow from it.
+
+- Every limit is applied after access. "The newest 300" are the newest 300 that you can open. So a page is never short, and never empty with a next one behind it.
+- The order never depends on how common a word is. That is how most search engines do it, and by watching the order somebody could measure what is in texts they cannot open.
+- A guess for a mistyped word only counts if it leads to something you can open. Otherwise hidden words could push out the one you meant.
+
+A page says where it ended with a time and a count, and with nothing about the index.
+
+| Claim | How we know |
+| --- | --- |
+| It finds exactly what a slow search without an index finds | Random trees, shares, limits, moves, trash and questions, for five users, every page of every answer. The slow one has access rules of its own, written down from this document. |
+| Hidden things change nothing | Two organizations that differ only in what one person cannot open. Their answers and suggestions are equal letter for letter, also where limits are reached and words are guessed. |
+| A change of access counts at once | The same comparison after sharing, limiting, moving and trashing, before the index did any work |
+| While the index is behind, nothing hidden is shown | Random changes with the index always late, and the tree's own check switched off |
+| Killed at any moment, it is right afterwards | A real process killed at random moments, over and over, and every answer compared with those of a fresh index |
+| What you look for comes first | A made-up company with 3,000 things and 111 searches that were written before anybody saw a result. At least 95 in 100 are first. |
+
+Time is not hidden. A word that is in very many texts takes a little longer, whoever they belong to.
+
+### How it knows quickly
+
+Every row in the index has a number, and the number says when, where and which: the minute, the node, and a counter. SQLite goes through what it finds by that number. So the newest come first without sorting, a time is a range, and the node is known without reading the row.
+
+Who can open that node is worked out from a small copy of the tree in memory, eight bytes a node, with the same rules as everywhere else ([`access.rs`](../crates/nbk-core/src/access.rs)). Nothing of it is kept from one search to the next, so nothing can be out of date.
+
+Somebody who can open very little would still wait while a common word is gone through. If there are fewer than about a hundred folders in which they can find anything, or if they look inside one folder, those folders become part of the question, and SQLite skips the rest.
+
+### Keeping up
+
+1. **Following.** Every search first reads the list of changes to its end. That tells it where nodes are and who can open them, and writes nothing. So access is never late.
+2. **Reading.** Texts come after that, in bites of a fifth of a second. How far it got is saved in the same step as what it read. New changes go before old texts, so what you just wrote is found while the index is still being made.
+
+The tree owns the index and keeps it up to date in the background, from [one file](../crates/nbk-tree/src/search.rs). A server turns that on with one line, and without it everything else works. The tree also has the last word: each result that is about to be shown is checked once more, by the same code that every other operation uses.
+
+A driver is asked for the text of a record as nobody, or for a personal one as its owner.
+
+Moving or sharing a folder touches nothing that is in it. A changed record is read alone. If a driver cannot read something, its name is still found, and it is asked again after the next start.
+
+The file is thrown away and made again if it is damaged, if it is from another version, or if the list of changes is not the one it knows, as after a backup was put back.
+
+### By meaning, later
+
+*Not built. Off by default when it is.*
+
+The text of everything is kept in the index, cut the same way every time. So embeddings can be made from it without asking a driver again. They would sit in the same file under the same numbers, which means that access works for them as it does for words: checked before anything is counted.
+
+What could run on the same machine, with no internet and an open license, looked up in December 2026:
+
+| Model | License | Size | What it takes to run |
+| --- | --- | --- | --- |
+| [bekko-static-embedding-v1](https://huggingface.co/hotchpotch/bekko-static-embedding-v1), 40 languages | MIT | 52 MB with 256 numbers for each piece, and 5 MB for its words | A table. Look up each word, take the average. No library. |
+| [potion-multilingual-128M](https://huggingface.co/minishlab/potion-multilingual-128M), 101 languages | MIT | About 128 million numbers | The same |
+| [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) | MIT | A real language model | A library to run it, and much more time for each text |
+
+By their authors' own tests, the first one is not far behind the third at finding texts (43.8 against 51.2 on one test, 50.0 against 50.9 on another), and well ahead of the second (32.2 and 37.9). Nobody else has confirmed that. In the same tests, plain word search was better in 21 of 37 comparisons. So it would add results to those from words, and never replace them.
+
+**What it would cost.** 256 bytes for each piece of text. The 200,000 messages and 20,000 files that the measurements below use come to about 300,000 pieces, so 77 MB. Comparing a question with all of them is one pass over that memory. That size needs no special index, and [sqlite-vec](https://github.com/asg017/sqlite-vec), which has one, still calls itself unfinished.
+
+The model would not come with the program. Whoever wants it puts the file in a folder.
+
 ## Ways to run it
 
 | | Solo | Hosted for a group |
@@ -617,6 +754,17 @@ Every change records who, through what, which node and the revisions before and 
 
 The right column is the first real target: one operator hosting for people they know.
 
+```text
+nbk serve                                              only for this computer
+nbk serve --listen 0.0.0.0:4747                        for everybody on the network
+nbk serve --address https://files.example.org          behind a proxy that does the encryption
+```
+
+- Everything is in one folder: `~/Library/Application Support/node.black` on a Mac, `~/.local/share/node.black` on Linux, or wherever `--folder` says. One program at a time can have it.
+- The first start makes the organization with one person in it, and prints a link that lets them in. Until somebody has used one, every start prints a new link, and the one before stops working.
+- Without `--listen` nobody else on the network can reach it. The server does no encryption itself, so anything outside your own network needs a proxy that does.
+- Every setting can come from the environment as well: `NBK_FOLDER`, `NBK_LISTEN`, `NBK_ADDRESS`.
+
 The program includes the web UI. It loads nothing from a CDN and sends no telemetry, and updates install from a file. Otherwise the offline promise is false.
 
 ## Code layout
@@ -626,11 +774,12 @@ crates/
   nbk-driver      The driver contract. Exists.
   nbk-driver-test Plays the core, to test a driver. Exists.
   nbk-core        Refs, operations, access rules, errors. No I/O. Exists.
+  nbk-search      The index over everything. Exists.
   nbk-store       The central database, node files, blobs, logs. Exists.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-sync        What a device holds, and the three ways to sync
-  nbk-server      Doors
-  nbk-cli         The nbk program, including the server
+  nbk-server      Doors. HTTP and signing in exist.
+  nbk-cli         The nbk program. `nbk serve` exists.
 drivers/          One folder per driver, screens included. Two examples exist.
   nbk-formats     Reads and writes file formats, in a process of its own
 packages/
@@ -644,7 +793,6 @@ apps/
   shell           What the desktop and phone apps share
   main            The app with everything, for desktop and phones
   ...             One folder per separate app
-drafts/           Throwaway screens. See UI.md.
 ```
 
 `nbk-core` and `nbk-tree` must never mention a specific kind of node. A test searches them for driver names.
@@ -653,7 +801,7 @@ drafts/           Throwaway screens. See UI.md.
 
 Each stage ends with a test we can fail.
 
-**Stage 0: the core and the first screens, side by side.** The central database, the tree, users, access, logs and storage use, running drivers through [the contract](DRIVERS.md), over CLI, HTTP and MCP. Sync is in from the start. [FOUNDATION.md](FOUNDATION.md) has the steps. The screens are [drafts with made-up data](UI.md#how-screens-get-made).
+**Stage 0: the core and the first screens, side by side.** The central database, the tree, users, access, logs and storage use, running drivers through [the contract](DRIVERS.md), over CLI, HTTP and MCP. Sync is in from the start. [FOUNDATION.md](FOUNDATION.md) has the steps. The screens are [drafted with made-up data first](UI.md#how-screens-get-made).
 *Done when* an avatar can edit a file in a shared folder and gets "no access" next door, both example drivers pass every check on the real core, and the first screens are approved.
 
 **Stage 1: people and files.** Invites, upload, preview, sharing, trash, history, search, quotas, logs, volumes, backup and export.
