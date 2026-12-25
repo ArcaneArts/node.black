@@ -342,10 +342,7 @@ impl Driver for Careless {
                 ActivityDef::new("drafted", "wrote a draft: {text}"),
             ],
             notices: vec![NoticeDef::new("mentioned", "mentioned you: {text}")],
-            runners: vec![RunnerDef {
-                id: "post".into(),
-                when: When::Asked,
-            }],
+            runners: vec![RunnerDef::new("post", When::Asked)],
             live: vec![LiveDef {
                 id: "typing".into(),
                 needs: Level::Read,
