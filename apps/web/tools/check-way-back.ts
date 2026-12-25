@@ -95,4 +95,24 @@ export const WAY_BACK: Check[] = [
       must((name ?? 0) <= (next ?? 0), `the name ends at ${name}, and what is next to it begins at ${next}`);
     },
   },
+  ...[1440, 1100, 768].map((width): Check => ({
+    name: `bar: nothing hangs over its edge, and the name is there, at ${width}`, at: '/apps/calendar/week/2026-12-21', on: { ...desktop, viewport: { width, height: 800 } },
+    async run(page) {
+      const add = page.getByRole('button', { name: 'New event' });
+      await add.waitFor();
+      await page.waitForTimeout(300);
+      const [bar, button] = [await page.locator('.nb-bar').first().boundingBox(), await add.boundingBox()];
+      must(bar !== null && button !== null && button.x + button.width <= bar.x + bar.width + 1, `the button ends at ${button && button.x + button.width}, and the bar at ${bar && bar.x + bar.width}`);
+      const name = await page.locator('.nb-bar h1').first().evaluate((el) => ({ has: el.clientWidth, needs: el.scrollWidth, says: el.textContent }));
+      must(name.has >= name.needs, `"${name.says}" needs ${name.needs} and has ${name.has}`);
+      // Each view can be reached.
+      const other = page.getByRole('radio', { name: 'Month' });
+      if (await other.count()) await other.click();
+      else {
+        await page.getByRole('button', { name: 'View' }).or(page.getByRole('button', { name: 'Week' })).first().click();
+        await page.getByRole('menuitemcheckbox', { name: 'Month' }).click();
+      }
+      await page.waitForURL(/calendar\/month/);
+    },
+  })),
 ];

@@ -3,8 +3,8 @@
 
 import { type AppScreen, chooseIn, go, replace, toApp, toRef, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, nodeOf, partOf, refOf, refToRecord, useAsk, useClient, useList } from '@node-black/client';
-import { Act, acts, Browse, Canvas, closeMenu, Dialog, Form, Loading, Month, Nothing, OneOf, openMenu, PickOne, say, Screen, Section, show, SomeOf, type Thing, type Values, useClock, useWidth, useWords } from '@node-black/ui';
-import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronLeft, ChevronRight, Copy, FolderSearch, Globe, Layers, Pencil, Plus, Smartphone, Sparkles, Trash2 } from 'lucide-react';
+import { Act, ActMenu, acts, Browse, Canvas, closeMenu, Dialog, Form, Loading, Month, Nothing, OneOf, openMenu, PickOne, say, Screen, Section, show, SomeOf, type Thing, type Values, useClock, useWidth, useWords } from '@node-black/ui';
+import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronDown, ChevronLeft, ChevronRight, Copy, FolderSearch, Globe, Layers, Pencil, Plus, Smartphone, Sparkles, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAnswers } from './answers.ts';
 import { add, answer, move, remove, whichOf } from './change.ts';
@@ -59,6 +59,8 @@ export default function Calendar({ at, open }: AppScreen) {
   const { items: users } = useList('users', {});
   const others = useMemo(() => users.filter((it) => it.id !== me).map((it) => it.id), [users, me]);
   const phone = useWidth() === 'phone';
+  // Beside the small month, the bar has no room for four views in a row.
+  const roomy = useWidth(220) === 'desktop';
   const { now: read, timeZone, hour12 } = useClock();
   const strip = useOfflineStrip();
   const zone = useMemo(() => zoneClock(timeZone), [timeZone]);
@@ -231,7 +233,7 @@ export default function Calendar({ at, open }: AppScreen) {
   // all of it.
   const last = HOURS(view) ? day + COUNT[view] - 1 : view === 'agenda' ? day + 89 : null;
   const band = last === null ? undefined : [zone.toMoment(day * DAY), zone.toMoment(last * DAY)] as const;
-  const title = view === 'year' ? String(year) : `${new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })} ${year}`;
+  const title = view === 'year' ? String(year) : `${new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-GB', { month: roomy || phone ? 'long' : 'short', timeZone: 'UTC' })} ${year}`;
   const grid = { events: drawn, day, now, hour12, chosen, makes: into !== undefined, onDay, onOpen, onMake, onMove, onMenu, onGo: (on: DayNumber) => show_('day', on) };
 
   const marks = useMemo(() => {
@@ -280,7 +282,9 @@ export default function Calendar({ at, open }: AppScreen) {
     <Screen
       title={title} room={lists ? 'normal' : 'full'} acts={all}
       strip={strip ?? waiting}
-      tools={phone ? <Act quiet do={{ ...screen.today, icon: CalendarCheck }} /> : <><Act quiet do={screen.before} /><Act do={screen.today} /><Act quiet do={screen.after} /><OneOf<View> label="View" value={view} onPick={(next) => show_(next, begin(next, aboutDay()))} options={(['day', 'week', 'month', 'agenda'] as const).map((id) => ({ id, name: VIEWS[id] }))} /></>}
+      tools={phone ? <Act quiet do={{ ...screen.today, icon: CalendarCheck }} /> : <><Act quiet do={screen.before} />{roomy ? <Act do={screen.today} /> : <Act quiet do={{ ...screen.today, icon: CalendarCheck }} />}<Act quiet do={screen.after} />{roomy
+        ? <OneOf<View> label="View" value={view} onPick={(next) => show_(next, begin(next, aboutDay()))} options={(['day', 'week', 'month', 'agenda'] as const).map((id) => ({ id, name: VIEWS[id] }))} />
+        : <ActMenu label={VIEWS[view]} icon={ChevronDown} about="View" acts={(Object.keys(VIEWS) as View[]).map((id) => screen[id])} on={undefined} />}</>}
       main={into && <Act main do={{ label: 'New event', icon: Plus, keys: 'C', does: fresh }} />}
       panel={{ ...panel, icon: Layers, ...((phone || draft || one) && { open: side, onOpen: (on: boolean) => (on ? setSide(true) : close()) }) }}
     >

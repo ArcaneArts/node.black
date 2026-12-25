@@ -43,18 +43,28 @@ function useTitle(name: string | null): void {
   }, [name]);
 }
 
-/** On a phone, where the name would be cut off, the faces make room for it.
- * "Share" in the menu opens the same list. */
+/** How much of a long name has to be in sight. A phone has room for little else. */
+const ENOUGH = 180;
+/** Where the name would be cut off or something would hang over the edge, the
+ * bar gives way in steps: first the faces, because "Share" in the menu opens the
+ * same list, and then the words on the main button. */
 function useRoomForName(bar: RefObject<HTMLElement | null>, phone: boolean, again: string): void {
   useLayoutEffect(() => {
     const at = bar.current;
-    if (!at || !phone) return;
+    if (!at) return;
+    const isTight = () => {
+      const [name, does] = [at.querySelector('h1'), at.querySelector('.nb-bar-does')];
+      if (!name || !does) return false;
+      const [is, next, all] = [name, does, at].map((one) => one.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
+      const cut = name.scrollWidth > name.clientWidth + 1 && (phone || name.clientWidth < ENOUGH);
+      return cut || is.right > next.left - 8 || next.right > all.right + 1;
+    };
     const fit = () => {
       at.removeAttribute('data-tight');
-      const [name, does] = [at.querySelector('h1'), at.querySelector('.nb-bar-does')];
-      if (!name || !does) return;
-      const [is, next] = [name.getBoundingClientRect(), does.getBoundingClientRect()];
-      if (name.scrollWidth > name.clientWidth + 1 || is.right > next.left - 8) at.setAttribute('data-tight', '');
+      for (const step of ['faces', 'faces words']) {
+        if (!isTight()) return;
+        at.setAttribute('data-tight', step);
+      }
     };
     fit();
     const size = new ResizeObserver(fit);

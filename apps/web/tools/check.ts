@@ -454,7 +454,7 @@ const CHECKS: Check[] = [
     async run(page) {
       const place = page.locator('.nb-side').getByRole('link', { name: /^Notices/ });
       same((await place.innerText()).replace(/\s+/g, ' '), 'Notices 3', 'count');
-      await page.getByText('wants access to boathouse, 10 times · 10:15').dblclick();
+      await page.getByText('wants access to boathouse, 10 times').dblclick();
       // Whoever is asked wants to answer, so sharing opens.
       await dialog(page).getByText('Share boathouse').waitFor();
       await page.keyboard.press('Escape');

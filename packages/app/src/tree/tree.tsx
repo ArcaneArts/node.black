@@ -75,11 +75,13 @@ export function Tree({ node }: { node: Entry }) {
       dim: shut(one) || (!online && sync === 'online'),
     };
   }, [leadOf, coverOf, liveOf, shut, device, round, online, ago]);
+  // Most of the time nothing is going on, and an empty column only takes the room.
+  const happens = shown.some((one) => liveOf(one) !== undefined);
   const columns = useMemo((): Column<Entry>[] => [
-    { id: 'now', name: 'Right now', size: 'long', matters: 9, of: (one) => { const live = liveOf(one); return live && <Status live={live} />; } },
+    ...(happens ? [{ id: 'now', name: 'Right now', size: 'long', matters: 9, of: (one) => { const live = liveOf(one); return live && <Status live={live} />; } } satisfies Column<Entry>] : []),
     { id: 'at', name: 'Changed', sorts: true, matters: 5, of: (one) => changeOf(one, ago) },
     { id: 'bytes', name: 'Size', size: 'number', sorts: true, matters: 3, of: (one) => { const bytes = bytesOf(one); return one.level === null || bytes === null ? '' : size(bytes); } },
-  ], [liveOf, ago]);
+  ], [liveOf, ago, happens]);
 
   const covers = items.filter((one) => coverOf(one) !== undefined).length;
   const wish = query.get('as');

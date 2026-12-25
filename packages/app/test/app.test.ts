@@ -9,7 +9,7 @@ const { isMade } = await load<typeof import('../src/setup.tsx')>('/src/setup.tsx
 const { arriving, changeOf, sorted } = await load<typeof import('../src/tree/rows.ts')>('/src/tree/rows.ts');
 const { called, letIn, levelsFor } = await load<typeof import('../src/sharing/words.ts')>('/src/sharing/words.ts');
 const { plainly } = await load<typeof import('../src/text.tsx')>('/src/text.tsx');
-const { aboutOf } = await load<typeof import('../src/notices.tsx')>('/src/notices.tsx');
+const { linesOf } = await load<typeof import('../src/notices.tsx')>('/src/notices.tsx');
 const { toInput } = await load<typeof import('../src/call-acts.tsx')>('/src/call-acts.tsx');
 
 const entry = (name: string, more: Partial<Entry> = {}): Entry => ({
@@ -81,10 +81,23 @@ test('a field nobody filled in is not sent, and zero and no are', () => {
   assert.deepEqual(toInput({ title: 'Regatta', where: '', at: null, seats: 0, whole_day: false, note: undefined }), { title: 'Regatta', seats: 0, whole_day: false });
 });
 
-test('a notice says what happened, where, when and how it begins', () => {
-  const notice = { times: 1, name: 'launch.md', who: { user: { id: 'sam', name: 'Sam', avatar: false }, through: null, really: null }, said: { id: 'mentioned', text: 'mentioned you', values: { text: 'Can you open that day, [@Lee](node:lee)?' }, holds: {} } } as unknown as Parameters<typeof aboutOf>[0];
-  assert.equal(aboutOf(notice, 'mentioned you', '9:59 pm'), 'mentioned you · launch.md · 9:59 pm · "Can you open that day, @Lee?"');
-  assert.equal(aboutOf({ ...notice, times: 3, said: { ...notice.said, values: {} } }, 'shared launch.md with you', '9:59 pm'), 'shared launch.md with you, 3 times · 9:59 pm');
+test('a notice says who did what, and then where, when and in which words', () => {
+  type One = Parameters<typeof linesOf>[0];
+  const from = (name: string, text: string, values: object = {}, more: object = {}) => ({ times: 1, name, who: { user: { id: 'sam', name: 'Sam', avatar: false }, through: null, really: null }, said: { id: 'x', text, values, holds: {}, who: null }, ...more }) as unknown as One;
+  /** As the screen does it: the values in their places. */
+  const said: Parameters<typeof linesOf>[1] = (one) => one.text.replace(/\{(\w+)\}/g, (_, name: string) => (name === 'who' ? 'Sam' : String(one.values[name])));
+  const lines = (one: One) => linesOf(one, said, '9:59 pm');
+  assert.deepEqual(lines(from('chat', 'mentioned you: {text}', { text: 'Can you, [@Lee](node:lee)?' })), { name: 'Sam mentioned you', note: 'chat · 9:59 pm · "Can you, @Lee?"' });
+  assert.deepEqual(lines(from('launch.md', 'commented', { text: 'Down is easy.' })), { name: 'Sam commented', note: 'launch.md · 9:59 pm · "Down is easy."' });
+  // The sentence begins with who it was, so the name is not said twice.
+  assert.deepEqual(lines(from('boathouse', '{who} asks you to review {title}', { who: 'sam', title: 'Low tide' })), { name: 'Sam asks you to review Low tide', note: 'boathouse · 9:59 pm' });
+  // It begins with the thing, so who it was stands below.
+  assert.deepEqual(lines(from('bugs', '{title} is yours now', { title: 'Times are cut off' })), { name: 'Times are cut off is yours now', note: 'bugs · Sam · 9:59 pm' });
+  assert.deepEqual(lines(from('answers.md', 'shared {name} with you', { name: 'answers.md' }, { times: 3 })), { name: 'Sam shared answers.md with you, 3 times', note: '9:59 pm' });
+  // A message from one person to another.
+  assert.deepEqual(lines(from('Sam', '{text}', { text: 'Good. Then I do not have to read along' })), { name: 'Sam wrote to you', note: '9:59 pm · "Good. Then I do not have to read along"' });
+  // Nobody did it.
+  assert.deepEqual(lines(from('tasks', '{text}', { text: 'Due yesterday: A page' }, { who: null })), { name: 'Due yesterday: A page', note: 'tasks · 9:59 pm' });
 });
 
 test('Markdown becomes plain words, wherever it is cut off', () => {

@@ -18,7 +18,7 @@ const OFFLINE = 'Needs a connection';
 
 export default function User({ node }: KindScreen) {
   const page = useAccount(node);
-  const { user, map, keeps, manages, avatar, online } = page;
+  const { user, map, keeps, manages, avatar, online, ais } = page;
   const { query } = useRoute();
   const folder = { label: 'Open folder', icon: ArrowRight, id: 'user.files', does: () => go(`${location.pathname}?files`) };
   const connect = () => show((close) => <ConnectHere page={page} onClose={close} />);
@@ -30,7 +30,8 @@ export default function User({ node }: KindScreen) {
   return (
     <NodeScreen
       node={node} people={false} {...(node.level !== null && { acts: [folder] })}
-      {...(keeps && { main: <Act main do={{ label: 'Connect an AI', icon: Plus, not: () => (online ? undefined : OFFLINE), does: connect }} /> })}
+      // With none yet, the page itself begins with it.
+      {...(keeps && (avatar || ais.length > 0) && { main: <Act main do={{ label: 'Connect an AI', icon: Plus, not: () => (online ? undefined : OFFLINE), does: connect }} /> })}
       panel={user && map && (keeps || manages || avatar) && !opens ? { name: 'Account', children: <Side page={page} home={node.ref} quota={node.level === 'admin'} /> } : null}
     >
       {body}
