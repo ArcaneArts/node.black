@@ -258,7 +258,7 @@ impl Inner {
             }
         } else if watched(&place)
             && parent.is_some()
-            && place.trashed.is_none()
+            && place.in_trash().is_none()
             && matches!(what, What::Made | What::Place)
         {
             // They see that it is there, and nothing else about it.
@@ -304,7 +304,9 @@ impl Inner {
         };
         Ok(match &*changed.what {
             "place" => place.holds_nodes && (near() || left()?),
-            "limited" => near(),
+            // What is in the trash is there only for whoever can put it back, and not
+            // for everybody who can open the folder it is in.
+            "limited" => me.sees(place) || place.in_trash().is_none() && near(),
             // Something in it may have been given to them by itself.
             "trashed" => near() || self.has_within(me, place)?,
             // Something that is over already makes no difference.
