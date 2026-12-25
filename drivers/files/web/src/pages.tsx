@@ -15,7 +15,13 @@ const LARGEST = 5;
  * million, and several are there at once. */
 const POINTS = 6_000_000;
 
-export default function Pages({ src, name, not }: { src: string; name: string; not: (why: string) => ReactNode }) {
+export default function Pages({ src, name, not, at = 1 }: {
+  src: string;
+  name: string;
+  not: (why: string) => ReactNode;
+  /** The page somebody came for, such as from a search. */
+  at?: number;
+}) {
   const [file, setFile] = useState<PDFDocumentProxy | null>(null);
   const [size, setSize] = useState<Size>({ width: 210, height: 297 });
   const [wrong, setWrong] = useState<unknown>(null);
@@ -37,7 +43,7 @@ export default function Pages({ src, name, not }: { src: string; name: string; n
   if (!file) return <Loading />;
   return (
     <Canvas reason="The pages of a PDF, which phones do not show themselves" label={name} tall>
-      <Sheets file={file} size={size} name={name} />
+      <Sheets file={file} size={size} name={name} from={at} />
     </Canvas>
   );
 }
@@ -45,7 +51,7 @@ export default function Pages({ src, name, not }: { src: string; name: string; n
 interface Size { width: number; height: number }
 
 // inside a canvas: all pages, and how large they are
-function Sheets({ file, size, name }: { file: PDFDocumentProxy; size: Size; name: string }) {
+function Sheets({ file, size, name, from }: { file: PDFDocumentProxy; size: Size; name: string; from: number }) {
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
@@ -139,11 +145,15 @@ function Sheets({ file, size, name }: { file: PDFDocumentProxy; size: Size; name
   };
   const go = (page: number) => inner.current?.children[page - 1]?.scrollIntoView({ block: 'start' });
 
+  // Again when another result of the same search is chosen.
+  const ready = wide > 0;
+  useLayoutEffect(() => { if (ready && from > 1) go(from); }, [ready, from]);
+
   return (
     <div className="pag fil-whole">
       <div ref={box} className="pag-all" tabIndex={0} aria-label={name} onScroll={look}>
         <div ref={inner} className="pag-in" style={{ width: `${zoom * 100}%` }}>
-          {wide > 0 && Array.from({ length: file.numPages }, (_, i) => <Sheet key={i} file={file} number={i + 1} size={size} wide={wide * zoom} onGo={go} />)}
+          {ready && Array.from({ length: file.numPages }, (_, i) => <Sheet key={i} file={file} number={i + 1} size={size} wide={wide * zoom} onGo={go} />)}
         </div>
       </div>
       {file.numPages > 1 && <span className="pag-at nb-glass" aria-live="polite">{at} of {file.numPages}</span>}
