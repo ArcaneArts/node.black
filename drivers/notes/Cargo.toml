@@ -14,6 +14,7 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 
 [dev-dependencies]
 nbk-driver-test.workspace = true
+serde_json.workspace = true
 tokio.workspace = true
 
 [lints]

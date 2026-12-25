@@ -154,4 +154,19 @@ export const CASES: readonly Case[] = [
     await page.getByText('No connection.').waitFor();
   } },
   { id: 'lost', to: '/at/projects/nowhere' },
+  { id: 'notes', to: '/apps/notes' },
+  { id: 'notes-one', to: '/apps/notes/ropes' },
+  { id: 'notes-journal', to: '/apps/notes/day', then: async (page) => {
+    const tab = page.getByRole('tab', { name: 'Journal' });
+    if (await tab.count()) await tab.click();
+  } },
+  { id: 'notes-write', to: '/apps/notes', then: async (page) => {
+    await page.getByRole('button', { name: 'Write something down' }).click();
+    await page.getByRole('dialog').getByRole('textbox').fill('The lamp at the end of the jetty is out');
+  } },
+  { id: 'notes-linked', to: '/node/ropes' },
+  { id: 'notes-offline', to: '/apps/notes', then: async (page) => {
+    await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
+    await page.getByText('No connection.').first().waitFor();
+  } },
 ];

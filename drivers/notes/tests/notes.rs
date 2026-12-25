@@ -159,3 +159,18 @@ async fn the_search_sees_words_links_and_tags() {
     };
     assert_eq!((of("open"), of("done")), (Some(1), Some(1)));
 }
+
+/// The screens are made for one manifest. This keeps the copy they have in step
+/// with the driver.
+#[test]
+fn the_screens_know_this_manifest() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/web/stand-in/manifest.json");
+    let now = serde_json::to_string_pretty(&Notes.manifest()).unwrap() + "\n";
+    if std::env::var_os("UPDATE").is_some() {
+        std::fs::write(path, &now).unwrap();
+    }
+    assert!(
+        std::fs::read_to_string(path).unwrap_or_default() == now,
+        "run this again with UPDATE=1 to give the screens the new manifest"
+    );
+}

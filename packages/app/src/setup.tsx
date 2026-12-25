@@ -4,11 +4,11 @@
 import { type Entry, hasPath, type Kind, type Me, type Part, pathOf, refInto, refWith, type Status, useAsk, useClient } from '@node-black/client';
 import type { Lead, Live, Sync } from '@node-black/ui';
 import { File, Folder, FolderLock } from 'lucide-react';
-import { type ComponentType, createContext, type LazyExoticComponent, lazy, type ReactNode, useContext, useMemo, useSyncExternalStore } from 'react';
+import { type ComponentType, createContext, type LazyExoticComponent, lazy, type ReactNode, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { Device } from './device.ts';
 import type { Auth } from './sign-in/auth.ts';
 import type { AddressOf, AppWeb, DriverWeb, KindWeb, Lazy } from './driver.ts';
-import { toApp, toPath, toRef } from './route.ts';
+import { go, toApp, toPath, toRef, useRoute } from './route.ts';
 
 interface Setup {
   drivers: readonly DriverWeb[];
@@ -120,14 +120,39 @@ export function useAddress(): (node: Pick<Entry, 'ref' | 'above' | 'name' | 'kin
   const { appOf, web } = useKinds();
   const { only } = useSetup();
   return useMemo(() => (node, { query = '', at = WHOLE } = {}) => {
-    const app = web(node.kind)?.screen ? undefined : appOf(node.kind);
-    if (app && (!only || app.id === only)) return `${toApp(app.id)}?open=${encodeURIComponent(at.kind === 'node' ? node.ref : refWith(node.ref, at))}`;
+    const app = appOf(node.kind);
+    // A program that is only this app has no better place for what it is about.
+    if (app && (only ? app.id === only : !web(node.kind)?.screen)) return `${toApp(app.id)}?open=${encodeURIComponent(at.kind === 'node' ? node.ref : refWith(node.ref, at))}`;
     if (!hasPath(node)) return `${toRef(at.kind === 'node' ? node.ref : refWith(node.ref, at))}${query && `?${query}`}`;
     const path = pathOf(node);
     if (at.kind === 'path') return toPath(`${path}/${at.path}`, query);
     const on = at.kind === 'record' ? `on=${encodeURIComponent(at.type)}/${encodeURIComponent(at.id)}` : '';
     return toPath(path, [on, query].filter(Boolean).join('&'));
   }, [appOf, web, only]);
+}
+
+/** Where a link to a node leads. An app shows what is of its own kind itself, so
+ * going from one note to the next does not leave the notes. Anything else opens
+ * at its own address. */
+export function useWay(): (ref: string, kind: string | undefined) => string {
+  const { appOf } = useKinds();
+  const { only } = useSetup();
+  const route = useRoute();
+  const here = only ?? (route.is === 'app' ? route.app : undefined);
+  return useCallback((ref, kind) => (here !== undefined && kind !== undefined && appOf(kind)?.id === here ? `${toApp(here)}?open=${encodeURIComponent(ref)}` : toRef(ref)), [appOf, here]);
+}
+
+/** Follows a link to a node. The same function for as long as it is on screen. */
+export function useVisit(): (ref: string) => void {
+  const client = useClient();
+  const way = useWay();
+  const now = useRef(way);
+  now.current = way;
+  return useCallback((ref) => {
+    const known = client.entry(ref);
+    if (known) go(now.current(ref, known.kind));
+    else void client.ask('get', { ref }).catch(() => undefined).then((node) => go(now.current(ref, node?.kind)));
+  }, [client]);
 }
 
 /** Where things are on this device, and what keeps them. */

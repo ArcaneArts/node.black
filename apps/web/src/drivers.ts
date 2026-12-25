@@ -4,6 +4,7 @@ import type { DriverWeb } from '@node-black/app';
 import chat from '@node-black/chat-web';
 import files from '@node-black/files-web';
 import mail from '@node-black/mail-web';
+import notes from '@node-black/notes-web';
 import users from '@node-black/users';
 
-export const DRIVERS: readonly DriverWeb[] = [files, users, mail, chat];
+export const DRIVERS: readonly DriverWeb[] = [files, users, notes, mail, chat];

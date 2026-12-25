@@ -7,6 +7,7 @@ import type { Page } from 'playwright';
 import { CHAT } from './check-chat.ts';
 import { FILE } from './check-file.ts';
 import { MAIL } from './check-mail.ts';
+import { NOTES } from './check-notes.ts';
 import { SIGN_IN } from './check-sign-in.ts';
 import { USER } from './check-user.ts';
 
@@ -379,4 +380,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...FILE, ...MAIL, ...USER, ...SIGN_IN, ...CHAT], await start((to) => to.slice(1), { mode: 'made-up' }));
+await runChecks([...CHECKS, ...FILE, ...MAIL, ...NOTES, ...USER, ...SIGN_IN, ...CHAT], await start((to) => to.slice(1), { mode: 'made-up' }));

@@ -1,8 +1,8 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
 // ?plug=off, ?slow, ?out, ?tasks for lists that mail can add to, ?big for an
-// inbox with that many conversations, and ?large for a channel with 100,000
-// messages.
+// inbox with that many conversations, ?notes for that many more notes, and
+// ?large for a channel with 100,000 messages.
 // Never part of what a server sends.
 
 import { type Auth, madeUpDevice, Start } from '@node-black/app';
@@ -10,6 +10,7 @@ import { withChannels } from '@node-black/chat-web/stand-in';
 import { memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
 import { withMail } from '@node-black/mail-web/stand-in';
+import { withNotes } from '@node-black/notes-web/stand-in';
 import exampleCalendar from '@node-black/example-calendar-web';
 import type { Sync } from '@node-black/ui';
 import { DRIVERS } from './drivers.ts';
@@ -17,7 +18,7 @@ import { madeUp } from './made-up.ts';
 
 const asked = new URLSearchParams(location.search);
 /** What drivers bring to the made-up organization. */
-const filled = (all: World): World => withChannels(THEN, asked.has('large'))(withMail(all, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
+const filled = (all: World): World => withChannels(THEN, asked.has('large'))(withMail(withNotes(all, { now: THEN, many: Number(asked.get('notes') ?? 0) }), { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
 let isOut = asked.has('out') || location.pathname.startsWith('/invite/');
 const signedOut = () => new Problem({ error: 'signed_out' });

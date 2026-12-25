@@ -2465,6 +2465,7 @@ dependencies = [
  "nbk-driver",
  "nbk-driver-test",
  "pulldown-cmark",
+ "serde_json",
  "tokio",
 ]
 

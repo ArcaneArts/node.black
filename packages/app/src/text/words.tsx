@@ -5,7 +5,7 @@ import { type Doing, type Entry, Problem, useAsk, useClient, useGoing } from '@n
 import { type Editor, PageChanges, type Quote, TextEditor, weave } from '@node-black/editor';
 import { Canvas, Loading, NotHere, Nothing, say } from '@node-black/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useMe } from '../setup.tsx';
+import { useMe, useVisit } from '../setup.tsx';
 import { NodeCard, textHosts } from '../text.tsx';
 import { Changes } from './changes.tsx';
 import type { FileVersion } from './versions.ts';
@@ -51,8 +51,9 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
   const old = useAsk('read', past ? { ref: node.ref, rev: past.rev } : null).data;
   const older = useAsk('read', before ? { ref: node.ref, rev: before.rev } : null).data;
   const client = useClient();
+  const visit = useVisit();
   const folder = node.above.at(-1)?.ref;
-  const hosts = useMemo(() => textHosts(client, node), [client, folder]);
+  const hosts = useMemo(() => textHosts(client, node, visit), [client, folder, visit]);
   const { editor, change, save } = useSaving(node, data, onSaving);
   const show = useMemo(() => (what === 'page' ? { kind: 'page' as const, ...hosts } : { kind: what, name: node.name }), [what, hosts, node.name]);
   // What it said when it was opened. After that the editor has it.

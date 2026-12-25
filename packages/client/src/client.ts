@@ -1,6 +1,7 @@
 // What a screen talks to. It keeps answers up to date while somebody looks at
 // them, shows a change at once, and takes it back if the server says no.
 
+import { elsewhere, holdsWork, LATER } from './elsewhere.ts';
 import { type Answer, type Entry, type Event, type Input, type OpId, OPERATIONS, type Undone } from './generated.ts';
 import { born, type Guess, guessFor, type Known, newEntry, withNew } from './guess.ts';
 import type { Keep } from './keep.ts';
@@ -62,6 +63,9 @@ export interface ClientOptions {
   keep: Keep;
   /** A change was refused after the screen had shown it. */
   onProblem?: (problem: Error, change: { op: OpId; input: Record<string, unknown> }) => void;
+  /** Something written without a connection could not go where it was meant to,
+   * and was put here instead. */
+  onElsewhere?: (made: Entry) => void;
   /** Nobody is signed in any more: they signed out, or were cut off. */
   onSignedOut?: () => void;
   /** Something was undone, perhaps not all of it. */
@@ -131,6 +135,13 @@ interface Pending {
   waits: boolean;
   quiet: boolean;
   waiting: boolean;
+  /** The server could not take it. It is tried again with the next
+   * connection, and when the app starts. */
+  stuck?: boolean;
+  /** From an earlier time the app was open. */
+  woken?: boolean;
+  /** Something woken that this was written on top of, so it has that in it. */
+  over?: Pending | undefined;
   at: number;
   progress: number | undefined;
   resolve: (answer: unknown) => void;
@@ -167,6 +178,9 @@ export class Client {
   private readonly tails = new Map<string, Promise<unknown>>();
   private flushing = false;
   private last: number | undefined;
+  /** When the latest change was made. No two have the same time, so that they
+   * are sent in the order they were made, also after closing the app. */
+  private latest = 0;
   private seen = 0;
   private readonly listeners = new Set<() => void>();
   private moving: readonly Moving[] = [];
@@ -194,6 +208,7 @@ export class Client {
     const stopWatching = this.wire.watch({ on: [], after: null }, (event) => this.happened(event));
     const stopOnline = this.wire.online.subscribe(() => {
       if (this.wire.online.get()) {
+        for (const one of this.pending) one.stuck = false;
         void this.flush();
         for (const one of this.held.values()) if (one.old || one.error instanceof Unreachable) this.refresh(one, 0);
       }
@@ -250,7 +265,8 @@ export class Client {
     void this.fetch(held, true);
   }
 
-  /** Asks once. Without a connection it answers with what this device has. */
+  /** Asks once. Without a connection it answers with what this device has, and
+   * with what was done on it since. */
   async ask<O extends OpId>(op: O, input: Input<O>): Promise<Answer<O>> {
     try {
       const answer = await this.wire.run(op, input);
@@ -258,7 +274,9 @@ export class Client {
       return answer;
     } catch (e) {
       if (!(e instanceof Unreachable)) throw e;
-      const kept = this.held.get(keyOf(op, input))?.base ?? (await this.kept(keyOf(op, input)))?.base;
+      const mine = new Held(op, input);
+      mine.base = this.held.get(mine.key)?.base ?? (await this.kept(mine.key))?.base;
+      const kept = this.guessed(mine);
       if (kept === undefined) throw e;
       return kept as Answer<O>;
     }
@@ -284,8 +302,9 @@ export class Client {
     if (options.onDone) done.then(options.onDone, () => {});
     const pending: Pending = {
       request, op, input: sent, bytes: options.bytes, guess: options.guess ?? guessFor(op, input, this.known),
-      waits: options.waits ?? WAITS.has(op), quiet: options.quiet ?? false, waiting: false, at: this.now(), progress: options.bytes ? 0 : undefined, resolve, reject,
+      waits: options.waits ?? WAITS.has(op), quiet: options.quiet ?? false, waiting: false, at: this.latest = Math.max(this.now(), this.latest + 1), progress: options.bytes ? 0 : undefined, resolve, reject,
     };
+    if (op === 'write') pending.over = this.pending.find((one) => one.woken && one.op === 'write' && one.input.ref === sent.ref);
     // Whatever is done to it next can look it up already.
     const made = op === 'create' ? newEntry(input as Input<'create'>, this.known) : null;
     if (made) this.entries.set(nodeOf(made.ref), made);
@@ -298,8 +317,7 @@ export class Client {
   private undo(pending: Pending, done: Promise<unknown>): void {
     if (pending.waiting) {
       // Nobody has heard of it yet.
-      void this.keep.remove(`change:${pending.at}:${pending.request}`);
-      this.drop(pending);
+      this.forget(pending);
       pending.reject(new Error('Undone before it was sent'));
       return;
     }
@@ -310,7 +328,7 @@ export class Client {
   }
 
   private async send(pending: Pending): Promise<void> {
-    if (pending.waits && (!this.wire.online.get() || this.pending.some((one) => one.waiting && one !== pending))) return this.wait(pending);
+    if (pending.waits && (!this.wire.online.get() || this.pending.some((one) => one.waiting && !one.stuck && one !== pending))) return this.wait(pending);
     const target = String(pending.input.ref ?? pending.input.in ?? pending.op);
     const before = this.tails.get(target) ?? Promise.resolve();
     const run = before.then(() => this.attempt(pending));
@@ -334,17 +352,54 @@ export class Client {
       return true;
     } catch (thrown) {
       const e = thrown instanceof Error ? thrown : new Error(String(thrown));
-      if (e instanceof Unreachable && pending.waits) {
-        if (!pending.waiting) await this.wait(pending);
+      const signedOut = e instanceof Problem && e.wrong.error === 'signed_out';
+      // Being signed out is no answer to what was written. It is sent once the
+      // same person is back.
+      if ((e instanceof Unreachable || signedOut) && pending.waits) {
+        if (!pending.waiting) await this.wait(pending, !signedOut);
+        if (signedOut) this.options.onSignedOut?.();
         return false;
       }
-      this.drop(pending);
-      void this.keep.remove(`change:${pending.at}:${pending.request}`);
+      if (pending.waiting && e instanceof Problem) {
+        if (await this.goElsewhere(pending, e)) return this.attempt(pending);
+        if (LATER.has(e.wrong.error) && holdsWork(pending)) {
+          pending.stuck = true;
+          this.told();
+          pending.reject(e);
+          this.options.onProblem?.(e, { op: pending.op, input: pending.input });
+          return true;
+        }
+      }
+      this.forget(pending);
       pending.reject(e);
-      if (e instanceof Problem && e.wrong.error === 'signed_out') this.options.onSignedOut?.();
+      if (signedOut) this.options.onSignedOut?.();
       if (!pending.quiet) this.options.onProblem?.(e, { op: pending.op, input: pending.input });
       return true;
     }
+  }
+
+  /** Puts something that waited where it can go. It keeps its place in the row,
+   * because what waits behind it may be about it. */
+  private async goElsewhere(pending: Pending, e: Problem): Promise<boolean> {
+    const mine = `node:${this.me}`;
+    if (!this.known.entry(mine)) await this.ask('get', { ref: mine } as Input<'get'>).catch(() => {});
+    const input = elsewhere({ ...pending, woken: pending.woken ?? false }, e.wrong, this.known, newId);
+    if (!input) return false;
+    const { op, at, bytes, request: before, resolve, reject } = pending;
+    const request = newId();
+    // First kept, then forgotten, so that it is never in neither place.
+    await this.keep.set(`change:${at}:${request}`, { op: 'create', input, bytes, at, request });
+    await this.keep.remove(`change:${at}:${before}`);
+    const told = (answer: unknown) => { const made = entryIn(answer); if (made) this.options.onElsewhere?.(made); };
+    Object.assign(pending, { op: 'create', input, request, guess: guessFor('create', input, this.known) });
+    if (op === 'create') pending.resolve = (answer) => { resolve(answer); told(answer); };
+    else {
+      // The page that wrote it hears that it was not saved there.
+      reject(e);
+      Object.assign(pending, { resolve: told, reject: () => {} });
+    }
+    this.changed();
+    return true;
   }
 
   /** It went through. What was a guess is taken as true until the answers are
@@ -367,8 +422,9 @@ export class Client {
       }
     }
     this.learn(pending.input, answer);
-    this.drop(pending);
-    void this.keep.remove(`change:${pending.at}:${pending.request}`);
+    // Written later on the same page, so it has that in it.
+    if (pending.op === 'write') for (const one of this.pending) if (one !== pending && one.stuck && one.op === 'write' && one.input.ref === pending.input.ref) this.forget(one);
+    this.forget(pending);
     pending.resolve(answer);
   }
 
@@ -377,14 +433,24 @@ export class Client {
     this.changed();
   }
 
+  /** The same, and it is not kept on this device either. */
+  private forget(pending: Pending): void {
+    void this.keep.remove(`change:${pending.at}:${pending.request}`).catch(() => {});
+    this.drop(pending);
+  }
+
   /** Keeps a change on this device until there is a connection. */
-  private async wait(pending: Pending): Promise<void> {
+  private async wait(pending: Pending, send = true): Promise<void> {
     pending.waiting = true;
     pending.progress = undefined;
+    const older = pending.over && this.pending.includes(pending.over) ? pending.over : undefined;
+    if (older) pending.input = { ...pending.input, base: older.input.base };
     this.told();
     const { op, input, bytes, at, request } = pending;
     try {
-      await this.keep.set(`change:${at}:${request}`, { op, input, bytes, at, request });
+      // What it is about, for a name if it has to go somewhere else.
+      const about = typeof input.ref === 'string' ? this.known.entry(input.ref) : undefined;
+      await this.keep.set(`change:${at}:${request}`, { op, input, bytes, at, request, about });
     } catch (e) {
       // If it cannot be kept it must not look as if it was.
       this.drop(pending);
@@ -393,7 +459,8 @@ export class Client {
       this.options.onProblem?.(error, { op, input });
       return;
     }
-    if (this.wire.online.get()) void this.flush();
+    if (older) this.forget(older);
+    if (send && this.wire.online.get()) void this.flush();
   }
 
   /** Sends what waited, in the order it was made. */
@@ -401,7 +468,8 @@ export class Client {
     if (this.flushing) return;
     this.flushing = true;
     try {
-      for (let next = this.pending.find((one) => one.waiting); next && this.wire.online.get(); next = this.pending.find((one) => one.waiting)) {
+      const first = () => this.pending.find((one) => one.waiting && !one.stuck);
+      for (let next = first(); next && this.wire.online.get(); next = first()) {
         if (!(await this.attempt(next))) break;
       }
     } finally {
@@ -415,9 +483,11 @@ export class Client {
     if (typeof seen === 'number') this.seen = Math.max(this.seen, seen);
     const kept = await this.keep.all('change:').catch(() => []);
     const woken = kept.flatMap(([, value]): Pending[] => {
-      const { op, input, bytes, at, request } = value as Pick<Pending, 'op' | 'input' | 'bytes' | 'at' | 'request'>;
+      const { op, input, bytes, at, request, about } = value as Pick<Pending, 'op' | 'input' | 'bytes' | 'at' | 'request'> & { about?: Entry };
+      if (about && !this.known.entry(about.ref)) this.entries.set(nodeOf(about.ref), about);
       if (this.pending.some((one) => one.request === request)) return [];
-      return [{ op, input, bytes, at, request, guess: guessFor(op, input as Input<OpId>, this.known), waits: true, quiet: false, waiting: true, progress: undefined, resolve: () => {}, reject: () => {} }];
+      this.latest = Math.max(this.latest, at);
+      return [{ op, input, bytes, at, request, guess: guessFor(op, input as Input<OpId>, this.known), waits: true, quiet: false, waiting: true, woken: true, progress: undefined, resolve: () => {}, reject: () => {} }];
     });
     if (woken.length > 0) {
       this.pending = [...woken, ...this.pending];
