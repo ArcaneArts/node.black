@@ -212,11 +212,6 @@ pub async fn change(book: &Book<'_>, event: &Record, given: &Fields) -> Result<O
                 "only whoever made this event can change that",
             ));
         }
-        if nobody && let Some(me) = &book.cx.caller.user {
-            for part in &mut whole.series.parts {
-                part.fields.insert("by".into(), me.clone().into());
-            }
-        }
         if private { whole.hide() } else { whole.show() }
     }
     let wish = Wish {
@@ -294,11 +289,12 @@ pub async fn finish(
     letters: bool,
 ) -> Result<Outcome> {
     let before = old.records();
-    let moved = moves(&old.series, &new.series);
+    let all_moved = moves(&old.series, &new.series);
+    let moved = all_moved || own_times(&old.series) != own_times(&new.series);
     let gone = new.series.parts.is_empty() || new.series.target(one.key).is_err();
     // One time that moved keeps the answers for all of them. The guests hear
     // about it, and can say something else for that one.
-    if moved && !gone && which != Which::One {
+    if all_moved && !gone && which != Which::One {
         new.ask_again(cx.caller.user.as_deref());
     }
     stamp(&mut new, &before, cx.now);
@@ -326,7 +322,10 @@ pub async fn finish(
         let id = &new.series.parts[after.part].id;
         out.reply = json!({ "id": id, "key": after.key.map(|k| k.to_string()) });
     }
-    if !old.is_theirs() && !old.guests.is_empty() {
+    // Nobody hears about a private event from us, and no letter with an address
+    // on it lies here for others to read.
+    let quiet = old.is_private() || new.is_private();
+    if !quiet && !old.is_theirs() && !old.guests.is_empty() {
         let values = tell::sentence(seen, at);
         let (kept, taken) = sheets_to_tell(&old, &new, which, one);
         let mut people = old.people(None);
@@ -341,22 +340,32 @@ pub async fn finish(
             _ => true,
         });
     }
+    if new.is_private() && !old.is_private() {
+        // What still waits says the title, and who was asked.
+        let waiting = Query::of("letter", 0).only("event", Is::Equal, new.series.line.clone());
+        let gone = cx.all(waiting).await?.into_iter().map(|l| Change::Remove {
+            kind: l.kind,
+            id: l.id,
+        });
+        out.changes.extend(gone);
+    }
     out.changes.extend(changes);
     Ok(out)
 }
 
-/// Whether anything that was there falls at another time now.
+/// The times of a series that are at a time of their own.
+fn own_times(series: &Series) -> Vec<(Key, Timing)> {
+    let own = series.own.iter();
+    own.filter_map(|(key, own)| Some((*key, own.timing.clone()?)))
+        .collect()
+}
+
+/// Whether a whole series falls at another time now, or a later part of it.
 fn moves(old: &Series, new: &Series) -> bool {
     let part = |p: &Part| {
         new.parts
             .iter()
             .any(|n| n.id == p.id && n.timing != p.timing)
-    };
-    let times = |s: &Series| -> Vec<_> {
-        s.own
-            .iter()
-            .filter_map(|(k, o)| Some((*k, o.timing.clone()?)))
-            .collect()
     };
     // A new part starts where the old one would have been, unless it moved.
     let split = |p: &Part| {
@@ -364,7 +373,7 @@ fn moves(old: &Series, new: &Series) -> bool {
             && p.since
                 .is_some_and(|k| old.find(k).is_none_or(|o| o.planned != p.timing))
     };
-    old.parts.iter().any(part) || new.parts.iter().any(split) || times(old) != times(new)
+    old.parts.iter().any(part) || new.parts.iter().any(split)
 }
 
 /// What guests should have now, and what they should no longer have.
@@ -421,6 +430,13 @@ fn all_sheets(whole: &Whole) -> Vec<Sheet> {
 pub fn stamp(whole: &mut Whole, before: &[Record], now: Time) {
     let find = |kind: &str, id: &str| before.iter().find(|r| r.kind == kind && r.id == id);
     let line = whole.series.line.clone();
+    // Nobody is told that something personal changed, so the event has to say it,
+    // or another device of the same person never asks.
+    let of = |all: &[Record]| -> Vec<Record> {
+        let hidden = all.iter().filter(|r| r.kind == "detail");
+        hidden.cloned().collect()
+    };
+    let mut hidden = of(before) != of(&whole.records());
     let mark = |fields: &mut Fields, old: Option<&Record>| {
         fields.insert("touched".into(), now.into());
         if let Some(old) = old {
@@ -430,7 +446,7 @@ pub fn stamp(whole: &mut Whole, before: &[Record], now: Time) {
     };
     for part in &mut whole.series.parts {
         let (new, old) = (part.record(&line), find("event", &part.id));
-        if old != Some(&new) {
+        if old != Some(&new) || std::mem::take(&mut hidden) {
             mark(&mut part.fields, old);
         }
     }
@@ -541,6 +557,9 @@ pub async fn uninvite(book: &Book<'_>, event: &Record, given: &Fields) -> Result
         whole.remove_guest(&guest);
         gone.push(guest);
     }
+    if whole.is_private() {
+        stamp(&mut whole, &before, cx.now);
+    }
     let mut out = Outcome {
         changes: difference(&before, &whole.records()),
         ..Outcome::default()
@@ -552,6 +571,9 @@ pub async fn uninvite(book: &Book<'_>, event: &Record, given: &Fields) -> Result
         .series
         .first()
         .ok_or_else(|| Error::not_found("this event"))?;
+    if whole.is_private() {
+        return Ok(say(out, "changed", &whole, &one));
+    }
     let values = tell::sentence(&whole, &one);
     tell::note(&mut out, &tell::UNINVITED, &gone, &values);
     tell::guests(
@@ -574,6 +596,14 @@ pub async fn answer(book: &Book<'_>, event: &Record, given: &Fields) -> Result<O
         .clone()
         .ok_or_else(|| Error::unsupported("an answer of nobody"))?;
     let mut whole = Whole::of(book, event).await?;
+    let host = whole.organizer().filter(|_| whole.is_theirs());
+    if whole.is_private() && host.is_some_and(|host| host.user.is_none()) {
+        return Err(Error::bad_input(
+            "answer",
+            "would lie here as a letter that others can read, and this event is private. \
+             Answer the mail it came with",
+        ));
+    }
     let before = whole.records();
     let key = input.key()?;
     let one = whole.series.target(key)?;
@@ -659,10 +689,8 @@ fn reply(whole: &Whole, one: &Occurrence, key: Option<Key>, cx: &Cx) -> Sheet {
         ..Guest::default()
     };
     // Under the address that was invited, or nobody there knows who this is.
-    let invited = whole.series.parts[one.part]
-        .fields
-        .get("me")
-        .and_then(Value::as_str);
+    let part = &sheet.series.parts[0].fields;
+    let invited = part.get("me").and_then(Value::as_str);
     let invited = invited.map(|e| Guest {
         email: Some(e.to_owned()),
         ..Guest::default()

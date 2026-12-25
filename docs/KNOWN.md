@@ -157,6 +157,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - One event with a reminder of its own has it for all its times.
 - Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
 - `understand` and `quick_add` know English only.
+- A private event keeps the ID that another program gave it, and everybody who can read the calendar sees that ID. Some programs put the name of a server in it.
+- When an event becomes private, lines written before that in the activity and the history still say its old title. Everybody could read it then.
+- An invitation from somebody here does not show what the other people here have answered. Only the calendar it came from does.
 - The page of a file does not show the events in an `.ics` file yet. What draws them is ready.
 - An invitation leaves an inbox only when somebody opens the calendar and sends it. Nothing sends it by itself.
 - The block of a new event says "New event" until it is saved.
@@ -318,6 +321,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - When many people from many networks guess passwords at once, a person signing in for the first time from a new browser may be told to wait a few seconds and try again, because password checks use a lot of memory and only a few run at once. A browser that signed in before, and anybody already signed in, has a lane of its own and is never held up by guessing.
 - A program that signs in with a key, such as a Git or calendar app, and anybody holding a link, is remembered only while the server runs, not across a restart the way a signed-in browser is. So just after a restart, while a stranger guesses the tries of that one account or link from many places, the program or the holder may be told to wait, at most half a minute at a time, until one try gets through and it is remembered again. Its own network's tries are counted apart, so the guessing from elsewhere only delays it and cannot shut it out.
 - Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
+- Only the number of connections limits how many Git programs run on the server at once. There is no limit for one account. Pushes to one repository take turns, but somebody with a key can keep many running for different ones.
 - A connection that takes nothing of what the server sends for five minutes is closed. Bytes in either direction count, so a slow download, a long clone or a long push is fine as long as something keeps moving.
 - Reading the text of a crafted office file (a tiny `.docx` whose XML is enormous) can take up to half a gigabyte in the reader, and the few readers that run at once can be busy with it for several seconds. Somebody with Read on a folder that holds such a file could ask for its text many times and make everyone's file reads wait a few seconds. The readers are limited in number and memory, so it ends. This is in `nbk-formats`.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.

@@ -790,6 +790,54 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "organizer",
+              "name": "Address of who invited",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "organizer_name",
+              "name": "Who invited",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "organizer_user",
+              "name": "User who invited",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "me",
+              "name": "Address that was invited",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "guests",
+              "name": "Guests",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "extra",
+              "name": "Kept from the file",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "personal": true,
