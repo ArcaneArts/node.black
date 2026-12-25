@@ -1,0 +1,33 @@
+-14 09:30 mika I made this one for everything about the launch. Files are in the folder next to it, dates in the calendar.
+-14 09:34 dana [brief] Start with the [launch brief]({{ref /launch/launch brief.md}}). If something is not in there, it is not happening.
+-14 09:35 +👍 brief ines
+-13 14:10 mika Shot list for Noor is ready: [Shots we need]({{ref /launch/shot list.md}}). Lee, are you ok with being in one? From far away.
+-13 14:26 lee If you do not see my face
+-13 14:27 mika You will be a hat
+-12 10:15 jo [ask] What do I tell people who want to pay a part now?
+-12 10:31 ines >ask No money before the launch. They get on the list, that is all.
+-12 10:33 jo >ask Two of them were quite sure about it
+-12 10:40 dana >ask Then they are quite sure in three weeks too
+-11 15:00 ines Prices are in the [price list]({{ref /launch/price list.csv}}). Please copy from there and not from each other.
+-9 11:20 mika [poster] Poster, first try. The boat is too small and I know it. [poster.svg]({{ref /launch/poster.svg}})
+-9 11:28 dana >poster I like the bird
+-9 11:31 lee >poster The oars are on backwards
+-9 11:32 mika >poster they are not
+-9 11:40 mika >poster ok they are
+-7 08:10 mika Fog! Noor is on the jetty since six.
+-7 08:11 +😍 dana
+-6 10:20 claude [price] I put the price of the finished boat into the brief. It was missing there.
+-6 10:44 ines >price It says 4,690 there. The list says 4,900.
+-6 10:46 claude >price You are right. I took it from an older draft of the website and not from the list. I will use the list from now on.
+-6 10:52 dana >price I took it out again. Prices live in one place.
+-6 10:53 +👍 price ines
+-4 13:05 mika Poster again. Bigger boat, oars the right way around.
+-4 13:06 +👏 lee
+-2 16:30 dana [letter] Draft of the letter to the 212. Read it like someone who has forgotten that they signed up: [letter]({{ref /launch/letter to the waiting list.md}})
+-2 16:52 jo >letter "Ten in the morning" twice. And I would say what a kit is.
+-2 17:01 sam >letter The link to the test rows does not lead anywhere yet. It will on {{day 8}}.
+~95 claude I changed two things in the letter: one sentence about the kit, as Jo asked, and "ten in the morning" is only there once. Everything else is as Dana wrote it.
+~90 dana Good. Leave the last line alone, please, it is my favorite.
+~36 mika [@Sam]({{ref /users/sam}}) which size do you want for the picture at the top? Noor asks because of the evening shot.
+~22 sam 2400 wide, and nothing important on the right side. The text goes there.
+~21 +👍 mika
