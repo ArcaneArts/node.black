@@ -1,0 +1,2795 @@
+{
+  "id": "repository",
+  "version": "0.0.0",
+  "contract": 0,
+  "kinds": [
+    {
+      "id": "repository",
+      "name": "Repository",
+      "backing": "owned",
+      "sync": "own",
+      "extensions": [],
+      "input": [
+        {
+          "id": "main",
+          "name": "Main branch",
+          "holds": "text",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "readme",
+          "name": "Begin with a README",
+          "holds": "bool",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "bundle",
+          "name": "From a Git bundle",
+          "holds": "blob",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        }
+      ],
+      "records": [
+        {
+          "id": "tip",
+          "fields": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "commit",
+              "name": "Commit",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "moved",
+              "name": "Moved",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "by",
+              "name": "By",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "about",
+          "fields": [
+            {
+              "id": "main",
+              "name": "Main branch",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "rule",
+          "fields": [
+            {
+              "id": "branches",
+              "name": "Branches",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "keep_history",
+              "name": "Commits cannot be taken out",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "keep",
+              "name": "Cannot be removed",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "through_pull",
+              "name": "Changes only through a pull request",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "approvals",
+              "name": "Approvals needed",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "fresh",
+              "name": "New commits need new approvals",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "checks",
+              "name": "Checks that have to pass",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ways",
+              "name": "Ways to merge",
+              "holds": {
+                "many": {
+                  "one_of": [
+                    "merge",
+                    "squash",
+                    "rebase"
+                  ]
+                }
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "except",
+              "name": "Except for",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "pull",
+          "fields": [
+            {
+              "id": "number",
+              "name": "Number",
+              "holds": "number",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "author",
+              "name": "Author",
+              "holds": "user",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "from",
+              "name": "From",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "into",
+              "name": "Into",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "head",
+              "name": "Newest commit",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "base",
+              "name": "Split at",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "state",
+              "name": "State",
+              "holds": {
+                "one_of": [
+                  "open",
+                  "merged",
+                  "closed"
+                ]
+              },
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "draft",
+              "name": "Draft",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "reviewers",
+              "name": "Reviewers",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "labels",
+              "name": "Labels",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "opened",
+              "name": "Opened",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "changed",
+              "name": "Changed",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "ended",
+              "name": "Ended",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "by",
+              "name": "Ended by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "merged",
+              "name": "Merged as",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "how",
+              "name": "Merged by",
+              "holds": {
+                "one_of": [
+                  "merge",
+                  "squash",
+                  "rebase"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "review",
+          "fields": [
+            {
+              "id": "pull",
+              "name": "Pull request",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "who",
+              "name": "Who",
+              "holds": "user",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "says",
+              "name": "Says",
+              "holds": {
+                "one_of": [
+                  "approved",
+                  "changes",
+                  "comment"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "commit",
+              "name": "At",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "into",
+              "name": "Into",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "counts",
+              "name": "Counts",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": "who",
+          "file": null
+        },
+        {
+          "id": "check",
+          "fields": [
+            {
+              "id": "commit",
+              "name": "Commit",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "state",
+              "name": "State",
+              "holds": {
+                "one_of": [
+                  "waiting",
+                  "running",
+                  "passed",
+                  "failed",
+                  "skipped"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "link",
+              "name": "Link",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "by",
+              "name": "Reported by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "release",
+          "fields": [
+            {
+              "id": "tag",
+              "name": "Tag",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "commit",
+              "name": "Commit",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "draft",
+              "name": "Draft",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "early",
+              "name": "Not for everyone yet",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "author",
+              "name": "By",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "release_file",
+          "fields": [
+            {
+              "id": "release",
+              "name": "Release",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file",
+              "name": "File",
+              "holds": "blob",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "mirror",
+          "fields": [
+            {
+              "id": "address",
+              "name": "Address",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "user",
+              "name": "Name there",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "state",
+              "name": "State",
+              "holds": {
+                "one_of": [
+                  "fine",
+                  "apart",
+                  "stuck"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "why",
+              "name": "Why",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Last time",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "again",
+              "name": "Next time",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "sent",
+              "name": "Sent",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "viewed",
+          "fields": [
+            {
+              "id": "pull",
+              "name": "Pull request",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "path",
+              "name": "Path",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "contents",
+              "name": "Contents",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        }
+      ],
+      "actions": [
+        {
+          "id": "branches",
+          "name": "List branches",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "named",
+              "name": "Named",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "against",
+              "name": "Compare with",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "skip",
+              "name": "Skip",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "limit",
+              "name": "At most",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "tags",
+          "name": "List tags",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "commits",
+          "name": "List commits",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "from",
+              "name": "From",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "without",
+              "name": "Without",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "after",
+              "name": "After",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "limit",
+              "name": "At most",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "commit",
+          "name": "Show a commit",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "at",
+              "name": "Branch or commit",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "history",
+          "name": "History of a file",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "at",
+              "name": "Branch or commit",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "path",
+              "name": "Path",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "skip",
+              "name": "Skip",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "limit",
+              "name": "At most",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "find_commits",
+          "name": "Search history",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "at",
+              "name": "Branch or commit",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "path",
+              "name": "Path",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "message",
+              "name": "Message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "author",
+              "name": "Author",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "changed",
+              "name": "Added or removed",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "since",
+              "name": "Since",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "until",
+              "name": "Until",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "skip",
+              "name": "Skip",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "limit",
+              "name": "At most",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "compare",
+          "name": "Compare",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "base",
+              "name": "Base",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "head",
+              "name": "Head",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "changes",
+          "name": "Changed files",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "from",
+              "name": "From",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "To",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "skip",
+              "name": "Skip",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "limit",
+              "name": "At most",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "diff",
+          "name": "Changed lines",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "old",
+              "name": "Old contents",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "new",
+              "name": "New contents",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "around",
+              "name": "Lines around",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "lines",
+              "name": "At most",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ignore_spaces",
+              "name": "Ignore spaces",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "blame",
+          "name": "Who wrote this",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "at",
+              "name": "Branch or commit",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "path",
+              "name": "Path",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "line",
+              "name": "From line",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "count",
+              "name": "Lines",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "search",
+          "name": "Search code",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "at",
+              "name": "Branch or commit",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "pattern",
+              "name": "Is a pattern",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "exact",
+              "name": "Capital letters matter",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "word",
+              "name": "Whole words",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "inside",
+              "name": "Only in",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "skip",
+              "name": "Skip",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "limit",
+              "name": "At most",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "find_files",
+          "name": "Find files",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "at",
+              "name": "Branch or commit",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "words",
+              "name": "Words",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "limit",
+              "name": "At most",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "last_changes",
+          "name": "Last change of each file",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "at",
+              "name": "Branch or commit",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "path",
+              "name": "Path",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "write_file",
+          "name": "Write a file",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": true,
+          "input": [
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file",
+              "name": "File",
+              "holds": "blob",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "seen",
+              "name": "The commit you saw",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "message",
+              "name": "Message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "remove_file",
+          "name": "Remove a file",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": true,
+          "input": [
+            {
+              "id": "seen",
+              "name": "The commit you saw",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "message",
+              "name": "Message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "move_file",
+          "name": "Move a file",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": true,
+          "input": [
+            {
+              "id": "to",
+              "name": "New path",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "seen",
+              "name": "The commit you saw",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "message",
+              "name": "Message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "write_files",
+          "name": "Change several files",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "branch",
+              "name": "Branch",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "seen",
+              "name": "The commit you saw",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "message",
+              "name": "Message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "make_branch",
+          "name": "New branch",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "from",
+              "name": "From",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "rename_branch",
+          "name": "Rename branch",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "New name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "remove_branch",
+          "name": "Remove branch",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "make_tag",
+          "name": "New tag",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "message",
+              "name": "Message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "remove_tag",
+          "name": "Remove tag",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "set_main",
+          "name": "Make this the main branch",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "add_rule",
+          "name": "Protect branches",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "branches",
+              "name": "Branches",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "keep_history",
+              "name": "Commits cannot be taken out",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "keep",
+              "name": "Cannot be removed",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "through_pull",
+              "name": "Changes only through a pull request",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "approvals",
+              "name": "Approvals needed",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "fresh",
+              "name": "New commits need new approvals",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "checks",
+              "name": "Checks that have to pass",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ways",
+              "name": "Ways to merge",
+              "holds": {
+                "many": {
+                  "one_of": [
+                    "merge",
+                    "squash",
+                    "rebase"
+                  ]
+                }
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "except",
+              "name": "Except for",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "change_rule",
+          "name": "Change protection",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": "rule",
+          "below": false,
+          "input": [
+            {
+              "id": "branches",
+              "name": "Branches",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "keep_history",
+              "name": "Commits cannot be taken out",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "keep",
+              "name": "Cannot be removed",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "through_pull",
+              "name": "Changes only through a pull request",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "approvals",
+              "name": "Approvals needed",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "fresh",
+              "name": "New commits need new approvals",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "checks",
+              "name": "Checks that have to pass",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ways",
+              "name": "Ways to merge",
+              "holds": {
+                "many": {
+                  "one_of": [
+                    "merge",
+                    "squash",
+                    "rebase"
+                  ]
+                }
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "except",
+              "name": "Except for",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_rule",
+          "name": "Remove protection",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": "rule",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "open_pull",
+          "name": "New pull request",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "from",
+              "name": "From",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "into",
+              "name": "Into",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "draft",
+              "name": "Draft",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "reviewers",
+              "name": "Reviewers",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "labels",
+              "name": "Labels",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "change_pull",
+          "name": "Edit",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "pull",
+          "below": false,
+          "input": [
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "into",
+              "name": "Into",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "draft",
+              "name": "Draft",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "reviewers",
+              "name": "Reviewers",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "labels",
+              "name": "Labels",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "close_pull",
+          "name": "Close",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "pull",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "reopen_pull",
+          "name": "Open again",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "pull",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "pull_state",
+          "name": "Can it be merged",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "pull",
+          "below": false,
+          "input": [
+            {
+              "id": "how",
+              "name": "How",
+              "holds": {
+                "one_of": [
+                  "merge",
+                  "squash",
+                  "rebase"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "conflicts",
+          "name": "Conflicts",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "pull",
+          "below": false,
+          "input": [
+            {
+              "id": "how",
+              "name": "How",
+              "holds": {
+                "one_of": [
+                  "merge",
+                  "squash",
+                  "rebase"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "solved",
+              "name": "Answers to conflicts",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "follow_lines",
+          "name": "Where these lines are now",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "pull",
+          "below": false,
+          "input": [
+            {
+              "id": "places",
+              "name": "Places",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "review",
+          "name": "Review",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "pull",
+          "below": false,
+          "input": [
+            {
+              "id": "says",
+              "name": "Says",
+              "holds": {
+                "one_of": [
+                  "approved",
+                  "changes",
+                  "comment"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "seen",
+              "name": "The commit you saw",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "view_file",
+          "name": "Seen",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "pull",
+          "below": false,
+          "input": [
+            {
+              "id": "path",
+              "name": "Path",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "contents",
+              "name": "Contents",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "on",
+              "name": "Seen",
+              "holds": "bool",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "merge_pull",
+          "name": "Merge",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "pull",
+          "below": false,
+          "input": [
+            {
+              "id": "how",
+              "name": "How",
+              "holds": {
+                "one_of": [
+                  "merge",
+                  "squash",
+                  "rebase"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "seen",
+              "name": "The commit you saw",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "message",
+              "name": "Message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "solved",
+              "name": "Answers to conflicts",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "catch_up_pull",
+          "name": "Bring up to date",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "pull",
+          "below": false,
+          "input": [
+            {
+              "id": "solved",
+              "name": "Answers to conflicts",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "message",
+              "name": "Message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "apply_suggestions",
+          "name": "Apply",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "pull",
+          "below": false,
+          "input": [
+            {
+              "id": "suggestions",
+              "name": "Suggestions",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "message",
+              "name": "Message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "report_check",
+          "name": "Report a check",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "commit",
+              "name": "Commit",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "state",
+              "name": "State",
+              "holds": {
+                "one_of": [
+                  "waiting",
+                  "running",
+                  "passed",
+                  "failed",
+                  "skipped"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "link",
+              "name": "Link",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "make_release",
+          "name": "New release",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "tag",
+              "name": "Tag",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "draft",
+              "name": "Draft",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "early",
+              "name": "Not for everyone yet",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "change_release",
+          "name": "Edit",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "release",
+          "below": false,
+          "input": [
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "draft",
+              "name": "Draft",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "early",
+              "name": "Not for everyone yet",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_release",
+          "name": "Remove",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "release",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "add_release_file",
+          "name": "Add a file",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "release",
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file",
+              "name": "File",
+              "holds": "blob",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_release_file",
+          "name": "Remove",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "release_file",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "release_notes",
+          "name": "What is new",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "since",
+              "name": "Since",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "unfinished",
+          "name": "Your unfinished work",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "set_mirror",
+          "name": "Copy to another host",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "address",
+              "name": "Address",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "user",
+              "name": "Name there",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "password",
+              "name": "Password or key",
+              "holds": "secret",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "remove_mirror",
+          "name": "Stop copying",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        }
+      ],
+      "activity": [
+        {
+          "id": "made",
+          "text": "made the repository"
+        },
+        {
+          "id": "imported",
+          "text": "brought in {branches} branches"
+        },
+        {
+          "id": "pushed",
+          "text": "pushed {count} commits to {name}"
+        },
+        {
+          "id": "pushed_one",
+          "text": "pushed a commit to {name}"
+        },
+        {
+          "id": "rewrote",
+          "text": "replaced commits on {name}"
+        },
+        {
+          "id": "made_branch",
+          "text": "made the branch {name}"
+        },
+        {
+          "id": "removed_branch",
+          "text": "removed the branch {name}"
+        },
+        {
+          "id": "renamed_branch",
+          "text": "renamed the branch {name} to {to}"
+        },
+        {
+          "id": "made_tag",
+          "text": "made the tag {name}"
+        },
+        {
+          "id": "moved_tag",
+          "text": "moved the tag {name}"
+        },
+        {
+          "id": "removed_tag",
+          "text": "removed the tag {name}"
+        },
+        {
+          "id": "moved_many",
+          "text": "changed {count} branches and tags"
+        },
+        {
+          "id": "wrote",
+          "text": "changed {files} on {name}"
+        },
+        {
+          "id": "took_back",
+          "text": "took back a change to {name}"
+        },
+        {
+          "id": "set_main",
+          "text": "made {main} the main branch"
+        },
+        {
+          "id": "opened",
+          "text": "opened pull request {number}, {title}"
+        },
+        {
+          "id": "changed_pull",
+          "text": "changed pull request {number}, {title}"
+        },
+        {
+          "id": "closed",
+          "text": "closed pull request {number}, {title}"
+        },
+        {
+          "id": "reopened",
+          "text": "opened pull request {number} again, {title}"
+        },
+        {
+          "id": "merged",
+          "text": "merged pull request {number}, {title}"
+        },
+        {
+          "id": "approved",
+          "text": "approved pull request {number}, {title}"
+        },
+        {
+          "id": "wants_changes",
+          "text": "wants changes to pull request {number}, {title}"
+        },
+        {
+          "id": "reviewed",
+          "text": "wrote about pull request {number}, {title}"
+        },
+        {
+          "id": "caught_up",
+          "text": "brought pull request {number} up to date, {title}"
+        },
+        {
+          "id": "applied",
+          "text": "applied suggestions to pull request {number}, {title}"
+        },
+        {
+          "id": "checked",
+          "text": "reported {name} on {short}: {state}"
+        },
+        {
+          "id": "released",
+          "text": "released {title}"
+        },
+        {
+          "id": "changed_release",
+          "text": "changed the release {title}"
+        },
+        {
+          "id": "removed_release",
+          "text": "removed the release {title}"
+        },
+        {
+          "id": "added_file",
+          "text": "added {name} to the release {title}"
+        },
+        {
+          "id": "removed_file",
+          "text": "removed {name} from a release"
+        },
+        {
+          "id": "mirrored",
+          "text": "set up a copy at {address}"
+        },
+        {
+          "id": "unmirrored",
+          "text": "stopped the copy at {address}"
+        },
+        {
+          "id": "mirror_done",
+          "text": "brought the copy at {address} in step"
+        },
+        {
+          "id": "mirror_stuck",
+          "text": "could not bring the copy at {address} in step"
+        },
+        {
+          "id": "protected",
+          "text": "protected {branches}"
+        },
+        {
+          "id": "changed_rule",
+          "text": "changed the protection of {branches}"
+        },
+        {
+          "id": "unprotected",
+          "text": "stopped protecting {branches}"
+        }
+      ],
+      "runners": [
+        {
+          "id": "tidy",
+          "when": "changed"
+        },
+        {
+          "id": "mirror",
+          "when": "changed",
+          "beside": true
+        }
+      ],
+      "provides": [
+        {
+          "shape": "changes",
+          "record": "pull",
+          "fields": {
+            "at": "opened",
+            "from": "author",
+            "state": "state",
+            "title": "title"
+          }
+        }
+      ],
+      "notices": [
+        {
+          "id": "mentioned",
+          "text": "{who} mentioned you in {title}: {text}",
+          "reaches": false
+        },
+        {
+          "id": "asked",
+          "text": "{who} asks you to review {title}",
+          "reaches": false
+        },
+        {
+          "id": "approved",
+          "text": "{who} approved {title}",
+          "reaches": false
+        },
+        {
+          "id": "wants_changes",
+          "text": "{who} wants changes to {title}",
+          "reaches": false
+        },
+        {
+          "id": "reviewed",
+          "text": "{who} wrote about {title}",
+          "reaches": false
+        },
+        {
+          "id": "merged",
+          "text": "{title} was merged",
+          "reaches": false
+        },
+        {
+          "id": "closed",
+          "text": "{title} was closed",
+          "reaches": false
+        },
+        {
+          "id": "failed",
+          "text": "{name} failed on {title}",
+          "reaches": false
+        },
+        {
+          "id": "mirror_stuck",
+          "text": "The copy at {address} is not in step",
+          "reaches": false
+        }
+      ],
+      "live": [],
+      "defined_by": null,
+      "holds_nodes": false,
+      "settings": [],
+      "tucked": false,
+      "copy_last": [
+        "unfinished",
+        "objects"
+      ]
+    }
+  ]
+}

@@ -857,7 +857,7 @@ async fn the_past_of_a_file() {
     };
     write("one\ntwo\nthree\n", "First").await;
     write("one\ntwo\nthree\nfour\n", "Second").await;
-    let input = json!({ "to": "main/b.txt", "message": "Call it b" });
+    let input = json!({ "to": "b.txt", "message": "Call it b" });
     act_at(&rig, "move_file", "main/a.txt", input)
         .await
         .unwrap();
@@ -877,4 +877,17 @@ async fn the_past_of_a_file() {
     assert_eq!(end, []);
     let gone = driver().past(&cx, "gone/b.txt", None, 5).await;
     assert!(matches!(gone, Err(Error::NotFound { .. })), "{gone:?}");
+}
+
+/// The screens are tried on made-up data with this manifest.
+#[test]
+fn the_manifest_for_the_web_is_this_one() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/web/stand-in/manifest.json");
+    let mine = serde_json::to_string_pretty(&driver().manifest()).unwrap() + "\n";
+    if std::env::var_os("WRITE_MANIFEST").is_some() {
+        std::fs::write(path, &mine).unwrap();
+    }
+    let there = std::fs::read_to_string(path).unwrap_or_default();
+    let how = "run WRITE_MANIFEST=1 cargo test -p nbk-repository --test driver manifest";
+    assert!(there == mine, "it is out of date: {how}");
 }

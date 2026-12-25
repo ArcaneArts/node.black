@@ -72,6 +72,11 @@ pub fn manifest() -> Manifest {
         version: env!("CARGO_PKG_VERSION").into(),
         contract: CONTRACT,
         kinds: vec![Kind {
+            input: vec![
+                text("main", "Main branch"),
+                yes("readme", "Begin with a README"),
+                FieldDef::new("bundle", "From a Git bundle", Holds::Blob),
+            ],
             // Everything else in the folder is found through these. Unfinished
             // work needs the objects too, so it goes before them.
             copy_last: vec!["unfinished".into(), "objects".into()],

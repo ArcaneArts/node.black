@@ -7,7 +7,8 @@ import { DAY, type DayNumber, HOUR, partsOf, toDate, weekday, type ZoneClock } f
 import { daysOf, isLong, type Placed } from '../events.ts';
 import { type Bar, layBars, layDay } from '../layout.ts';
 import { Event, type Look, timeOf } from './block.tsx';
-import { type Held, nudge, type Spot, type Times, useDrag } from './drag.ts';
+import { type Held, type Spot, type Times, useDrag } from './drag.ts';
+import { hands } from './hands.ts';
 import { useStops } from './stops.ts';
 import './grid.css';
 
@@ -34,6 +35,7 @@ export interface GridProps {
   onMake: (times: Times, box: DOMRect | null) => void;
   onMove: (one: Placed, times: Times) => void;
   onMenu: (one: Placed, at: { x: number; y: number }) => void;
+  onRemove: (one: Placed) => void;
   /** Pressed the name of a day. */
   onGo: (day: DayNumber) => void;
 }
@@ -45,7 +47,7 @@ export const ghost = (held: Held): Placed => ({
 });
 
 // inside a canvas: days beside each other with their hours
-export function Hours({ events, day, count, now, hour12, chosen, makes, zones, onDay, onOpen, onMake, onMove, onMenu, onGo }: GridProps & {
+export function Hours({ events, day, count, now, hour12, chosen, makes, zones, onDay, onOpen, onMake, onMove, onMenu, onRemove, onGo }: GridProps & {
   count: number;
   /** The clocks down the side. The first is the one events are placed by. */
   zones: readonly ZoneClock[];
@@ -134,21 +136,6 @@ export function Hours({ events, day, count, now, hour12, chosen, makes, zones, o
   const moving = useMemo(() => (held ? ghost(held) : null), [held]);
   const movingLong = moving !== null && isLong(moving);
 
-  // Enter on something that has the focus. A pointer has done its work already.
-  const onPress = (event: React.MouseEvent) => {
-    const block = event.detail === 0 ? (event.target as HTMLElement).closest<HTMLElement>('[data-uid]') : null;
-    const one = block && find(block.dataset.uid ?? '');
-    if (one) onOpen(one, block.getBoundingClientRect());
-  };
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    const uid = (event.target as HTMLElement).closest<HTMLElement>('[data-uid]')?.dataset.uid;
-    const one = uid === undefined ? undefined : find(uid);
-    const times = one && nudge(event, one);
-    if (!one || !times) return;
-    event.preventDefault();
-    onMove(one, times);
-  };
-
   // Larger and smaller hours, the way a trackpad zooms.
   useEffect(() => {
     const el = box.current;
@@ -178,7 +165,7 @@ export function Hours({ events, day, count, now, hour12, chosen, makes, zones, o
   );
   const heldBar = moving && movingLong ? layBars([moving], chunk, 28 * 4)[0] : undefined;
   return (
-    <div ref={box} className="cal-hours" {...stops} onKeyDown={onKeyDown} onClick={onPress} style={{ '--side': `${side}px`, '--hour': `${hour}px` } as React.CSSProperties}>
+    <div ref={box} className="cal-hours" {...stops} {...hands({ find, byHand: stops.onPointerDown, onOpen, onMove, onMenu, onRemove })} style={{ '--side': `${side}px`, '--hour': `${hour}px` } as React.CSSProperties}>
       <div className="cal-wide" style={{ width: side + REACH * 2 * wide, height: top + hour * 24 }}>
         <div className="cal-head" style={{ height: top }}>
           <div className="cal-corner" data-still>
