@@ -54,6 +54,21 @@ impl RefChange {
     }
 }
 
+/// One time a branch or tag moved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Move {
+    /// Where it was.
+    pub old: Option<Id>,
+    /// Where it went.
+    pub new: Option<Id>,
+    /// Who did it, as [`used_by`](Repo::used_by) said.
+    pub by: String,
+    /// When, in seconds since 1970.
+    pub time: i64,
+    /// The reason that was given.
+    pub why: String,
+}
+
 /// A branch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Branch {
@@ -354,6 +369,50 @@ impl Repo {
             .collect())
     }
 
+    /// Every branch and tag by its full name, and what it points to.
+    pub fn refs(&self) -> Result<BTreeMap<String, Id>> {
+        let mut all = BTreeMap::new();
+        for prefix in [HEADS, TAGS] {
+            let names = self.names(prefix)?.into_iter();
+            all.extend(names.map(|(name, id)| (format!("{prefix}{name}"), id)));
+        }
+        Ok(all)
+    }
+
+    /// How a branch or tag got from `since` to where it is, the latest move at
+    /// the end. Everything Git remembers if it was never at `since`, and nothing
+    /// for one that is gone.
+    pub fn moves(&self, full: &str, since: Option<Id>) -> Result<Vec<Move>> {
+        let name = full_name(full)?;
+        let file = self.folder.join("logs").join(name);
+        let text = match std::fs::read(&file) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            text => text.map_err(|e| Error::disk(&file, &e))?,
+        };
+        let mut moves = Vec::new();
+        for line in text.lines().rev() {
+            // Two IDs, a person, and then why.
+            let (about, why) = line.split_once_str(b"\t").unwrap_or((line, b""));
+            let (Some(old), Some(new)) = (about.get(..40), about.get(41..81)) else {
+                continue;
+            };
+            let (old, new) = (Id::from_git(old)?, Id::from_git(new)?);
+            if new.is_some() && new == since {
+                break;
+            }
+            let person = Person::read(about.get(82..).unwrap_or_default(), None);
+            moves.push(Move {
+                old,
+                new,
+                by: person.email,
+                time: person.time,
+                why: why.to_str_lossy().into_owned(),
+            });
+        }
+        moves.reverse();
+        Ok(moves)
+    }
+
     /// Every name there is, to compare new ones with.
     pub(super) fn known(&self) -> Result<Known> {
         let mut known = Known::default();
@@ -387,9 +446,15 @@ impl Repo {
         if input.is_empty() {
             return Ok(());
         }
-        let run = self
-            .run("update-ref")
-            .args(["--create-reflog", "-m", why, "-z", "--stdin"]);
+        // Nearly without a time limit. Git moves many names one after the other,
+        // and stopping it in the middle would leave half of them moved.
+        let run = self.run("update-ref").within(run::LONG).args([
+            "--create-reflog",
+            "-m",
+            why,
+            "-z",
+            "--stdin",
+        ]);
         match run.input(input).output() {
             Ok(_) => self.flush_refs(changes),
             Err(e @ Error::Git { .. }) => Err(self.why_not(changes)?.unwrap_or(e)),

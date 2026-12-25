@@ -1,0 +1,26 @@
+[package]
+name = "nbk-search"
+description = "Finds things in node.black by their names and their text, and only what somebody may open"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nbk-core.workspace = true
+nbk-driver.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { workspace = true, features = ["time"] }
+
+[lints]
+workspace = true

@@ -32,7 +32,7 @@ await Promise.all([desktop, phone].flatMap((size) => (['light', 'dark'] as const
     } catch (e) {
       wrong.push(`${name}: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`);
     }
-    await page.screenshot({ path: `${folder}${name}.png` });
+    await page.screenshot({ path: `${folder}${name}.png`, timeout: 60_000 });
     await page.context().close();
   }
 })));

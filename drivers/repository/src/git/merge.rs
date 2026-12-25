@@ -38,12 +38,17 @@ pub struct Merge<'a> {
     pub from: Id,
     /// How.
     pub how: How,
+    /// Whose work it is, for a merge or a squash. A rebase keeps the authors it
+    /// finds.
+    pub author: &'a Person,
     /// Who does it.
     pub by: &'a Person,
     /// The message. A rebase keeps the messages it finds.
     pub message: &'a str,
     /// Answers to conflicts that came up before.
     pub solved: &'a [Solved],
+    /// Noted down with the move of the branch, see [`moves`](Repo::moves).
+    pub why: &'a str,
 }
 
 /// The answer to a conflict: what the files should be. Every path in
@@ -153,17 +158,20 @@ enum Planned {
 }
 
 impl Repo {
-    /// Tries a merge and throws the result away.
-    pub fn check_merge(&self, into: Id, from: Id, how: How) -> Result<Check> {
+    /// Tries a merge, with the answers there are so far, and throws the result
+    /// away.
+    pub fn check_merge(&self, into: Id, from: Id, how: How, solved: &[Solved]) -> Result<Check> {
         let nobody = Person::default();
         let merge = Merge {
             into: "",
             seen: into,
             from,
             how,
+            author: &nobody,
             by: &nobody,
             message: "",
-            solved: &[],
+            solved,
+            why: "",
         };
         Ok(match self.plan(&self.scratch()?, &merge)? {
             Planned::Commit(_) => Check::Clean,
@@ -187,7 +195,7 @@ impl Repo {
         };
         scratch.keep()?;
         let change = RefChange::branch(merge.into, Some(merge.seen), Some(commit));
-        self.change(&[change], "merge")?;
+        self.change(&[change], merge.why)?;
         Ok(Merged::Done(commit))
     }
 
@@ -220,7 +228,7 @@ impl Repo {
             "" => format!("Merge {}", from.short()),
             message => message.to_owned(),
         };
-        let commit = scratch.commit(folder, &parents, merge.by, merge.by, &message)?;
+        let commit = scratch.commit(folder, &parents, merge.author, merge.by, &message)?;
         Ok(Planned::Commit(commit))
     }
 

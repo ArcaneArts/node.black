@@ -22,7 +22,8 @@ export function Headline({ children }: { children: ReactNode }) {
 }
 /** A few words with a fill behind them. `full` is stronger. */
 export function Mark({ children, full = false }: { children: ReactNode; full?: boolean }) {
-  return <mark className="nb-mark" data-full={full || undefined}>{children}</mark>;
+  const words = [children].flat().map((one) => (typeof one === 'string' || typeof one === 'number' ? String(one) : '')).join('');
+  return <mark className="nb-mark" data-full={full || undefined} data-short={(words.length > 0 && words.length < 27) || undefined}>{children}</mark>;
 }
 /** A name or a word that matters. */
 export function Strong({ children }: { children: ReactNode }) {

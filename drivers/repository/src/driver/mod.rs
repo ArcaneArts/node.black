@@ -1,0 +1,223 @@
+//! The `repository` kind.
+//!
+//! # Where the truth is
+//!
+//! Branches, tags and commits are in the node's folder, which is an ordinary
+//! bare repository. The records say what was last seen there: one `tip` for each
+//! branch and tag. So everything that lives on records works for branches too:
+//! live updates, history, undo, the activity list. After every change to the
+//! folder the records are brought in line, either by the action that made it or
+//! by [`settle`](Driver::settle).
+//!
+//! # Paths below the node
+//!
+//! `main/src/lib.rs` is a file on a branch, and `9fceb02…/src/lib.rs` the same
+//! file at one commit, for links that must not change. A branch name can have a
+//! `/` in it. That is never unclear, because Git allows no branch `fix` next to
+//! `fix/login`.
+
+mod access;
+mod actions;
+mod door;
+mod kind;
+mod look;
+mod pulls;
+mod reviewing;
+mod tips;
+
+use crate::git::{self, Git, Id, Person, Repo, RepoPath};
+use nbk_driver::*;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// Adds the `repository` kind.
+#[derive(Default)]
+pub struct Repositories {
+    /// Pushes whose client went away. Not state: it only makes `settle` wait for
+    /// the few that Git is still finishing.
+    left: Arc<door::Left>,
+}
+
+impl From<git::Error> for Error {
+    fn from(e: git::Error) -> Self {
+        use git::Error as G;
+        let why = e.to_string();
+        match e {
+            G::NotFound { what } => Self::NotFound { what },
+            G::Changed { name, .. } => Self::Conflict {
+                what: tips::short(&name).to_owned(),
+            },
+            G::BadInput { what, why } => Self::bad_input(what, why),
+            G::Taken { .. } => Self::bad_input("name", why),
+            G::Unrelated | G::TooBig { .. } => Self::bad_input("commit", why),
+            G::NoGit { .. } | G::OldGit { .. } | G::TookTooLong { .. } | G::Connection { .. } => {
+                Self::Unavailable { what: why }
+            }
+            G::NotARepository { .. } | G::Damaged { .. } | G::Disk { .. } | G::Git { .. } => {
+                Self::broken(why)
+            }
+        }
+    }
+}
+
+/// Does something that waits for the disk or for Git, where waiting is allowed.
+async fn wait<T: Send + 'static>(
+    work: impl FnOnce() -> git::Result<T> + Send + 'static,
+) -> Result<T> {
+    match tokio::task::spawn_blocking(work).await {
+        Ok(done) => Ok(done?),
+        Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
+        Err(_) => Err(Error::broken("the program is ending")),
+    }
+}
+
+/// The repository of this node, used by whoever is calling.
+async fn open(cx: &Cx) -> Result<Repo> {
+    let folder = cx.folder().await?;
+    let who = cx.caller.user.clone().unwrap_or_else(|| "nobody".into());
+    wait(move || Ok(Git::default().open(&folder)?.used_by(&who))).await
+}
+
+/// The caller as Git knows people.
+fn person(cx: &Cx) -> Person {
+    let time = cx.now.div_euclid(1000);
+    let moment = jiff::Timestamp::from_second(time).unwrap_or_default();
+    let zone = moment.in_tz(&cx.caller.zone).ok();
+    Person {
+        name: cx.caller.name.clone(),
+        email: cx.caller.email.clone(),
+        time,
+        offset: zone.map_or(0, |z| z.offset().seconds() / 60),
+    }
+}
+
+/// Splits `feature/x/src/lib.rs` into the commit of the branch and the rest.
+fn below(repo: &Repo, at: &str) -> git::Result<(String, Id, RepoPath)> {
+    let nothing = || git::Error::NotFound { what: at.into() };
+    let ends = at.match_indices('/').map(|(end, _)| end).chain([at.len()]);
+    for end in ends {
+        let (name, rest) = at.split_at(end);
+        let id = match name.parse::<Id>() {
+            Ok(id) if repo.commit(id).is_ok() => Some(id),
+            _ => repo.branch(name)?,
+        };
+        if let Some(id) = id {
+            let path = rest.parse().map_err(|_| nothing())?;
+            return Ok((name.to_owned(), id, path));
+        }
+    }
+    Err(nothing())
+}
+
+#[async_trait]
+impl Driver for Repositories {
+    fn manifest(&self) -> Manifest {
+        kind::manifest()
+    }
+
+    async fn create(&self, cx: &Cx, input: Fields) -> Result<Outcome> {
+        actions::create(cx, &input).await
+    }
+
+    async fn act(&self, cx: &Cx, call: &Call) -> Result<Outcome> {
+        if look::is_look(&call.action) {
+            return look::look(cx, call).await;
+        }
+        actions::act(cx, call).await
+    }
+
+    async fn undo(&self, cx: &Cx, back: Vec<Change>) -> Result<Outcome> {
+        tips::undo(cx, back).await
+    }
+
+    async fn check(&self, cx: &Cx, edits: &[Edit]) -> Result<()> {
+        access::check(cx, edits)?;
+        pulls::check(cx, edits).await?;
+        tips::check(cx, edits).await
+    }
+
+    async fn settle(&self, cx: &Cx) -> Result<Outcome> {
+        self.left.wait(&cx.node.id).await;
+        let repo = open(cx).await?;
+        let (repo, _) = wait(move || {
+            // A lock older than this belongs to nobody. It is what is left when
+            // the computer lost power, and would block a branch for good.
+            let gone = repo.clear_leftovers(Duration::from_secs(10))?;
+            Ok((repo, gone))
+        })
+        .await?;
+        tips::settle(cx, repo).await
+    }
+
+    async fn list(
+        &self,
+        cx: &Cx,
+        at: &str,
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Thing>> {
+        look::list(open(cx).await?, at.into(), after.map(Into::into), limit).await
+    }
+
+    async fn read(&self, cx: &Cx, at: &str) -> Result<Body> {
+        let (repo, at) = (open(cx).await?, at.to_owned());
+        look::read(repo, at).await
+    }
+
+    fn answers(&self, ask: &Ask) -> Option<Level> {
+        door::answers(ask)
+    }
+
+    async fn answer(&self, cx: &Cx, ask: Ask) -> Result<Answer> {
+        door::answer(cx, ask, &self.left).await
+    }
+
+    async fn run(&self, cx: &Cx, runner: &str, memo: Value) -> Result<Outcome> {
+        if runner != kind::TIDY {
+            return Err(Error::unsupported(format!("runner {runner}")));
+        }
+        actions::tidy(cx, memo).await
+    }
+
+    async fn scrape(&self, cx: &Cx, item: &Item) -> Result<Vec<Piece>> {
+        look::scrape(cx, item).await
+    }
+
+    async fn stats(&self, cx: &Cx) -> Result<Vec<Stat>> {
+        let mut stats = Vec::new();
+        for (id, name, prefix) in [
+            ("branches", "Branches", tips::HEADS),
+            ("tags", "Tags", tips::TAGS),
+        ] {
+            // The first name that comes after all of these.
+            let (from, to) = (prefix, format!("{}0", prefix.trim_end_matches('/')));
+            let query = Query::of(kind::TIP, 0)
+                .only("name", Is::AtLeast, from)
+                .only("name", Is::Below, to);
+            stats.push(Stat {
+                id: id.into(),
+                name: name.into(),
+                count: cx.count(&query).await?,
+            });
+        }
+        let open = Query::of(kind::PULL, 0).only("state", Is::Equal, "open");
+        stats.push(Stat {
+            id: "pulls".into(),
+            name: "Open pull requests".into(),
+            count: cx.count(&open).await?,
+        });
+        Ok(stats)
+    }
+
+    async fn health(&self, cx: &Cx) -> Result<Health> {
+        let repo = open(cx).await?;
+        let git = wait(move || Ok(repo.git().version())).await?;
+        Ok(match git {
+            Ok(_) => Health::Fine,
+            Err(e) => Health::Stuck {
+                why: e.to_string(),
+                fix: None,
+            },
+        })
+    }
+}
