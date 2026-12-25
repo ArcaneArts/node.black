@@ -637,6 +637,8 @@ A driver picks one. The core does the queueing, retrying, progress and "Always s
 
 Changes made offline wait. Actions do not, unless the driver says it is safe. An email can wait in the outbox. A server restart that arrives six hours late is worse than an error.
 
+What somebody wrote offline must not end with a no. Hours later the folder may be in the trash, the name taken, or somebody else may have saved the same file. The app in a browser then puts it beside the other version, as `plan (from sam).md`, or into that person's own folder, and says where. If the server is full or broken, it stays on the device and is sent again with the next connection.
+
 ### What a device holds
 
 A device has a small database of its own and a folder with contents, in [`crates/nbk-sync`](../crates/nbk-sync/src/lib.rs). An app talks to it in the same language as to the server, so it does not have to know which of the two answers. What is here is answered at once. What can be changed here is changed at once, and waits in a queue on disk until the server has confirmed it.
@@ -819,6 +821,14 @@ The server holds a text while somebody has it open, in [`nbk-live`](../crates/nb
 - **Files that are not text**, and texts above 8 MB, follow the rule for files. When two people changed them apart, both versions are kept.
 
 The tests kill the server before and after every step it takes on its disk, and at random moments under four people who type. Every word is in the file once.
+
+**Notes** are Markdown files, and [`drivers/notes`](../drivers/notes/src/lib.rs) makes every new one a note. The Notes app shows all that somebody can open, wherever they are in the tree, with the latest first.
+
+- **The title is the name.** A new note is saved as `Winter storage.md` once somebody has written that at the top. It follows the title until a person gives the file another name.
+- **Links** are made by typing `[[` and a name. If nothing is called that, a note can be made on the spot. Each note lists what links to it.
+- **The journal** has one page for each day, such as `journal/2026-12-24.md`. "Write something down" adds a line to it without opening it.
+- **Templates** are the notes in a folder called `templates`. `{{day}}`, `{{date}}`, `{{time}}` and `{{title}}` are filled in.
+- **An AI or a script** can add a line, under a heading if it wants, tick a box, or replace some words. The rest of the file stays as it is.
 
 Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write the saving half ourselves.
 
