@@ -820,7 +820,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const node = find1(ref);
       const all = askedAccess.get(node.id) ?? [];
       const had = all.find((one) => one.user.id === caller);
-      askedAccess.set(node.id, had ? all.map((one) => (one === had ? { ...one, times: one.times + 1, at: now() } : one)) : [...all, { user: userName(caller), through: null, level: level ?? 'read', message: message ?? '', at: now(), times: 1 }]);
+      askedAccess.set(node.id, had ? all.map((one) => (one === had ? { ...one, times: one.times + 1, at: now() } : one)) : [...all, { user: userName(caller), level: level ?? 'read', message: message ?? '', at: now(), times: 1 }]);
       for (const user of nodes.values()) if (user.kind === 'user' && user.id !== caller && reach(node.id, user.id) === 3) tellSomebody(user.id, 'asked', `wants access to ${node.name}`, node);
       return {};
     },

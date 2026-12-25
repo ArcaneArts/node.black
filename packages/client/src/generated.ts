@@ -80,8 +80,6 @@ export type Asked = {
   level: Level;
   /** What they wrote, if they did. */
   message: string;
-  /** The connection that was refused, if an AI ran into it. */
-  through: Through | null;
   /** How often. */
   times: number;
   /** Who. */

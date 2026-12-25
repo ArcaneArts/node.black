@@ -434,8 +434,6 @@ answers! {
     struct Asked {
         /// Who.
         pub user: UserName,
-        /// The connection that was refused, if an AI ran into it.
-        pub through: Option<Through>,
         /// The level that would be enough.
         pub level: Level,
         /// What they wrote, if they did.

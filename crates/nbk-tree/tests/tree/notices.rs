@@ -228,7 +228,7 @@ async fn an_ai_that_is_refused_asks_once() {
         let opened = stage.tree.open(&bot, read).await;
         assert_eq!(opened.map(|_| Value::Null), no);
     }
-    let expected = ["would like to have read here (Some(10) times)"];
+    let expected = ["would like to open this (Some(10) times)"];
     assert_eq!(told(&stage, &ada).await, expected);
     assert_eq!(told(&stage, &stage.dana).await, expected);
     let access = stage
@@ -263,7 +263,7 @@ async fn asking_tells_nobody_what_is_there() {
     assert_eq!(there, not);
     assert_eq!(
         told(&stage, &stage.dana).await,
-        ["would like to have write here"]
+        ["would like to change this"]
     );
     let refuse = json!({ "ref": "/legal", "user": "sam" });
     let access = stage.ok(&stage.dana, "refuse_access", refuse).await;
@@ -287,8 +287,12 @@ async fn asking_tells_nobody_what_is_there() {
         .run(&ai, "list", json!({ "ref": "/legal" }))
         .await
         .unwrap_err();
-    assert_eq!(told(&stage, &sam).await, ["would like to have read here"]);
+    let expected = ["Claude would like to open this, on your account"];
+    assert_eq!(told(&stage, &sam).await, expected);
     assert_eq!(told(&stage, &stage.dana).await, QUIET);
+    let open = json!({ "ref": "/open" });
+    let access = stage.ok(&stage.dana, "get_access", open).await;
+    assert_eq!(access["asked"], json!([]));
 }
 
 #[tokio::test(flavor = "multi_thread")]
