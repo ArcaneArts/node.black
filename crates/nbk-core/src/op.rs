@@ -780,8 +780,7 @@ operations! {
     Comment "comment" (Changes, Needs::Level(Level::Write), of r#ref) -> Thread {
         /// The node, or something in it.
         r#ref: Target,
-        /// The text, as Markdown. A ref to a user in it mentions them:
-        /// `[@Dana](node:dana)`.
+        /// The text. A link to a user in it mentions them: `[@Dana](node:dana)`.
         text: String,
         /// The conversation to reply in. Left out, this starts one.
         thread: Option<String>,

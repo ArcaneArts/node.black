@@ -539,8 +539,10 @@ export type Kind = {
    */
   defined_by: string | null;
   /**
-   * File endings this kind owns. A file with one of them becomes a node of
-   * this kind when somebody brings it in.
+   * File endings this kind owns. For a kind that is one file, a file with one
+   * of them becomes a node of this kind when somebody brings it in. For any
+   * other kind the file stays a file, byte for byte, and apps offer to make
+   * one of these from it.
    */
   extensions: string[];
   /**
