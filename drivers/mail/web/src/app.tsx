@@ -1,6 +1,6 @@
 // The Mail app: every inbox somebody can open, together or one by one.
 
-import { type AppScreen, go, replace, toApp, useLinks, useOfflineStrip } from '@node-black/app';
+import { type AppScreen, go, replace, toApp, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, newId, nodeOf, partOf, refOf, Unreachable, useAskAll, useClient, useList, useRecords } from '@node-black/client';
 import { Act, type Action, type Acts, Browse, Find, type LetterSize, Loading, Nothing, NotHere, openMenu, Screen, Split, Strip, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
 import { Mail, Pencil, Plus, Settings } from 'lucide-react';
@@ -15,6 +15,7 @@ import { type Folder, folderOf, type Letter, letterOf, namesOf, type Out, outOf,
 import { Outbox } from './outbox.tsx';
 import { type Found, useLong } from './pages.ts';
 import { useSearch } from './search.ts';
+import { isOwn, sendersOf, writesFrom } from './senders.ts';
 import { MailSettings } from './settings.tsx';
 import { MORE, TABS, UNREAD, viewAt, viewOf } from './views.ts';
 import { hourOf, soon } from './when.ts';
@@ -76,17 +77,26 @@ export default function MailApp({ at, open }: AppScreen) {
   const [writing, setWriting] = useState<Draft | null>(null);
   const [size, setSize] = useState<LetterSize>('corner');
   const begin = useCallback((draft: Draft, as: LetterSize) => { setSize(as); setWriting(draft); }, []);
-  const to = scope.find((one) => one.level !== 'read');
-  const write = () => {
-    if (!to) return;
-    void client.ask('query', { ref: to.ref, query: { kind: 'choices', limit: 1 } }).then(({ items }) => begin(emptyDraft(to, String(items[0]?.fields.signature ?? '')), 'corner')).catch(() => begin(emptyDraft(to), 'corner'));
-  };
-  // Known before they are needed, for answering without a connection.
+  // Known before they are needed, for writing without a connection.
   const identities = useAskAll('query', inboxes.map((one) => ({ ref: one.ref, query: { kind: 'identity', limit: 50 } })));
+  const choices = useAskAll('query', inboxes.map((one) => ({ ref: one.ref, query: { kind: 'choices', limit: 1 } })));
+  const senders = useMemo(() => inboxes.flatMap((one, i) => sendersOf(one, identities[i]?.data?.items ?? [], choices[i]?.data?.items[0])), [inboxes, identities, choices]);
+  const home = refOf(client.me);
+  const to = writesFrom(scope, home);
+  const write = () => { if (to) begin(emptyDraft(to, senders.find((one) => one.inbox.ref === to.ref)?.signature), 'corner'); };
+  // `?new` is what a phone offers when somebody holds the icon of the app. It
+  // waits for the signature, which cannot be added later.
+  const { query } = useRoute();
+  const begins = query.has('new') && !finding && !identities.some((one) => one.loading) && !choices.some((one) => one.loading);
+  useEffect(() => {
+    if (!begins) return;
+    replace(withQuery(new URLSearchParams(location.search), { new: null }));
+    write();
+  }, [begins]);
   const answer = useCallback((inbox: Entry, thread: string, letter: Letter, how: 'reply' | 'all' | 'forward') => {
     // The driver knows who an answer goes to, and from which address.
     const here = () => {
-      const own = (identities[inboxes.indexOf(inbox)]?.data?.items ?? []).map((one) => ({ address: String(one.fields.address ?? ''), signature: String(one.fields.signature ?? '') }));
+      const own = senders.filter((one) => one.inbox.ref === inbox.ref);
       begin({ ...draftOf(inbox, newId(), answerHere(letter, how, own), thread), fresh: true }, 'under');
     };
     if (!client.wire.online.get()) { here(); return; }
@@ -94,7 +104,7 @@ export default function MailApp({ at, open }: AppScreen) {
       const { id, draft } = reply as { id: string; draft: Record<string, unknown> };
       begin(draftOf(inbox, id, draft, thread), 'under');
     }).catch((e) => { if (e instanceof Unreachable) here(); });
-  }, [client, begin, inboxes, identities]);
+  }, [client, begin, senders]);
   const edit = useCallback((inbox: Entry, out: Out) => {
     void client.do('call', { ref: inbox.ref, action: 'edit', on: out.id, input: {} }).done.then(async ({ reply }) => {
       const { id } = reply as { id: string };
@@ -118,7 +128,7 @@ export default function MailApp({ at, open }: AppScreen) {
     snooze: (some) => askWhen({ title: 'Snooze', quick: soon(words, client.now()), onPick: (until) => sort(client, some, { action: 'snooze', input: { until }, says: `Back ${words.moment(until)}` }) }),
     move: (some) => askFolder({ client, talks: some, folders: foldersOf(some, folders) }),
     label: (some) => askLabels({ client, talks: some, folders: foldersOf(some, folders) }),
-    assign: (some) => askPerson({ client, talks: some, people: users.map((one) => one.id) }),
+    assign: (some) => askPerson({ client, talks: some }),
     turn: (talk, into) => {
       void client.ask('query', { ref: talk.inbox.ref, query: { kind: 'message', only: [{ field: 'thread', is: 'equal', value: talk.id }], sort: [{ field: 'at', down: true }], limit: 1 } }).catch(() => ({ items: [] })).then(({ items }) => askTurn({
         client, talk, into, places: into === 'tasks' ? lists : calendars, start: hourOf(words, client.now(), 1, 9), letter: items[0] && `${talk.inbox.ref}#message/${items[0].id}`,
@@ -126,14 +136,16 @@ export default function MailApp({ at, open }: AppScreen) {
     },
   }), [client, words, folders, users, lists, calendars, answer, view.id, only, phone]);
 
+  // Your own inbox needs no name. A shared one among several does.
+  const named = useMemo(() => new Set(scope.length < 2 ? [] : scope.filter((one, _, all) => !isOwn(one, home) || all.filter((other) => isOwn(other, home)).length > 1).map((one) => one.ref)), [scope, home]);
   const draw = useCallback((one: Talk): Thing => {
     const name = one.who.findLast((who) => who !== 'me') ?? one.who[0] ?? 'Nobody';
     const looks = one.assigned && users.find((user) => user.id === one.assigned)?.name;
     const when = one.snoozed !== undefined ? `back ${words.ago(one.snoozed)}` : words.ago(one.at);
     return {
-      id: one.key, name: one.subject, start: one.start, note: `${namesOf(one)}, ${when}${looks ? `, for ${looks}` : ''}`, face: { name: name === 'me' ? one.inbox.name : name }, fresh: one.unread > 0,
+      id: one.key, name: one.subject, start: one.start, note: `${named.has(one.inbox.ref) ? `${one.inbox.name}: ` : ''}${namesOf(one)}, ${when}${looks ? `, for ${looks}` : ''}`, face: { name: name === 'me' ? one.inbox.name : name }, fresh: one.unread > 0,
     };
-  }, [users, words]);
+  }, [users, words, named]);
 
   const settings = { id: 'mail.settings', label: 'Mail settings', icon: Settings, does: () => go(address('settings')) };
   const pickMore: Acts = [
@@ -152,7 +164,7 @@ export default function MailApp({ at, open }: AppScreen) {
   const unread = talks.filter((one) => one.unread > 0).length;
   const isTab = TABS.some((one) => one.id === view.id);
   const title = place.view === 'out' ? 'On its way' : view.name;
-  const paper = writing && <Write key={writing.id} draft={writing} as={size} onSize={setSize} onClose={() => setWriting(null)} />;
+  const paper = writing && <Write key={writing.id} draft={writing} senders={senders} as={size} onSize={setSize} onClose={() => setWriting(null)} />;
   const reply = all.one.find((one): one is Action<Talk> => one !== '-' && one.id === 'mail.answer') as Action<Talk>;
   const under = writing && size === 'under' && chosen && writing.thread === chosen.id;
   return (

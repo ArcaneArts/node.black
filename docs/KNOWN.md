@@ -48,7 +48,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - When a label that only is a mark on a message gets another name, the server keeps the old one.
 - Pictures from outside are fetched again each time somebody looks. They are not kept.
 - Quotes in a page are only folded away if the mail program marked them as quotes. Outlook does not.
-- The screens were only tried with made-up mail, and only in Chromium.
+- The screens were only tried in Chromium.
+- An answer to an invitation is sent, but the screen forgets it when the page is loaded again.
 - Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
 - A draft that was written without a connection is not in the list of drafts until there is one again.
 

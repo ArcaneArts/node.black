@@ -153,7 +153,7 @@ export function Letter({ value, onChange, as, onSize, onSend, onClose, answers =
         )}
         {Writing ? (
           // It reads the text only when it appears. Another letter needs a `key`.
-          <div className="nb-write-rich"><Writing ref={writing} label="Text" start={value.text} enter="breaks" onText={(to) => setNow.current({ text: to })} onSend={() => sendNow.current()} onFiles={onFiles} /></div>
+          <div className="nb-write-rich"><Writing ref={writing} label="Text" start={value.text} enter="breaks" above onText={(to) => setNow.current({ text: to })} onSend={() => sendNow.current()} onFiles={onFiles} /></div>
         ) : (
           <div className="nb-write-text" data-value={value.text}>
             <textarea

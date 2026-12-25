@@ -59,13 +59,14 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
       const parent = place.current;
       if (!parent) return;
       const words = kept.current;
+      const from = latest.current.above ? 0 : words.length;
       // The editor is empty for a moment while it is made. Whatever is above the
       // bar would move down into that gap, and not all of it back.
       parent.style.minHeight = `${parent.offsetHeight}px`;
       made = new SmallEditor({
         parent,
         text: words,
-        selection: box ? { from: box.selectionStart, to: box.selectionEnd } : { from: words.length, to: words.length },
+        selection: box ? { from: box.selectionStart, to: box.selectionEnd } : { from, to: from },
         now: () => ({
           ...latest.current,
           onText: (to) => {

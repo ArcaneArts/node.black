@@ -232,7 +232,12 @@ pub(crate) async fn queue(
             (None, None) => "An AI".into(),
         };
         about.set("by", Some(by));
-        work.tell(To::Everyone, "ai", &about);
+        // A notice says the same to everybody, so it cannot name an hour.
+        let notice = match at - cx.now <= AI_WAITS {
+            true => "ai",
+            false => "ai_later",
+        };
+        work.tell(To::Everyone, notice, &about);
     }
     Ok(out)
 }
