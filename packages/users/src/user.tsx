@@ -254,7 +254,8 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
     note: !one.on ? (one.kind === 'device' ? 'Signed out' : 'Cut off') : `${one.made_by.id !== who ? `Made by ${nameOf(one.made_by)}, ` : ''}${one.used === null ? 'not used yet' : now - one.used < 120_000 ? 'in use now' : `used ${ago(one.used)}`}`,
   });
   const parts = usage ? [
-    ...usage.inside.map((one) => ({ id: one.ref, name: one.name, size: one.bytes, to: toRef(one.ref) })),
+    // A link takes up nothing, and `0 B` says nothing.
+    ...usage.inside.filter((one) => one.bytes > 0).map((one) => ({ id: one.ref, name: one.name, size: one.bytes, to: toRef(one.ref) })),
     ...(usage.now > usage.inside.reduce((sum, one) => sum + one.bytes, 0) ? [{ id: 'files', name: 'Files', size: usage.now - usage.inside.reduce((sum, one) => sum + one.bytes, 0) }] : []),
     ...(usage.old > 0 ? [{ id: 'old', name: 'Old versions', size: usage.old, old: true }] : []), ...(usage.trash > 0 ? [{ id: 'trash', name: 'Trash', size: usage.trash, old: true }] : []),
   ] : [];

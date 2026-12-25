@@ -110,7 +110,7 @@ export const WAY_BACK: Check[] = [
       if (await other.count()) await other.click();
       else {
         await page.getByRole('button', { name: 'View' }).or(page.getByRole('button', { name: 'Week' })).first().click();
-        await page.getByRole('menuitemcheckbox', { name: 'Month' }).click();
+        await page.getByRole('menuitemradio', { name: 'Month' }).click();
       }
       await page.waitForURL(/calendar\/month/);
     },

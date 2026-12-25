@@ -219,7 +219,7 @@ export default function Calendar({ at, open }: AppScreen) {
     today: { label: 'Today', keys: 'T', does: () => show_(view, begin(view, today)) },
     before: { label: 'Before', icon: ChevronLeft, keys: 'ArrowLeft', does: () => step(-1) },
     after: { label: 'After', icon: ChevronRight, keys: 'ArrowRight', does: () => step(1) },
-    ...Object.fromEntries(Object.entries(VIEWS).map(([id, label], i) => [id, { label, keys: String(i + 1), on: () => view === id, does: () => show_(id as View, begin(id as View, aboutDay())) }])) as unknown as Record<View, { label: string; does: () => void }>,
+    ...Object.fromEntries(Object.entries(VIEWS).map(([id, label], i) => [id, { label, keys: String(i + 1), on: () => view === id, alone: true, does: () => show_(id as View, begin(id as View, aboutDay())) }])) as unknown as Record<View, { label: string; does: () => void }>,
     quick: { label: 'Add from a sentence', icon: Sparkles, keys: 'Q', not: () => (into ? undefined : 'No calendar you can change'), does: () => into && quickAdd(into, zone, hour12) },
     find: { label: 'Find a time', icon: CalendarSearch, keys: 'F', does: () => find(null) },
     fresh: { label: 'New calendar', icon: CalendarPlus, does: () => show((shut) => <NewCalendar onClose={shut} />) },
