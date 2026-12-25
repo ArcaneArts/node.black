@@ -1,0 +1,192 @@
+//! What people see of all this: in the tray, and in the apps on a phone.
+
+use crate::db::one;
+use crate::device::{Device, Inner};
+use crate::nodes::{self, find};
+use crate::notes::{self, Note};
+use crate::waiting::{self, What};
+use crate::{Error, Result, about};
+use nbk_core::NodeId;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+/// How a device is doing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Status {
+    /// Whether the server answered the last time.
+    pub online: bool,
+    /// Whether somebody paused it.
+    pub paused: bool,
+    /// How many changes wait to go out.
+    pub waiting: usize,
+    /// How many things are still to come.
+    pub coming: usize,
+    /// What is being transferred right now.
+    pub moving: Vec<Moving>,
+    /// What does not go out, and why.
+    pub stuck: Vec<Stuck>,
+    /// What people should know, by number.
+    pub notes: Vec<(i64, Note)>,
+    /// The bytes on this device.
+    pub bytes: u64,
+}
+
+/// Something on its way.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Moving {
+    /// What it is called.
+    pub name: String,
+    /// Which way.
+    pub way: Way,
+    /// How big it is.
+    pub bytes: u64,
+    /// How much of that is there.
+    pub done: u64,
+    /// How many bytes a second, since it started or went on.
+    pub speed: u64,
+    began: Duration,
+    from: u64,
+}
+
+/// Which way something goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    /// To the server.
+    Up,
+    /// To this device.
+    Down,
+}
+
+/// Something that does not go out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stuck {
+    /// The node.
+    pub node: Option<NodeId>,
+    /// What it is called.
+    pub name: String,
+    /// Why.
+    pub why: nbk_core::Error,
+}
+
+/// Something that happened on this device.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Heard {
+    /// A node looks different, or something in it does. Ask again for whatever
+    /// you show of it.
+    Node(NodeId),
+    /// The connection is there, or is gone.
+    Online(bool),
+    /// Something did not work, and is tried again.
+    Trouble(Error),
+}
+
+/// Something on its way, for as long as it is.
+pub(crate) struct OnItsWay<'a> {
+    of: &'a Inner,
+    number: u64,
+}
+
+impl Inner {
+    /// Shows that something is on its way.
+    pub fn moving(&self, name: &str, way: Way, bytes: u64, done: u64) -> OnItsWay<'_> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let moving = Moving {
+            name: name.to_owned(),
+            way,
+            bytes,
+            done,
+            speed: 0,
+            began: self.clock.running(),
+            from: done,
+        };
+        self.live().moving.insert(number, moving);
+        OnItsWay { of: self, number }
+    }
+}
+
+impl OnItsWay<'_> {
+    /// Says how far it is.
+    pub fn at(&self, done: u64) {
+        let now = self.of.clock.running();
+        if let Some(it) = self.of.live().moving.get_mut(&self.number) {
+            it.done = done;
+            let took = now.saturating_sub(it.began).as_secs_f64();
+            if took > 0.0 {
+                it.speed = (done.saturating_sub(it.from) as f64 / took) as u64;
+            }
+        }
+    }
+}
+
+impl Drop for OnItsWay<'_> {
+    fn drop(&mut self) {
+        self.of.live().moving.remove(&self.number);
+    }
+}
+
+impl Device {
+    /// How this device is doing.
+    pub fn status(&self) -> Result<Status> {
+        let (online, moving) = {
+            let live = self.it.live();
+            (live.online, live.moving.values().cloned().collect())
+        };
+        self.it.db.read(|c| {
+            let count = |sql: &str| -> Result<i64> {
+                Ok(one(c, sql, &[], |r| Ok(r.get(0)?))?.unwrap_or_default())
+            };
+            let mut stuck = Vec::new();
+            let mut waiting = 0;
+            for wait in waiting::everything(c)? {
+                let Some(why) = wait.stuck else {
+                    waiting += 1;
+                    continue;
+                };
+                let node = match &wait.node {
+                    Some(id) => find(c, id)?,
+                    None => None,
+                };
+                stuck.push(Stuck {
+                    node: wait.node,
+                    name: node.map(|node| node.name).unwrap_or_default(),
+                    why,
+                });
+            }
+            Ok(Status {
+                online,
+                paused: about::paused(c)?,
+                waiting,
+                coming: count("SELECT count(*) FROM todo WHERE what IN ('fetch', 'records')")?
+                    as usize,
+                moving,
+                stuck,
+                notes: notes::list(c)?,
+                bytes: count("SELECT ifnull(sum(bytes), 0) FROM contents")? as u64,
+            })
+        })
+    }
+
+    /// Whether a node has changes that the server has not confirmed.
+    pub fn waits(&self, node: &NodeId) -> Result<bool> {
+        self.it.db.read(|c| {
+            let node = nodes::resolve(c, node)?;
+            let waits = waiting::of_node(c, &node)?;
+            Ok(waits.iter().any(|w| !matches!(w.what, What::Ask { .. })))
+        })
+    }
+
+    /// Forgets a note, once somebody has read it. If it kept contents, those go
+    /// too.
+    pub fn dismiss(&self, note: i64) -> Result<()> {
+        self.it.save(|tx| notes::remove(tx, note))
+    }
+
+    /// The contents that a note kept.
+    pub fn kept(&self, hash: &str) -> Result<std::fs::File> {
+        if !crate::cache::is_hash(hash) {
+            return Err(Error::broken("that is not the name of any contents"));
+        }
+        self.it.cache.read(hash)
+    }
+}

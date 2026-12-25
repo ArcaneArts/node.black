@@ -510,6 +510,42 @@ A driver picks one. The core does the queueing, retrying, progress and "Always s
 
 Changes made offline wait. Actions do not, unless the driver says it is safe. An email can wait in the outbox. A server restart that arrives six hours late is worse than an error.
 
+### What a device holds
+
+A device has a small database of its own and a folder with contents, in [`crates/nbk-sync`](../crates/nbk-sync/src/lib.rs). An app talks to it in the same language as to the server, so it does not have to know which of the two answers. What is here is answered at once. What can be changed here is changed at once, and waits in a queue on disk until the server has confirmed it.
+
+| Rule | Why |
+| --- | --- |
+| The list of changes says what to look at, and every answer says what a node is now | Hearing something twice, late or in another order changes nothing |
+| If access may be different, everything is looked at again | Nobody tells you what you lost |
+| Each change goes out with the same ID until it is confirmed | It is done once, whatever happens to the answer |
+| A version says what it was made from | Nobody writes over what they have not seen |
+| News comes first, then what waits here | So little as possible is sent on top of something old |
+| Order is kept for one node, for one name in a folder, and around everything that moves or removes more than itself | Everything else goes side by side |
+| A change the server refuses holds up what depends on it and nothing else | One stuck file does not stop the others |
+| No decision depends on the time of day | People set clocks |
+
+**When two sides did something different:**
+
+| Here | Elsewhere | Then |
+| --- | --- | --- |
+| Changed a file | Changed it too | Both stay. Ours is called `plan (from Sam's MacBook).md`. |
+| Made `plan.md` | Made `plan.md` | One file if they are the same, otherwise as above. Two folders become one. |
+| Changed a file | Threw it away, or a folder around it | It comes back in a folder with the old name |
+| Threw away a folder | Changed something in it, or put something in | That stays, with the folders on the way to it. The rest goes. |
+| Moved something | Moved it too | The later one stays |
+| Moved A into B | Moved B into A | The first one stays, and the other goes back |
+| Changed a file with Read | | Ours goes beside it and stays on this device until we may write there |
+| Changed something | Took our access away | The device lets go of everything, and keeps what we had not sent in a list |
+
+Throwing away a folder nobody opened on that device means everything in it, seen or not. It is in the trash either way.
+
+People see what happened in a list of notes: both versions were kept, something was not thrown away, a change was refused and why, work that has no place any more.
+
+**What is proven.** A test plays two people with three devices and a server: edits on every side, moves, removing, lost connections before and after the server did something, half a download, devices killed at any step, clocks that jump, access that changes. At the end everything has to be the same everywhere, and every version anybody saved has to be somewhere a person would find it. The same test is run on copies of the engine with one flaw each, such as sending without saying what a version was made from, and has to notice every one.
+
+A program that is killed is not a computer that loses power. What somebody wrote here is flushed before the app hears that it was saved. That SQLite and the disk keep what they are told to flush is trusted, as [on the server](#what-is-proven-and-what-is-trusted).
+
 ### On your computer
 
 The desktop app lives in the menu bar or system tray, because syncing has to continue with every window closed. The tray shows what is moving, what is stuck and what needs a decision, and can pause everything. Its window is the same web app. It is built with Tauri, which is Rust and has a tray. [APPS.md](APPS.md#on-the-desktop) has what works.
