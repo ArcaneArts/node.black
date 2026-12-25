@@ -8,7 +8,7 @@
 
 use crate::hold;
 use rusqlite::config::DbConfig;
-use rusqlite::{Connection, ErrorCode, OptionalExtension};
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -272,8 +272,18 @@ impl Db {
     }
 }
 
+/// For this program and no other one. The index of the log is then in ordinary
+/// memory and not in a mapped file, which would end the whole program if the disk
+/// went away.
+fn open_alone(path: &Path) -> rusqlite::Result<Connection> {
+    match cfg!(unix) {
+        true => Connection::open_with_flags_and_vfs(path, OpenFlags::default(), "unix-excl"),
+        false => Connection::open(path),
+    }
+}
+
 fn connect(path: &Path) -> Result<Connection> {
-    let conn = Connection::open(path)?;
+    let conn = open_alone(path)?;
     conn.busy_timeout(Duration::from_secs(10))?;
     let mode: String = conn.pragma_update_and_check(None, "journal_mode", "wal", |r| r.get(0))?;
     if mode != "wal" {

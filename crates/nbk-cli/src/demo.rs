@@ -1,7 +1,7 @@
 //! `nbk demo`: the same server, on a made-up organization.
 
 use crate::reach::Others;
-use crate::serve::{House, Place, Ways, for_a_phone, for_whom, home};
+use crate::serve::{House, Over, Place, Ways, for_a_phone, for_whom, home};
 use crate::{keep, limits};
 use clap::Args;
 use nbk_demo::{Filled, Large, PEOPLE, Size};
@@ -116,7 +116,11 @@ impl Demo {
             );
         }
         told += &others.text;
-        house.serve(|| say(&told)).await
+        match house.serve(|| say(&told)).await? {
+            Over::End => Ok(()),
+            // Not by itself. `--reset` would remove everything once more.
+            Over::Again => Err("the disk of the demo was gone. Start it again".into()),
+        }
     }
 }
 

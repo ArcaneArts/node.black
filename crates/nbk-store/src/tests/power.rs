@@ -28,16 +28,16 @@ pub fn place_for_disks() -> tempfile::TempDir {
 }
 
 /// A disk in a file, and where it is mounted.
-struct SmallDisk(PathBuf);
+pub struct SmallDisk(PathBuf);
 
-fn hdiutil(args: &[&str]) {
+pub fn hdiutil(args: &[&str]) {
     let done = Command::new("hdiutil").args(args).output().unwrap();
     let said = String::from_utf8_lossy(&done.stderr);
     assert!(done.status.success(), "{args:?}: {said}");
 }
 
 impl SmallDisk {
-    fn mount(image: &Path, at: PathBuf) -> Self {
+    pub fn mount(image: &Path, at: PathBuf) -> Self {
         std::fs::create_dir(&at).unwrap();
         hdiutil(&[
             "attach",

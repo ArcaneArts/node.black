@@ -18,6 +18,7 @@ mod calls;
 mod choices;
 mod contents;
 mod dials;
+mod disk;
 mod drivers;
 mod errands;
 mod faces;
@@ -135,6 +136,8 @@ pub(crate) struct Inner {
     away: away::Aways,
     /// Who makes backups, if somebody does.
     safe: OnceLock<Arc<dyn Safekeeping>>,
+    /// Whether the disk with all of it is still there.
+    disk: disk::Watched,
     /// This very tree, for calls to drivers, which outlive a borrow.
     this: OnceLock<Weak<Inner>>,
     /// Who has access. Whoever saves something shares this while they look whether

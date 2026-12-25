@@ -52,8 +52,8 @@ impl Tree {
         Ok(())
     }
 
-    /// Names at the top of the folder of a node that a backup reads last, as its
-    /// driver says. Nothing if there is no such node or driver.
+    /// Names in the folder of a node, and in every folder below it, that a backup
+    /// reads last, as its driver says. Nothing if there is no such node or driver.
     pub fn copied_last(&self, node: &str) -> Vec<String> {
         let entry = self.0.storage.entry(node).ok();
         let known = entry.and_then(|entry| self.0.drivers.get(&entry.kind).ok());

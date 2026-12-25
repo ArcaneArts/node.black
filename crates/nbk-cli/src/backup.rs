@@ -7,6 +7,7 @@ use nbk_core::{BackupPlace, Failing};
 use nbk_safe::{Backup, Folder, Keeper, News, NoFolders, StillFolders, restore};
 use nbk_store::{Key, Store};
 use nbk_tree::{Safekeeping, Tree};
+use std::collections::BTreeSet;
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -350,6 +351,10 @@ fn check(keeper: &Keeper, place: Option<PathBuf>, all: bool) -> Result<()> {
         for trouble in &checked.troubles {
             say(format!("  {trouble}"));
         }
+        for (what, many) in &checked.before {
+            let states = if *many == 1 { "state" } else { "states" };
+            say(format!("  Not in {many} {states}, or older there: {what}"));
+        }
         bad |= !checked.troubles.is_empty() || states == 0;
     }
     match bad {
@@ -405,8 +410,12 @@ impl Restore {
         say(format!("Restoring into {}", into.display()));
         let state = self.state.as_deref();
         let restored = restore(&backup, &key, state, &into, now()).map_err(wrong)?;
+        let all = match restored.troubles.is_empty() {
+            true => "Everything",
+            false => "Not everything",
+        };
         say(format!(
-            "Everything is as it was at {}: {} files, {}.",
+            "{all} is as it was at {}: {} files, {}.",
             date(restored.state.at),
             restored.files,
             size(restored.bytes)
@@ -416,9 +425,22 @@ impl Restore {
         }
         // Opening it settles what was on its way when the backup was made.
         let store = Store::open(&into).map_err(wrong)?;
-        for lost in restored.lost.iter().take(100) {
+        // Not only what we know of. Nobody should find out later that something is
+        // not there.
+        let missing = nbk_safe::missing(&store).map_err(wrong)?;
+        let nodes = [&restored.nodes[..], &missing.nodes].concat();
+        let names = nodes.iter().map(|node| store.whereabouts(node));
+        let names: std::result::Result<BTreeSet<_>, _> = names.collect();
+        for name in names.map_err(wrong)? {
+            say(format!("  Not all of it is as it was: {name}"));
+        }
+        let lost: BTreeSet<_> = restored.lost.iter().chain(&missing.files).collect();
+        for lost in lost.iter().take(100) {
             let of = store.who_has(lost).map_err(wrong)?;
             say(format!("  Lost: {}", of.join(", ")));
+        }
+        if lost.len() > 100 {
+            say(format!("  And {} more files are lost.", lost.len() - 100));
         }
         drop(store);
         let keeper = Keeper::new(&into);

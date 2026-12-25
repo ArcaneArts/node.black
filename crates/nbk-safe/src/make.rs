@@ -5,11 +5,11 @@ use crate::sealed::{Kind, Name};
 use crate::state::{Blobs, Counts, Database, FORMAT, InFolder, It, Lines, State, lines};
 use crate::stream::{Stream, Writing};
 use crate::{Error, Result};
-use nbk_store::{Moment, Store};
+use nbk_store::{DiskIs, Moment, Storage, Store};
 use std::cell::OnceCell;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::io::{ErrorKind, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -26,10 +26,13 @@ pub trait StillFolders: Sync {
     /// that. An error means that `read` was not called.
     fn while_still(&self, node: &str, read: &mut dyn FnMut()) -> std::result::Result<(), String>;
 
-    /// Names at the top of that folder to read after everything else, because the
-    /// rest points at them. Some programs may write even while it is still, such as
+    /// Names to read after everything else that is beside them, because the rest
+    /// points at them. Some programs may write even while it is still, such as
     /// somebody's push to a repository. It adds commits first and moves the branch
     /// last, so whoever reads the branch first finds its commits.
+    ///
+    /// This counts in that folder and in every folder below it. A repository can
+    /// have others in it, and somebody can push to those as well.
     fn copy_last(&self, node: &str) -> Vec<String> {
         let _ = node;
         Vec::new()
@@ -154,6 +157,9 @@ impl Backup {
                  as it is still here. ({pack}: {why})"
             ));
         }
+        // That is made good by this. What follows is about the organization, and stays
+        // with the state.
+        let about_the_backup = making.troubles.len();
         let old = Old::new(before.as_ref().map(|(_, state)| state.clone()));
         // First what every blob is needed for, and the blobs after the databases: a
         // blob is there before anything mentions it.
@@ -161,6 +167,12 @@ impl Backup {
         let databases = self.databases(&mut making, &old)?;
         let blobs = self.blobs(&mut making, mentioned)?;
         let folders = self.folders(&mut making, folders, &old)?;
+        // If the disk went away on the way, much of this only looks as if it was
+        // damaged or gone.
+        if let DiskIs::Gone { why } = store.disk() {
+            let why = format!("the disk with the organization went away: {why}");
+            return Err(Error::Refused(why));
+        }
         let Making {
             moment,
             counts,
@@ -178,7 +190,7 @@ impl Backup {
             blobs,
             folders,
             counts,
-            troubles: troubles.clone(),
+            troubles: troubles[about_the_backup..].to_vec(),
         };
         if let Some((found, before)) = before {
             let same = State {
@@ -186,7 +198,7 @@ impl Backup {
                 made_by: before.made_by.clone(),
                 ..state.clone()
             };
-            if same == before {
+            if same == before && about_the_backup == 0 {
                 self.flush()?;
                 self.cache.set_files(&files)?;
                 return Ok(Made {
@@ -245,6 +257,12 @@ impl Backup {
                         making.files.push((db.name.clone(), mark, stream.clone()));
                     }
                     stream
+                }
+                // Somebody was only about to put something in it, and never had before.
+                Err(Error::Store(nbk_store::Error::Missing { .. }))
+                    if !db.expected && !old.databases(self)?.contains_key(&db.name) =>
+                {
+                    continue;
                 }
                 Err(Error::Store(e)) if db.name != "org.db" => {
                     // One damaged calendar does not keep everything else from being
@@ -452,31 +470,34 @@ impl Backup {
         old: &Old,
     ) -> Result<Vec<InFolder>> {
         let mut out = Vec::new();
-        // What comes later is further down. Names from the top that come last are at
-        // the bottom, in the order they are listed.
-        let mut later: Vec<_> = last.iter().rev().map(|name| root.join(name)).collect();
-        later.push(root.to_owned());
+        // What comes later is further down.
+        let mut later = vec![root.to_owned()];
         while let Some(folder) = later.pop() {
-            let about = |e| Error::io(&folder, &e);
-            let mut inside = Vec::new();
-            match std::fs::read_dir(&folder) {
-                // It is a file, which is read on its own.
-                Err(e) if e.kind() == ErrorKind::NotADirectory => inside.push(folder.clone()),
+            let (inside, is_file) = match names_in(&folder) {
+                // Something to read last that is a file.
+                Err(e) if e.kind() == ErrorKind::NotADirectory => (vec![folder.clone()], true),
                 // Something that was only there for a moment.
-                Err(e) if e.kind() == ErrorKind::NotFound && folder != *root => {}
-                Err(e) => return Err(about(e)),
-                Ok(all) => {
-                    for one in all {
-                        inside.push(one.map_err(about)?.path());
-                    }
-                }
-            }
+                Err(e) if e.kind() == ErrorKind::NotFound && folder != *root => continue,
+                inside => (inside.map_err(|e| Error::io(&folder, &e))?, false),
+            };
+            // Names that come last are below all others from here, in the order they
+            // are listed.
+            let is_last = |path: &PathBuf| {
+                let name = path.file_name();
+                last.iter().position(|last| name == Some(last.as_ref()))
+            };
+            let mut at_the_end: Vec<_> = match is_file {
+                true => Vec::new(),
+                false => inside
+                    .iter()
+                    .filter(|path| is_last(path).is_some())
+                    .collect(),
+            };
+            at_the_end.sort_by_key(|path| std::cmp::Reverse(is_last(path)));
+            later.extend(at_the_end.into_iter().cloned());
             for path in inside {
                 making.go_on()?;
-                let put_off = folder == *root
-                    && last
-                        .iter()
-                        .any(|name| path.file_name() == Some(name.as_ref()));
+                let put_off = !is_file && is_last(&path).is_some();
                 let about = |e| Error::io(&path, &e);
                 let inside = path.strip_prefix(root).unwrap_or(&path);
                 let line = |it| InFolder {
@@ -490,21 +511,26 @@ impl Backup {
                     file => file.map_err(about)?,
                 };
                 let kind = file.file_type();
+                if put_off && !kind.is_dir() {
+                    continue; // Its turn comes, and then it is alone.
+                }
                 let it = if kind.is_dir() {
                     if !put_off {
                         later.push(path.clone());
                     }
                     It::Folder
-                } else if put_off {
-                    continue;
                 } else if kind.is_symlink() {
-                    let to = std::fs::read_link(&path).map_err(about)?;
+                    let to = match std::fs::read_link(&path) {
+                        Err(e) if e.kind() == ErrorKind::NotFound => continue,
+                        to => to.map_err(about)?,
+                    };
                     It::Link(to.to_string_lossy().into_owned())
                 } else if kind.is_file() {
-                    let stream = match self.file(making, node, root, &path, &file) {
+                    let stream = match self.file(making, node, root, &path, &file)? {
+                        Ok(stream) => stream,
                         // Gone between looking and reading.
-                        Err(Error::Missing { .. }) => continue,
-                        Err(Error::Disk { why, .. }) => {
+                        Err(e) if e.kind() == ErrorKind::NotFound => continue,
+                        Err(why) => {
                             let name = format!("{} in node {node}", inside.display());
                             let kept = old.folder(self, node)?.into_iter();
                             let this = line(It::Folder);
@@ -523,7 +549,6 @@ impl Backup {
                             out.push(kept);
                             continue;
                         }
-                        stream => stream?,
                     };
                     making.counts.files += 1;
                     making.counts.bytes += stream.bytes;
@@ -535,11 +560,17 @@ impl Backup {
                 out.push(line(it));
             }
         }
+        // If the disk went away, everything on it looks as if it had only been there
+        // for a moment.
+        root.symlink_metadata().map_err(|e| Error::io(root, &e))?;
         // A folder comes before what is in it.
         out.sort_by(|a, b| (&a.path, &a.raw).cmp(&(&b.path, &b.raw)));
         Ok(out)
     }
 
+    /// Copies a file. The inner error is about the file itself. The outer one is
+    /// about the backup, and nothing that is wrong there may look like a file that
+    /// is gone.
     fn file(
         &mut self,
         making: &mut Making<'_>,
@@ -547,7 +578,7 @@ impl Backup {
         root: &Path,
         path: &Path,
         file: &std::fs::Metadata,
-    ) -> Result<Stream> {
+    ) -> Result<std::io::Result<Stream>> {
         let inside = path.strip_prefix(root).unwrap_or(path);
         let key = format!("folders/{node}/{inside:?}");
         let mark = mark(file);
@@ -556,26 +587,56 @@ impl Backup {
             && self.has_all(&stream)?
         {
             making.files.push((key, mark.clone(), stream.clone()));
-            return Ok(stream);
+            return Ok(Ok(stream));
         }
-        let about = |e| Error::io(path, &e);
-        let mut from = std::fs::File::open(path).map_err(about)?;
+        let mut from = match std::fs::File::open(path) {
+            Ok(from) => from,
+            Err(e) => return Ok(Err(e)),
+        };
         let mut writing = Writing::new(FILE);
         let mut buffer = vec![0; 128 << 10];
         loop {
             making.go_on()?;
-            let some = from.read(&mut buffer).map_err(about)?;
-            if some == 0 {
-                break;
+            match from.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(some) => writing.write(self, &buffer[..some])?,
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) => return Ok(Err(e)),
             }
-            writing.write(self, &buffer[..some])?;
         }
         let stream = writing.finish(self)?;
         if let Some(mark) = mark {
             making.files.push((key, mark, stream.clone()));
         }
-        Ok(stream)
+        Ok(Ok(stream))
     }
+}
+
+/// How often a folder is listed at most.
+const LISTS: usize = 10;
+
+/// Everything in a folder, also if somebody works in it meanwhile. Some systems
+/// leave out a file that is replaced by another one while they list its folder. So
+/// if anything changed there, it is listed again until nothing is new.
+fn names_in(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut found = BTreeSet::new();
+    for _ in 0..LISTS {
+        let about = folder.symlink_metadata()?;
+        if !about.is_dir() {
+            // A link to a folder is a link, and what it leads to is not in here.
+            return Err(ErrorKind::NotADirectory.into());
+        }
+        let before = mark(&about);
+        let many = found.len();
+        for one in std::fs::read_dir(folder)? {
+            found.insert(one?.path());
+        }
+        let still = before.is_some() && before == mark(&folder.symlink_metadata()?);
+        if still || (many > 0 && found.len() == many) {
+            break;
+        }
+    }
+    Ok(found.into_iter().collect())
 }
 
 impl Making<'_> {

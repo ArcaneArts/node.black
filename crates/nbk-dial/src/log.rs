@@ -5,7 +5,7 @@
 
 use nbk_core::{Error, NodeId, Result, Time};
 use nbk_tree::Asker;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -43,7 +43,14 @@ fn wrong(e: impl std::fmt::Display) -> Error {
 
 impl Log {
     pub fn open(file: &Path, now: Time) -> Result<Self> {
-        let conn = Connection::open(file).map_err(wrong)?;
+        // For this program alone. The index of the log is then in ordinary memory and
+        // not in a mapped file, which would end the whole server if the disk went
+        // away.
+        let conn = match cfg!(unix) {
+            true => Connection::open_with_flags_and_vfs(file, OpenFlags::default(), "unix-excl"),
+            false => Connection::open(file),
+        };
+        let conn = conn.map_err(wrong)?;
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = FULL;

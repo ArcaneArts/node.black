@@ -22,6 +22,24 @@ Done step by step on the demo of a fresh copy, on 25 December. The steps are for
 | SAFE-9 | Change a byte in the largest file below `/tmp/copies/packs`, then SAFE-4 again | It names the damaged file and what is missing |
 | SAFE-10 | `nbk backup now --folder DEMO`, then SAFE-4 again | What was damaged was copied again. All states are whole |
 
+## Something is missing
+
+| Step | Do | Then |
+| --- | --- | --- |
+| SAFE-13 | End `nbk demo`. Remove the largest file below `DEMO/blobs`, start `nbk demo` again, then `nbk backup now --folder DEMO` | "Something is wrong here: 1 files are missing here, and are safe in the backup" |
+| SAFE-14 | The same, and then `nbk backup add /tmp/other --folder DEMO` with a new folder | "1 files are missing here, and no backup has them". Everybody who runs the organization gets a notice |
+| SAFE-15 | `nbk restore /tmp/other --folder /tmp/less --key-file /tmp/key.txt` | "Not everything is as it was at …", what was wrong when the state was made, and "Lost:" with the way to the file by name |
+
+## The disk goes away
+
+On a Mac. This only touches a disk that it makes itself.
+
+| Step | Do | Then |
+| --- | --- | --- |
+| SAFE-16 | `hdiutil create -size 1g -fs APFS -volname gone /tmp/gone.dmg`, `mkdir /tmp/gone`, `hdiutil attach -nobrowse -mountpoint /tmp/gone /tmp/gone.dmg`, then `nbk serve --folder /tmp/gone/org --listen 127.0.0.1:4796`. Sign in with the link and write a note | It works as always |
+| SAFE-17 | `hdiutil detach -force /tmp/gone` while the page is open, then write another note | "The disk of this server is not answering". In the terminal one line says that the disk is gone and where it was, and no other follows. The server takes next to no processor time |
+| SAFE-18 | `hdiutil attach -nobrowse -mountpoint /tmp/gone /tmp/gone.dmg` | Within seconds the server says that the disk is back and starts itself again. You are still signed in, the first note is there, and the second one can be saved now |
+
 ## Taking everything out
 
 | Step | Do | Then |
@@ -36,5 +54,5 @@ Done step by step on the demo of a fresh copy, on 25 December. The steps are for
 
 ## Never tested
 
-- A disk that is pulled out by hand, a mounted share, and a backup larger than a demo.
+- A real disk that is pulled out by hand, a mounted share, and a backup larger than a demo.
 - Restoring on another computer.

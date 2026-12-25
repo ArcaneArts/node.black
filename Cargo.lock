@@ -3409,6 +3409,7 @@ dependencies = [
  "nbk-driver",
  "nbk-driver-test",
  "nbk-files",
+ "nbk-safe",
  "nbk-store",
  "nbk-tree",
  "nbk-tree-test",

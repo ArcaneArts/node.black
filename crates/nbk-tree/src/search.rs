@@ -43,6 +43,7 @@ impl Tree {
         let again = |_| Error::refused("there is an index already");
         self.0.index.set(Arc::new(index)).map_err(again)?;
         let tree = Arc::downgrade(&self.0);
+        let gone = tree.clone();
         let mut bell = self.0.live.listen();
         tokio::spawn(async move {
             loop {
@@ -54,6 +55,8 @@ impl Tree {
                 let rest = match bite.await {
                     Ok(Ok(progress)) if progress.waiting > 0 => continue,
                     Ok(Ok(_)) => REST,
+                    // Everybody knows, and it goes on once the disk is back.
+                    Ok(Err(_)) if gone.upgrade().is_none_or(|tree| tree.disk.is_gone()) => PAUSE,
                     Ok(Err(e)) => {
                         trouble(&format!("the search index is not up to date: {e}"));
                         PAUSE

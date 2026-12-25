@@ -2,8 +2,9 @@
 
 use crate::org::*;
 use crate::places::*;
-use nbk_safe::{NoFolders, restore};
-use nbk_store::{Key, Storage, Store};
+use nbk_driver::{Change, Outcome, Record, Undo};
+use nbk_safe::{Missing, NoFolders, missing, restore};
+use nbk_store::{Base, Key, Save, Storage, Store};
 use std::sync::atomic::AtomicBool;
 
 static GO: AtomicBool = AtomicBool::new(false);
@@ -179,4 +180,104 @@ fn what_is_damaged_here_stays_good_in_the_backup() {
     let lost: Vec<_> = lost.filter(|line| !found.contains(line)).collect();
     assert_eq!(lost, Vec::<&String>::new());
     assert_eq!(store.contents("notes").unwrap().it.unwrap().bytes, 13);
+}
+
+/// Whoever restores something hears what it lacks, whenever that was lost: before
+/// the backup was made, in the backup, or with nobody knowing how.
+#[test]
+fn a_restored_copy_says_everything_it_lacks() {
+    let home = tempfile::tempdir().unwrap();
+    let store = make(home.path());
+    let key = Key::read(&home.path().join("key")).unwrap();
+    let place = Place::new();
+    let photo = store.versions("photo").unwrap().remove(0).blob.id;
+    let at = format!("blobs/{}/{}", &photo[..2], &photo[2..]);
+    // This was gone before anybody made a backup, and so was a whole calendar.
+    std::fs::remove_file(home.path().join(&at)).unwrap();
+    drop(store);
+    for end in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(home.path().join(format!("nodes/calendar.db{end}")));
+    }
+    let store = Store::open(home.path()).unwrap();
+    let mut backup = place.open(&key);
+    let made = backup.make(&store, &NoFolders, NOW, &GO).unwrap();
+    assert_eq!(made.troubles.len(), 2, "{:?}", made.troubles);
+    // The backup itself is fine, and says what is not in it.
+    let checked = backup.check(true, &GO).unwrap();
+    assert_eq!((checked.states, checked.whole), (1, 1));
+    assert_eq!(checked.troubles, Vec::<String>::new());
+    let told: Vec<_> = checked.before.into_iter().collect();
+    let mut expected: Vec<_> = made.troubles.iter().map(|what| (what.clone(), 1)).collect();
+    expected.sort();
+    assert_eq!(told, expected);
+
+    let into = place.home.path().join("new");
+    let restored = restore(&backup, &key, None, &into, NOW).unwrap();
+    let said = restored.troubles.join("\n");
+    for what in [
+        "no backup has them",
+        "nodes/calendar.db",
+        "No backup has it",
+    ] {
+        assert!(said.contains(what), "{what} is not in {said}");
+    }
+    let new = Store::open(&into).unwrap();
+    let lacks = Missing {
+        files: vec![photo.clone()],
+        nodes: vec!["calendar".into()],
+    };
+    assert_eq!(missing(&new).unwrap(), lacks);
+    assert_eq!(new.whereabouts("calendar").unwrap(), "My top/My calendar");
+    assert_eq!(new.who_has(&photo).unwrap(), ["My top/My photo"]);
+
+    // Something that went missing after that, which no list knows of.
+    let notes = new.versions("notes").unwrap().remove(0).blob.id;
+    let at = format!("blobs/{}/{}", &notes[..2], &notes[2..]);
+    std::fs::remove_file(into.join(at)).unwrap();
+    assert_eq!(missing(&new).unwrap().files.len(), 2);
+    // Everything else is there.
+    assert_eq!(missing(&store).unwrap(), lacks);
+}
+
+/// Something is refused that would have been the first thing inside of a file, so
+/// there is nothing in it. No backup says that something is lost.
+#[test]
+fn nothing_is_lost_where_nothing_was() {
+    let home = tempfile::tempdir().unwrap();
+    let store = make(home.path());
+    let key = Key::read(&home.path().join("key")).unwrap();
+    let thing = Record {
+        kind: "thing".into(),
+        id: "one".into(),
+        fields: Default::default(),
+    };
+    let refused = store.save(Save {
+        node: "notes".into(),
+        kind: page(),
+        by: by(9),
+        base: Base::Whole(99),
+        runner: None,
+        woken: None,
+        outcome: Outcome {
+            changes: vec![Change::Put(thing)],
+            ..Outcome::default()
+        },
+        blobs: vec![],
+        tell: vec![],
+        only_for: None,
+        undo: Undo::Automatic,
+        needs: None,
+    });
+    assert!(refused.is_err(), "{refused:?}");
+    let moment = store.moment().unwrap();
+    let all = moment.databases().unwrap();
+    let notes = all.iter().find(|it| it.name == "nodes/notes.db");
+    let notes = notes.expect("it is still marked, or this tests nothing");
+    assert!(!notes.there && !notes.expected, "{notes:?}");
+    drop(moment);
+    let place = Place::new();
+    let mut backup = place.open(&key);
+    let made = backup.make(&store, &NoFolders, NOW, &GO).unwrap();
+    assert_eq!(made.troubles, Vec::<String>::new());
+    assert_eq!(missing(&store).unwrap(), Missing::default());
 }

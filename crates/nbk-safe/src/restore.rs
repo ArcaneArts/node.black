@@ -5,9 +5,9 @@ use crate::sealed::{Kind, Name, hex, unhex};
 use crate::state::{Database, InFolder, It, State, blobs, lines};
 use crate::stream::Stream;
 use crate::{Error, Result};
-use nbk_store::{Key, Unfinished};
+use nbk_store::{Key, Store, Unfinished};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::File;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -25,6 +25,46 @@ pub struct Restored {
     pub troubles: Vec<String>,
     /// The SHA-256 of files that are lost. The store can say what they were.
     pub lost: Vec<String>,
+    /// The IDs of nodes that something in `troubles` is about. The store can say
+    /// what they are called.
+    pub nodes: Vec<String>,
+}
+
+/// What an organization needs and does not have.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Missing {
+    /// The SHA-256 of files that something mentions. The store can say what.
+    pub files: Vec<String>,
+    /// The IDs of nodes whose own database is not there.
+    pub nodes: Vec<String>,
+}
+
+/// Looks whether everything is there that an organization mentions. For one that
+/// was just restored: whatever went wrong on the way, now or when the backup was
+/// made, somebody hears of it before they rely on it. It does not read what is in
+/// the files.
+pub fn missing(store: &Store) -> Result<Missing> {
+    let moment = store.moment()?;
+    let mut missing = Missing::default();
+    for database in moment.databases()? {
+        if database.expected && !database.there {
+            missing.nodes.extend(node_of(&database.name));
+        }
+    }
+    let mut there = HashSet::new();
+    for start in 0..=255 {
+        there.extend(moment.blobs(start)?);
+    }
+    let mentioned = moment.mentioned()?.into_iter();
+    let gone = mentioned.filter(|blob| !there.contains(blob));
+    missing.files = gone.map(|blob| hex(&blob)).collect();
+    Ok(missing)
+}
+
+/// The node in `nodes/k29x.db`.
+fn node_of(database: &str) -> Option<String> {
+    let name = database.strip_prefix("nodes/")?;
+    name.strip_suffix(".db").map(str::to_owned)
 }
 
 struct Restoring<'a> {
@@ -34,6 +74,7 @@ struct Restoring<'a> {
     bytes: u64,
     troubles: Vec<String>,
     lost: Vec<String>,
+    nodes: BTreeSet<String>,
     /// Databases of other states, once one of this state is damaged.
     others: Option<Vec<(Found, HashMap<String, Stream>)>>,
     /// Whether `org.db` is from this state.
@@ -76,8 +117,11 @@ pub fn restore(
         into,
         files: 0,
         bytes: 0,
-        troubles: Vec::new(),
+        // What was wrong with the organization when this state was made. It is not
+        // in here, or only as it was before, and nobody would know.
+        troubles: before(&chosen),
         lost: Vec::new(),
+        nodes: BTreeSet::new(),
         others: None,
         whole: true,
     };
@@ -93,6 +137,7 @@ pub fn restore(
         bytes,
         troubles,
         lost,
+        nodes,
         whole,
         ..
     } = restoring;
@@ -106,6 +151,7 @@ pub fn restore(
         bytes,
         troubles,
         lost,
+        nodes: nodes.into_iter().collect(),
     })
 }
 
@@ -147,6 +193,7 @@ impl Restoring<'_> {
             if !wrong.is_about_one_thing() {
                 return Err(wrong);
             }
+            self.nodes.extend(node_of(&name));
             self.take_from_another(found, &name, &wrong)?;
         }
         Ok(())
@@ -323,6 +370,7 @@ impl Restoring<'_> {
                     match written {
                         Err(e) if e.is_about_one_thing() => {
                             let _ = std::fs::remove_file(&path);
+                            self.nodes.insert(line.node.clone());
                             self.troubles
                                 .push(format!("{name} is damaged in the backup, and lost."));
                         }
@@ -338,6 +386,13 @@ impl Restoring<'_> {
         }
         Ok(())
     }
+}
+
+/// What was wrong already when a state was made, in words.
+pub(crate) fn before(state: &State) -> Vec<String> {
+    let all = state.troubles.iter();
+    all.map(|what| format!("When this state was made: {what}"))
+        .collect()
 }
 
 /// Makes a folder, unless it is there.

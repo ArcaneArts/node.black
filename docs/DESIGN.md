@@ -634,6 +634,10 @@ Whoever wants to save joins a queue for that file. If nobody is saving, they tak
 
 **What an error means.** If a disk error comes back, the change was not confirmed. It is almost certainly not saved, but it can still turn up if the very last flush failed and the program then died, because the change was already in SQLite's log. This is why a save has a request ID. Sending it again is safe either way.
 
+**When the disk goes away.** A cable is pulled, or somebody ejects the wrong disk. The files that were open are then of no use any more, also once the disk is back. SQLite says that a database is damaged, or gives other errors that would send somebody looking in the wrong place. So after an error from the disk, the store really writes something to the one file it has open from start to end. If that fails, or that file is not at its place any more, the disk is gone. Everybody who asks hears "the disk of this server is not answering", which devices take as a reason to try again later and not to remove anything. The log says it once. Nothing that runs by itself tries anything until the disk is back. Then `nbk serve` starts itself again, because only that opens the files anew.
+
+SQLite usually keeps the index of its log in a file that is mapped into memory. Touching that after the disk is gone makes the system end the program, with no word to anybody. So the store, the search index and the log of who used which program are opened [for one program alone](https://www.sqlite.org/vfs.html#standard_unix_vfses), which keeps that index in ordinary memory. Only one program may have them open anyway. This also means that nobody can look into them with `sqlite3` while the server runs.
+
 **What about PGlite and Postgres?** PGlite allows one connection and would mean running WebAssembly inside a Rust server, so it is out. Postgres could replace the central file if we ever run [several servers](LATER.md#more-than-one-server). The core talks to storage through one Rust interface, which leaves that open.
 
 Each file records its version and upgrades when it is next opened. Everything is copied to a backup volume as it changes, node files before the central file, so a restored central database never mentions something that was not saved.
@@ -674,6 +678,8 @@ What the central database alone had is lost with it: the tree as it was, access,
 
 **One moment, without stopping anybody.** Several files cannot be read at the same moment. So `org.db` is read first, in one read transaction, and the node files after it. A node file may then be newer. That is fine as long as it has every note since, and [notes](#one-central-database-and-small-ones-for-what-is-inside) are how the store catches up anyway. So while a backup is made, node files keep the notes that were heard, files of deleted nodes stay until later, and no blobs are cleaned up. The folder of a repository is kept still while it is read, one at a time.
 
+Still does not mean that nobody pushes, because Git does not wait for us. A push adds its commits first and moves the branch last. So whoever reads the branches first and the commits last finds every commit a branch leads to. The driver says [which names come last](../crates/nbk-driver/src/manifest.rs), and that counts in every folder below as well: everybody's unfinished work is a repository of its own inside the shared one.
+
 Databases are read page by page through SQLite and never as files. Some pages are only in the log, and [closing a file drops the locks](https://www.sqlite.org/howtocorrupt.html#_posix_advisory_locks_canceled_by_a_separate_thread_doing_close_) this program has on it.
 
 **Only what is new.** Everything is cut into pieces: 16 KB of a database, a whole blob, or 1 MB of a longer one. A piece is named by what is in it, so it is there once however many states have it. Many pieces go into one file of about 8 MB. A state lists its pieces and is written last. If the program dies before that, there are pieces nobody needs, and the next backup uses them.
@@ -685,9 +691,12 @@ Databases are read page by page through SQLite and never as files. Some pages ar
 | If this happens | Then |
 | --- | --- |
 | The program dies or the disk is pulled out while a backup is made | Every state from before is as good as it was |
+| The disk with the backup is away for a moment, and back before the backup ends | That backup fails and is made again five minutes later. What could not be written there is never taken for something that is gone here. |
+| The disk with the organization goes away while a backup is made | There is no new state. Otherwise it would say that everything is damaged. |
 | It dies while restoring | What is there cannot be opened, and has to be removed before the next try |
 | A part of the backup is damaged | What was in it is copied again with the next backup, as far as the organization still has it. `nbk backup check --all` reads every byte to find that. |
 | It is damaged, and the organization is gone | Everything else is restored. A damaged database comes from the nearest state that has it whole. It says what is lost, by name. |
+| Something was lost before the backup was made | The state remembers that, and both `nbk backup check` and `nbk restore` say it. After restoring, everything that the organization mentions is looked for once more, and what is not there is listed by name, whatever the reason. |
 | A calendar is damaged in the organization | The backup keeps the good one from before, and everybody who runs the organization gets a notice |
 | The backup does not work for an hour | They get one notice, and no other until it has worked again |
 
@@ -741,6 +750,7 @@ Killing a program does not imitate losing power, because the operating system st
 | The tests would notice other flaws too | Somebody who did not write the store put in 18 new ones. The tests from before missed 12. Eleven of those are caught now. The last one, a key for secrets that is not flushed, is still noticed by none. |
 | A thousand saves at once, with no file left to open, lose nothing that was confirmed | Proven with a limit of 256 |
 | What comes back from a backup is what was there | Proven by reading everything on both sides: every node, record, version, history, secret, notice and file, compared by hash. Also for a backup made while four writers were at work and nodes came and went, and with the real program killed in the middle of either. |
+| Every backup of a busy organization is whole | Proven with all of the demo while people write, upload, push, throw away, delete for good and take back. Each state is restored onto an empty place. Every database is checked, all contents are read, Git checks every repository, and everything that was confirmed before the backup is there. With real Git also while three people push to the shared repository and to their own unfinished work. |
 | A backup that is cut off costs nothing | Proven at every single step it asks of the disk, with the step done and not done |
 | A damaged backup gives back the rest and says what is lost | Proven with every file of it missing, cut short, changed and empty |
 | An older store is brought up to date, also if it dies halfway. A newer one is refused and not changed. | Proven for the central database, node files and logs |
@@ -748,6 +758,7 @@ Killing a program does not imitate losing power, because the operating system st
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
 | Cleaning up never takes a blob that is needed | Proven while several writers store, mention and let go of the same few blobs |
 | Putting back an older copy of one file loses nothing that is still there | Proven for each row of [that table](#putting-back-an-older-copy), and at random with copies from several days in any mix. Somebody who did not write the store found where it was not so. |
+| A disk that is taken away confirms nothing, and nothing looks deleted | Proven on macOS with a small disk that is detached by force under an open store, and under a server. Every read gives what it gave before or an error about the disk. Once the disk is back and the store is opened again, all of it is there. |
 | A full disk confirms nothing and breaks nothing. Once there is room, the same request works. | Proven twice. Every step that can fail is made to fail, and everything after it, until somebody makes room. And the same story is told on small disks that really are full, with 0 to 720 KB to spare. The second part ran on macOS only. |
 | Thousands of node files work in a program that may have 256 files open | Proven with 2,000 |
 | A store that is being filled is refused or whole, wherever the program is killed | Proven, at every step of finishing it and at some before. That it is flushed before its mark goes is proven for the order of our own steps. |
