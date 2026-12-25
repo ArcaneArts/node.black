@@ -20,5 +20,7 @@ export function travel(change: () => void, { from, redraw }: { from?: string | u
     return;
   }
   if (redraw) flushSync(redraw);
-  document.startViewTransition(() => flushSync(change));
+  // Whoever goes on before it is done skips the rest of the way. The page is
+  // right, so that is no error. What goes wrong in `change` still is one.
+  document.startViewTransition(() => flushSync(change)).ready.catch(() => {});
 }

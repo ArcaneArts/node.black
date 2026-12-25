@@ -133,8 +133,8 @@ type About = (String, Option<String>);
 
 fn notice(series: &Series, one: &Occurrence, private: bool) -> (&'static str, About, Fields) {
     let fields = series.fields(one);
-    let mut values = one.timing.show(&Zone::utc());
-    values.retain(|field, _| field == "start");
+    let mut values = Fields::new();
+    crate::tell::when(&one.timing, &mut values);
     values.insert(
         "title".into(),
         fields.get("title").cloned().unwrap_or("Untitled".into()),

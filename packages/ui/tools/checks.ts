@@ -352,6 +352,37 @@ export const CHECKS: Check[] = [
     },
   },
   {
+    name: 'long thread: messages that arrive in the middle of a scroll do not undo it', at: '/screen/channel', on: desktop,
+    async run(page) {
+      // Scrolls many times between two frames, in both directions. Whatever is
+      // in sight may move by what was scrolled, and by nothing else.
+      const [up, down] = await page.evaluate(async () => {
+        const outer = document.querySelector<HTMLElement>('.nb-scroll');
+        if (!outer) throw new Error('nothing scrolls');
+        const place = (id: string | undefined) => document.querySelector(`[data-message="${id}"]`)?.getBoundingClientRect().top;
+        const inSight = () => [...document.querySelectorAll<HTMLElement>('[data-message]')].find((el) => el.getBoundingClientRect().top > 300)?.dataset.message;
+        const task = () => new Promise<void>((done) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); done(); }; port2.postMessage(0); });
+        const go = async (by: number) => {
+          let [worst, id] = [0, inSight()];
+          let was = place(id);
+          for (const until = performance.now() + 2500; performance.now() < until;) {
+            await task();
+            const now = place(id);
+            if (now !== undefined && was !== undefined) worst = Math.max(worst, Math.abs(now - was));
+            if (now === undefined || now < 200 || now > 600) id = inSight();
+            outer.scrollTop += by;
+            was = place(id);
+          }
+          return worst;
+        };
+        return [await go(-6), await go(6)] as const;
+      });
+      const first = await page.locator('[data-message]').first().getAttribute('data-message');
+      must(up < 2 && down < 2, `it moved by itself, ${Math.round(up)} pixels on the way up and ${Math.round(down)} on the way down`);
+      return `at ${first}`;
+    },
+  },
+  {
     name: 'long thread: a new message does not move somebody who reads further up', at: '/screen/channel', on: desktop,
     async run(page) {
       const { does, inSight, place } = channel(page);

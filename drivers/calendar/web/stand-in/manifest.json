@@ -1,0 +1,2199 @@
+{
+  "id": "calendar",
+  "version": "0.0.0",
+  "contract": 0,
+  "kinds": [
+    {
+      "id": "calendar",
+      "name": "Calendar",
+      "backing": "owned",
+      "sync": "records",
+      "extensions": [
+        "ics"
+      ],
+      "records": [
+        {
+          "id": "event",
+          "fields": [
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "start",
+              "name": "Starts",
+              "holds": "any",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "end",
+              "name": "Ends",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "repeats",
+              "name": "Repeats",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "place",
+              "name": "Place",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "notes",
+              "name": "Notes",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "url",
+              "name": "Web address",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "links",
+              "name": "Links",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "tags",
+              "name": "Tags",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "color",
+              "name": "Color",
+              "holds": {
+                "one_of": [
+                  "blue",
+                  "orange",
+                  "teal",
+                  "yellow",
+                  "pink",
+                  "green",
+                  "purple",
+                  "red"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "busy",
+              "name": "Busy",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "status",
+              "name": "Status",
+              "holds": {
+                "one_of": [
+                  "sure",
+                  "maybe",
+                  "cancelled"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "from",
+              "name": "Starts on the clock",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "Ends on the clock",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to_zone",
+              "name": "Time zone at the end",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "first",
+              "name": "First start",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "last",
+              "name": "Last end",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "wide",
+              "name": "Repeats or takes long",
+              "holds": "bool",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "private",
+              "name": "Private",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "by",
+              "name": "Made by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "organizer",
+              "name": "Address of who invited",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "organizer_name",
+              "name": "Who invited",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "organizer_user",
+              "name": "User who invited",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "me",
+              "name": "Address that was invited",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only this one of a series",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "also",
+              "name": "Also on",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "series",
+              "name": "Later part of",
+              "holds": "text",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "since",
+              "name": "Counts from",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "shift",
+              "name": "Days moved",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "uid",
+              "name": "ID in other calendars",
+              "holds": "text",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "sequence",
+              "name": "Version for guests",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "touched",
+              "name": "Last changed",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "extra",
+              "name": "Kept from the file",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": "ics"
+        },
+        {
+          "id": "change",
+          "fields": [
+            {
+              "id": "series",
+              "name": "Of",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "key",
+              "name": "Which one",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "gone",
+              "name": "Taken out",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "start",
+              "name": "Starts",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "end",
+              "name": "Ends",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "blank",
+              "name": "Without",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "sequence",
+              "name": "Version for guests",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "touched",
+              "name": "Last changed",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "extra",
+              "name": "Kept from the file",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "place",
+              "name": "Place",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "notes",
+              "name": "Notes",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "url",
+              "name": "Web address",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "links",
+              "name": "Links",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "tags",
+              "name": "Tags",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "color",
+              "name": "Color",
+              "holds": {
+                "one_of": [
+                  "blue",
+                  "orange",
+                  "teal",
+                  "yellow",
+                  "pink",
+                  "green",
+                  "purple",
+                  "red"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "busy",
+              "name": "Busy",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "status",
+              "name": "Status",
+              "holds": {
+                "one_of": [
+                  "sure",
+                  "maybe",
+                  "cancelled"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "from",
+              "name": "Starts on the clock",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "Ends on the clock",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to_zone",
+              "name": "Time zone at the end",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "first",
+              "name": "First start",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "last",
+              "name": "Last end",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "wide",
+              "name": "Repeats or takes long",
+              "holds": "bool",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "guest",
+          "fields": [
+            {
+              "id": "event",
+              "name": "Event",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "user",
+              "name": "User",
+              "holds": "user",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "email",
+              "name": "Address",
+              "holds": "text",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "optional",
+              "name": "Does not have to come",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "answer",
+              "name": "Answer",
+              "holds": {
+                "one_of": [
+                  "yes",
+                  "maybe",
+                  "no"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "note",
+              "name": "Note",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "some",
+              "name": "Answers for one time",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "extra",
+              "name": "Kept from the file",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "answer",
+          "fields": [
+            {
+              "id": "event",
+              "name": "Event",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "key",
+              "name": "Which one",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "user",
+              "name": "User",
+              "holds": "user",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "answer",
+              "name": "Answer",
+              "holds": {
+                "one_of": [
+                  "yes",
+                  "maybe",
+                  "no"
+                ]
+              },
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "note",
+              "name": "Note",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": "user",
+          "file": null
+        },
+        {
+          "id": "detail",
+          "fields": [
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "place",
+              "name": "Place",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "notes",
+              "name": "Notes",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "url",
+              "name": "Web address",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "links",
+              "name": "Links",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "tags",
+              "name": "Tags",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "color",
+              "name": "Color",
+              "holds": {
+                "one_of": [
+                  "blue",
+                  "orange",
+                  "teal",
+                  "yellow",
+                  "pink",
+                  "green",
+                  "purple",
+                  "red"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "busy",
+              "name": "Busy",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "status",
+              "name": "Status",
+              "holds": {
+                "one_of": [
+                  "sure",
+                  "maybe",
+                  "cancelled"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "reminder",
+          "fields": [
+            {
+              "id": "before",
+              "name": "Minutes before",
+              "holds": {
+                "many": "number"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "days",
+              "name": "Minutes before the day",
+              "holds": {
+                "many": "number"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "mine",
+          "fields": [
+            {
+              "id": "color",
+              "name": "Color",
+              "holds": {
+                "one_of": [
+                  "blue",
+                  "orange",
+                  "teal",
+                  "yellow",
+                  "pink",
+                  "green",
+                  "purple",
+                  "red"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "hidden",
+              "name": "Hidden",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "letter",
+          "fields": [
+            {
+              "id": "to",
+              "name": "To",
+              "holds": {
+                "many": "text"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "method",
+              "name": "What it is",
+              "holds": {
+                "one_of": [
+                  "request",
+                  "reply",
+                  "cancel"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "title",
+              "name": "Subject",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file",
+              "name": "File",
+              "holds": "blob",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "event",
+              "name": "Event",
+              "holds": "text",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "made",
+              "name": "Written",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "by",
+              "name": "From",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "feed",
+          "fields": [
+            {
+              "id": "every",
+              "name": "Hours between looks",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "problem",
+              "name": "What is wrong",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "since",
+              "name": "Since",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        }
+      ],
+      "actions": [
+        {
+          "id": "look",
+          "name": "Show events",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "from",
+              "name": "From, such as 2026-12-21",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "Until, such as 2026-12-28",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "With this in it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "limit",
+              "name": "At most",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "open",
+          "name": "Open",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "event",
+          "below": false,
+          "input": [
+            {
+              "id": "key",
+              "name": "Which one",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "busy",
+          "name": "Show when busy",
+          "needs": "read",
+          "anyone": true,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "from",
+              "name": "From, such as 2026-12-21",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "Until, such as 2026-12-28",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "find_time",
+          "name": "Find a time",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "from",
+              "name": "From, such as 2026-12-21",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "Until, such as 2026-12-28",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "minutes",
+              "name": "How long, in minutes",
+              "holds": "number",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "busy",
+              "name": "When others are busy, by name",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "optional",
+              "name": "Who does not have to be there",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "day_starts",
+              "name": "Not before, such as 09:00",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "day_ends",
+              "name": "Not after, such as 17:00",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "weekends",
+              "name": "Weekends too",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "limit",
+              "name": "At most",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "understand",
+          "name": "Read a sentence",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "Such as: lunch with Dana friday 12:30",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "add",
+          "name": "Add event",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "start",
+              "name": "Starts, such as 2026-12-24T09:30, or 2026-12-24 for the whole day",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "end",
+              "name": "Ends, or how long, such as PT45M",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone, such as Europe/Amsterdam",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "repeats",
+              "name": "Repeats, such as every 2 weeks",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "private",
+              "name": "Private",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "place",
+              "name": "Place",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "notes",
+              "name": "Notes",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "url",
+              "name": "Web address",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "links",
+              "name": "Links",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "tags",
+              "name": "Tags",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "color",
+              "name": "Color",
+              "holds": {
+                "one_of": [
+                  "blue",
+                  "orange",
+                  "teal",
+                  "yellow",
+                  "pink",
+                  "green",
+                  "purple",
+                  "red"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "busy",
+              "name": "Busy",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "status",
+              "name": "Status",
+              "holds": {
+                "one_of": [
+                  "sure",
+                  "maybe",
+                  "cancelled"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "guests",
+              "name": "Guests, by name or address",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "before",
+              "name": "Minutes before",
+              "holds": {
+                "many": "number"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "quick_add",
+          "name": "Add from a sentence",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "Such as: lunch with Dana friday 12:30",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "change",
+          "name": "Change",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "event",
+          "below": false,
+          "input": [
+            {
+              "id": "key",
+              "name": "Which one",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "which",
+              "name": "This one, this and later, or all",
+              "holds": {
+                "one_of": [
+                  "one",
+                  "later",
+                  "all"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "start",
+              "name": "Starts, such as 2026-12-24T09:30, or 2026-12-24 for the whole day",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "end",
+              "name": "Ends, or how long, such as PT45M",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone, such as Europe/Amsterdam",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "repeats",
+              "name": "Repeats, such as every 2 weeks",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "private",
+              "name": "Private",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "place",
+              "name": "Place",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "notes",
+              "name": "Notes",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "url",
+              "name": "Web address",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "links",
+              "name": "Links",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "tags",
+              "name": "Tags",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "color",
+              "name": "Color",
+              "holds": {
+                "one_of": [
+                  "blue",
+                  "orange",
+                  "teal",
+                  "yellow",
+                  "pink",
+                  "green",
+                  "purple",
+                  "red"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "busy",
+              "name": "Busy",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "status",
+              "name": "Status",
+              "holds": {
+                "one_of": [
+                  "sure",
+                  "maybe",
+                  "cancelled"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "move",
+          "name": "Move",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "event",
+          "below": false,
+          "input": [
+            {
+              "id": "key",
+              "name": "Which one",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "which",
+              "name": "This one, this and later, or all",
+              "holds": {
+                "one_of": [
+                  "one",
+                  "later",
+                  "all"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "start",
+              "name": "Starts, such as 2026-12-24T09:30, or 2026-12-24 for the whole day",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "end",
+              "name": "Ends, or how long",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove",
+          "name": "Remove",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "event",
+          "below": false,
+          "input": [
+            {
+              "id": "key",
+              "name": "Which one",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "which",
+              "name": "This one, this and later, or all",
+              "holds": {
+                "one_of": [
+                  "one",
+                  "later",
+                  "all"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "invite",
+          "name": "Invite",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "event",
+          "below": false,
+          "input": [
+            {
+              "id": "guests",
+              "name": "Guests, by name or address",
+              "holds": {
+                "many": "text"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "optional",
+              "name": "They do not have to come",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "uninvite",
+          "name": "Take off the list",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "event",
+          "below": false,
+          "input": [
+            {
+              "id": "guests",
+              "name": "Guests, by name or address",
+              "holds": {
+                "many": "text"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "answer",
+          "name": "Answer",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "event",
+          "below": false,
+          "input": [
+            {
+              "id": "answer",
+              "name": "Answer",
+              "holds": {
+                "one_of": [
+                  "yes",
+                  "maybe",
+                  "no",
+                  "none"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "note",
+              "name": "Note",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "key",
+              "name": "Only this one",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remind",
+          "name": "Remind me",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "event",
+          "below": false,
+          "input": [
+            {
+              "id": "before",
+              "name": "Minutes before",
+              "holds": {
+                "many": "number"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remind_all",
+          "name": "Remind me of everything",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "before",
+              "name": "Minutes before",
+              "holds": {
+                "many": "number"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "days",
+              "name": "Minutes before a whole day",
+              "holds": {
+                "many": "number"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "look_like",
+          "name": "Color for me",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "color",
+              "name": "Color",
+              "holds": {
+                "one_of": [
+                  "blue",
+                  "orange",
+                  "teal",
+                  "yellow",
+                  "pink",
+                  "green",
+                  "purple",
+                  "red"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "hidden",
+              "name": "Hidden",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "receive",
+          "name": "Take in a calendar file",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "file",
+              "name": "File",
+              "holds": "blob",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "me",
+              "name": "Address it was sent to",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "sender",
+              "name": "Address it came from",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "envelope",
+          "name": "Write it for an inbox",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "letter",
+          "below": false,
+          "input": [
+            {
+              "id": "address",
+              "name": "Address it goes out from",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name it goes out from",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "sent",
+          "name": "Mark as sent",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "letter",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "subscribe",
+          "name": "Follow another calendar",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "address",
+              "name": "Address",
+              "holds": "secret",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "every",
+              "name": "Hours between looks",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "refresh",
+          "name": "Look again",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "unsubscribe",
+          "name": "Stop following",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        }
+      ],
+      "activity": [
+        {
+          "id": "added",
+          "text": "added {title}"
+        },
+        {
+          "id": "changed",
+          "text": "changed {title}"
+        },
+        {
+          "id": "moved",
+          "text": "moved {title} to {first}"
+        },
+        {
+          "id": "moved_day",
+          "text": "moved {title} to {day}"
+        },
+        {
+          "id": "removed",
+          "text": "removed {title}"
+        },
+        {
+          "id": "invited",
+          "text": "invited {who} to {title}"
+        },
+        {
+          "id": "uninvited",
+          "text": "took {who} off the list for {title}"
+        },
+        {
+          "id": "answered",
+          "text": "said {answer} to {title}"
+        },
+        {
+          "id": "their_answer",
+          "text": "{who} said {answer} to {title}"
+        },
+        {
+          "id": "took_back",
+          "text": "took back their answer to {title}"
+        },
+        {
+          "id": "private",
+          "text": "changed a private event"
+        },
+        {
+          "id": "took_in",
+          "text": "took in {count} events"
+        },
+        {
+          "id": "sent",
+          "text": "sent {title}"
+        },
+        {
+          "id": "follows",
+          "text": "follows another calendar"
+        },
+        {
+          "id": "stopped",
+          "text": "stopped following another calendar"
+        },
+        {
+          "id": "fetched",
+          "text": "found {count} changes in the calendar it follows"
+        },
+        {
+          "id": "trouble",
+          "text": "could not reach the calendar it follows"
+        },
+        {
+          "id": "recovered",
+          "text": "reached the calendar it follows again"
+        },
+        {
+          "id": "rules",
+          "text": "went by the new time zone rules for {count} events"
+        }
+      ],
+      "runners": [
+        {
+          "id": "remind",
+          "when": "changed"
+        },
+        {
+          "id": "fetch",
+          "when": "asked"
+        },
+        {
+          "id": "rules",
+          "when": {
+            "every": 86400
+          }
+        }
+      ],
+      "provides": [
+        {
+          "shape": "events",
+          "record": "event",
+          "fields": {
+            "end": "end",
+            "place": "place",
+            "repeats": "repeats",
+            "start": "start",
+            "title": "title"
+          }
+        }
+      ],
+      "notices": [
+        {
+          "id": "soon",
+          "text": "{title} starts at {first}",
+          "reaches": false
+        },
+        {
+          "id": "day",
+          "text": "{title} is on {day}",
+          "reaches": false
+        },
+        {
+          "id": "invited",
+          "text": "invited you to {title}",
+          "reaches": true
+        },
+        {
+          "id": "moved",
+          "text": "moved {title} to {first}",
+          "reaches": true
+        },
+        {
+          "id": "moved_day",
+          "text": "moved {title} to {day}",
+          "reaches": true
+        },
+        {
+          "id": "changed",
+          "text": "changed {title}",
+          "reaches": true
+        },
+        {
+          "id": "cancelled",
+          "text": "cancelled {title}",
+          "reaches": true
+        },
+        {
+          "id": "answered",
+          "text": "said {answer} to {title}",
+          "reaches": true
+        },
+        {
+          "id": "their_answer",
+          "text": "{who} said {answer} to {title}",
+          "reaches": false
+        }
+      ],
+      "live": [],
+      "defined_by": null,
+      "holds_nodes": false,
+      "settings": [
+        {
+          "id": "zone",
+          "name": "Time zone",
+          "holds": "text",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "color",
+          "name": "Color",
+          "holds": {
+            "one_of": [
+              "blue",
+              "orange",
+              "teal",
+              "yellow",
+              "pink",
+              "green",
+              "purple",
+              "red"
+            ]
+          },
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        }
+      ],
+      "tucked": false,
+      "copy_last": []
+    }
+  ]
+}

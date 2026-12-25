@@ -6,7 +6,7 @@ use crate::place::Place;
 use crate::{Inner, limit, stored};
 use nbk_core::{
     CaughtUp, Error, Event, Happened, Label, Level, NodeId, Opened, Page, Part, Result, Rev, Said,
-    Settings, Size, Time, Usage, What, Who, op,
+    Settings, Size, Time, Usage, What, op,
 };
 use nbk_driver::{Fields, Holds, Value};
 use nbk_store::{Changed, Entry, Line, Logged, Opening};
@@ -74,24 +74,13 @@ impl Inner {
             change: None,
             r#ref: place.id.clone().into(),
             name: entry.name,
-            who: self.who_said(logged),
+            who: self.who(&logged.by),
             at: logged.by.at,
             what: What::Nothing,
             rev: None,
             said: vec![self.sentence(&entry.kind, &logged.line)],
             can_undo: false,
         }
-    }
-
-    /// Whoever a line is about. That can be somebody else than whoever saved it,
-    /// if it was found out later.
-    fn who_said(&self, logged: &Logged) -> Who {
-        let mut by = logged.by.clone();
-        if let Some(user) = &logged.line.by {
-            by.user = Some(user.clone());
-            (by.through, by.really) = (None, None);
-        }
-        self.who(&by)
     }
 
     /// A line with what its values are, so that a reader sees times in their own
@@ -119,6 +108,7 @@ impl Inner {
             text: line.text.clone(),
             values: line.values.clone(),
             holds,
+            who: None,
         }
     }
 
@@ -183,12 +173,14 @@ impl Inner {
     }
 
     /// Adds what was said about each change. A save writes its lines with the
-    /// same user and the same time.
+    /// same time, and with the same user unless one is about somebody else.
     fn with_words(&self, at: &Found, mut page: Page<Happened>) -> Result<Page<Happened>> {
-        let (Some(first), Some(last)) = (page.items.first(), page.items.last()) else {
+        // Not the first and the last. A change has the time when somebody began
+        // with it, and another one may have been done sooner.
+        let times = || page.items.iter().map(|it| it.at);
+        let (Some(newest), Some(oldest)) = (times().max(), times().min()) else {
             return Ok(page);
         };
-        let (newest, oldest) = (first.at, last.at);
         let mut query = nbk_store::Ask {
             node: Some(at.entry.id.clone()),
             before: Some((newest + 1, 0)),
@@ -202,13 +194,18 @@ impl Inner {
             query.before = Some((end.by.at, end.number));
             let done = end.by.at < oldest || lines.len() < 500;
             for logged in &lines {
-                let user = logged.by.user.as_deref();
-                let same = |it: &&mut Happened| {
+                let same = |it: &Happened| it.at == logged.by.at;
+                let theirs = |it: &Happened| {
                     let who = it.who.user.as_ref().map(|user| user.id.as_str());
-                    it.at == logged.by.at && who == user
+                    same(it) && who == logged.by.user.as_deref()
                 };
-                if let Some(it) = page.items.iter_mut().find(same) {
-                    it.said.push(self.sentence(&at.entry.kind, &logged.line));
+                let own = page.items.iter().position(theirs);
+                let found = own.or_else(|| page.items.iter().position(same));
+                if let Some(found) = found {
+                    page.items[found].said.push(Said {
+                        who: own.is_none().then(|| self.who(&logged.by)),
+                        ..self.sentence(&at.entry.kind, &logged.line)
+                    });
                 }
             }
             if done {

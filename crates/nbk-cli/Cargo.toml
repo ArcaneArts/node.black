@@ -23,6 +23,7 @@ nbk-driver.workspace = true
 nbk-files = { path = "../../drivers/files" }
 nbk-formats.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
+nbk-repository = { path = "../../drivers/repository" }
 nbk-search.workspace = true
 nbk-server.workspace = true
 nbk-store.workspace = true

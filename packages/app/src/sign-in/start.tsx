@@ -1,7 +1,7 @@
 // Finds out who is here before the app opens. Without a connection it opens for
 // whoever was here last, with what this device has.
 
-import { Problem, Unreachable, type Wire } from '@node-black/client';
+import { isOut, Unreachable, type Wire } from '@node-black/client';
 import { type Host, Loading, type Theme, Ui } from '@node-black/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { App, type AppProps } from '../app.tsx';
@@ -27,7 +27,7 @@ export function Start({ auth, theme = 'system', ...props }: Omit<AppProps, 'me' 
       setHere({ is: 'in', me: user.id });
     }, (e: unknown) => {
       const known = last.get();
-      if (e instanceof Problem && e.wrong.error === 'signed_out') setHere({ is: 'out' });
+      if (isOut(e)) setHere({ is: 'out' });
       else if (e instanceof Unreachable && known) setHere({ is: 'in', me: known });
       else setHere({ is: 'out', why: e instanceof Unreachable ? 'The server cannot be reached right now.' : e instanceof Error ? e.message : String(e) });
     });

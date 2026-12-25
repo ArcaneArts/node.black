@@ -11,7 +11,7 @@ use crate::hear::{self, From};
 use crate::nodes::{self, find};
 use crate::records;
 use crate::server::{ask, send, send_from};
-use crate::status::Way;
+use crate::status::{OnItsWay, Way};
 use crate::waiting::{self, Wait, What};
 use crate::{Error, Result};
 use nbk_core::{Entry, NodeId, Request, Target, Trashed, name_key, op};
@@ -203,6 +203,7 @@ impl Inner {
             nbk_core::Error::Full { .. } => self.stuck(wait, e).map(|()| Sent::Done),
             nbk_core::Error::Unavailable { .. }
             | nbk_core::Error::SignedOut
+            | nbk_core::Error::CutOff
             | nbk_core::Error::Broken { .. } => Err(e.into()),
             // We may only read it, or it cannot be written. The original comes
             // back and ours goes beside it.
@@ -361,7 +362,10 @@ impl Inner {
     fn look_and_refuse(&self, wait: &Wait, id: &NodeId, e: nbk_core::Error) -> Result<Sent> {
         use nbk_core::Error as Server;
         match e {
-            Server::Unavailable { .. } | Server::SignedOut | Server::Broken { .. } => {
+            Server::Unavailable { .. }
+            | Server::SignedOut
+            | Server::CutOff
+            | Server::Broken { .. } => {
                 return Err(e.into());
             }
             Server::Full { .. } => return self.stuck(wait, e).map(|()| Sent::Done),
@@ -378,7 +382,10 @@ impl Inner {
     fn give_up(&self, wait: &Wait, e: nbk_core::Error) -> Result<Sent> {
         use nbk_core::Error as Server;
         match e {
-            Server::Unavailable { .. } | Server::SignedOut | Server::Broken { .. } => Err(e.into()),
+            Server::Unavailable { .. }
+            | Server::SignedOut
+            | Server::CutOff
+            | Server::Broken { .. } => Err(e.into()),
             e => self.stuck(wait, e).map(|()| Sent::Done),
         }
     }
@@ -462,7 +469,10 @@ impl Inner {
             Some(id) => self.db.read(|c| find(c, id))?.map(|node| node.name),
             None => None,
         };
-        self.upload(&name.unwrap_or_default(), hash, bytes)
+        let name = name.unwrap_or_default();
+        let moving = self.moving(&name, Way::Up, bytes, 0);
+        let moving = moving.of(wait.node.as_ref(), Some(&wait.request));
+        self.upload(&name, hash, bytes, &moving)
     }
 
     /// The same for files that records mention and that are only here.
@@ -480,18 +490,19 @@ impl Inner {
         }
         for hash in found {
             if let Some(bytes) = self.held(hash)?.filter(|_| is_hash(hash)) {
-                self.upload("", hash, bytes)?;
+                let moving = self.moving("", Way::Up, bytes, 0);
+                let moving = moving.of(wait.node.as_ref(), Some(&wait.request));
+                self.upload("", hash, bytes, &moving)?;
             }
         }
         Ok(())
     }
 
-    fn upload(&self, name: &str, hash: &str, bytes: u64) -> Result<()> {
+    fn upload(&self, name: &str, hash: &str, bytes: u64, moving: &OnItsWay<'_>) -> Result<()> {
         let server = &*self.server;
         let mut file = self.cache.read(hash)?;
         let place = self.cache.place(hash);
         let about = |e: std::io::Error| Error::io(&place, &e);
-        let moving = self.moving(name, Way::Up, bytes, 0);
         let mut part = Vec::new();
         if bytes <= self.settings.part {
             file.read_to_end(&mut part).map_err(about)?;
@@ -499,6 +510,7 @@ impl Inner {
             if blob.id != hash {
                 return Err(Error::Damaged { file: name.into() });
             }
+            moving.at(bytes);
             return Ok(());
         }
         let ask_part = |start| op::UploadPart {
@@ -535,6 +547,7 @@ impl Inner {
                 return Err(Error::Damaged { file: name.into() });
             }
         }
+        moving.at(bytes);
         Ok(())
     }
 }
