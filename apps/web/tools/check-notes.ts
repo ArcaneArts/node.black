@@ -238,6 +238,9 @@ export const NOTES: Check[] = [
       await text(page).getByText('See the brief').waitFor();
       // A picture is the picture, and no card with its name.
       await page.waitForFunction(() => (document.querySelector<HTMLImageElement>('.ed-picture img')?.clientWidth ?? 0) > 200);
+      // A press chooses it as a whole.
+      await page.locator('.ed-picture img').click();
+      await page.waitForFunction(() => /^!\[[^\]]*\]\(node:[^)]*\)$/.test(getSelection()?.toString() ?? '') || document.querySelector('.cm-selectionBackground') !== null);
       await page.locator('.nb-bar').getByRole('button', { name: 'More' }).last().click();
       const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Save as a web page' }).click()]);
       same(file.suggestedFilename(), 'Ropes and what they cost.html', 'the name of the file');

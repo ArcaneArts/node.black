@@ -140,7 +140,7 @@ export function NodeCard({ address, words }: { address: string; words: string })
     return (
       <Canvas reason="A picture in the middle of a text" label={words}>
         <img
-          src={client.wire.address({ ref: address })} alt={words} draggable={false} style={{ display: 'block', maxWidth: '100%', maxHeight: 520, borderRadius: 'inherit' }}
+          src={client.wire.address({ ref: address })} alt={words} draggable={false} data-embed-name="" style={{ display: 'block', maxWidth: '100%', maxHeight: 520, borderRadius: 'inherit' }}
           onError={() => setLost(true)} onDoubleClick={() => go(way(address, data?.kind))}
         />
       </Canvas>
