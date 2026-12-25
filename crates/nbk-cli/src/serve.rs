@@ -201,6 +201,7 @@ impl House {
                 address,
                 uploads: folder.join("uploads"),
                 web,
+                connections: limits::connections(),
             },
         })
     }

@@ -10,10 +10,12 @@
 //! - `uploads` lets a large one go on after a break.
 //! - `sign_in` has passwords, passkeys, invitations and cookies.
 //! - `guard` slows down guessing.
+//! - `crowd` decides who leaves when too many are connected.
 
 mod arriving;
 mod contents;
 mod cookies;
+mod crowd;
 mod door;
 mod guard;
 mod input;

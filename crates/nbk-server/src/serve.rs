@@ -1,6 +1,7 @@
 //! Taking connections, and which address leads where.
 
 use crate::contents::WORTH_IT;
+use crate::crowd::{Crowd, Seated};
 use crate::door::Door;
 use crate::reply::Reply;
 use crate::{kinds, live, operations, sign_in, uploads};
@@ -86,6 +87,7 @@ async fn other(State(door): State<Arc<Door>>, request: Request) -> Reply {
     door.settings
         .web
         .send(request.method(), request.uri(), request.headers())
+        .await
 }
 
 /// Answers whoever connects, until `end` is done. Then it finishes what it is
@@ -108,6 +110,7 @@ pub async fn serve(
         .max_concurrent_streams(200)
         .max_header_list_size(64 << 10);
     let ending = GracefulShutdown::new();
+    let crowd = Crowd::new(door.settings.connections);
     let mut tidy = tokio::time::interval(TIDY);
     let mut end = std::pin::pin!(end);
     loop {
@@ -129,14 +132,23 @@ pub async fn serve(
                 }
             },
         };
+        // Full, and everybody in it belongs here.
+        let Some(seat) = crowd.enter() else {
+            continue;
+        };
         // Small answers should not wait for more to come.
         let _ = stream.set_nodelay(true);
-        let service = TowerToHyperService::new(app.clone().layer(Extension(Peer(peer))));
-        let connection = http.serve_connection_with_upgrades(TokioIo::new(stream), service);
+        let app = app.clone().layer(Extension(Peer(peer)));
+        let service = TowerToHyperService::new(app.layer(Extension(seat.clone())));
+        let stream = TokioIo::new(Seated::new(stream, seat.clone()));
+        let connection = http.serve_connection_with_upgrades(stream, service);
         let connection = ending.watch(connection.into_owned());
         tokio::spawn(async move {
-            // Whoever broke it off does not want to hear about it.
-            let _ = connection.await;
+            tokio::select! {
+                // Whoever broke it off does not want to hear about it.
+                _ = connection => {}
+                () = seat.has_to_leave() => {}
+            }
         });
     }
     drop(listener);
