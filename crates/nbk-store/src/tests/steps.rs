@@ -10,7 +10,7 @@ use super::faults::{self, QUICK, TRACE};
 use super::kill::{Journal, die_at, journal, places, run, side_by_side};
 use super::kinds::*;
 use crate::types::*;
-use crate::{Held, Result, Secret, Storage, Store};
+use crate::{Error, Held, Result, Secret, Storage, Store};
 use nbk_driver::{Activity, Change, Level, Undo, Value, Wake, json};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -260,8 +260,10 @@ const STEPS: &[Step] = &[
     // A folder is made, filled and measured, each by itself.
     |s, _| {
         let folder = s.folder("brief")?;
-        std::fs::create_dir_all(folder.join("objects/pack")).unwrap();
-        std::fs::write(folder.join("objects/pack/one"), "12345").unwrap();
+        // The disk may get full right here as well.
+        let full = |e| Error::io(&folder, &e);
+        std::fs::create_dir_all(folder.join("objects/pack")).map_err(full)?;
+        std::fs::write(folder.join("objects/pack/one"), "12345").map_err(full)?;
         assert_eq!(s.measure("brief")?, 5);
         Ok(Saved {
             node: "brief".into(),

@@ -303,14 +303,14 @@ fn kind(id: &str, name: &str) -> Kind {
             say("people", "changed whose conversation this is"),
         ],
         // The most particular comes first, because each person hears of a
-        // message only once.
+        // message only once. Who it is from stands above the words already.
         notices: vec![
-            tell("mentioned", "{from} mentioned you: {text}"),
-            tell("answered", "{from} answered you: {text}"),
-            tell("everyone", "{from} to everyone: {text}"),
-            tell("here", "{from} to everyone here: {text}"),
-            tell("replied", "{from} replied in a thread: {text}"),
-            tell("said", "{from}: {text}"),
+            tell("mentioned", "mentioned you: {text}"),
+            tell("answered", "answered you: {text}"),
+            tell("everyone", "to everyone: {text}"),
+            tell("here", "to everyone here: {text}"),
+            tell("replied", "replied in a thread: {text}"),
+            tell("said", "{text}"),
             tell("reminder", "You wanted to come back to this: {text}"),
             tell("not_sent", "Your message was not sent. {why}"),
             tell("poll_over", "Your poll is over: {text}"),

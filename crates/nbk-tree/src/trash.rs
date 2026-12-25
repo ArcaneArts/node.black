@@ -278,11 +278,11 @@ impl Inner {
             let (place, stored) = self.place(&stored::id(&id)?)?;
             let above = place.above.as_deref();
             let elsewhere = above.is_none_or(|above| me.level(above).is_some());
-            let tucked = self
-                .drivers
-                .find(&stored.kind)
-                .is_some_and(|k| k.kind.tucked);
-            if elsewhere || tucked || place.in_trash().is_some() || me.level(&place).is_none() {
+            if elsewhere
+                || self.is_tucked(&stored)
+                || place.in_trash().is_some()
+                || me.level(&place).is_none()
+            {
                 continue;
             }
             let key = format!("{}/{id}", name_key(&stored.name));

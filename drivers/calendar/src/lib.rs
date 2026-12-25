@@ -9,6 +9,7 @@
 
 mod acts;
 mod book;
+pub mod dav;
 mod days;
 mod edit;
 mod feed;
@@ -44,6 +45,7 @@ use whole::Whole;
 pub struct Calendars {
     zones: Zones,
     files: Files,
+    known: std::sync::Arc<dav::room::Known>,
 }
 
 /// How to take a file apart.
@@ -182,12 +184,27 @@ impl Driver for Calendars {
             ("look_like", _) => acts::look_like(cx, given).await,
             ("receive", _) => self.receive(book, given).await,
             ("envelope", Some(letter)) => post::envelope(cx, letter, given).await,
+            ("save_file", _) => {
+                let text = Input(given).text("text").unwrap_or_default();
+                let file = self.files.parse(text.as_bytes().to_vec()).await?;
+                dav::save::save(book, given, &file).await
+            }
+            ("remove_file", _) => dav::save::remove(book, given).await,
             ("sent", Some(letter)) => Ok(Outcome::default().say("sent", letter).remove(letter)),
             ("subscribe", _) => feed::subscribe(cx, given).await,
             ("refresh", _) => Ok(Outcome::default().wake("fetch", cx.now)),
             ("unsubscribe", _) => feed::unsubscribe(cx).await,
             (other, _) => Err(Error::unsupported(format!("action {other}"))),
         }
+    }
+
+    fn answers(&self, ask: &Ask) -> Option<Level> {
+        dav::room::reads(ask).then_some(Level::Read)
+    }
+
+    async fn answer(&self, cx: &Cx, ask: Ask) -> Result<Answer> {
+        let room = dav::room::Room::new(cx, &self.zones, &self.known, &ask)?;
+        dav::answer(&room, ask).await
     }
 
     async fn run(&self, cx: &Cx, runner: &str, memo: Value) -> Result<Outcome> {

@@ -337,6 +337,22 @@ fn actions() -> Vec<ActionDef> {
                 text("address", "Address it goes out from").required(),
                 text("name", "Name it goes out from"),
             ]),
+        // What a calendar app does over CalDAV. A name and a version, as it knows
+        // them.
+        ActionDef::new("save_file", "Save a calendar file")
+            .now()
+            .input(vec![
+                text("name", "Name").required(),
+                text("text", "What is in it").required(),
+                text("if_match", "Only over these versions"),
+                text("if_none_match", "Not over these versions"),
+            ]),
+        ActionDef::new("remove_file", "Remove a calendar file")
+            .now()
+            .input(vec![
+                text("name", "Name").required(),
+                text("if_match", "Only these versions"),
+            ]),
         ActionDef::new("sent", "Mark as sent").on("letter"),
         ActionDef::new("subscribe", "Follow another calendar")
             .needs(Level::Admin)

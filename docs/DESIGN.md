@@ -509,10 +509,11 @@ A backup of everything at once needs nothing special. These are for when one fil
 | --- | --- |
 | An older node file | It counts on from the revision the central database knows. What was saved in it since the backup is gone. |
 | An older central database, next to newer node files | It takes over from each file how things are now: the revision, what it uses and every blob. That happens when the file is opened, and for all files before anything is cleaned up. |
-| The same, next to blobs and nodes it never heard of | They stay, and nothing is cleaned up until somebody says that they may go |
+| A node file from another day, while everything else goes on | Nothing has to look wrong: both can be at the same revision. So before cleaning up, the store looks up every blob that any node file mentions, and does not trust the numbers. |
+| An older central database, next to blobs and nodes it never heard of | They stay, and nothing is cleaned up until somebody says that they may go |
 | Nothing, and the central database is missing or empty | It does not open. Starting over would take everything there is for unused. |
 
-To notice an older central database, the store keeps the number of its last change in a small file called `reached`, written every minute or so. If the database is ever behind that, it is an older copy. New changes then get numbers well past the old ones, so whoever syncs does not take them for changes they have seen.
+To notice an older central database, the store keeps the number of its last change in a small file called `reached`, written every minute or so. If the database is ever behind that, it is an older copy. New changes, notices and wakes then get numbers well past the old ones, so whoever syncs does not take them for changes they have seen.
 
 What the central database alone had is lost with it: the tree as it was, access, contents saved since, notices, and when runners wanted to run again. So this is no replacement for good backups of `org.db`.
 
@@ -539,7 +540,7 @@ Killing a program does not imitate losing power, because the operating system st
 | Secrets are in no file in the open | Proven by searching every file, with the store open and closed |
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
 | Cleaning up never takes a blob that is needed | Proven while several writers store, mention and let go of the same few blobs |
-| Putting back an older copy of one file loses nothing that is still there | Proven for each row of [that table](#putting-back-an-older-copy). Somebody who did not write the store found where it was not so. |
+| Putting back an older copy of one file loses nothing that is still there | Proven for each row of [that table](#putting-back-an-older-copy), and at random with copies from several days in any mix. Somebody who did not write the store found where it was not so. |
 | A full disk confirms nothing and breaks nothing. Once there is room, the same request works. | Proven twice. Every step that can fail is made to fail, and everything after it, until somebody makes room. And the same story is told on small disks that really are full, with 0 to 720 KB to spare. The second part ran on macOS only. |
 | Thousands of node files work in a program that may have 256 files open | Proven with 2,000 |
 | Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |

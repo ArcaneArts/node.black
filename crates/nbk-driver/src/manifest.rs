@@ -71,6 +71,8 @@ pub struct Kind {
     pub settings: Vec<FieldDef>,
     /// Whether nodes of this kind stay out of lists such as "Shared with me",
     /// because an app of their own shows them, such as a direct message.
+    /// Nobody is told that one was shared with them. Whoever cannot see the folder
+    /// it is in sees it under the names of the other people in it.
     #[serde(default)]
     pub tucked: bool,
     /// For [`SyncWay::Own`]: names at the top of the folder that a backup copies

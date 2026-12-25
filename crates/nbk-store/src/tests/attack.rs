@@ -397,7 +397,6 @@ fn a_thousand_calls_without_a_file_to_open_lose_nothing() {
 /// as [`Due::number`] says. After an older central database was put back it gives
 /// the same numbers out again, and the node's file still knows the first ones.
 #[test]
-#[ignore = "waits for a fix in the store"]
 fn a_number_of_a_wake_is_never_used_twice() {
     let folder = tempfile::tempdir().unwrap();
     drop(prepared(folder.path()));
