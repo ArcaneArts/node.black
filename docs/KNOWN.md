@@ -101,7 +101,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A site's icon is not shown, because asking for it would tell the site.
 - Without HTTPS, and not on the same computer, there are no encrypted vaults, and no passkeys either.
 - In a browser on a phone, the picture for the list of open apps may be taken before the page has covered itself. The apps cover themselves.
-- On Android, the clipboard forgets a password after a minute only while the app is still running.
+- On Android, the clipboard forgets a password after a minute only while the app is still running. That part and the covering were built for Android and never run there. On the iPhone both were tried in a simulator.
 - Nothing warns of a password that is weak, used twice or in a leak.
 
 ## The demo

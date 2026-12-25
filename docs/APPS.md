@@ -236,6 +236,8 @@ Certificates are checked against the list Mozilla keeps, which is built in, and 
 - **Files on Android.** Bytes from the page to Rust would turn into JSON there. So they go around Tauri, as bytes, into a file.
 - **Another app cannot get at our files.** It can only share what belongs to itself, and the page gets a name for it and never a path.
 - **All commands of the iPhone are in one Swift file.** In a debug build a linker leaves out a file that only adds to a class, and then the command does not exist.
+- **An open vault is in no picture.** Both systems keep one of each app for the list of open ones. While a vault is open the app is blank there, with a lock on the iPhone. The page says when, and the system does it, because it does not wait for the page. On Android that also keeps screenshots out.
+- **A copied password goes away.** The iPhone forgets it by itself after a minute, also if the app is closed, and does not hand it to other devices of the same person. Android has no such date, so the app empties the clipboard while it still runs.
 - **Work in the background.** A short time after leaving, given back the moment nothing is moving, and the regular job of each system.
 - **Later:** widgets and push.
 
