@@ -807,6 +807,66 @@ fn any_bytes_are_kept_as_they_are() {
     assert_eq!(contents.bytes, Some(3900));
 }
 
+/// A phone hands over a film as a file, and wants to know how far it is.
+#[test]
+fn a_file_is_taken_over_and_says_how_far_it_is() {
+    let mut desk = Desk::new();
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("film.mp4");
+    let bytes: Vec<u8> = (0..=255).cycle().take(2000).collect();
+    std::fs::write(&file, &bytes).unwrap();
+    let create = |name: &str| Request {
+        op: Op::from(op::Create {
+            r#in: id(TOP).into(),
+            id: None,
+            name: name.into(),
+            kind: None,
+            input: Default::default(),
+            text: None,
+            blob: None,
+            rename: false,
+        }),
+        id: Some(format!("request of {name}")),
+    };
+    let device = desk.device(MAC);
+    let wrong = device.send_file(create("a/b"), &file);
+    assert!(matches!(wrong, Err(Error::BadInput { .. })), "{wrong:?}");
+    assert!(file.exists(), "it did not work, so the file is still there");
+    let heard = device.hear();
+    device.send_file(create("film.mp4"), &file).unwrap();
+    assert!(!file.exists());
+    desk.on(MAC).line.breaks_in(4, false);
+    while desk.on(MAC).step().unwrap() {}
+    // Nothing is tried before its time, unless somebody says so.
+    desk.on(MAC).line.plug(true);
+    device.again().unwrap();
+    while desk.on(MAC).step().unwrap() {}
+    desk.settle();
+    let moved: Vec<_> = heard
+        .try_iter()
+        .filter_map(|heard| match heard {
+            crate::Heard::Moving(it) => Some(*it),
+            _ => None,
+        })
+        .collect();
+    let last = moved.last().unwrap();
+    assert_eq!((last.done, last.bytes), (2000, 2000));
+    assert_eq!(last.request.as_deref(), Some("request of film.mp4"));
+    assert!(last.node.is_some());
+    let mut there = Vec::new();
+    let read = op::Read {
+        r#ref: "/film.mp4".parse().unwrap(),
+        rev: None,
+        blob: None,
+        r#as: None,
+        from: None,
+        to: None,
+    };
+    let (_, mut from) = desk.device(DANA).open_contents(read).unwrap();
+    from.read_to_end(&mut there).unwrap();
+    assert_eq!(there, bytes);
+}
+
 /// Only one program may work on what a device holds.
 #[test]
 fn a_device_is_open_once() {

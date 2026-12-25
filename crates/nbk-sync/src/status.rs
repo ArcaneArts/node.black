@@ -34,6 +34,12 @@ pub struct Status {
 /// Something on its way.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Moving {
+    /// Its number, which stays the same until it has arrived.
+    pub id: u64,
+    /// The node it belongs to.
+    pub node: Option<NodeId>,
+    /// The ID of the request that sends it, if an app made one.
+    pub request: Option<String>,
     /// What it is called.
     pub name: String,
     /// Which way.
@@ -46,6 +52,8 @@ pub struct Moving {
     pub speed: u64,
     began: Duration,
     from: u64,
+    /// When somebody was told last.
+    told: Duration,
 }
 
 /// Which way something goes.
@@ -78,6 +86,9 @@ pub enum Heard {
     Online(bool),
     /// There is a new notice for whoever this device belongs to.
     Notice(Box<nbk_core::Notice>),
+    /// Something on its way got further. A few times a second at most, and once
+    /// more when all of it is there.
+    Moving(Box<Moving>),
     /// Something did not work, and is tried again.
     Trouble(Error),
 }
@@ -94,6 +105,10 @@ impl Inner {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
         let moving = Moving {
+            id: number,
+            node: None,
+            request: None,
+            told: self.clock.running(),
             name: name.to_owned(),
             way,
             bytes,
@@ -108,15 +123,33 @@ impl Inner {
 }
 
 impl OnItsWay<'_> {
+    /// Says what it belongs to.
+    pub fn of(self, node: Option<&NodeId>, request: Option<&str>) -> Self {
+        if let Some(it) = self.of.live().moving.get_mut(&self.number) {
+            it.node = node.cloned();
+            it.request = request.map(str::to_owned);
+        }
+        self
+    }
+
     /// Says how far it is.
     pub fn at(&self, done: u64) {
         let now = self.of.clock.running();
+        let mut tell = None;
         if let Some(it) = self.of.live().moving.get_mut(&self.number) {
             it.done = done;
             let took = now.saturating_sub(it.began).as_secs_f64();
             if took > 0.0 {
                 it.speed = (done.saturating_sub(it.from) as f64 / took) as u64;
             }
+            let often = now.saturating_sub(it.told) < Duration::from_millis(200);
+            if !often || done >= it.bytes {
+                it.told = now;
+                tell = Some(Box::new(it.clone()));
+            }
+        }
+        if let Some(tell) = tell {
+            self.of.tell(Heard::Moving(tell));
         }
     }
 }
@@ -128,6 +161,18 @@ impl Drop for OnItsWay<'_> {
 }
 
 impl Device {
+    /// Tries everything again at once that did not work: what the server did not
+    /// take, and what waits for its next turn.
+    pub fn again(&self) -> Result<()> {
+        self.it.note(|tx| {
+            crate::db::run(tx, "UPDATE waiting SET stuck = NULL", &[])?;
+            Ok(())
+        })?;
+        self.it.live().forget_failures();
+        self.nudge();
+        Ok(())
+    }
+
     /// How this device is doing.
     pub fn status(&self) -> Result<Status> {
         let (online, moving) = {
