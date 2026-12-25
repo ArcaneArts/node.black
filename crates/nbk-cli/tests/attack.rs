@@ -328,6 +328,7 @@ fn a_member_of_a_channel_speaks_only_for_themselves() {
         json!({ "since": 0, "user": "dana" }),
     ));
     let mut wrong = Vec::new();
+    let count = json!({ "ref": at, "query": { "kind": "reaction" } });
     for (what, op, input) in tries {
         let got = lee.run(op, input);
         let now = messages(&sam, &at);
@@ -335,6 +336,12 @@ fn a_member_of_a_channel_speaks_only_for_themselves() {
             wrong.push(format!("{what} worked ({}): {}", got.status, json!(now)));
             break;
         }
+        // Undo says what it did not do, and everything else says no.
+        if op != "undo" && op != "undo_since" && got.status == 200 {
+            wrong.push(format!("{what} was taken: {got:?}"));
+        }
+        let reactions = sam.ok("tally", count.clone());
+        assert_eq!(reactions[0]["count"], 0, "{what}");
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
