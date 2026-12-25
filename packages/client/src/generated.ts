@@ -644,6 +644,13 @@ export type Kind = {
   holds_nodes: boolean;
   /** Unique across all drivers, such as `calendar`. */
   id: string;
+  /**
+   * What making one takes, checked and drawn like the input of an action. An
+   * uploaded file is a `Holds::Blob`. Without any of these, whatever
+   * somebody sends goes to `Driver::create` as it is,
+   * and no upload is kept for it.
+   */
+  input: FieldDef[];
   /** Messages between people who have the node open that nobody saves. */
   live: LiveDef[];
   /** What people call one of these. */
@@ -1847,14 +1854,14 @@ export interface Operations {
       as?: string | null | undefined;
       /**
        * A blob that the record or node mentions, such as an attachment, in
-       * place of the thing itself.
+       * place of the thing itself. The hash alone gives nothing.
        */
       blob?: string | null | undefined;
       /** The first byte to send. */
       from?: number | null | undefined;
       /** What to read. */
       ref: Target;
-      /** An earlier revision. */
+      /** An earlier revision: of the node, or of the records in it. */
       rev?: number | null | undefined;
       /** The byte to stop before. */
       to?: number | null | undefined;
