@@ -19,6 +19,7 @@ mod say;
 mod spot;
 mod stand_in;
 mod tray;
+mod watch;
 
 pub use computer::{computer, free};
 pub use engine::*;

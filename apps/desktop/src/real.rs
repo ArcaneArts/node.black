@@ -3,6 +3,7 @@
 use crate::engine::*;
 use crate::notice::filled;
 use crate::places::Chosen;
+use crate::watch::Eyes;
 use nbk_core::op::{Activity, Answer, GetMe, GetNoticeSettings, Op};
 use nbk_core::{Entry, Error, NodeId, NoticeSettings, Request, Target, Time};
 use nbk_sync::{Connect, Decision, Device, Ran, Way};
@@ -37,6 +38,7 @@ struct Inner {
     told: Mutex<Told>,
     listeners: Mutex<Vec<Sender<Heard>>>,
     ask: Mutex<Sender<()>>,
+    eyes: Mutex<Eyes>,
     moment: Box<dyn Fn(Time) -> String + Send + Sync>,
 }
 
@@ -70,11 +72,15 @@ impl Real {
             }),
             listeners: Mutex::default(),
             ask: Mutex::new(ask),
+            eyes: Mutex::default(),
             moment: Box::new(moment),
         }));
         // Both hold on weakly, so that they end when nobody needs the engine any more.
         let of = Arc::downgrade(&real.0);
         thread::spawn(move || {
+            if let Some(it) = of.upgrade() {
+                it.watch();
+            }
             for one in heard {
                 let Some(it) = of.upgrade() else { return };
                 it.heard(one);
@@ -100,7 +106,20 @@ impl Real {
 }
 
 impl Inner {
-    fn heard(&self, one: nbk_sync::Heard) {
+    /// Watches the folders there are now.
+    fn watch(self: &Arc<Self>) {
+        let of = Arc::downgrade(self);
+        let changed = move |id| {
+            if let Some(it) = of.upgrade() {
+                it.device.look_now(id);
+            }
+        };
+        // Signed out there are none, and nothing is synced either.
+        let folders = self.device.folders().unwrap_or_default();
+        hold(&self.eyes).on(&folders, changed);
+    }
+
+    fn heard(self: &Arc<Self>, one: nbk_sync::Heard) {
         use nbk_sync::{Error as Here, Heard as Said};
         match one {
             Said::Notice(notice) => return self.tell(&Heard::Notice(notice)),
@@ -126,11 +145,15 @@ impl Inner {
             Said::SignedOut(true) => {
                 let mut told = hold(&self.told);
                 (told.me, told.lately) = (None, vec![]);
+                drop(told);
+                self.watch();
             }
             Said::SignedOut(false) => {
                 let _ = hold(&self.ask).send(());
+                self.watch();
             }
-            Said::Online(false) | Said::Folder(_) | Said::Moving(_) => {}
+            Said::Folder(_) => self.watch(),
+            Said::Online(false) | Said::Moving(_) => {}
         }
         self.tell(&Heard::Different);
     }

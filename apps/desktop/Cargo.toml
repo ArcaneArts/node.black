@@ -12,6 +12,7 @@ publish.workspace = true
 nbk-core = { path = "../../crates/nbk-core" }
 nbk-driver = { path = "../../crates/nbk-driver" }
 nbk-sync = { path = "../../crates/nbk-sync" }
+notify = "9.0.0"
 serde.workspace = true
 serde_json.workspace = true
 url = "2.5.8"

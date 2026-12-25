@@ -111,6 +111,8 @@ impl Stage {
         let server = Near { tree, who, run };
         let settings = Settings {
             name: "Sam's MacBook".into(),
+            // So long that a test sees whether anybody says that something changed.
+            look_often: Duration::from_secs(3600),
             ..Settings::default()
         };
         let device =
