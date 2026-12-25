@@ -2,7 +2,7 @@
 // is, with what is new first.
 
 import { type AppScreen, go, replace, toApp, useAddress, useKinds, useMe, useNodeActs, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
-import { type Action, Act, type Acts, acts, Browse, Dialog, Form, type Lead, Loading, Nothing, NotHere, say, Screen, show, Split, type Thing, useOffer, useWidth, useWords } from '@node-black/ui';
+import { type Action, Act, ActMenu, type Acts, acts, Browse, Dialog, Form, type Lead, Loading, Nothing, NotHere, say, Screen, show, Split, type Thing, useOffer, useWidth, useWords } from '@node-black/ui';
 import { type Entry, nodeOf, type Part, partOf, refOf, refToRecord, useAskAll, useClient, useGoing, useList, useNode } from '@node-black/client';
 import { ArrowDown, ArrowUp, BellOff, CheckCheck, ChevronsDown, ChevronsUp, Folder, Lock, MessagesSquare, Pencil, Plus, Rows3, UsersRound } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -145,7 +145,7 @@ export default function ChatApp({ at, open }: AppScreen) {
   const part: Part = message ? { kind: 'record', type: 'message', id: message } : { kind: 'node' };
   return (
     <Split
-      label="Conversations" title="Chat" tools={<><Act quiet do={channel} on={undefined} /><Act quiet do={write} on={undefined} /></>}
+      label="Conversations" title="Chat" tools={<ActMenu acts={[write, channel]} on={undefined} about="Chat" label="New" icon={Plus} />}
       list={<>{!id && offline}<Browse<Listed> label="Conversations" things={list} draw={draw} group={({ under }) => under} acts={rows} chosen={talk?.node.ref ?? null} onOpen={({ talk: one }) => { setUnasked(undefined); if (one.id !== id) show1(one.node.ref); }} /></>}
     >
       {talk ? <Channel key={talk.id} node={talk.node} at={part} home={{ to: toTalk(talk.node.ref), name: talk.full, lead: lead(talk), back: HOME, unasked: unasked === talk.id }} />

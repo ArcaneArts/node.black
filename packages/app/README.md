@@ -32,6 +32,7 @@ Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [
 - **A kind without a screen still works.** With other nodes in it, it opens as a folder. Otherwise the page says that there is no preview, and has its comments, its people and its history of what happened.
 - **`screen` and `look` load when they are needed.** Each is the default export of its file.
 - **An app owns nothing.** It finds every node of a kind or a shape, wherever it lives. `finds: { shape: 'events' }` also finds calendars from a driver nobody has written yet.
+- **An app can take what is shared from outside.** `takes` gets the text and the files when somebody picks it, right before it opens at `?new`. It keeps them until its screen asks. [Chat](../../drivers/chat/web/src/given.ts) asks which conversation they go to.
 
 ## A screen for a node
 
@@ -80,6 +81,8 @@ export default function Note({ node }: KindScreen) {
 `panel` replaces the comments beside it, and `null` leaves the panel out. `Lately`, `WhoHas`, `KeepHere` and `NodeComments` are the parts of that panel, for a panel of your own.
 
 **Where a search leads.** A result opens with the words that were found in the address: `?find=harbor&near=1240&page=4`. `useFoundAt()` gives them to a screen, and `placeOf(text, words, near)` finds them in a text. `TextPage` marks them and scrolls there by itself. A record comes as `at`, like any other.
+
+A path that somebody writes, such as `/clients/ferry`, becomes a link when it leads to something they can open. `pathLinks(client, swap)` does that for any place to write: `look` with the text while they write, and `finish` right before it is sent.
 
 A comment can point at a place in the contents. `NodeComments` takes it as `place`, the core keeps it without knowing what it means, and [the page of a file](../../drivers/files/web/src/file.tsx) shows how to draw it.
 
