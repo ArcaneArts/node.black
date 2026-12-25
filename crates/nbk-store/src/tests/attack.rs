@@ -171,13 +171,13 @@ fn a_wake_that_is_asked_for_while_the_runner_works_is_kept() {
         ask(140, 300);
         let mut done = save(node, kind.clone(), by(160, ""), Base::Touched(99), vec![]);
         done.runner = Some("send".into());
-        done.woken = Some(running.number);
+        done.woken = Some(("send".into(), running.number));
         store.save(done).unwrap();
         assert_eq!(store.next_wake().unwrap(), Some(300), "in {node}");
         let left = store.due(300, 9).unwrap().pop().unwrap();
         let mut done = save(node, kind, by(301, ""), Base::Touched(99), vec![]);
         done.runner = Some("send".into());
-        done.woken = Some(left.number);
+        done.woken = Some(("send".into(), left.number));
         store.save(done).unwrap();
     }
 }
@@ -421,7 +421,7 @@ fn a_number_of_a_wake_is_never_used_twice() {
             changes,
         );
         run.runner = Some("send".into());
-        run.woken = Some(due.number);
+        run.woken = Some(("send".into(), due.number));
         store.save(run).unwrap();
         let sent = store.record("list", "thing", "sent").unwrap().it.unwrap();
         (sent.number("rank"), store.due(9, 9).unwrap())
