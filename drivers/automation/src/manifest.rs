@@ -115,13 +115,7 @@ fn records() -> Vec<RecordDef> {
 }
 
 fn actions() -> Vec<ActionDef> {
-    let avatar = || {
-        FieldDef::new(
-            "avatar",
-            "Act as this avatar, in place of you",
-            Holds::User,
-        )
-    };
+    let avatar = || FieldDef::new("avatar", "Act as this avatar, in place of you", Holds::User);
     vec![
         ActionDef::new("save", "Save").stands().input(vec![
             any(

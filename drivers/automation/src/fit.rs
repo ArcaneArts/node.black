@@ -23,9 +23,10 @@ fn one(holds: &Holds, value: Value, clock: &Clock) -> Value {
         (_, Value::Object(all)) if all.contains_key("file") => Value::Object(all),
         (Holds::Any, value) => value,
         (_, Value::Null) => Value::Null,
-        (Holds::Many(each), Value::Array(all)) => {
-            all.into_iter().map(|value| one(each, value, clock)).collect()
-        }
+        (Holds::Many(each), Value::Array(all)) => all
+            .into_iter()
+            .map(|value| one(each, value, clock))
+            .collect(),
         (Holds::Many(each), value) => match plain(&value).is_empty() {
             true => json!([]),
             false => json!([one(each, value, clock)]),
@@ -106,14 +107,18 @@ mod tests {
 
     #[test]
     fn a_value_is_made_to_fit_if_that_is_certain() {
-        let clock = Clock::new(0, "Europe/Berlin").unwrap();
+        let clock = Clock::new("Europe/Berlin").unwrap();
         let many = |holds: Holds| Holds::Many(Box::new(holds));
         for (holds, from, to) in [
             (Holds::Text, json!(12), json!("12")),
             (Holds::Text, json!(["a", "b"]), json!("a, b")),
             (Holds::Number, json!(" 12 "), json!(12)),
             (Holds::Number, json!("a dozen"), json!("a dozen")),
-            (Holds::Date, json!(1_798_153_200_000_i64), json!("2026-12-25")),
+            (
+                Holds::Date,
+                json!(1_798_153_200_000_i64),
+                json!("2026-12-25"),
+            ),
             (Holds::Date, json!(""), json!(null)),
             (many(Holds::User), json!("dana"), json!(["dana"])),
             (many(Holds::Text), json!(null), json!(null)),
@@ -128,7 +133,8 @@ mod tests {
     #[test]
     fn files_are_taken_out_wherever_they_are() {
         let file = json!({ "ref": "node:mail/m1/a.pdf", "name": "a.pdf" });
-        let mut input = json!({ "blob": { "file": file }, "input": { "x/y": [{ "file": "node:a" }] } });
+        let mut input =
+            json!({ "blob": { "file": file }, "input": { "x/y": [{ "file": "node:a" }] } });
         let files = files(&mut input).unwrap();
         assert_eq!(input, json!({ "blob": null, "input": { "x/y": [null] } }));
         let into: Vec<_> = files.iter().map(|file| file.into.as_str()).collect();

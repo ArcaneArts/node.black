@@ -14,7 +14,8 @@ const FILES: usize = 100;
 pub(crate) fn record_ref(node: &str, kind: &str, id: &str) -> String {
     let mut out = format!("{node}#");
     let plain = |c: char| {
-        c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '~' | '/' | '@' | '+' | '=' | ',')
+        c.is_ascii_alphanumeric()
+            || matches!(c, '-' | '.' | '_' | '~' | '/' | '@' | '+' | '=' | ',')
     };
     for c in format!("{kind}/{id}").chars() {
         if plain(c) {
@@ -31,7 +32,12 @@ pub(crate) fn record_ref(node: &str, kind: &str, id: &str) -> String {
 
 /// Looks at something elsewhere. `None` if whoever this is for may not, or if it
 /// is not there.
-pub(crate) async fn look(cx: &Cx, op: &str, input: Value, with: Option<&str>) -> Result<Option<Value>> {
+pub(crate) async fn look(
+    cx: &Cx,
+    op: &str,
+    input: Value,
+    with: Option<&str>,
+) -> Result<Option<Value>> {
     let ran = cx
         .ask(Errand {
             op: op.into(),
@@ -73,7 +79,10 @@ fn with_who(mut value: Fields, it: &Happening) -> Value {
 /// A record: its fields, and where it is.
 pub(crate) fn of_record(node: &str, record: &Record) -> Fields {
     let mut value = record.fields.clone();
-    value.insert("ref".into(), record_ref(node, &record.kind, &record.id).into());
+    value.insert(
+        "ref".into(),
+        record_ref(node, &record.kind, &record.id).into(),
+    );
     value.insert("node".into(), node.into());
     value.insert("id".into(), record.id.as_str().into());
     value
@@ -131,7 +140,9 @@ pub(crate) async fn attached(cx: &Cx, start: &Value, with: Option<&str>) -> Resu
         .map(|one| json!({ "ref": one["ref"], "name": one["name"], "bytes": one["bytes"] }))
         .collect();
     if out.is_empty()
-        && let Some(kind) = kind_at(cx, node, with).await?.and_then(|it| it.record(kind).cloned())
+        && let Some(kind) = kind_at(cx, node, with)
+            .await?
+            .and_then(|it| it.record(kind).cloned())
     {
         for field in &kind.fields {
             let holds = |holds: &Holds| matches!(holds, Holds::Many(one) if **one == Holds::Blob);

@@ -19,6 +19,7 @@ nbk-chat = { path = "../chat" }
 nbk-core.workspace = true
 nbk-driver-test.workspace = true
 nbk-files = { path = "../files" }
+nbk-mail = { path = "../mail" }
 nbk-store.workspace = true
 nbk-table = { path = "../table" }
 nbk-tree.workspace = true

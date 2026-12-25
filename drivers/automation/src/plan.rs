@@ -101,7 +101,11 @@ pub(crate) enum Does {
 /// Something that holds or not.
 #[derive(Debug, Clone)]
 pub(crate) enum Cond {
-    One { what: Value, is: String, value: Value },
+    One {
+        what: Value,
+        is: String,
+        value: Value,
+    },
     All(Vec<Cond>),
     Any(Vec<Cond>),
     None(Vec<Cond>),
@@ -140,7 +144,9 @@ pub(crate) fn node_of(at: &str) -> &str {
 impl Cond {
     fn read(value: &Value, names: &[&str]) -> Result<Self> {
         let bad = |why: &str| wrong("only", why);
-        let all = value.as_object().ok_or_else(|| bad("a condition has a what, an is and a value"))?;
+        let all = value
+            .as_object()
+            .ok_or_else(|| bad("a condition has a what, an is and a value"))?;
         for (name, make) in [
             ("all", Self::All as fn(Vec<Self>) -> Self),
             ("any", Self::Any),
@@ -150,9 +156,16 @@ impl Cond {
                 return Ok(make(Self::read_all(inner, names)?));
             }
         }
-        let is = all.get("is").and_then(Value::as_str).unwrap_or("is").to_owned();
+        let is = all
+            .get("is")
+            .and_then(Value::as_str)
+            .unwrap_or("is")
+            .to_owned();
         if !IS.contains(&is.as_str()) {
-            return Err(bad(&format!("{is:?} is no way to compare. There are {}", IS.join(", "))));
+            return Err(bad(&format!(
+                "{is:?} is no way to compare. There are {}",
+                IS.join(", ")
+            )));
         }
         let (what, than) = (there(all, "what"), there(all, "value"));
         if what.is_null() {
@@ -160,7 +173,11 @@ impl Cond {
         }
         value::check(&what, names)?;
         value::check(&than, names)?;
-        Ok(Self::One { what, is, value: than })
+        Ok(Self::One {
+            what,
+            is,
+            value: than,
+        })
     }
 
     fn read_all(value: &Value, names: &[&str]) -> Result<Vec<Self>> {
@@ -235,7 +252,9 @@ fn compare(what: &Value, is: &str, than: &Value) -> bool {
         _ => small(a) == small(b),
     };
     let has = || match what {
-        Value::Array(all) => all.iter().any(|one| same(one, than) || small(one).contains(&small(than))),
+        Value::Array(all) => all
+            .iter()
+            .any(|one| same(one, than) || small(one).contains(&small(than))),
         _ => small(what).contains(&small(than)),
     };
     let order = || {
@@ -275,13 +294,16 @@ impl Start {
         let names = ["start", "run"];
         let zone = text(fields, "zone")?;
         // Only to find out whether there is such a zone.
-        Clock::new(0, &zone)?;
+        Clock::new(&zone)?;
         let when = match text(fields, "when")?.as_str() {
             "" | "hand" => When::Hand,
             "happens" => {
                 let what = needed(fields, "what")?;
                 if !HAPPENS.contains(&what.as_str()) {
-                    let why = format!("{what:?} is nothing that happens. There are {}", HAPPENS.join(", "));
+                    let why = format!(
+                        "{what:?} is nothing that happens. There are {}",
+                        HAPPENS.join(", ")
+                    );
                     return Err(wrong("what", why));
                 }
                 let at = needed(fields, "at")?;
@@ -372,11 +394,15 @@ fn operation(does: &str, fields: &Fields) -> Result<Value> {
 /// How long a step waits.
 fn wait(fields: &Fields) -> Result<Does> {
     if let Some(until) = fields.get("until").filter(|until| !until.is_null()) {
-        let text = until.as_str().ok_or_else(|| wrong("until", "is a value, such as {start.due}"))?;
+        let text = until
+            .as_str()
+            .ok_or_else(|| wrong("until", "is a value, such as {start.due}"))?;
         return Ok(Does::Until(text.to_owned()));
     }
     let n = fields.get("n").and_then(Value::as_i64);
-    let n = n.filter(|n| (1..=10_000).contains(n)).ok_or_else(|| wrong("n", "is how long to wait"))?;
+    let n = n
+        .filter(|n| (1..=10_000).contains(n))
+        .ok_or_else(|| wrong("n", "is how long to wait"))?;
     let unit = match text(fields, "unit")?.as_str() {
         "minutes" => 60_000,
         "hours" => 3_600_000,
@@ -393,7 +419,10 @@ impl Step {
         let fields = &record.fields;
         let does = needed(fields, "does")?;
         if !DOES.contains(&does.as_str()) {
-            let why = format!("{does:?} is nothing a step does. There are {}", DOES.join(", "));
+            let why = format!(
+                "{does:?} is nothing a step does. There are {}",
+                DOES.join(", ")
+            );
             return Err(wrong("does", why));
         }
         let does = match does.as_str() {
@@ -438,7 +467,9 @@ impl Step {
             op => Does::Do(op.to_owned(), operation(op, fields)?),
         };
         // Everything that can have a value in it, wherever it ends up.
-        for name in ["at", "to", "on", "name", "kind", "input", "text", "file", "who", "until"] {
+        for name in [
+            "at", "to", "on", "name", "kind", "input", "text", "file", "who", "until",
+        ] {
             value::check(&there(fields, name), names).map_err(|e| match e {
                 Error::BadInput { why, .. } => wrong(name, why),
                 e => e,
@@ -491,7 +522,10 @@ impl Plan {
             let inside = record.text("inside");
             let holds = |other: &Record| other.id == inside && other.text("does") == "for_each";
             if !inside.is_empty() && !records.iter().any(holds) {
-                return Err(wrong(&format!("{}.inside", record.id), "is no step for each of several things"));
+                return Err(wrong(
+                    &format!("{}.inside", record.id),
+                    "is no step for each of several things",
+                ));
             }
         }
         let steps = Step::read_in("", &records, &["start", "run"], 1)?;
@@ -549,7 +583,10 @@ impl Plan {
     /// Whether anything asks for the files that came with what started it.
     pub fn wants_attached(&self) -> bool {
         let asks = |value: &Value| value::mentions(value, "start", "attached");
-        self.start.only.iter().any(|one| one.mentions("start", "attached"))
+        self.start
+            .only
+            .iter()
+            .any(|one| one.mentions("start", "attached"))
             || self.all().iter().any(|step| match &step.does {
                 Does::Do(_, input) => asks(input),
                 Does::Each(over, _) => asks(over),
@@ -607,7 +644,10 @@ fn given(steps: &Value, taken: &mut BTreeSet<String>) -> Result<()> {
         if let Some(id) = step["id"].as_str() {
             let fine = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
             if id.is_empty() || id.len() > 40 || !id.chars().all(fine) {
-                return Err(wrong("id", format!("{id:?} has to be small letters, digits and _")));
+                return Err(wrong(
+                    "id",
+                    format!("{id:?} has to be small letters, digits and _"),
+                ));
             }
             if !taken.insert(id.to_owned()) {
                 return Err(wrong("id", format!("{id:?} is there twice")));
@@ -631,15 +671,23 @@ fn lay_out(
         _ => return Err(wrong("steps", "are a list")),
     };
     if deep > DEEP + 1 || out.len() + all.len() > STEPS + 1 {
-        return Err(wrong("steps", format!("are more than {STEPS}, or too deep in each other")));
+        return Err(wrong(
+            "steps",
+            format!("are more than {STEPS}, or too deep in each other"),
+        ));
     }
     for (pos, step) in all.iter().enumerate() {
-        let mut fields = step.as_object().cloned().ok_or_else(|| wrong("steps", "are objects"))?;
+        let mut fields = step
+            .as_object()
+            .cloned()
+            .ok_or_else(|| wrong("steps", "are objects"))?;
         let inner = fields.remove("steps").unwrap_or_default();
         let id = match fields.remove("id") {
             Some(Value::String(id)) => id,
             _ => {
-                let free = (1..).map(|n| format!("s{n}")).find(|id| !taken.contains(id));
+                let free = (1..)
+                    .map(|n| format!("s{n}"))
+                    .find(|id| !taken.contains(id));
                 let free = free.unwrap_or_default();
                 taken.insert(free.clone());
                 free
@@ -665,7 +713,9 @@ pub(crate) fn written(records: &[Record]) -> (Value, Value) {
 }
 
 fn steps_in(records: &[Record], inside: &str) -> Value {
-    let steps = records.iter().filter(|r| r.kind == "step" && r.text("inside") == inside);
+    let steps = records
+        .iter()
+        .filter(|r| r.kind == "step" && r.text("inside") == inside);
     let mut steps: Vec<_> = steps.collect();
     steps.sort_by_key(|step| step.number("pos").unwrap_or_default());
     let write = |step: &&Record| {
@@ -711,8 +761,15 @@ mod tests {
         let plan = read(mail(), steps).unwrap();
         assert!(plan.wants_attached());
         let places = plan.places();
-        let places: Vec<_> = places.iter().map(|(at, writes)| (at.as_str(), *writes)).collect();
-        let expected = [("node:mail", false), ("node:bugs", true), ("node:inbox", true)];
+        let places: Vec<_> = places
+            .iter()
+            .map(|(at, writes)| (at.as_str(), *writes))
+            .collect();
+        let expected = [
+            ("node:mail", false),
+            ("node:bugs", true),
+            ("node:inbox", true),
+        ];
         assert_eq!(places, expected);
     }
 
@@ -720,11 +777,23 @@ mod tests {
     fn what_cannot_run_is_refused_when_it_is_written() {
         for (start, steps, about) in [
             (json!({ "when": "whenever" }), json!([]), "when"),
-            (json!({ "when": "happens", "what": "added" }), json!([]), "at"),
+            (
+                json!({ "when": "happens", "what": "added" }),
+                json!([]),
+                "at",
+            ),
             (json!({ "when": "time" }), json!([]), "first"),
             (json!({ "zone": "Atlantis" }), json!([]), "zone"),
-            (json!({}), json!([{ "does": "share", "at": "node:x" }]), "s1.does"),
-            (json!({}), json!([{ "does": "call", "at": "node:x" }]), "s1.action"),
+            (
+                json!({}),
+                json!([{ "does": "share", "at": "node:x" }]),
+                "s1.does",
+            ),
+            (
+                json!({}),
+                json!([{ "does": "call", "at": "node:x" }]),
+                "s1.action",
+            ),
             // A step cannot use what comes after it, or is only known in another.
             (
                 json!({}),
@@ -732,11 +801,27 @@ mod tests {
                        { "id": "b", "does": "trash", "at": "node:x" }]),
                 "s1.at",
             ),
-            (json!({}), json!([{ "does": "tell", "who": "dana", "text": "{each.name}" }]), "s1.text"),
-            (json!({}), json!([{ "does": "wait", "n": 0, "unit": "days" }]), "s1.n"),
+            (
+                json!({}),
+                json!([{ "does": "tell", "who": "dana", "text": "{each.name}" }]),
+                "s1.text",
+            ),
+            (
+                json!({}),
+                json!([{ "does": "wait", "n": 0, "unit": "days" }]),
+                "s1.n",
+            ),
             (json!({}), json!([{ "does": "only_if" }]), "s1.only"),
-            (json!({}), json!([{ "id": "A b", "does": "trash", "at": "node:x" }]), "id"),
-            (json!({}), json!([{ "id": "start", "does": "trash", "at": "node:x" }]), "id"),
+            (
+                json!({}),
+                json!([{ "id": "A b", "does": "trash", "at": "node:x" }]),
+                "id",
+            ),
+            (
+                json!({}),
+                json!([{ "id": "start", "does": "trash", "at": "node:x" }]),
+                "id",
+            ),
         ] {
             match read(start, steps.clone()) {
                 Err(Error::BadInput { field, .. }) => assert_eq!(field, about, "{steps}"),

@@ -62,11 +62,16 @@ fn read(text: &str) -> Result<Vec<Piece>> {
         }
         let end = rest.find('}').filter(|_| brace == "{");
         let Some(end) = end else {
-            let why = format!("there is a {brace} without its other half. Write it twice for a brace");
+            let why =
+                format!("there is a {brace} without its other half. Write it twice for a brace");
             return Err(wrong(why));
         };
         let mut parts = rest[..end].split('|').map(str::trim);
-        let mut path = parts.next().unwrap_or_default().split('.').map(str::to_owned);
+        let mut path = parts
+            .next()
+            .unwrap_or_default()
+            .split('.')
+            .map(str::to_owned);
         let of = path.next().unwrap_or_default();
         let path: Vec<_> = path.collect();
         if of.is_empty() || path.iter().any(String::is_empty) {
@@ -74,7 +79,10 @@ fn read(text: &str) -> Result<Vec<Piece>> {
         }
         let turns: Vec<_> = parts.map(str::to_owned).collect();
         if let Some(other) = turns.iter().find(|turn| !TURNS.contains(&turn.as_str())) {
-            let why = format!("{other:?} is not something to do with a value. There are {}", TURNS.join(", "));
+            let why = format!(
+                "{other:?} is not something to do with a value. There are {}",
+                TURNS.join(", ")
+            );
             return Err(wrong(why));
         }
         if !plain.is_empty() {
@@ -107,7 +115,11 @@ pub(crate) fn check(value: &Value, names: &[&str]) -> Result<()> {
             if let Piece::Slot(slot) = piece
                 && !names.contains(&slot.of.as_str())
             {
-                let why = format!("{} is not known here. There is {}", slot.of, names.join(", "));
+                let why = format!(
+                    "{} is not known here. There is {}",
+                    slot.of,
+                    names.join(", ")
+                );
                 return Err(wrong(why));
             }
         }
@@ -139,7 +151,10 @@ impl Scope {
         Ok(match value {
             Value::String(text) => self.fill_text(text)?,
             Value::Array(all) => {
-                let filled: Vec<_> = all.iter().map(|one| self.fill(one)).collect::<Result<_>>()?;
+                let filled: Vec<_> = all
+                    .iter()
+                    .map(|one| self.fill(one))
+                    .collect::<Result<_>>()?;
                 match <[Value; 1]>::try_from(filled) {
                     // A list with nothing in it but a list is that list.
                     Ok([Value::Array(inner)]) if !all[0].is_array() => Value::Array(inner),
@@ -274,7 +289,11 @@ pub(crate) fn plain(value: &Value) -> String {
         Value::Bool(false) => "no".into(),
         Value::Number(n) => n.to_string(),
         Value::Array(all) => {
-            let all: Vec<_> = all.iter().map(plain).filter(|text| !text.is_empty()).collect();
+            let all: Vec<_> = all
+                .iter()
+                .map(plain)
+                .filter(|text| !text.is_empty())
+                .collect();
             all.join(", ")
         }
         Value::Object(all) => {
@@ -299,19 +318,24 @@ mod tests {
         });
         Scope {
             values: values.as_object().cloned().unwrap_or_default(),
-            clock: Clock::new(0, "Europe/Berlin").unwrap_or_else(|e| panic!("{e}")),
+            clock: Clock::new("Europe/Berlin").unwrap_or_else(|e| panic!("{e}")),
         }
     }
 
     fn filled(value: Value) -> Value {
-        scope().fill(&value).unwrap_or_else(|e| panic!("{value}: {e}"))
+        scope()
+            .fill(&value)
+            .unwrap_or_else(|e| panic!("{value}: {e}"))
     }
 
     #[test]
     fn values_go_where_they_are_named() {
         for (from, to) in [
             (json!("{start.subject}"), json!("Boat {s1.ref} leaks")),
-            (json!("New: {start.subject}!"), json!("New: Boat {s1.ref} leaks!")),
+            (
+                json!("New: {start.subject}!"),
+                json!("New: Boat {s1.ref} leaks!"),
+            ),
             (json!("{start.at}"), json!(1_798_128_000_000_i64)),
             (json!("{start.at|day}"), json!("24 Dec 2026")),
             (json!("at {start.at|time}"), json!("at 17:00")),
@@ -319,7 +343,10 @@ mod tests {
             (json!("{start.files.1.name}"), json!("y.png")),
             (json!("{start.files|count} files"), json!("2 files")),
             (json!(["{start.to}"]), json!(["a", "b"])),
-            (json!({ "a": ["{start.to|first}", 3] }), json!({ "a": ["a", 3] })),
+            (
+                json!({ "a": ["{start.to|first}", 3] }),
+                json!({ "a": ["a", 3] }),
+            ),
             (json!("to {start.to}"), json!("to a, b")),
             (json!("{start.nothing}"), json!(null)),
             (json!("[{start.nothing}]"), json!("[]")),
@@ -338,7 +365,14 @@ mod tests {
     fn what_is_not_known_is_refused_before_it_runs() {
         let ok = |text: &str| check(&json!({ "a": [text] }), &["start", "s1"]).is_ok();
         assert!(ok("{start.a} and {s1.b|short}") && ok("no braces") && ok("{{x}}"));
-        for bad in ["{s2.a}", "{start.a", "}", "{}", "{start..a}", "{start.a|shout}"] {
+        for bad in [
+            "{s2.a}",
+            "{start.a",
+            "}",
+            "{}",
+            "{start..a}",
+            "{start.a|shout}",
+        ] {
             assert!(!ok(bad), "{bad}");
         }
     }
