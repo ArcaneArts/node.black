@@ -58,6 +58,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
+- Office files: money and other number formats of a sheet show the plain number. Charts and formulas in a text are left out.
+- A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
 ## Calendar
 
