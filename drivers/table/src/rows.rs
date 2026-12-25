@@ -76,12 +76,25 @@ fn rows(input: &Fields) -> Result<Vec<String>> {
 }
 
 /// What `add` takes next to the columns of the table.
-const PLACES: &[&str] = &["parent", "after", "before", "template"];
+const PLACES: &[&str] = &["parent", "after", "before", "template", "id"];
 
 async fn add(step: &mut Step<'_>, input: &Fields) -> Result<()> {
     let gap = step.gap(input.str("after"), input.str("before")).await?;
     let place = step.places(gap, 1).remove(0);
-    let id = step.add(input.str("parent"), place).await?;
+    let id = match input.str("id") {
+        Some(id) => {
+            let plain = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+            if !(8..=64).contains(&id.len()) || !id.bytes().all(plain) {
+                return Err(wrong("id", "is 8 to 64 letters and digits"));
+            }
+            if step.has(id).await? {
+                return Err(wrong("id", "belongs to another row"));
+            }
+            step.add_as(id.to_owned(), input.str("parent"), place)
+                .await?
+        }
+        None => step.add(input.str("parent"), place).await?,
+    };
     if let Some(template) = input.str("template") {
         let template = step.cx.record("template", template).await?;
         fill(step, &id, &template).await?;

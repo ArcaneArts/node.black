@@ -220,6 +220,10 @@ fn row_actions() -> Vec<ActionDef> {
             vec![
                 text("parent", "Row this is a subtask of"),
                 text("template", "Template to start from, by ID"),
+                text(
+                    "id",
+                    "ID for the new row, if whoever adds it wants to know it at once",
+                ),
             ],
         )),
         ActionDef::new("add_many", "Add several").input(with(
@@ -439,6 +443,11 @@ fn reading() -> Vec<ActionDef> {
                 ),
                 text("search", "Only rows with this text in them"),
                 yes("archived", "Archived rows too"),
+                yes(
+                    "order",
+                    "Only the IDs of all rows in order, with subtasks under their task",
+                ),
+                rows(),
                 any("after", "Where the last page ended: its next"),
                 number("limit", "How many at most, up to 1000"),
                 yes("as_text", "Values the way people read them"),
