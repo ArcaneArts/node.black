@@ -540,8 +540,8 @@ impl Inner {
             return Ok(());
         }
         let now = match why {
-            Error::Server(nbk_core::Error::CutOff) => Out::CutOff,
-            _ => Out::SignedOut,
+            Error::Server(nbk_core::Error::CutOff) => Out::Cut,
+            _ => Out::Resting,
         };
         let mut live = self.live();
         live.sure = false;
@@ -564,8 +564,8 @@ impl Inner {
     pub fn may_show(&self) -> Result<()> {
         match self.live().out {
             Out::No => Ok(()),
-            Out::SignedOut => Err(nbk_core::Error::SignedOut.into()),
-            Out::CutOff => Err(nbk_core::Error::CutOff.into()),
+            Out::Resting => Err(nbk_core::Error::SignedOut.into()),
+            Out::Cut => Err(nbk_core::Error::CutOff.into()),
         }
     }
 

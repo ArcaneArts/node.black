@@ -579,7 +579,7 @@ impl Inner {
     /// What was never sent stays, with the names of what it is about, and goes out if
     /// the same person is let in again.
     pub fn forget_if_cut_off(&self) -> Result<()> {
-        if self.live().out != Out::CutOff || broken!("keeps its copies after it was cut off") {
+        if self.live().out != Out::Cut || broken!("keeps its copies after it was cut off") {
             return Ok(());
         }
         // Whoever is in the middle of storing something ends first.

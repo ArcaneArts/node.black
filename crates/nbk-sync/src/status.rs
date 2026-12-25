@@ -218,7 +218,7 @@ impl Device {
             Ok(Status {
                 online,
                 signed_out: out != Out::No,
-                cut_off: out == Out::CutOff,
+                cut_off: out == Out::Cut,
                 paused: about::paused(c)?,
                 waiting,
                 coming: count("SELECT count(*) FROM todo WHERE what IN ('fetch', 'records')")?

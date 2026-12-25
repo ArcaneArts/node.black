@@ -51,16 +51,16 @@ pub(crate) enum Out {
     #[default]
     No,
     /// The key does not work any more. Everything is still here.
-    SignedOut,
+    Resting,
     /// Somebody cut us off, so only what was never sent is still here.
-    CutOff,
+    Cut,
 }
 
 pub(crate) fn out(conn: &Connection) -> Result<Out> {
     Ok(match field(conn, "out")? {
         None | Some(0) => Out::No,
-        Some(1) => Out::SignedOut,
-        Some(_) => Out::CutOff,
+        Some(1) => Out::Resting,
+        Some(_) => Out::Cut,
     })
 }
 
