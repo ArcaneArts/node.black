@@ -102,6 +102,19 @@ export const USER: Check[] = [
     },
   },
   {
+    name: 'user: who looks after an avatar cuts it off without managing accounts, and can take it back', at: '/at/users/claude?me=lee', on: desktop,
+    async run(page) {
+      const cut = page.getByRole('button', { name: 'Cut off Claude' });
+      await cut.waitFor();
+      same(await page.getByRole('button', { name: 'Turn Claude off' }).count(), 0, 'a button the server would refuse');
+      await cut.click();
+      await page.getByText('Nothing can act as Claude any more').waitFor();
+      await cut.waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      await cut.waitFor();
+    },
+  },
+  {
     name: 'user: removing somebody says first what will happen, and can be taken back', at: '/at/users/lee?me=dana', on: desktop,
     async run(page) {
       await page.getByRole('button', { name: 'Remove Lee' }).click();

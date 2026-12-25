@@ -83,7 +83,8 @@ export interface AppScreen {
   open: string | undefined;
 }
 
-/** A file, with the text of the version that is open. */
+/** A file, with the text of the version that is open. A letter has none here: it
+ * can be too long, and the files driver takes it apart below the file. */
 export interface FileBody {
   node: Entry;
   text: string;

@@ -65,6 +65,10 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 
 | Library | License | For |
 | --- | --- | --- |
+| [docx-editor](https://github.com/eigenpal/docx-editor) by EigenPal: `core`, `fonts` and `i18n`, and nothing else from there. `pro`, `editor-api`, `docx-to-pdf` and `telemetry` need a paid license and must not come in, not even as something optional. | Apache-2.0 | Word files on their pages. It loads when one is opened, in a frame. |
+| What it brings: `prosemirror-*`, `orderedmap`, `fast-xml-parser` and its small parts, `bidi-js`, `utif2`, `pako`, `harfbuzzjs` with [HarfBuzz](https://harfbuzz.github.io) inside, `emf-converter` | MIT. `pako` also Zlib, `emf-converter` Apache-2.0 | Editing, right-to-left text, old pictures and the shapes of letters |
+| Fonts from its package: Carlito, Liberation, Selawik, Noto Sans Arabic, Math and Symbols 2, and Caladea. TeX Gyre is left out. | OFL-1.1, Caladea Apache-2.0 | As wide as the fonts of Word, so that lines and pages break where they do there. Their licenses go along, in `assets/word-frame/licenses`. |
+| [fflate](https://github.com/101arrowz/fflate) | MIT | The zip that a Word file is |
 | [CodeMirror](https://codemirror.net), with its parsers ([Lezer](https://lezer.codemirror.net)) and languages | MIT | The text editor, and the colors in code |
 | [Lucide](https://lucide.dev) | ISC | Icons |
 | [Radix](https://www.radix-ui.com/primitives) | MIT | Focus, menus and dialogs under our components |
@@ -77,6 +81,7 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | --- | --- |
 | [base64](https://github.com/marshallpierce/rust-base64), [p256](https://github.com/RustCrypto/elliptic-curves), for a passkey in software, and [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite), as a client in tests | MIT or Apache-2.0, MIT |
 | [CommonMark's test suite](https://github.com/commonmark/commonmark-spec), read by a test and not copied here | CC-BY-SA-4.0 |
+| Nine Word files from the tests of [Apache POI](https://github.com/apache/poi) and one from [python-docx](https://github.com/python-openxml/python-docx), in `packages/word/test/public` | Apache-2.0, MIT |
 | [Playwright](https://playwright.dev) | Apache-2.0 |
 | [rmcp](https://github.com/modelcontextprotocol/rust-sdk), the official client library for MCP | Apache-2.0 |
 | [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |
