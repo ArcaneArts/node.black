@@ -4,7 +4,7 @@ use crate::contents::WORTH_IT;
 use crate::crowd::{Crowd, Seated};
 use crate::door::Door;
 use crate::reply::Reply;
-use crate::{kinds, live, operations, sign_in, texts, uploads};
+use crate::{kinds, live, mcp, operations, sign_in, texts, uploads};
 use axum::extract::{Request, State};
 use axum::http::{Extensions, HeaderMap, header};
 use axum::response::Response;
@@ -69,6 +69,8 @@ fn routes(door: Arc<Door>) -> Router {
         .route("/v1/text", any(texts::text))
         .route("/v1/{operation}", any(operations::operation))
         .route("/uploads/{id}", any(uploads::upload))
+        .route("/mcp", any(mcp::on_an_account))
+        .route("/mcp/{avatar}", any(mcp::as_an_avatar))
         .route("/auth/about", get(sign_in::about))
         .route("/auth/{step}", post(sign_in::step))
         .fallback(other)
