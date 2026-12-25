@@ -149,7 +149,8 @@ function later(view: EditorView, one: Found, from: number, to: number, typed: st
   startCompletion(view);
 }
 
-function linked(state: EditorState, { address, name, person }: Found, from: number, to: number): TransactionSpec {
+/** A link in place of some letters, with one space after it. */
+export function linked(state: EditorState, { address, name, person }: Found, from: number, to: number): TransactionSpec {
   const { open, close } = linkTo(address);
   // One space after it, and the cursor behind that. A line that ends here is no
   // space: going past it would be the next line.

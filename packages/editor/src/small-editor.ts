@@ -24,7 +24,7 @@ import type { WritingProps } from './writing.ts';
 
 const language = markdownLanguage(languages, messageParser);
 
-export interface SmallOptions extends Pick<Hosts, 'find' | 'open' | 'picture' | 'card'> {
+export interface SmallOptions extends Pick<Hosts, 'find' | 'open' | 'ours' | 'picture' | 'card'> {
   parent: HTMLElement;
   text: string;
   selection: { from: number; to: number };

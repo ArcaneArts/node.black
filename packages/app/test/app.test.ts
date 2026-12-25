@@ -8,7 +8,7 @@ const { below, readRoute, toApp, toPath, toRef } = await load<typeof import('../
 const { isMade } = await load<typeof import('../src/setup.tsx')>('/src/setup.tsx');
 const { arriving, changeOf, sorted } = await load<typeof import('../src/tree/rows.ts')>('/src/tree/rows.ts');
 const { called, letIn, levelsFor } = await load<typeof import('../src/sharing/words.ts')>('/src/sharing/words.ts');
-const { plainly } = await load<typeof import('../src/text.tsx')>('/src/text.tsx');
+const { plainly, refIn } = await load<typeof import('../src/text.tsx')>('/src/text.tsx');
 const { aboutOf } = await load<typeof import('../src/notices.tsx')>('/src/notices.tsx');
 const { toInput } = await load<typeof import('../src/call-acts.tsx')>('/src/call-acts.tsx');
 
@@ -99,4 +99,14 @@ test('a row says who changed it, also if nobody did', () => {
   assert.equal(changeOf(by({ id: 'sam', name: 'Sam', avatar: false }), ago), 'Sam, just now');
   assert.equal(changeOf(by(null), ago), 'node.black, just now');
   assert.equal(changeOf(entry('closed', { changed: null }), ago), '');
+});
+
+test('an address of ours leads to a thing, and any other does not', () => {
+  const at = (path: string) => refIn(`https://boats.example.org${path}`, 'https://boats.example.org');
+  assert.deepEqual(
+    ['/node/k29x', '/node/k29x%23message/a1', '/node/k29x/src/main.rs', '/at/projects/launch%20brief.md?comment=c1', '/apps/notes/k29x?new', '/apps/chat?open=node%3Ak29x%23message%2Fa1', '/apps/calendar', '/at', '/notices'].map(at),
+    ['node:k29x', 'node:k29x#message/a1', 'node:k29x/src/main.rs', '/projects/launch brief.md', 'node:k29x', 'node:k29x#message/a1', null, null, null],
+  );
+  assert.equal(refIn('https://elsewhere.example.org/node/k29x', 'https://boats.example.org'), null);
+  assert.equal(refIn('node:k29x', ''), null);
 });

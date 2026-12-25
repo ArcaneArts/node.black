@@ -6,7 +6,7 @@ import { type Editor, type LiveNow, PageChanges, type Quote, sendLeft, TextEdito
 import { Canvas, Loading, NotHere, Nothing, say } from '@node-black/ui';
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { placeOf } from '../find/place.ts';
-import { useMe, useVisit } from '../setup.tsx';
+import { useMe, useSetup, useVisit } from '../setup.tsx';
 import { NodeCard, textHosts } from '../text.tsx';
 import { Changes } from './changes.tsx';
 import { lettersOf, useLetters } from './letters.ts';
@@ -56,8 +56,9 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
   const older = useAsk('read', before ? { ref: node.ref, rev: before.rev } : null).data;
   const client = useClient();
   const visit = useVisit();
+  const { origin } = useSetup();
   const folder = node.above.at(-1)?.ref;
-  const hosts = useMemo(() => textHosts(client, node, visit), [client, folder, visit]);
+  const hosts = useMemo(() => textHosts(client, node, visit, origin), [client, folder, visit, origin]);
   /** Without a lasting connection, and for a file that is too large to share, this
    * window saves it by itself. */
   const [alone, setAlone] = useState(!client.wire.text || node.rev === null || what === 'rich');

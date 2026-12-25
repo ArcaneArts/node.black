@@ -137,6 +137,37 @@ export const NOTES: Check[] = [
     },
   },
   {
+    name: 'notes: an address of ours that is pasted becomes a link with its name', at: '/apps/notes/signs', on: desktop,
+    async run(page) {
+      const paste = (what: string) => page.evaluate((path) => {
+        const data = new DataTransfer();
+        data.setData('text/plain', path.startsWith('/') ? `${location.origin}${path}` : path);
+        document.querySelector('.cm-content')?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      }, what);
+      const { items } = await run<{ items: { ref: string }[] }>(page, 'find', { kind: 'channel', limit: 50 });
+      let said: { ref: string; text: string } | undefined;
+      for (const { ref } of items) {
+        const found = await run<{ items: { id: string; fields: { text?: string } }[] }>(page, 'query', { ref, query: { kind: 'message', limit: 50 } });
+        const one = found.items.find(({ fields }) => /^[\w ,.']{12,55}$/.test(fields.text ?? ''));
+        if (one) { said = { ref: `${ref}#message/${one.id}`, text: one.fields.text ?? '' }; break; }
+      }
+      must(said !== undefined, 'nobody said anything short');
+      await page.locator('.cm-line', { hasText: 'Too stern?' }).click();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' See ');
+      await paste('/node/brief');
+      await page.keyboard.type('and ');
+      await until(page, 'the first has no name', async () => (await says(page, 'node:signs')).includes('See [launch brief](node:brief) and'));
+      await paste(`/node/${said.ref.slice(5).replace('#', '%23')}`);
+      await until(page, 'the message has no name', async () => (await says(page, 'node:signs')).includes(`[${said.text}](${said.ref})`));
+      // Somebody else's address stays what it is, and so does one that leads nowhere.
+      await paste('https://example.org/node/brief');
+      await page.keyboard.type(' ');
+      await paste('/node/nothing');
+      await until(page, 'the others', async () => /https:\/\/example\.org\/node\/brief.*\/node\/nothing/.test(await says(page, 'node:signs')));
+    },
+  },
+  {
     name: 'notes: search looks into the text, also without a connection', at: '/apps/notes', on: desktop,
     async run(page) {
       await title(page, 'launch brief');
