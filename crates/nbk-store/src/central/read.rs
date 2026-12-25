@@ -44,6 +44,7 @@ fn read_entry(r: &Row<'_>) -> rusqlite::Result<Entry> {
             really: r.get(15)?,
             at: changed,
             request: None,
+            way: None,
         },
         total: Usage {
             now: r.get::<_, i64>(16)? as u64,
@@ -261,6 +262,7 @@ fn list(conn: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<V
                 really: r.get(9)?,
                 at: r.get(4)?,
                 request: r.get(13)?,
+                way: None,
             },
             what: r.get(5)?,
             before: r.get(6)?,

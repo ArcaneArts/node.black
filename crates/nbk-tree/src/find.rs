@@ -3,7 +3,7 @@
 use crate::Inner;
 use crate::people::Me;
 use crate::place::Place;
-use nbk_core::{Error, Level, Part, Ref, Result, Target, TreePath};
+use nbk_core::{Error, Level, NodeId, Part, Ref, Result, Target, TreePath};
 use nbk_store::Entry;
 use std::sync::Arc;
 
@@ -94,6 +94,17 @@ impl Inner {
         }
     }
 
+    /// Every link on the way to where something leads, itself included.
+    pub fn links_from(&self, me: &Me, target: &Target) -> Result<Vec<NodeId>> {
+        let mut out = Vec::new();
+        let mut found = self.find_open(me, target, false)?;
+        while let Some(link) = found.place.link.clone().filter(|_| out.len() < LINKS) {
+            out.push(found.place.id.clone());
+            found = self.by_ref(me, &link)?;
+        }
+        Ok(out)
+    }
+
     fn by_ref(&self, me: &Me, at: &Ref) -> Result<Found> {
         let (place, entry) = self.place(&at.node)?;
         Ok(Found {
@@ -111,8 +122,16 @@ impl Inner {
             let Some(link) = &found.place.link else {
                 return Ok(found);
             };
-            if found.level.is_none() {
+            let given = me.links.as_ref();
+            let given = given.map(|links| links.contains(&found.place.id));
+            if found.level.is_none() && given != Some(true) {
                 return Ok(found);
+            }
+            if given == Some(false) {
+                // Somebody put it there who may have less where it leads.
+                let why = "this is a link, and a node that acts for somebody follows only \
+                           those it was given";
+                return Err(Error::refused(why));
             }
             let further = found.part.take();
             found = self.by_ref(me, link)?;

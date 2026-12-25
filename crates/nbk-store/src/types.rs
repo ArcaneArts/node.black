@@ -26,6 +26,10 @@ pub struct By {
     /// saved before, nothing is done and the first answer is given again.
     #[serde(skip)]
     pub request: Option<String>,
+    /// What a wake that is [theirs](nbk_driver::Wake::mine) is kept with, in place
+    /// of `through`. For something that says more about who it is than people read.
+    #[serde(skip)]
+    pub way: Option<String>,
 }
 
 /// What a change was based on. If somebody else got there first it is refused,

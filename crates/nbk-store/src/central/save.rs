@@ -40,8 +40,11 @@ pub(crate) fn save(conn: &Connection, save: Save) -> Result<Saved> {
     })?;
     if let Some(ran) = ran(&save) {
         // First, so the runner can ask for itself again.
-        let (ran, asked) = (Some(ran), vec![]);
-        wake(conn, &save.node, &save.by, &Wakes { ran, asked })?;
+        let ran = Wakes {
+            ran: Some(ran),
+            ..Wakes::default()
+        };
+        wake(conn, &save.node, &save.by, &ran)?;
     }
     let reply = save.outcome.reply.clone();
     let change = outcome(
@@ -105,8 +108,12 @@ pub(super) fn outcome(conn: &Connection, it: Doing<'_>, outcome: Outcome) -> Res
         set_memo(conn, node, runner, &outcome.memo)?;
     }
     if !outcome.wakes.is_empty() {
-        let (ran, asked) = (None, outcome.wakes);
-        wake(conn, node, by, &Wakes { ran, asked })?;
+        let asked = Wakes {
+            ran: None,
+            asked: outcome.wakes,
+            way: by.way.clone(),
+        };
+        wake(conn, node, by, &asked)?;
     }
     let lines = outcome.activity.into_iter();
     let lines = lines.map(|said| Line::from_driver(kind, said));

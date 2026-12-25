@@ -369,7 +369,7 @@ impl Inner {
         // After it. If the program ends in between, nobody stands behind the new
         // version, and it does nothing.
         if let Some(standing) = standing {
-            self.stand(node, standing, saved.change)?;
+            self.stand(node, standing, (saved.rev, saved.change))?;
         }
         // An action that shows what is in there, and nothing else.
         if working == Working::Looking && !saved.reply.is_null() {

@@ -142,6 +142,9 @@ pub(crate) struct Me {
     pub also: Vec<Me>,
     /// How many such nodes are behind this one.
     pub rounds: u32,
+    /// The links such a node may follow. `None` for everybody else, who may follow
+    /// any.
+    pub links: Option<Vec<NodeId>>,
     pub now: Time,
     /// Every folder with something in it that they cannot open, once somebody
     /// asked.
@@ -166,6 +169,7 @@ impl Me {
             really: None,
             also: vec![],
             rounds: 0,
+            links: None,
             now,
             hidden: OnceLock::new(),
         }
@@ -279,6 +283,7 @@ impl Me {
             really: self.really.as_ref().map(NodeId::to_string),
             at: self.now,
             request: request.map(|id| self.request(id)),
+            way: self.way(),
         }
     }
 
@@ -427,7 +432,16 @@ impl Inner {
     /// before this returns, even if it failed: after an error from the disk nobody
     /// knows whether it was saved.
     pub fn edit_all(&self, edits: Vec<Edit>) -> Result<Vec<nbk_store::Saved>> {
+        let mut ended = Vec::new();
+        for edit in &edits {
+            if matches!(edit.to, To::Trashed(true)) {
+                ended.extend(self.end_in(&stored::id(&edit.node)?)?);
+            }
+        }
         let saved = self.storage.edit_all(edits);
+        if saved.is_err() {
+            self.not_ended(ended)?;
+        }
         self.places.forget();
         let saved = saved.map_err(|e| self.wrong(e))?;
         self.tell();
@@ -513,6 +527,7 @@ impl Inner {
             really: None,
             also: vec![],
             rounds: 0,
+            links: None,
             now,
             hidden: OnceLock::new(),
         })

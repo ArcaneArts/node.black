@@ -4,6 +4,7 @@
 use crate::acting::{From, record_of};
 use crate::calls::Over;
 use crate::drivers::{Known, Work};
+use crate::errands::Stood;
 use crate::host::Eyes;
 use crate::own::QUEUE;
 use crate::people::Me;
@@ -133,9 +134,15 @@ pub(crate) struct Run {
     end: Option<watch::Sender<bool>>,
     /// It depends on everything in the node.
     whole: bool,
+    /// Who stood behind the node when it began, by which time that was.
+    stood: Option<Stood>,
 }
 
 impl Run {
+    pub fn stood(&self) -> Option<Stood> {
+        self.stood
+    }
+
     fn has_to_end(&self) -> bool {
         self.end.as_ref().is_some_and(|end| *end.borrow())
     }
@@ -641,10 +648,12 @@ impl Inner {
         };
         let by = By {
             user: job.user.clone(),
-            through: match job.user {
-                Some(_) => job.through.clone(),
-                None => Some(format!("{RUNNER}{}", job.runner)),
+            through: match (&job.user, &me) {
+                (Some(_), Some(me)) => me.by(None).through,
+                (Some(_), None) => job.through.clone(),
+                (None, _) => Some(format!("{RUNNER}{}", job.runner)),
             },
+            way: me.as_ref().and_then(Me::way),
             at: (self.clock)(),
             ..By::default()
         };
@@ -663,6 +672,11 @@ impl Inner {
             seen: Mutex::default(),
             end: beside.then(|| watch::Sender::new(false)),
             whole: def.is_some_and(|def| def.whole),
+            // Before it reads anything.
+            stood: match known.kind.acts_by.is_empty() {
+                true => None,
+                false => self.stood(&id)?,
+            },
             node: nbk_driver::Node {
                 id: entry.id.clone(),
                 kind: entry.kind.clone(),
@@ -793,7 +807,7 @@ impl Inner {
         let by = By {
             // If the program dies right after this, the run is repeated and
             // changes nothing.
-            request: number.map(|number| format!("wake-{number}")),
+            request: number.map(|number| crate::errands::woken(&run.by, number)),
             ..run.by.clone()
         };
         let nobody = run.by.user.is_none();

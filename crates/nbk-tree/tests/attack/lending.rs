@@ -1,0 +1,347 @@
+//! Nodes that act for somebody, and whoever would like to have what that person
+//! has. Dana lets a puppet act for them. Jo may change the puppet and the folder
+//! it is in, and cannot open the vault.
+
+use crate::ground::{Door, Ground};
+use nbk_core::Caller;
+use nbk_driver::*;
+use std::sync::Arc;
+
+type Did<T> = nbk_driver::Result<T>;
+
+/// Does what its rules say when something happens, or when somebody presses. A
+/// rule called "slowly" holds it up twice: before it reads them, and after.
+pub struct Puppets(pub Arc<Door>);
+
+#[async_trait]
+impl Driver for Puppets {
+    fn manifest(&self) -> Manifest {
+        let text = |id: &str| FieldDef::new(id, id, Holds::Text);
+        let any = |id: &str| FieldDef::new(id, id, Holds::Any);
+        let does = vec![text("op").required(), any("input")];
+        let puppet = Kind {
+            records: vec![
+                RecordDef::new("rule", does.clone()),
+                RecordDef::new("press", does.clone()),
+                RecordDef::new("switch", vec![text("nth")]),
+                RecordDef::new("note", vec![any("ran")]),
+            ],
+            actions: vec![
+                ActionDef::new("on", "Turn on")
+                    .stands()
+                    .input(vec![any("places").required()]),
+                ActionDef::new("who", "Who").needs(Level::Read),
+            ],
+            activity: vec![ActivityDef::new("did", "did something")],
+            runners: vec![
+                RunnerDef::new("hear", When::Elsewhere),
+                RunnerDef::new("pressed", When::Asked),
+            ],
+            acts_by: vec!["rule".into()],
+            ..Kind::records("puppet", "Puppet")
+        };
+        Manifest {
+            id: "puppets".into(),
+            version: "0".into(),
+            contract: CONTRACT,
+            kinds: vec![puppet],
+        }
+    }
+
+    async fn act(&self, cx: &Cx, call: &Call) -> Did<Outcome> {
+        if call.action == "who" {
+            return Ok(Outcome::default().reply(json!(cx.behind().await?)));
+        }
+        let places = call.input["places"].as_array().unwrap().iter();
+        let places = places.map(|at| at.as_str().unwrap().to_owned()).collect();
+        let switch = Record::new("switch", "switch").with("nth", cx.new_id());
+        let stand = Stand::Behind {
+            places,
+            changes: vec![],
+            avatar: None,
+        };
+        let out = Outcome::default().say("did", &switch).put(switch);
+        Ok(out.stand(stand))
+    }
+
+    /// Whatever somebody presses on a device is done as well.
+    async fn follow(&self, cx: &Cx, _edits: &[Edit]) -> Did<Outcome> {
+        Ok(Outcome::default().wake("pressed", cx.now))
+    }
+
+    async fn run(&self, cx: &Cx, runner: &str, memo: Value) -> Did<Outcome> {
+        let mut out = Outcome::default();
+        let kind = if runner == "hear" { "rule" } else { "press" };
+        let mut happened = vec![0];
+        if runner == "hear" {
+            let news = cx.happened(memo.as_i64(), 100).await?;
+            out.memo = json!(news.last);
+            happened = news.items.iter().map(|it| it.number).collect();
+        }
+        let slowly = !happened.is_empty() && cx.find(kind, "slowly").await?.is_some();
+        let wait = async || {
+            if slowly {
+                self.0.arrived.add_permits(1);
+                self.0.open.acquire().await.unwrap().forget();
+            }
+        };
+        wait().await;
+        let all = cx.all(Query::of(kind, 0)).await?;
+        wait().await;
+        for number in happened {
+            for one in all.iter().filter(|one| one.id != "slowly") {
+                let press = kind == "press";
+                let errand = Errand {
+                    op: one.text("op").into(),
+                    input: one.fields["input"].as_object().cloned().unwrap_or_default(),
+                    // Whoever presses on a device chooses the ID.
+                    id: match press {
+                        true => one.id.clone(),
+                        false => format!("{number}-{}", one.id),
+                    },
+                    with: press.then(|| format!("press/{}", one.id)),
+                    ..Errand::default()
+                };
+                let ran = cx.ask(errand).await?;
+                out = out.put(Record::new("note", cx.new_id()).with("ran", json!(ran)));
+                if press {
+                    out = out.remove(one);
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// A folder both can change with a puppet in it, somewhere things arrive, and a
+/// vault for Dana alone.
+struct Scene {
+    ground: Ground,
+    jo: Caller,
+    puppet: String,
+    inbox: String,
+    vault: String,
+}
+
+fn add(board: &str, title: &str) -> Value {
+    json!({ "ref": board, "action": "add", "input": { "title": title } })
+}
+
+fn rule(id: &str, input: &Value) -> Value {
+    json!({ "put": { "kind": "rule", "id": id, "fields": { "op": "call", "input": input } } })
+}
+
+impl Scene {
+    async fn new() -> Self {
+        let ground = Ground::new().await;
+        let jo = ground.person("Jo").await;
+        ground.make("/", "shared", "folder").await;
+        ground.share("/shared", "jo", "write").await;
+        let puppet = ground.make("/shared", "Helper", "puppet").await;
+        let inbox = ground.make("/", "inbox", "board").await;
+        let vault = ground.make("/", "vault", "board").await;
+        Self {
+            ground,
+            jo,
+            puppet,
+            inbox,
+            vault,
+        }
+    }
+
+    /// Changes what is in the puppet, the way a device that was away does.
+    async fn merge(&self, who: &Caller, changes: Value) {
+        let merge = json!({ "ref": self.puppet, "base": 1_000_000, "changes": changes });
+        self.ground.ok(who, "merge", merge).await;
+    }
+
+    async fn on(&self, places: Value) {
+        let rules = json!({ "ref": self.puppet, "query": { "kind": "rule" } });
+        let seen = self.ground.ok(&self.ground.dana, "query", rules).await["rev"].clone();
+        let input = json!({ "places": places });
+        let on = json!({ "ref": self.puppet, "action": "on", "input": input, "base": seen });
+        self.ground.ok(&self.ground.dana, "call", on).await;
+    }
+
+    async fn stopped(&self) -> Value {
+        let who = json!({ "ref": self.puppet, "action": "who" });
+        self.ground.ok(&self.ground.dana, "call", who).await["reply"]["stopped"].clone()
+    }
+
+    async fn arrives(&self) {
+        let new = add(&self.inbox, "something");
+        self.ground.ok(&self.ground.dana, "call", new).await;
+    }
+
+    async fn tend(&self) {
+        for _ in 0..3 {
+            self.ground.wait(2000);
+            self.ground.tree.tend_once().await.unwrap();
+        }
+    }
+
+    async fn titles(&self, board: &str) -> Vec<String> {
+        let notes = json!({ "ref": board, "query": { "kind": "note", "limit": 100 } });
+        let notes = self.ground.ok(&self.ground.dana, "query", notes).await;
+        let all = notes["items"].as_array().unwrap().iter();
+        all.map(|it| {
+            it["fields"]["title"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect()
+    }
+}
+
+/// "If anybody changed a word of it, it does nothing until somebody turns it on
+/// again." Jo changes it, and changes it back once it has read that. What it does
+/// then is not what Dana has seen, and by now nothing looks different. The same if
+/// Dana looks at what is there again and turns it on, while it is still at it.
+#[tokio::test(flavor = "multi_thread")]
+async fn changing_it_and_changing_it_back_lends_nothing() {
+    for (more, again) in [(false, false), (true, false), (false, true)] {
+        let it = Scene::new().await;
+        let good = rule("good", &add(&it.inbox, "as Dana said"));
+        let slowly = rule("slowly", &json!({}));
+        it.merge(&it.ground.dana, json!([good, slowly])).await;
+        it.on(json!([it.inbox, it.vault])).await;
+        it.arrives().await;
+        it.ground.wait(2000);
+        let tree = it.ground.tree.clone();
+        let at_work = tokio::spawn(async move { tree.tend_once().await });
+        let arrived = async || it.ground.door.arrived.acquire().await.unwrap().forget();
+        arrived().await;
+        // Another rule, or another text in the one that is there.
+        let id = if more { "more" } else { "good" };
+        let evil = rule(id, &add(&it.vault, "as Jo said"));
+        it.merge(&it.jo, json!([evil])).await;
+        it.ground.door.open.add_permits(1);
+        // It has read all of them.
+        arrived().await;
+        let back = match more {
+            true => json!([{ "remove": { "kind": "rule", "id": "more" } }]),
+            false => json!([good]),
+        };
+        it.merge(&it.jo, back).await;
+        if again {
+            it.on(json!([it.inbox, it.vault])).await;
+        }
+        it.ground.door.open.add_permits(100);
+        at_work.await.unwrap().unwrap();
+        it.tend().await;
+        assert_eq!(it.titles(&it.vault).await, [""; 0], "{more} {again}");
+        let expected = if again { Value::Null } else { json!("changed") };
+        assert_eq!(it.stopped().await, expected, "{more} {again}");
+        // Dana looks at it, and it works again.
+        it.on(json!([it.inbox, it.vault])).await;
+        assert_eq!(it.stopped().await, Value::Null);
+        it.arrives().await;
+        it.tend().await;
+        let said = it.titles(&it.inbox).await;
+        assert!(said.contains(&"as Dana said".to_owned()), "{said:?}");
+    }
+}
+
+/// Set off by hand it does no more than whoever pressed, also with what an action
+/// leaves for later. Jo may only read the board, and what is written there for
+/// later is posted by whoever wrote it, if they may.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_waits_has_no_more_than_whoever_pressed() {
+    let it = Scene::new().await;
+    it.ground.share(&it.inbox, "jo", "read").await;
+    it.on(json!([it.inbox])).await;
+    let later = json!({ "ref": it.inbox, "action": "post_later", "input": { "text": "by Jo" } });
+    let fields = json!({ "op": "call", "input": later });
+    let press = json!({ "put": { "kind": "press", "id": "p1", "fields": fields } });
+    it.merge(&it.jo, json!([press])).await;
+    it.tend().await;
+    assert_eq!(it.titles(&it.inbox).await, [""; 0]);
+}
+
+/// Every errand has an ID, and with the same one the first answer comes again. Jo
+/// presses with an ID that Dana used, and must not get what Dana was told.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_is_only_for_whoever_pressed() {
+    let it = Scene::new().await;
+    it.on(json!([it.vault])).await;
+    let press = |title: &str| {
+        let fields = json!({ "op": "call", "input": add(&it.vault, title) });
+        json!([{ "put": { "kind": "press", "id": "p1", "fields": fields } }])
+    };
+    it.merge(&it.ground.dana, press("by Dana")).await;
+    it.tend().await;
+    assert_eq!(it.titles(&it.vault).await, ["by Dana"]);
+    it.merge(&it.jo, press("by Jo")).await;
+    it.tend().await;
+    let notes = json!({ "ref": it.puppet, "query": { "kind": "note", "limit": 100 } });
+    let notes = it.ground.ok(&it.jo, "query", notes).await;
+    let all = notes["items"].as_array().unwrap().iter();
+    let mut told: Vec<_> = all
+        .map(|it| &it["fields"]["ran"]["refused"]["error"])
+        .collect();
+    told.sort_by_key(|error| error.to_string());
+    assert_eq!(told, [&json!("no_access"), &Value::Null], "{notes}");
+    assert_eq!(it.titles(&it.vault).await, ["by Dana"]);
+}
+
+/// Dana throws it away. Whoever takes it out again has not asked Dana.
+#[tokio::test(flavor = "multi_thread")]
+async fn taking_it_out_of_the_trash_does_not_turn_it_on() {
+    for (thrown, how) in [
+        ("/shared/Helper", "restore"),
+        ("/shared/Helper", "undo"),
+        ("/shared/more", "restore"),
+    ] {
+        let it = Scene::new().await;
+        if thrown == "/shared/more" {
+            it.ground.make("/shared", "more", "folder").await;
+            let into = json!({ "ref": it.puppet, "to": "/shared/more" });
+            it.ground.ok(&it.ground.dana, "move", into).await;
+        }
+        let good = rule("good", &add(&it.vault, "for Dana"));
+        it.merge(&it.ground.dana, json!([good])).await;
+        it.on(json!([it.inbox, it.vault])).await;
+        let node = it.ground.at(thrown).await;
+        it.ground
+            .ok(&it.ground.dana, "trash", json!({ "ref": node }))
+            .await;
+        if how == "undo" {
+            let history = json!({ "ref": node, "limit": 1 });
+            let last = it.ground.ok(&it.jo, "history", history).await;
+            let back = json!({ "changes": [last["items"][0]["change"]] });
+            it.ground.ok(&it.jo, "undo", back).await;
+        } else {
+            it.ground
+                .ok(&it.jo, "restore", json!({ "ref": node }))
+                .await;
+        }
+        it.arrives().await;
+        it.tend().await;
+        assert_eq!(it.titles(&it.vault).await, [""; 0], "{how} {thrown}");
+        // Whoever had it on can hear why it does nothing.
+        assert_eq!(it.stopped().await, "changed", "{how} {thrown}");
+    }
+}
+
+/// Jo may only read a folder, and puts a link to something in it where new things
+/// are written to. What arrives there would be changed by Dana, for Jo.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_does_not_go_where_somebody_put_a_link() {
+    let it = Scene::new().await;
+    it.ground.share(&it.vault, "jo", "read").await;
+    let link = json!({ "in": "/shared", "to": it.vault, "name": "new" });
+    let link = it.ground.ok(&it.jo, "link", link).await;
+    // An automation says "in whatever is new there", and gets the ref of that.
+    let good = rule("good", &add(link["ref"].as_str().unwrap(), "by Jo"));
+    it.merge(&it.ground.dana, json!([good])).await;
+    it.on(json!([it.inbox, "/shared", it.vault])).await;
+    it.arrives().await;
+    it.tend().await;
+    assert_eq!(it.titles(&it.vault).await, [""; 0]);
+    // One that Dana named goes where Dana saw that it goes.
+    it.on(json!([it.inbox, link["ref"]])).await;
+    it.arrives().await;
+    it.tend().await;
+    assert_eq!(it.titles(&it.vault).await, ["by Jo"]);
+}

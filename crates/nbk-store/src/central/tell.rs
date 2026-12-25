@@ -168,7 +168,8 @@ pub(super) fn wake(conn: &Connection, node: &str, by: &By, wakes: &Wakes) -> Res
         // there is more to do. That is not so once a runner may have been
         // started for it, because that one may have looked already.
         let user = by.user.as_ref().filter(|_| wake.mine);
-        let through = by.through.as_ref().filter(|_| wake.mine);
+        let through = wakes.way.as_ref().or(by.through.as_ref());
+        let through = through.filter(|_| wake.mine);
         let whose = "node = ?1 AND runner = ?2 AND user IS ?3 AND through IS ?4 AND handed = 0";
         let its = params![node, wake.runner, user, through, wake.at];
         let sql = format!("SELECT 1 FROM wakes WHERE {whose} AND at <= ?5");

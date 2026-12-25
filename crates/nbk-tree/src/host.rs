@@ -4,6 +4,7 @@
 use crate::ahead::Ahead;
 use crate::contents::{Slowly, Waiting};
 use crate::drivers::{Known, OWNER};
+use crate::errands::Asker;
 use crate::find::Found;
 use crate::outside::{Mine, Owned};
 use crate::own::Typed;
@@ -630,7 +631,8 @@ impl Host for Eyes {
             return Ok(None);
         }
         let id = self.node.parse().map_err(for_driver)?;
-        self.tree.behind(&id).map_err(for_driver)
+        let began = self.run.as_ref().map(|run| run.stood());
+        self.tree.behind(&id, began).map_err(for_driver)
     }
 
     async fn happened(&self, _node: &str, after: Option<i64>, limit: usize) -> Answered<News> {
@@ -663,8 +665,8 @@ impl Host for Eyes {
         self.acts()?;
         let looks = self.looks_around.load(Ordering::Acquire);
         let asker = match (&self.run, &self.caller) {
-            (Some(_), None) => None,
-            (None, Some(caller)) if looks => Some(caller.clone()),
+            (Some(run), None) => Asker::Runner(run.stood()),
+            (None, Some(caller)) if looks => Asker::Caller(caller.clone()),
             // Whatever else is asked ends up in front of others, or would be done
             // by nobody.
             _ => {
@@ -675,7 +677,7 @@ impl Host for Eyes {
         let id = self.node.parse().map_err(for_driver)?;
         // It asks another driver, and this thread is busy with this one.
         let tree = self.tree.clone();
-        let asking = move || tree.errand(&id, asker.as_ref(), errand);
+        let asking = move || tree.errand(&id, asker, errand);
         let asked = tokio::task::spawn_blocking(asking).await;
         asked
             .map_err(|e| Error::broken(e.to_string()))?
