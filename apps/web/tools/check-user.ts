@@ -1,0 +1,150 @@
+// The page of a person or an avatar.
+
+import { type Check, desktop, menu, must, phone, same } from '@node-black/ui/testing';
+import type { Page } from 'playwright';
+
+const wire = <T>(page: Page, op: string, input: unknown) => page.evaluate(([what, sent]) => (window as unknown as { wire: { run: (op: string, input: unknown) => Promise<never> } }).wire.run(String(what), sent), [op, input] as const) as Promise<T>;
+const map = (page: Page, of: string) => page.getByRole('tree', { name: `What ${of} can reach` });
+const lit = (page: Page, of: string) => map(page, of).locator('[data-lit]').evaluateAll((all) => all.map((one) => one.getAttribute('data-id')).toSorted());
+type Connection = { id: string; name: string; on: boolean; limits: { level: string; only: string[] | null } };
+const connection = async (page: Page, name: string) => (await wire<Connection[]>(page, 'connections', {})).find((one) => one.name === name);
+
+export const USER: Check[] = [
+  {
+    name: 'user: each AI shows what it can reach, and the address remembers which', at: '/at/users/sam', on: desktop,
+    async run(page) {
+      await map(page, 'Claude on my laptop').waitFor();
+      must((await lit(page, 'Claude on my laptop')).includes('scans'), 'the laptop cannot reach scans');
+      await page.getByRole('button', { name: /^Editor at work/ }).click();
+      await page.getByText('Editor at work can open and change projects/api').waitFor();
+      same(await lit(page, 'Editor at work'), ['api', 'code', 'contracts', 'interviews', 'launch'], 'lit');
+      await page.reload();
+      await map(page, 'Editor at work').waitFor();
+      // The map is one stop, and the arrow keys walk through it.
+      await map(page, 'Editor at work').getByRole('treeitem').first().focus();
+      for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft']) await page.keyboard.press(key);
+      same(await page.evaluate(() => document.activeElement?.getAttribute('data-id')), 'sam', 'after three arrows');
+    },
+  },
+  {
+    name: 'user: a folder is closed to one AI on the map, and undo opens it again', at: '/at/users/sam?through=laptop', on: desktop,
+    async run(page) {
+      const tree = map(page, 'Claude on my laptop');
+      await tree.getByRole('treeitem', { name: /^taxes/ }).click();
+      same(await menu(page), ['Open', 'Close it to Claude on my laptop', 'Who can open it'], 'menu');
+      await tree.getByRole('treeitem', { name: /^taxes/ }).click();
+      await page.getByRole('menuitem', { name: 'Close it to Claude on my laptop' }).click();
+      await tree.locator('[data-id=taxes]:not([data-lit])').waitFor();
+      must((await lit(page, 'Claude on my laptop')).includes('scans'), 'the folder beside it is closed too');
+      const only = (await connection(page, 'Claude on my laptop'))?.limits.only ?? [];
+      must(!only.includes('taxes') && !only.includes('sam') && !only.includes('root') && only.includes('scans') && only.includes('photos'), `it may use ${only.join(', ')}`);
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      await tree.locator('[data-id=taxes][data-lit]').waitFor();
+    },
+  },
+  {
+    name: 'user: keeping only what it used, and cutting it off', at: '/at/users/sam?through=laptop', on: desktop,
+    async run(page) {
+      await page.getByRole('button', { name: 'Keep only the 4 folders it used' }).click();
+      await page.waitForFunction(() => document.querySelector('[data-id=journal]:not(i)')?.getAttribute('data-lit') === null);
+      same((await connection(page, 'Claude on my laptop'))?.limits.only?.toSorted(), ['api', 'boathouse', 'scans', 'taxes'], 'folders');
+      await page.locator('.nb-acts, .nb-act-row, body').getByRole('button', { name: 'Cut off', exact: true }).first().click();
+      await page.getByText('is cut off, and can reach nothing').waitFor();
+      same(await lit(page, 'Claude on my laptop'), [], 'lit');
+      await page.getByRole('button', { name: 'Let it back in' }).click();
+      await map(page, 'Claude on my laptop').locator('[data-id=scans][data-lit]').waitFor();
+    },
+  },
+  {
+    name: 'user: a morning is undone from a moment on, and put back', at: '/at/users/sam?through=laptop', on: desktop,
+    async run(page) {
+      await page.getByRole('slider', { name: 'Undo back to' }).focus();
+      await page.getByRole('button', { name: 'Undo all since 8:52' }).waitFor();
+      // An hour later, so what came first stays.
+      for (let i = 0; i < 61; i++) await page.keyboard.press('ArrowRight');
+      await page.getByRole('button', { name: 'Undo all since 9:53' }).click();
+      await page.getByText('10 changes undone, back to 9:53').waitFor();
+      await page.getByRole('button', { name: 'Put it all back' }).click();
+      await page.getByText('21 changes today').waitFor();
+      await page.keyboard.press('Home');
+    },
+  },
+  {
+    name: 'user: a key for one folder is shown once, and reaches nothing else', at: '/at/users/sam', on: desktop,
+    async run(page) {
+      await page.getByRole('button', { name: 'Connect an AI' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByText(/\/mcp$/).waitFor();
+      await dialog.getByRole('button', { name: 'Make a key instead' }).click();
+      await dialog.getByRole('textbox', { name: 'Name' }).fill('backup script');
+      await dialog.getByRole('button', { name: 'Make the key' }).click();
+      await dialog.getByText('Choose at least one folder below').waitFor();
+      await dialog.getByRole('treeitem', { name: /^photos/ }).click();
+      await dialog.getByText('It can open photos.').waitFor();
+      await dialog.getByRole('button', { name: 'Make the key' }).click();
+      await dialog.getByText(/^nbk_/).waitFor();
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      await page.getByRole('button', { name: /^Key backup script/ }).click();
+      same(await lit(page, 'backup script'), ['archive', 'photos', 'summer'], 'lit');
+      await page.getByText('It has not opened anything yet.').waitFor();
+    },
+  },
+  {
+    name: 'user: an avatar says who gets into a folder through it, and can be turned off', at: '/at/users/claude?me=dana', on: desktop,
+    async run(page) {
+      await page.getByText('Lee is kept out of contracts, and can get in through Claude.').waitFor();
+      await page.getByText('You and Lee can connect AIs to it, and see what it sees.').waitFor();
+      await page.getByRole('button', { name: 'Turn Claude off' }).click();
+      await page.getByText('Claude is turned off, and can reach nothing').waitFor();
+      same(await lit(page, 'Claude'), [], 'lit');
+      await page.getByRole('button', { name: 'Turn Claude on' }).click();
+      await map(page, 'Claude').locator('[data-id=api][data-lit]').waitFor();
+    },
+  },
+  {
+    name: 'user: who manages users sees the account and not the files', at: '/at/users/lee?me=dana', on: desktop,
+    async run(page) {
+      await page.getByText('You see this because you manage users.').waitFor();
+      await page.getByText('everything in Tidewater except projects/api/contracts and legal').waitFor();
+      same(await page.getByRole('link', { name: 'Open folder' }).count(), 0, 'links to the files');
+      await page.getByRole('button', { name: 'Remove Lee' }).click();
+      must(await page.getByRole('dialog').getByRole('button', { name: 'Remove Lee' }).isDisabled(), 'Lee can be removed without saying who gets the folder');
+    },
+  },
+  {
+    name: 'user: anyone else sees who Lee is and what they share, and no more', at: '/at/users/lee', on: desktop,
+    async run(page) {
+      await page.getByRole('heading', { name: 'What you both have' }).waitFor();
+      await page.getByText('Lee can change it').first().waitFor();
+      const text = await page.locator('.nb-main').innerText();
+      must(!/Mail helper|Studio PC|Undo all/.test(text), 'it tells about their AIs or devices');
+      await page.getByRole('link', { name: /^photos/ }).click();
+      await page.getByRole('heading', { name: 'photos', level: 1 }).waitFor();
+    },
+  },
+  {
+    name: 'user: nothing can be cut off without a connection, and the page says so', at: '/at/users/sam?through=laptop', on: desktop,
+    async run(page) {
+      await map(page, 'Claude on my laptop').waitFor();
+      await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
+      await page.getByText('No connection.').waitFor();
+      must(await page.getByRole('button', { name: /Cut off|Needs a connection/ }).first().isDisabled(), 'it can be pressed');
+    },
+  },
+  {
+    name: 'user: on a phone the round button still says what it does', at: '/at/users/sam', on: phone,
+    async run(page) {
+      await page.getByRole('button', { name: 'Connect an AI', exact: true }).tap();
+      await page.getByRole('dialog').getByRole('button', { name: 'Make a key instead' }).tap();
+      await page.getByRole('dialog').getByRole('treeitem', { name: /^photos/ }).tap();
+      await page.getByText('It can open photos.').waitFor();
+    },
+  },
+  ...['/at/users/sam', '/at/users/claude?me=dana', '/at/users/lee?me=dana', '/at/users/lee', '/at/users/sam?through=laptop&opened'].map((at): Check => ({
+    name: `fits a small phone: ${at}`, at, on: { ...phone, viewport: { width: 320, height: 568 } },
+    async run(page) {
+      await page.waitForTimeout(400);
+      same(await page.evaluate(() => document.documentElement.scrollWidth), 320, 'width');
+    },
+  })),
+];

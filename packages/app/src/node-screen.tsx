@@ -121,7 +121,7 @@ export function useOfflineStrip(): ReactNode {
 
 /** A page for one node. Start every kind's screen from this:
  * `<NodeScreen node={node} main={…}>…</NodeScreen>` */
-export function NodeScreen({ node, at, main, tools, acts, panel, foot, strip, room = 'normal', here = true, children }: {
+export function NodeScreen({ node, at, main, tools, acts, panel, foot, strip, room = 'normal', here = true, people = true, children }: {
   node: Entry;
   /** Which part of it, as the screen of the kind got it. A path is shown after
    * the path of the node, and Back goes up in it. */
@@ -138,13 +138,15 @@ export function NodeScreen({ node, at, main, tools, acts, panel, foot, strip, ro
   room?: 'normal' | 'reading' | 'full';
   /** Says to others that this person is looking at it. */
   here?: boolean;
+  /** The faces of everyone who has access. */
+  people?: boolean;
   children: ReactNode;
 }) {
   const client = useClient();
   const path = usePath(node, at);
   const all = useNodeActs();
   const { query } = useRoute();
-  const { nameOf } = useKinds();
+  const { nameOf, web } = useKinds();
   const me = useMe();
   const { online } = useGoing();
   const offline = useOfflineStrip();
@@ -153,7 +155,8 @@ export function NodeScreen({ node, at, main, tools, acts, panel, foot, strip, ro
   const talks = useTalks(node.ref);
   const up = path.at(-2);
   const suggest = useMemo(() => suggestIn(client), [client]);
-  const closed = node.level === null;
+  // Such as somebody's account, which says who they are to anyone.
+  const closed = node.level === null && !web(node.kind)?.open;
   const mine: Panel | undefined = panel === null || closed ? undefined : (panel ?? {
     name: 'Comments', icon: MessageSquare, count: talks.length,
     children: <><NodeComments node={node} /><Lately node={node} most={4} /><KeepHere node={node} /><WhoHas node={node} /></>,
@@ -161,7 +164,7 @@ export function NodeScreen({ node, at, main, tools, acts, panel, foot, strip, ro
   return (
     <Screen
       path={path} suggest={suggest} back={up ? { to: up.to, name: up.name } : undefined}
-      who={closed ? undefined : { ids: (access?.users ?? []).map((one) => one.user.id), here: online ? [...new Set(others.map((one) => one.user.id).filter((id) => id !== me?.user.id))] : [], onPress: () => go(withQuery(query, { share: node.ref })) }}
+      who={closed || !people || node.level === null ? undefined : { ids: (access?.users ?? []).map((one) => one.user.id), here: online ? [...new Set(others.map((one) => one.user.id).filter((id) => id !== me?.user.id))] : [], onPress: () => go(withQuery(query, { share: node.ref })) }}
       acts={[...(acts ?? []), ...(acts?.length ? ['-' as const] : []), ...all.filter((one) => one === '-' || (one.id !== 'node.open' && !(at?.kind === 'path' && one.id === 'node.rename')))]} on={node}
       {...(tools !== undefined && { tools })} {...(main !== undefined && !closed && { main })}
       strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put it back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(toPath(pathOf(back))) }); } }} />}{strip}</>}

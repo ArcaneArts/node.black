@@ -23,10 +23,14 @@ const about = (ref: string, change: Change): Guess => ((op: string, input: { ref
 const patch = (ref: string, id: string, fields: Record<string, unknown>): Guess => about(ref, (kind, _, items) => (kind === 'message' && items.some((one) => one.id === id)
   ? items.map((one) => (one.id === id ? { ...one, fields: { ...one.fields, ...fields } } : one)) : items));
 
-/** Whether a question would find a reaction to this message. */
-const asksFor = (query: Query | undefined, message: Said): boolean => (query?.only ?? []).every(({ field, is, value }) => (
-  field === 'message' ? Array.isArray(value) && value.includes(message.id)
-    : field === 'n' && typeof value === 'number' ? (is === 'at_least' ? message.n >= value : message.n < value) : false));
+/** Whether a question would find a reaction to this message. Only the two ways
+ * that `model.ts` asks for reactions. */
+const asksFor = (query: Query | undefined, message: Said): boolean => (query?.only ?? []).every((test) => {
+  if (!('field' in test)) return false;
+  const { field, is, value } = test;
+  if (field === 'message') return Array.isArray(value) && value.includes(message.id);
+  return field === 'n' && typeof value === 'number' && (is === 'at_least' ? message.n >= value : message.n < value);
+});
 
 const call = (client: Client, ref: string, action: string, on: string | null, input: Record<string, unknown>, guess?: Guess, quiet = false) =>
   client.do('call', { ref, action, on, input }, { waits: true, guess, quiet });

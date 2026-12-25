@@ -1,19 +1,24 @@
 import { App, madeUpDevice } from '@node-black/app';
 import { withChannels } from '@node-black/chat-web/stand-in';
 import { memoryKeep, nodeOf, refOf } from '@node-black/client';
-import { standIn, THEN, tidewater } from '@node-black/client/stand-in';
+import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
+import { withMail } from '@node-black/mail-web/stand-in';
 import type { Sync } from '@node-black/ui';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DRIVERS } from './drivers.ts';
 
 // There is no server yet, so this is a made-up organization in memory. The
-// address can ask for an awkward case: ?me=dana, ?plug=off, ?slow, ?large.
+// address can ask for an awkward case: ?me=dana, ?plug=off, ?slow, ?big for an
+// inbox with that many conversations, and ?large for a channel with 100,000
+// messages.
 const asked = new URLSearchParams(location.search);
 const me = asked.get('me') ?? 'sam';
-const wire = standIn({ me, wait: asked.has('slow') ? 60_000 : 0, world: withChannels(THEN, asked.has('large')) });
+/** What drivers bring to the made-up organization. */
+const filled = (world: World): World => withChannels(THEN, asked.has('large'))(withMail(world, { now: THEN, big: Number(asked.get('big') ?? 0) }));
+const wire = standIn({ me, wait: asked.has('slow') ? 60_000 : 0, world: filled });
 
-const world = tidewater(THEN);
+const world = filled(tidewater(THEN));
 const HERE: Record<string, Sync> = {};
 for (const one of world.nodes) HERE[refOf(one.id)] = one.parent === null || ['users', 'projects', 'boathouse', 'budget', 'survey', 'letters', 'attic', 'photos', 'summer', 'summer-0', 'summer-1', 'summer-2', 'support', 'handbook', 'crest', 'contracts', 'lease'].includes(one.id) ? 'here' : 'online';
 const inside = (ref: string) => world.nodes.filter((one) => one.parent === nodeOf(ref)).map((one) => refOf(one.id));

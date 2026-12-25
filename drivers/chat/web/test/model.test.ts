@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Only } from '@node-black/client';
 import { BLOCK, blockOf, blockQuery, blocksIn, kept, MOST, newer, older, readSaid, readSigns, shows, startAt, type Stretch } from '../src/model.ts';
 
 const LAST = 100_000;
@@ -40,7 +41,8 @@ test('hundreds of new messages do not pile up', () => {
 
 test('blocks touch and do not overlap', () => {
   for (const block of [0, 7, 1999]) {
-    const [[, below], [atLeast]] = [blockQuery(block).only ?? [], blockQuery(block + 1).only ?? []];
+    const tests = (of: number) => (blockQuery(of).only ?? []) as Only[];
+    const [[, below], [atLeast]] = [tests(block), tests(block + 1)];
     assert.deepEqual([below?.is, below?.value], ['below', (block + 1) * BLOCK]);
     assert.deepEqual([atLeast?.is, atLeast?.value], ['at_least', (block + 1) * BLOCK]);
   }

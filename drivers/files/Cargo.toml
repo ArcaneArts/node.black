@@ -1,0 +1,19 @@
+[package]
+name = "nbk-files"
+description = "node.black driver: folders and files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nbk-driver.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+
+[dev-dependencies]
+nbk-driver-test.workspace = true
+
+[lints]
+workspace = true

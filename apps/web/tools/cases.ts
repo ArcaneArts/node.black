@@ -72,6 +72,32 @@ export const CASES: readonly Case[] = [
   { id: 'file-no-preview', to: '/at/projects/api/contracts/lease%202026.pdf' },
   { id: 'file-long-name', to: encode(`/projects/boathouse/${LONG}`) },
   { id: 'file-offline', to: BRIEF, then: async (page) => { await page.locator('.cm-content').first().waitFor(); await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false)); await page.getByText('No connection.').waitFor(); } },
+  { id: 'user', to: '/at/users/sam' },
+  { id: 'user-avatar', to: '/at/users/claude?me=dana' },
+  { id: 'user-avatar-watched', to: '/at/users/claude' },
+  { id: 'user-managed', to: '/at/users/lee?me=dana' },
+  { id: 'user-managed-ai', to: '/at/users/lee?me=dana&through=mail-helper' },
+  { id: 'user-member', to: '/at/users/lee' },
+  { id: 'user-connect-address', to: '/at/users/sam', then: async (page) => { await page.getByRole('button', { name: 'Connect an AI' }).click(); } },
+  { id: 'user-connect', to: '/at/users/sam', then: async (page) => {
+    await page.getByRole('button', { name: 'Connect an AI' }).click();
+    await page.getByRole('button', { name: 'Make a key instead' }).click();
+    await page.getByRole('textbox', { name: 'Name' }).fill('backup script');
+    await page.getByRole('dialog').getByRole('treeitem', { name: /^api/ }).click();
+  } },
+  { id: 'user-narrow', to: '/at/users/sam?through=editor' },
+  { id: 'user-idle', to: '/at/users/sam?through=phone-ai' },
+  { id: 'user-undone', to: '/at/users/sam', then: async (page) => {
+    await page.getByRole('button', { name: /^Undo all since/ }).click();
+    await page.getByRole('button', { name: 'Put it all back' }).scrollIntoViewIfNeeded();
+  } },
+  { id: 'user-menu', to: '/at/users/sam', then: async (page) => { await page.getByRole('button', { name: 'More for Claude on my laptop' }).first().click(); } },
+  { id: 'user-opened', to: '/at/users/sam?through=laptop&opened' },
+  { id: 'user-offline', to: '/at/users/sam', then: async (page) => {
+    await page.getByRole('tree').waitFor();
+    await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
+    await page.getByText('No connection.').waitFor();
+  } },
   { id: 'chat', to: `${CREW}/harbor` },
   { id: 'chat-thread', to: `${CREW}/harbor?thread=heavy` },
   { id: 'chat-new', to: `${CREW}/general` },
@@ -99,5 +125,24 @@ export const CASES: readonly Case[] = [
   } },
   { id: 'chat-about', to: `${CREW}/harbor`, then: async (page) => { await page.getByRole('button', { name: 'About' }).click(); } },
   { id: 'app-example', to: '/apps/example-calendar' },
+  { id: 'mail', to: '/apps/mail' },
+  { id: 'mail-letter', to: '/apps/mail/inbox/support/t1' },
+  { id: 'mail-files', to: '/apps/mail/inbox/support/t2', then: async (page) => { await page.getByText('Hi, something went wrong').click(); await page.getByText('booking 1.pdf').waitFor(); } },
+  { id: 'mail-invite', to: '/apps/mail/inbox/support/t6' },
+  { id: 'mail-html', to: '/apps/mail/inbox/support/t5' },
+  { id: 'mail-warning', to: '/apps/mail/spam/support/t7' },
+  { id: 'mail-reply', to: '/apps/mail/inbox/support/t1', then: async (page) => { await page.getByRole('button', { name: 'Reply' }).last().click(); await page.locator('.nb-write').waitFor(); } },
+  { id: 'mail-write', to: '/apps/mail', then: async (page) => { await page.getByRole('button', { name: 'Write' }).first().click(); await page.locator('.nb-write').waitFor(); } },
+  { id: 'mail-search', to: '/apps/mail', then: async (page) => { await page.getByRole('searchbox', { name: 'Search mail' }).fill('mika'); await page.waitForTimeout(500); } },
+  { id: 'mail-out', to: '/apps/mail/out' },
+  { id: 'mail-empty', to: '/apps/mail/trash' },
+  { id: 'mail-loading', to: '/apps/mail?slow' },
+  { id: 'mail-settings', to: '/apps/mail/settings?open=node:support' },
+  { id: 'mail-read', to: '/apps/mail/inbox/sams-mail/u1?me=lee' },
+  { id: 'mail-none', to: '/apps/mail?me=claude' },
+  { id: 'mail-offline', to: '/apps/mail', then: async (page) => {
+    await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
+    await page.getByText('No connection.').waitFor();
+  } },
   { id: 'lost', to: '/at/projects/nowhere' },
 ];

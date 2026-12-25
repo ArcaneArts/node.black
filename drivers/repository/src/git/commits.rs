@@ -15,10 +15,23 @@ pub struct Person {
     pub name: String,
     /// Their address. Nobody checked that it is theirs.
     pub email: String,
-    /// When, in seconds since 1970, UTC.
+    /// When, in seconds since 1970, UTC. As JSON it is in milliseconds, like
+    /// every other time in node.black.
+    #[serde(with = "milliseconds")]
     pub time: i64,
     /// How far their clock was ahead of UTC, in minutes.
     pub offset: i32,
+}
+
+mod milliseconds {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(time: &i64, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_i64(time.saturating_mul(1000))
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<i64, D::Error> {
+        Ok(i64::deserialize(from)?.div_euclid(1000))
+    }
 }
 
 impl Person {
