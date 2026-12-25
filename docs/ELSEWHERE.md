@@ -28,7 +28,8 @@ The tree says how things should be. For each node we remember how it was over th
 | Both | Both did | Theirs keeps the name, and ours stands beside it as `plan (from Sam).md` |
 
 - **A change is confirmed when it is safe here,** like every other. Then it goes over, usually within a second. Until it is there, the file says that it is on its way, and it can be read all the time.
-- **If the server is gone, changes wait.** After three tries that end in a no, whoever made the change hears why.
+- **If the server is gone, changes wait.** The same if it does not let us in any more, such as after somebody changed the password there. Only Admins hear why, and once the settings are right it goes on.
+- **If the server says no to a change,** whoever made it hears why after three tries.
 - **Each step can be done twice.** The program may die in the middle, or an answer may get lost. Looking again finds out what is left to do.
 - **Something is only removed over there because somebody removed it here.** Never because a node, or what we remember, is missing. Letting go of the connection leaves everything where it is.
 
@@ -38,7 +39,7 @@ The tree says how things should be. For each node we remember how it was over th
 - **After that** a list comes at once from what is known, and the folder is looked at again. What is new shows up as it is found. `away.looked` says how old the list is.
 - **A folder that somebody has open** is looked at every 20 seconds.
 - **Everything else** is gone around with nobody waiting: about 400 folders an hour for each server, however many there are, because some servers charge for each question. That way search knows names in folders nobody has opened. Beyond 100,000 things that nobody asked for it stops, and the rest shows up when somebody opens it.
-- **Somebody who knows a path** gets there without a list: `nbk cat /bucket/2024/07/report.pdf`.
+- **Somebody who knows a path** gets there without a list: `nbk cat /bucket/2024/07/report.pdf`. With a link for anybody only what is known already is found, or a stranger could keep the other server busy with names they make up.
 - **One folder shows 100,000 things.** Whatever is beyond that is found by its whole name.
 
 **The same thing or another one?** What has the name is the same thing, whatever is in it now, because many programs save by writing a new file. What lost its place is looked for by its size and version, in the same folder and among what has gone from others. If two are alike, neither is taken for it.

@@ -274,6 +274,11 @@ async fn a_key_lets_somebody_in_and_may_be_locked() {
         enter(&locked, Some("anchor")).await.unwrap().0,
         "ahoy ahoy "
     );
+    // Somebody pasted it where there is only one line.
+    for between in ["", " "] {
+        let pasted = open.replace('\n', between);
+        assert_eq!(enter(&pasted, None).await.unwrap().0, "ahoy ahoy ");
+    }
     for (key, phrase) in [
         (&locked[..], None),
         (&locked[..], Some("sail")),

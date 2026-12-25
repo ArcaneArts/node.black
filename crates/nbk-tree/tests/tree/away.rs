@@ -2,7 +2,7 @@
 
 use crate::shed::Shed;
 use crate::stage::Stage;
-use nbk_core::{Bytes, Caller, Core, Error, op};
+use nbk_core::{Accounts, Bytes, Caller, Core, Error, op};
 use nbk_driver::{Level, Value, json};
 use std::io::Read;
 use std::time::{Duration, Instant};
@@ -401,6 +401,49 @@ async fn a_server_that_is_gone_holds_up_nobody() {
         (json!(0), json!(13))
     );
     assert!(yard.entry("/shed/notes.txt").await["away"]["trouble"].is_null());
+}
+
+/// Nobody gets in until an Admin types the new password. Nothing is lost until then,
+/// and only Admins hear which server it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_changed_password_stops_everything_and_loses_nothing() {
+    let yard = Yard::new("locked").await;
+    yard.names("/shed").await;
+    let sam = yard.stage.person("Sam").await;
+    yard.stage.share("/shed", "sam", "write").await;
+    yard.shed.now().locked = true;
+    yard.write("/shed/notes.txt", "meanwhile").await;
+    for _ in 0..5 {
+        yard.try_to_carry().await;
+    }
+    let status = async |who: &Caller| {
+        let status = yard.stage.ok(who, "get_status", json!({ "ref": "/shed" }));
+        status.await["health"].to_string()
+    };
+    let why = status(yard.dana()).await;
+    assert!(why.contains("this password"), "{why}");
+    assert!(status(&sam).await.contains("not answering"));
+    let never = json!({ "ref": "/shed/work" });
+    let never = yard.stage.run(&sam, "list", never).await.unwrap_err();
+    assert!(matches!(never, Error::Unavailable { .. }), "{never}");
+    assert!(!never.to_string().contains("secret"), "{never}");
+    let entry = yard.entry("/shed/notes.txt").await;
+    assert_eq!(entry["away"]["waiting"], true, "{entry}");
+    assert_eq!(yard.names("/shed").await, ["notes.txt", "private", "work"]);
+    // The old password is not good enough to be saved again.
+    let own = json!({ "ref": "/shed", "own": { "shed": "locked" } });
+    let set = async || {
+        yard.stage
+            .run(yard.dana(), "set_settings", own.clone())
+            .await
+    };
+    assert!(set().await.is_err());
+
+    yard.shed.now().locked = false;
+    set().await.unwrap();
+    assert!(!status(yard.dana()).await.contains("this password"));
+    yard.carry().await;
+    assert!(yard.all().contains(&"notes.txt: meanwhile".into()));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -912,4 +955,38 @@ async fn it_goes_on_after_the_program_ended() {
     let all = yard.all();
     assert!(all.contains(&"notes.txt: before the end".into()), "{all:?}");
     assert!(all.contains(&"job/plan.txt: the plan".into()), "{all:?}");
+}
+
+/// Whoever has a link sees what is in the folder, and cannot make us ask the other
+/// server for whatever they type. Nor do they learn that something is closed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_for_anybody_asks_the_other_server_nothing_new() {
+    let yard = Yard::new("link").await;
+    yard.names("/shed").await;
+    yard.ok("limit", json!({ "ref": "/shed/private", "on": true }))
+        .await;
+    let made = yard.ok("make_link", json!({ "ref": "/shed" })).await;
+    let key = made["key"].as_str().unwrap();
+    let anybody = yard.stage.tree.open_link(key).await.unwrap();
+    assert_eq!(yard.stage.names(&anybody, "/").await, ["notes.txt", "work"]);
+    assert_eq!(
+        yard.stage.names(&anybody, "/work").await,
+        ["deep", "plan.txt"]
+    );
+    yard.shed.now().put("late.txt", "nobody has seen this");
+    let looks = yard.shed.now().looks;
+    let get = async |who: &Caller, at: &str| {
+        let got = yard.stage.run(who, "get", json!({ "ref": at })).await;
+        got.map(|_| ()).map_err(|e| e.to_string().replace(at, "it"))
+    };
+    let nothing = get(&anybody, "/nothing.txt").await;
+    assert!(nothing.is_err());
+    for at in ["/late.txt", "/private", "/private/pay.txt", "/work/x.txt"] {
+        assert_eq!(get(&anybody, at).await, nothing, "{at}");
+    }
+    assert_eq!(yard.shed.now().looks, looks);
+    // Somebody who works here gets there by its name.
+    assert_eq!(get(yard.dana(), "/shed/late.txt").await, Ok(()));
+    assert!(yard.shed.now().looks > looks);
+    assert_eq!(get(&anybody, "/late.txt").await, Ok(()));
 }

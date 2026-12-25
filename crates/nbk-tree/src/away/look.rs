@@ -173,7 +173,9 @@ impl Inner {
                 return Ok(Some(found));
             }
         }
-        if !can_be_reached(name) {
+        // Somebody who only has a link finds what we know. They could keep the other
+        // server busy with names that they make up, and nobody knows who they are.
+        if me.is_link() || !can_be_reached(name) {
             return Ok(None);
         }
         let Some((root, folder)) = self.way_there(&at.place.id)? else {
