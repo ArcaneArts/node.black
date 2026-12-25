@@ -22,25 +22,58 @@ use tokio::runtime::Runtime;
 #[derive(Clone)]
 struct Near {
     tree: Tree,
-    who: Caller,
+    key: String,
     run: Arc<Runtime>,
+}
+
+impl Near {
+    /// Who that is, asked each time, as the real server does.
+    fn who(&self) -> nbk_core::Result<Caller> {
+        self.run.block_on(self.tree.enter(&self.key, None))
+    }
+    /// The same server with a new key, as after signing in once more.
+    fn sign_in(&self) -> Self {
+        let user = self.run.block_on(self.tree.account("sam")).unwrap().id;
+        let new = Admit {
+            name: "Sam's MacBook".into(),
+            kind: ConnectionKind::Device,
+            limits: Limits::NONE,
+            until: None,
+        };
+        let (_, key) = self.run.block_on(self.tree.admit(&user, new)).unwrap();
+        Self {
+            key,
+            ..self.clone()
+        }
+    }
+    /// What the server does with a key when somebody signs out with it.
+    fn end(&self) {
+        let id = self.who().unwrap().connection.unwrap();
+        let off = json!({ "id": id, "on": false });
+        self.run(Op::parse("set_connection", off).unwrap().into())
+            .unwrap();
+    }
 }
 
 impl Server for Near {
     fn run(&self, request: Request) -> nbk_core::Result<Answer> {
-        self.run.block_on(self.tree.run(&self.who, request))
+        let who = self.who()?;
+        self.run.block_on(self.tree.run(&who, request))
     }
     fn send(&self, request: Request, bytes: Bytes) -> nbk_core::Result<Answer> {
-        self.run.block_on(self.tree.send(&self.who, request, bytes))
+        let who = self.who()?;
+        self.run.block_on(self.tree.send(&who, request, bytes))
     }
     fn open(&self, read: Read) -> nbk_core::Result<(Contents, Bytes)> {
-        self.run.block_on(self.tree.open(&self.who, read))
+        let who = self.who()?;
+        self.run.block_on(self.tree.open(&who, read))
     }
     fn watch(
         &self,
         watch: Watch,
     ) -> nbk_core::Result<Box<dyn Iterator<Item = Option<Event>> + Send>> {
-        let mut events = self.run.block_on(self.tree.watch(&self.who, watch))?;
+        let who = self.who()?;
+        let mut events = self.run.block_on(self.tree.watch(&who, watch))?;
         let run = self.run.clone();
         Ok(Box::new(std::iter::from_fn(move || {
             // Now and then it says that nothing happened, like the real one.
@@ -61,6 +94,29 @@ struct Stage {
     /// Where the app puts what is always synced.
     root: PathBuf,
     _all: TempDir,
+}
+
+/// What this computer holds for Sam. Waits until nobody else has it open.
+fn open_device(base: &Path, server: &Near) -> Device {
+    let settings = Settings {
+        name: "Sam's MacBook".into(),
+        // So long that a test sees whether anybody says that something changed.
+        look_often: Duration::from_secs(3600),
+        ..Settings::default()
+    };
+    let began = Instant::now();
+    loop {
+        match Device::open(
+            &base.join("device"),
+            Arc::new(server.clone()),
+            settings.clone(),
+        ) {
+            Err(nbk_sync::Error::InUse { .. }) if began.elapsed() < Duration::from_secs(30) => {
+                thread::sleep(Duration::from_millis(50));
+            }
+            done => return done.unwrap(),
+        }
+    }
 }
 
 impl Stage {
@@ -96,27 +152,20 @@ impl Stage {
             trouble: Arc::new(|text| eprintln!("the tree: {text}")),
         })
         .unwrap();
-        let who = run.block_on(async {
+        let key = run.block_on(async {
             let code = tree.found("Tidewater", "Sam").await.unwrap().code;
-            let sam = tree.accept(&code).await.unwrap();
+            let way = nbk_core::WayIn::with_codes(vec!["kept".into()]);
+            let sam = tree.accept(&code, way).await.unwrap();
             let new = Admit {
                 name: "Sam's MacBook".into(),
                 kind: ConnectionKind::Device,
                 limits: Limits::NONE,
                 until: None,
             };
-            let (_, key) = tree.admit(&sam.id, new).await.unwrap();
-            tree.enter(&key, None).await.unwrap()
+            tree.admit(&sam.id, new).await.unwrap().1
         });
-        let server = Near { tree, who, run };
-        let settings = Settings {
-            name: "Sam's MacBook".into(),
-            // So long that a test sees whether anybody says that something changed.
-            look_often: Duration::from_secs(3600),
-            ..Settings::default()
-        };
-        let device =
-            Device::open(&base.join("device"), Arc::new(server.clone()), settings).unwrap();
+        let server = Near { tree, key, run };
+        let device = open_device(&base, &server);
         let engine = Real::new(device.clone(), |at| at.to_string());
         let (home, root) = (base.join("home"), base.join("home/node.black"));
         fs::create_dir_all(&home).unwrap();
@@ -128,6 +177,27 @@ impl Stage {
             root,
             _all: all,
         }
+    }
+
+    /// Sam signs in once more on the same computer, with the program started anew.
+    fn sign_in_again(mut self) -> Self {
+        self.device.stop();
+        let server = self.server.sign_in();
+        let base = self._all.path().canonicalize().unwrap();
+        // Whoever holds on to the old one has to let go of it first.
+        let elsewhere = tempfile::tempdir().unwrap();
+        let other = Device::open(
+            elsewhere.path(),
+            Arc::new(server.clone()),
+            Settings::default(),
+        );
+        self.device = other.unwrap();
+        self.engine = Real::new(self.device.clone(), |at| at.to_string());
+        self.device = open_device(&base, &server);
+        self.engine = Real::new(self.device.clone(), |at| at.to_string());
+        self.server = server;
+        self.device.start(2);
+        self
     }
 
     /// Does something on the server, as if on another computer.
@@ -359,6 +429,79 @@ fn what_is_always_synced_stands_in_a_folder_of_its_name() {
         ["api", "api (archive)", "api (sketches)"]
     );
     assert_eq!(names(&stage.root.join("api")), ["mine.txt"]);
+}
+
+/// Signing out ends the key on the server, and whoever still asks with it hears that it was cut
+/// off. The engine was still asking, took that for somebody locking out this Mac, and emptied the
+/// folders. After that they stayed away for good, also for whoever had just signed in again.
+#[test]
+fn signing_out_and_in_again_leaves_every_folder_in_step() {
+    let stage = Stage::new();
+    let sam = stage.ask("get", json!({ "ref": "/users/sam" })).unwrap();
+    let sam: Entry = serde_json::from_value(sam).unwrap();
+    stage.make("/users/sam", "diary.txt", Some("monday"));
+    stage.engine.always(&sam.r#ref.node, true).unwrap();
+    let diary = stage.root.join("sam/diary.txt");
+    stage.until("on the disk", |_| {
+        stage.arrange();
+        diary.exists()
+    });
+    let plans = stage.home.join("Sail plans");
+    fs::create_dir(&plans).unwrap();
+    fs::write(plans.join("jib.txt"), "small").unwrap();
+    stage.engine.bring(&plans, None).unwrap();
+    stage.in_step();
+
+    // Somebody signs out, and everything that still asks hears no.
+    stage.device.sign_out();
+    stage.server.end();
+    assert!(matches!(stage.ask("me", json!({})), Err(Error::CutOff)));
+    for _ in 0..20 {
+        let _ = stage.device.step();
+    }
+    assert_eq!(fs::read_to_string(&diary).unwrap(), "monday");
+    fs::write(&diary, "tuesday, signed out").unwrap();
+    fs::write(plans.join("main.txt"), "large").unwrap();
+
+    let stage = stage.sign_in_again();
+    stage.until("it goes on", |_| {
+        stage.text("/users/sam/diary.txt").as_deref() == Some("tuesday, signed out")
+            && stage.text("/users/sam/Sail plans/main.txt").as_deref() == Some("large")
+    });
+    stage.arrange();
+    let now = stage.in_step();
+    assert_eq!(now.folders.len(), 2, "{:?}", now.folders);
+    assert_eq!(names(&stage.root), ["sam"]);
+    assert_eq!(names(&plans), ["jib.txt", "main.txt"]);
+}
+
+/// Somebody took the access away and gave it back, and this person wants the folder here again. The
+/// folder that was lost kept its place for good once, and nothing came.
+#[test]
+fn a_folder_that_was_closed_can_come_again() {
+    let stage = Stage::new();
+    let api = stage.make("/", "api", None);
+    stage.make("/api", "plan.txt", Some("the plan"));
+    stage.engine.always(&api.r#ref.node, true).unwrap();
+    stage.arrange();
+    let plan = stage.root.join("api/plan.txt");
+    stage.until("on the disk", |_| plan.exists());
+    stage.in_step();
+    stage.ask("trash", json!({ "ref": "/api" })).unwrap();
+    stage.until("lost", |now| {
+        now.folders.iter().all(|one| one.state == FolderState::Lost)
+    });
+    assert!(!plan.exists());
+
+    let back = json!({ "ref": format!("node:{}", api.r#ref.node) });
+    stage.ask("restore", back).unwrap();
+    stage.until("there again", |_| {
+        // Whether it is still chosen is not what this is about.
+        let _ = stage.engine.always(&api.r#ref.node, true);
+        stage.arrange();
+        fs::read_to_string(&plan).is_ok_and(|text| text == "the plan")
+    });
+    assert_eq!(names(&stage.root), ["api"]);
 }
 
 /// Switching "Always sync" off takes files from the disk, so this is where one could be lost.

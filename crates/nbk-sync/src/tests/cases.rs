@@ -1460,6 +1460,40 @@ fn signing_out_leaves_the_folder_as_it_is() {
     case.both_are(&[("new.txt", Some("new")), ("plan.md", Some("two"))]);
 }
 
+/// Somebody signs out on this computer. The server says the same about their key then
+/// as if it was cut off, and this device can still be in the middle of asking it
+/// something. Once that took everything from the disk, and nothing ever came again.
+#[test]
+fn signing_out_here_is_not_being_cut_off() {
+    for how in [Connect::Made, Connect::Existing] {
+        let mut case = Case::connected(|_| {}, how);
+        case.write("plan.md", "one");
+        case.settle();
+        case.play.actors[SAM].line.plug(false);
+        case.write("train.md", "not sent yet");
+        case.play.actors[SAM].settle().unwrap();
+
+        case.device(SAM).sign_out();
+        case.play.actors[SAM].line.plug(true);
+        case.play.actors[SAM].line.cut_off(true);
+        for _ in 0..3 {
+            case.play.actors[SAM].settle().unwrap();
+        }
+        let status = case.device(SAM).status().unwrap();
+        assert!(status.signed_out && !status.cut_off, "{status:?}");
+        let all = [("plan.md", Some("one")), ("train.md", Some("not sent yet"))];
+        assert_eq!(case.here(), tree(&all), "{how:?}");
+
+        // The same person signs in again, and the program was started anew meanwhile.
+        case.play.actors[SAM].end();
+        case.write("plan.md", "two");
+        case.play.actors[SAM].line.cut_off(false);
+        case.settle();
+        assert_eq!(case.folder().state, FolderState::Fine);
+        case.both_are(&[("plan.md", Some("two")), ("train.md", Some("not sent yet"))]);
+    }
+}
+
 /// On most disks a file in a folder is the only copy on this computer. When nobody
 /// keeps the folder in step any more, what has to be here comes again.
 #[test]
@@ -1537,7 +1571,11 @@ fn what_was_written_over_holds_nothing_up() {
 /// Tests are worth something only if they fail when it is wrong.
 #[test]
 fn flaws_on_the_disk_are_noticed() {
-    let tests: [(&'static str, fn()); 12] = [
+    let tests: [(&'static str, fn()); 13] = [
+        (
+            "takes signing out for being cut off",
+            signing_out_here_is_not_being_cut_off,
+        ),
         (
             "does not get again what went with a folder",
             what_went_with_a_folder_comes_again,

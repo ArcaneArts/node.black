@@ -142,6 +142,8 @@ pub(crate) struct Live {
     /// When to look for contents that nothing needs any more.
     pub clear_at: Duration,
     pub stop: bool,
+    /// Somebody is signing out on this very device.
+    leaves: bool,
 }
 
 /// One piece of work.
@@ -274,6 +276,18 @@ impl Device {
     pub fn stop(&self) {
         self.it.live().stop = true;
         self.it.bell.notify_all();
+    }
+
+    /// Somebody is about to sign out here. Call it before the server hears of it.
+    ///
+    /// To the server a key that was signed out is as over as one that somebody cut off,
+    /// and it says the same about both. Only this device knows that nobody took anything
+    /// away. So whatever is still being asked finds that nobody is signed in, and
+    /// everything stays for when they are back. Ends the work as
+    /// [`stop`](Device::stop) does.
+    pub fn sign_out(&self) {
+        self.it.live().leaves = true;
+        self.stop();
     }
 
     fn work(&self) {
@@ -617,11 +631,12 @@ impl Inner {
         if broken!("shows everything to somebody who is signed out") {
             return Ok(());
         }
+        let mut live = self.live();
+        let by_us = live.leaves && !broken!("takes signing out for being cut off");
         let now = match why {
-            Error::Server(nbk_core::Error::CutOff) => Out::Cut,
+            Error::Server(nbk_core::Error::CutOff) if !by_us => Out::Cut,
             _ => Out::Resting,
         };
-        let mut live = self.live();
         live.sure = false;
         let before = live.out;
         live.out = before.max(now);

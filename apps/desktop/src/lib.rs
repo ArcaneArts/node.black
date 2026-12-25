@@ -7,6 +7,7 @@
 //! It reaches the sync engine through one trait, [`Engine`]. [`StandIn`] is one without a server,
 //! for tests and for looking at the tray.
 
+mod awake;
 mod computer;
 mod engine;
 mod icon;

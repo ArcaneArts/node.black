@@ -104,10 +104,11 @@ pub(crate) fn open(
 }
 
 /// Nobody is signed in any more. What this device holds stays, and is there again when the same
-/// person signs in. Nobody waits for what is still being asked.
+/// person signs in. Nobody waits for what is still being asked. This comes before the server hears
+/// that somebody signs out, see [`Device::sign_out`].
 pub(crate) fn close() {
     let Some(it) = lock(&OPEN).take() else { return };
-    it.device.stop();
+    it.device.sign_out();
     thread::spawn(move || {
         for thread in it.threads {
             // One that ended in a panic has said so by itself.

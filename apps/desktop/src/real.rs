@@ -1,5 +1,6 @@
 //! The real engine: a [`Device`], as the desktop sees it.
 
+use crate::awake::{LOOKS, Moment};
 use crate::engine::*;
 use crate::notice::filled;
 use crate::places::Chosen;
@@ -76,7 +77,7 @@ impl Real {
             eyes: Mutex::default(),
             moment: Box::new(moment),
         }));
-        // Both hold on weakly, so that they end when nobody needs the engine any more.
+        // All of them hold on weakly, so that they end when nobody needs the engine any more.
         let of = Arc::downgrade(&real.0);
         thread::spawn(move || {
             if let Some(it) = of.upgrade() {
@@ -100,6 +101,19 @@ impl Real {
                     return;
                 }
                 while asked.try_recv().is_ok() {}
+            }
+        });
+        let of = Arc::downgrade(&real.0);
+        thread::spawn(move || {
+            let mut before = Moment::now();
+            loop {
+                thread::sleep(LOOKS);
+                let Some(it) = of.upgrade() else { return };
+                let now = Moment::now();
+                if now.is_news_after(&before) {
+                    it.device.nudge();
+                }
+                before = now;
             }
         });
         real

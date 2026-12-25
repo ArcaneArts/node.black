@@ -342,10 +342,12 @@ pub(crate) async fn auth(
         return server.about_all().await;
     }
     if step == "sign_out" {
-        // Without a connection the server hears nothing, and the key is gone from here all the same.
-        let _ = server.auth(&step, &json!({})).await;
+        // First here, and then there. From the moment the server knows, whoever still asks with
+        // this key hears that they were cut off, and would remove what is on the disk.
         close_engine(&app);
         forget(&app, &line).await?;
+        // Without a connection it hears nothing, and the key is gone from here all the same.
+        let _ = server.auth(&step, &json!({})).await;
         return Ok(Value::Null);
     }
     // What ends in a sign-in. The server gives an app that says its name a key.

@@ -32,8 +32,8 @@ pub enum Step {
         /// Which folder, by its ID.
         folder: i64,
     },
-    /// It was put away, and there is nothing to say about it. Either nothing stayed in it, or
-    /// somebody wants it back. Then what stayed is left alone, and it gets a new folder next time.
+    /// It is over, and there is nothing to say about it. Either nothing stayed in it, or somebody
+    /// wants it back. Then what stayed is left alone, and it gets a new folder next time.
     Forget {
         /// Which folder, by its ID.
         folder: i64,
@@ -61,6 +61,8 @@ pub fn plan(
         let folder = of.id;
         match of.state {
             FolderState::PutAway { kept } if wanted || kept == 0 => Some(Step::Forget { folder }),
+            // It was closed to them or in the trash once, and they want it again.
+            FolderState::Lost if wanted => Some(Step::Forget { folder }),
             FolderState::PutAway { .. } | FolderState::Leaving => None,
             _ => (!wanted).then_some(Step::Remove { folder }),
         }
@@ -426,6 +428,20 @@ mod tests {
         };
         let_go(&engine, 99).unwrap();
         assert_eq!(*engine.did.lock().unwrap(), ["let go 99", "always c false"]);
+    }
+
+    /// Otherwise the old one would keep its place for good, and nothing would ever come again.
+    #[test]
+    fn what_was_lost_and_is_wanted_again_makes_room() {
+        let lost = |made| Folder {
+            state: FolderState::Lost,
+            ..folder("api", "/home/sam/node.black/api", made)
+        };
+        let wanted = || vec![chosen("api", "projects/api")];
+        assert_eq!(arranged(wanted(), vec![lost(true)]).0, ["let go 314"]);
+        assert_eq!(names(&wanted(), &[], &[]), ["api"]);
+        // One they had before stays theirs, and the tray says what happened to it.
+        assert_eq!(arranged(wanted(), vec![lost(false)]).0, [""; 0]);
     }
 
     #[test]
