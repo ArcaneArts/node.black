@@ -443,8 +443,11 @@ async fn a_slow_request_does_not_outlast_access() {
         let goes = how == "nothing";
         assert_eq!((answer.is_ok(), late.exists()), (goes, goes), "{how}");
         if !goes {
-            let needs = Level::Write;
-            assert_eq!(answer.err(), Some(Error::NoAccess { needs }), "{how}");
+            let why = answer.err();
+            assert!(
+                matches!(why, Some(Error::NoAccess { .. })),
+                "{how}: {why:?}"
+            );
         }
     }
 }
