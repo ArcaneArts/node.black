@@ -122,6 +122,8 @@ fn party() -> Vec<(&'static str, Value)> {
     ]
 }
 
+const FAIR: &str = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART;VALUE=DATE:20261224\r\nSUMMARY:Fair\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
 #[tokio::test]
 async fn keeps_the_contract() {
     // The file of an invitation is what a calendar takes in later. Where it is
@@ -170,6 +172,8 @@ async fn keeps_the_contract() {
             ("busy", week.clone()),
             ("find_time", with_more(week, json!({ "minutes": 30 }))),
             ("remove", Value::Null),
+            ("save_file", json!({ "name": "x", "text": FAIR })),
+            ("remove_file", json!({ "name": "x" })),
             (
                 "add",
                 json!({ "title": "Fair", "start": "2026-12-24", "end": "2026-12-26" }),
