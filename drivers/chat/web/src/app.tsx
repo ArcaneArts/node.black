@@ -176,7 +176,7 @@ function useRowActs(talks: readonly Talk[]): Acts<Listed> {
     const node = (id: string, fits: (talk: Talk) => boolean = () => true): Acts<Listed> => nodes.flatMap((one) => (one === '-' || one.id !== id ? [] : [{
       ...one, keys: undefined,
       label: ({ talk }: Listed) => (typeof one.label === 'function' ? one.label(talk.node) : one.label),
-      command: ({ talk }: Listed) => (typeof one.command === 'function' ? one.command(talk.node) : (one.command ?? '')),
+      command: one.command && (({ talk }: Listed) => (typeof one.command === 'function' ? one.command(talk.node) : (one.command ?? ''))),
       fits: ({ talk }: Listed) => fits(talk) && (one.fits?.(talk.node) ?? true), not: ({ talk }: Listed) => one.not?.(talk.node), on: undefined, does: ({ talk }: Listed) => one.does(talk.node),
     }]));
     const channels = (talk: Talk) => !talk.direct;
