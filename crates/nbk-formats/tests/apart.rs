@@ -179,3 +179,68 @@ async fn a_word_file_that_unpacks_to_far_more_is_stopped() {
     let got = apart.markdown(file, "a.docx".into()).await;
     assert!(matches!(got, Err(Error::TooMuch { .. })), "{got:?}");
 }
+
+/// A zip with one file in it, that is not made smaller. `sum` is what the zip says
+/// about it.
+fn zipped(bytes: &[u8], sum: u32) -> std::fs::File {
+    let long = u32::try_from(bytes.len()).unwrap().to_le_bytes();
+    let name = b"Takeout/all.mbox";
+    let named = u16::try_from(name.len()).unwrap().to_le_bytes();
+    let about = [&sum.to_le_bytes()[..], &long, &long, &named, &[0, 0]].concat();
+    let start = [&b"PK\x03\x04\x14\0\0\0\0\0\0\0\0\0"[..], &about, name].concat();
+    let entry = [
+        &b"PK\x01\x02\x14\0\x14\0\0\0\0\0\0\0\0\0"[..],
+        &about,
+        &[0; 14],
+        name,
+    ]
+    .concat();
+    let at = u32::try_from(start.len() + bytes.len()).unwrap();
+    let mut file = tempfile::tempfile().unwrap();
+    for part in [&start[..], bytes, &entry, b"PK\x05\x06\0\0\0\0\x01\0\x01\0"] {
+        file.write_all(part).unwrap();
+    }
+    let long = u32::try_from(entry.len()).unwrap();
+    let end = [&long.to_le_bytes()[..], &at.to_le_bytes(), &[0, 0]].concat();
+    file.write_all(&end).unwrap();
+    file
+}
+
+fn crc(bytes: &[u8]) -> u32 {
+    let step = |sum: u32, byte: &u8| {
+        (0..8).fold(sum ^ u32::from(*byte), |sum, _| {
+            (sum >> 1) ^ (0xedb8_8320 & (sum & 1).wrapping_neg())
+        })
+    };
+    !bytes.iter().fold(!0, step)
+}
+
+#[tokio::test]
+async fn a_large_file_comes_out_of_a_zip_in_one_go() {
+    let bytes: Vec<u8> = (0..1_000_000_u32).flat_map(u32::to_le_bytes).collect();
+    let long = bytes.len() as u64;
+    // An answer has no room for it.
+    let apart = apart().with(Limits {
+        output: 1 << 20,
+        ..apart().limits()
+    });
+    let out = tempfile::tempfile().unwrap();
+    let to = || out.try_clone().unwrap();
+    let good = zipped(&bytes, crc(&bytes));
+    let from = || good.try_clone().unwrap();
+    assert_eq!(apart.unpack(from(), 0, long, to()).await, Ok(long));
+    let mut got = Vec::new();
+    std::io::Seek::rewind(&mut to()).unwrap();
+    std::io::Read::read_to_end(&mut to(), &mut got).unwrap();
+    assert!(got == bytes, "another file came out");
+
+    let least = tempfile::tempfile().unwrap();
+    let too_long = apart.unpack(from(), 0, long - 1, least).await;
+    assert_eq!(too_long, Err(Error::too_much(Limit::Output)));
+    let other = zipped(&bytes, 7);
+    let damaged = apart.unpack(other, 0, long, tempfile::tempfile().unwrap());
+    let damaged = damaged.await;
+    assert!(matches!(damaged, Err(Error::Damaged { .. })), "{damaged:?}");
+    let none = apart.unpack(from(), 3, long, tempfile::tempfile().unwrap());
+    assert!(matches!(none.await, Err(Error::Missing { .. })));
+}

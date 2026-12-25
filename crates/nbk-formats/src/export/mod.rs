@@ -82,6 +82,31 @@ pub fn part(file: impl ReadSeek, entry: usize, from: u64, most: u64) -> Result<V
     Ok(out)
 }
 
+/// One file in it from front to back, piece by piece. Gives how long it is.
+#[cfg(feature = "apart")]
+pub(crate) fn pour(
+    file: impl ReadSeek,
+    entry: usize,
+    most: u64,
+    mut to: impl FnMut(&[u8]) -> std::io::Result<()>,
+) -> Result<u64> {
+    let mut zip = Zip::open_large(file, FILES)?;
+    let mut reader = zip.open_one(entry, u64::MAX)?;
+    let mut piece = vec![0; 256 << 10];
+    let mut long = 0;
+    loop {
+        let read = reader.read(&mut piece)?;
+        if read == 0 {
+            return Ok(long);
+        }
+        long += read as u64;
+        if long > most {
+            return Err(Error::too_much(crate::Limit::Output));
+        }
+        to(&piece[..read]).map_err(Error::not_working)?;
+    }
+}
+
 fn unknown() -> Error {
     Error::not_that("an export we know")
 }

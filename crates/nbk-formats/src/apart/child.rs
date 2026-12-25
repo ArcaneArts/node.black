@@ -2,7 +2,7 @@
 
 use super::ask::Question;
 use super::{ARGUMENT, ASK, Limits, NOT_READY, wire};
-use crate::{Error, Result, Source};
+use crate::{Error, Result, Source, export};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
 
@@ -11,6 +11,15 @@ use std::ffi::OsStr;
 pub(super) struct Job<Q> {
     pub question: Q,
     pub limits: Limits,
+}
+
+/// What it can be asked.
+#[derive(Debug, Serialize, Deserialize)]
+pub(super) enum Asked<Q> {
+    /// One of the questions, with an answer that fits into memory.
+    Answer(Q),
+    /// One file out of a zip, however large it is. See [`wire::pour`].
+    Pour { entry: usize, most: u64 },
 }
 
 /// Call this first thing in `main` of a program that uses
@@ -45,7 +54,7 @@ pub fn answer_by_hand(question: &str) -> Result<String> {
 }
 
 fn serve() -> std::result::Result<(), Box<dyn std::error::Error>> {
-    let job: Job<Question> = serde_json::from_str(&std::env::var(ASK)?)?;
+    let job: Job<Asked<Question>> = serde_json::from_str(&std::env::var(ASK)?)?;
     let file = standard_input()?;
     confine(&job.limits)?;
     let file = match file {
@@ -56,8 +65,18 @@ fn serve() -> std::result::Result<(), Box<dyn std::error::Error>> {
             Source::Bytes(bytes)
         }
     };
-    let answer = job.question.answer(file, &job.limits);
-    wire::send(answer, job.limits.output, std::io::stdout().lock())?;
+    let mut out = std::io::stdout().lock();
+    let answer = match job.question {
+        Asked::Answer(question) => question.answer(file, &job.limits),
+        Asked::Pour { entry, most } => {
+            let done = export::pour(file.parts(), entry, most, |piece| {
+                wire::pour(piece, &mut out)
+            });
+            wire::pour(&[], &mut out)?;
+            done.and_then(wire::Answer::pack)
+        }
+    };
+    wire::send(answer, job.limits.output, out)?;
     Ok(())
 }
 

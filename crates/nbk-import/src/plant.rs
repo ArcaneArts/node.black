@@ -6,7 +6,7 @@ use nbk_core::{Error, NodeId};
 use nbk_driver::Value;
 use nbk_formats::Error as Unreadable;
 use std::collections::BTreeMap;
-use std::io::Write as _;
+use std::time::Duration;
 
 /// A file in the export.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,10 +30,17 @@ impl Item {
     }
 }
 
-/// How much of a file is in memory at once.
-const PIECE: u64 = 32 << 20;
-/// The largest file that comes out of an archive.
-const LARGEST: u64 = 20 << 30;
+/// The largest file that comes out of an archive in memory.
+const SMALL: u64 = 32 << 20;
+/// The largest one at all.
+const LARGEST: u64 = 200 << 30;
+/// How many times larger than the whole archive a file may be, so that a small
+/// archive cannot fill the disk. Text gets about ten times smaller in a zip.
+const TIMES: u64 = 30;
+/// How long the reader may work on a large file.
+const LONG: Duration = Duration::from_secs(60 * 60);
+/// How often to look whether somebody stopped the import meanwhile.
+const LOOK: Duration = Duration::from_millis(500);
 
 /// Some files that cannot be read, and what to say about them.
 pub(crate) const UNREADABLE: (&str, &str) = (
@@ -50,33 +57,33 @@ pub(crate) fn only_this(end: &End) -> bool {
 /// disk without a name.
 pub(crate) async fn take_out(work: &Work<'_>, item: &Item) -> Did<Contents> {
     let export = work.export;
-    let piece = |from| async move {
-        let source = export.nth(item.archive)?;
-        let read = export.formats.export_part(source, item.entry, from, PIECE);
-        Ok::<_, End>(read.await?.0)
-    };
-    let first = piece(0).await?;
-    if (first.len() as u64) < PIECE {
+    let source = export.nth(item.archive)?;
+    let read = export.formats.export_part(source, item.entry, 0, SMALL);
+    let first = read.await?.0;
+    if (first.len() as u64) < SMALL {
         return Ok(Contents::Bytes(first));
     }
+    drop(first);
     let disk = |e: std::io::Error| Error::broken(format!("unpacking a file: {e}"));
-    let mut file = tempfile::tempfile_in(work.it.folder()).map_err(disk)?;
-    let (mut some, mut from) = (first, 0);
+    let packed = export.nth_file(item.archive)?;
+    let whole = packed.metadata().map_err(disk)?.len();
+    let most = whole.saturating_mul(TIMES).clamp(1 << 30, LARGEST);
+    let file = tempfile::tempfile_in(work.it.folder()).map_err(disk)?;
+    let to = file.try_clone().map_err(disk)?;
+    let formats = export.formats.with(nbk_formats::apart::Limits {
+        time: LONG,
+        ..export.formats.limits()
+    });
+    let unpack = formats.unpack(packed, item.entry, most, to);
+    tokio::pin!(unpack);
     loop {
-        from += some.len() as u64;
-        let full = some.len() as u64 == PIECE;
-        file = tokio::task::spawn_blocking(move || file.write_all(&some).map(|()| file))
-            .await
-            .map_err(|e| Error::broken(e.to_string()))?
-            .map_err(disk)?;
-        if !full {
-            return Ok(Contents::File(file));
+        tokio::select! {
+            done = &mut unpack => {
+                done?;
+                return Ok(Contents::File(file));
+            }
+            () = tokio::time::sleep(LOOK) => work.go_on()?,
         }
-        if from >= LARGEST {
-            return Err(Unreadable::too_much(nbk_formats::Limit::Output).into());
-        }
-        work.go_on()?;
-        some = piece(from).await?;
     }
 }
 

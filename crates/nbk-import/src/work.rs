@@ -70,10 +70,12 @@ impl Export {
         self.files.len()
     }
     pub fn nth(&self, n: usize) -> Did<Source> {
+        Ok(Source::File(self.nth_file(n)?))
+    }
+    pub fn nth_file(&self, n: usize) -> Did<File> {
         let file = self.files.get(n);
         let file = file.ok_or_else(|| Error::broken("there is no such archive"))?;
-        let file = file.try_clone().map_err(Unreadable::not_working)?;
-        Ok(Source::File(file))
+        Ok(file.try_clone().map_err(Unreadable::not_working)?)
     }
 }
 

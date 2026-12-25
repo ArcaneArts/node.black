@@ -154,10 +154,15 @@ pub async fn odd_files_of_google_cost_only_themselves() {
         .iter()
         .find(|left| left.what.contains("cannot be read"));
     assert_eq!(lost.and_then(|left| left.count), Some(2), "{:?}", done.left);
+    // A path that wants to lead out of the archive leads nowhere.
     assert_eq!(
         stage.names(dana, &format!("{TOP}/Drive")).await,
-        ["good.txt"]
+        ["good.txt", "up.txt"]
     );
+    for above in ["/", "/shared", TOP] {
+        let names = stage.names(dana, above).await;
+        assert!(!names.contains(&"up.txt".to_owned()), "{above}: {names:?}");
+    }
     let notes = stage.names(dana, &format!("{TOP}/Notizen")).await;
     assert_eq!(notes.len(), 2, "{notes:?}");
     assert!(notes.contains(&"b.json".to_owned()));
