@@ -10,6 +10,7 @@ import { useNodeActs } from './node-acts.tsx';
 import { suggestIn } from './places.tsx';
 import { go, toRef, useRoute, withQuery } from './route.ts';
 import { load, useAddress, useDevice, useKinds, useMe } from './setup.tsx';
+import { sentence } from './tree/now.ts';
 
 /** The path of a node, each part ready to be pressed. A path in the node goes
  * on after it. */
@@ -161,6 +162,28 @@ export function useOfflineStrip(): ReactNode {
   return <Offline since={since}>{waiting === 0 ? null : waiting === 1 ? 'One change goes out when you are back.' : `${waiting} changes go out when you are back.`}</Offline>;
 }
 
+/** What there is to know about something on another server before somebody changes
+ * it: that nobody gets through, or that nothing here can be taken back. */
+function AwayStrip({ node }: { node: Entry }) {
+  const { web } = useKinds();
+  const { ago } = useWords();
+  const { away } = node;
+  // The folder that was connected knows more, for those who may hear it.
+  const { data: status } = useAsk('get_status', away?.trouble && node.holds_nodes ? { ref: node.ref } : null);
+  if (!away) return null;
+  if (away.trouble) {
+    const why = status && typeof status.health === 'object' && 'stuck' in status.health ? status.health.stuck.why : away.trouble;
+    const fix = node.level === 'admin' ? web(node.kind)?.fix : undefined;
+    return (
+      <Strip tone="trouble" title={sentence(why)} act={fix && { label: fix.label, does: () => fix.does(node) }}>
+        {node.holds_nodes ? <>{away.looked ? `This is how it looked ${ago(away.looked)}. ` : ''}What you change is kept here and goes over later.</> : away.waiting ? 'Your change is safe here, and goes over as soon as it can.' : null}
+      </Strip>
+    );
+  }
+  if (away.no_way_back && node.level !== 'read') return <Strip tone="quiet">There is no room for a copy of this file, so a change to it cannot be taken back.</Strip>;
+  return null;
+}
+
 /** A page for one node. Start every kind's screen from this:
  * `<NodeScreen node={node} main={…}>…</NodeScreen>` */
 export function NodeScreen({ node, at, title, lead, back, main, tools, acts, panel, foot, strip, room = 'normal', here = true, place = null, people = true, children }: {
@@ -225,7 +248,7 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
       who={closed || !people || node.level === null ? undefined : { ids: (access?.users ?? []).map((one) => one.user.id), here: online ? [...new Set(others.map((one) => one.user.id).filter((id) => id !== me?.user.id))] : [], onPress: () => go(withQuery(query, { share: node.ref })) }}
       acts={[...(acts ?? []), ...(acts?.length ? ['-' as const] : []), ...all.filter((one) => one === '-' || (one.id !== 'node.open' && !(at?.kind === 'path' && one.id === 'node.rename')))]} on={node}
       {...(tools !== undefined && { tools })} {...(main !== undefined && !closed && { main })}
-      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(address(back)) }); } }} />}{strip}{offers}</>}
+      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(address(back)) }); } }} />}{!closed && <AwayStrip node={node} />}{strip}{offers}</>}
       panel={mine} foot={closed ? undefined : foot} room={room}
     >
       {closed ? <Closed node={node} /> : children}

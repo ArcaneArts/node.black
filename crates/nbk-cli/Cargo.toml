@@ -25,6 +25,7 @@ nbk-chat = { path = "../../drivers/chat" }
 nbk-core.workspace = true
 nbk-demo.workspace = true
 nbk-driver.workspace = true
+nbk-elsewhere = { path = "../../drivers/elsewhere" }
 nbk-files = { path = "../../drivers/files" }
 nbk-formats.workspace = true
 nbk-import.workspace = true

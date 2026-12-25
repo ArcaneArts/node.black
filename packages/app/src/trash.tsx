@@ -61,11 +61,11 @@ export function Trash() {
 }
 
 /** The one thing in here that cannot be taken back, so it says so first. */
-function ForGood({ node, onClose }: { node: Entry; onClose: () => void }) {
+export function ForGood({ node, onClose }: { node: Entry; onClose: () => void }) {
   const client = useClient();
   return (
     <Dialog title={`Delete ${node.name} for good?`} onClose={onClose}>
-      <Text>{node.holds_nodes ? 'Everything in it goes too, with all versions and comments.' : 'All of its versions and comments go too.'} This is the only thing here that cannot be taken back.</Text>
+      <Text>{node.holds_nodes ? 'Everything in it goes too, with all versions and comments.' : 'All of its versions and comments go too.'} {node.away ? 'It is removed from the other server as well. ' : ''}This is the only thing here that cannot be taken back.</Text>
       <ActRow>
         <Act main do={{ label: 'Delete for good', icon: Trash2, does: () => { client.do('delete', { ref: node.ref }, { onDone: () => say(`${node.name} is gone`) }); onClose(); } }} />
         <Act do={{ label: 'Keep it', does: onClose }} />
