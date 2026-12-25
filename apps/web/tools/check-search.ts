@@ -42,6 +42,14 @@ export const SEARCH: Check[] = [
       await field(page).waitFor();
       same(new URL(page.url()).pathname, '/search', 'address');
       await page.getByRole('list', { name: 'Lately' }).waitFor();
+      await field(page).focus();
+      const tabs = page.locator('.nb-tabbar');
+      await tabs.waitFor();
+      await page.setViewportSize({ width: 390, height: 500 });
+      await tabs.waitFor({ state: 'hidden' });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await tabs.waitFor();
+      must(await field(page).evaluate((el) => el === document.activeElement), 'search lost focus');
       // Shared things moved to the page with the apps.
       await page.goto(new URL('/apps', page.url()).href);
       await page.getByRole('link', { name: 'Shared with me' }).tap();

@@ -40,6 +40,7 @@
   .nb-tabbar a[aria-current] { color: var(--text); font-weight: 600; }
   .nb-tabbar a:active { background: var(--fill-2); }
   /* The keyboard is open, so there is no room to spare. */
-  .nb-shell:has(textarea:focus, [contenteditable='true']:focus, input:not([type='range'], [type='checkbox']):focus) .nb-tabbar { display: none; }
+  .nb-shell[data-keyboard] { max-height: var(--keyboard-top); }
+  .nb-shell[data-keyboard] .nb-tabbar { display: none; }
 }
 @media (hover: hover) and (max-width: 699px) { .nb-tabbar a:hover { background: var(--fill-1); } }

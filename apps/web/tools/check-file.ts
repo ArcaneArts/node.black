@@ -56,6 +56,23 @@ const writeAfter = async (page: Page, start: string, text: string) => {
 
 export const FILE: Check[] = [
   {
+    name: 'file: saving and comments stay clear of the phone keyboard', at: '/at/projects/api/README.md', on: phone,
+    async run(page) {
+      await page.locator('.cm-content').tap();
+      await page.setViewportSize({ width: 390, height: 490 });
+      const bar = await boxOf(page, '.ed-keys');
+      await page.keyboard.type('a');
+      const saving = await boxOf(page, '.nb-history-top .nb-status');
+      const comments = await boxOf(page, '.nb-foot .nb-panel-button');
+      must(saving.x + saving.width <= comments.x, 'saving covers comments');
+      must(Math.max(saving.y + saving.height, comments.y + comments.height) <= bar.y, 'keyboard covers the footer');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator('.nb-tabbar').waitFor();
+      await page.locator('.nb-foot .nb-panel-button').tap();
+      await page.getByRole('dialog').waitFor();
+    },
+  },
+  {
     name: 'file: the menu is the same everywhere', at: HERO, on: desktop,
     async run(page) {
       await shown(page);
