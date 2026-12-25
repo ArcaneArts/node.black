@@ -22,6 +22,8 @@ fn command(folder: &Path) -> Command {
         .arg(folder);
     command.stdin(Stdio::null()).stdout(Stdio::piped());
     command.stderr(Stdio::piped());
+    // A test is a place where running as root is nobody's mistake.
+    command.env("NBK_ALLOW_ROOT", "1");
     command
 }
 
@@ -222,6 +224,7 @@ fn what_is_wrong_is_said_in_words() {
     let new = other.path().join("new");
     let port = server.address.rsplit(':').next().unwrap();
     let mut taken = Command::new(env!("CARGO_BIN_EXE_nbk"));
+    taken.env("NBK_ALLOW_ROOT", "1");
     taken.args([
         "serve",
         "--listen",

@@ -94,7 +94,6 @@ async fn undo_sees_what_others_did_however_long_ago() {
 /// Somebody removes a folder for good, and somebody else takes it out of the
 /// trash at the same time. Once that was confirmed, nothing in it may go.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "waits for a fix in the tree"]
 async fn what_was_taken_out_of_the_trash_stays() {
     let stage = Stage::new().await;
     let folder = stage.make("/", "old", "folder").await;
@@ -182,7 +181,6 @@ async fn an_edit_is_not_removed_by_a_device_that_never_saw_it() {
 /// Not a loss. The list of who opened something never moves on from a visit that
 /// took a while.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "waits for a fix in the tree"]
 async fn a_visit_is_listed_once() {
     let stage = Stage::new().await;
     let page = stage.make("/", "page.txt", "text").await;
@@ -201,7 +199,6 @@ async fn a_visit_is_listed_once() {
 /// somebody sets a quota on Sam's folder, from what was remembered about it. The
 /// AI must stay cut off.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "waits for a fix in the tree"]
 async fn a_quota_does_not_bring_back_an_account_as_it_was() {
     let stage = Stage::new().await;
     let sam = stage.person("Sam").await;
@@ -213,21 +210,27 @@ async fn a_quota_does_not_bring_back_an_account_as_it_was() {
 
     let (tree, dana) = (stage.tree.clone(), stage.dana.clone());
     let runtime = tokio::runtime::Handle::current();
+    let (done, quota) = std::sync::mpsc::channel();
+    let (started, waited) = std::sync::mpsc::channel();
     let hook = move || {
         let op = Op::parse(
             "set_quota",
             json!({ "ref": "/users/sam", "bytes": 1_000_000 }),
         );
-        let quota = std::thread::spawn(move || {
-            runtime.block_on(async { tree.run(&dana, op.unwrap().into()).await })
+        std::thread::spawn(move || {
+            // It may be refused, because somebody else was first.
+            let _ = runtime.block_on(async { tree.run(&dana, op.unwrap().into()).await });
+            let _ = started.send(());
+            done.send(()).unwrap();
         });
-        // It may be refused, because somebody else was first.
-        let _ = quota.join().unwrap();
+        // Either it is done now, or it waits until this change is.
+        let _ = waited.recv_timeout(std::time::Duration::from_millis(500));
     };
     *stage.after_edit.lock().unwrap() = Some(Box::new(hook));
     let off = json!({ "id": connection, "on": false });
     stage.ok(&sam, "set_connection", off).await;
     assert!(stage.after_edit.lock().unwrap().is_none());
+    quota.recv().unwrap();
 
     let stage = stage.again();
     let all = stage.ok(&sam, "connections", json!({})).await;

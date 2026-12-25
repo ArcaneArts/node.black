@@ -106,7 +106,7 @@ Anything saved, such as a share link or an embed, stores a ref.
 
 A ref can also point at a record, as `node:k29x#event/ev1`. Spaces and other characters that could end a word are written as in a web address, so a ref can be found in the middle of a text.
 
-**Names.** Two names in one folder cannot differ only by letter case, by how an accent is written, or like `straße` and `STRASSE`, because a Mac would take them for one file and lose one. A name has at most 255 bytes, which is what every computer can keep, and no invisible characters.
+**Names.** Two names in one folder cannot differ only by letter case, by how an accent is written, or like `straße` and `STRASSE`, because a Mac would take them for one file and lose one. A name has at most 255 bytes, which is what every computer can keep, and no invisible characters, except where they are part of how a word or an emoji is written. There can be 250 folders in each other.
 
 Every node has exactly one parent. To show it in a second place, create a link node. The target decides who has access.
 
@@ -281,11 +281,21 @@ Search results are filtered by access before they are counted. A count is a leak
 
 [`nbk-tree`](../crates/nbk-tree/src/tree.rs) does the operations. Every one passes the same gate first, which goes by the list of operations and the level each one needs. So an operation that is added to the list is checked from the start. A test tries all of them as people with every level, and fails if one has no row in its table.
 
-- **Moving** a folder with something limited in it needs Admin of that. Admins from above can open what is limited, so otherwise anybody with Write could move it under themselves and look.
-- **A blob** in the input of an action has to be one you uploaded, or a file you can open. Knowing the hash of a file is not having it.
-- **Nobody can be locked out.** The last person who is Admin of everything cannot step down, and neither can the last one of an avatar. Avatars do not count, because they cannot let anybody in again.
-- **Acting as somebody** gives what they have, and not both. It is checked again at every call, so it ends when your own rights do.
-- **Watching** is checked for each thing that happens, at that moment. If something moves where you cannot follow, you hear that it is gone, and not its new name.
+- **Moving gives nobody more.** What you have comes from the folders above, and in your own folder that is Admin. So with Write you can move something to where you have as much or less, and not carry it home. An Admin of it can. The same goes for putting something back somewhere else, and for undo. Taking back your own move always works, as long as nothing in it was closed to you since.
+- **Moving something limited**, or a folder with something limited in it, needs Admin of that. Admins from above can open what is limited, so it would open to other people.
+- **Deleting for good** needs Admin of everything inside, not only of the folder.
+- **What is closed says one thing:** no access, this needs Read. Not what else it would have taken, and not that it is in the trash.
+- **Taking access away** waits for whatever is being saved, and nothing is saved after it. An upload or an action that was on its way is looked at again right before it is saved, and refused. So is a runner that works for somebody.
+- **A blob** in the input of an action has to be one you uploaded, or a file you can open. Knowing the hash of a file is not having it. A driver gets only the blobs of its own node.
+- **Nobody can be locked out.** The last person who is Admin of everything cannot step down, and neither can the last one of an avatar. Avatars do not count, because they cannot let anybody in again. Neither does somebody who never came.
+- **Acting as somebody** gives what they have, and not both. It is checked again at every call, so it ends when your own rights do. Meanwhile you cannot connect anything to their account, and what you look at does not count as seen by them.
+- **Being Admin of a person's folder is not being that person.** Only they connect something to their account. An avatar's Admins do that for it, and what one of them connected stops when they are not its Admin any more.
+- **A connection never makes a larger one.** What has only some folders cannot connect anything, and what a key that ends makes ends with it. What has only Read changes nothing at all, also not what is its owner's own: it does not vote, draft, or mark anything as read.
+- **An AI with some folders** hears of what is in those: notices, the list of what you opened, and what you did elsewhere under the same request ID.
+- **Inviting** somebody who never came takes managing users, and Admin of whatever they were given already. Whoever has the link can come in as them. Turning somebody off ends their invitation.
+- **Watching** is checked for each thing that happens, at that moment. If something moves where you cannot follow, you hear that it is gone, and not its new name. If you were away, you hear it without a name, because it may have gone before your time.
+- **Moving does not bring the past along.** The history, the activity list and older versions start for you where it came from a folder you can open.
+- **A size** that counts something closed to you is left out. What a folder takes up counts only what you can open all of.
 - **What was remembered** about a folder is forgotten before whoever changed access hears that it is done.
 
 ### Trash and undo
@@ -295,7 +305,8 @@ Search results are filtered by access before they are counted. A count is a leak
 - **What counts is the change, not the name on it.** An AI on your account has your name on what it does. If you went on with something it made, undoing the AI leaves that alone.
 - **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
 - **Undoing an undo** puts everything back. It is a change like any other.
-- Undo needs what the change itself needed. Taking back a share takes Admin. So does taking back what a driver lets only an Admin do, such as protecting a branch.
+- Undo needs what the change itself needed. Taking back a share takes Admin, and so does what a driver lets only an Admin do, such as protecting a branch. A quota takes Admin of the folder above, and your own vote only Read.
+- Undo lists what it left alone. About places you cannot open, it only lists what you did yourself.
 - In a node with a folder of its own, the driver takes a change back in the folder too. If somebody pushes at the same moment, undo looks again, so that the push stays.
 
 ### Telling people, and asking for access
@@ -308,7 +319,7 @@ Search results are filtered by access before they are counted. A count is a leak
 ### Runners
 
 - A runner runs by the clock, soon after its node changed, all the time, or at a moment somebody asked for. One runner of a node never runs twice at once, and what is asked for during a run leads to another.
-- A run is nobody, or the person who asked for it, with what they can open by then. If they cannot open the node any more, nothing runs.
+- A run is nobody, or the person who asked for it, with what they can open by then. If they cannot open the node any more, nothing runs. If they asked through an AI, it runs through that, with what the AI may do, and not after it was cut off.
 - If the program dies during a run, it is done again, and saving the same thing twice changes nothing.
 - A runner that fails is tried again after 2, 4, 8 seconds and so on, up to an hour. After three times in a row the node says that it is stuck, and why.
 - What a runner changed is no reason for itself to run again.

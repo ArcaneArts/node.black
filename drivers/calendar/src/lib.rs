@@ -177,6 +177,7 @@ impl Driver for Calendars {
             ("uninvite", Some(event)) => acts::uninvite(book, event, given).await,
             ("answer", Some(event)) => acts::answer(book, event, given).await,
             ("remind", Some(event)) => acts::remind(book, event, given).await,
+            ("reminders", _) => remind::ahead(book, given).await,
             ("remind_all", _) => acts::remind_all(book, given).await,
             ("look_like", _) => acts::look_like(cx, given).await,
             ("receive", _) => self.receive(book, given).await,
