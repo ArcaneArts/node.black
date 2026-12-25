@@ -1,0 +1,254 @@
+//! Where programs come in that speak a protocol of their own: Git, and calendar
+//! apps with CalDAV.
+//!
+//! ```text
+//! https://files.example.org/git/booking/boathouse.git    a repository, by its path
+//! https://files.example.org/git/node:k29x.git            the same one, whatever its name is
+//! https://files.example.org/dav/                         all calendars somebody can open
+//! ```
+//!
+//! This finds out who it is, which node they mean, and carries the bytes both
+//! ways as they come. What they say to each other is between the program and
+//! the driver, and who may do it is the core's business.
+//!
+//! These programs know a name and a password and nothing else, so this has its
+//! own way of signing in, in `basic`. Browsers are sent away: one that was given
+//! a key here would send it along for any other site, like a cookie.
+
+mod basic;
+mod shelf;
+
+pub(crate) use basic::Keys;
+
+use crate::arriving::Arriving;
+use crate::door::Door;
+use crate::reply::{Fail, Reply};
+use axum::body::Body;
+use axum::extract::{Request, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use http_body_util::BodyExt;
+use hyper::body::Body as _;
+use nbk_calendar::dav::Dav;
+use nbk_core::{Caller, Error, Target};
+use nbk_driver::{Answer, Ask};
+use percent_encoding::percent_decode_str;
+use std::io;
+use std::sync::Arc;
+use tokio_util::io::{ReaderStream, StreamReader};
+
+/// Where repositories are.
+const GIT: &str = "/git";
+/// Where calendar apps begin.
+const DAV: &str = "/dav";
+/// How much is on its way to somebody at once.
+const PIECE: usize = 64 << 10;
+
+/// `/git/{a repository}.git/{what Git wants of it}`
+pub(crate) async fn git(State(door): State<Arc<Door>>, request: Request) -> Response {
+    let answer = async {
+        let (caller, ask) = let_in(&door, request, GIT).await?;
+        let (node, path) = repository(&ask.path)?;
+        let ask = Ask { path, ..ask };
+        match door.core.answer(&caller, &node, ask).await {
+            // A folder, or a file. Git has a word for that.
+            Err(e @ Error::Unsupported { .. }) => Err(Fail::with(e, StatusCode::NOT_FOUND)),
+            answer => Ok(answer?),
+        }
+    };
+    send(answer.await)
+}
+
+/// `/dav/{…}`
+pub(crate) async fn dav(State(door): State<Arc<Door>>, request: Request) -> Response {
+    let answer = async {
+        let (caller, ask) = let_in(&door, request, DAV).await?;
+        let shelf = shelf::Shelf::of(&door, caller).await?;
+        Ok(Dav::new(DAV).answer(&shelf, ask).await)
+    };
+    send(answer.await)
+}
+
+/// Where a calendar app looks that was only told the name of the server.
+pub(crate) async fn well_known() -> Response {
+    let to = [(header::LOCATION, "/dav/")];
+    (StatusCode::MOVED_PERMANENTLY, to).into_response()
+}
+
+/// What every request passes first. Nobody hears anything about what is here
+/// before we know who they are.
+async fn let_in(door: &Door, request: Request, base: &str) -> Reply<(Caller, Ask)> {
+    let (parts, body) = request.into_parts();
+    if from_a_page(&parts.headers) {
+        let why = "this address is for Git and for calendar apps, not for a browser";
+        return Err(Fail::with(Error::refused(why), StatusCode::FORBIDDEN));
+    }
+    let caller = door.enter_by_name(&parts).await?;
+    let path = parts.uri.path();
+    let headers = parts.headers.iter().filter(|(name, _)| !is_ours(name));
+    let ask = Ask {
+        method: parts.method.to_string(),
+        path: path.strip_prefix(base).unwrap_or(path).to_owned(),
+        query: parts.uri.query().unwrap_or_default().to_owned(),
+        headers: headers
+            .filter_map(|(name, value)| Some((name.to_string(), value.to_str().ok()?.to_owned())))
+            .collect(),
+        body: incoming(body),
+    };
+    Ok((caller, ask))
+}
+
+/// Whether a browser sends this for a page. No page can change that, and
+/// programs do not say it.
+fn from_a_page(headers: &HeaderMap) -> bool {
+    let says = |name: &HeaderName| {
+        let name = name.as_str();
+        name == "origin" || name.starts_with("sec-fetch-")
+    };
+    headers.keys().any(says)
+}
+
+/// What a driver never gets to see: how somebody signed in, and headers that
+/// only we may set.
+fn is_ours(name: &HeaderName) -> bool {
+    let known = [
+        header::AUTHORIZATION,
+        header::PROXY_AUTHORIZATION,
+        header::COOKIE,
+    ];
+    known.contains(name) || name.as_str().starts_with("nbk-")
+}
+
+/// Finds the repository in `/booking/boathouse.git/info/refs`, and what Git
+/// wants of it.
+///
+/// The end decides, since a folder on the way can have any name. One `.git` is
+/// taken off, and it may be left out.
+fn repository(path: &str) -> Result<(Target, String), Error> {
+    const WANTED: [&str; 3] = ["/info/refs", "/git-upload-pack", "/git-receive-pack"];
+    let nothing = || Error::not_found(format!("a repository at {path}"));
+    let found = WANTED.iter().find_map(|end| {
+        let node = path.strip_suffix(end)?;
+        Some((node, &end[1..]))
+    });
+    let (node, wants) = found.ok_or_else(nothing)?;
+    let node = node.strip_suffix(".git").unwrap_or(node);
+    let names = node.split('/').skip(1).map(|name| {
+        let name = percent_decode_str(name).decode_utf8().ok()?;
+        // Or a name could be two.
+        (!name.contains(['/', '\0'])).then(|| name.into_owned())
+    });
+    let names: Option<Vec<String>> = names.collect();
+    let names = names.ok_or_else(nothing)?.join("/");
+    let node = match names.starts_with("node:") {
+        true => names,
+        false => format!("/{names}"),
+    };
+    Ok((node.parse()?, wants.to_owned()))
+}
+
+/// What somebody sends, for a driver to read at its own pace.
+fn incoming(body: Body) -> nbk_driver::Body {
+    let bytes = body.size_hint().exact();
+    let pieces = futures_util::stream::try_unfold(Arriving(body), |mut body| async move {
+        let piece = body.next().await.map_err(io::Error::other)?;
+        Ok::<_, io::Error>(piece.map(|piece| (piece, body)))
+    });
+    nbk_driver::Body {
+        bytes,
+        from: Box::new(StreamReader::new(Box::pin(pieces))),
+    }
+}
+
+/// Sends an answer, or says in words why there is none.
+fn send(answer: Reply<Answer>) -> Response {
+    answer.and_then(outgoing).unwrap_or_else(Fail::in_words)
+}
+
+fn outgoing(answer: Answer) -> Reply {
+    let mut out = Response::builder().status(answer.status);
+    // Nobody keeps it, because access can end. A driver may know better.
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    for (name, value) in &answer.headers {
+        let name = HeaderName::from_bytes(name.as_bytes());
+        if let (Ok(name), Ok(value)) = (name, HeaderValue::from_str(value)) {
+            headers.insert(name, value);
+        }
+    }
+    // It comes from the same address as the app. If a browser gets to see it
+    // after all, it can do nothing there.
+    let fixed = [
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "sandbox; default-src 'none'; frame-ancestors 'none'",
+        ),
+        (
+            HeaderName::from_static("cross-origin-resource-policy"),
+            "same-origin",
+        ),
+    ];
+    for (name, text) in fixed {
+        headers.insert(name, HeaderValue::from_static(text));
+    }
+    let body = match answer.body.bytes {
+        Some(0) => Body::empty(),
+        bytes => {
+            if let Some(bytes) = bytes {
+                headers.insert(header::CONTENT_LENGTH, HeaderValue::from(bytes));
+            }
+            Body::from_stream(ReaderStream::with_capacity(answer.body.from, PIECE))
+        }
+    };
+    if let Some(set) = out.headers_mut() {
+        *set = headers;
+    }
+    out.body(body)
+        .map_err(|e| Error::broken(format!("an answer could not be made: {e}")).into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn found(path: &str) -> Option<(String, String)> {
+        let (node, wants) = repository(path).ok()?;
+        Some((node.to_string(), wants))
+    }
+
+    #[test]
+    fn the_repository_in_an_address() {
+        let refs = |node: &str| Some((node.to_owned(), "info/refs".to_owned()));
+        for (path, node) in [
+            ("/booking/boathouse.git/info/refs", "/booking/boathouse"),
+            ("/booking/boathouse/info/refs", "/booking/boathouse"),
+            ("/node:k29x.git/info/refs", "node:k29x"),
+            ("/Two%20words/caf%C3%A9.git/info/refs", "/Two words/café"),
+            // Names that look like something else.
+            ("/old.git/new.git/info/refs", "/old.git/new"),
+            ("/a/info/refs.git/info/refs", "/a/info/refs"),
+            ("/a.git.git/info/refs", "/a.git"),
+        ] {
+            assert_eq!(found(path), refs(node), "{path}");
+        }
+        let push = found("/a.git/git-receive-pack");
+        assert_eq!(push, Some(("/a".into(), "git-receive-pack".into())));
+        for nothing in [
+            "",
+            "/",
+            "/a.git",
+            "/a.git/",
+            "/a.git/HEAD",
+            "/a.git/objects/info/packs",
+            "/a%2Fb.git/info/refs",
+            "/a/../b.git/info/refs",
+            "/a/%2e%2e/b.git/info/refs",
+            "/a//b.git/info/refs",
+            "/a%00.git/info/refs",
+            "/%ff.git/info/refs",
+        ] {
+            assert_eq!(found(nothing), None, "{nothing}");
+        }
+    }
+}

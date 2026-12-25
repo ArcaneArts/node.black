@@ -3,7 +3,7 @@
 use crate::contents::WORTH_IT;
 use crate::door::Door;
 use crate::reply::Reply;
-use crate::{kinds, live, operations, sign_in, uploads};
+use crate::{kinds, live, operations, protocols, sign_in, uploads};
 use axum::extract::{Request, State};
 use axum::http::{Extensions, HeaderMap, header};
 use axum::response::Response;
@@ -69,6 +69,11 @@ fn routes(door: Arc<Door>) -> Router {
         .route("/uploads/{id}", any(uploads::upload))
         .route("/auth/about", get(sign_in::about))
         .route("/auth/{step}", post(sign_in::step))
+        .route("/git/{*rest}", any(protocols::git))
+        .route("/dav", any(protocols::dav))
+        .route("/dav/{*rest}", any(protocols::dav))
+        .route("/dav/", any(protocols::dav))
+        .route("/.well-known/caldav", any(protocols::well_known))
         .fallback(other)
         .layer(CompressionLayer::new().compress_when(WorthIt))
         .with_state(door)
@@ -77,7 +82,7 @@ fn routes(door: Arc<Door>) -> Router {
 /// Everything else is the web app, except where programs look for something.
 async fn other(State(door): State<Arc<Door>>, request: Request) -> Reply {
     let path = request.uri().path();
-    if ["/v1/", "/auth/", "/uploads/"]
+    if ["/v1/", "/auth/", "/uploads/", "/git/"]
         .iter()
         .any(|ours| path.starts_with(ours))
     {
