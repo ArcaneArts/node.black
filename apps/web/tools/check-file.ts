@@ -128,14 +128,17 @@ export const FILE: Check[] = [
       await until(page, async () => (await level(page)) === '3×', `two fingers gave ${await level(page)}`);
       await fingers(page, [[x, y], [x - 900, y]]);
       must((await lie(page)).covers || (await lie(page)).width > box.width, 'it can be moved out of the window');
-      // A busy machine may be too slow for two taps to count as one.
-      const client = await page.context().newCDPSession(page);
-      await until(page, async () => {
-        await Promise.all((['touchStart', 'touchEnd', 'touchStart', 'touchEnd'] as const).map((type) => client.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? [{ x, y }] : [] })));
-        // Read it once it is drawn. Too early, and the next two taps zoom in again.
-        await page.evaluate(() => new Promise((done) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), 350)));
-        return (await level(page)) === 'whole';
-      }, 'two taps do not zoom out');
+      // Right in the page and with times of their own, because on a busy machine
+      // they are too far apart.
+      await page.locator('.nb-picture-frame').first().evaluate((el, [clientX, clientY]) => {
+        const start = performance.now();
+        for (const [i, type] of ['pointerdown', 'pointerup', 'pointerdown', 'pointerup'].entries()) {
+          const tap = new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX, clientY });
+          Object.defineProperty(tap, 'timeStamp', { value: start + i * 60 });
+          el.dispatchEvent(tap);
+        }
+      }, [x, y] as const);
+      await until(page, async () => (await level(page)) === 'whole', 'two taps do not zoom out');
       same(await page.locator('[role=menu]').count(), 0, 'menus');
     },
   },

@@ -6,6 +6,8 @@ Many things: a list, a tree or pictures. Only what is in view is drawn, so 50,00
 
 - `draw` says how one thing looks. Keep it outside the component, or wrap it in `useCallback`, because it runs for every row.
 - `looks` when a `panel` shows the chosen one. Then one press chooses and two open.
+- `chosen` without `onChoose` marks the one that is open beside the list. A press or Enter opens another, and the arrows only go through the list. For chat, where opening something also reads it.
+- `count` and `loud` on a thing are how many are waiting in it, and whether they mean this person.
 - `columns` go away from the lowest `matters` up when there is less room. On a phone there are none, and `note` is the second line.
 - `lines={2}` for a list beside a page, and `lines={3}` where how something begins helps to decide. That goes in `start`.
 - `inside`, `open` and `onOpenInside` make it a tree.

@@ -139,10 +139,7 @@ impl Driver for Chat {
         }
         let hear = cx.find("hear", "hear").await?;
         let hear = hear.unwrap_or_else(|| Record::new("hear", "hear"));
-        if hear
-            .number("quiet_until")
-            .is_some_and(|until| until > cx.now)
-        {
+        if read::is_quiet(&hear, cx.now) {
             return Ok(false);
         }
         let level = match hear.text("notices") {
@@ -151,7 +148,6 @@ impl Driver for Chat {
             chosen => chosen,
         };
         match (level, notice.id.as_str()) {
-            ("nothing", _) => Ok(false),
             (_, "replied") => read::hears_thread(cx, value("thread").unwrap_or_default()).await,
             (level, "said") => Ok(level == "all"),
             _ => Ok(true),
@@ -229,7 +225,7 @@ impl Driver for Chat {
             name: name.into(),
             count,
         };
-        Ok(vec![
+        let mut stats = vec![
             stat("unread", "Unread messages", new.unread),
             stat("mentions", "Mentions", new.mentions),
             stat(
@@ -237,6 +233,15 @@ impl Driver for Chat {
                 "Threads with something new",
                 new.threads.len() as u64,
             ),
-        ])
+        ];
+        // Only for whoever wants that, so a list can leave the number away.
+        let hear = match cx.caller.user {
+            Some(_) => cx.find("hear", "hear").await?,
+            None => None,
+        };
+        if hear.is_some_and(|hear| read::is_quiet(&hear, cx.now)) {
+            stats.push(stat("quiet", "Quiet for you", 1));
+        }
+        Ok(stats)
     }
 }

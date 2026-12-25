@@ -89,9 +89,12 @@ pub(super) fn answer(
     })
 }
 
-/// The numbers of the changes a request made.
+/// The numbers of the changes a request made, also in parts. Everything that
+/// starts with it and a `U+001F` sorts between that and the sign after it.
 pub(crate) fn changed_by_request(conn: &Connection, request: &str) -> Result<Vec<i64>> {
-    let sql = "SELECT number FROM changes WHERE request = ?1 ORDER BY number";
+    let sql = "SELECT number FROM changes
+               WHERE request = ?1 OR (request > ?1 || char(31) AND request < ?1 || char(32))
+               ORDER BY number";
     let mut find = conn.prepare_cached(sql)?;
     let found = find.query_map([request], |r| r.get(0))?;
     Ok(found.collect::<rusqlite::Result<_>>()?)
