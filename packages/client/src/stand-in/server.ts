@@ -60,7 +60,7 @@ export interface Acting {
 export interface PlayedDriver {
   manifest: Manifest;
   /** Returns what should change, like a real one. */
-  act?: (does: { action: string; on: NodeRecord | undefined; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[]; text?: string; said?: string; values?: Record<string, unknown>; reply?: unknown };
+  act?: (does: { action: string; on: NodeRecord | undefined; input: Record<string, unknown>; /** The path of something it lists. */ at?: string }, cx: Acting) => { changes?: readonly Change[]; text?: string; said?: string; values?: Record<string, unknown>; reply?: unknown };
   /** What is in a new node, from what its kind asks for. */
   create?: (made: { kind: string; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[] };
   /** How a node is doing, for whoever asks, such as how much they have not
@@ -771,7 +771,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (missing) fail({ error: 'bad_input', field: missing.id, why: 'is required' });
       const record = on ? recordsOf(node, def.on ?? '').get(`${def.on}/${on}`) : undefined;
       if (on && !record) fail({ error: 'not_found', what: on });
-      const out = played.driver.act?.({ action, on: record, input: input ?? {} }, acting(node)) ?? {};
+      const out = played.driver.act?.({ action, on: record, input: input ?? {}, at: aim(ref).into }, acting(node)) ?? {};
       if (out.text !== undefined) {
         const before = node.versions.at(-1);
         node.versions.push({ rev: node.rev + 1, by: caller, at: now(), text: out.text, picture: undefined, bytes: new TextEncoder().encode(out.text).length });
@@ -1108,7 +1108,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   for (const [i, one] of (world.notices ?? []).entries()) if (one.file !== undefined) brought.set(`seed${i}`, one.file);
   for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? refOf(one.on) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, what: one.what, said: { id: one.id ?? one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false, quiet: false, file: one.file === undefined ? null : { id: `seed${i}-file`, bytes: one.file.length } });
   for (const one of world.threads ?? []) {
-    threads.set(one.on, [...(threads.get(one.on) ?? []), { id: one.id, ref: refOf(one.on), place: one.place ?? null, passage: null, rev: one.rev ?? null, remarks: one.remarks.map((each, i) => ({ id: `${one.id}-${i}`, who: whoIs(each.who), at: each.at, edited: null, text: each.text, cannot_open: [], reactions: [] })), resolved: null }]);
+    // About the node, or a record in it: `code#pull/12`.
+    threads.set(nodeOf(one.on), [...(threads.get(nodeOf(one.on)) ?? []), { id: one.id, ref: refOf(one.on), place: one.place ?? null, passage: null, rev: one.rev ?? null, remarks: one.remarks.map((each, i) => ({ id: `${one.id}-${i}`, who: whoIs(each.who), at: each.at, edited: null, text: each.text, cannot_open: [], reactions: [] })), resolved: null }]);
   }
   for (const one of world.here ?? []) present.set(one.on, [...(present.get(one.on) ?? []), { user: userName(one.who), through: null, screen: `seed-${one.who}`, place: one.place ?? null, since: now() }]);
 
