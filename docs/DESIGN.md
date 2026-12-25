@@ -295,7 +295,8 @@ Search results are filtered by access before they are counted. A count is a leak
 - **What counts is the change, not the name on it.** An AI on your account has your name on what it does. If you went on with something it made, undoing the AI leaves that alone.
 - **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
 - **Undoing an undo** puts everything back. It is a change like any other.
-- Undo needs what the change itself needed. Taking back a share takes Admin.
+- Undo needs what the change itself needed. Taking back a share takes Admin. So does taking back what a driver lets only an Admin do, such as protecting a branch.
+- In a node with a folder of its own, the driver takes a change back in the folder too. If somebody pushes at the same moment, undo looks again, so that the push stays.
 
 ### Telling people, and asking for access
 
