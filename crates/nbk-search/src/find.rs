@@ -85,7 +85,8 @@ pub(crate) struct Far {
     pub enough: usize,
     /// How many guesses to look at.
     pub guesses: usize,
-    /// How many folders can be a part of the question.
+    /// How many folders can be a part of the question. With more, SQLite spends
+    /// longer on looking them up than on going through what has the words.
     pub folders: usize,
 }
 
@@ -96,13 +97,15 @@ impl Default for Far {
             to_come: 60,
             enough: 5,
             guesses: 100,
-            folders: 96,
+            folders: 64,
         }
     }
 }
 
 /// The most results on one page.
 const LONGEST: usize = 200;
+/// How many folders can be a part of a question that is asked for many words.
+const SEVERAL: usize = 16;
 /// How many words that start alike can be asked for one by one.
 const MANY: usize = 64;
 /// How many of the things somebody uses most are looked at apart from the rest.
@@ -193,6 +196,8 @@ pub(crate) struct Look<'a, 'c> {
     uses: Uses,
     /// A part of every question: where to look, and facts.
     always: Vec<Expr>,
+    /// The folders in which anything can be found, if those are few.
+    few: Option<Expr>,
     /// What nothing may have, as SQLite wants it.
     not: Option<String>,
     from: Option<Time>,
@@ -230,6 +235,7 @@ impl<'a, 'c> Look<'a, 'c> {
             late,
             uses: index.used.of(conn, &viewer.user, viewer.now, &find_part)?,
             always: vec![],
+            few: None,
             not: None,
             from: None,
             to: None,
@@ -284,8 +290,11 @@ impl<'a, 'c> Look<'a, 'c> {
         self.always.push(Expr::Any(any));
     }
 
-    pub fn also(&mut self, expr: Expr) {
-        self.always.push(expr);
+    /// Makes the folders in which anything can be found a part of every question,
+    /// if those are few.
+    pub fn only_few(&mut self) -> Result<()> {
+        self.few = self.few()?;
+        Ok(())
     }
 
     fn page(mut self, ask: &Ask, people: &[Person]) -> Result<Page<Found>> {
@@ -307,9 +316,7 @@ impl<'a, 'c> Look<'a, 'c> {
         if typed.terms.is_empty() && self.always.is_empty() {
             return Ok(nothing);
         }
-        if let Some(few) = self.few()? {
-            self.always.push(few);
-        }
+        self.only_few()?;
         let whom = Whom {
             now,
             whole: typed
@@ -547,10 +554,10 @@ impl<'a, 'c> Look<'a, 'c> {
     /// If there are few enough folders in which anything can be found, those, as
     /// a part of the question. It may name too many. What is found is checked
     /// all the same.
-    pub fn few(&mut self) -> Result<Option<Expr>> {
+    fn few(&mut self) -> Result<Option<Expr>> {
         let map = self.sight.map();
         // Whatever can be found is below one of these.
-        let mut starts: Vec<Num> = match self.sight.under() {
+        let starts: Vec<Num> = match self.sight.under() {
             Some(under) => under.iter().copied().collect(),
             None => {
                 let only = self.sight.only().into_iter().flatten().copied();
@@ -560,30 +567,32 @@ impl<'a, 'c> Look<'a, 'c> {
         if starts.len() + self.unsettled.len() > self.far.folders {
             return Ok(None);
         }
-        starts.extend(&self.unsettled);
+        let starts = starts.iter().chain(&self.unsettled);
+        let mut next: Vec<(Num, bool)> = starts.map(|num| (*num, true)).collect();
         let mut sight = self.sight.everywhere();
         let (mut any, mut seen) = (Vec::new(), HashSet::new());
         let mut inside = self.conn.prepare_cached(
             "SELECT num FROM nodes WHERE parent = ?1 AND flags & 17 != 0 LIMIT ?2",
         )?;
-        while let Some(num) = starts.pop() {
-            if !seen.insert(num) {
+        while let Some((num, first)) = next.pop() {
+            if !seen.insert((num, first)) {
                 continue;
             }
             if seen.len() > 4 * self.far.folders || any.len() > self.far.folders {
                 return Ok(None);
             }
             let node = map.node(num);
-            if sight.opens(num) {
+            // Its own name is found by the node it is in, except for the first.
+            if (first || node.is(DEEP)) && sight.opens(num) {
                 any.push(Expr::Word(tags::of(num)));
             }
-            if node.flags & HOLDS != 0 {
+            if node.is(HOLDS) {
                 any.push(Expr::Word(tags::inside(num)));
             }
-            let rows =
-                inside.query_map((num, 4 * self.far.folders as i64 + 1), |row| row.get(0))?;
+            let most = 4 * self.far.folders as i64 + 1;
+            let rows = inside.query_map((num, most), |row| row.get(0))?;
             for row in rows {
-                starts.push(row?);
+                next.push((row?, false));
             }
         }
         Ok(Some(Expr::Any(any)))
@@ -637,6 +646,7 @@ impl<'a, 'c> Look<'a, 'c> {
         mut each: impl FnMut(Place, (Num, bool)) -> Result<bool>,
     ) -> Result<()> {
         let mut all = self.always.clone();
+        all.extend(self.few.clone());
         // With nothing but facts, those are the question.
         if *expr != Expr::All(vec![]) {
             all.push(expr.clone());
@@ -820,6 +830,16 @@ impl<'a, 'c> Look<'a, 'c> {
 
     /// Whether there is anything with this that can be found.
     pub fn leads_somewhere(&mut self, expr: &Expr) -> Result<bool> {
+        // Asked for one word after another. With many folders in each question,
+        // looking those up would take longer than going through what has the word.
+        let many = |few: &Expr| matches!(few, Expr::Any(all) if all.len() > SEVERAL);
+        let few = self.few.take_if(|few| many(few));
+        let leads = self.leads(expr);
+        self.few = self.few.take().or(few);
+        leads
+    }
+
+    fn leads(&mut self, expr: &Expr) -> Result<bool> {
         for table in [Table::Names, Table::Bodies] {
             let mut any = false;
             self.each(table, expr, ALL, true, |_, _| {

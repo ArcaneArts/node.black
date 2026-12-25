@@ -22,13 +22,16 @@ export function usePath(node: Entry, at?: Part): readonly PathPart[] {
 export function useSaid(): (said: Said) => string {
   const { moment } = useWords();
   const { items: users } = useList('users', {});
-  return useCallback((said) => said.text.replace(/\{(\w+)\}/g, (_, name: string) => {
-    const value = said.values[name];
-    if (value === undefined || value === null) return name;
-    if (said.holds[name] === 'time' && typeof value === 'number') return moment(value);
-    if (said.holds[name] === 'user') return users.find((one) => one.id === value)?.name ?? 'somebody';
-    return String(value);
-  }), [moment, users]);
+  return useCallback((said) => {
+    const words = said.text.replace(/\{(\w+)\}/g, (_, name: string) => {
+      const value = said.values[name];
+      if (value === undefined || value === null) return name;
+      if (said.holds[name] === 'time' && typeof value === 'number') return moment(value);
+      if (said.holds[name] === 'user') return users.find((one) => one.id === value)?.name ?? 'somebody';
+      return String(value);
+    });
+    return said.who ? `${said.who.user?.name ?? 'Somebody'} ${words}` : words;
+  }, [moment, users]);
 }
 
 /** What happened to a node lately, and everything in it. */

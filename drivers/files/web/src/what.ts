@@ -30,9 +30,11 @@ const SHRINK = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico']);
 const WHOLE = new Set(['svg', 'avif']);
 
 /** The address of a small picture of a file, for a list. A folder with a
- * thousand photos would otherwise load all of them in full. */
-export function smallOf(name: string, address: (options?: { below?: string }) => string): string | undefined {
+ * thousand photos would otherwise load all of them in full. Something that
+ * another driver lists, such as a file in a repository, has no small copy. */
+export function smallOf({ name, rev }: { name: string; rev: number | null }, address: (options?: { below?: string }) => string): string | undefined {
   const ending = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
   if (whatIs(name) !== 'picture') return undefined;
-  return SHRINK.has(ending) ? address({ below: 'small.jpg' }) : WHOLE.has(ending) ? address() : undefined;
+  if (WHOLE.has(ending) || (SHRINK.has(ending) && rev === null)) return address();
+  return SHRINK.has(ending) ? address({ below: 'small.jpg' }) : undefined;
 }

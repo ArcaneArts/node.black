@@ -125,9 +125,7 @@ fn look_at(
             } else {
                 head
             };
-            let by = step
-                .map(|step| step.by.as_str())
-                .filter(|by| *by != "nobody");
+            let by = step.and_then(|step| step.by.as_deref());
             let by = by.or(into.by()).map(str::to_owned);
             let mut after = ended("merged", before, head)?
                 .with("head", id(head))

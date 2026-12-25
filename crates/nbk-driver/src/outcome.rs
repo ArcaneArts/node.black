@@ -66,7 +66,8 @@ pub struct Activity {
     /// The values that go in its text.
     pub values: Fields,
     /// Who did it, if that was not the caller. Only [`Driver::settle`] may say
-    /// so, because it finds out later what happened in a folder.
+    /// so, because it finds out later what happened in a folder. An empty text
+    /// is for nobody who has an account here.
     ///
     /// [`Driver::settle`]: crate::Driver::settle
     #[serde(default)]
