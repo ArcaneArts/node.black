@@ -18,12 +18,14 @@ pub struct Stage {
     pub clock: Arc<AtomicI64>,
     pub trouble: Arc<Mutex<Vec<String>>>,
     folder: tempfile::TempDir,
+    patience: Duration,
 }
 
 fn open(
     folder: &std::path::Path,
     clock: &Arc<AtomicI64>,
     trouble: &Arc<Mutex<Vec<String>>>,
+    patience: Duration,
 ) -> Tree {
     let (clock, trouble) = (clock.clone(), trouble.clone());
     Tree::open(Setup {
@@ -42,7 +44,7 @@ fn open(
             file: "file".into(),
         },
         clock: Arc::new(move || clock.load(Ordering::SeqCst)),
-        patience: Duration::from_millis(700),
+        patience,
         trouble: Arc::new(move |text| trouble.lock().unwrap().push(text.into())),
     })
     .unwrap()
@@ -59,10 +61,20 @@ pub fn browser() -> Admit {
 
 impl Stage {
     pub async fn new() -> Self {
+        // Enough for a computer that is busy with something else.
+        Self::with(Duration::from_secs(20)).await
+    }
+
+    /// One that soon gives up on a driver.
+    pub async fn impatient() -> Self {
+        Self::with(Duration::from_millis(1500)).await
+    }
+
+    async fn with(patience: Duration) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let clock = Arc::new(AtomicI64::new(1_798_128_000_000));
         let trouble = Arc::default();
-        let tree = open(folder.path(), &clock, &trouble);
+        let tree = open(folder.path(), &clock, &trouble, patience);
         assert!(tree.is_new());
         let code = tree.found("Tidewater", "Dana").await.unwrap().code;
         let dana = enter(&tree, &code).await;
@@ -72,6 +84,7 @@ impl Stage {
             clock,
             trouble,
             folder,
+            patience,
         }
     }
 
@@ -83,15 +96,17 @@ impl Stage {
             clock,
             trouble,
             folder,
+            patience,
         } = self;
         drop(tree);
-        let tree = open(folder.path(), &clock, &trouble);
+        let tree = open(folder.path(), &clock, &trouble, patience);
         Self {
             tree,
             dana,
             clock,
             trouble,
             folder,
+            patience,
         }
     }
 
@@ -230,6 +245,8 @@ impl Driver for Basics {
 struct Lists;
 
 pub static CALLS: AtomicU32 = AtomicU32::new(0);
+/// Whom a runner has worked for.
+pub static RAN_FOR: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 #[async_trait]
 impl Driver for Lists {
@@ -312,7 +329,7 @@ impl Driver for Lists {
             id: "lists".into(),
             version: "0".into(),
             contract: CONTRACT,
-            kinds: vec![list, grid, busy()],
+            kinds: vec![list, grid, busy(), steady()],
         }
     }
 
@@ -388,11 +405,14 @@ impl Driver for Lists {
                         .map(str::to_owned),
                     file: outside.then(|| file.clone()),
                 };
-                let mut out = Outcome::default();
-                out.notices = vec![notice(to), notice(To::Everyone)];
-                if call.input.get("about").is_none() {
-                    out.notices.pop();
+                let mut notices = vec![notice(to)];
+                if call.input.contains_key("about") {
+                    notices.push(notice(To::Everyone));
                 }
+                let out = Outcome {
+                    notices,
+                    ..Outcome::default()
+                };
                 let said = Record::new("thing", cx.new_id()).with("title", "told");
                 Ok(out.say("added", &said).put(said.with("file", file.id)))
             }
@@ -422,6 +442,7 @@ impl Driver for Lists {
                 let mark = cx.find("mark", "here").await?;
                 let mark = mark.and_then(|mark| mark.number("at"));
                 let who = &cx.caller.name;
+                RAN_FOR.lock().unwrap().push(who.clone());
                 let new = thing(format!("{who} {mark:?} {times}"));
                 Outcome::default()
                     .tell(To::Everyone, "new", &new)
@@ -512,9 +533,20 @@ fn busy() -> Kind {
         runners: vec![
             runner("clock", When::Every(60)),
             runner("after", When::Changed),
-            runner("always", When::Always),
         ],
         ..Kind::records("busy", "Busy list")
+    }
+}
+
+/// One with a runner that never ends.
+fn steady() -> Kind {
+    Kind {
+        id: "steady".into(),
+        runners: vec![RunnerDef {
+            id: "always".into(),
+            when: When::Always,
+        }],
+        ..busy()
     }
 }
 
@@ -524,7 +556,7 @@ async fn misbehave(how: &str) -> Did<Outcome> {
         "panic" => panic!("on purpose"),
         "wait forever" => std::future::pending().await,
         "never pause" => {
-            std::thread::sleep(Duration::from_millis(2500));
+            std::thread::sleep(Duration::from_millis(4000));
             Outcome::default().put(thing("too late"))
         }
         "change with read" => Outcome::default().put(thing("sneaky")),

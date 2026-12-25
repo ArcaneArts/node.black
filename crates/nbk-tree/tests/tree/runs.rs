@@ -9,8 +9,11 @@ async fn titles(stage: &Stage, list: &str) -> Vec<String> {
     let query = json!({ "ref": list, "query": { "kind": "thing", "limit": 1000 } });
     let found = stage.ok(&stage.dana, "query", query).await;
     let all = found["items"].as_array().unwrap().iter();
-    all.map(|it| it["fields"]["title"].as_str().unwrap().to_owned())
-        .collect()
+    let titles = all.map(|it| it["fields"]["title"].as_str().unwrap().to_owned());
+    let mut titles: Vec<_> = titles.collect();
+    // What is made in the same millisecond has no order.
+    titles.sort();
+    titles
 }
 
 async fn later(
@@ -66,9 +69,9 @@ async fn a_runner_runs_at_its_time_and_once() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_run_for_somebody_is_theirs() {
     let stage = Stage::new().await;
-    let (sam, lee) = (stage.person("Sam").await, stage.person("Lee").await);
+    let (sam, lee) = (stage.person("Sam").await, stage.person("Leaver").await);
     let list = stage.make("/", "list", "list").await;
-    for (who, user, at) in [(&sam, "sam", 5), (&lee, "lee", 9)] {
+    for (who, user, at) in [(&sam, "sam", 5), (&lee, "leaver", 9)] {
         stage.share(&list, user, "write").await;
         let mark = json!({ "ref": list, "action": "read_to", "input": { "at": at } });
         stage.ok(who, "call", mark).await;
@@ -78,16 +81,19 @@ async fn a_run_for_somebody_is_theirs() {
         .ok(
             &stage.dana,
             "unshare",
-            json!({ "ref": list, "user": "lee" }),
+            json!({ "ref": list, "user": "leaver" }),
         )
         .await;
     for _ in 0..2 {
         stage.tree.tend_once().await.unwrap();
     }
     assert_eq!(titles(&stage, &list).await, ["Sam Some(5) 1"]);
+    // The driver was not even asked. It could have sent something.
+    let ran = crate::stage::RAN_FOR.lock().unwrap().clone();
+    assert!(!ran.contains(&"Leaver".to_owned()));
 
     // With Read they can ask for one, and it can do no more than they can.
-    stage.share(&list, "lee", "read").await;
+    stage.share(&list, "leaver", "read").await;
     later(&stage, &lee, &list, "later", 0, true).await;
     stage.tree.tend_once().await.unwrap();
     assert_eq!(titles(&stage, &list).await.len(), 1);
@@ -145,11 +151,7 @@ async fn runners_go_by_the_clock_and_by_what_changed() {
             .find(|t| t.starts_with(title))
             .unwrap_or_default()
     };
-    // One of them runs all the time, so the round does not end by itself.
-    let round = async || {
-        let round = stage.tree.tend_once();
-        let _ = tokio::time::timeout(Duration::from_millis(700), round).await;
-    };
+    let round = async || stage.tree.tend_once().await.unwrap();
     round().await;
     assert_eq!(count("clock").await, "clock 1");
     stage.wait(30_000);
@@ -192,7 +194,7 @@ async fn runners_go_by_the_clock_and_by_what_changed() {
 #[tokio::test(flavor = "multi_thread")]
 async fn runs_end_with_the_program() {
     let stage = Stage::new().await;
-    stage.make("/", "busy", "busy").await;
+    stage.make("/", "steady", "steady").await;
     let tree = stage.tree.clone();
     let tending = tokio::spawn(async move { tree.tend().await });
     tokio::time::sleep(Duration::from_millis(1500)).await;

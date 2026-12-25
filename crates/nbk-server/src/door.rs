@@ -1,0 +1,139 @@
+//! What every request passes first: who is calling?
+
+use crate::cookies;
+use crate::guard::Guard;
+use crate::origin;
+use crate::passkeys::Passkeys;
+use crate::password::Passwords;
+use crate::reply::{Fail, Reply};
+use crate::sign_in::Proofs;
+use crate::uploads::Uploads;
+use crate::web::Web;
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, Method, StatusCode, header};
+use nbk_core::{Accounts, Answer, Bytes, Caller, Core, Error, Request};
+use std::io;
+use std::path::PathBuf;
+use std::sync::Arc;
+use url::Url;
+
+/// What whoever runs the server can choose.
+#[derive(Debug, Clone, Default)]
+pub struct Settings {
+    /// The address people use, such as `https://files.example.org`. Only needed
+    /// behind a proxy that does not pass on the host it was asked for.
+    pub address: Option<Url>,
+    /// A folder for uploads that are not finished. It belongs to the server
+    /// alone.
+    pub uploads: PathBuf,
+    /// The web app.
+    pub web: Web,
+}
+
+/// Everything the doors share.
+pub struct Door {
+    pub(crate) core: Arc<dyn Core>,
+    pub(crate) accounts: Arc<dyn Accounts>,
+    pub(crate) settings: Settings,
+    pub(crate) uploads: Uploads,
+    pub(crate) guard: Guard,
+    pub(crate) passwords: Passwords,
+    pub(crate) passkeys: Passkeys,
+    pub(crate) proofs: Proofs,
+    /// Held while the ways somebody signs in are read, changed and written.
+    pub(crate) changing: tokio::sync::Mutex<()>,
+}
+
+/// How someone showed who they are.
+enum Key {
+    /// A key they sent on purpose.
+    Sent(String),
+    /// A cookie, which a browser sends whether they want to or not.
+    Cookie(String),
+}
+
+impl Door {
+    /// Opens the doors of an organization.
+    pub fn new(
+        core: Arc<dyn Core>,
+        accounts: Arc<dyn Accounts>,
+        settings: Settings,
+    ) -> io::Result<Arc<Self>> {
+        Ok(Arc::new(Self {
+            core,
+            accounts,
+            uploads: Uploads::open(settings.uploads.clone())?,
+            settings,
+            guard: Guard::default(),
+            passwords: Passwords::default(),
+            passkeys: Passkeys::default(),
+            proofs: Proofs::default(),
+            changing: tokio::sync::Mutex::default(),
+        }))
+    }
+
+    pub(crate) fn address(&self) -> Option<&Url> {
+        self.settings.address.as_ref()
+    }
+
+    /// Finds out who is calling. The only way to get a [`Caller`], so a request
+    /// that relies on a cookie cannot skip the question where it came from.
+    pub(crate) async fn enter(&self, parts: &Parts, act_as: Option<&str>) -> Reply<Caller> {
+        let key = match self.key(&parts.headers)? {
+            Key::Sent(key) => key,
+            Key::Cookie(key) => {
+                let looks = matches!(parts.method, Method::GET | Method::HEAD);
+                if !looks && !origin::from_us(&parts.headers, self.address()) {
+                    let error = Error::refused("this request came from another site");
+                    return Err(Fail::with(error, StatusCode::FORBIDDEN));
+                }
+                key
+            }
+        };
+        Ok(self.accounts.enter(&key, act_as).await?)
+    }
+
+    /// A key that was sent counts before a cookie, even if it is wrong.
+    fn key(&self, headers: &HeaderMap) -> Result<Key, Error> {
+        if let Some(sent) = headers.get(header::AUTHORIZATION) {
+            let sent = sent.to_str().ok().and_then(|text| text.split_once(' '));
+            return match sent {
+                Some((how, key)) if how.eq_ignore_ascii_case("bearer") => {
+                    Ok(Key::Sent(key.trim().to_owned()))
+                }
+                _ => Err(Error::SignedOut),
+            };
+        }
+        let cookie = cookies::read(headers, cookies::SESSION, self.address());
+        cookie.map(Key::Cookie).ok_or(Error::SignedOut)
+    }
+
+    /// Does an operation to the end, even if the caller hangs up.
+    pub(crate) async fn run(&self, caller: &Caller, request: Request) -> Result<Answer, Error> {
+        let (core, caller) = (self.core.clone(), caller.clone());
+        crate::see_through(async move { core.run(&caller, request).await }).await?
+    }
+
+    /// The same for one that takes contents.
+    pub(crate) async fn send(
+        &self,
+        caller: &Caller,
+        request: Request,
+        bytes: Bytes,
+    ) -> Result<Answer, Error> {
+        let (core, caller) = (self.core.clone(), caller.clone());
+        crate::see_through(async move { core.send(&caller, request, bytes).await }).await?
+    }
+}
+
+/// 128 bits nobody can guess, as 32 letters and digits.
+pub(crate) fn random_id() -> Result<String, Error> {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes)
+        .map_err(|e| Error::broken(format!("the system gave no random numbers: {e}")))?;
+    Ok(hex(&bytes))
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
