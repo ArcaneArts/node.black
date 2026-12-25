@@ -248,6 +248,25 @@ export const PAGE_CHECKS: Check[] = [
     },
   },
   {
+    name: 'page: a search that finds nothing yet, while somebody types on, is asked again',
+    at: 'empty',
+    async run(page) {
+      await page.locator('.cm-content').click();
+      await page.evaluate(async () => {
+        const { view } = (window as unknown as Bench).editor;
+        const type = (insert: string) => {
+          const { head } = view.state.selection.main;
+          view.dispatch({ changes: { from: head, insert }, selection: { anchor: head + insert.length }, userEvent: 'input.type' });
+        };
+        // Three letters are too few to find anything. The rest comes before the answer.
+        type('see [[Lig');
+        await new Promise((done) => setTimeout(done, 8));
+        type('hthouse');
+      });
+      await page.locator('.ed-offers li', { hasText: 'New page' }).waitFor({ timeout: 5000 });
+    },
+  },
+  {
     name: 'page: a link to something that is made for it, while somebody goes on typing',
     at: 'empty',
     async run(page) {

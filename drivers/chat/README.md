@@ -84,6 +84,7 @@ They are in `web/`, and [`index.ts`](web/index.ts) says what they bring to the a
 | `src/outbox.ts` | Messages on their way out, and their files before them |
 | `src/carried.tsx` | What hangs on a message: pictures, files, and a live card for each thing it leads to |
 | `src/doing.ts` | Everything somebody does, and what it looks like before the server has answered |
+| `src/polls.tsx` | Asking everybody something, and what they said |
 | `src/list.ts` | The list of the Chat app: what stands where, and which one is next. Draws nothing, asks nothing. |
 | `src/app.tsx`, `src/begin.tsx` | The Chat app, and how a talk or a channel begins |
 | `src/channel.tsx`, `src/thread.tsx` | The page, and a thread beside it. On a phone a thread is a page of its own. |
@@ -96,6 +97,8 @@ They are in `web/`, and [`index.ts`](web/index.ts) says what they bring to the a
 - **The app is a list and the same page of a channel.** New things come first: what was said to somebody alone, then mentions, then the rest. After that people, then each folder with its channels. The one that is open keeps its place while somebody reads.
 - **A file that somebody brings to a channel becomes a file in its folder**, and the message has its ref. Without Write in that folder, and between a few people, it stays with the message. Either way the message is on screen at once, and goes when its files have arrived.
 - **A link to something here gets a card** that says what is going on with it right now. Whoever cannot open it sees only the words.
+- **What goes out later** stands at the end of the talk, under its day, and only its writer sees it. It can go now, at another time, or not at all.
+- **The app begins with the conversation that was open last**, or the most urgent one. It counts as read only once somebody does something in it.
 - **`Messages` in somebody's own folder** has the conversations they started. It is limited to its own list, so sharing the own folder does not share them.
 - **Alt with the arrows** goes to the next conversation, also while writing. With Shift it goes to the next one with something new.
 
