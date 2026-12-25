@@ -4,6 +4,7 @@
 mod automations;
 mod day;
 mod git;
+mod import;
 
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read};

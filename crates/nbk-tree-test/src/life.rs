@@ -312,8 +312,17 @@ impl Life {
         if undo == Undo::Never {
             self.stays(action, &change, &who, &after).await;
         } else {
-            self.back_and_forth(action, &change, &who, &before, &after)
+            let done = self
+                .back_and_forth(action, &change, &who, &before, &after)
                 .await;
+            if undo == Undo::Driver
+                && let Some(done) = done
+            {
+                // As in the other half, the next step begins where this one did.
+                self.undo(&who, &done).await;
+                let when = format!("after undoing action {action} twice");
+                self.is_like(&who, &before, &when).await;
+            }
             if def["stands"] == json!(true) {
                 self.stand_again(action, call, &who).await;
             }
@@ -386,7 +395,7 @@ impl Life {
         }
     }
 
-    /// Takes a change back, and that back as well.
+    /// Takes a change back, and that back as well. Returns what did the last.
     async fn back_and_forth(
         &mut self,
         action: &str,
@@ -394,16 +403,18 @@ impl Life {
         who: &Caller,
         before: &State,
         after: &State,
-    ) {
+    ) -> Option<Value> {
         let undone = self.undo(who, &json!([change])).await;
         if undone["changes"] != json!([change]) {
-            return self.wrong(format!("action {action} cannot be taken back: {undone}"));
+            self.wrong(format!("action {action} cannot be taken back: {undone}"));
+            return None;
         }
         self.is_like_but_on(who, before, &format!("after undoing action {action}"))
             .await;
         let again = self.undo(who, &undone["by"]).await;
         if again["changes"] != undone["by"] {
-            return self.wrong(format!("undoing action {action} cannot be undone: {again}"));
+            self.wrong(format!("undoing action {action} cannot be undone: {again}"));
+            return None;
         }
         self.is_like_but_on(
             who,
@@ -411,6 +422,7 @@ impl Life {
             &format!("after undoing the undo of action {action}"),
         )
         .await;
+        Some(again["by"].clone())
     }
 
     /// The same, but for who stands behind it. That is nothing undo brings back, so

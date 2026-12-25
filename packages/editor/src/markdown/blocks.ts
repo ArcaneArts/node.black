@@ -890,6 +890,18 @@ export function linkAt(state: EditorState, at = state.selection.main.head): { fr
   return { from: toFile(flat, wrap.from), to: toFile(flat, wrap.to), address };
 }
 
+/** Where the link at the cursor starts, if it is all there is in its paragraph.
+ * With a "!" there, it is the thing itself. */
+export function linkAlone(state: EditorState, at = state.selection.main.head): number | null {
+  const info = infoAt(state, at);
+  const flat = info.kind === 'words' ? flatAt(state, info) : null;
+  if (!flat) return null;
+  const wrap = wrapsAt(read(flat.text, definedIn(state)), toFlat(flat, at)).find((one) => one.format === 'link');
+  if (!wrap?.open.startsWith('[')) return null;
+  const from = wrap.from - wrap.open.length;
+  return flat.text.trim() === flat.text.slice(from, wrap.to + wrap.close.length) ? toFile(flat, from) : null;
+}
+
 function onWords(state: EditorState, wrap: Wrap, on: boolean): TransactionSpec | null {
   const { main } = state.selection;
   const draft = new Draft(state);

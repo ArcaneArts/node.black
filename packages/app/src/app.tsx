@@ -85,7 +85,8 @@ function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now:
   // Also those who were removed, because history still speaks of them.
   const { items: users } = useList('users', { gone: true });
   const visit = useVisit();
-  const words = useMemo(() => writing({ ...textHosts(client, undefined, visit), Card: NodeCard }), [client, visit]);
+  const { origin } = useSetup();
+  const words = useMemo(() => writing({ ...textHosts(client, undefined, visit, origin), Card: NodeCard }), [client, visit, origin]);
   const host = useMemo((): Host => {
     const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}` }) : undefined }]));
     return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
@@ -293,7 +294,7 @@ function Frame({ title, children }: { title: string; children: ReactNode }) {
 
 /** The screen of a kind, or what everything without one gets. */
 function NodePage({ node, at }: { node: Entry; at: Part }) {
-  const { web, appOf, nameOf: called, shut } = useKinds();
+  const { web, appOf, nameOf: called, shut, offersOf } = useKinds();
   const address = useAddress();
   const route = useRoute();
   const { only } = useSetup();
@@ -306,6 +307,11 @@ function NodePage({ node, at }: { node: Entry; at: Part }) {
     if (away) replace(address(node, { at }));
   }, [away, node, at, address]);
   if (away) return <Frame title={node.name}><Loading /></Frame>;
+  const offer = at.kind === 'node' && offersOf(node).find((one) => route.query.has(one.id));
+  if (offer) {
+    const Offer = load(offer.page);
+    return <Offer node={node} />;
+  }
   // A user is an account and also a folder. `?files` is the folder.
   if (own && !shut(node) && !route.query.has('files')) {
     const Own = load(own);

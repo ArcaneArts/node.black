@@ -23,6 +23,7 @@
     "@node-black/chat-web": "workspace:*",
     "@node-black/client": "workspace:*",
     "@node-black/files-web": "workspace:*",
+    "@node-black/import": "workspace:*",
     "@node-black/mail-web": "workspace:*",
     "@node-black/notes-web": "workspace:*",
     "@node-black/repository-web": "workspace:*",

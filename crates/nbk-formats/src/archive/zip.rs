@@ -54,14 +54,20 @@ struct End {
 }
 
 impl<R: ReadSeek> Zip<R> {
-    pub fn open(mut from: R) -> Result<Self> {
+    pub fn open(from: R) -> Result<Self> {
+        Self::open_large(from, ENTRIES)
+    }
+
+    /// The same, for one that can have many more files in it than anybody would
+    /// look through.
+    pub fn open_large(mut from: R, most: usize) -> Result<Self> {
         let length = from.seek(SeekFrom::End(0))?;
         let end = end(&mut from, length)?;
         from.seek(SeekFrom::Start(end.at + end.before))?;
         let mut list = BufReader::new((&mut from).take(end.size));
         let (mut entries, mut cut) = (Vec::new(), false);
         for _ in 0..end.entries {
-            if entries.len() == ENTRIES {
+            if entries.len() == most {
                 cut = true;
                 break;
             }
@@ -112,8 +118,8 @@ impl<R: ReadSeek> Zip<R> {
         all.position(|e| e.name.trim_start_matches('/').eq_ignore_ascii_case(name))
     }
 
-    /// Unpacks one file.
-    pub fn read(&mut self, index: usize, most: u64) -> Result<Vec<u8>> {
+    /// Goes to where one file starts, and gives what it has to be afterwards.
+    fn go_to(&mut self, index: usize) -> Result<&Packed> {
         let missing = || Error::missing(format!("entry {index}"));
         let entry = self.entries.get(index).ok_or_else(missing)?;
         if entry.locked {
@@ -127,20 +133,70 @@ impl<R: ReadSeek> Zip<R> {
         }
         let skip = two(&head, 26).unwrap_or_default() + two(&head, 28).unwrap_or_default();
         self.from.seek(SeekFrom::Current(skip as i64))?;
-        let packed = (&mut self.from).take(entry.packed);
-        let out = match entry.method {
+        Ok(entry)
+    }
+
+    /// One file, to read bit by bit. Reading ends in an error if there is more
+    /// than `most`, or if it is not what was packed.
+    pub fn open_one(&mut self, index: usize, most: u64) -> Result<Box<dyn Read + '_>> {
+        let entry = self.go_to(index)?;
+        let (packed, method, sum) = (entry.packed, entry.method, entry.sum);
+        let packed = (&mut self.from).take(packed);
+        let from: Box<dyn Read + '_> = match method {
+            0 => Box::new(packed),
+            8 => Box::new(DeflateDecoder::new(BufReader::new(packed))),
+            _ => return Err(Error::unsupported("the way this file is packed")),
+        };
+        Ok(Box::new(Checked {
+            from,
+            seen: Crc::new(),
+            sum,
+            left: most,
+        }))
+    }
+
+    /// Unpacks one file.
+    pub fn read(&mut self, index: usize, most: u64) -> Result<Vec<u8>> {
+        let entry = self.go_to(index)?;
+        let (packed, method, expected) = (entry.packed, entry.method, entry.sum);
+        let packed = (&mut self.from).take(packed);
+        let out = match method {
             0 => limited(packed, most)?,
             8 => limited(DeflateDecoder::new(BufReader::new(packed)), most)?,
             _ => return Err(Error::unsupported("the way this file is packed")),
         };
         let mut sum = Crc::new();
         sum.update(&out);
-        match sum.sum() == entry.sum {
+        match sum.sum() == expected {
             true => Ok(out),
             false => Err(Error::damaged(
                 "a file in it is not what it was when it was packed",
             )),
         }
+    }
+}
+
+/// Counts and checks what goes through it.
+struct Checked<R> {
+    from: R,
+    seen: Crc,
+    sum: u32,
+    left: u64,
+}
+
+impl<R: Read> Read for Checked<R> {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.from.read(into)?;
+        self.seen.update(&into[..read]);
+        let wrong = |why: &str| Err(std::io::Error::other(why));
+        match self.left.checked_sub(read as u64) {
+            None => return wrong("a file in it is too large"),
+            Some(left) => self.left = left,
+        }
+        if read == 0 && !into.is_empty() && self.seen.sum() != self.sum {
+            return wrong("a file in it is not what it was when it was packed");
+        }
+        Ok(read)
     }
 }
 
