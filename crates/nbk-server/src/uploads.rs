@@ -40,6 +40,11 @@ const PART: &str = "application/partial-upload";
 
 /// How long an upload that nobody goes on with is kept.
 const KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
+/// How many one person can have that are not finished. Without a limit, somebody
+/// could fill the disk with the beginnings of uploads.
+const MOST: usize = 50;
+/// One that nobody went on with for this long makes room for a new one.
+const FORGOTTEN: Duration = Duration::from_secs(3600);
 /// A new request waits this long for more of the part before it, once nothing is
 /// arriving any more. Somebody who comes back after a break may be faster than the
 /// last bytes they had sent before it.
@@ -69,6 +74,8 @@ struct Note {
 pub(crate) struct Uploads {
     folder: PathBuf,
     live: Mutex<HashMap<String, Arc<Live>>>,
+    /// Whose each one is that is not finished.
+    whose: Mutex<HashMap<String, UserId>>,
 }
 
 /// One upload that a request is working on.
@@ -86,9 +93,63 @@ impl Uploads {
         let uploads = Self {
             folder,
             live: Mutex::default(),
+            whose: Mutex::default(),
         };
         uploads.tidy()?;
+        for file in std::fs::read_dir(&uploads.folder)? {
+            let name = file?.file_name();
+            let name = name.to_string_lossy();
+            let Some(id) = name.strip_suffix(".note").filter(|id| is_id(id)) else {
+                continue;
+            };
+            let note = std::fs::read(uploads.note(id)).ok();
+            let note = note.and_then(|note| serde_json::from_slice::<Note>(&note).ok());
+            if let Some(note) = note.filter(|note| note.answer.is_none()) {
+                uploads.whose().insert(id.to_owned(), note.user);
+            }
+        }
         Ok(uploads)
+    }
+
+    fn whose(&self) -> std::sync::MutexGuard<'_, HashMap<String, UserId>> {
+        self.whose.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Counts a new one, unless somebody has too many under way. Those they left
+    /// lying a while ago make room first.
+    fn count(&self, id: &str, user: &UserId) -> Result<(), Error> {
+        let mut whose = self.whose();
+        let own = whose.iter().filter(|(_, one)| *one == user);
+        let mut own: Vec<(Duration, String)> = own
+            .map(|(id, _)| {
+                let at = std::fs::metadata(self.part(id)).and_then(|part| part.modified());
+                let age = at.map(|at| at.elapsed().unwrap_or_default());
+                (age.unwrap_or(KEPT), id.clone())
+            })
+            .collect();
+        own.sort_unstable();
+        while own.len() >= MOST {
+            let last = own
+                .pop()
+                .filter(|(age, id)| *age > FORGOTTEN && !self.is_live(id));
+            let Some((_, old)) = last else {
+                let why =
+                    format!("you have {MOST} uploads that are not finished. Finish some first");
+                return Err(Error::refused(why));
+            };
+            for path in [self.note(&old), self.part(&old)] {
+                let _ = std::fs::remove_file(path);
+            }
+            whose.remove(&old);
+        }
+        whose.insert(id.to_owned(), user.clone());
+        Ok(())
+    }
+
+    /// Whether a request is working on it right now.
+    fn is_live(&self, id: &str) -> bool {
+        let all = self.live.lock().unwrap_or_else(PoisonError::into_inner);
+        all.get(id).is_some_and(|live| Arc::strong_count(live) > 1)
     }
 
     pub(crate) fn folder(&self) -> &FilePath {
@@ -107,6 +168,9 @@ impl Uploads {
             let old = |at: SystemTime| at.elapsed().is_ok_and(|age| age > KEPT);
             if ours && file.metadata()?.modified().is_ok_and(old) {
                 std::fs::remove_file(file.path())?;
+                if let Some((id, _)) = name.split_once('.') {
+                    self.whose().remove(id);
+                }
             }
         }
         Ok(())
@@ -160,6 +224,7 @@ impl Uploads {
     }
 
     async fn remove(&self, id: &str) -> Reply<()> {
+        self.whose().remove(id);
         for path in [self.note(id), self.part(id)] {
             match tokio::fs::remove_file(path).await {
                 Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(disk(e)),
@@ -242,11 +307,18 @@ pub(crate) async fn begin(
         length,
         answer: None,
     };
+    let (counted, user, new) = (door.clone(), note.user.clone(), id.clone());
+    crate::wait(move || counted.uploads.count(&new, &user)).await??;
     let part = door.uploads.part(&id);
-    crate::wait(move || std::fs::File::create_new(part))
-        .await?
-        .map_err(disk)?;
-    door.uploads.write(&id, &note).await?;
+    let made = crate::wait(move || std::fs::File::create_new(part)).await?;
+    let noted = match made {
+        Ok(_) => door.uploads.write(&id, &note).await,
+        Err(e) => Err(disk(e)),
+    };
+    if noted.is_err() {
+        door.uploads.remove(&id).await?;
+    }
+    noted?;
     let part = Part {
         body,
         last,
@@ -437,6 +509,8 @@ async fn go_on(
     // The core has the bytes now. The answer stays, in case it gets lost.
     let out = done(&answer);
     note.answer = Some(answer);
+    // Its note stays, in case the answer gets lost, and counts no more.
+    door.uploads.whose().remove(&id);
     door.uploads.write(&id, &note).await?;
     tokio::fs::remove_file(path).await.map_err(disk)?;
     Ok(out)

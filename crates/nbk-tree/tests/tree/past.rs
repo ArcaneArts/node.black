@@ -727,3 +727,50 @@ async fn apps_find_what_they_show_wherever_it_is() {
         [""; 0]
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_driver_tells_the_history_of_what_it_lists() {
+    let stage = Stage::new().await;
+    let sam = stage.person("sam").await;
+    stage.make("/", "things", "list").await;
+    let ask = |after: Value| json!({ "ref": "/things/log/old.txt", "limit": 2, "after": after });
+    let page = stage.ok(&stage.dana, "history", ask(Value::Null)).await;
+    let first = &page["items"][0];
+    assert_eq!(first["name"], "old.txt");
+    assert_eq!(first["ref"], page["items"][1]["ref"]);
+    assert_eq!(first["at"], 3);
+    assert_eq!(first["can_undo"], false);
+    // What somebody else wrote is never taken for a place to put a value.
+    assert_eq!(first["said"][0]["text"], "{text}");
+    let values = json!({ "id": "c3", "text": "Change {n} 3" });
+    assert_eq!(first["said"][0]["values"], values);
+    // Somebody whom nobody here knows is there by the name they had.
+    assert_eq!(first["who"]["user"], Value::Null);
+    assert_eq!(first["who"]["name"], "Mika 3");
+
+    assert_eq!(page["items"][1]["who"]["user"]["name"], "Dana");
+    assert_eq!(page["items"][1]["who"].get("name"), None);
+
+    let rest = stage
+        .ok(&stage.dana, "history", ask(page["next"].clone()))
+        .await;
+    assert_eq!(rest["items"].as_array().unwrap().len(), 1);
+    assert_eq!(rest["items"][0]["who"]["name"], "Mika 1");
+    assert_eq!(rest["next"], Value::Null);
+
+    // Whoever cannot open it hears the same whatever is there.
+    let no = Err(Error::NoAccess { needs: Level::Read });
+    for at in [
+        "/things/log/old.txt",
+        "/things/log/new.txt",
+        "/nothing/log/old.txt",
+    ] {
+        let closed = stage.run(&sam, "history", json!({ "ref": at })).await;
+        assert_eq!(closed, no, "{at}");
+    }
+    stage.share("/things", "sam", "read").await;
+    stage.ok(&sam, "history", ask(Value::Null)).await;
+    let wrong = json!({ "ref": "/things/log/new.txt" });
+    let wrong = stage.run(&sam, "history", wrong).await;
+    assert!(matches!(wrong, Err(Error::NotFound { .. })), "{wrong:?}");
+}
