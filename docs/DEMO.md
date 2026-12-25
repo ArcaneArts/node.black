@@ -55,7 +55,7 @@ It goes through the same operations, in steps as large as they allow. Files have
 
 [A test](../crates/nbk-cli/tests/demo/day.rs) over the real server. Every step is checked from the outside, also as Noor, who must not see it: by opening it, in the activity, in the list of changes, in notices and by searching. It was tried with a leak put in on purpose, twice, and noticed both.
 
-Not in it yet: that the message shows the task (step 2) and that things show the note (step 10), because the core cannot say yet what points at something. The live card of step 6 is for a test of the app. Claude pushes through the actions the web app uses, because `nbk` has no door for `git push` yet. The task is marked as done by hand, not by a rule.
+Not in it yet: that the message shows the task (step 2) and that things show the note (step 10), because the core cannot say yet what points at something. The live card of step 6 is for a test of the app. The task is marked as done by hand, not by a rule.
 
 | # | Who | Does | Then |
 | --- | --- | --- | --- |

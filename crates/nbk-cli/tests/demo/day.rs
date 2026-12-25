@@ -7,6 +7,7 @@
 //! whoever must not.
 
 use crate::Demo;
+use crate::git::Copy;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -117,20 +118,25 @@ fn a_pull_request(day: &Day, talk: &str, task: &str) -> String {
     let rule = json!({ "branches": "main", "through_pull": true, "approvals": 1 });
     day.call(&day.sam, &repo, "add_rule", rule);
 
-    // Claude works on a branch, and says which task it is for.
+    // Claude clones it, pushes a branch, and says which task it is for.
     let flags =
         |red: u8| format!("//! Which boat flies which {WORD}.\n\npub const RED: u8 = {red};\n");
-    let write = |branch: &str, red: u8| {
-        let files = json!([{ "path": "src/flags.rs", "text": flags(red) }]);
-        let input = json!({ "branch": branch, "files": files, "message": "Say who flies what" });
-        let call = json!({ "ref": repo, "action": "write_files", "input": input });
-        day.demo.post("/v1/call", &day.claude, &call)
+    let folder = tempfile::tempdir().unwrap();
+    let clone = |who: &str, key: &str| {
+        let host = day
+            .demo
+            .address
+            .strip_prefix("http://")
+            .expect("an address");
+        let from = format!("http://{who}:{key}@{host}/git/booking/boathouse.git");
+        Copy::clone(&from, &folder.path().join(who), who)
     };
-    let branch = json!({ "name": "flags", "from": "main" });
-    day.call(&day.claude, &repo, "make_branch", branch);
-    let (status, wrote) = write("flags", 7);
-    assert_eq!(status, 200, "{wrote}");
-    let commit = wrote["reply"]["commit"].clone();
+    let code = clone("claude", &day.claude).expect("Claude clones it");
+    code.ok(&["checkout", "--quiet", "-b", "flags"]);
+    let commit = code.commit("src/flags.rs", &flags(7), "Say who flies what");
+    code.ok(&["push", "--quiet", "origin", "flags"]);
+    let why = clone("noor", &day.noor).err().expect("Noor has no access");
+    assert!(why.contains("that you can open was not found"), "{why}");
     let open = json!({
         "title": format!("A {WORD} for each boat"), "from": "flags", "into": "main",
         "text": format!("For [this task]({task})."), "reviewers": [day.demo.ok("/v1/me", &day.sam, json!({}))["user"]["id"]],
@@ -149,8 +155,8 @@ fn a_pull_request(day: &Day, talk: &str, task: &str) -> String {
     // the main branch itself.
     let (status, why) = on(&day.claude, &pull, "merge_pull", json!({ "how": "merge" }));
     assert_ne!(status, 200, "Claude merged by itself: {why}");
-    let (status, why) = write("main", 7);
-    assert_ne!(status, 200, "Claude wrote to main: {why}");
+    let why = code.no(&["push", "origin", "flags:main"]);
+    assert!(why.contains("remote: "), "{why}");
     // It cannot take the rule away either, or approve its own work.
     let rules = json!({ "ref": repo, "query": { "kind": "rule", "limit": 9 } });
     let rules = day.demo.ok("/v1/query", &day.claude, rules);
@@ -179,7 +185,8 @@ fn a_pull_request(day: &Day, talk: &str, task: &str) -> String {
     );
 
     // Claude puts it right, Sam approves and merges.
-    assert_eq!(write("flags", 6).0, 200);
+    code.commit("src/flags.rs", &flags(6), "Red is hull 6");
+    code.ok(&["push", "--quiet", "origin", "flags"]);
     for who in [&day.mika, &day.sam] {
         let yes = json!({ "says": "approved", "text": "Good." });
         assert_eq!(on(who, &pull, "review", yes).0, 200);
@@ -190,6 +197,10 @@ fn a_pull_request(day: &Day, talk: &str, task: &str) -> String {
     let file = format!("{repo}/main/src/flags.rs");
     let now = day.demo.read(&day.jo, &file).expect("Jo reads the code");
     assert_eq!(String::from_utf8(now).unwrap(), flags(6));
+    // Claude has it too, with the next pull.
+    code.ok(&["checkout", "--quiet", "main"]);
+    code.ok(&["pull", "--quiet", "--ff-only", "origin", "main"]);
+    assert_eq!(code.read("src/flags.rs"), flags(6));
     day.noor_knows_nothing_of(&[talk, &repo, &pull]);
     pull
 }
