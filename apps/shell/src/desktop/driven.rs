@@ -2,8 +2,8 @@
 //!
 //! With `NBK_DRIVE` set to a folder, no window comes in front, notices are printed and never shown,
 //! and nobody is asked for a folder. What is in `main-1.js` runs in the page of the app, `tray-1.js`
-//! in the one of the tray, and what comes of it is printed as `main-1: …`. `docs/APPS.md` says how
-//! to use it.
+//! in the one of the tray, and what comes of it is printed as `main-1: …`. With `NBK_SEEN` as well,
+//! everything is shown as usual, for pictures. `apps/desktop/real/run.sh` uses it.
 
 use nbk_desktop::Show;
 use std::{fs, path::PathBuf, thread, time::Duration};
@@ -17,7 +17,7 @@ fn folder() -> Option<PathBuf> {
 
 /// Whether a script is at work, and nobody may notice.
 pub(super) fn is() -> bool {
-    folder().is_some()
+    folder().is_some() && std::env::var_os("NBK_SEEN").is_none()
 }
 
 /// Lets a page go on at full speed where nobody sees it.

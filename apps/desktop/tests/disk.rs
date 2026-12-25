@@ -249,6 +249,60 @@ fn a_folder_can_be_the_very_first_thing() {
     assert_eq!(mine["items"].as_array().unwrap().len(), 1, "{mine}");
 }
 
+/// What most people have after the first start: their own folder is always here, and a folder from
+/// Finder goes into it in the tree. On this computer it is there once, where they had it.
+#[test]
+fn a_folder_somebody_has_is_not_there_twice() {
+    let stage = Stage::new();
+    let sam = stage.ask("get", json!({ "ref": "/users/sam" })).unwrap();
+    let sam: Entry = serde_json::from_value(sam).unwrap();
+    stage.make("/users/sam", "diary.txt", Some("monday"));
+    stage.engine.always(&sam.r#ref.node, true).unwrap();
+    stage.until("in a folder", |_| {
+        stage.arrange();
+        stage.root.join("sam/diary.txt").exists()
+    });
+
+    let photos = stage.home.join("Harbor photos");
+    fs::create_dir(&photos).unwrap();
+    fs::write(photos.join("list.txt"), "dusk").unwrap();
+    let brought = stage.engine.bring(&photos, None).unwrap();
+    assert_eq!(brought.place, "/users/sam/Harbor photos");
+    let list = "/users/sam/Harbor photos/list.txt";
+    stage.until("on the server", |_| {
+        stage.text(list).as_deref() == Some("dusk")
+    });
+    stage.in_step();
+    assert_eq!(names(&stage.root.join("sam")), ["diary.txt"]);
+
+    // Both go on, each in its place.
+    fs::write(photos.join("list.txt"), "dawn").unwrap();
+    fs::write(stage.root.join("sam/diary.txt"), "tuesday").unwrap();
+    stage.until("changed on the server", |_| {
+        stage.text(list).as_deref() == Some("dawn")
+            && stage.text("/users/sam/diary.txt").as_deref() == Some("tuesday")
+    });
+    stage.arrange();
+    let now = stage.in_step();
+    assert_eq!(now.folders.len(), 2, "{:?}", now.folders);
+    assert_eq!(names(&stage.root.join("sam")), ["diary.txt"]);
+    assert_eq!(names(&photos), ["list.txt"]);
+}
+
+/// If it cannot be synced, nothing of it is left behind in the tree.
+#[test]
+fn a_folder_that_cannot_be_synced_leaves_nothing_behind() {
+    let stage = Stage::new();
+    let photos = stage.home.join("photos");
+    fs::create_dir_all(photos.join("boats")).unwrap();
+    stage.engine.bring(&photos, None).unwrap();
+    stage.in_step();
+    // It is inside of one that is synced already.
+    assert!(stage.engine.bring(&photos.join("boats"), None).is_err());
+    let mine = stage.ask("list", json!({ "ref": "/users/sam" })).unwrap();
+    assert_eq!(mine["items"].as_array().unwrap().len(), 1, "{mine}");
+}
+
 #[test]
 fn it_can_go_into_any_place_in_the_tree() {
     let stage = Stage::new();

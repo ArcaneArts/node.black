@@ -136,8 +136,9 @@ fn do_it(app: AppHandle, desk: &Desk, what: Does) -> Done {
 }
 
 fn pick(app: &AppHandle, title: &str) -> Option<PathBuf> {
-    if driven::is() {
-        return driven::pick();
+    let chosen = driven::pick();
+    if driven::is() || chosen.is_some() {
+        return chosen;
     }
     let folder = app.dialog().file().set_title(title).blocking_pick_folder();
     folder.and_then(|it| it.into_path().ok())
