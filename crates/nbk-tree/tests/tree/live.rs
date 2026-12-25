@@ -5,13 +5,13 @@ use nbk_core::{Caller, Core, Event, Events, op};
 use nbk_driver::{Value, json};
 use std::time::Duration;
 
-async fn watch(stage: &Stage, who: &Caller, input: Value) -> Box<dyn Events> {
+pub async fn watch(stage: &Stage, who: &Caller, input: Value) -> Box<dyn Events> {
     let watch = serde_json::from_value::<op::Watch>(input).unwrap();
     stage.tree.watch(who, watch).await.unwrap()
 }
 
 /// Everything heard until it is quiet, in short.
-async fn heard(events: &mut Box<dyn Events>) -> Vec<String> {
+pub async fn heard(events: &mut Box<dyn Events>) -> Vec<String> {
     let mut out = Vec::new();
     while let Ok(next) = tokio::time::timeout(Duration::from_millis(400), events.next()).await {
         let Some(event) = next else {
@@ -28,6 +28,11 @@ async fn heard(events: &mut Box<dyn Events>) -> Vec<String> {
                 format!("here: {}", all.join(", "))
             }
             Event::Live { message, .. } => message,
+            Event::Call { call, .. } => {
+                let who = call.map(|call| call.who).unwrap_or_default();
+                let all: Vec<_> = who.into_iter().map(|one| one.user.name).collect();
+                format!("call: {}", all.join(", "))
+            }
             Event::Notice { it } => format!("told {}", it.said.id),
             other => format!("{other:?}"),
         });

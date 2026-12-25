@@ -2,6 +2,7 @@
 //! it prints.
 
 mod day;
+mod git;
 
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read};
