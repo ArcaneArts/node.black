@@ -266,7 +266,7 @@ async fn a_file_in_an_archive_has_the_same_forms() {
 }
 
 /// A letter with a page, a picture in it, a counter of readers, and a file.
-const LETTER: &str = "From: Dana Fox <dana@example.org>\r\nTo: lee@example.org\r\nSubject: Paint\r\nDate: Thu, 24 Dec 2026 12:30:00 +0100\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=x\r\n\r\n--x\r\nContent-Type: text/html\r\n\r\n<p onclick=a()>Look <img src='cid:roof&1'><img src='https://eve.test/big.png' width=300 height=99><img src='https://eve.test/1.gif' width=1 height=1></p>\r\n--x\r\nContent-Type: image/png\r\nContent-ID: <roof&1>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n--x\r\nContent-Type: text/csv\r\nContent-Disposition: attachment; filename=\"costs.csv\"\r\n\r\nWhat,Euro\r\nPaint,3\r\n--x--\r\n";
+const LETTER: &str = "Received: by mx\r\nFrom: Dana Fox <dana@example.org>\r\nTo: lee@example.org\r\nSubject: Paint\r\nDate: Thu, 24 Dec 2026 12:30:00 +0100\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=x\r\n\r\n--x\r\nContent-Type: text/html\r\n\r\n<p onclick=a()>Look <img src='cid:roof&1'><img src='https://eve.test/big.png' width=300 height=99><img src='https://eve.test/1.gif' width=1 height=1></p>\r\n--x\r\nContent-Type: image/png\r\nContent-ID: <roof&1>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n--x\r\nContent-Type: text/csv\r\nContent-Disposition: attachment; filename=\"costs.csv\"\r\n\r\nWhat,Euro\r\nPaint,3\r\n--x--\r\n";
 
 #[tokio::test]
 async fn a_letter_is_taken_apart() {
