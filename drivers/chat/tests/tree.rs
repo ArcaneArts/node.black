@@ -105,6 +105,49 @@ async fn whoever_comes_second_gets_the_next_number() {
     assert_eq!(said, ["Early", "Late"]);
 }
 
+/// Sam names the conversation after the others. For Lee that is Lee's own name.
+#[tokio::test(flavor = "multi_thread")]
+async fn everybody_sees_a_conversation_under_the_names_of_the_others() {
+    let stage = Stage::new().await;
+    let new = json!({
+        "in": "/users/sam", "name": "lee, Dana", "kind": "direct", "input": { "people": ["lee", "dana"] }
+    });
+    let made = stage.ok(&stage.sam, "create", new).await;
+    let at = made["entry"]["ref"].as_str().unwrap().to_owned();
+    let dana = stage.ok(&stage.sam, "users", json!({})).await["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|one| one["name"] == "Dana")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    stage.share(&stage.sam, &at, "lee", "write").await;
+    stage.share(&stage.sam, &at, &dana, "write").await;
+    // Nobody is told that something was shared. What is said is the notice.
+    let notices = async |who| stage.ok(who, "notices", json!({})).await["items"].clone();
+    assert_eq!(notices(&stage.lee).await, json!([]));
+    stage
+        .ok(&stage.sam, "call", send(&at, "The bell is polished"))
+        .await;
+    let name = async |who| stage.ok(who, "get", json!({ "ref": at })).await["name"].clone();
+    assert_eq!(name(&stage.lee).await, "Dana, sam");
+    assert_eq!(name(&stage.dana).await, "lee, sam");
+    // Sam finds it by its path.
+    assert_eq!(name(&stage.sam).await, "lee, Dana");
+    let found = stage.ok(&stage.lee, "find", json!({ "kind": "direct" }));
+    assert_eq!(found.await["items"][0]["name"], "Dana, sam");
+    let told = &notices(&stage.lee).await[0];
+    let said = &told["said"];
+    assert_eq!(told["name"], "Dana, sam");
+    assert_eq!(told["who"]["user"]["name"], "sam");
+    assert_eq!(
+        (&said["text"], &said["values"]["text"]),
+        (&json!("{text}"), &json!("The bell is polished"))
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_direct_message_is_closed_to_whoever_runs_the_organization() {
     let stage = Stage::new().await;

@@ -82,11 +82,7 @@ pub(crate) fn take(conn: &Connection, node: &str, notes: Vec<Note>) -> Result<()
                 set_usage(conn, node, Counted::Inside, &note.usage)
             })?;
         }
-        let sql = "INSERT INTO attached VALUES (?1, ?2) ON CONFLICT DO NOTHING";
-        let mut attach = conn.prepare_cached(sql)?;
-        for blob in &note.blobs {
-            attach.execute(params![node, blob])?;
-        }
+        attach(conn, node, &note.blobs)?;
         say(conn, node, &note.by, note.lines)?;
         tell(conn, node, &note.by, &note.tell)?;
         wake(conn, node, &note.by, &note.wakes)?;
@@ -100,6 +96,29 @@ pub(crate) fn take(conn: &Connection, node: &str, notes: Vec<Note>) -> Result<()
             .execute(params![node, note.number])?;
     }
     Ok(())
+}
+
+/// Remembers that a node's file mentions these blobs.
+pub(crate) fn attach(conn: &Connection, node: &str, blobs: &[Hash]) -> Result<()> {
+    let sql = "INSERT INTO attached VALUES (?1, ?2) ON CONFLICT DO NOTHING";
+    let mut attach = conn.prepare_cached(sql)?;
+    for blob in blobs {
+        attach.execute(params![node, blob])?;
+    }
+    Ok(())
+}
+
+/// Which of these blobs nobody has said yet that this node's file mentions.
+pub(crate) fn not_attached(conn: &Connection, node: &str, blobs: &[Hash]) -> Result<Vec<Hash>> {
+    let sql = "SELECT 1 FROM attached WHERE node = ?1 AND blob = ?2";
+    let mut find = conn.prepare_cached(sql)?;
+    let mut missing = Vec::new();
+    for blob in blobs {
+        if !find.exists(params![node, blob])? {
+            missing.push(*blob);
+        }
+    }
+    Ok(missing)
 }
 
 /// The number of the change that made this revision of what is inside a node.

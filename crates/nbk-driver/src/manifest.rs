@@ -71,6 +71,8 @@ pub struct Kind {
     pub settings: Vec<FieldDef>,
     /// Whether nodes of this kind stay out of lists such as "Shared with me",
     /// because an app of their own shows them, such as a direct message.
+    /// Nobody is told that one was shared with them. Whoever cannot see the folder
+    /// it is in sees it under the names of the other people in it.
     #[serde(default)]
     pub tucked: bool,
     /// For [`SyncWay::Own`]: names at the top of the folder that a backup copies
@@ -276,6 +278,36 @@ pub struct RunnerDef {
     pub id: String,
     /// When it runs.
     pub when: When,
+    /// For [`SyncWay::Own`]: runs beside everything else on the folder, in place
+    /// of keeping everybody waiting until it is done. For something long that
+    /// only reads the folder, such as copying it to another server.
+    ///
+    /// It must not change anything in the folder. What it returns, or saves on
+    /// the way, is saved between two turns, and refused if somebody changed one
+    /// of those records since the run began. Then it is asked again.
+    ///
+    /// It is cut off wherever it is, and asked again soon, when the node is
+    /// settled. In the trash it rests. For any other way of syncing this changes
+    /// nothing, because nobody takes turns there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub beside: bool,
+}
+
+impl RunnerDef {
+    /// A runner that takes turns, if its node has a folder of its own.
+    pub fn new(id: &str, when: When) -> Self {
+        Self {
+            id: id.into(),
+            when,
+            beside: false,
+        }
+    }
+
+    /// Runs [`beside`](RunnerDef::beside) everything else.
+    pub fn beside(mut self) -> Self {
+        self.beside = true;
+        self
+    }
 }
 
 /// When a runner runs.
@@ -652,6 +684,14 @@ impl Kind {
             self.runners.iter().map(|r| &r.id),
             out,
         );
+        for runner in self.runners.iter().filter(|r| r.beside) {
+            if self.sync != SyncWay::Own {
+                let id = &runner.id;
+                out.push(format!(
+                    "{me}: runner {id} is beside the turns at a folder, and there is no folder"
+                ));
+            }
+        }
         unique(
             &format!("{me} notice"),
             self.notices.iter().map(|n| &n.id),

@@ -25,6 +25,7 @@ nbk-calendar = { path = "../../drivers/calendar" }
 nbk-chat = { path = "../../drivers/chat" }
 nbk-files = { path = "../../drivers/files" }
 nbk-formats.workspace = true
+nbk-repository = { path = "../../drivers/repository" }
 nbk-store.workspace = true
 nbk-table = { path = "../../drivers/table" }
 nbk-users = { path = "../../drivers/users" }
