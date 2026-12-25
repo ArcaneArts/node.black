@@ -37,7 +37,7 @@ struct Bits {
 
 impl Bits {
     fn bit(&mut self, on: bool) {
-        if self.used % 8 == 0 {
+        if self.used.is_multiple_of(8) {
             self.bytes.push(0);
             self.used = 0;
         }
@@ -204,9 +204,9 @@ pub fn rowing_past() -> Vec<u8> {
     .paint(HEIGHT);
     let mut before: Vec<Block> = Vec::new();
     let mut film = Vec::new();
-    for n in 0..PICTURES {
+    for (n, way) in WAY.iter().enumerate() {
         let mut now = empty.clone();
-        let (at, near, _) = WAY[n][0];
+        let (at, near, _) = way[0];
         // The boat with its oars, and a little on both sides.
         scene(n).paint_over(&mut now, at, near * 0.5);
         let now = blocks(&now);

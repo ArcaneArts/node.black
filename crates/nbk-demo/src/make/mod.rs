@@ -127,7 +127,9 @@ mod tests {
 
     #[test]
     fn a_letter_has_a_text_a_look_a_picture_and_a_file() {
-        let one = |kind, name, bytes| letter::Enclosed { kind, name, bytes };
+        fn one<'a>(kind: &'a str, name: &'a str, bytes: &'a [u8]) -> letter::Enclosed<'a> {
+            letter::Enclosed { kind, name, bytes }
+        }
         // Every length that has to be filled up in another way.
         for long in [0, 1, 2, 3, 57, 58, 200] {
             let bytes: Vec<u8> = (0..long).collect();

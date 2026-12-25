@@ -120,11 +120,12 @@ pub fn pptx(slides: &[(&str, Vec<&str>)], day: Date) -> Vec<u8> {
             vec![to_layout.clone()],
         ));
     }
-    let kinds: Vec<_> = files.iter().map(|(name, kind, ..)| (name.as_str(), *kind));
+    let kinds = files.iter().map(|(name, kind, ..)| (name.as_str(), *kind));
+    let kinds: Vec<_> = kinds.collect();
     let (types, first) = wrap(
         "ppt/presentation.xml",
         "presentationml.presentation",
-        &kinds.collect::<Vec<_>>(),
+        &kinds,
     );
     let show = format!(
         r#"{HEAD}<p:presentation {open}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>{list}</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>"#
