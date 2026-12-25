@@ -16,6 +16,10 @@ use std::sync::Arc;
 /// come up with the same one.
 const SHORTEST_ID: usize = 16;
 
+/// How many folders can be in each other. A path on a Mac hardly holds more. Without an
+/// end, somebody could make every line in the logs name thousands of folders.
+const DEEPEST: usize = 250;
+
 impl Inner {
     /// A node, as somebody may see it.
     pub fn entry(&self, me: &Me, place: &Place, stored: &Stored) -> Entry {
@@ -272,6 +276,10 @@ impl Inner {
         }
         if at.place.id.as_str() == USERS {
             let why = "only accounts are in here. Add a user instead";
+            return Err(Error::refused(why));
+        }
+        if at.place.up().count() > DEEPEST {
+            let why = format!("there cannot be more than {DEEPEST} folders in each other");
             return Err(Error::refused(why));
         }
         at.in_use(me)

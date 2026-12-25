@@ -125,6 +125,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Whoever writes a comment on something in a repository or a table is the only one who hears of the first answer. The core does not know who wrote a line of code.
 - Undo in a node that syncs its own way, such as a repository, is not built yet.
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
+- A folder's size counts what is in its trash, also for people for whom that is gone. The size of a node counts drafts, so others can see that somebody has one and how long it is.
+- Somebody with Write can move something to a folder where a friend is Admin. The friend can share it with themselves there, and keeps that when it is moved back.
+- An invitation goes on working when the person is given more before they come. Whoever made it could use it. Make a new one if that matters.
 - Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.
 
 ## Editor

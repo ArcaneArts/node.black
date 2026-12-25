@@ -3,7 +3,7 @@
 
 use crate::bag::Bag;
 use crate::{Inner, hold, stored};
-use nbk_core::{Crumb, Error, Gate, NodeId, Reach, Ref, Result, Share, Spot, Time};
+use nbk_core::{Crumb, Error, Gate, NodeId, Reach, Ref, Result, Rev, Share, Spot, Time};
 use nbk_store::Entry;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -12,6 +12,8 @@ use std::sync::{Arc, Mutex};
 /// When the node does, a new one takes its place.
 pub(crate) struct Place {
     pub id: NodeId,
+    /// The revision of the node this was read at.
+    rev: Rev,
     pub name: String,
     pub above: Option<Arc<Place>>,
     pub holds_nodes: bool,
@@ -153,7 +155,10 @@ impl Inner {
     pub fn place(&self, id: &NodeId) -> Result<(Arc<Place>, Entry)> {
         let (turn, kept) = self.places.get(id);
         let entry = self.storage.entry(id.as_str()).map_err(|e| self.wrong(e))?;
-        let place = match kept {
+        // What is kept is forgotten a moment after a change is saved. Until then it
+        // may be older than the entry, and whoever writes back what is in it would
+        // undo that change.
+        let place = match kept.filter(|kept| kept.rev == entry.rev) {
             Some(place) => place,
             None => self.look(turn, id, &entry)?,
         };
@@ -164,8 +169,8 @@ impl Inner {
     pub fn place_of(&self, entry: &Entry) -> Result<Arc<Place>> {
         let id = stored::id(&entry.id)?;
         match self.places.get(&id) {
-            (_, Some(place)) => Ok(place),
-            (turn, None) => self.look(turn, &id, entry),
+            (_, Some(place)) if place.rev == entry.rev => Ok(place),
+            (turn, _) => self.look(turn, &id, entry),
         }
     }
 
@@ -201,6 +206,7 @@ impl Inner {
         let bag = self.storage.settings(id.as_str());
         let place = Arc::new(Place {
             id: id.clone(),
+            rev: entry.rev,
             name: entry.name.clone(),
             above,
             holds_nodes: self.drivers.holds_nodes(&entry.kind),
@@ -234,16 +240,14 @@ impl Inner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nbk_core::Level;
 
-    /// Somebody reads a folder. Before they keep it, it changes and everything
-    /// is forgotten. What they have is old by then, and keeping it would bring
-    /// back access that was just taken away.
-    #[test]
-    fn what_was_read_before_a_change_is_not_kept() {
-        let place = Arc::new(Place {
-            id: "k".parse().unwrap_or_else(|e| panic!("{e}")),
-            name: "k".into(),
-            above: None,
+    fn folder(id: &str, above: Option<Arc<Place>>) -> Arc<Place> {
+        Arc::new(Place {
+            id: id.parse().unwrap_or_else(|e| panic!("{e}")),
+            rev: 1,
+            name: id.into(),
+            above,
             holds_nodes: true,
             limited: false,
             link: None,
@@ -251,7 +255,37 @@ mod tests {
             shares: BTreeMap::new(),
             bag: Bag::default(),
             reaches: Mutex::default(),
-        });
+        })
+    }
+
+    /// Working out who can open something, and letting go of it, must not need
+    /// more memory the deeper it is. That would end the program for everybody.
+    #[test]
+    fn a_very_deep_folder_is_like_any_other() {
+        let sam: NodeId = "sam".parse().unwrap_or_else(|e| panic!("{e}"));
+        let share = Share {
+            level: Level::Write,
+            only_here: false,
+            until: None,
+        };
+        let mut top = folder("top", None);
+        if let Some(top) = Arc::get_mut(&mut top) {
+            top.shares.insert(sam.clone(), share);
+        }
+        let mut at = top;
+        for _ in 0..200_000 {
+            at = folder("k", Some(at));
+        }
+        assert_eq!(at.reach(&sam).here.level(0), Some(Level::Write));
+        drop(at);
+    }
+
+    /// Somebody reads a folder. Before they keep it, it changes and everything
+    /// is forgotten. What they have is old by then, and keeping it would bring
+    /// back access that was just taken away.
+    #[test]
+    fn what_was_read_before_a_change_is_not_kept() {
+        let place = folder("k", None);
         let places = Places::default();
         let (turn, _) = places.get(&place.id);
         places.forget();
