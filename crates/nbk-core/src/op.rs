@@ -482,6 +482,18 @@ operations! {
         base: Option<Rev>,
     }
 
+    /// Uses several actions of a node in one step: all of them, or none. It is one
+    /// change in history, and one to take back. Each action finds what the ones
+    /// before it did. For scripts, imports and AIs.
+    CallAll "call_all" (Changes, Needs::Action, of r#ref) -> CalledAll {
+        /// The node.
+        r#ref: Target,
+        /// What to do, in this order. At most 1000.
+        calls: Vec<OneCall>,
+        /// Refuse if anything in the node changed after this revision.
+        base: Option<Rev>,
+    }
+
     /// Saves changes to records that were made on a device, perhaps a while ago.
     /// They are merged field by field, and the later value stays. Records that
     /// are yours alone, such as how far you have read, need no more than Read.

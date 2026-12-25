@@ -320,6 +320,33 @@ answers! {
         pub change: Option<i64>,
     }
 
+    /// One of several actions in one step.
+    #[serde(deny_unknown_fields)]
+    struct OneCall {
+        /// The action.
+        pub action: String,
+        /// The ID of the record to use it on, if it works on records.
+        #[serde(default)]
+        pub on: Option<String>,
+        /// What the action asks for.
+        #[serde(default)]
+        pub input: Fields,
+        /// A name for what it answers, such as `list`. A later call can say
+        /// `@list` in place of a text, or `@list.id` for a part of the answer.
+        #[serde(default)]
+        pub name: Option<String>,
+    }
+
+    /// What several actions did in one step.
+    struct CalledAll {
+        /// What the driver answered to each.
+        pub replies: Vec<Value>,
+        /// The revision now.
+        pub rev: Rev,
+        /// The number of the change, for taking it back. Null if nothing changed.
+        pub change: Option<i64>,
+    }
+
     /// What came of changes that were made somewhere else.
     struct Merged {
         /// The revision now.

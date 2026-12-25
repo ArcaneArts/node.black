@@ -102,6 +102,11 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
             json!({ "ref": list, "action": "add", "input": { "title": "a" } }),
         ),
         (
+            "call_all",
+            Write,
+            json!({ "ref": list, "calls": [{ "action": "add", "input": { "title": "a" } }] }),
+        ),
+        (
             "merge",
             Write,
             json!({ "ref": list, "base": 0, "changes": [

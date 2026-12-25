@@ -297,6 +297,7 @@ impl Inner {
             Op::Records(it) => Answer::Records(self.query(me, &at()?, it.query, work)?),
             Op::CountRecords(it) => Answer::CountRecords(self.tally(me, &at()?, &it)?),
             Op::Call(it) => Answer::Call(self.call(me, by, &at()?, it, work)?),
+            Op::CallAll(it) => Answer::CallAll(self.call_all(me, by, &at()?, it, work)?),
             Op::Merge(it) => Answer::Merge(self.merge(me, by, &at()?, it, work)?),
             Op::GetStatus(_) => Answer::GetStatus(self.status(me, &at()?, work)?),
 
