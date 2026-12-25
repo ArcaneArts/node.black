@@ -10,8 +10,9 @@ import { type AccountPage, useAccount } from './account.ts';
 import { addressOf, Connect } from './connect.tsx';
 import { Reach } from './map.tsx';
 import { whatHappens } from './removing.ts';
-import { called, covers, flat, isLoose, keptOut, type Spot, used, wayTo, without, withIt } from './reach.ts';
+import { called, covers, flat, insideOf, isLoose, keptOut, type Spot, used, wayTo, without, withIt } from './reach.ts';
 import { SigningIn } from './signing-in.tsx';
+import { Zone } from './zone.tsx';
 import { UndoLine } from './undo-line.tsx';
 import { isIdle, type Way, Ways } from './ways.tsx';
 
@@ -42,7 +43,7 @@ export default function User({ node }: KindScreen) {
 function ConnectHere({ page, changing, onClose, onDone }: { page: AccountPage; changing?: Connection; onClose: () => void; onDone?: (one: Connection) => void }) {
   const { user, own, said, map, who } = page;
   if (!user || !map) return null;
-  return <Connect user={user} map={map} own={(id) => own(id).level} said={said} holds={flat(map).find((one) => one.id === who)?.children.map((one) => one.name) ?? []} {...(changing && { changing })} onClose={onClose} onDone={(one) => onDone?.(one)} />;
+  return <Connect account={{ user, map, own: (id) => own(id).level, said, holds: insideOf(map, who) }} {...(changing && { changing })} onClose={onClose} onDone={(one) => onDone?.(one)} />;
 }
 
 /** What can be done with one connection. The same on its tile and in lists. */
@@ -273,6 +274,7 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
       {usage && usage.quota !== null && total > usage.quota * 0.9 && <Strip tone="attention" title={`${size(Math.max(0, usage.quota - total))} left.`}>New files stop coming in when it is full.</Strip>}
       {devices.length > 0 && <Section title="Devices"><List label="Devices" rows={devices.map(row)} acts={connectionActs} /></Section>}
       {page.self && <SigningIn />}
+      {page.self && <Zone />}
       {manages && (
         <Section title={`Managing ${user.name}`}>
           <ActRow>

@@ -7,8 +7,13 @@ const wire = <T>(page: Page, run: string) => page.evaluate(run) as Promise<T>;
 const field = (page: Page) => page.getByRole('searchbox');
 const results = (page: Page) => page.getByRole('list', { name: 'Results' }).locator('b');
 const bar = (page: Page) => page.getByRole('combobox', { name: 'Search, or do something' });
-/** Waits until exactly these are there. Older ones stay until the answer comes. */
-const only = (page: Page, names: readonly string[]) => page.waitForFunction((want) => JSON.stringify([...document.querySelectorAll('[aria-label=Results] b')].map((one) => one.textContent)) === want, JSON.stringify(names));
+/** Waits until these are there and those are not. Others may be there as well,
+ * because more is made up all the time. Older results stay until the answer
+ * comes, so this cannot look only once. */
+const shows = (page: Page, those: { with: readonly string[]; without?: readonly string[] }) => page.waitForFunction(([yes, no]) => {
+  const names = [...document.querySelectorAll('[aria-label=Results] b')].map((one) => one.textContent);
+  return yes.every((one) => names.includes(one)) && !no.some((one) => names.includes(one));
+}, [those.with, those.without ?? []] as const);
 const query = (page: Page) => Object.fromEntries(new URL(page.url()).searchParams);
 const choose = async (page: Page, ...names: string[]) => {
   await page.getByRole('button', { name: 'Filter' }).click();
@@ -26,7 +31,8 @@ export const SEARCH: Check[] = [
       // What was used last is there before anything is typed.
       await page.getByText('Lately', { exact: true }).last().waitFor();
       await page.keyboard.press('Escape');
-      same(await page.evaluate(() => document.activeElement?.textContent?.startsWith('Search')), true, 'focus goes back');
+      // Focus goes back to where it was, a moment after the bar is gone.
+      await page.waitForFunction(() => document.activeElement?.textContent?.startsWith('Search'));
     },
   },
   {
@@ -61,22 +67,28 @@ export const SEARCH: Check[] = [
   {
     name: 'search: what is typed and what is chosen are the same', at: '/search', on: desktop,
     async run(page) {
+      const says = (text: string) => page.waitForFunction((want) => new URLSearchParams(location.search).get('q') === want, text);
       await field(page).pressSequentially('boats from:dana ');
       await page.getByRole('button', { name: 'From Dana' }).waitFor();
       same(await field(page).inputValue(), 'boats ', 'field');
-      await only(page, ['handbook.md', 'lease 2026.pdf']);
+      await shows(page, { with: ['handbook.md', 'lease 2026.pdf'], without: ['Comment on harbor at dusk.png'] });
       await choose(page, 'Kind', 'File');
-      await page.waitForFunction(() => new URLSearchParams(location.search).get('q') === 'boats kind:file from:dana');
-      // The handbook is Markdown, so it is a note.
-      await only(page, ['lease 2026.pdf']);
+      await says('boats kind:file from:dana');
+      // A page of Markdown is a note.
+      await shows(page, { with: ['lease 2026.pdf'], without: ['handbook.md'] });
       // The address is all of it.
       await page.goto(page.url());
       await page.getByRole('button', { name: 'Kind File' }).waitFor();
-      await only(page, ['lease 2026.pdf']);
+      await shows(page, { with: ['lease 2026.pdf'], without: ['handbook.md'] });
+      // Another of the same takes its place.
+      await page.getByRole('button', { name: 'Kind File' }).click();
+      await page.getByRole('menuitem', { name: 'Note', exact: true }).click();
+      await says('boats kind:note from:dana');
+      await shows(page, { with: ['handbook.md'], without: ['lease 2026.pdf'] });
       await page.getByRole('button', { name: 'Any from' }).click();
       await page.getByRole('button', { name: 'Any kind' }).click();
-      await page.waitForFunction(() => new URLSearchParams(location.search).get('q') === 'boats');
-      await page.waitForFunction(() => document.querySelectorAll('[aria-label=Results] b').length > 2);
+      await says('boats');
+      await shows(page, { with: ['handbook.md', 'lease 2026.pdf', 'Comment on harbor at dusk.png'] });
     },
   },
   {
@@ -136,6 +148,9 @@ export const SEARCH: Check[] = [
   {
     name: 'search: a result opens at the words, and at the page of a PDF', at: '/search?q=slipway', on: desktop,
     async run(page) {
+      // The browser of this check has no viewer for PDFs, and those of people do.
+      // Without one we would draw the pages ourselves.
+      await page.evaluate(() => Object.defineProperty(navigator, 'pdfViewerEnabled', { value: true, configurable: true }));
       await results(page).getByText('lease 2026.pdf').click();
       await page.waitForFunction(() => document.querySelector('iframe')?.src.endsWith('#page=3'));
       await page.goto(new URL('/search?q=%22spare+key%22', page.url()).href);
@@ -143,7 +158,8 @@ export const SEARCH: Check[] = [
       const words = page.locator('.ed-talk-words[data-on]');
       await words.waitFor();
       same((await words.allInnerTexts()).join(''), 'spare key', 'marked');
-      must(await words.first().evaluate((el) => { const { top } = el.getBoundingClientRect(); return top > 40 && top < innerHeight - 40; }), 'the words are not in view');
+      // The page scrolls there by itself.
+      await page.waitForFunction(() => { const top = document.querySelector('.ed-talk-words[data-on]')?.getBoundingClientRect().top ?? 0; return top > 40 && top < innerHeight - 40; });
       same(await page.locator('.ed-talk-face[aria-label="Comment by "]').count(), 0, 'faces for words nobody said something about');
       // Pressing them lets go of them, and the address with them.
       await words.first().click();

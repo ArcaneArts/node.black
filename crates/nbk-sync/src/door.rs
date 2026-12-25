@@ -288,6 +288,7 @@ impl Inner {
                         user,
                         through,
                         really,
+                        name: None,
                     },
                     at: self.clock.now(),
                 });

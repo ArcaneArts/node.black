@@ -267,6 +267,7 @@ fn actions() -> Vec<ActionDef> {
         read("understand", "Read a sentence").input(vec![
             text("text", "Such as: lunch with Dana friday 12:30").required(),
             text("zone", "Time zone"),
+            one_of("clock", "Hours on their clock", &["12", "24"]),
         ]),
         ActionDef::new("add", "Add event").input(with(
             vec![
@@ -278,6 +279,7 @@ fn actions() -> Vec<ActionDef> {
         ActionDef::new("quick_add", "Add from a sentence").input(vec![
             text("text", "Such as: lunch with Dana friday 12:30").required(),
             text("zone", "Time zone"),
+            one_of("clock", "Hours on their clock", &["12", "24"]),
         ]),
         ActionDef::new("change", "Change").on("event").input(with(
             which(),
