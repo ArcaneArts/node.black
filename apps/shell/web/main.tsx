@@ -1,15 +1,18 @@
 // The page of every app. Rust says which app it is and which server it belongs to.
 
-import { go, replace, Start } from '@node-black/app';
+import { browserTab, go, replace, Start } from '@node-black/app';
 import { say } from '@node-black/ui';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
-import { StrictMode, useState } from 'react';
+import { listen } from '@tauri-apps/api/event';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DRIVERS } from '../../web/src/drivers.ts';
 import { closeOnBack, swipeBack } from './back.ts';
+import { First, isFirst } from './first.tsx';
+import { heldDevice } from './held.ts';
 import { type About, about, isPhone, onArrived, phone } from './phone.ts';
 import { afterSignIn, keepShared } from './shared.tsx';
-import { type Place, placeNow, shellAuth, Where } from './start.tsx';
+import { Address, type Place, placeNow, shellAuth } from './start.tsx';
 import { shellWire } from './wire.ts';
 
 const here = await about();
@@ -40,18 +43,29 @@ async function follow(link: string) {
 }
 
 const auth = shellAuth();
+// The engine does not run on phones yet, so nothing there is said to be kept.
+const device = isPhone(here) ? browserTab() : heldDevice({ disk: !here.only });
+/** Only the app with everything in it has folders on the disk. */
+const hasFolders = !isPhone(here) && !here.only;
 
 void afterSignIn(wire);
 
-function Shell({ about, last }: { about: About; last: Awaited<ReturnType<typeof placeNow>> }) {
+function Shell({ about, last, asks }: { about: About; last: Awaited<ReturnType<typeof placeNow>>; asks: boolean }) {
   // Without anybody signed in it begins at the address, so a wrong one is never for good.
   const [place, setPlace] = useState<Place | null>(last?.signed_in ? last : null);
-  if (!place) return <Where app={about.name} last={last?.address} onFound={(found) => { replace(found.invite ? `/invite/${encodeURIComponent(found.invite)}` : '/'); setPlace(found); }} />;
+  const [first, setFirst] = useState(asks);
+  useEffect(() => {
+    if (!hasFolders) return;
+    const stops = [listen('signed-in', () => void isFirst().then(setFirst)), listen('signed-out', () => setFirst(false))];
+    return () => { for (const stop of stops) void stop.then((it) => it()); };
+  }, []);
+  if (!place) return <Address app={about.name} device={device.name} last={last?.address} onFound={(found) => { replace(found.invite ? `/invite/${encodeURIComponent(found.invite)}` : '/'); setPlace(found); }} />;
+  if (first) return <First wire={wire} device={device.name} onDone={() => setFirst(false)} />;
   // Links that somebody copies or sends lead to the server, and not into this app.
   const origin = new URL(place.address).origin;
   const share = isPhone(about) ? (what: { text?: string; url?: string }) => void phone.share(what).catch(() => {}) : null;
-  return <Start key={place.address} wire={wire} auth={auth} origin={origin} share={share} drivers={DRIVERS} {...(about.only ? { only: about.only } : {})} titlebar={about.system === 'macos' ? 'mac' : 'browser'} />;
+  return <Start key={place.address} wire={wire} auth={auth} device={device} origin={origin} share={share} drivers={DRIVERS} {...(about.only ? { only: about.only } : {})} titlebar={about.system === 'macos' ? 'mac' : 'browser'} />;
 }
 
 const root = document.getElementById('root');
-if (root) createRoot(root).render(<StrictMode><Shell about={here} last={await placeNow()} /></StrictMode>);
+if (root) createRoot(root).render(<StrictMode><Shell about={here} last={await placeNow()} asks={hasFolders && (await isFirst())} /></StrictMode>);

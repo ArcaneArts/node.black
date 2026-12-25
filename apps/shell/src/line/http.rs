@@ -82,6 +82,21 @@ fn with(client: ClientBuilder) -> Client {
         .expect("nothing in here depends on the computer")
 }
 
+/// Who answers at an address.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum There {
+    /// A server of ours.
+    Ours {
+        /// What the organization is called, if it tells.
+        name: Option<String>,
+        /// Whether the two understand each other, as [`nbk_core::fits`] says it.
+        fits: std::cmp::Ordering,
+    },
+    /// Something else.
+    Other,
+    Nobody,
+}
+
 /// A server, and who we are there.
 #[derive(Clone)]
 pub(crate) struct Server {
@@ -103,20 +118,36 @@ impl Server {
         Ok(ask)
     }
 
-    /// Whether one of ours answers here, and what the organization is called if it tells.
-    pub(crate) async fn about(&self) -> Reply<Option<String>> {
-        let ask = self.ask(Method::GET, "/auth/about")?;
-        let answer = ask.timeout(Duration::from_secs(8)).send().await?;
-        match read(answer).await {
-            Ok(about) if !about["node_black"].is_null() => {
-                Ok(about["name"].as_str().map(str::to_owned))
-            }
-            Ok(_) => Err(Fail::Unreachable("This is no node.black server".into())),
-            // One from before there was this question says in our words that it does not know it.
-            Err(no) => match self.auth("about", &json!({})).await {
-                Err(Fail::Said(said)) if said["error"] == "not_found" => Ok(None),
-                _ => Err(no),
+    /// Who answers here.
+    pub(crate) async fn about(&self) -> There {
+        let ask = self.ask(Method::GET, "/auth/about");
+        let ask = ask.map(|ask| ask.timeout(Duration::from_secs(8)));
+        let Ok(Ok(answer)) = async { Ok::<_, Fail>(ask?.send().await) }.await else {
+            return There::Nobody;
+        };
+        if [502, 503, 504].contains(&answer.status().as_u16()) {
+            // Something in between is there, and our server is not.
+            return There::Nobody;
+        }
+        if let Ok(about) = read(answer).await
+            && about["node_black"].is_object()
+        {
+            let version = |name: &str| {
+                let said = about["node_black"][name].as_u64();
+                said.and_then(|it| it.try_into().ok()).unwrap_or(1)
+            };
+            return There::Ours {
+                name: about["name"].as_str().map(str::to_owned),
+                fits: nbk_core::fits(version("speaks"), version("since")),
+            };
+        }
+        // One from before there was this question says in our words that it does not know it.
+        match self.auth("about", &json!({})).await {
+            Err(Fail::Said(said)) if said["error"] == "not_found" => There::Ours {
+                name: None,
+                fits: nbk_core::fits(1, 1),
             },
+            _ => There::Other,
         }
     }
 
@@ -456,7 +487,16 @@ mod tests {
                 r#"{"node_black":{"speaks":1},"name":"Tidewater"}"#,
             )
         });
-        assert_eq!(new.about().await, Ok(Some("Tidewater".into())));
+        let ours = |name: Option<&str>, fits| There::Ours {
+            name: name.map(str::to_owned),
+            fits,
+        };
+        use std::cmp::Ordering::{Equal, Greater, Less};
+        assert_eq!(new.about().await, ours(Some("Tidewater"), Equal));
+        let newer = answers(|_| ("200 OK", r#"{"node_black":{"speaks":9000,"since":8000}}"#));
+        assert_eq!(newer.about().await, ours(None, Greater));
+        let older = answers(|_| ("200 OK", r#"{"node_black":{"speaks":0,"since":0}}"#));
+        assert_eq!(older.about().await, ours(None, Less));
         // It knows no `GET` there, and says so without a word.
         let old = answers(|line| match line.starts_with("GET") {
             true => ("405 Method Not Allowed", ""),
@@ -465,15 +505,21 @@ mod tests {
                 r#"{"error":"not_found","what":"/auth/about"}"#,
             ),
         });
-        assert_eq!(old.about().await, Ok(None));
+        assert_eq!(old.about().await, ours(None, Equal));
         for body in ["<h1>It works!</h1>", "{}"] {
             let page: fn(&str) -> _ = match body {
                 "{}" => |_| ("200 OK", "{}"),
                 _ => |_| ("200 OK", "<h1>It works!</h1>"),
             };
-            let other = answers(page).about().await;
-            assert!(matches!(other, Err(Fail::Unreachable(_))), "{other:?}");
+            assert_eq!(answers(page).about().await, There::Other, "{body}");
         }
+        let resting = answers(|_| ("502 Bad Gateway", "<h1>502</h1>"));
+        assert_eq!(resting.about().await, There::Nobody);
+        let nobody = Server {
+            address: Url::parse("http://127.0.0.1:9").unwrap(),
+            ..resting
+        };
+        assert_eq!(nobody.about().await, There::Nobody);
     }
 
     /// A server that takes uploads the way ours does, and hangs up in the middle of the parts it is

@@ -29,7 +29,10 @@
           "permissions": [
             "desktop:allow-bring",
             "desktop:allow-on-disk",
-            "desktop:allow-show"
+            "desktop:allow-show",
+            "desktop:allow-first",
+            "desktop:allow-room",
+            "desktop:allow-keep-here"
           ]
         },
         {

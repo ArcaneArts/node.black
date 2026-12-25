@@ -12,6 +12,7 @@ mod notices;
 mod tray;
 
 use crate::{line, links};
+pub(crate) use nbk_desktop::computer;
 use nbk_desktop::{Opens, Show};
 use std::path::Path;
 use tauri::{App, AppHandle, Builder, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, Wry};
@@ -117,13 +118,15 @@ pub(crate) fn open(app: &AppHandle, link: &str) {
 }
 
 /// Somebody is signed in, and this is what their computer holds. The tray, the folders and the
-/// notices are about that from now on. The device has to be started.
-#[allow(dead_code, reason = "the shell signs in with the web app in it")]
-pub(crate) fn follow(app: &AppHandle, device: Option<nbk_sync::Device>) {
-    app.state::<desk::Desk>().follow(device.map(|device| {
+/// notices are about that from now on. The device has to be started. With nothing, nobody is, and
+/// an error says why there is no device although somebody is.
+pub(crate) fn follow(app: &AppHandle, device: Result<Option<nbk_sync::Device>, String>) {
+    let engine = |device| {
         let engine = nbk_desktop::Real::new(device, desk::moment);
         std::sync::Arc::new(engine) as std::sync::Arc<dyn nbk_desktop::Engine>
-    }));
+    };
+    app.state::<desk::Desk>()
+        .follow(device.map(|device| device.map(engine)));
 }
 
 /// Shows an address in the window of the app.
@@ -134,12 +137,12 @@ pub(crate) fn go(app: &AppHandle, to: &str) {
     show(app);
 }
 
-/// Syncs a folder somebody chose, and says what came of it.
+/// Syncs a folder somebody chose, and says what came of it. Gives its name in the tree.
 pub(crate) fn bring(
     app: &AppHandle,
     folder: &Path,
     into: Option<&nbk_core::NodeId>,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let name = folder
         .file_name()
         .unwrap_or(folder.as_os_str())
@@ -172,7 +175,7 @@ pub(crate) fn bring(
         },
     };
     notices::show(app, one);
-    done.map(|_| ())
+    done.map(|it| it.name)
 }
 
 /// What somebody has in front of them, if it is this app.

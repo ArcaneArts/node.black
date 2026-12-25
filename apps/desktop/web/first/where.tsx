@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from 'react';
 export interface Found {
   /** Such as `https://files.example.org`. */
   address: string;
+  /** What the organization is called, if the server tells. */
+  name: string | null;
   /** Whether what the two say to each other is protected on the way. */
   safe: boolean;
   /** The code, if it was an invitation. */
@@ -43,15 +45,17 @@ const hostOf = (address: string): string => {
 };
 
 /** Goes over the whole window. Belongs in `Ui`, like the pages for signing in. */
-export function Where({ app, device, finds, onFound }: {
+export function Where({ app, device, last, finds, onFound }: {
   /** What the app is called. */
   app: string;
   /** `this Mac` */
   device: string;
+  /** The address this app belonged to before. */
+  last?: string | undefined;
   finds: Finds;
   onFound: (found: Found) => void;
 }) {
-  const [typed, setTyped] = useState('');
+  const [typed, setTyped] = useState(last ?? '');
   const [open, setOpen] = useState<Found | null>(null);
   const [old, setOld] = useState<{ is: 'server_old' | 'app_old'; address: string } | null>(null);
   const [round, setRound] = useState(0);

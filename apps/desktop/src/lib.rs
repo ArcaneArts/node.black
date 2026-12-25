@@ -7,6 +7,7 @@
 //! It reaches the sync engine through one trait, [`Engine`]. [`StandIn`] is one without a server,
 //! for tests and for looking at the tray.
 
+mod computer;
 mod engine;
 mod icon;
 mod keep;
@@ -19,6 +20,7 @@ mod spot;
 mod stand_in;
 mod tray;
 
+pub use computer::{computer, free};
 pub use engine::*;
 pub use icon::{FRAMES, Ink, draw};
 pub use keep::{Kept, Pause};

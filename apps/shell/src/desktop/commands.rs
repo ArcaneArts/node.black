@@ -5,6 +5,7 @@
 //! hears of that at once on Windows, needs the same list, and waits for itself for good.
 
 use super::{desk::Desk, tray};
+use crate::line;
 use nbk_desktop::{Does, Pause, Tray};
 use std::path::PathBuf;
 use tauri::{
@@ -20,6 +21,12 @@ fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+/// Does something that waits, for the server or for a person, without holding up the other
+/// commands. On a computer with two cores, two of them would be all there are.
+fn waits<T>(work: impl FnOnce() -> T) -> T {
+    tokio::task::block_in_place(work)
+}
+
 /// A small plugin, so that its commands have a list of their own.
 pub(super) fn plugin() -> TauriPlugin<Wry> {
     Builder::new("desktop")
@@ -32,6 +39,9 @@ pub(super) fn plugin() -> TauriPlugin<Wry> {
             bring,
             on_disk,
             show,
+            first,
+            room,
+            keep_here,
             open_app,
             open_folder,
             close,
@@ -74,6 +84,10 @@ fn pause(desk: State<'_, Desk>, long: Option<Pause>) -> Done {
 /// Does what is on a button. Not on the main thread: a dialog that waits would stop everything.
 #[tauri::command(async)]
 fn does(app: AppHandle, desk: State<'_, Desk>, what: Does) -> Done {
+    waits(|| do_it(app, &desk, what))
+}
+
+fn do_it(app: AppHandle, desk: &Desk, what: Does) -> Done {
     let done = match what {
         Does::SignIn => {
             super::go(&app, "/");
@@ -127,12 +141,42 @@ fn pick(app: &AppHandle, title: &str) -> Option<PathBuf> {
 }
 
 /// Asks for a folder and syncs it: into a place in the tree, or into this person's own folder.
+/// Gives its name there, or nothing if they changed their mind.
 #[tauri::command(async)]
-fn bring(app: AppHandle, into: Option<nbk_core::NodeId>) -> Done {
-    match pick(&app, "Which folder?") {
-        Some(folder) => super::bring(&app, &folder, into.as_ref()),
-        None => Ok(()),
+fn bring(app: AppHandle, into: Option<nbk_core::NodeId>) -> Done<Option<String>> {
+    waits(|| {
+        let folder = pick(&app, "Which folder?");
+        let brought = folder.map(|folder| super::bring(&app, &folder, into.as_ref()));
+        brought.transpose()
+    })
+}
+
+/// Whether to ask this person now what should always be on this computer.
+#[tauri::command(async)]
+fn first(app: AppHandle, desk: State<'_, Desk>) -> bool {
+    line::user(&app).is_some_and(|user| !desk.has_asked(&user))
+}
+
+/// How many bytes are free where the folders are. Nothing if the system does not say.
+#[tauri::command(async)]
+fn room(app: AppHandle, desk: State<'_, Desk>) -> Option<u64> {
+    nbk_desktop::free(&desk.root(&app).ok()?)
+}
+
+/// What they chose, and whether the app starts with the computer.
+#[tauri::command(async)]
+fn keep_here(
+    app: AppHandle,
+    desk: State<'_, Desk>,
+    nodes: Vec<nbk_core::NodeId>,
+    starts: bool,
+) -> Done {
+    let user = line::user(&app).ok_or("You are signed out")?;
+    waits(|| desk.keep_here(user, &nodes))?;
+    if starts {
+        app.autolaunch().enable().map_err(text)?;
     }
+    Ok(())
 }
 
 /// Which nodes are folders on this disk, for the page of the app.

@@ -21,7 +21,7 @@ export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-$HOME/.android/avd}
 emulator=$!
 export PATH="$sdk/platform-tools:$PATH"
 # Something that answers like a server.
-node -e 'require("http").createServer((_, a) => a.setHeader("content-type", "application/json").end(`{"node_black":1,"name":"Tidewater"}`)).listen(4790)' &
+node -e 'require("http").createServer((_, a) => a.setHeader("content-type", "application/json").end(`{"node_black":{"speaks":1,"since":1},"name":"Tidewater"}`)).listen(4790)' &
 # Gone for good before this ends, because the next one may follow at once.
 trap 'adb emu kill > /dev/null 2>&1 || true; timeout 60 tail --pid=$emulator -f /dev/null || true; kill $(jobs -p) 2> /dev/null || true; sleep 2' EXIT
 
