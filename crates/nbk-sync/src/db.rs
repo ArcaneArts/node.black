@@ -144,8 +144,8 @@ CREATE TABLE kinds (
 ) STRICT, WITHOUT ROWID;
 ",
     "
--- Whether the server said that we are signed out. Then nothing is shown until the
--- same person is back.
+-- 1 if the server said that we are signed out. Then nothing is shown until the same
+-- person is back. 2 if we were cut off, and the copies of what it has are removed.
 ALTER TABLE about ADD COLUMN out INTEGER NOT NULL DEFAULT 0;
 
 -- Contents that an app gave us, until the server has something that mentions
@@ -282,6 +282,14 @@ impl Db {
             self.dropped.store(true, Ordering::Release);
         }
         Ok((done, touched))
+    }
+
+    /// Makes sure that nothing of what was deleted is left in the file or next to it.
+    pub fn scrub(&self) -> Result<()> {
+        let conn = hold(&self.writer);
+        // Fails if somebody is reading, and then the next time does it.
+        conn.pragma_update_and_check(None, "wal_checkpoint", "truncate", |_| Ok(()))?;
+        Ok(())
     }
 
     /// Looks at the file as it is at one moment. Never waits for a write.
