@@ -5,21 +5,22 @@ use super::zip::zip;
 use jiff::civil::Date;
 use std::fmt::Write;
 
-const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
+pub(super) const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
 const TYPES: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
-const LINKS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
-const OFFICE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+pub(super) const LINKS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+pub(super) const OFFICE: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const WORD: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const EXCEL: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const FORMAT: &str = "application/vnd.openxmlformats-officedocument";
 
-fn safe(text: &str) -> String {
+pub(super) fn safe(text: &str) -> String {
     let text = text.replace('&', "&amp;").replace('<', "&lt;");
     text.replace('>', "&gt;").replace('"', "&quot;")
 }
 
 /// The two files that say what the others are.
-fn wrap(main: &str, kind: &str, more: &[(&str, &str)]) -> (String, String) {
+pub(super) fn wrap(main: &str, kind: &str, more: &[(&str, &str)]) -> (String, String) {
     let mut types = format!(
         r#"{HEAD}<Types xmlns="{TYPES}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/{main}" ContentType="{FORMAT}.{kind}.main+xml"/>"#
     );
