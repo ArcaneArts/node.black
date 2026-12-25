@@ -2,6 +2,7 @@
 
 mod contract;
 mod life;
+mod screens;
 mod sending;
 mod sorting;
 mod syncing;

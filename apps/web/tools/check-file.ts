@@ -129,7 +129,7 @@ export const FILE: Check[] = [
       // A busy machine may be too slow for two taps to count as one.
       const client = await page.context().newCDPSession(page);
       await until(page, async () => {
-        for (const type of ['touchStart', 'touchEnd', 'touchStart', 'touchEnd'] as const) await client.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? [{ x, y }] : [] });
+        await Promise.all((['touchStart', 'touchEnd', 'touchStart', 'touchEnd'] as const).map((type) => client.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? [{ x, y }] : [] })));
         await page.waitForTimeout(350);
         return (await level(page)) === 'whole';
       }, 'two taps do not zoom out');
@@ -179,10 +179,10 @@ export const FILE: Check[] = [
       const now = await textOf(page);
       await page.getByRole('button', { name: 'Bring this back' }).click();
       await until(page, async () => (await textOf(page)) !== now, 'the text is the same');
-      await page.locator('.cm-content', { hasText: 'Boathouse booking' }).waitFor();
+      await page.locator('.nb-canvas .cm-content', { hasText: 'Boathouse booking' }).waitFor();
       await page.getByRole('button', { name: 'Undo' }).click();
       await until(page, async () => (await textOf(page)) === now, 'it is not undone');
-      await page.locator('.cm-content', { hasText: 'Launch brief' }).waitFor();
+      await page.locator('.nb-canvas .cm-content', { hasText: 'Launch brief' }).waitFor();
     },
   },
   {
@@ -210,7 +210,7 @@ export const FILE: Check[] = [
       await writeAfter(page, 'Payments. Dana still', ' Mine.');
       const text = await textOf(page);
       await wire(page, 'write', { ref: 'node:brief', text: text.replace('# Launch brief', '# Launch plan') }, 'dana');
-      await page.locator('.cm-content', { hasText: 'Launch plan' }).waitFor();
+      await page.locator('.nb-canvas .cm-content', { hasText: 'Launch plan' }).waitFor();
       await until(page, async () => { const now = await textOf(page); return now.includes('# Launch plan') && now.includes('one season. Mine.'); }, `it says ${await textOf(page)}`);
       // The same line, at the same moment.
       await writeAfter(page, 'Payments. Dana still', ' Again.');
@@ -218,13 +218,13 @@ export const FILE: Check[] = [
       await page.getByText('Yours is beside it, as launch brief, Sam.md').waitFor();
       must((await textOf(page)).includes('two seasons.'), 'Dana lost their words');
       must((await textOf(page, '/projects/api/launch brief, Sam.md')).includes('one season. Mine. Again.'), 'Sam lost their words');
-      await page.locator('.cm-content', { hasText: 'two seasons.' }).waitFor();
+      await page.locator('.nb-canvas .cm-content', { hasText: 'two seasons.' }).waitFor();
     },
   },
   {
     name: 'file: typing without a connection arrives later, all of it', at: BRIEF, on: desktop,
     async run(page) {
-      await page.locator('.cm-content').waitFor();
+      await page.locator('.nb-canvas .cm-content').waitFor();
       await plug(page, false);
       await page.getByText('No connection.').waitFor();
       await writeAfter(page, 'Payments. Dana still', ' One.');
@@ -240,8 +240,8 @@ export const FILE: Check[] = [
   {
     name: 'file: with only Read, nothing looks as if it could change', at: '/at/handbook.md?me=lee', on: desktop,
     async run(page) {
-      await page.locator('.cm-content').waitFor();
-      same(await page.locator('.cm-content').getAttribute('contenteditable'), 'false', 'editable');
+      await page.locator('.nb-canvas .cm-content').waitFor();
+      same(await page.locator('.nb-canvas .cm-content').getAttribute('contenteditable'), 'false', 'editable');
       await page.getByText('You can read this. Commenting needs Write.').waitFor();
       same(await page.getByRole('textbox', { name: /comment/ }).count(), 0, 'fields for comments');
       await slider(page).focus();
@@ -299,7 +299,7 @@ export const FILE: Check[] = [
   {
     name: 'file: 342 versions, one after the other', at: '/at/handbook.md', on: desktop, alone: true,
     async run(page) {
-      await page.locator('.cm-content').waitFor();
+      await page.locator('.nb-canvas .cm-content').waitFor();
       await slider(page).focus();
       const start = Date.now();
       for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowLeft');
