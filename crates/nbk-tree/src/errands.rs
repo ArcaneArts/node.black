@@ -84,6 +84,8 @@ pub(crate) struct Grant {
     of: String,
     /// The last change there was. What happened before is none of its business.
     since: i64,
+    /// The change that they turned it on with. It ends when that is taken back.
+    change: Option<i64>,
 }
 
 /// What a driver wants to change about who stands behind its node, once it was
@@ -264,6 +266,7 @@ impl Inner {
             places: open,
             of: signature(after)?,
             since: since.map_err(|e| self.wrong(e))?,
+            change: None,
         })))
     }
 
@@ -288,15 +291,26 @@ impl Inner {
         Ok(())
     }
 
-    /// Keeps who stands behind a node. When this returns, nothing is saved any more
-    /// for whoever did before.
-    pub fn stand(&self, node: &NodeId, standing: &Standing) -> Result<()> {
+    /// Nobody stands behind a node any more, if somebody takes back the change that
+    /// they turned it on with. Taking that back in turn does not turn it on again.
+    pub fn not_turned_on(&self, node: &NodeId, back: &[Changed]) -> Result<()> {
+        let with = self.grant(node)?.and_then(|grant| grant.change);
+        match back.iter().any(|changed| Some(changed.number) == with) {
+            true => self.stand(node, Standing::Down, None),
+            false => Ok(()),
+        }
+    }
+
+    /// Keeps who stands behind a node, and with which change they said so. When
+    /// this returns, nothing is saved any more for whoever did before.
+    pub fn stand(&self, node: &NodeId, standing: Standing, change: Option<i64>) -> Result<()> {
         let grant = match standing {
-            Standing::Behind(grant) => Some(grant),
+            Standing::Behind(grant) => Some(Grant { change, ..*grant }),
             Standing::Down => None,
         };
         let wrong = |e| Error::broken(format!("who stands behind a node cannot be kept: {e}"));
-        let value = grant.map(serde_json::to_value).transpose().map_err(wrong)?;
+        let value = grant.as_ref().map(serde_json::to_value);
+        let value = value.transpose().map_err(wrong)?;
         let keep = Keep {
             kind: GRANT.into(),
             key: node.to_string(),
@@ -308,7 +322,7 @@ impl Inner {
             let kept = self.storage.keep(vec![keep]);
             kept.map_err(|e| self.wrong(e))?;
         }
-        let places = grant.map(|grant| grant.places.clone());
+        let places = grant.map(|grant| grant.places);
         hold(&self.listening).set(node, places.unwrap_or_default());
         Ok(())
     }

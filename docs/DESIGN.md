@@ -413,7 +413,7 @@ An automation adds a row in one place because a mail arrived in another. It has 
 - **They turn on what they have seen.** Whoever does says which revision that was. If anybody changed what it goes by since, they are told and look again. What it writes down about its own work does not count.
 - **It does exactly what they turned on.** What it goes by is compared at every step, and once more right before anything is saved. If anybody changed a word of it, with an action, on a device or with undo, it does nothing until somebody turns it on again. Then it has what that person has. So changing an automation gives nobody what its owner has.
 - **Set off by hand,** it also does no more than each of those who had a hand in that.
-- **Undo never turns one on.** Who stands behind it is not in the history. It is kept beside the tree, and goes with the node.
+- **Undo never turns one on.** Who stands behind it is not in the history. It is kept beside the tree, and goes with the node. Taking back that somebody turned it on turns it off, for good: whoever wants it on says so again.
 - **An avatar** can be chosen in place of oneself, by its Admins and for as long as they are. That is for an automation that should outlive its owner.
 - Nobody can turn one on while they act as somebody else, and one cannot turn on another.
 - History says "Dana, through Mail to bugs". Whoever sees that it did something sees its name, like that of an AI on an account. What it does was not Dana, so Dana is told.

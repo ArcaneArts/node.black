@@ -383,13 +383,13 @@ impl Life {
         if undone["changes"] != json!([change]) {
             return self.wrong(format!("action {action} cannot be taken back: {undone}"));
         }
-        self.is_like(who, before, &format!("after undoing action {action}"))
+        self.is_like_but_on(who, before, &format!("after undoing action {action}"))
             .await;
         let again = self.undo(who, &undone["by"]).await;
         if again["changes"] != undone["by"] {
             return self.wrong(format!("undoing action {action} cannot be undone: {again}"));
         }
-        self.is_like(
+        self.is_like_but_on(
             who,
             after,
             &format!("after undoing the undo of action {action}"),
@@ -397,8 +397,36 @@ impl Life {
         .await;
     }
 
+    /// The same, but for who stands behind it. That is nothing undo brings back, so
+    /// what the driver works out from it can be another.
+    async fn is_like_but_on(&mut self, who: &Caller, expected: &State, when: &str) {
+        if self.kind.acts_by.is_empty() {
+            return self.is_like(who, expected, when).await;
+        }
+        let now = self.seen(who).await;
+        let (now, expected) = (self.written(&now), self.written(expected));
+        self.are_like(&now, &expected, when);
+    }
+
+    /// Everything but what the driver works out.
+    fn written(&self, state: &State) -> State {
+        let mut state = state.clone();
+        for def in &self.kind.records {
+            let all = state.get_mut(&format!("records of {}", def.id));
+            let all = all.and_then(Value::as_array_mut).into_iter().flatten();
+            for fields in all.filter_map(|record| record["fields"].as_object_mut()) {
+                fields.retain(|id, _| !def.fields.iter().any(|f| f.worked_out && f.id == *id));
+            }
+        }
+        state
+    }
+
     async fn is_like(&mut self, who: &Caller, expected: &State, when: &str) {
         let now = self.seen(who).await;
+        self.are_like(&now, expected, when);
+    }
+
+    fn are_like(&mut self, now: &State, expected: &State, when: &str) {
         let parts = expected
             .iter()
             .filter(|(part, was)| now.get(*part) != Some(was));
