@@ -230,4 +230,7 @@ impl Storage for Hooked {
     fn last_change(&self) -> Result<i64> {
         self.store.last_change()
     }
+    fn moves(&self, node: &str) -> Result<Vec<Changed>> {
+        self.store.moves(node)
+    }
 }
