@@ -49,6 +49,7 @@ Then it answers questions. Only the manifest is required.
 | `run` | A runner's time has come |
 | `export`, `import` | A record becomes a file on disk, or a file on disk was edited |
 | `scrape` | The search index needs the text of one item |
+| `names` | The search index wants to find files the driver lists, such as those of a repository |
 | `stats` | Someone looks at the node's numbers |
 | `health` | Monitoring asks whether it is working |
 | `kind` | People define the fields themselves, as in a table |
@@ -77,6 +78,8 @@ Most drivers use none of these.
 **Fields that people define.** A table's columns are records in the table itself. `kind` turns them into the kind of that one table, and everything else is checked by it. So adding a column has undo, history and sync like any other change.
 
 **Fields that are worked out.** The result of a formula is not stored, so it is never out of date. `show` adds it when somebody looks.
+
+**Fields that only keep count.** A driver may write something of its own with every change, such as when a record was last changed. `FieldDef::keeps_count` says so. Without it only the last change of a record can be undone, because each older one finds that this field was changed since. With it, undo looks past the field and leaves it as it is. It is never for something people set: undo would write over that without a word. The kit refuses it on a field that an action takes.
 
 **Telling people.** An outcome can carry notices for one person, for the Admins, for everyone who can open the node, or for those of them who are here right now. Before a notice reaches somebody, the driver is asked whether they want it, and can look at what they chose. Whoever did the thing is not told, but an AI on your account was not you. If one outcome has several notices about the same thing, each person gets the first that is for them. A notice can carry a file, and an invitation can reach somebody who cannot open the node.
 
@@ -108,6 +111,8 @@ Most drivers use none of these.
 **A folder of its own.** A repository is a real folder on the server that Git works on. That folder and the records cannot be saved in one step, so the driver has `settle`: look at the folder, and return what the records have not heard. It runs after a push, after an action that went wrong, at every start and after a restore, and doing it twice changes nothing. Whoever pushed gets the end of the answer when the records are in line, or after ten seconds. Actions, runners and `settle` take turns on such a node. Two things never wait for a turn: requests in its own protocol, because one can take as long as a slow connection, and actions that need only Read and change nothing. Actions and pushes that changed the folder are taken back by the driver, in `undo`.
 
 **Other servers.** The core opens every connection. When someone types a password, the core keeps it and gives the driver a stand-in, a text that means nothing. Sent through the connection, it turns into the real one on the way out, also inside Base64, and only once the connection is protected. A driver can use a password and never see it. An address that a stranger wrote, such as a picture in a mail, is fetched in another way that never reaches this network. How this is kept is in [DESIGN.md](DESIGN.md#other-servers).
+
+**Other forms of a file.** A driver can list them below the node, with `list` and `read`: `text.md` is the same as Markdown, for AIs and for search. Whoever reads the node and asks for `md` gets that one, through every door. For something it lists itself, the form is below its path, as `main/report.docx/text.md`. For a record it is `event/ev1/text.md`. A record without one is given as its file on disk, inside a block of code.
 
 ## Asking for records
 

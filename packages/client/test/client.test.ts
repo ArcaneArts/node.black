@@ -191,7 +191,7 @@ test('changes made without a connection arrive later, in order and once', async 
   assert.equal(client.onTheWay().length, 0);
   assert.ok(names(list.now())?.includes('three.md'));
   const { items } = await wire.run('history', { ref: 'node:readme' });
-  assert.deepEqual(items.slice(0, 3).map((one) => one.said[0]?.values.name), ['three.md', 'two.md', 'one.md']);
+  assert.deepEqual(items.slice(0, 3).map((one) => one.name), ['three.md', 'two.md', 'one.md']);
   assert.deepEqual(problems, []);
 });
 
@@ -357,6 +357,25 @@ test('being signed out, or a full server, throws nothing away', async (t) => {
   await calm();
   assert.equal((await real.run('read', { ref: 'node:readme' })).text, 'half a sentence');
   assert.deepEqual([third.problems, await keep.all('change:')], [[], []]);
+});
+
+test('comments waiting together keep distinct identities until the server answers', async (t) => {
+  const wire = standIn();
+  const { client } = open(t, { wire });
+  const ref = 'node:readme';
+  const comments = await look(t, client, 'comments', { ref });
+  wire.plug(false);
+  const waiting = ['First', 'Second'].map((text) => client.do('comment', { ref, text }).done);
+  const items = () => comments.now().data?.items ?? [];
+  const ids = items().map((one) => one.id);
+  assert.equal(new Set(ids).size, 2);
+  assert.equal(new Set(items().flatMap((one) => one.remarks.map((remark) => remark.id))).size, 2);
+  await calm();
+  assert.deepEqual(items().map((one) => one.id), ids);
+  wire.plug(true);
+  await Promise.all(waiting);
+  await calm();
+  assert.deepEqual(items().map((one) => one.remarks[0]?.text), ['First', 'Second']);
 });
 
 test('if the answer gets lost, the change is still made only once', async (t) => {

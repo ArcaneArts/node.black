@@ -152,6 +152,12 @@
   .ed-h1 { font-size: 27px; }
   .ed-menu button, .ed-bubble button { height: 44px; font-size: 16px; }
   .ed-bubble input { height: 44px; font-size: 16px; }
+  .nb-compose-writing .ed-offers.cm-tooltip-autocomplete {
+    /* Stay above the whole draft, even with the caret on its last line. */
+    position: absolute !important; top: auto !important; bottom: calc(100% + 10px); left: 0 !important;
+    background: var(--panel);
+  }
+  .nb-compose-writing .ed-offers.cm-tooltip-autocomplete > ul { max-height: min(296px, 40dvh); min-width: min(250px, 100vw - 80px); max-width: calc(100vw - 80px); }
   .ed-editor .ed-offers.cm-tooltip-autocomplete > ul > li { padding: 11px 12px; font-size: 16px; }
   .ed-add-column { right: -6px; }
 }
@@ -258,6 +264,9 @@
 }
 
 /* A comment or a message */
+/* Keep the suggestions outside the scrolling text on WebKit, where
+   CodeMirror positions them absolutely instead of fixing them to the page. */
+.ed-small.ed-page > .cm-scroller { max-height: 40dvh; overflow: auto; }
 .ed-small.ed-small { font: inherit; line-height: 20px; }
 .ed-small.ed-small .cm-content { max-width: none; padding: 5px 0; }
 .ed-small .ed-line { padding-left: calc(8px + var(--quotes, 0) * 14px + var(--in, 0) * 22px); padding-right: 8px; }

@@ -44,7 +44,7 @@ mod web;
 
 pub use door::{Door, Settings};
 pub use input::{needs_some as needs_input, read_input};
-pub use serve::serve;
+pub use serve::{serve, serve_and_tell};
 pub use web::Web;
 
 /// What the doors keep for a password, under the name `password` in

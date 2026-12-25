@@ -25,7 +25,7 @@ export function SignIn({ auth, onIn, why }: { auth: Auth; onIn: () => void; why?
   return (
     <Front title="Sign in" {...(why && { note: why })}>
       <Form
-        fields={[{ id: 'user', name: 'Name', holds: 'text', required: true, fills: 'username', help: 'The name of your folder, such as sam' }, PASSWORD]}
+        fields={[{ id: 'user', name: 'Name', holds: 'text', required: true, fills: 'username', help: 'The short one you picked, such as sam' }, PASSWORD]}
         does="Sign in"
         onSave={async ({ user, password }) => {
           try {

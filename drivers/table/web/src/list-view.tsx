@@ -5,7 +5,7 @@
 import { Canvas, count, Faces, Tag, useWords } from '@node-black/ui';
 import { Check, ChevronRight } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { smallOf } from './card.ts';
+import { type Small, smallOf } from './card.ts';
 import { Pill } from './cell.tsx';
 import { choiceOf } from './change.ts';
 import type { Lines } from './lines.ts';
@@ -71,7 +71,10 @@ export function ListView({ label, lines, store, columns, grouped, names, now, ma
     setAt(id);
     const [el, line] = [box.current, lines.at.get(id) ?? 0];
     if (el) el.scrollTop = Math.min(line * height, Math.max(el.scrollTop, (line + 1) * height - el.clientHeight));
-    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }));
+    // At once, if it is drawn: whoever presses down and Space quickly must not
+    // tick off the line before. One that is far away is drawn first.
+    const focus = () => { const line = box.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`); line?.focus({ preventScroll: true }); return line !== null && line !== undefined; };
+    if (!focus()) requestAnimationFrame(focus);
   };
 
   return (
@@ -121,12 +124,12 @@ export function ListView({ label, lines, store, columns, grouped, names, now, ma
 }
 
 // inside a canvas: one line of the list
-function ListLine({ id, depth, has, open, row, small, style, first, ticks, may, phone, onTick, onOpen, onFold, onRows }: {
-  id: string; depth: number; has: number; open: boolean; row: Row | undefined; small: ReturnType<typeof smallOf> | undefined; style: { top: number; height: number }; first: boolean; ticks: boolean; may: boolean; phone: boolean;
+export function ListLine({ id, depth, has, open, row, small, about, style, first, ticks, may, phone, onTick, onOpen, onFold, onRows }: {
+  id: string; depth: number; has: number; open: boolean; row: Row | undefined; small: Small | undefined; /** Said after its day, such as the table it is in. */ about?: string; style: { top?: number; height: number }; first: boolean; ticks: boolean; may: boolean; phone: boolean;
   onTick: (id: string, done: boolean) => void; onOpen: (id: string) => void; onFold: (what: 'open' | 'shut', id: string) => void; onRows: (ids: readonly string[], at: { x: number; y: number }) => void;
 }) {
   const done = row?.done === true;
-  const note = [small?.when, small?.subtasks].filter((one) => one !== undefined).join(', ');
+  const note = [small?.when, small?.subtasks, about].filter((one) => one !== undefined).join(', ');
   return (
     <div role="listitem" className="tb-line-of" style={{ ...style, '--deep': depth }} data-done={done || undefined} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onRows([id], { x: e.clientX, y: e.clientY }); }}>
       {ticks && <button type="button" className="tb-tick" role="checkbox" tabIndex={-1} aria-checked={done} aria-label={`Done: ${small?.name ?? ''}`} disabled={!may} onClick={() => onTick(id, !done)}>{done && <Check size={12} strokeWidth={3} aria-hidden />}</button>}

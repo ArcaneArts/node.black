@@ -16,6 +16,8 @@ cargo run --release -p nbk-cli -- serve                 prints an address, and a
 cargo run --release -p nbk-cli -- demo                  the same on a made-up organization, with people to sign in as
 ```
 
+With `--lan` phones and other computers in the same network can reach it, and it says at which addresses.
+
 To look around without a server: `pnpm install`, then `pnpm --dir apps/web dev`. That opens a made-up organization. [More about it](packages/app/README.md#trying-it).
 
 - [Decisions and notes](docs/DECISIONS.md): what is settled, what is assumed, and the open questions. Start here.

@@ -1,6 +1,7 @@
 //! What a driver can reach during one call: one node, through the eyes of one
 //! person.
 
+use crate::ahead::Ahead;
 use crate::contents::{Slowly, Waiting};
 use crate::drivers::{Known, OWNER};
 use crate::find::Found;
@@ -37,6 +38,8 @@ pub(crate) struct Eyes {
     brought_by: String,
     /// The node is only being made, so there is nothing in it yet.
     new: bool,
+    /// What earlier calls of the same step have changed.
+    ahead: Mutex<Ahead>,
     /// Blobs that were stored for this call.
     held: Mutex<Vec<Held>>,
     /// Secrets that came with this call. They are kept once it has worked.
@@ -150,6 +153,25 @@ impl Eyes {
         self.personal.contains(kind)
     }
 
+    /// Shows the calls that follow in the same step what this one changes. The
+    /// changes are the way storage gets them.
+    pub fn go_ahead(&self, changes: &[Change]) {
+        let mut ahead = hold(&self.ahead);
+        for change in changes {
+            ahead.take(change, || {
+                let (Change::Patch(record) | Change::Put(record)) = change else {
+                    return None;
+                };
+                let there = self
+                    .tree
+                    .storage
+                    .record(&self.node, &record.kind, &record.id);
+                // Whatever is wrong with it, saving says so.
+                there.ok()?.it
+            });
+        }
+    }
+
     /// The ID a record has in storage. A personal one starts with whose it is.
     fn stored_id(&self, kind: &str, id: &str) -> Option<String> {
         if !self.is_personal(kind) {
@@ -228,6 +250,10 @@ impl Eyes {
         let Some(id) = self.stored_id(kind, id).filter(|_| there) else {
             return Ok((0, None));
         };
+        let ahead = hold(&self.ahead).one(kind, &id);
+        if let Some(record) = ahead {
+            return Ok((0, record.map(|record| self.shown(record))));
+        }
         match self.tree.storage.record(&self.node, kind, &id) {
             Ok(seen) => Ok((seen.rev, seen.it.map(|record| self.shown(record)))),
             Err(e) => Err(self.tree.wrong(e)),
@@ -238,8 +264,13 @@ impl Eyes {
         let Some(query) = self.narrowed(query).filter(|_| !self.new) else {
             return Ok((0, vec![]));
         };
-        let seen = self.tree.storage.records(&self.node, &query);
-        let seen = seen.map_err(|e| self.tree.wrong(e))?;
+        let others = hold(&self.ahead).others(&query);
+        let asked = others.as_ref().unwrap_or(&query);
+        let seen = self.tree.storage.records(&self.node, asked);
+        let mut seen = seen.map_err(|e| self.tree.wrong(e))?;
+        if others.is_some() {
+            seen.it = hold(&self.ahead).among(&query, seen.it);
+        }
         let all = seen.it.into_iter().map(|record| self.shown(record));
         Ok((seen.rev, all.collect()))
     }
@@ -256,8 +287,14 @@ impl Eyes {
         let Some(query) = self.narrowed(query).filter(|_| !self.new) else {
             return Ok(nothing());
         };
-        let seen = self.tree.storage.tally(&self.node, &query, by, sums);
-        Ok(seen.map_err(|e| self.tree.wrong(e))?.it)
+        let others = hold(&self.ahead).others(&query);
+        let asked = others.as_ref().unwrap_or(&query);
+        let seen = self.tree.storage.tally(&self.node, asked, by, sums);
+        let seen = seen.map_err(|e| self.tree.wrong(e))?.it;
+        Ok(match others {
+            None => seen,
+            Some(_) => hold(&self.ahead).counted(&query, by, sums, seen),
+        })
     }
 
     fn body(&self, id: &str, bytes: Option<u64>) -> Result<Body> {
@@ -392,6 +429,7 @@ impl Host for Eyes {
             name: person.account.name.clone(),
             email: person.email(),
             ai: person.account.avatar,
+            zone: person.zone(),
         });
         Ok(shown.collect())
     }
@@ -557,6 +595,7 @@ impl Inner {
             brought_by: known.brought_by.clone(),
             personal: personal.map(|r| r.id.clone()).collect(),
             new,
+            ahead: Mutex::default(),
             held: Mutex::default(),
             typed: Mutex::default(),
             at_folder: AtomicBool::new(false),

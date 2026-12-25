@@ -1,7 +1,7 @@
 import { ArrowUp, Clock, Paperclip, X } from 'lucide-react';
 import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import './compose.css';
-import { type Offer, useHost } from './host.tsx';
+import { type Offer, useHost, type WritingHandle } from './host.tsx';
 import { LeadMark } from './marks.tsx';
 import { size } from './words.ts';
 
@@ -11,6 +11,9 @@ export interface ComposeHandle {
   focus: () => void;
   /** Puts something where the cursor is, such as an emoji. */
   put: (text: string) => void;
+  /** Puts something else in the place of words that are there, such as a link in
+   * the place of a path. */
+  swap: (words: string, by: string) => void;
   /** Adds files, such as those dropped on the page around it. */
   add: (files: Iterable<File>) => void;
 }
@@ -53,11 +56,20 @@ export function Compose({ label, onSend, onLater, start = '', onText, onTyping, 
   ref?: Ref<ComposeHandle>;
 }) {
   const [text, setText] = useState(start);
+  // The editor can finish replacing a pasted link and receive Enter before
+  // React has drawn the change. Send exactly what the editor just wrote.
+  const draft = useRef(start);
   const [added, setAdded] = useState<readonly File[]>([]);
   const [at, setAt] = useState(0);
   const [cut, setCut] = useState<{ sign: string; from: number; typed: string } | null>(null);
+  /** The list of a file input, a drop or the clipboard is empty again right after
+   * the event, and React may ask for it later than that. */
+  const add = (all: Iterable<File>) => {
+    const files = [...all];
+    setAdded((now) => [...now, ...files]);
+  };
   const { Writing } = useHost();
-  const writing = useRef<{ focus: () => void; clear: () => void; put: (text: string) => void }>(null);
+  const writing = useRef<WritingHandle>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const pick = useRef<HTMLInputElement>(null);
   const list = useId();
@@ -80,7 +92,12 @@ export function Compose({ label, onSend, onLater, start = '', onText, onTyping, 
       write(el.value.slice(0, from) + some + el.value.slice(to));
       el.focus();
     },
-    add: (all) => setAdded((now) => [...now, ...all]),
+    swap: (words, by) => {
+      if (writing.current) return writing.current.swap(words, by);
+      const from = text.lastIndexOf(words);
+      if (from >= 0 && words !== '') write(text.slice(0, from) + by + text.slice(from + words.length));
+    },
+    add: (all) => add(all),
   }));
   const offers = (cut && suggest?.[cut.sign]?.(cut.typed).slice(0, 7)) || [];
   const chosen = offers[Math.min(at, offers.length - 1)];
@@ -89,6 +106,7 @@ export function Compose({ label, onSend, onLater, start = '', onText, onTyping, 
   if (not !== undefined) return <div className="nb-compose-not">{not}</div>;
 
   const write = (to: string) => {
+    draft.current = to;
     setText(to);
     onText?.(to);
     if (onTyping && to.trim() !== '' && performance.now() - typed.current > 3000) {
@@ -114,9 +132,10 @@ export function Compose({ label, onSend, onLater, start = '', onText, onTyping, 
     caret.current = cut.from + word.length;
     box.current?.focus();
   };
-  const can = (text.trim() !== '' || added.length > 0) && !busy;
+  const canSend = (words: string) => !busy && (words.trim() !== '' || added.length > 0);
+  const can = canSend(text);
   const send = () => {
-    if (!can || onSend(text.trim(), added) === false) return;
+    if (!canSend(draft.current) || onSend(draft.current.trim(), added) === false) return;
     sent();
   };
   const sent = () => {
@@ -127,12 +146,13 @@ export function Compose({ label, onSend, onLater, start = '', onText, onTyping, 
     setAdded([]);
     setCut(null);
   };
-  const add = (all: Iterable<File>) => setAdded((now) => [...now, ...all]);
-
   return (
     <form
       className="nb-compose"
       onSubmit={(e) => { e.preventDefault(); send(); }}
+      // A button here leaves the cursor where it is. On a phone the keyboard stays
+      // open, and Send does not move away from under the finger.
+      onMouseDown={(e) => { if ((e.target as Element).closest('button')) e.preventDefault(); }}
       onDragOver={(e) => files && e.dataTransfer.types.includes('Files') && (e.preventDefault(), e.stopPropagation())}
       onDrop={(e) => {
         if (!files || e.dataTransfer.files.length === 0) return;
@@ -209,7 +229,7 @@ export function Compose({ label, onSend, onLater, start = '', onText, onTyping, 
         />
       </div>}
       {!can && tools}
-      {can && onLater && <button type="button" className="nb-act" data-kind="icon" aria-label="Send later" title="Send later" onClick={() => onLater(text.trim(), added, sent)}><Clock size={16} /></button>}
+      {can && onLater && <button type="button" className="nb-act" data-kind="icon" aria-label="Send later" title="Send later" onClick={() => onLater(draft.current.trim(), added, sent)}><Clock size={16} /></button>}
       {can && <button type="submit" className="nb-act nb-send" data-kind="icon" data-main aria-label="Send"><ArrowUp size={16} /></button>}
       {offers.length > 0 && (
         <div className="nb-menu nb-glass nb-offers" id={list} role="listbox" aria-label="Suggestions">

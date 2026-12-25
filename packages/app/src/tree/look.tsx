@@ -1,7 +1,7 @@
 // The chosen thing beside the list. Every kind has the same parts in the same
 // order, and its driver fills the frame at the top.
 
-import { type Entry, targetOf, TOP, useAsk, useInside } from '@node-black/client';
+import { type Entry, hasPath, pathOf, TOP, useAsk, useInside, useNode } from '@node-black/client';
 import { Act, type Action, count, Largest, Look, type LookAt, type Part, size, Summary } from '@node-black/ui';
 import { Suspense } from 'react';
 import { useNodeActs } from '../node-acts.tsx';
@@ -21,11 +21,14 @@ function useFolderLook(node: Entry): LookAt {
   return parts.length > 0 ? { as: 'chart', chart: <Largest parts={parts} /> } : { as: 'nothing' };
 }
 
-export function NodeLook({ node, isPlace }: {
+export function NodeLook({ node: chosen, isPlace }: {
   node: Entry;
   /** Nothing is chosen, and this is the folder itself. */
   isPlace: boolean;
 }) {
+  // Of a link, people want to see what it leads to.
+  const { data: there } = useNode(chosen.link);
+  const node = there ?? chosen;
   const { nameOf, leadOf, web, nowOf } = useKinds();
   const acts = useNodeActs();
   const folder = useFolderLook(node);
@@ -41,7 +44,7 @@ export function NodeLook({ node, isPlace }: {
   const [open, share] = [find('node.open'), find('node.share')];
   return (
     <Summary
-      name={node.name} note={[kind, things, bytes ? size(bytes) : undefined].filter(Boolean).join(', ')} path={targetOf(node)} live={nowOf(node, status) ?? trouble}
+      name={chosen.name} note={[chosen.link ? `Link to ${there ? kind.toLowerCase() : 'something you cannot open'}` : kind, things, bytes ? size(bytes) : undefined].filter(Boolean).join(', ')} {...(hasPath(node) && node.ref !== TOP && { path: pathOf(node) })} live={nowOf(node, status) ?? trouble}
       lead={leadOf(node)}
       look={Own ? <Suspense fallback={<Look of={{ as: 'nothing' }} lead={leadOf(node)} />}><Own node={node} /></Suspense> : node.holds_nodes ? folder : { as: 'nothing' }}
       acts={<>{!isPlace && open && <Act main do={open} on={node} />}{share && <Act do={share} on={node} />}</>}

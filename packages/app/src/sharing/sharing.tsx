@@ -2,9 +2,9 @@
 // being shared, from `?share` in the address.
 
 import { type Access, type Entry, type Has, type Level, Problem, type Share, targetOf, TOP, useAsk, useDo, useGoing, useList, useNode, type User } from '@node-black/client';
-import { Act, ActRow, Code, Dialog, Find, Go, Heading, List, listed, Loading, Nothing, OneOf, PickTime, quoted, type Row, say, Section, Strip, Strong, Switch, Text, useWords } from '@node-black/ui';
+import { Act, ActRow, Code, Dialog, Find, Go, Heading, List, listed, Loading, Nothing, OneOf, PickTime, quoted, type Row, say, Section, Strip, Strong, Switch, Text, useWidth, useWords } from '@node-black/ui';
 import { KeyRound, UserRoundPlus } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { Activity, useMemo, useRef, useState } from 'react';
 import { useClosed } from '../closed.ts';
 import { toPath } from '../route.ts';
 import { useKinds, useMe } from '../setup.tsx';
@@ -23,6 +23,10 @@ export function Sharing({ target, onClose }: { target: string; onClose: () => vo
   const mine = access?.users.find((one) => one.user.id === me?.user.id);
   const admin = mine?.level === 'admin';
   const closed = node?.level === null;
+  const phone = useWidth() === 'phone';
+  const { online } = useGoing();
+  const [editing, setEditing] = useState<string | null>(null);
+  const person = phone && online && admin ? access?.users.find((one) => one.user.id === editing) : undefined;
   /** What was done while this was open, for one Undo at the end. */
   const undos = useRef<(() => void)[]>([]);
   const close = () => {
@@ -33,18 +37,29 @@ export function Sharing({ target, onClose }: { target: string; onClose: () => vo
   if (error && !(error instanceof Problem && error.wrong.error === 'no_access')) return <Dialog title="Sharing" onClose={onClose}><Nothing title="It is not there any more" /></Dialog>;
   if (!node || !(access || closed)) return <Dialog title="Sharing" onClose={onClose}><Loading /></Dialog>;
   return (
-    <Dialog title={admin ? `Share ${node.name}` : `Who can open ${node.name}`} lead={leadOf(node)} onClose={close}>
+    <Dialog
+      title={person ? `${person.user.name}’s access to ${node.name}` : admin ? `Share ${node.name}` : `Who can open ${node.name}`}
+      lead={leadOf(node)} onClose={close} onBack={person ? () => setEditing(null) : undefined}
+    >
       {closed || !access || !mine ? (
         <>
           <Text quiet>You cannot open {called(node)}, so you cannot see who can. Whoever decides gets one notice when you ask.</Text>
           <ActRow><Act main do={{ label: 'Ask for access', icon: KeyRound, does: () => { act('ask_access', { ref: node.ref }); say('Asked'); onClose(); } }} /></ActRow>
         </>
-      ) : <Panel node={node} access={access} me={me?.user.id ?? ''} admin={admin} onDid={(undo) => undos.current.push(undo)} />}
+      ) : <Panel person={person} onEdit={phone ? setEditing : undefined} node={node} access={access} me={me?.user.id ?? ''} admin={admin} onDid={(undo) => undos.current.push(undo)} />}
     </Dialog>
   );
 }
 
-function Panel({ node, access, me, admin, onDid }: { node: Entry; access: Access; me: string; admin: boolean; onDid: (undo: () => void) => void }) {
+function Panel({ node, access, me, admin, person, onEdit, onDid }: {
+  node: Entry;
+  access: Access;
+  me: string;
+  admin: boolean;
+  person: Has | undefined;
+  onEdit: ((id: string) => void) | undefined;
+  onDid: (undo: () => void) => void;
+}) {
   const act = useDo();
   const { online } = useGoing();
   const { ago } = useWords();
@@ -88,9 +103,11 @@ function Panel({ node, access, me, admin, onDid }: { node: Entry; access: Access
   const card = (row: Row & { has: Has }) => (
     <Card node={node} has={row.has} me={me} admins={access.users.filter((one) => one.level === 'admin').length} open={open} onGive={(share) => give(row.id, share)} />
   );
-  const people = (rows: (Row & { has: Has })[], label: string) => <List label={label} rows={rows} {...(edits && { unfold: card })} />;
+  const people = (rows: (Row & { has: Has })[], label: string) => (
+    <List<Row & { has: Has }> label={label} rows={rows} {...(edits && (onEdit ? { onOpen: (row) => onEdit(row.id) } : { unfold: card }))} />
+  );
 
-  return (
+  const list = (
     <>
       {!online && <Strip title="No connection.">{admin ? 'Who has access can only be changed while you are connected.' : 'It may have changed since.'}</Strip>}
       {edits ? <Find label="Add or find someone" icon={UserRoundPlus} value={text} onFind={setText} /> : online && !admin && <Asking node={node} access={access} me={me} />}
@@ -128,6 +145,13 @@ function Panel({ node, access, me, admin, onDid }: { node: Entry; access: Access
         </Section>
       )}
       {like && shown.length + others.length === 0 && <Text quiet>Nobody here is called "{text.trim()}". Whoever manages users can invite someone new.</Text>}
+    </>
+  );
+  // Keep expanded lists and the search field intact while editing on a phone.
+  return (
+    <>
+      {person && card(rowOf(person))}
+      <Activity mode={person ? 'hidden' : 'visible'}>{list}</Activity>
     </>
   );
 }

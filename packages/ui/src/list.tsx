@@ -2,8 +2,9 @@
 // dialog. For something with columns, or with thousands in it, use `Browse`.
 
 import { ChevronDown } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import './list.css';
+import { useEntrance } from './travel.ts';
 import { type Acts, More, readyAll } from './acts.tsx';
 import { useHost, useLink } from './host.tsx';
 import { FaceAt, Ago, type Lead, LeadMark, Status } from './marks.tsx';
@@ -45,9 +46,11 @@ export function List<R extends Row>({ label, rows, acts = [], onOpen, chosen, un
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEntrance(box, rows.length > 0);
   const shown = all || rows.length <= few + 2 ? rows : rows.slice(0, few);
   return (
-    <div className="nb-list" role="list" aria-label={label}>
+    <div ref={box} className="nb-list" role="list" aria-label={label}>
       {shown.map((row) => (
         <RowView
           key={row.id}
@@ -94,7 +97,7 @@ function RowView<R extends Row>({ row, acts, chosen, onPress, open, children }: 
   return (
     <div role="listitem" className="nb-row" data-open={open || undefined} data-menu={menu || undefined} data-chosen={chosen || undefined} data-gone={row.gone || undefined} data-dim={row.dim || undefined} data-presses={onPress || row.to ? '' : undefined} {...on}>
       <div className="nb-row-line">
-        {row.to ? <a className="nb-row-main" {...link(row.to, row.id)}>{inner}</a>
+        {row.to ? <a className="nb-row-main" {...link(row.to)}>{inner}</a>
           : onPress ? <button type="button" className="nb-row-main" aria-expanded={open} aria-current={chosen || undefined} onClick={() => !ended() && onPress()}>{inner}</button>
           : <div className="nb-row-main">{inner}</div>}
         {row.end !== undefined && <span className="nb-row-end">{row.end}</span>}
@@ -127,6 +130,10 @@ export interface Did {
   at: number;
   /** Still going on, so it has no time. */
   now?: boolean | undefined;
+  /** Which thing it was, where the words do not say. */
+  about?: string | undefined;
+  /** Where that thing opens. */
+  to?: string | undefined;
 }
 
 /** What happened lately, newest first. */
@@ -140,6 +147,7 @@ export function Feed<D extends Did>({ happened, title = 'Lately', most = 4, chos
   onPress?: (one: D) => void;
 }) {
   const { person } = useHost();
+  const link = useLink();
   const [all, setAll] = useState(false);
   if (happened.length === 0) return null;
   return (
@@ -149,13 +157,13 @@ export function Feed<D extends Did>({ happened, title = 'Lately', most = 4, chos
         const inner = (
           <>
             <FaceAt who={one.who} px={20} here={one.now ?? false} />
-            <span>{person(one.who).name}{one.through && <small>, through {one.through},</small>} {one.did}</span>
+            <span>{person(one.who).name}{one.through && <small>, through {one.through},</small>} {one.did}{one.about && <small data-about>{one.about}</small>}</span>
             {!one.now && <Ago at={one.at} />}
           </>
         );
         return onPress && !one.now
           ? <button key={one.id} type="button" data-chosen={chosen === one.id || undefined} onClick={() => onPress(one)}>{inner}</button>
-          : <p key={one.id}>{inner}</p>;
+          : one.to ? <a key={one.id} {...link(one.to)}>{inner}</a> : <p key={one.id}>{inner}</p>;
       })}
       {happened.length > most && !all && <button type="button" className="nb-feed-all" onClick={() => setAll(true)}>Show all {happened.length.toLocaleString('en')}</button>}
     </section>

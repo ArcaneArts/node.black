@@ -172,6 +172,84 @@ fn a_private_event_from_a_phone_says_busy_and_nothing_else() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// Dana's phone makes an event private that had guests. A guest is a record of
+/// its own, and that one is gone. Nobody else gets it back, by asking for how it
+/// was. Kim, who has Write, undoes every step there was, also those from before.
+#[test]
+fn guests_of_an_event_that_became_private_are_private_too() {
+    let (_server, sam) = start();
+    let (dana, lee) = (person(&sam, "Dana"), person(&sam, "Lee"));
+    let at = sam.make("/", "team", "calendar", json!({}));
+    let kim = person(&sam, "Kim");
+    sam.share(&at, &dana, "write");
+    sam.share(&at, &kim, "write");
+    sam.share(&at, &lee, "read");
+    let phone = dana.connect("key", "write");
+    let path = format!("{}one.ics", shelf(&at));
+    let people = "ORGANIZER;CN=zebra:mailto:zebra@law.example\n\
+        ATTENDEE;CN=zebra;PARTSTAT=ACCEPTED:mailto:zebra@law.example\n";
+    let first = "LOCATION:zebra\nATTENDEE:mailto:max@zebra.example\n";
+    for (more, status) in [(first, 201), ("", 204), ("CLASS:PRIVATE\n", 204)] {
+        let file = event("one", &format!("SUMMARY:Dinner\n{people}{more}"));
+        let put = dav(&phone, "PUT", &path, &file);
+        assert_eq!(put.status, status, "{put:?}");
+        // Who said yes is somebody who comes, and a letter to whoever invited
+        // waits. Both have to go as well.
+        if status == 201 {
+            let yes = json!({ "answer": "yes" });
+            kim.ok(
+                "call",
+                json!({ "ref": at, "action": "answer", "on": "one", "input": yes }),
+            );
+        }
+    }
+    // A long line goes on in the next one.
+    let own = dav(&phone, "GET", &path, "").text.replace("\r\n ", "");
+    assert_eq!(own.matches("zebra@law.example").count(), 2, "{own}");
+    let mut wrong = Vec::new();
+    for (who, name) in [(&sam, "Sam"), (&lee, "Lee")] {
+        let guest = format!("{at}#guest/one_zebra@law.example");
+        let mut found = everything(who, &at, "one");
+        for (op, input) in [
+            ("history", json!({ "ref": guest })),
+            ("get_record", json!({ "ref": guest })),
+            ("read", json!({ "ref": guest })),
+        ] {
+            found.push((op.to_owned(), who.run(op, input).text));
+        }
+        for rev in 0..=40 {
+            for of in [&guest, &format!("{at}#event/one")] {
+                let ask = json!({ "ref": of, "rev": rev });
+                found.push((format!("read {ask}"), who.run("read", ask).text));
+            }
+        }
+        for (ask, got) in found {
+            // The ID that was asked for may come back in the answer.
+            if got.replace("one_zebra@law.example", "").contains("zebra") {
+                let (ask, got): (String, String) = (
+                    ask.chars().take(110).collect(),
+                    got.chars().take(400).collect(),
+                );
+                wrong.push(format!("{name} by {ask}: {got}"));
+            }
+        }
+    }
+    for change in (0..=60).rev() {
+        let undone = kim.run("undo", json!({ "changes": [change] })).text;
+        for kind in ["event", "guest", "answer", "letter"] {
+            let ask = json!({ "ref": at, "query": { "kind": kind } });
+            let got = kim.run("query", ask).text;
+            if ["zebra", "Dinner", &kim.id]
+                .iter()
+                .any(|word| got.contains(word))
+            {
+                wrong.push(format!("Kim by undoing {change}: {got}, {undone}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// Everybody answers for themselves. Lee may change events, and saves a file in
 /// which Kim has said yes to all of it, or to one day of it.
 #[test]

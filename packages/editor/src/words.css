@@ -19,8 +19,8 @@
 :is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-comment { color: var(--muted); font-style: italic; }
 :is(.ed-code, .ed-front-open, .ed-source, .ed-said) .tok-meta { color: var(--muted); }
 
-.ed-writing { flex: 1; min-width: 0; max-height: 40dvh; overflow-y: auto; }
-.ed-writing-plain { display: grid; }
+.ed-writing { flex: 1; min-width: 0; }
+.ed-writing-plain { display: grid; max-height: 40dvh; overflow-y: auto; }
 .ed-writing-plain::after { content: attr(data-value) ' '; visibility: hidden; white-space: pre-wrap; }
 .ed-writing-plain > textarea, .ed-writing-plain::after { grid-area: 1 / 1; min-width: 0; line-height: 20px; padding: 5px 8px; font: inherit; line-height: 20px; overflow-wrap: anywhere; }
 .ed-writing-plain > textarea { resize: none; border: 0; outline: none; overflow: hidden; color: inherit; background: none; }

@@ -162,7 +162,7 @@ impl Inner {
         let level = place.reach(user).here.level(me.now);
         let here = place.shares.get(user).copied();
         let above = self.best_above(me, place, user, level.is_none());
-        let connects = person.account.avatar.then(|| self.admins_of(me, user));
+        let connects = person.account.avatar.then(|| self.admins_of(me.now, user));
         let has = |level: Level, above| Has {
             user: person.name(),
             level,
@@ -224,7 +224,7 @@ impl Inner {
     }
 
     /// Who can connect AIs to an avatar.
-    fn admins_of(&self, me: &Me, avatar: &NodeId) -> Vec<UserName> {
+    pub fn admins_of(&self, now: Time, avatar: &NodeId) -> Vec<UserName> {
         let Ok((place, _)) = self.place(avatar) else {
             return vec![];
         };
@@ -232,7 +232,7 @@ impl Inner {
         let admins = place
             .shares
             .keys()
-            .filter(|user| place.reach(user).here.level(me.now) == Some(Level::Admin));
+            .filter(|user| place.reach(user).here.level(now) == Some(Level::Admin));
         let people = admins.filter_map(|user| everybody.all.get(user));
         people
             .filter(|p| !p.account.avatar)

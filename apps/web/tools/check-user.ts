@@ -11,6 +11,36 @@ const connection = async (page: Page, name: string) => (await wire<Connection[]>
 
 export const USER: Check[] = [
   {
+    name: 'user: Open in the account folder follows the selected conversation', at: '/node/dana?me=dana', on: desktop,
+    async run(page) {
+      // Starting by ref leaves both the account and its path in the cache.
+      await page.getByText('Open folder', { exact: true }).click();
+      const messages = page.getByRole('row').filter({ hasText: 'Messages' });
+      await messages.click();
+      await page.keyboard.press('ArrowRight');
+      await page.getByRole('row').filter({ hasText: 'Sam, Lee' }).click();
+      await page.locator('.nb-panel').getByRole('button', { name: 'Open', exact: true }).click();
+      await page.getByText('What do we give Milo when he retires?').waitFor();
+      await page.goBack();
+      await messages.waitFor();
+      await page.goBack();
+      await page.getByText('Open folder', { exact: true }).waitFor();
+    },
+  },
+  {
+    name: 'user: with no AI the optional map shows your own access', at: '/at/users/dana?me=dana', on: phone,
+    async run(page) {
+      await page.getByText('No AI can use your account.').waitFor();
+      const tree = page.getByRole('tree', { name: 'Your folders' });
+      same(await tree.count(), 0, 'map before asking');
+      await page.getByRole('button', { name: 'Show my folders' }).tap();
+      await tree.locator('[data-id=dana][data-lit=admin]').waitFor();
+      await page.getByRole('button', { name: 'Hide my folders' }).tap();
+      await page.getByRole('button', { name: 'Connect an AI' }).tap();
+      await page.getByRole('dialog').waitFor();
+    },
+  },
+  {
     name: 'user: each AI shows what it can reach, and the address remembers which', at: '/at/users/sam', on: desktop,
     async run(page) {
       await map(page, 'Claude on my laptop').waitFor();

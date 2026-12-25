@@ -111,6 +111,9 @@ impl State {
                 UserState::New
             },
             picture: None,
+            status: None,
+            quiet: false,
+            connects: Vec::new(),
             made: 0,
         };
         self.users.insert(user.clone(), new);

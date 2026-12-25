@@ -17,6 +17,15 @@ pub struct Sample {
     pub steps: Vec<(&'static str, Value)>,
 }
 
+/// Whether a value has something under this name, however deep.
+fn names(value: &Value, name: &str) -> bool {
+    match value {
+        Value::Object(all) => all.iter().any(|(key, v)| key == name || names(v, name)),
+        Value::Array(all) => all.iter().any(|v| names(v, name)),
+        _ => false,
+    }
+}
+
 /// Everything wrong with a driver, in words. Empty means it passes.
 pub async fn problems(driver: Arc<dyn Driver>, samples: Vec<Sample>) -> Vec<String> {
     let manifest = driver.manifest();
@@ -34,6 +43,22 @@ pub async fn problems(driver: Arc<dyn Driver>, samples: Vec<Sample>) -> Vec<Stri
         let mine: Vec<_> = samples.iter().filter(|s| s.kind == kind.id).collect();
         if mine.is_empty() {
             out.push(format!("{}: has no sample", kind.id));
+        }
+        // An action can also take anything, and set a field with it that is meant
+        // to only keep count. Its definition does not say so, but its sample does.
+        let counts = kind.records.iter().flat_map(|r| {
+            let fields = r.fields.iter().filter(|f| f.keeps_count);
+            fields.map(|f| (r.id.as_str(), f.id.as_str()))
+        });
+        for (record, field) in counts {
+            let gives = |(_, input): &&&(&str, Value)| names(input, field);
+            let steps: Vec<_> = mine.iter().flat_map(|s| s.steps.iter()).collect();
+            if let Some((action, _)) = steps.iter().find(gives) {
+                out.push(format!(
+                    "{}: {record}.{field} keeps count, and action {action} takes it from people",
+                    kind.id
+                ));
+            }
         }
         let tried: BTreeSet<_> = mine
             .iter()
@@ -345,6 +370,16 @@ async fn below(rig: &Rig, me: &str, cx: &Cx, out: &mut Vec<String>) {
                 _ => {}
             }
         }
+    }
+    match driver.names(cx).await {
+        Ok(names) => {
+            for path in names.iter().take(20) {
+                if let Err(e) = driver.read(cx, path).await {
+                    out.push(format!("{me}: named {path:?}, which cannot be read: {e}"));
+                }
+            }
+        }
+        Err(e) => out.push(format!("{me}: could not name what it lists: {e}")),
     }
     for path in ["..", "../..", "a/../../b", "/etc/passwd", "no such thing"] {
         if driver.read(cx, path).await.is_ok() {

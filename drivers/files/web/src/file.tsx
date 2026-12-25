@@ -190,7 +190,7 @@ function Media({ node, where, what, probing, tools, onWritten }: {
     )
     : what === 'picture' ? (looking ? <Loading /> : (
       <Picture
-        src={src} name={node.name} grow={node.ref} pins={pins} chosen={chosen} onChoose={(id) => choose(chosen === id ? null : id)}
+        src={src} name={node.name} pins={pins} chosen={chosen} onChoose={(id) => choose(chosen === id ? null : id)}
         placing={placing} draft={place && 'x' in place ? place : null} onPlace={write}
         {...(!past && { before, after, onStep: step })}
       />

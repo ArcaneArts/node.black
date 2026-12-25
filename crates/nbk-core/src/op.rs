@@ -8,7 +8,7 @@
 
 use crate::answers::*;
 use crate::list::{Body, Does, Needs, Operation, read_input};
-use crate::{Error, Hidden, Level, NodeId, Result, Rev, Target, Time};
+use crate::{Error, Hidden, Level, NodeId, Result, Rev, Target, Time, UserId};
 use nbk_driver::{Blob, Change, Fields, Manifest, Query, Tally, Value};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -356,6 +356,13 @@ operations! {
         servers: Vec<String>,
     }
 
+    /// How the backups of this organization are doing. Where they go is decided on
+    /// the computer that runs the server, with `nbk backup add`.
+    GetBackups "get_backups" (Looks, Needs::Top) -> Backups {}
+
+    /// Makes a backup now, in the background. `get_backups` says when it is done.
+    BackupNow "backup_now" (Changes, Needs::Top) -> Done {}
+
     /// Keeps a password or key that a node uses for another server. Nobody can
     /// read it again, and neither can the node's driver.
     SetSecret "set_secret" (Changes, Needs::Level(Level::Admin), of r#ref) -> Done {
@@ -379,7 +386,9 @@ operations! {
         /// A blob that the record or node mentions, such as an attachment, in
         /// place of the thing itself. The hash alone gives nothing.
         blob: Option<String>,
-        /// The format to have it in, if its driver offers others.
+        /// Another form to have it in, by the ending of a file. `md` is text with
+        /// headings and lists, whatever the file is, and the best one to read for
+        /// an AI. An error says so if there is none.
         r#as: Option<String>,
         /// The first byte to send.
         from: Option<u64>,
@@ -395,7 +404,8 @@ operations! {
         r#ref: Target,
         /// The new contents, if they are short text.
         text: Option<String>,
-        /// The new contents, if they were uploaded before.
+        /// The new contents, if they were uploaded before or are an older version
+        /// of this.
         blob: Option<String>,
         /// Refuse if the contents changed after this revision. Without it, the
         /// last one to write wins.
@@ -482,6 +492,18 @@ operations! {
         base: Option<Rev>,
     }
 
+    /// Uses several actions of a node in one step: all of them, or none. It is one
+    /// change in history, and one to take back. Each action finds what the ones
+    /// before it did. For scripts, imports and AIs.
+    CallAll "call_all" (Changes, Needs::Action, of r#ref) -> CalledAll {
+        /// The node.
+        r#ref: Target,
+        /// What to do, in this order. At most 1000.
+        calls: Vec<OneCall>,
+        /// Refuse if anything in the node changed after this revision.
+        base: Option<Rev>,
+    }
+
     /// Saves changes to records that were made on a device, perhaps a while ago.
     /// They are merged field by field, and the later value stays. Records that
     /// are yours alone, such as how far you have read, need no more than Read.
@@ -505,6 +527,51 @@ operations! {
     GetStatus "get_status" (Looks, Needs::Level(Level::Read), of r#ref) -> Status {
         /// The node.
         r#ref: Target,
+    }
+
+    // Bringing things in from another service.
+
+    /// Looks into a file that another service gave somebody, such as Slack or
+    /// Trello, and says what is in it, what would be made of it and what would be
+    /// left out. Makes nothing yet. A large file is still being read when this
+    /// answers. Then ask `imports` how far it is.
+    ReadExport "read_export" (Changes, Needs::Level(Level::Read), of r#ref) -> Import {
+        /// The file.
+        r#ref: Target,
+    }
+
+    /// The files from other services that you looked into or brought in, newest
+    /// first, with how far each one is and what was left out.
+    Imports "imports" (Looks, Needs::SignIn) -> Vec<Import> {
+        /// Only this one.
+        id: Option<String>,
+    }
+
+    /// Makes what `read_export` said, in a folder. Also goes on with one that was
+    /// stopped, and nothing is made twice. To take all of it back, put what is in
+    /// `made` in the trash.
+    RunImport "run_import" (Changes, Needs::SignIn) -> Import {
+        /// The ID of the import, from `read_export`.
+        id: String,
+        /// The folder to put it in. You need Write there. Not needed to go on.
+        to: Option<Target>,
+        /// What to call it there. Left out, the name in the answer to
+        /// `read_export`.
+        name: Option<String>,
+        /// The IDs of parts to leave out.
+        #[serde(default)]
+        without: Vec<String>,
+        /// Also bring in what was closed to others there, such as private
+        /// conversations. It goes into a closed folder in your own folder, never
+        /// where others can read it.
+        #[serde(default)]
+        closed: bool,
+    }
+
+    /// Stops an import. What was made so far stays, and `run_import` goes on.
+    StopImport "stop_import" (Changes, Needs::SignIn) -> Import {
+        /// The ID of the import.
+        id: String,
     }
 
     // Who has access.
@@ -637,12 +704,26 @@ operations! {
         name: Option<String>,
         /// The name of their folder.
         handle: Option<String>,
-        /// A picture, as an uploaded blob.
+        /// A picture, as an uploaded blob: PNG, JPEG, WebP or GIF. An empty text
+        /// takes it away. Everybody here can read it, as the `blob` of the user.
         picture: Option<String>,
         /// The time zone for what happens while they are away, such as
         /// `Europe/Berlin`. An empty text lets it follow the device they used
         /// last, as it does until one is chosen. An AI or a script cannot set it.
         zone: Option<String>,
+    }
+
+    /// Says what you are up to, for everybody here to see: a few words, an emoji,
+    /// or both. With nothing, it is gone.
+    SetStatus "set_status" (Changes, Needs::SignIn) -> User {
+        /// A few words, such as `On a boat`.
+        #[serde(default)]
+        text: String,
+        /// One emoji.
+        #[serde(default)]
+        emoji: String,
+        /// When it ends by itself, in milliseconds since 1970.
+        until: Option<Time>,
     }
 
     /// Makes a link that lets a person in for the first time, or back in if they
@@ -801,6 +882,17 @@ operations! {
         limit: Option<usize>,
     }
 
+    /// In which folders a user or one of their connections opened things, and how
+    /// often. Each folder counts with everything in it, most used first.
+    OpenedIn "opened_in" (Looks, Needs::Account) -> Vec<crate::answers::OpenedIn> {
+        /// The user. Left out, you.
+        user: Option<String>,
+        /// Only through this connection.
+        through: Option<String>,
+        /// Only since this moment, in milliseconds since 1970.
+        since: Option<Time>,
+    }
+
     /// What a node takes up, by label and by what is in it.
     GetUsage "get_usage" (Looks, Needs::Level(Level::Admin), of r#ref) -> Usage {
         /// The node.
@@ -917,10 +1009,12 @@ operations! {
     /// What you are told about: your quiet hours, and the nodes you silenced.
     GetNoticeSettings "get_notice_settings" (Looks, Needs::SignIn) -> NoticeSettings {}
 
-    /// Sets when your devices stay quiet. Notices still arrive, without a sound.
+    /// Sets when your devices stay quiet. Notices still arrive, and say that they
+    /// should make no sound. Others see that you are quiet now, and not when you
+    /// will be. This sets both, so send the one that is to stay as well.
     SetQuiet "set_quiet" (Changes, Needs::SignIn) -> NoticeSettings {
-        /// The same hours every day, or null for none.
-        hours: Option<QuietHours>,
+        /// Every week at these times, in your time zone, or null for none.
+        hours: Option<Vec<QuietHours>>,
         /// Quiet from now until this time, in milliseconds since 1970.
         until: Option<Time>,
     }
@@ -988,9 +1082,11 @@ operations! {
         screen: String,
         /// The call you are in already. Left out, whichever goes on there now.
         id: Option<String>,
-        /// When the call you are in started, in milliseconds since 1970. With it a
-        /// call goes on after the server was started again.
+        /// When the call you are in started, in milliseconds since 1970. With this
+        /// and `by` a call goes on after the server was started again.
         since: Option<Time>,
+        /// Who started the call you are in, by ID.
+        by: Option<UserId>,
         /// Whether others can hear you.
         #[serde(default)]
         sound: bool,

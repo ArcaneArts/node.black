@@ -9,6 +9,31 @@ The running memory of this project. If you are picking up the work, read this fi
 
 ## Settled
 
+### 2026-12-25, round 6: answers after trying it
+
+From the owner's list in Linear (`BLA-` numbers), written while testing on a computer and an iPhone.
+
+| # | Topic | Decision |
+| --- | --- | --- |
+| S52 | One kind of account (BLA-22) | There is no user and no AI any more, only avatars. A person signs in to one, an AI connects to one over MCP, or both to the same. Each has at most one way in for a person (several passkeys, one authenticator code) and one for MCP. MCP can do exactly what the avatar can. For different access, make another avatar. A passkey opens one avatar only. Taking a way in off an avatar either destroys it or moves it to another. History shows the name of the avatar, and need not say that it came through MCP. Old data does not have to be carried over. |
+| S53 | No passwords (BLA-23) | None, ever. Passkeys first. An authenticator code (TOTP) works as well, also where passkeys do. The first start prints a code in the terminal, and whoever has it makes the organization and then a passkey. Who lost everything gets in with a one-time code they kept, or with a new invitation from an Admin. A phone can scan a QR code to sign in the device that shows it. |
+| S54 | Access stays simple | Whoever can write in a folder can write in everything in it, whatever kind it is. No kind gets grants of its own. Moving a thing into a shared folder shares it. |
+| S55 | Computers (BLA-21) | A computer is a node. A program on it dials out to the server, so nobody opens a port. Linux, macOS and Windows. Terminal, files, remote desktop, and jobs with containers that computers claim and that are tried again a set number of times, as in Google Cloud Tasks. Workflows written for GitHub Actions run on it, for repositories here and on GitHub. Tags choose computers. Read sees the computer, Write uses all of it. What it allows, and to whom, is set on the computer itself, and it can refuse what the organization would allow. Built in one pass, without a small first version. |
+| S56 | Vaults (BLA-15) | Passwords, passkeys, authenticator codes and environment variables. Opening one, copying and exporting ask for proof with a passkey, a fingerprint or the device's PIN, and then not again for 60 seconds, which whoever makes the vault can set up to an hour. A vault with only environment variables can go without. Whoever makes it chooses whether it is encrypted end to end. Then losing the last key loses it, and a file to restore it is offered. Read reveals, copies and exports. |
+| S57 | `.env` files (BLA-15) | Stay text files, and are shown like a vault. Never end to end encrypted, never anything but variables, and comments stay. |
+| S58 | Forms (BLA-14) | A driver of its own, without an app of its own. Questions with simple conditions, files, and choosing a node, such as one of your calendars. Answers are listed in the form and are not nodes to move. Read sees all of them, Write can delete them. A public link takes answers from anybody, and may offer to change the last one within an hour. Forms of tables stay, and may be merged later. |
+| S59 | Notes and documents (BLA-14) | Notes are Markdown and stay a kind. Documents are ordinary files, in more formats over time. |
+| S60 | Settings files (BLA-16) | JSON, YAML, TOML, properties and XML open in a visual editor that changes values and simple lists. Everything else is done in the code. Which of the two opens is remembered for each format, on the account. |
+| S61 | Logs (BLA-18) | Open at the end and follow it, with a button to follow and one to jump there. `.log.gz` opens like a log. Lines that repeat are folded with a count, also when only the time differs, if that is certain. Search that can be relied on, wrapping on or off, colors for levels. |
+| S62 | Archives (BLA-18) | A `.zip` is browsed like a folder. |
+| S63 | Pictures (BLA-19) | Whenever one pixel of a picture is larger than one of the screen, it is shown sharp. The server makes a preview when a device cannot show a format. |
+| S64 | Recent and pinned (BLA-20) | In the sidebar, under the apps: what was pinned, in an order one drags, and the last five places with a way to more. On the account, not the device. A channel or a calendar counts, a message or an event does not. |
+| S65 | Apps for one job (BLA-7) | No bar of tabs on phones. The list is the app, with search and the account at the top. The bell is about that app only. Search finds what belongs to the app, and looking everywhere is a choice that leads to the other app. The main app stays as it is. |
+| S66 | Colors (BLA-17) | High contrast is pure black or pure white, easy to switch on, and off at first. Hue and saturation of the accent and the surfaces can be chosen. An Admin chooses the default for everybody, and never light, dark or contrast. Anybody can choose their own. |
+| S67 | Mail addresses of our own (BLA-24) | An inbox can be made with a new address on one of our domains. It does not need an account somewhere else. |
+| S68 | Domains (BLA-25) | A domain is a node. Its DNS is managed here, on name servers of ours, with when it runs out and what it costs if that can be known. A new mail address picks one of them, and missing records are offered. |
+| S69 | Storage elsewhere (BLA-26) | S3, FTP, SFTP and the like as a folder. Only files and folders go in it. Our access works on every folder inside, and so do syncing, logs and whatever files get later. |
+
 ### 2026-12-24, round 5 answers
 
 | # | Topic | Decision |
@@ -84,6 +109,12 @@ The running memory of this project. If you are picking up the work, read this fi
 | S12 | UI tooling | For us first. Components should express intents, not shapes like "button". Applets are a later idea and may be made by agents. |
 | S13 | UI style | The existing `$ux` style is right. The problem is that agents do not reproduce it consistently, so it becomes a rigid shared system. |
 | S14 | License | No strong preference, and the switch was approved. AGPL-3.0. |
+
+### What round 6 changed
+
+- S52 replaces A6 and A111: an AI on your account is no longer held to fewer folders or to Read. The two addresses for MCP become one.
+- S53 replaces every place that offers a password, for signing in and for proving who one is.
+- S55 moves computers out of [LATER.md](LATER.md).
 
 ### What round 5 changed
 
@@ -227,6 +258,18 @@ The running memory of this project. If you are picking up the work, read this fi
 | A113 | Every import makes one new folder, and undo puts that folder in the trash. Private channels and direct messages are left out unless somebody asks for them, and then go into a closed folder of their own. |
 | A114 | What was brought in from another service shows the name of whoever wrote it there. It never counts as written by an account here, also if the address fits. |
 | A115 | A pull request only runs the checks of the side it changes, Rust or the web. `main` runs both. |
+| A116 | A message, an event or a row as it was before a change is only for whoever wrote it that way, and for whoever changed it. An Admin can take the change back in the open, and cannot read it in silence. The versions of a file are for everybody who can open it. |
+| A117 | Taking something back needs the same level as doing it. What only an Admin may do, only an Admin can undo. |
+| A118 | Removing somebody gives nobody their Admin rights. Whoever gets their things gets the things. |
+| A119 | A program that does several actions in one step cannot use that for what reaches other people, such as sharing or sending mail. |
+| A120 | "Delete for good" asks first. Everything else that is taken away can be brought back, and does not ask. |
+| A121 | Somebody who cannot open the top begins at "Shared with me". |
+| A122 | "Add" has Note, and no longer Document. A Word file is made by bringing one in. |
+| A123 | Changing a signed Word file takes the signature out, because it would be wrong from then on. The app says so. |
+| A124 | A new branch with a protected name has to start from a commit that is protected already. |
+| A125 | An automation only stops when somebody changes what it does. Another name or another place in the list does not stop it. |
+| A126 | Our checks run on our own machine only, never on machines of GitHub, and never for a pull request from a fork. Builds for Mac, Windows and phones are made by hand until that changes. |
+| A127 | At most five of our jobs run on our machine at once: two for Rust, one for the web, two that somebody started by hand. The others wait in line on GitHub. A draft pull request runs no checks. |
 
 ## Open questions
 

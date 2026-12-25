@@ -18,8 +18,8 @@ use nbk_driver::{
     Tally, Value, Wire, async_trait,
 };
 use nbk_search::{
-    Change, Gate, Index, Moved, Moves, Opened, Person, Progress, Scraped, Source, Spot, Touched,
-    Viewer,
+    Change, Gate, Index, Moved, Moves, Names, Opened, Person, Progress, Scraped, Source, Spot,
+    Touched, Viewer,
 };
 use nbk_store::Entry;
 use sha2::{Digest, Sha256};
@@ -356,6 +356,33 @@ impl Reading<'_> {
         found.sort();
         found.dedup();
         scraped.people = found;
+    }
+
+    /// A driver that is asked as nobody, by the index.
+    fn as_nobody(&self, at: nbk_driver::Node, looks: Arc<Looks>) -> Cx {
+        let nobody = nbk_driver::Caller {
+            level: Level::Read,
+            ..nbk_driver::Caller::nobody()
+        };
+        Cx::new(at, nobody, (self.0.clock)(), looks)
+    }
+
+    /// Whether no record of these types changed since, given as `thing@12`.
+    fn unmoved<'a>(&self, node: &NodeId, kinds: impl Iterator<Item = &'a str>) -> Result<bool> {
+        for (kind, rev) in kinds.filter_map(|part| part.split_once('@')) {
+            let rev = rev.parse().unwrap_or(0);
+            let since = self.0.storage.changed(node.as_str(), kind, rev, 1);
+            if !since.map_err(|e| self.0.wrong(e))?.it.is_empty() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Whether the names of what a driver lists are the ones that got this stamp.
+    /// If it looked at no record for them, nobody knows.
+    fn names_are(&self, node: &NodeId, stamp: &str) -> Result<bool> {
+        Ok(!stamp.is_empty() && self.unmoved(node, stamp.split(' '))?)
     }
 
     /// The text of something that was said about a node or something in it. No
@@ -697,13 +724,7 @@ impl Source for Reading<'_> {
                 let cx = tree.context(me, at, Level::Read, eyes);
                 Cx::new(cx.node, cx.caller, cx.now, looks.clone())
             }
-            None => {
-                let nobody = nbk_driver::Caller {
-                    level: Level::Read,
-                    ..nbk_driver::Caller::nobody()
-                };
-                Cx::new(at, nobody, (tree.clock)(), looks.clone())
-            }
+            None => self.as_nobody(at, looks.clone()),
         };
         // Before the driver reads anything. If something changes in between, the
         // next look at it notices.
@@ -759,21 +780,50 @@ impl Source for Reading<'_> {
         Ok(Some(scraped))
     }
 
+    fn names(&self, node: &NodeId, stamp: &str) -> Result<Option<Names>> {
+        let tree = self.0;
+        let entry = self.entry(node)?;
+        let known = entry.and_then(|entry| Some((tree.drivers.find(&entry.kind)?, entry)));
+        let Some((known, entry)) = known else {
+            return Ok(Some(Names::default()));
+        };
+        if self.names_are(node, stamp)? {
+            return Ok(None);
+        }
+        let looks = Arc::new(Looks {
+            eyes: tree.host(&entry.id, known, None, false),
+            item: None,
+            kinds: Mutex::default(),
+        });
+        let at = nbk_driver::Node {
+            id: entry.id.clone(),
+            kind: entry.kind.clone(),
+            name: entry.name.clone(),
+        };
+        let cx = self.as_nobody(at, looks.clone());
+        let asked = Work::new();
+        let all = asked.ask(tree.patience, &known.kind.name, known.driver.names(&cx))?;
+        // From before the driver looked, so whatever moved since is noticed.
+        let rev = entry.inside.unwrap_or(0);
+        let kinds = hold(&looks.kinds);
+        let stamp = kinds.iter().map(|kind| format!("{kind}@{rev}"));
+        Ok(Some(Names {
+            all,
+            stamp: stamp.collect::<Vec<_>>().join(" "),
+        }))
+    }
+
     fn still(&self, node: &NodeId, thing: Option<&Moved>, stamp: &str) -> Result<bool> {
+        if let Some(Part::Path(_)) = thing.map(|thing| &thing.part) {
+            return self.names_are(node, stamp);
+        }
         let mut parts = stamp.split(' ');
         let was = parts.next().unwrap_or_default();
         match self.made_from(node, thing)? {
             Some((now, _)) if now == was => {}
             _ => return Ok(false),
         }
-        for (kind, rev) in parts.filter_map(|part| part.split_once('@')) {
-            let rev = rev.parse().unwrap_or(0);
-            let since = self.0.storage.changed(node.as_str(), kind, rev, 1);
-            if !since.map_err(|e| self.0.wrong(e))?.it.is_empty() {
-                return Ok(false);
-            }
-        }
-        Ok(true)
+        self.unmoved(node, parts)
     }
 
     fn people(&self) -> Result<Vec<Person>> {

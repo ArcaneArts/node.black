@@ -102,6 +102,7 @@ impl When {
 }
 
 /// Replaces what is in double braces. What `with` does not know stays as it is.
+/// The innermost goes first, so there can be a date in the path of a ref.
 pub fn replace(text: &str, with: impl Fn(&str) -> Option<String>) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -112,6 +113,11 @@ pub fn replace(text: &str, with: impl Fn(&str) -> Option<String>) -> String {
             rest = after;
             continue;
         };
+        if inside.contains("{{") {
+            out.push_str("{{");
+            rest = &rest[before.len() + 2..];
+            continue;
+        }
         match with(inside) {
             Some(value) => out.push_str(&value),
             None => {
@@ -165,5 +171,7 @@ mod tests {
         let text = "{{date 1}} is a {{day 1}}, {{iso -1}} {{ref plan}} {{date x}} {{";
         let filled = "28 December is a Monday, 2026-12-24 {{ref plan}} {{date x}} {{";
         assert_eq!(when.fill(text), filled);
+        let page = "[then]({{ref /weekly/{{iso -1}}.md}})";
+        assert_eq!(when.fill(page), "[then]({{ref /weekly/2026-12-24.md}})");
     }
 }
