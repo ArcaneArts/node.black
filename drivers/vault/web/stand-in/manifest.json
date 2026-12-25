@@ -989,6 +989,10 @@
           "text": "asked to be let in"
         },
         {
+          "id": "unlocked",
+          "text": "opened it with its file"
+        },
+        {
           "id": "let_in",
           "text": "let somebody in"
         },
