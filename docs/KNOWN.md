@@ -272,7 +272,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Copying rows that were never in sight brings them first, and has to be done a second time.
 - A board draws the first 100 cards of a lane and does not say that there are more.
 - A row on the screen has no history of its own yet, and its links, files and relations are changed in the grid or by the command line.
-- On the screen there are the grid, the board and the row so far, and a list or a calendar is drawn as a grid. Adding a column or a view, filters, rules and importing need the command line or an AI.
+- A list, a calendar, a timeline, a gallery and a form have a tab on the screen, and are drawn as a grid until their own screens are there.
+- A rule with several steps, or one that is only for some rows, is shown and can be switched off. The form cannot change it.
+- A filter with groups in groups is shown as "written by hand" and changed by the command line or an AI.
+- A column cannot be made a relation, a sum, a formula or a status afterwards. A new column can.
 
 ## Sync
 
