@@ -197,6 +197,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `get_usage`, `changes` | See what happened, and take it back |
 | `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
+| `calls`, `join_call`, `leave_call`, `signal_call` | Call each other. Sound and pictures go from browser to browser, and these are how they find each other. |
 
 - An operation is about a ref or a path. Both work everywhere.
 - A request in a protocol of a node's own, such as cloning a repository, is not an operation. Doors pass it on through `Core::answer`, behind the same access check.
