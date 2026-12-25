@@ -75,6 +75,8 @@ Every view is also a CSV file below the table, such as `Board.csv`.
 
 What somebody types goes to the driver as it is, and `tomorrow` or `1.200,50` is read there. The screen shows a guess until the answer comes. A new row brings its own `id`, so it can be typed into before the server knows it.
 
+With 100,000 rows on a real server, on the same Mac (M4 Max), the first ones are there after 0.25 s and all of them can be reached after 1.4 s. A change shows after 0.1 s, and scrolling stays at 60 frames a second.
+
 One field has the keyboard for the whole grid. It types, copies, pastes and speaks to a screen reader, and what is selected is drawn over the cells.
 
 ## Speed

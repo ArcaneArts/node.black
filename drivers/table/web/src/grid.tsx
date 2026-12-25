@@ -6,6 +6,7 @@
 import { Canvas, count, say as tell, useWords } from '@node-black/ui';
 import { ChevronRight, CornerDownRight } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, memo, type PointerEvent, type ReactNode, type RefObject, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { dayIn, kept } from './adds.ts';
 import { sayBlock } from './block.ts';
 import { CellView, Pill } from './cell.tsx';
 import { type Cell, choiceOf, filled, pasteCells, setCells, type Table } from './change.ts';
@@ -14,7 +15,6 @@ import { chosen, DayList, type Found, FoundList, holdsSeveral, useFound } from '
 import { type Column, type Field, numeric, type Row, typed, type Value } from './model.ts';
 import type { RowStore } from './rows.ts';
 import { isDate, listOf, type Names, say, sayDate, sayNumber, sayPlain, sayToEdit } from './say.ts';
-import { readQuick } from './quick.ts';
 import { block, isOne, move, near, one, type Room, type Selection, type Step, walk } from './select.ts';
 import type { Steps } from './undo.ts';
 import './table.css';
@@ -223,11 +223,8 @@ export function Grid(props: GridProps) {
   const value = active && row ? row.values[active.id] : undefined;
   const picked = active && chosen(active) ? listOf(value) : [];
   const found = useFound(table.ref, typing && active && chosen(active) ? active : undefined, typing?.text ?? '', people, names);
-  const understood = useMemo(() => {
-    if (!typing || active?.type !== 'date' || typing.text.trim() === '') return undefined;
-    const [mark] = readQuick(typing.text, { now: props.now, people: [], choices: [], labels: [], dates: true, times: active.time }).marks;
-    return mark?.is === 'date' ? (words.fromDate(mark.day) ?? undefined) : undefined;
-  }, [typing, active, words]);
+  const typedDay = typing && active?.type === 'date' ? dayIn(active, typing.text, props.now) : undefined;
+  const understood = typedDay === undefined ? undefined : (words.fromDate(typedDay.day) ?? undefined);
 
   // A day, a number or an address is mostly written anew, so typing replaces it.
   // In a text people go on where it ends.
@@ -259,6 +256,7 @@ export function Grid(props: GridProps) {
       next = toggled(one);
     }
     if (given === undefined && typing.text === sayToEdit(active, row, names) && !chosen(active)) return stop();
+    if (given === undefined && typedDay) next = typedDay.value;
     change([{ row: row.id, field: active, value: next }]);
     stop();
   };
@@ -572,7 +570,7 @@ export function Grid(props: GridProps) {
           <div className="tb-under nb-glass" ref={under} data-own onPointerDown={(e) => e.preventDefault()}>
             {chosen(active)
               ? <FoundList id={list} field={active} found={found} at={marked} value={picked} onAt={setMarked} onPick={pick} />
-              : <DayList value={understood ?? (typeof value === 'number' ? value : typeof value === 'string' ? words.fromDate(value) : null)} understood={understood} onPick={(day) => keep(day)} />}
+              : <DayList value={understood ?? (typeof value === 'number' ? value : typeof value === 'string' ? words.fromDate(value) : null)} understood={understood} onPick={(day) => keep(kept(active, day, typeof value === 'number' ? Math.round((value - words.midnight(value)) / 60_000) : 9 * 60))} />}
           </div>
         )}
       </div>

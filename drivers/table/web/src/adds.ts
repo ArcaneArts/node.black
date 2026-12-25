@@ -2,7 +2,7 @@
 // what its marks mean in this table.
 
 import type { Field, Value } from './model.ts';
-import type { Known, Mark, Offer, Quick } from './quick.ts';
+import { type Known, type Mark, type Offer, type Quick, readQuick } from './quick.ts';
 
 /** The date and the person that count, the way the driver picks them. */
 export const mainOf = (fields: readonly Field[], type: 'date' | 'person'): Field | undefined =>
@@ -22,6 +22,21 @@ export function knownIn(fields: readonly Field[], people: Known['people'], now: 
   };
 }
 
+/** A day as this column keeps it. Built from its parts, so it is that hour here
+ * also when the clocks change. */
+export function kept(field: Field, day: string, minutes = 0): string | number {
+  const [y = 0, m = 1, d = 1] = day.split('-').map(Number);
+  return field.time ? new Date(y, m - 1, d, 0, minutes).getTime() : day;
+}
+
+/** The day that was typed into a cell, if it is nothing but one day. It is worked
+ * out here and not by the driver: "tomorrow" is what it is for whoever typed it,
+ * wherever the server is. A range, or anything else, is left to the driver. */
+export function dayIn(field: Field, text: string, now: number): { day: string; value: string | number } | undefined {
+  const { title, marks: [mark] } = readQuick(text, { now, people: [], choices: [], labels: [], dates: true, times: field.time });
+  return mark?.is === 'date' && title === '' ? { day: mark.day, value: kept(field, mark.day, mark.time) } : undefined;
+}
+
 /** The values a mark stands for. */
 export function valuesOf({ title, marks }: Quick, fields: readonly Field[]): Record<string, Value> {
   const out: Record<string, Value> = { title };
@@ -35,10 +50,7 @@ export function valuesOf({ title, marks }: Quick, fields: readonly Field[]): Rec
       if (field) add(field, mark.id);
     } else {
       const field = mainOf(fields, 'date');
-      if (!field) continue;
-      // Built from its parts, so it is that hour here also when the clocks change.
-      const [y = 0, m = 1, d = 1] = mark.day.split('-').map(Number);
-      out[field.id] = field.time ? new Date(y, m - 1, d, 0, mark.time ?? 0).getTime() : mark.day;
+      if (field) out[field.id] = kept(field, mark.day, mark.time);
     }
   }
   return out;

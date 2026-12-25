@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { knownIn, startsIn, valuesOf } from '../src/adds.ts';
+import { dayIn, knownIn, startsIn, valuesOf } from '../src/adds.ts';
 import type { Field } from '../src/model.ts';
 import { readQuick } from '../src/quick.ts';
 
@@ -21,6 +21,18 @@ test('marks go into the columns that count', () => {
 test('several people, and a date with a time', () => {
   const fields = FIELDS.map((one) => (one.id === 'owner' ? { ...one, many: true } : one.id === 'due' ? { ...one, time: true } : one));
   assert.deepEqual(read('Call @dana @lee tomorrow 3pm', fields), { title: 'Call', owner: ['dana', 'lee'], due: new Date(2026, 11, 25, 15).getTime() });
+});
+
+test('a day in a cell is the one of whoever typed it', () => {
+  // Late in the evening here it is tomorrow already somewhere else.
+  const late = new Date(2026, 11, 24, 23, 30).getTime();
+  const [day, moment] = [field('due', 'date'), field('due', 'date', { time: true })];
+  assert.deepEqual(dayIn(day, 'tomorrow', late), { day: '2026-12-25', value: '2026-12-25' });
+  assert.deepEqual(dayIn(day, ' 2026-12-28 ', late)?.value, '2026-12-28');
+  assert.deepEqual(dayIn(moment, 'tomorrow 3pm', late)?.value, new Date(2026, 11, 25, 15).getTime());
+  assert.deepEqual(dayIn(moment, '2026-12-28 16:30', late)?.value, new Date(2026, 11, 28, 16, 30).getTime());
+  // Everything that is more than one day goes to the driver as it is.
+  for (const text of ['24 dec to 2 jan', 'soonish', '', 'after tomorrow or so']) assert.equal(dayIn(day, text, late), undefined, text);
 });
 
 test('what a table has no column for stays in the name', () => {
