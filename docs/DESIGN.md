@@ -1094,6 +1094,7 @@ packages/
   app             The window, addresses, the tree and sharing, for every app
   users           The screens for people and avatars, which are part of the core
   editor          Edits Markdown, code and plain text
+  speed           Measures a running server from the outside. See SPEED.md.
 apps/
   web             The main app, in React and Vite
   shell           What the desktop and phone apps share
