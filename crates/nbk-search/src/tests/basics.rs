@@ -478,7 +478,7 @@ fn long_texts_lead_to_the_right_place() {
     let line = "Nothing of interest happens in this line of the log.\n";
     let text = line.repeat(2000) + "Then the lighthouse went dark.\n" + &line.repeat(2000);
     world.node("log", Some("projects"), "log.txt", "file");
-    world.write("log", "log.txt", &text);
+    world.write("log", "", &text);
     let (_folder, index) = empty();
     world.index(&index);
     let ask = Ask {

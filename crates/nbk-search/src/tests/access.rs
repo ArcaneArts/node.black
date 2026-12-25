@@ -303,7 +303,7 @@ fn play(seed: u64, rounds: usize) -> usize {
         for _ in 0..4 {
             // Access counts at once, before the index did any work.
             game.turn();
-            for _ in 0..3 {
+            for _ in 0..5 {
                 let (ask, user) = (game.ask(), *game.chance.pick(&USERS));
                 let far = if game.chance.one_in(2) {
                     NEAR
