@@ -4,7 +4,7 @@
 import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, TextPage, useAddress, useDevice, useKinds, useRoute, useVersions, versionAt, WhoHas } from '@node-black/app';
 import { type Entry, type Part, partOf, refInto, type Thread, useAsk, useClient, useGoing, useInside, useList, useNode } from '@node-black/client';
 import { Act, type ComposeHandle, History, Loading, NotHere, Nothing, Picture, size, Steps, Text, useWidth, useWords } from '@node-black/ui';
-import { Code, Crosshair, Download, Globe, MessageSquare, Table } from 'lucide-react';
+import { BookOpenText, Code, Crosshair, Download, Globe, MessageSquare, Table } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Boxed } from './boxed.tsx';
 import { Font } from './font.tsx';
@@ -14,7 +14,7 @@ import { Inside } from './inside.tsx';
 import { type Place, placeOf } from './places.ts';
 import { Player } from './player.tsx';
 import { Reading } from './reading.tsx';
-import { isText, isWritten, type What, whatIs } from './what.ts';
+import { isText, type What, whatIs, writtenAs } from './what.ts';
 
 const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive' };
 /** How far to look for a picture in its folder, for going to the next. */
@@ -52,10 +52,10 @@ function File({ node, where }: { node: Entry; where?: Where }) {
   const [written, setWritten] = useState(false);
   // A web page or a CSV can be looked at, and it can be changed like any other
   // text.
-  const twoWays = named === 'web' || (named === 'grid' && isWritten(node.name));
-  const what = named === 'other' && typeof probe.data?.text === 'string' ? 'plain' : twoWays && written ? (named === 'web' ? 'code' : 'plain') : named;
-  const back = named === 'web' ? { label: 'Show the page', icon: Globe } : { label: 'Show the table', icon: Table };
-  const tools = twoWays && <Act quiet do={written ? { ...back, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} />;
+  const text = writtenAs(node.name);
+  const what = named === 'other' && typeof probe.data?.text === 'string' ? 'plain' : text && written ? text : named;
+  const back = named === 'grid' ? { label: 'Show the table', icon: Table } : { label: named === 'web' ? 'Show the page' : 'Show it to read', icon: named === 'web' ? Globe : BookOpenText };
+  const tools = text && <Act quiet do={written ? { ...back, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} />;
   if (isText(what)) {
     const up = where?.at.path.split('/').slice(0, -1);
     return (
@@ -65,7 +65,7 @@ function File({ node, where }: { node: Entry; where?: Where }) {
       />
     );
   }
-  return <Media node={node} where={where} what={what} probing={named === 'other' && probe.loading} tools={tools} {...(twoWays && { onWritten: () => setWritten(true) })} />;
+  return <Media node={node} where={where} what={what} probing={named === 'other' && probe.loading} tools={tools} {...(text && { onWritten: () => setWritten(true) })} />;
 }
 
 /** Everything that is not text: pictures, video, sound, and what only other
@@ -164,7 +164,7 @@ function Media({ node, where, what, probing, tools, onWritten }: {
     : what === 'archive' && !past ? <Inside holder={where?.holder ?? node} folder={`${node.ref}/inside`} not={nothing} />
     : what === 'font' ? <Font key={src} src={src} name={node.name} not={nothing} />
     // The rows are always those of the newest version.
-    : what === 'grid' && past && onWritten ? <Nothing icon={ICONS.grid} title="Earlier versions are shown as text" act={{ label: 'Show how it is written', icon: Code, does: onWritten }} />
+    : past && onWritten ? <Nothing icon={ICONS[what]} title="Earlier versions are shown as text" act={{ label: 'Show how it is written', icon: Code, does: onWritten }} />
     : what === 'grid' && !past ? <Grid key={node.ref} node={node} not={(why) => (onWritten ? <Instead does={onWritten} /> : nothing(why))} />
     // Phones show the first page of a PDF, or nothing. Its text is better. The
     // text is always that of the newest version.

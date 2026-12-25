@@ -1,6 +1,6 @@
 # File formats
 
-Status: mail, mailboxes, calendars, contacts, HTML, PDF, office files, tables, archives and plain text are read. The rest is next. The code is [`crates/nbk-formats`](../crates/nbk-formats/src/lib.rs).
+Status: mail, mailboxes, calendars, contacts, HTML, PDF, office files, rich text, notebooks, tables, archives and plain text are read. The code is [`crates/nbk-formats`](../crates/nbk-formats/src/lib.rs).
 
 Each reader turns the bytes of a file into plain data. A screen, the search index and an AI all use the same answer.
 
@@ -15,6 +15,8 @@ Each reader turns the bytes of a file into plain data. A screen, the search inde
 | `.vcf`, versions 2.1, 3.0 and 4.0 | The same, and a plain card with names, numbers and addresses | Yes |
 | HTML | A copy that is safe to show, the text a person would see, the text that is hidden from people, every link, and every picture from outside | |
 | `.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp` | Headings, paragraphs, lists, tables, links, notes and the words for pictures, in the order they are read | |
+| `.rtf` | The same, without pictures. Written by TextEdit, WordPad and Word. | |
+| `.ipynb` | A notebook as Markdown: the words, the code, and what it printed. Pictures are left out. | |
 | `.pdf` | Its text, put back into headings, paragraphs, lists and tables, page by page | |
 | Pictures | How large they are the way people see them, when, where and with which camera they were taken, and a small copy that is the right way up | |
 | Sound and video | How long, how large, how they are stored, title, artist, album, and the cover | |

@@ -226,7 +226,7 @@ fn has_small(kind: &Kind) -> bool {
 fn has_text(kind: &Kind) -> bool {
     !matches!(
         kind.group,
-        Group::Picture | Group::Sound | Group::Video | Group::Font | Group::Rtf | Group::Other
+        Group::Picture | Group::Sound | Group::Video | Group::Font | Group::Other
     )
 }
 
