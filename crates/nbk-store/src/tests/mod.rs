@@ -1,6 +1,8 @@
 //! Tests that need to see inside: killing the program at every step, stores
 //! that are broken on purpose, and settings read back.
 
+mod attack;
+mod backups;
 mod blobs;
 mod crowd;
 mod db;

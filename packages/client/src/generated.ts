@@ -120,6 +120,31 @@ export type Called = {
   rev: number;
 };
 
+/** What happened while a device was away. */
+export type CaughtUp = {
+  /**
+   * Whether what you may open or change may be different since, also
+   * because time ran out, or because something was moved or put in the
+   * trash together with a folder you cannot see. `items` cannot say what,
+   * so look again at everything you keep.
+   */
+  access: boolean;
+  /**
+   * Every node in `items`, once, as it is now. One that is missing is
+   * gone, or closed to you.
+   */
+  entries: Entry[];
+  /** What happened. */
+  items: Happened[];
+  /**
+   * The number this has everything up to, also if the last ones are not
+   * for you to see. Send it as `after` for what comes next.
+   */
+  last: number;
+  /** Whether there is more already. */
+  more: boolean;
+};
+
 /** One change. */
 export type Change = {
   put: NodeRecord;
@@ -134,6 +159,31 @@ export type Change = {
   };
 } | {
   contents: StoredBlob;
+};
+
+/** A record that changed. */
+export type ChangedRecord = {
+  /** Its ID. */
+  id: string;
+  /** The type of record. */
+  kind: string;
+  /** What it is now. Null if it was removed. */
+  record: NodeRecord | null;
+  /** The revision that changed it last. */
+  rev: number;
+};
+
+/** Records that changed, for a device that keeps a copy. */
+export type ChangedRecords = {
+  /** The records. */
+  items: ChangedRecord[];
+  /** Whether there is more already. */
+  more: boolean;
+  /**
+   * The revision this has everything up to. Send it as `after` for what
+   * comes next.
+   */
+  rev: number;
 };
 
 /** A new connection, with the key to use it. */
@@ -232,6 +282,8 @@ export type Entry = {
    * lists.
    */
   facts: { [name: string]: unknown };
+  /** The hash of its contents, so that a device knows whether it has them. */
+  hash: string | null;
   /** Whether other nodes can be in it. */
   holds_nodes: boolean;
   /** The revision of the records in it, if it keeps any. */
@@ -266,7 +318,7 @@ export type Entry = {
    * you may not open, because the number would tell.
    */
   total: number | null;
-  /** Set if it is in the trash. */
+  /** Set if it is in the trash, by itself or with a folder it is in. */
   trashed: Trashed | null;
 };
 
@@ -414,16 +466,26 @@ export type Hidden = string;
 
 /** Something that was found by its text. */
 export type Hit = {
+  /**
+   * How many characters of its whole text come before that piece, counted
+   * the same way. Null if it has no text.
+   */
+  at: number | null;
   /** The node it is in, or is. */
   entry: Entry;
-  /** Where in that text the words are, as first and last character. */
+  /**
+   * Where in that text the words are: the first character of each, and
+   * the one after its last. Counted in units of UTF-16, as browsers do.
+   */
   marks: [number, number][];
   /** Where it is. */
   ref: Ref;
-  /** The text around what was found. */
+  /** The text around what was found, in one line. */
   text: string;
   /** What to show as its title. */
   title: string;
+  /** Where in the title the words are, counted as in `marks`. */
+  title_marks: [number, number][];
   /** When it happened or was written, if that means something. */
   when: number | null;
 };
@@ -998,6 +1060,31 @@ export type StoredBlob = {
   id: string;
 };
 
+/** What to suggest names of. */
+export type Suggested = "all" | "nodes" | "folders" | "people";
+
+/** A name that fits what was typed. */
+export type Suggestion = {
+  /**
+   * The way to it, starting at the highest folder you can open. Empty for
+   * a person.
+   */
+  above: Crumb[];
+  /** Its kind. Empty for a person. */
+  kind: string;
+  /**
+   * Where in the name the letters are that were typed. The first of each,
+   * and the one after its last, in units of UTF-16.
+   */
+  marks: [number, number][];
+  /** Its name, or what people call them. */
+  name: string;
+  /** The node. For a person, their folder. */
+  ref: Ref;
+  /** Who it is, if it is a person or an avatar. */
+  user: UserName | null;
+};
+
 /** How copies on devices stay in step. */
 export type SyncWay = "file" | "records" | "own";
 
@@ -1092,6 +1179,14 @@ export type Undone = {
   changes: number[];
   /** What was left as it is, and why. */
   skipped: Skipped[];
+};
+
+/** How far an upload in parts has come. */
+export type Uploaded = {
+  /** What to mention it by, once all of it is there. */
+  blob: StoredBlob | null;
+  /** How many bytes are there. Send what comes after them. */
+  have: number;
 };
 
 /** What a node takes up, with everything in it. */
@@ -1267,21 +1362,34 @@ export interface Operations {
     };
     answer: EntryPage;
   };
-  /** Nodes and records by their text, best first. Finds only what you can open. */
+  /** Nodes and records by their names and their text, best first. Finds only what you can open. */
   search: {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
       /**
+       * How far your clock is ahead of UTC, in minutes, for days in the
+       * text.
+       */
+      ahead?: number | null | undefined;
+      /** Only what this user wrote, sent or made. */
+      by?: string | null | undefined;
+      /**
        * Only what happened or was written at this time or later, in
        * milliseconds since 1970.
        */
       from?: number | null | undefined;
+      /** Only what comes with something: `file`, `link`, `picture`. */
+      has?: string | null | undefined;
       /** Only in this kind of node. */
       kind?: string | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
-      /** The words to look for. */
+      /**
+       * The words to look for. Also `"these after one another"`, `-without`,
+       * `from:dana`, `has:file`, `is:done`, `in:projects`, `kind:folder`,
+       * `before:2026-12-01`, `after:2026-11` and `on:yesterday`.
+       */
       text: string;
       /**
        * Only what happened or was written before this time, in milliseconds
@@ -1292,6 +1400,25 @@ export interface Operations {
       under?: Target | null | undefined;
     };
     answer: HitPage;
+  };
+  /** Names that fit what was typed so far, best first, with what you used lately before the rest. For a link, a path, or choosing somebody. */
+  suggest: {
+    input: {
+      /** Only this kind of node. */
+      kind?: string | null | undefined;
+      /** How many at most. Left out, 8. */
+      limit?: number | null | undefined;
+      /**
+       * What was typed so far. Empty gives what you used last, and
+       * `projects/ap` what is in a folder with that name.
+       */
+      text: string;
+      /** Only what is somewhere below this. */
+      under?: Target | null | undefined;
+      /** What to suggest. Left out, everything. */
+      what?: Suggested | null | undefined;
+    };
+    answer: Suggestion[];
   };
   /** What points at a node: text that mentions it, records with a field that leads there, and links. Only what you can open. */
   backlinks: {
@@ -1315,6 +1442,12 @@ export interface Operations {
     input: {
       /** Its contents, if they were uploaded before. */
       blob?: string | null | undefined;
+      /**
+       * An ID for it, if a device made it without a connection and other
+       * things there point at it already. A random one, as long as a UUID.
+       * Refused if it is in use.
+       */
+      id?: NodeId | null | undefined;
       /** The folder to make it in. */
       in: Target;
       /** What the kind asks for. */
@@ -1363,6 +1496,11 @@ export interface Operations {
   /** Puts a node in the trash, with everything in it. */
   trash: {
     input: {
+      /**
+       * Refuse if the node is not at this revision any more, so that nobody
+       * throws away what they have not seen.
+       */
+      base?: number | null | undefined;
       /** The node. */
       ref: Target;
     };
@@ -1461,7 +1599,7 @@ export interface Operations {
     };
     answer: Contents;
   };
-  /** Replaces the contents of a node, or of a record as the file it is on disk. Send bytes, text or a blob. Every earlier version is kept. */
+  /** Replaces the contents of a node, or of a record as the file it is on disk. Send bytes, text or a blob. Every earlier version is kept. A record that is not there yet is made from the file, with the ID in the ref. */
   write: {
     input: {
       /**
@@ -1486,6 +1624,23 @@ export interface Operations {
     };
     answer: StoredBlob;
   };
+  /** Stores one part of something large, so that a cut connection does not start it over. Send the parts in order. Without bytes, this only says how much is there. Once all of it is, and the hash is right, it can be used like something that was uploaded in one go. Parts are kept for a week. */
+  upload_part: {
+    input: {
+      /** How big the whole is. */
+      bytes: number;
+      /** The SHA-256 of the whole, in lowercase hex. */
+      hash: string;
+      /** What people see when they ask what takes up the space. */
+      label?: string | null | undefined;
+      /**
+       * How many bytes come before this part. If that is not how many are
+       * there, nothing is stored.
+       */
+      start?: number | undefined;
+    };
+    answer: Uploaded;
+  };
   /** One record. */
   get_record: {
     input: {
@@ -1503,6 +1658,21 @@ export interface Operations {
       ref: Target;
     };
     answer: NodeRecords;
+  };
+  /** Records that changed after a revision, earliest change first, each once as it is now. A device that keeps a copy reads this to catch up, and to get all of them the first time. */
+  record_changes: {
+    input: {
+      /** The revision you have. With 0 you get every record there is. */
+      after: number;
+      /**
+       * About how many. A page never ends in the middle of a revision, so it
+       * can have more.
+       */
+      limit?: number | null | undefined;
+      /** The node. */
+      ref: Target;
+    };
+    answer: ChangedRecords;
   };
   /** Counts records, for each value of a field or all together, and adds up other fields. */
   tally: {
@@ -1856,15 +2026,18 @@ export interface Operations {
     };
     answer: Usage;
   };
-  /** Every change to anything you can open, oldest first. A device that was away reads this to catch up. */
+  /** Every change to anything you can open, oldest first, and what it was done to as it is now. A device that was away reads this to catch up. */
   changes: {
     input: {
-      /** Where the last page ended. */
-      after?: string | null | undefined;
+      /**
+       * The number of the last change you know. Left out, you get no changes
+       * and only learn the number of the last one there is.
+       */
+      after?: number | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
     };
-    answer: HappenedPage;
+    answer: CaughtUp;
   };
   /** What people wrote about a node, a record, or a place in one. */
   comments: {
@@ -2034,6 +2207,7 @@ export const OPERATIONS = {
   list: { does: 'looks', body: 'none' },
   find: { does: 'looks', body: 'none' },
   search: { does: 'looks', body: 'none' },
+  suggest: { does: 'looks', body: 'none' },
   backlinks: { does: 'looks', body: 'none' },
   kinds: { does: 'looks', body: 'none' },
   create: { does: 'changes', body: 'bytes_in' },
@@ -2050,8 +2224,10 @@ export const OPERATIONS = {
   read: { does: 'looks', body: 'bytes_out' },
   write: { does: 'changes', body: 'bytes_in' },
   upload: { does: 'changes', body: 'bytes_in' },
+  upload_part: { does: 'changes', body: 'bytes_in' },
   get_record: { does: 'looks', body: 'none' },
   query: { does: 'looks', body: 'none' },
+  record_changes: { does: 'looks', body: 'none' },
   tally: { does: 'looks', body: 'none' },
   call: { does: 'changes', body: 'none' },
   merge: { does: 'changes', body: 'none' },

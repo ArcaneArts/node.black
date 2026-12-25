@@ -3,15 +3,23 @@
 //! Below the inbox there is a folder for each message that has files:
 //! `m4k…/2-report.pdf`. Two more things can be read there without being listed:
 //! the whole message, `message.eml`, and `page.json` with everything a screen
-//! needs.
+//! needs. `page-400.json` is the same for a screen 400 pixels wide. The pictures
+//! in it are at `picture/2.png` and `outside-400/3.png`.
 
 use crate::Mail;
 use crate::address;
 use crate::invite;
 use crate::message::{self, read_place, there};
+use crate::page;
 use crate::sync;
 use nbk_driver::*;
 use nbk_formats::mail::Mail as Letter;
+use tokio::io::AsyncReadExt;
+
+/// How wide a page is, if nobody says.
+const WIDTH: u32 = 600;
+/// The largest picture that is fetched from somewhere else.
+const PICTURE: u64 = 10 << 20;
 
 /// The bytes of a message: from here, or from the server if it was not fetched
 /// yet.
@@ -99,9 +107,19 @@ pub(crate) async fn read(mail: &Mail, cx: &Cx, at: &str) -> Result<Body> {
     if name == "message.eml" {
         return Ok(Body::of(raw(mail, cx, &message).await?));
     }
-    if name == "page.json" {
-        let page = page(mail, cx, &message).await?;
+    if let Some(width) = between(name, "page", ".json").and_then(wide) {
+        let page = shown(mail, cx, &message, width).await?;
         return Ok(Body::of(page.to_string()));
+    }
+    if let Some(index) = between(name, "picture/", ".png").and_then(|n| n.parse().ok()) {
+        let raw = raw(mail, cx, &message).await?;
+        return picture(at, mail.reader.part(&raw, index).await?);
+    }
+    if let Some((width, n)) =
+        between(name, "outside", ".png").and_then(|rest| rest.rsplit_once('/'))
+        && let (Some(width), Ok(n)) = (wide(width), n.parse())
+    {
+        return outside(mail, cx, &message, width, n, at).await;
     }
     let files = message::files(&message);
     let file = files.iter().find(|f| name_of(f) == name);
@@ -112,20 +130,86 @@ pub(crate) async fn read(mail: &Mail, cx: &Cx, at: &str) -> Result<Body> {
     Ok(Body::of(mail.reader.part(&raw, index).await?))
 }
 
-/// Everything a screen shows of a message.
-async fn page(mail: &Mail, cx: &Cx, message: &Record) -> Result<Value> {
+fn between<'a>(text: &'a str, start: &str, end: &str) -> Option<&'a str> {
+    text.strip_prefix(start)?.strip_suffix(end)
+}
+
+/// Reads `-400`, or nothing for the usual width.
+fn wide(text: &str) -> Option<u32> {
+    if text.is_empty() {
+        return Some(WIDTH);
+    }
+    let width: u32 = text.strip_prefix('-')?.parse().ok()?;
+    Some(width.clamp(200, 2000))
+}
+
+/// Only gives away what is really a picture, because its name says so.
+fn picture(at: &str, bytes: Vec<u8>) -> Result<Body> {
+    match page::is_picture(&bytes) {
+        true => Ok(Body::of(bytes)),
+        false => Err(Error::not_found(at)),
+    }
+}
+
+/// Fetches a picture from the server of whoever wrote the message, which tells
+/// them that it was opened. So this is only read when a person asks for it. The
+/// address comes from the message, so nobody can fetch anything else this way.
+async fn outside(
+    mail: &Mail,
+    cx: &Cx,
+    message: &Record,
+    width: u32,
+    n: usize,
+    at: &str,
+) -> Result<Body> {
     let raw = raw(mail, cx, message).await?;
-    let Some(letter) = mail.reader.mail(&raw).await? else {
+    let clean = mail.reader.shown(&raw, width).await?.and_then(|s| s.1);
+    let found = clean.and_then(|c| c.outside.into_iter().nth(n));
+    let found = found.filter(|p| !p.hidden);
+    let ask = Ask {
+        method: "GET".into(),
+        path: found.ok_or_else(|| Error::not_found(at))?.address,
+        query: String::new(),
+        headers: vec![("accept".into(), "image/*".into())],
+        body: Body::empty(),
+    };
+    let answer = cx.fetch_public(ask, PICTURE).await?;
+    if answer.status != 200 {
+        return Err(Error::not_found(at));
+    }
+    let mut bytes = Vec::new();
+    let mut from = answer.body.from.take(PICTURE);
+    let read = from.read_to_end(&mut bytes).await;
+    read.map_err(|_| Error::Unavailable {
+        what: "this picture".into(),
+    })?;
+    picture(at, bytes)
+}
+
+/// Everything a screen shows of a message.
+async fn shown(mail: &Mail, cx: &Cx, message: &Record, width: u32) -> Result<Value> {
+    let raw = raw(mail, cx, message).await?;
+    let Some((letter, clean)) = mail.reader.shown(&raw, width).await? else {
         // Better the plain bytes than nothing.
         let text = String::from_utf8_lossy(&raw[..raw.len().min(1 << 20)]).into_owned();
         return Ok(json!({ "text": text, "broken": true }));
     };
-    Ok(json!({
+    let mut out = json!({
         "text": letter.text,
-        "warnings": warnings(&letter),
         "invite": invite::shown(mail, &letter, &raw).await?,
         "unsubscribe": Unsubscribe::read(&letter).map(|u| u.shown()),
-    }))
+    });
+    let mut warnings = warnings(&letter);
+    if let Some(clean) = clean {
+        warnings.extend(page::warnings(&clean));
+        // A mail can say one thing in its text and another in its page. Whoever
+        // reads the text, such as an AI, gets what a person sees.
+        out["text"] = clean.text.as_str().into();
+        out["html"] = page::marked(&clean, &letter, width).into();
+        out["outside"] = clean.outside.iter().filter(|p| !p.hidden).count().into();
+    }
+    out["warnings"] = warnings.into();
+    Ok(out)
 }
 
 /// Things about the sender that somebody should know before they trust it.

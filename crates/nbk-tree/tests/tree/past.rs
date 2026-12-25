@@ -330,10 +330,7 @@ async fn undo_needs_what_the_change_needed() {
     let (stage, sam) = office().await;
     let lee = stage.person("Lee").await;
     stage.make("/", "closed", "folder").await;
-    let before = stage
-        .ok(&stage.dana, "changes", json!({ "limit": 1000 }))
-        .await["next"]
-        .clone();
+    let before = stage.ok(&stage.dana, "changes", json!({})).await["last"].clone();
     stage.share("/work", "lee", "admin").await;
     stage.make("/closed", "secret plan.txt", "text").await;
     write(&stage, &stage.dana, "/work/plan.txt", "x").await;
@@ -420,8 +417,9 @@ async fn history_says_what_happened_in_words() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_catches_up_on_what_it_may_know() {
     let (stage, sam) = office().await;
-    let first = stage.ok(&sam, "changes", json!({ "limit": 1000 })).await;
-    let after = first["next"].clone();
+    let first = stage.ok(&sam, "changes", json!({})).await;
+    assert_eq!(first["items"], json!([]));
+    let after = first["last"].clone();
     stage.make("/", "closed", "folder").await;
     stage.make("/work", "a.txt", "text").await;
     stage.make("/closed", "b.txt", "text").await;
@@ -433,13 +431,86 @@ async fn a_device_catches_up_on_what_it_may_know() {
         .map(|it| &it["name"])
         .collect();
     assert_eq!(names, ["a.txt"]);
+    // What it is now comes along, and nothing about what is closed.
+    let entries = next["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!(entries[0]["name"], "a.txt");
+    assert_eq!(
+        (&next["access"], &next["more"]),
+        (&json!(false), &json!(false))
+    );
     let again = stage
-        .ok(&sam, "changes", json!({ "after": next["next"] }))
+        .ok(&sam, "changes", json!({ "after": next["last"] }))
         .await;
     assert_eq!(
-        (&again["items"], &again["next"]),
-        (&json!([]), &next["next"])
+        (&again["items"], &again["last"]),
+        (&json!([]), &next["last"])
     );
+}
+
+/// A device that was away has to know when to look at everything again, because
+/// nobody tells it what was closed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_hears_that_its_access_changed() {
+    let (stage, sam) = office().await;
+    let last = async || stage.ok(&sam, "changes", json!({})).await["last"].clone();
+    let access = async |after: Value| {
+        let all = json!({ "after": after, "limit": 1000 });
+        stage.ok(&sam, "changes", all).await["access"] == true
+    };
+    stage.make("/work", "deep", "folder").await;
+    stage.make("/", "elsewhere", "folder").await;
+
+    let from = last().await;
+    let rename = json!({ "ref": "/work/deep", "name": "deeper" });
+    stage.ok(&stage.dana, "move", rename).await;
+    stage.make("/work", "one more", "folder").await;
+    assert!(!access(from).await, "nothing was opened or closed");
+
+    let from = last().await;
+    stage.share("/work", "sam", "read").await;
+    assert!(access(from).await, "a lower level counts");
+
+    let from = last().await;
+    let out = json!({ "ref": "/work/deeper", "to": "/elsewhere" });
+    stage.ok(&stage.dana, "move", out).await;
+    assert!(access(from).await, "it went where Sam cannot follow");
+
+    let from = last().await;
+    let limit = json!({ "ref": "/work/one more", "on": true });
+    stage.ok(&stage.dana, "limit", limit).await;
+    assert!(access(from).await, "it was limited");
+
+    // Sam sees one folder in one that Sam cannot open, and that goes away.
+    stage.make("/elsewhere", "own", "folder").await;
+    stage.share("/elsewhere/own", "sam", "write").await;
+    let own = stage
+        .ok(&sam, "get", json!({ "ref": "/elsewhere/own" }))
+        .await;
+    let from = last().await;
+    let trash = json!({ "ref": "/elsewhere" });
+    stage.ok(&stage.dana, "trash", trash).await;
+    assert!(access(from).await, "the folder around it was thrown away");
+    let now = stage.ok(&sam, "get", json!({ "ref": own["ref"] })).await;
+    assert!(now["trashed"].is_object(), "{now}");
+}
+
+/// A share that ends by itself leaves no line in any list.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_hears_that_a_share_ran_out() {
+    let (stage, _) = office().await;
+    let lee = stage.person("Lee").await;
+    let until = stage.now() + 1000;
+    let share = json!({ "ref": "/work", "user": "lee", "level": "read", "until": until });
+    stage.ok(&stage.dana, "share", share).await;
+    let from = stage.ok(&lee, "changes", json!({})).await["last"].clone();
+    let after = json!({ "after": from });
+    assert_eq!(
+        stage.ok(&lee, "changes", after.clone()).await["access"],
+        false
+    );
+    stage.wait(2000);
+    assert_eq!(stage.ok(&lee, "changes", after).await["access"], true);
 }
 
 /// A folder's Admins see who opened what in it. Whoever manages users sees what

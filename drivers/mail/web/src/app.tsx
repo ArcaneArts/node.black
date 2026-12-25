@@ -134,7 +134,7 @@ export default function MailApp({ at, open }: AppScreen) {
     const looks = one.assigned && users.find((user) => user.id === one.assigned)?.name;
     const when = one.snoozed !== undefined ? `back ${words.ago(one.snoozed)}` : words.ago(one.at);
     return {
-      id: one.key, name: one.subject, note: `${namesOf(one)}, ${when}${looks ? `, for ${looks}` : ''}`, face: { name: name === 'me' ? one.inbox.name : name }, fresh: one.unread > 0,
+      id: one.key, name: one.subject, start: one.start, note: `${namesOf(one)}, ${when}${looks ? `, for ${looks}` : ''}`, face: { name: name === 'me' ? one.inbox.name : name }, fresh: one.unread > 0,
     };
   }, [users, words]);
 
@@ -188,7 +188,7 @@ export default function MailApp({ at, open }: AppScreen) {
               searching ? <Nothing title="Nothing found">Try fewer words, or a name.</Nothing> : <Nothing title={view.empty.title} icon={view.icon}>{view.empty.text}</Nothing>
             ) : (
               <Browse<Talk>
-                label={view.name} lines={2} things={talks} draw={draw} group={(one) => words.heading(view.by === 'snoozed' ? (one.snoozed ?? one.at) : one.at)}
+                label={view.name} lines={3} things={talks} draw={draw} group={(one) => words.heading(view.by === 'snoozed' ? (one.snoozed ?? one.at) : one.at)}
                 acts={all.one} many={all.many} swipe={swipe}
                 chosen={chosen?.key ?? null} {...(!phone && { onChoose: show })} onOpen={phone ? show : () => {}} onEnd={searching ? () => {} : long.bringMore}
               />
