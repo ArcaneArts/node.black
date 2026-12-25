@@ -18,6 +18,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [flate2](https://github.com/rust-lang/flate2-rs) | MIT or Apache-2.0 | Unpacking what `git` compresses on its way to us |
 | [getrandom](https://github.com/rust-random/getrandom) | MIT or Apache-2.0 | Random IDs and keys, from the operating system |
 | [gitoxide](https://github.com/GitoxideLabs/gitoxide): `gix-hash`, `gix-object`, `gix-odb`, `gix-ref`, `gix-validate` | MIT or Apache-2.0 | Reading Git repositories |
+| [html5ever](https://github.com/servo/html5ever) | MIT or Apache-2.0 | Reading HTML the way browsers do |
 | [imara-diff](https://github.com/pascalkuthe/imara-diff) | Apache-2.0 | Comparing files line by line |
 | [jiff](https://github.com/BurntSushi/jiff) | MIT or Unlicense | Dates and times |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
