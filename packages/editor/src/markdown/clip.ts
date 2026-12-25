@@ -179,10 +179,18 @@ export const clip: Extension = EditorView.domEventHandlers({
   },
   drop(event, view) {
     const files = [...(event.dataTransfer?.files ?? [])];
-    if (files.length === 0) return false;
+    // Something of ours that is dragged in, such as from a list or a link.
+    const address = (event.dataTransfer?.getData('text/uri-list') || event.dataTransfer?.getData('text/plain') || '').trim().split('\n')[0]?.trim() ?? '';
     const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
+    const { kind } = describe(view.state, view.state.doc.lineAt(at ?? 0));
+    const ours = files.length === 0 && ADDRESS.test(address) && !view.state.readOnly && kind !== 'code' && kind !== 'raw' ? view.state.facet(hosts).ours?.(address) : null;
+    if (files.length === 0 && !ours) return false;
     event.preventDefault();
     if (at !== null) view.dispatch({ selection: { anchor: at }, userEvent: 'select' });
+    if (ours) {
+      view.focus();
+      return named(view, address, ours);
+    }
     return addFiles(view, files);
   },
 });
