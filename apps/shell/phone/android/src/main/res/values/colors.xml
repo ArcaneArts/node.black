@@ -1,0 +1,4 @@
+<!-- `--ground` in packages/ui/src/base.css. -->
+<resources>
+  <color name="nbk_ground">#fbfbfa</color>
+</resources>
