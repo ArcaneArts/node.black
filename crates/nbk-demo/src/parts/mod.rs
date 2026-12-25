@@ -37,7 +37,7 @@ pub fn write(script: &mut Script) {
     people::write(script);
     places::write(script);
     texts::write(script);
-    let parts: [Part; 9] = [
+    let parts: [Part; 10] = [
         ("file", files::write),
         ("file", formats::write),
         ("channel", chat::write),

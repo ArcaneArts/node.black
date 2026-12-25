@@ -28,6 +28,7 @@ They are in the order a new person would meet things. Each stands alone.
 | [Code](qa/code.md) | `CODE-` | Browsing, pull requests, review, `git clone` and `git push` |
 | [Tables](qa/tables.md) | `TAB-` | Columns, views, a row as a page, forms, rules, pasting from Excel |
 | [Chat](qa/chat.md) | `CHAT-` | Channels, threads, direct messages, mentions, cards, files |
+| [Automations](qa/automations.md) | `AUTO-` | One that works already, who gets nothing through it, by the clock, one of your own |
 | [Search](qa/search.md) | `FIND-` | Words, filters, what other people must not find |
 | [The desktop app and synced folders](qa/desktop.md) | `DESK-` | The tray, a real folder on disk, no connection, Finder |
 | [The phone apps](qa/phones.md) | `PHONE-` | Seven apps on the iPhone simulator and the Android emulator |
