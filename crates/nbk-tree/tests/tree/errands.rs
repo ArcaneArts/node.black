@@ -469,6 +469,8 @@ async fn it_ends_when_they_do() {
     it.stage
         .ok(&it.stage.dana, "unshare", unshare(&it.bugs))
         .await;
+    let behind = it.act(&it.stage.dana, "who", json!({})).await.unwrap();
+    assert_eq!(behind["reply"]["closed"], json!([it.bugs]));
     it.does_nothing().await;
     it.stage.share(&it.bugs, "lee", "write").await;
     it.stage
@@ -592,6 +594,113 @@ async fn by_hand_it_does_no_more_than_whoever_pressed() {
     it.stage.ok(&it.jo, "merge", merge).await;
     it.tend().await;
     assert_eq!(it.count(&it.bugs).await, 1);
+}
+
+/// Who has access, what is connected and which passwords there are is for people to
+/// decide, also if Dana, who is Admin of everything, turned it on.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_never_shares_or_connects_or_types_a_password() {
+    let it = Scene::new().await;
+    let connection = it.stage.dana.connection.clone();
+    let everywhere = json!({ "places": ["/", "/users", it.support, it.bugs] });
+    for (op, input) in [
+        (
+            "share",
+            json!({ "ref": it.bugs, "user": "jo", "level": "read" }),
+        ),
+        ("unshare", json!({ "ref": "/shared", "user": "jo" })),
+        ("limit", json!({ "ref": "/shared", "on": true })),
+        (
+            "connect",
+            json!({ "name": "x", "kind": "key", "level": "write" }),
+        ),
+        ("set_connection", json!({ "id": connection, "on": false })),
+        (
+            "set_secret",
+            json!({ "ref": it.bugs, "name": "key", "secret": "x" }),
+        ),
+        ("set_settings", json!({ "ref": it.bugs, "own": { "n": 1 } })),
+        ("invite", json!({ "user": "jo" })),
+        ("turn_user", json!({ "user": "jo", "on": false })),
+        ("remove_user", json!({ "user": "jo", "to": "dana" })),
+        ("delete", json!({ "ref": it.legal })),
+        ("merge", json!({ "ref": it.bugs, "base": 0, "changes": [] })),
+        // An action that asks for one.
+        (
+            "call",
+            json!({ "ref": it.bugs, "action": "unlock", "input": { "key": "x" } }),
+        ),
+    ] {
+        let rule = json!({ "id": "r", "op": op, "input": input });
+        it.act(&it.stage.dana, "teach", rule).await.unwrap();
+        it.act(&it.stage.dana, "on", everywhere.clone())
+            .await
+            .unwrap();
+        let before = it.notes().await.len();
+        it.mail().await;
+        let notes = it.notes().await;
+        assert!(notes.len() > before, "{op} was not even tried");
+        assert!(notes.iter().all(|why| why == "refused"), "{op}: {notes:?}");
+    }
+}
+
+/// It leaves others of its sort alone: it does not change them, throw them away
+/// or move them, by themselves or with the folder they are in.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_leaves_others_alone() {
+    let it = Scene::new().await;
+    it.stage.make("/", "work", "folder").await;
+    let other = it.stage.make("/work", "Other", "robot").await;
+    let teach = json!({ "id": "x", "op": "get" });
+    for (op, input) in [
+        (
+            "call",
+            json!({ "ref": other, "action": "teach", "input": teach }),
+        ),
+        ("call", json!({ "ref": other, "action": "off" })),
+        ("trash", json!({ "ref": other })),
+        ("trash", json!({ "ref": "/work" })),
+        ("move", json!({ "ref": other, "to": "/shared" })),
+        ("move", json!({ "ref": "/work", "name": "gone" })),
+    ] {
+        let rule = json!({ "id": "r", "op": op, "input": input });
+        it.act(&it.stage.dana, "teach", rule).await.unwrap();
+        let places = json!({ "places": [it.support, "/work"] });
+        it.act(&it.stage.dana, "on", places).await.unwrap();
+        let before = it.notes().await.len();
+        it.mail().await;
+        let notes = it.notes().await;
+        assert!(
+            notes.len() > before && notes.iter().all(|why| why == "refused"),
+            "{input}"
+        );
+    }
+    assert_eq!(it.stage.names(&it.stage.dana, "/work").await, ["Other"]);
+}
+
+/// Somebody who was removed is behind nothing any more, also if they come back.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_ends_with_whoever_is_removed() {
+    let it = Scene::new().await;
+    let lee = it.stage.person("Lee").await;
+    for at in ["/shared", &it.support, &it.bugs] {
+        it.stage.share(at, "lee", "write").await;
+    }
+    let places = json!({ "places": [it.support, it.bugs] });
+    it.act(&lee, "on", places).await.unwrap();
+    let since = it.stage.now();
+    it.stage.wait(1000);
+    let remove = json!({ "user": "lee", "to": "dana" });
+    it.stage.ok(&it.stage.dana, "remove_user", remove).await;
+    it.does_nothing().await;
+    let back = json!({ "since": since + 1 });
+    it.stage.ok(&it.stage.dana, "undo_since", back).await;
+    it.stage
+        .ok(&it.stage.dana, "get", json!({ "ref": "/users/lee" }))
+        .await;
+    let behind = it.act(&it.stage.dana, "who", json!({})).await.unwrap();
+    assert_eq!(behind["reply"], Value::Null);
+    it.does_nothing().await;
 }
 
 /// One of them cannot let another one act for Dana.

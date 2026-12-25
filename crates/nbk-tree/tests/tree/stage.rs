@@ -283,6 +283,8 @@ impl Driver for Lists {
                     .input(vec![FieldDef::new("at", "At", Holds::Number).required()]),
                 ActionDef::new("clear", "Clear").needs(Level::Admin),
                 ActionDef::new("send", "Send").outside(),
+                ActionDef::new("unlock", "Unlock")
+                    .input(vec![FieldDef::new("key", "Key", Holds::Secret).required()]),
                 ActionDef::new("tell", "Tell").input(vec![
                     FieldDef::new("to", "To", Holds::Text).required(),
                     FieldDef::new("about", "About", Holds::Text),

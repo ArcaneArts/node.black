@@ -57,6 +57,11 @@ export type ActionDef = {
   needs: Level;
   /** The type of record it works on, or `None` for the node itself. */
   on: string | null;
+  /**
+   * Whether whoever uses it may let the node act for them from then on, see
+   * `Outcome::stand`. People are told first.
+   */
+  stands?: boolean | undefined;
   /** Whether it can be taken back. */
   undo: Undo;
 };
@@ -536,6 +541,13 @@ export type Kind = {
   actions: ActionDef[];
   /** What can show up in its activity. */
   activity: ActivityDef[];
+  /**
+   * For a kind that does things in other nodes, such as an automation: the
+   * types of record that say what it does. It only does so for somebody who
+   * `stands behind` it, and only as long as these
+   * records are exactly what they were at that moment.
+   */
+  acts_by?: string[] | undefined;
   /** Where the truth is. */
   backing: Backing;
   /**
@@ -1390,7 +1402,7 @@ export type What = "made" | "contents" | "records" | "place" | "settings" | "acc
 /** When a runner runs. */
 export type When = {
   every: number;
-} | "changed" | "asked" | "always";
+} | "changed" | "asked" | "elsewhere" | "always";
 
 /** Who did something: "Sam", "Sam, through Claude" or "Dana, as Sam". */
 export type Who = {

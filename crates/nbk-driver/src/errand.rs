@@ -42,6 +42,9 @@ pub struct Behind {
     pub at: Time,
     /// The nodes it may use, as refs.
     pub places: Vec<String>,
+    /// Those of them that whoever it acts for cannot open any more.
+    #[serde(default)]
+    pub closed: Vec<String>,
     /// Why it does nothing at the moment, or `None` if it works.
     pub stopped: Option<Stopped>,
 }
@@ -61,7 +64,8 @@ pub enum Stopped {
 pub struct Errand {
     /// The operation, by its name in the list that everybody uses, such as
     /// `call` or `create`. Not all of them can be used: nothing that decides who
-    /// has access, that is about accounts, or that deletes for good.
+    /// has access, that is about accounts or passwords, that deletes for good, or
+    /// that changes another node of this sort.
     pub op: String,
     /// Its input.
     pub input: Fields,

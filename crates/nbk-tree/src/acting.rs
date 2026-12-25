@@ -443,6 +443,10 @@ impl Inner {
                     return Ok(());
                 }
             }
+            Holds::Secret if me.is_errand() => {
+                let why = "a password is typed by a person";
+                return Err(Error::refused(why));
+            }
             Holds::Secret => eyes.type_secret(field, text)?,
             _ => return Ok(()),
         };

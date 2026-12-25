@@ -16,6 +16,7 @@
 use crate::acting::all;
 use crate::bag::Conn;
 use crate::drivers::{Known, Work};
+use crate::find::Found;
 use crate::people::{Me, Rights};
 use crate::place::Place;
 use crate::runs::runner_of;
@@ -271,6 +272,71 @@ impl Inner {
         Ok(())
     }
 
+    /// Every node of a kind that acts for somebody.
+    fn all_acting(&self) -> Result<Vec<NodeId>> {
+        let kinds = self.drivers.that_act();
+        let kinds: Vec<_> = kinds.iter().map(String::as_str).collect();
+        let (mut out, mut after) = (Vec::new(), None::<(String, String)>);
+        while !kinds.is_empty() {
+            let from = after
+                .as_ref()
+                .map(|(kind, id)| (kind.as_str(), id.as_str()));
+            let page = self.storage.of_kinds(&kinds, from, 500);
+            let page = page.map_err(|e| self.wrong(e))?;
+            let Some(last) = page.last() else { break };
+            after = Some((last.kind.clone(), last.id.clone()));
+            for entry in &page {
+                out.push(stored::id(&entry.id)?);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Nothing acts for somebody who was removed, also not once they are back.
+    /// Whoever calls this makes sure that nobody else changes who may do what.
+    pub fn let_go(&self, user: &NodeId) -> Result<()> {
+        for node in self.all_acting()? {
+            let theirs = |grant: &Grant| grant.user == *user || grant.by == *user;
+            if !self.grant(&node)?.is_some_and(|grant| theirs(&grant)) {
+                continue;
+            }
+            let forget = Keep {
+                kind: GRANT.into(),
+                key: node.to_string(),
+                owner: Some(node.to_string()),
+                value: None,
+            };
+            let kept = self.storage.keep(vec![forget]);
+            kept.map_err(|e| self.wrong(e))?;
+            hold(&self.listening).set(&node, vec![]);
+        }
+        Ok(())
+    }
+
+    /// An error if this would change another node that acts for somebody, or take
+    /// it away with the folder it is in. What it does is for people to decide.
+    fn leaves_others(&self, op: &Op, at: Option<&Found>) -> Result<()> {
+        let Some(at) = at.filter(|_| op.about().does == Does::Changes) else {
+            return Ok(());
+        };
+        let refused = || {
+            Err(Error::refused(
+                "only a person can change something like this",
+            ))
+        };
+        if self.drivers.acts(&at.entry.kind) {
+            return refused();
+        }
+        if at.place.holds_nodes && matches!(op, Op::Trash(_) | Op::Restore(_) | Op::Move(_)) {
+            for other in self.all_acting()? {
+                if self.place(&other)?.0.is_in(&at.place.id) {
+                    return refused();
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// From now on, a node hears of the places it was given.
     pub fn hears_of(&self, node: &NodeId) -> Result<()> {
         let places = self.grant(node)?.map(|grant| grant.places);
@@ -403,17 +469,29 @@ impl Inner {
             rounds: 0,
             with: None,
         };
-        let stopped = match self.acting(&grant.user, &way.text()) {
-            Ok(_) => None,
-            Err(Error::CutOff) => Some(Stopped::Changed),
-            Err(Error::SignedOut) => Some(Stopped::Gone),
+        let (me, stopped) = match self.acting(&grant.user, &way.text()) {
+            Ok(me) => (Some(me), None),
+            Err(Error::CutOff) => (None, Some(Stopped::Changed)),
+            Err(Error::SignedOut) => (None, Some(Stopped::Gone)),
             Err(e) => return Err(e),
         };
+        let mut closed = Vec::new();
+        for id in grant.places.iter().filter(|_| me.is_some()) {
+            let open = match self.place(id) {
+                Ok((place, _)) => me.as_ref().is_some_and(|me| me.sees(&place)),
+                Err(Error::NotFound { .. }) => false,
+                Err(e) => return Err(e),
+            };
+            if !open {
+                closed.push(format!("node:{id}"));
+            }
+        }
         Ok(Some(Behind {
             user: grant.user.to_string(),
             by: grant.by.to_string(),
             at: grant.at,
             places: grant.places.iter().map(|id| format!("node:{id}")).collect(),
+            closed,
             stopped,
         }))
     }
@@ -493,6 +571,7 @@ impl Inner {
                     op = Op::parse(&errand.op, input)?;
                 }
                 let at = self.gate(&me, &op)?;
+                self.leaves_others(&op, at.as_ref())?;
                 self.act(&me, &by, op, at, None, &work)?
             }
         };
@@ -596,9 +675,7 @@ impl Inner {
         }
         // What another one of these writes down about its own work. Two in a
         // folder that both wait for anything in it would never come to rest.
-        let acts = self.drivers.find(&entry.kind);
-        let acts = acts.is_some_and(|known| !known.kind.acts_by.is_empty());
-        if acts && runner_of(&changed.by).is_some() {
+        if self.drivers.acts(&entry.kind) && runner_of(&changed.by).is_some() {
             return Ok(());
         }
         // Moving something here does not bring its past along.

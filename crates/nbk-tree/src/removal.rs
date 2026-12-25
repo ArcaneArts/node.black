@@ -94,6 +94,7 @@ impl Inner {
                 other => other?,
             };
             self.meet_everybody()?;
+            self.let_go(&user.id)?;
             self.live.accounts_changed();
             self.live.told(vec![to.id.to_string()]);
             if let Some(folder) = &folder {
