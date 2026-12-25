@@ -184,6 +184,9 @@ operations! {
         under: Option<Target>,
         /// Only in this kind of node.
         kind: Option<String>,
+        /// Only in these kinds of node, with the comments there. `kind` leaves
+        /// comments out.
+        kinds: Option<Vec<String>>,
         /// Only what this user wrote, sent or made.
         by: Option<String>,
         /// Only what comes with something: `file`, `link`, `picture`.
@@ -215,6 +218,8 @@ operations! {
         under: Option<Target>,
         /// Only this kind of node.
         kind: Option<String>,
+        /// Only one of these kinds of node.
+        kinds: Option<Vec<String>>,
         /// How many at most. Left out, 8.
         limit: Option<usize>,
     }
@@ -301,6 +306,8 @@ operations! {
     ListTrash "list_trash" (Looks, Needs::SignIn) -> Page<Entry> {
         /// Only what was somewhere below this.
         under: Option<Target>,
+        /// Only these kinds.
+        kinds: Option<Vec<String>>,
         /// Where the last page ended.
         after: Option<String>,
         /// How many at most.
@@ -989,6 +996,9 @@ operations! {
         /// Only the ones you have not seen.
         #[serde(default)]
         unseen: bool,
+        /// Only those with one of these as their `kind`, for an app that is about
+        /// one thing.
+        kinds: Option<Vec<String>>,
         /// Where the last page ended.
         after: Option<String>,
         /// How many at most.
@@ -999,6 +1009,9 @@ operations! {
     SeeNotices "see_notices" (Changes, Needs::SignIn) -> Done {
         /// Which ones. Left out, all of them.
         ids: Option<Vec<String>>,
+        /// Only those with one of these as their `kind`. All others stay as they
+        /// are.
+        kinds: Option<Vec<String>>,
     }
 
     /// The file that came with a notice, as text. You may read it even if you
@@ -1027,6 +1040,21 @@ operations! {
         r#ref: Target,
         /// What still gets through. Null goes back to what applies above.
         tell: Option<Tell>,
+    }
+
+    /// What you chose for yourself, by name, the same on every device you use.
+    /// Nobody else can see it.
+    GetChoices "get_choices" (Looks, Needs::SignIn) -> Choices {}
+
+    /// Chooses something for yourself. Every name is a choice of its own, and the
+    /// ones you leave out stay as they are.
+    SetChoices "set_choices" (Changes, Needs::SignIn) -> Choices {
+        /// The new values, by name. Null takes a choice back. A name is made of
+        /// lowercase letters, digits and `-_./`, such as `open/json`.
+        values: Fields,
+        /// How long ago you chose this, in milliseconds, if it had to wait for a
+        /// connection. What was chosen after that on another device stays.
+        ago: Option<u64>,
     }
 
     // Right now.
@@ -1122,6 +1150,52 @@ operations! {
         /// What it says.
         #[serde(default)]
         values: Fields,
+    }
+
+    // Programs somewhere else.
+
+    /// Makes a code that lets a program join and stand for a node, such as the one
+    /// on a computer: `nbk worker join <address> <code>`. It works once and for
+    /// fifteen minutes. If another program stood for the node, that one is out as
+    /// soon as the new one is in.
+    JoinCode "join_code" (Changes, Needs::Level(Level::Write), of r#ref) -> CodeToJoin {
+        /// The node.
+        r#ref: Target,
+    }
+
+    /// The programs that stand for nodes you can open, and whether each is there
+    /// right now. Where you have Write, also who is using it for what.
+    Programs "programs" (Looks, Needs::SignIn) -> Vec<Program> {
+        /// Only this one.
+        r#ref: Option<Target>,
+    }
+
+    /// Forgets the program that stands for a node, and hangs up on it. It has to
+    /// join again with a new code.
+    CutOff "cut_off" (Changes, Needs::Level(Level::Write), of r#ref) -> Done {
+        /// The node.
+        r#ref: Target,
+    }
+
+    /// Who used the program of a node and for what, newest first. Also what goes on
+    /// right now. This is for whoever may use it, and not for everybody who sees
+    /// that it is there.
+    Uses "uses" (Looks, Needs::Level(Level::Write), of r#ref) -> Page<UseOf> {
+        /// The node.
+        r#ref: Target,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// Ends something that somebody is doing with a program, such as a terminal
+    /// that is still open. Whoever does it can always end it themselves.
+    EndUse "end_use" (Changes, Needs::Level(Level::Write), of r#ref) -> Done {
+        /// The node.
+        r#ref: Target,
+        /// Which use, from `programs`.
+        id: String,
     }
 
     /// Tells you when something changes, as it happens.

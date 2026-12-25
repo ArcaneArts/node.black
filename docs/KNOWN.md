@@ -22,6 +22,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A mail or a message that was waiting to be sent when a backup was made is sent again after restoring it, even if it had gone out since.
 - Restoring starts over if it was interrupted. It does not go on from where it was.
 
+## Computers
+
+- The computer believes the server about who asks. A server that somebody took over can say that it is Sam. What is off in the settings stays off.
+- A code is only in memory. If the server is started again, somebody makes a new one.
+- Who used a computer for what is in `programs.db`, which is not in the backups.
+- `nbk worker` does not start by itself when the computer does. Until then, `launchd`, `systemd` or the Task Scheduler can do it.
+- Certificates of your own authority are not accepted, only those that browsers trust. Without TLS it works, because the line is encrypted anyway.
+- Never run on Windows.
+
 ## Chat
 
 - A status for each person, and quiet hours for everything at once, wait for the core. A single channel can be quiet until a moment.
@@ -61,6 +70,20 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
 - A draft that was written without a connection is not in the list of drafts until there is one again.
 
+## Domains
+
+- Never tried with a real domain, a registrar, or from outside of one computer. BIND, NSD and Knot were not tried as the second server either.
+- Answers are not signed (DNSSEC). A domain that is signed where it is now has to be unsigned at the registrar first, or nobody finds it after the move.
+- A server at home cannot hand its domain to the second one. The second one comes for it, so it has to reach home through an open port or a private network.
+- Before `nbk serve --dns` answers, it reads every domain. Until then a question waits.
+- On a computer with several addresses, an answer over UDP can leave from another one than was asked, and is then thrown away. Give `--dns` the one address the world knows.
+- A name in another alphabet is shown the way it goes over the wire, as `xn--…`.
+- In a copy, records of a type we do not know are left out, and nobody is told. The first server still has them.
+- "What the world sees" asks one server of the ending. If the others disagree, it does not notice.
+- The page shows the first 1,000 records of a domain. A zone file and the command line have all of them.
+- A change to the comments or the price of a domain also gives it a new number, so that second servers look once for nothing.
+- On disk a domain is nothing yet, apart from its zone file when somebody takes it out.
+
 ## The demo
 
 - A letter can only go to people who are in somebody's inbox already. Any other address is refused, on purpose.
@@ -71,7 +94,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 Found by looking at every screen as somebody new, and left because it is small, a matter of taste, or somebody else's to decide.
 
-- An app for one job has no way to the trash on a phone. In the sidebar there is one.
 - The keyboard passes Search and every place in the sidebar, about twelve of them, before it reaches the page. There is no key that skips them.
 - Taking something away has four names: "Move to trash" for files, "Remove" for events, "Delete" for messages, "Done" for comments. Only the first can be found again later.
 - "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
@@ -81,6 +103,17 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - The folder of all people shows the short names, and everywhere else people have their real ones.
 - Dates are written with the weekday on a board and without it in a list.
 - Signing in does not say which organization it is for.
+
+## Apps for one job
+
+- The number on the icon changes while the app is open, and otherwise only when the iPhone lets it work in the background. Android counts the waiting notices by itself.
+- Nobody has seen the number on an icon yet, or pressed a notice of such an app. The simulator that was used did not answer when it was asked for notices.
+- The bell of such an app counts to 100. The main app counts all.
+- On a computer, "Look everywhere" opens what it finds in the same app. Only on a phone does it lead to the other one.
+- What was opened in another app does not come back by itself. The phone has its own way back.
+- Dates that Calendar shows from tables are found by Tables, and in Calendar only by looking everywhere.
+- Tables has the screens for an app of its own, and no app yet.
+- Swiping and pulling are only there on the first page, and not for tasks in Tables.
 
 ## Components
 
@@ -138,8 +171,17 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Word files: the program is 16 MB larger for it, most of it fonts. Nobody downloads that before opening a Word file.
 - In the desktop and phone apps a Word file shows its text. The policy of the shell does not let it load the pages yet.
 - A table on the screen cannot be sorted, searched or changed. A CSV can be changed as text.
-- Every hundred rows of a table take the whole file apart again. Every file that is opened in an archive reads the whole archive again.
-- A film or a song in an archive loads all of it before one can jump ahead, and none over 64 MB can be opened.
+- A log in UTF-16, as some programs on Windows write it, is shown with a sign between all letters. Letters of older encodings show as a question mark, and a search does not find words with them.
+- Lines of a log that differ only in the time are folded where both are near what somebody looks at. One of 2 GB that says the same thing in every line shows how often it is there in the part that was read, and not in the whole file.
+- What `.log.bz2`, `.log.xz` and `.log.zst` have in them is not shown. Only `.gz` is unpacked.
+- A file in a letter or a mailbox is taken out whole each time a part of it is read, and none over 64 MB can be opened.
+- The server keeps in memory where a packed log or film can be read from. After a restart, or when 96 MB of it are used, it is gone through once more.
+- A search in a log looks for words as they are written. There are no patterns.
+- Every hundred rows of a table take the whole file apart again.
+- The first jump far ahead in a film that a zip has packed takes as long as unpacking it up to there, some seconds for each GB. After that it is quick. Most programs put films in a zip without packing them.
+- A `.tar` or `.tar.gz` over 128 MB does not open. It has no list, so all of it is gone through to make one. A zip can have any size.
+- An archive shows its first 50,000 files, and says that there are more.
+- What an archive holds cannot be put in a folder from its page. Files in it can be downloaded one by one.
 - A PDF from our server was only looked at in Chromium.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
@@ -196,6 +238,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Without a connection, search and the lists that were never opened are empty.
 - What was refused after waiting offline is only rescued if it was text or a file. A comment, or a thought for a page of the journal that somebody threw away meanwhile, ends with a message.
 - A folder that was made offline and exists already becomes a second one, such as `notes 2`. A device with the sync engine makes one out of two.
+- Where a proxy lets no lasting connection through, a choice made on another device shows after the next change to anything, or when the page is opened again.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
 
 ## Search

@@ -20,6 +20,8 @@ What a program may do, and cutting it off with a key, is also in [People, sharin
 | AI-10 | `nbk do /launch/dates` | Everything a calendar can do, and what each of it asks for |
 | AI-11 | `nbk do "/booking/test rows" quick_add text="Row with Mika tomorrow at 11"` | What it understood. The event is in the calendar in the browser |
 | AI-12 | `nbk op`, and `nbk op move` | Every operation there is, in one line each. Then what `move` takes |
+| AI-34 | `nbk op set_choices`, then `nbk op set_choices values='{"open/json": "code"}'` and `nbk op get_choices`. Then `nbk op set_choices values='{"open/json": null}'` | What it takes. Then what you chose, which only you can see. Then nothing |
+
 
 ## Claude Code, on your account
 

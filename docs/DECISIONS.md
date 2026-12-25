@@ -271,13 +271,37 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A126 | Our checks run on our own machine only, never on machines of GitHub, and never for a pull request from a fork. Builds for Mac, Windows and phones are made by hand until that changes. |
 | A127 | At most five of our jobs run on our machine at once: two for Rust, one for the web, two that somebody started by hand. The others wait in line on GitHub. A draft pull request runs no checks. |
 | A128 | An action of a driver may look around in other nodes if it says so. It sees what whoever uses it can open, only replies to them, and nothing of it is kept. |
-| A129 | A link for anybody has no password. S53 ends them everywhere, and the key in the address cannot be guessed. Whoever wants to close a link ends it. |
-| A130 | An AI cannot make a link for anybody, also not as an avatar that is Admin. A text that it reads could talk it into opening a folder to everybody. S52 says that MCP can do what the avatar can, so this ends when there is one kind of account, unless somebody decides otherwise. |
-| A131 | Only a link that leads to a form itself takes answers. One to a folder it is in shows that it is there and nothing else, because whoever shared the folder did not decide that. |
-| A132 | Whoever sent an answer can change it for an hour, with an account as well. After that nobody changes it, also not an Admin. Write deletes it. |
-| A133 | Whoever made a form hears of new answers until they switch that off. Everybody else does once they switch it on. After 20 answers from strangers in an hour, nobody is told about each one. |
-| A134 | From one address, strangers can send 120 answers, 200 files and 1 GB in an hour, and no file above 25 MB. |
-| A135 | What a stranger does is in the history as "Somebody with a link", and never in the name of whoever made it. |
+| A129 | An AI cannot make a link for anybody, also not as an avatar that is Admin. A text that it reads could talk it into opening a folder to everybody. S52 says that MCP can do what the avatar can, so this ends when there is one kind of account, unless somebody decides otherwise. |
+| A130 | A link for anybody has no password. S53 ends them everywhere, and the key in the address cannot be guessed. Whoever wants to close a link ends it. |
+| A131 | What somebody chose for themselves is kept by name with their account. For each name the later choice stays, by when it was made and not by when it arrived. Whoever acts as somebody sees and changes it as they would. An AI that was given some folders does neither, and one with Read only looks. |
+| A132 | A mistake in the settings file of a computer closes everything on it until the mistake is gone. |
+| A133 | Which program stands for a computer is a key, made on that computer, and never a name. A code lets one in, for 15 minutes and once. A computer that joins later at the same node takes the place of the first. |
+| A134 | A computer that just joined gives everything to whoever made the code, and only jobs in containers to everybody else with Write. Its owner changes that in a file on it. |
+| A135 | The line between a computer and its server is encrypted by itself, also inside TLS, because many servers are at home without a certificate. |
+| A136 | Who used a computer for what is shown to whoever has Write there. Read sees that it exists, whether it is there, its system, its tags and what it allows. |
+| A137 | A notice belongs to the app for the kind of node it happened in. So a comment on a calendar event is told by Calendar and opens at the event, and one on a row of a table is told by Tables. The main app has all of them. Who asks for access stays in the main app alone, whatever they want to open, and so does what somebody cannot open any more. |
+| A138 | In an app for one job on a phone, the search, the bell and the account stand at the top right of the first page, and what people add floats at the bottom right. In Mail and Notes the list has a field for searching, so there is no button for it. The account opens a small menu with "What you hear about" and the trash. |
+| A139 | There, the arrow goes to the list if that is behind the page, over whatever else was opened in the app since. From a search or a notice it leads back to that first. |
+| A140 | The number on the icon of such an app is the one of its bell. The main app has none, because it stays as it is. |
+| A141 | Pulling the first page of such an app looks again, and in Mail it asks the mail servers. In Chat a swipe reads or makes quiet, and in Calendar it goes to the next day. |
+| A142 | The trash of such an app has the things it is about, with a way to everything. |
+| A143 | A log is only read in its viewer. "Show how it is written" opens it as text, to change it. Whether long lines wrap is remembered on the device. |
+| A144 | In a log two lines count as the same if only the time differs, and only where that time stands at the start of a line, in the brackets of a web server, or under a name such as `time`. A time anywhere else is part of what the line says. |
+| A145 | A log that was replaced while somebody follows its end shows the new one at once. While they read further up, the old one stays until they ask for the new one. |
+| A146 | An archive is only looked at. Nothing in it can be changed, moved or added, and a file in it can be downloaded by itself. |
+| A147 | A path in an archive with more than 200 folders or 4,096 letters is left out, and the page says that something is missing. |
+| A148 | `nbk serve` only answers as a name server if somebody starts it with `--dns`. It opens no port by itself. |
+| A149 | There is one of each domain in an organization. Whoever wants to make a second one hears that there is one already, and not where. Everybody can find that out by asking our name server. |
+| A150 | A server at home gets a second name server that fetches the domain from it, with a key both know. Setting that up needs Admin, because the key opens all of the records. |
+| A151 | The records of a domain need Write, like everything in a folder. What is probably a mistake is said and saved all the same. Only what cannot be sent at all is refused. |
+| A152 | Nobody outside is asked about a domain by itself: not its registry, and not the name servers of the world. Somebody presses a button, or switches the weekly question on. |
+| A153 | Notices that a domain runs out go to its Admins, not to everybody who can open it. |
+| A154 | Domains have no app of their own in the sidebar, because most people have one or two. They are found in the tree and by searching. |
+| A155 | Only a link that leads to a form itself takes answers. One to a folder it is in shows that it is there and nothing else, because whoever shared the folder did not decide that. |
+| A156 | Whoever sent an answer can change it for an hour, with an account as well. After that nobody changes it, also not an Admin. Write deletes it. |
+| A157 | Whoever made a form hears of new answers until they switch that off. Everybody else does once they switch it on. After 20 answers from strangers in an hour, nobody is told about each one. |
+| A158 | From one address, strangers can send 120 answers, 200 files and 1 GB in an hour, and no file above 25 MB. |
+| A159 | What a stranger does is in the history as "Somebody with a link", and never in the name of whoever made it. |
 
 ## Open questions
 

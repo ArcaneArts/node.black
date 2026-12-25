@@ -3,7 +3,7 @@
 
 use crate::ahead::Ahead;
 use crate::contents::{Slowly, Waiting};
-use crate::drivers::{Known, OWNER};
+use crate::drivers::{Known as Kinds, OWNER};
 use crate::find::Found;
 use crate::outside::{Mine, Owned};
 use crate::own::Typed;
@@ -13,8 +13,8 @@ use crate::talks::is_ours;
 use crate::{Inner, Tree, hold, ids, stored};
 use nbk_core::{ConnectionKind, Hidden, Level, Op, Result};
 use nbk_driver::{
-    Answer, Ask, Behind, Blob, Body, Caller, Change, Cx, Errand, Error, Host, ID, Is, Moved, News,
-    Node, Outcome, Person, Query, Ran, Record, Server, Tally, Test, Value, Wire, async_trait,
+    Answer, Ask, Behind, Blob, Body, Caller, Change, Cx, Errand, Error, Host, ID, Is, Known, Moved,
+    News, Node, Outcome, Person, Query, Ran, Record, Server, Tally, Test, Value, Wire, async_trait,
 };
 use nbk_store::{Error as Stored, Held};
 use std::collections::BTreeSet;
@@ -566,6 +566,29 @@ impl Host for Eyes {
         body.transpose().map_err(for_driver)
     }
 
+    async fn contents_from(&self, _node: &str, from: u64) -> Answered<Option<(Blob, Body)>> {
+        if self.new {
+            return Ok(None);
+        }
+        let found = self.tree.storage.contents(&self.node);
+        let found = found.map_err(|e| for_driver(self.tree.wrong(e)))?;
+        let Some(blob) = found.it else {
+            return Ok(None);
+        };
+        let from = from.min(blob.bytes);
+        let bytes = match from {
+            // From the start, damage is noticed.
+            0 => self.tree.storage.read_blob(&blob.id),
+            from => self.tree.storage.read_blob_from(&blob.id, from),
+        };
+        let bytes = bytes.map_err(|e| for_driver(self.tree.wrong(e)))?;
+        let body = Body {
+            bytes: Some(blob.bytes - from),
+            from: Box::new(Waiting(bytes)),
+        };
+        Ok(Some((blob, body)))
+    }
+
     async fn put_blob(&self, _node: &str, label: &str, bytes: Body) -> Answered<Blob> {
         let held = self.keep(label, bytes).await?;
         let blob = held.blob().clone();
@@ -643,6 +666,21 @@ impl Host for Eyes {
         let allowed = self.tree.allowed().map_err(for_driver)?;
         let secrets = Mine::of(self.whole()?).map_err(for_driver)?;
         self.tree.reach().connect(to, &allowed, secrets).await
+    }
+
+    async fn lookup(&self, _node: &str, name: &str, kind: &str) -> Answered<Vec<String>> {
+        self.tree.reach().lookup(name, kind).await
+    }
+
+    async fn known(&self, shape: &str, field: &str, value: &Value) -> Answered<Vec<Known>> {
+        self.tree.known(shape, field, value).map_err(for_driver)
+    }
+
+    async fn mac(&self, _node: &str, secret: &str, bytes: &[u8]) -> Answered<Vec<u8>> {
+        let owned = self.owned(secret).map_err(for_driver)?;
+        let missing = || Error::not_found(secret.replace('_', " "));
+        let key = owned.secret.ok_or_else(missing)?;
+        crate::strangers::mac(&key, bytes).map_err(for_driver)
     }
 
     async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Answered<Answer> {
@@ -723,19 +761,19 @@ impl Host for Eyes {
 
 impl Inner {
     /// What a call to a driver can reach.
-    pub fn host(&self, node: &str, known: &Known, me: Option<&Me>, new: bool) -> Arc<Eyes> {
+    pub fn host(&self, node: &str, known: &Kinds, me: Option<&Me>, new: bool) -> Arc<Eyes> {
         self.eyes_for(node, known, me, new, None)
     }
 
     /// The same for a runner.
-    pub fn host_for(&self, node: &str, known: &Known, me: Option<&Me>, run: Arc<Run>) -> Arc<Eyes> {
+    pub fn host_for(&self, node: &str, known: &Kinds, me: Option<&Me>, run: Arc<Run>) -> Arc<Eyes> {
         self.eyes_for(node, known, me, false, Some(run))
     }
 
     fn eyes_for(
         &self,
         node: &str,
-        known: &Known,
+        known: &Kinds,
         me: Option<&Me>,
         new: bool,
         run: Option<Arc<Run>>,

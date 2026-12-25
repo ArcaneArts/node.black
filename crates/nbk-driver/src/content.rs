@@ -1,8 +1,8 @@
-use crate::{Fields, Time};
+use crate::{Error, Fields, Result, Time};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::fmt;
-use tokio::io::AsyncRead;
+use tokio::io::{AsyncRead, AsyncReadExt};
 
 /// One record inside a node, such as an event.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -180,6 +180,13 @@ impl Body {
     /// Nothing.
     pub fn empty() -> Self {
         Self::of(Vec::new())
+    }
+    /// Passes over so many bytes, or over all there are. [`Body::bytes`] stays.
+    pub async fn skip(&mut self, bytes: u64) -> Result<()> {
+        let mut passed = (&mut self.from).take(bytes);
+        let read = tokio::io::copy(&mut passed, &mut tokio::io::sink()).await;
+        read.map_err(|e| Error::broken(format!("the bytes could not be read: {e}")))?;
+        Ok(())
     }
 }
 

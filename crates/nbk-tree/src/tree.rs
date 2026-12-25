@@ -42,6 +42,7 @@ impl Tree {
             turns: Default::default(),
             passages: Default::default(),
             statuses: Default::default(),
+            choosing: Default::default(),
             index: Default::default(),
             safe: Default::default(),
             this: Default::default(),
@@ -230,7 +231,7 @@ impl Inner {
 
     /// Only an AI is let off asking for access by itself. Whoever can give it
     /// hears that it ran into something.
-    fn refused(&self, me: &Me, op: &Op, e: &Error) {
+    pub(crate) fn refused(&self, me: &Me, op: &Op, e: &Error) {
         // Something that looks around for them is not them asking.
         if let (true, Error::NoAccess { needs }) = (me.ai && !me.looking, e) {
             // If it is closed, they only hear that. Whoever decides hears what it
@@ -386,6 +387,11 @@ impl Inner {
                 return Err(Error::unsupported("bringing things in"));
             }
 
+            // The same, by whoever holds the connections. See `nbk-computers`.
+            Op::JoinCode(_) | Op::Programs(_) | Op::CutOff(_) | Op::Uses(_) | Op::EndUse(_) => {
+                return Err(Error::unsupported("programs that dial in"));
+            }
+
             Op::GetAccess(_) => Answer::GetAccess(self.get_access(me, &at()?)?),
             Op::Share(it) => Answer::Share(self.share(me, by, &at()?, it)?),
             Op::Unshare(it) => Answer::Unshare(self.unshare(me, by, &at()?, &it)?),
@@ -462,10 +468,14 @@ impl Inner {
             Op::React(it) => Answer::React(self.react(me, by, &at()?, &it, work)?),
             Op::Resolve(it) => Answer::Resolve(self.resolve(me, by, &at()?, &it, work)?),
             Op::Notices(it) => Answer::Notices(self.notices(me, &it)?),
-            Op::SeeNotices(it) => Answer::SeeNotices(self.see_notices(me, it.ids)?),
+            Op::SeeNotices(it) => {
+                Answer::SeeNotices(self.see_notices(me, it.ids, it.kinds.as_deref())?)
+            }
             Op::ReadNotice(it) => Answer::ReadNotice(self.read_notice(me, &it.id)?),
             Op::GetNoticeSettings(_) => Answer::GetNoticeSettings(self.notice_settings(me)?),
             Op::SetQuiet(it) => Answer::SetQuiet(self.set_quiet(me, it)?),
+            Op::GetChoices(_) => Answer::GetChoices(self.get_choices(me)?),
+            Op::SetChoices(it) => Answer::SetChoices(self.set_choices(me, it)?),
             Op::Silence(it) => Answer::Silence(self.silence(me, &at()?, it.tell)?),
         })
     }

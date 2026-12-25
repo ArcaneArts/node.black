@@ -22,6 +22,6 @@ export default driver({
       menu: [],
     },
   },
-  apps: [{ id: 'notes', name: 'Notes', icon: NotebookPen, finds: { kind: 'note' }, screen: () => import('./src/app.tsx') }],
+  apps: [{ id: 'notes', name: 'Notes', icon: NotebookPen, finds: { kind: 'note' }, seeks: true, screen: () => import('./src/app.tsx') }],
 });
 

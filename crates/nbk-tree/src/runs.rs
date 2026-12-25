@@ -48,6 +48,8 @@ pub(crate) struct Runs {
     looking: Mutex<()>,
     /// Runners that run by the clock, all the time, or after a change.
     chores: Mutex<HashMap<(String, String), Chore>>,
+    /// Runners that somebody outside gave a reason to run, by node.
+    pub asked: Mutex<HashSet<(String, String)>>,
     /// Runners that failed, and when to try again.
     failed: Mutex<HashMap<Whose, Failed>>,
     /// Runs that go on beside the turns at a folder.
@@ -91,6 +93,13 @@ struct Job {
     told: Option<Value>,
     /// What must not run twice at once.
     slot: Whose,
+}
+
+/// Something that only the core can tell a runner.
+pub(crate) struct Told {
+    pub node: String,
+    pub runner: String,
+    pub it: Value,
 }
 
 /// How a run went.
@@ -459,7 +468,11 @@ impl Inner {
                 slot: Whose::default(),
             });
         }
-        for ((node, runner), chore) in &*hold(&self.runs.chores) {
+        let asked = std::mem::take(&mut *hold(&self.runs.asked));
+        for ((node, runner), chore) in &mut *hold(&self.runs.chores) {
+            if asked.contains(&(node.clone(), runner.clone())) {
+                chore.next = now;
+            }
             if chore.next <= now {
                 jobs.push(Job {
                     node: node.clone(),
@@ -574,33 +587,43 @@ impl Inner {
 
     /// Tells the driver of a node that a call there is over.
     pub fn end_call(&self, over: Over) {
-        let told = match serde_json::to_value(&over.it) {
-            Ok(told) => told,
+        let it = match serde_json::to_value(&over.it) {
+            Ok(it) => it,
             Err(e) => return (self.trouble)(&format!("a call that cannot be written: {e}")),
         };
-        let mut job = Job {
+        let told = Told {
             node: over.node.to_string(),
             runner: over.runner.clone(),
+            it,
+        };
+        if let Err(e) = self.tell_runner(told) {
+            self.call_over_later(over, &e);
+        }
+    }
+
+    /// Runs a runner by itself, right now, with something that only the core can
+    /// tell it. An error if it is busy, and whoever asked tries again.
+    pub fn tell_runner(&self, told: Told) -> Result<()> {
+        let mut job = Job {
+            node: told.node,
+            runner: told.runner,
             user: None,
             through: None,
             number: None,
             often: None,
-            told: Some(told),
+            told: Some(told.it),
             slot: Whose::default(),
         };
         job.slot = job.whose();
         if !hold(&self.runs.running).insert(job.slot.clone()) {
-            // Another one there is over at the same moment.
-            let busy = Error::Unavailable {
+            // Another one there was told something at the same moment.
+            return Err(Error::Unavailable {
                 what: "the runner".into(),
-            };
-            return self.call_over_later(over, &busy);
+            });
         }
         let done = self.try_job(&job);
         hold(&self.runs.running).remove(&job.slot);
-        if let Err(e) = done {
-            self.call_over_later(over, &e);
-        }
+        done.map(drop)
     }
 
     fn try_job(&self, job: &Job) -> Result<Done> {

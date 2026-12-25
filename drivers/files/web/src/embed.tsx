@@ -8,7 +8,7 @@ import { lazy, Suspense } from 'react';
 import { Contents } from './folder-embed.tsx';
 import { PeopleIn } from './people.tsx';
 import { Player } from './player.tsx';
-import { whatIs, writtenAs } from './what.ts';
+import { isPacked, whatIs, writtenAs } from './what.ts';
 
 /** pdf.js is large, and only for this. */
 const PdfPage = lazy(() => import('./pdf-page.tsx'));
@@ -49,6 +49,8 @@ function File({ node, holder, part }: { node: Entry; holder?: Entry; part: KindE
       return <Embed {...of} note={part?.type === 'heading' ? part.id : undefined}><EmbedText node={holder ?? node} from={node.ref} heading={part?.type === 'heading' ? part.id : undefined} /></Embed>;
     case 'code': case 'plain':
       return <Lines node={node} of={of} part={part} />;
+    case 'log':
+      return part?.type === 'lines' ? <Lines node={node} of={of} part={part} /> : isPacked(node.name) ? <Embed {...of} /> : <Latest node={node} of={of} />;
     case 'people':
       return <Embed {...of}><PeopleIn node={node} not={(why) => <Text quiet>{why}</Text>} /></Embed>;
     case 'archive':
@@ -68,6 +70,18 @@ function Lines({ node, of, part }: { node: Entry; of: ReturnType<typeof useOfNod
   return (
     <Embed {...of} note={sayLines(lines)}>
       {error || data?.text === null ? <Text quiet>It cannot be shown here.</Text> : !data ? <Loading as="page" /> : <EmbedCode name={node.name} text={data.text} lines={lines} />}
+    </Embed>
+  );
+}
+
+/** The end of a log, which is what happened last. */
+function Latest({ node, of }: { node: Entry; of: ReturnType<typeof useOfNode> }) {
+  const from = Math.max(0, (node.bytes ?? 0) - 6000);
+  const { data, error } = useAsk('read', { ref: node.ref, from });
+  const text = data?.text?.slice(from > 0 ? data.text.indexOf('\n') + 1 : 0).trimEnd().split('\n').slice(-12).join('\n');
+  return (
+    <Embed {...of} note="its last lines">
+      {error || data?.text === null ? <Text quiet>It cannot be shown here.</Text> : text === undefined ? <Loading as="page" /> : <EmbedCode name={node.name} text={text} lines={null} />}
     </Embed>
   );
 }

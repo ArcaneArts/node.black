@@ -290,6 +290,22 @@ export type ChangedRecords = {
   rev: number;
 };
 
+/** What somebody chose for themselves. */
+export type Choices = {
+  /** The values, by name. What was never chosen is not in here. */
+  values: { [name: string]: unknown };
+};
+
+/** A code that lets a program join. */
+export type CodeToJoin = {
+  /** The code, such as `7K3Q-M2ZD-81VX-R9TA-CW5E`. It is not shown again. */
+  code: string;
+  /** Something short to know the server by. The program shows the same. */
+  server: string;
+  /** Until when it works. */
+  until: number;
+};
+
 /** A new connection, with the key to use it. */
 export type Connected = {
   /** The connection. */
@@ -366,6 +382,15 @@ export type Description = {
   kind: Kind | null;
   /** The operations you may use on it. */
   operations: string[];
+};
+
+/** A node that is a program somewhere else. See `Kind::dials`. */
+export type DialDef = {
+  /**
+   * The runner that hears what the program says about itself. In place of its memo it gets a `DialNews`, and nobody else
+   * can give it one. It is one that runs when `Asked`.
+   */
+  news: string;
 };
 
 /** It worked, and there is nothing more to say. */
@@ -467,6 +492,10 @@ export type Event = {
   ref: Ref;
   type: "call";
 } | {
+  /** The node. */
+  ref: Ref;
+  type: "program";
+} | {
   /** The notice. */
   it: Notice;
   type: "notice";
@@ -474,6 +503,8 @@ export type Event = {
   type: "access";
 } | {
   type: "people";
+} | {
+  type: "choices";
 } | {
   type: "behind";
 };
@@ -804,6 +835,13 @@ export type Kind = {
    */
   defined_by: string | null;
   /**
+   * Whether a node of this kind is a program somewhere else, such as one on
+   * another computer, that dials in and stays connected. The core lets it in
+   * with a code, knows it by its key from then on, and passes streams between
+   * it and whoever has Write.
+   */
+  dials?: DialDef | null | undefined;
+  /**
    * File endings this kind owns. For a kind that is one file, a file with one
    * of them becomes a node of this kind when somebody brings it in. For any
    * other kind the file stays a file, byte for byte, and apps offer to make
@@ -993,6 +1031,12 @@ export type Notice = {
   file: StoredBlob | null;
   /** Its ID. */
   id: string;
+  /**
+   * The kind of node that is. Null for what is about no kind in particular: who asks for access, and what you cannot open any
+   * more. An app for one job shows those of its own kinds, and the app with
+   * everything shows all.
+   */
+  kind: string | null;
   /** What that is called. */
   name: string | null;
   /** It came while you wanted to have quiet. Show it, and make no sound. */
@@ -1181,6 +1225,25 @@ export type Present = {
   through: Through | null;
   /** Who. */
   user: UserName;
+};
+
+/** A program that stands for a node. */
+export type Program = {
+  /** Whether it is connected right now. */
+  here: boolean;
+  /** Whether one has joined. Without that, it waits for a code to be used. */
+  joined: boolean;
+  /** The node. */
+  ref: Ref;
+  /**
+   * Since when it is connected, or when it was last heard of. Null if it
+   * never was.
+   */
+  since: number | null;
+  /** What people are doing with it right now. Empty without Write. */
+  uses: UseOf[];
+  /** Why it is not there, if that is known. */
+  why: string | null;
 };
 
 /**
@@ -1695,6 +1758,32 @@ export type Usage = {
   trash: number;
 };
 
+/** Something that somebody does or did with a program. */
+export type UseOf = {
+  /** What it was for, if that is something you can look at. */
+  about: string | null;
+  /** When it began. */
+  at: number;
+  /** When it was over. Null while it goes on. */
+  ended: number | null;
+  /** How it ended, if there is something to say about that. */
+  how: string | null;
+  /** Its ID, for `end_use`. */
+  id: string;
+  /** What for, such as `terminal`. */
+  what: string;
+  /** Who. */
+  who: Who;
+};
+
+/** One part of a long list. */
+export type UseOfPage = {
+  /** What is on this page. */
+  items: UseOf[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
+};
+
 /** Someone in the organization. */
 export type User = {
   /** Whether this is an avatar, the account of an AI. */
@@ -1902,6 +1991,11 @@ export interface Operations {
       has?: string | null | undefined;
       /** Only in this kind of node. */
       kind?: string | null | undefined;
+      /**
+       * Only in these kinds of node, with the comments there. `kind` leaves
+       * comments out.
+       */
+      kinds?: string[] | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /**
@@ -1925,6 +2019,8 @@ export interface Operations {
     input: {
       /** Only this kind of node. */
       kind?: string | null | undefined;
+      /** Only one of these kinds of node. */
+      kinds?: string[] | null | undefined;
       /** How many at most. Left out, 8. */
       limit?: number | null | undefined;
       /**
@@ -2030,6 +2126,8 @@ export interface Operations {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
+      /** Only these kinds. */
+      kinds?: string[] | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /** Only what was somewhere below this. */
@@ -2800,6 +2898,11 @@ export interface Operations {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
+      /**
+       * Only those with one of these as their `kind`, for an app that is about
+       * one thing.
+       */
+      kinds?: string[] | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /** Only the ones you have not seen. */
@@ -2812,6 +2915,11 @@ export interface Operations {
     input: {
       /** Which ones. Left out, all of them. */
       ids?: string[] | null | undefined;
+      /**
+       * Only those with one of these as their `kind`. All others stay as they
+       * are.
+       */
+      kinds?: string[] | null | undefined;
     };
     answer: Done;
   };
@@ -2847,6 +2955,27 @@ export interface Operations {
       tell?: Tell | null | undefined;
     };
     answer: NoticeSettings;
+  };
+  /** What you chose for yourself, by name, the same on every device you use. Nobody else can see it. */
+  get_choices: {
+    input: { [none: string]: never };
+    answer: Choices;
+  };
+  /** Chooses something for yourself. Every name is a choice of its own, and the ones you leave out stay as they are. */
+  set_choices: {
+    input: {
+      /**
+       * How long ago you chose this, in milliseconds, if it had to wait for a
+       * connection. What was chosen after that on another device stays.
+       */
+      ago?: number | null | undefined;
+      /**
+       * The new values, by name. Null takes a choice back. A name is made of
+       * lowercase letters, digits and `-_./`, such as `open/json`.
+       */
+      values: { [name: string]: unknown };
+    };
+    answer: Choices;
   };
   /** Who is looking at a node right now. */
   here: {
@@ -2944,6 +3073,52 @@ export interface Operations {
       to: string;
       /** What it says. */
       values?: { [name: string]: unknown } | undefined;
+    };
+    answer: Done;
+  };
+  /** Makes a code that lets a program join and stand for a node, such as the one on a computer: `nbk worker join <address> <code>`. It works once and for fifteen minutes. If another program stood for the node, that one is out as soon as the new one is in. */
+  join_code: {
+    input: {
+      /** The node. */
+      ref: Target;
+    };
+    answer: CodeToJoin;
+  };
+  /** The programs that stand for nodes you can open, and whether each is there right now. Where you have Write, also who is using it for what. */
+  programs: {
+    input: {
+      /** Only this one. */
+      ref?: Target | null | undefined;
+    };
+    answer: Program[];
+  };
+  /** Forgets the program that stands for a node, and hangs up on it. It has to join again with a new code. */
+  cut_off: {
+    input: {
+      /** The node. */
+      ref: Target;
+    };
+    answer: Done;
+  };
+  /** Who used the program of a node and for what, newest first. Also what goes on right now. This is for whoever may use it, and not for everybody who sees that it is there. */
+  uses: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** The node. */
+      ref: Target;
+    };
+    answer: UseOfPage;
+  };
+  /** Ends something that somebody is doing with a program, such as a terminal that is still open. Whoever does it can always end it themselves. */
+  end_use: {
+    input: {
+      /** Which use, from `programs`. */
+      id: string;
+      /** The node. */
+      ref: Target;
     };
     answer: Done;
   };
@@ -3049,6 +3224,8 @@ export const OPERATIONS = {
   get_notice_settings: { does: 'looks', body: 'none' },
   set_quiet: { does: 'changes', body: 'none' },
   silence: { does: 'changes', body: 'none' },
+  get_choices: { does: 'looks', body: 'none' },
+  set_choices: { does: 'changes', body: 'none' },
   here: { does: 'looks', body: 'none' },
   arrive: { does: 'changes', body: 'none' },
   leave: { does: 'changes', body: 'none' },
@@ -3057,5 +3234,10 @@ export const OPERATIONS = {
   join_call: { does: 'changes', body: 'none' },
   leave_call: { does: 'changes', body: 'none' },
   signal_call: { does: 'changes', body: 'none' },
+  join_code: { does: 'changes', body: 'none' },
+  programs: { does: 'looks', body: 'none' },
+  cut_off: { does: 'changes', body: 'none' },
+  uses: { does: 'looks', body: 'none' },
+  end_use: { does: 'changes', body: 'none' },
   watch: { does: 'looks', body: 'events' },
 } as const satisfies { [O in OpId]: { does: 'looks' | 'changes'; body: 'none' | 'bytes_in' | 'bytes_out' | 'events' } };

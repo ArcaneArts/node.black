@@ -15,13 +15,23 @@ import { load, useAddress, useDevice, useKinds, useMe } from './setup.tsx';
  * on after it. */
 export function usePath(node: Entry, at?: Part): readonly PathPart[] {
   const address = useAddress();
-  return useMemo(() => [...node.above.map((one) => ({ id: one.ref, name: one.name, to: address({ ...one, above: node.above.slice(0, node.above.indexOf(one)), kind: 'folder' }) })), { id: node.ref, name: node.name, to: address(node) },
-    ...(at?.kind === 'path' ? at.path.split('/').map((name, i, all) => { const path = all.slice(0, i + 1).join('/'); return { id: refInto(node.ref, path), name, to: address(node, { at: { kind: 'path', path } }) }; }) : [])], [node, address, at?.kind === 'path' ? at.path : '']);
+  const { web } = useKinds();
+  const path = at?.kind === 'path' ? at.path : '';
+  return useMemo(() => {
+    const above = node.above.map((one) => ({ id: one.ref, name: one.name, to: address({ ...one, above: node.above.slice(0, node.above.indexOf(one)), kind: 'folder' }) }));
+    const names = path === '' ? [] : path.split('/');
+    const below = names.map((name, i) => {
+      const part = names.slice(0, i + 1).join('/');
+      return { id: refInto(node.ref, part), name, to: address(node, { at: { kind: 'path', path: part } }) };
+    });
+    const unsaid = web(node.kind)?.unsaid;
+    return [...above, { id: node.ref, name: node.name, to: address(node) }, ...below.filter((_, i) => !unsaid?.(names, i))];
+  }, [node, address, web, path]);
 }
 
 /** A sentence from the core or a driver, with the values in their places. */
 export function useSaid(): (said: Said) => string {
-  const { moment } = useWords();
+  const { moment, day, fromDate } = useWords();
   // Also those who were removed, because history still speaks of them.
   const { items: users } = useList('users', { gone: true });
   return useCallback((said) => {
@@ -29,11 +39,12 @@ export function useSaid(): (said: Said) => string {
       const value = said.values[name];
       if (value === undefined || value === null) return name;
       if (said.holds[name] === 'time' && typeof value === 'number') return moment(value);
+      if (said.holds[name] === 'date' && typeof value === 'string') { const at = fromDate(value); return at === null ? value : day(at); }
       if (said.holds[name] === 'user') return users.find((one) => one.id === value)?.name ?? 'somebody';
       return String(value);
     });
     return said.who ? `${said.who.user?.name ?? said.who.name ?? 'Somebody'} ${words}` : words;
-  }, [moment, users]);
+  }, [moment, day, fromDate, users]);
 }
 
 /** In a folder, "changed it" does not say what. The name takes the place of the

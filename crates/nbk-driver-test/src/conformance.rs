@@ -2,6 +2,7 @@ use crate::Rig;
 use nbk_driver::*;
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use tokio::io::AsyncReadExt;
 
 /// A short life of one node: how to make it, then actions to use on it. An
 /// action that works on a record gets the newest record of that type.
@@ -330,9 +331,26 @@ fn is_personal(kind: &Kind, change: &Change) -> bool {
     kind.record(of).is_some_and(|r| r.personal)
 }
 
+/// Something the driver lists from a byte on, and how long it says all of it is.
+async fn read(
+    driver: &dyn Driver,
+    cx: &Cx,
+    path: &str,
+    from: u64,
+) -> Result<(Vec<u8>, Option<u64>)> {
+    let mut body = match from {
+        0 => driver.read(cx, path).await?,
+        from => driver.read_from(cx, path, from).await?,
+    };
+    let mut bytes = Vec::new();
+    let read = body.from.read_to_end(&mut bytes).await;
+    read.map_err(|e| Error::broken(e.to_string()))?;
+    Ok((bytes, body.bytes))
+}
+
 /// Walks through what the driver lists: every folder can be listed, every file
-/// can be read, page by page gives the same as all at once, and a path that
-/// tries to get out finds nothing.
+/// can be read, also from the middle, page by page gives the same as all at
+/// once, and a path that tries to get out finds nothing.
 async fn below(rig: &Rig, me: &str, cx: &Cx, out: &mut Vec<String>) {
     let driver = rig.driver();
     let mut folders = vec![String::new()];
@@ -370,11 +388,19 @@ async fn below(rig: &Rig, me: &str, cx: &Cx, out: &mut Vec<String>) {
             }
             match thing.what {
                 What::Folder if seen < 100 => folders.push(thing.path),
-                What::File if seen < 100 => {
-                    if let Err(e) = driver.read(cx, &thing.path).await {
-                        out.push(format!("{me}: could not read {:?}: {e}", thing.path));
+                What::File if seen < 100 => match read(&**driver, cx, &thing.path, 0).await {
+                    Err(e) => out.push(format!("{me}: could not read {:?}: {e}", thing.path)),
+                    Ok((all, long)) => {
+                        let from = all.len() / 2;
+                        let part = read(&**driver, cx, &thing.path, from as u64).await;
+                        if part != Ok((all[from..].to_vec(), long)) {
+                            out.push(format!(
+                                "{me}: {:?} is different when read from the middle",
+                                thing.path
+                            ));
+                        }
                     }
-                }
+                },
                 _ => {}
             }
         }

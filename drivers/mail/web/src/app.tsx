@@ -1,9 +1,9 @@
 // The Mail app: every inbox somebody can open, together or one by one.
 
-import { type AppScreen, go, replace, toApp, useLinks, useOfflineStrip, useRoute, withQuery, readTyped, type Typed, useChoices, writeTyped } from '@node-black/app';
+import { type AppScreen, go, replace, toApp, useEverywhere, useLinks, useOfflineStrip, useRoute, withQuery, readTyped, type Typed, useChoices, writeTyped } from '@node-black/app';
 import { type Entry, newId, nodeOf, partOf, refOf, Unreachable, useAskAll, useClient, useList, useRecords } from '@node-black/client';
-import { Act, type Action, type Acts, Browse, Find, type LetterSize, Loading, Nothing, NotHere, openMenu, Screen, Split, Strip, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
-import { Mail, Pencil, Plus, Settings } from 'lucide-react';
+import { Act, ActRow, type Action, type Acts, Browse, Find, type LetterSize, Loading, Nothing, NotHere, openMenu, Screen, Split, Strip, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
+import { Globe, Mail, Pencil, Plus, Settings } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { talkActs } from './acts.ts';
 import { answerHere } from './answer.ts';
@@ -158,6 +158,13 @@ export default function MailApp({ at, open }: AppScreen) {
     };
   }, [users, words, named]);
 
+  // In an app of its own there is no other search than this one.
+  const lookIn = useEverywhere();
+  const everywhere = lookIn && searching ? { label: 'Look everywhere', icon: Globe, does: () => lookIn(writeTyped(phrase(on))) } : null;
+  // Pulling the list asks the mail servers, and does not wait for the next round.
+  // Whoever may only read cannot, and sees what is here.
+  const pull = () => Promise.allSettled([client.lookAgain(), ...scope.filter((one) => one.level !== 'read').map((one) => client.do('call', { ref: one.ref, action: 'check_now', input: {} }, { quiet: true }).done)]);
+
   const settings = { id: 'mail.settings', label: 'Mail settings', icon: Settings, does: () => go(address('settings')) };
   const pickMore: Acts = [
     ...MORE.map((one) => ({ id: `view.${one.id}`, label: one.name, icon: one.icon, does: () => replace(address(one.id)) })),
@@ -187,7 +194,7 @@ export default function MailApp({ at, open }: AppScreen) {
       main={phone && chosen ? <Act main do={reply} on={chosen} /> : <Act main do={{ label: 'Write', icon: Pencil, keys: 'C', not: () => (to ? undefined : 'Needs Write'), does: write }} />}
     >
       <Split
-        label="Conversations"
+        label="Conversations" pull={pull}
         list={(
           <>
             <Find
@@ -212,7 +219,7 @@ export default function MailApp({ at, open }: AppScreen) {
               />
             )}
             {place.view === 'out' ? <Outbox inboxes={scope} onEdit={edit} onDraft={(inbox, record) => begin(draftOf(inbox, record.id, record.fields), 'corner')} /> : (searching ? search.loading : long.loading) && talks.length === 0 ? <Loading /> : talks.length === 0 ? (
-              searching ? <Nothing title="Nothing found">Try fewer words, or a name.</Nothing> : <Nothing title={view.empty.title} icon={view.icon}>{view.empty.text}</Nothing>
+              searching ? <Nothing title="Nothing found" {...(everywhere && { act: everywhere })}>Try fewer words, or a name.</Nothing> : <Nothing title={view.empty.title} icon={view.icon}>{view.empty.text}</Nothing>
             ) : (
               <Browse<Talk>
                 label={view.name} lines={3} things={talks} draw={draw} group={(one) => words.heading(view.by === 'snoozed' ? (one.snoozed ?? one.at) : one.at)}
@@ -220,6 +227,7 @@ export default function MailApp({ at, open }: AppScreen) {
                 chosen={chosen?.key ?? null} {...(!phone && { onChoose: show })} onOpen={phone ? show : () => {}} onEnd={searching ? () => {} : long.bringMore}
               />
             )}
+            {everywhere && talks.length > 0 && <ActRow><Act do={everywhere} /></ActRow>}
           </>
         )}
       >

@@ -7,6 +7,7 @@
 mod calendar;
 mod chat;
 mod comments;
+pub mod domain;
 mod files;
 mod formats;
 mod forms;
@@ -37,7 +38,7 @@ pub fn write(script: &mut Script) {
     people::write(script);
     places::write(script);
     texts::write(script);
-    let parts: [Part; 10] = [
+    let parts: [Part; 11] = [
         ("file", files::write),
         ("file", formats::write),
         ("channel", chat::write),
@@ -45,6 +46,7 @@ pub fn write(script: &mut Script) {
         ("repository", repository::write),
         ("table", tables::write),
         ("form", forms::write),
+        ("domain", domain::write),
         ("file", comments::write),
         // Last, because it is about what the others made.
         ("file", traces::write),

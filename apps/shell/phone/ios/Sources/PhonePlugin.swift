@@ -11,6 +11,9 @@ struct ShareArgs: Decodable {
   let files: [String]?
 }
 
+struct BadgeArgs: Decodable { let count: Int }
+struct LeaveArgs: Decodable { let link: String }
+
 /// The phone, for the pages and for Rust. Reminders and background work have files of their own.
 class PhonePlugin: Plugin {
   private weak var web: WKWebView?
@@ -117,7 +120,10 @@ class PhonePlugin: Plugin {
   @objc public func askToTell(_ invoke: Invoke) {
     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { yes, _ in
       // What was set before is only taken from here on.
-      if yes { Notices.shared.plan() }
+      if yes {
+        Notices.shared.plan()
+        Notices.shared.badge(Notices.shared.count)
+      }
       invoke.resolve(["may": yes ? "yes" : "no"])
     }
   }
@@ -131,6 +137,20 @@ class PhonePlugin: Plugin {
   @objc public func remind(_ invoke: Invoke) throws {
     try Notices.shared.remind(try invoke.parseArgs(AllNotices.self).all)
     invoke.resolve()
+  }
+
+  /// The number on the icon. iOS leaves it out until somebody allowed notices.
+  @objc public func badge(_ invoke: Invoke) throws {
+    Notices.shared.badge(try invoke.parseArgs(BadgeArgs.self).count)
+    invoke.resolve()
+  }
+
+  /// Opens a link that another app of ours takes. iOS says no if there is none.
+  @objc public func leave(_ invoke: Invoke) throws {
+    guard let link = URL(string: try invoke.parseArgs(LeaveArgs.self).link) else { return invoke.reject("this is not a link") }
+    DispatchQueue.main.async {
+      UIApplication.shared.open(link, options: [:]) { went in invoke.resolve(["went": went]) }
+    }
   }
 
   /// What is really waiting in the phone, and not what we meant to set.

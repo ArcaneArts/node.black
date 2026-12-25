@@ -6,7 +6,7 @@ import { Act, ActRow, type Acts, Browse, type Column, Dialog, Loading, Nothing, 
 import { ArrowRight, Trash2, Undo2 } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { useOfflineStrip } from './node-screen.tsx';
-import { go, toRef } from './route.ts';
+import { go, toRef, useRoute } from './route.ts';
 import { useKinds } from './setup.tsx';
 import { bytesOf } from './tree/rows.ts';
 
@@ -16,12 +16,16 @@ export const cameFrom = (node: Entry): string => {
   return folder ? folder.name : 'a folder you cannot open';
 };
 
+const ALL = { label: 'Everything in the trash', does: () => go('/trash?all') };
+
 export function Trash() {
   const client = useClient();
-  const { leadOf } = useKinds();
+  const { leadOf, own } = useKinds();
+  // An app for one job has what belongs to it, and the rest is one press away.
+  const only = useRoute().query.has('all') ? undefined : own;
   const { online } = useGoing();
   const { ago, heading } = useWords();
-  const { items, more, bringMore, loading } = useList('list_trash', { limit: 100 });
+  const { items, more, bringMore, loading } = useList('list_trash', { limit: 100, ...(only && { kinds: only }) });
 
   const back = useCallback((all: readonly Entry[]) => {
     const [first] = all;
@@ -49,13 +53,14 @@ export function Trash() {
 
   return (
     <Screen title="Trash" strip={useOfflineStrip()}>
-      {loading ? <Loading /> : items.length === 0 ? <Nothing title="The trash is empty" icon={Trash2}>What you or others throw away waits here until somebody puts it back.</Nothing> : (
+      {loading ? <Loading /> : items.length === 0 ? <Nothing title="The trash is empty" icon={Trash2} {...(only && { act: ALL })}>What you or others throw away waits here until somebody puts it back.</Nothing> : (
         <Browse
           label="Trash" things={items} draw={draw} columns={columns} acts={acts} group={(one) => heading(one.trashed?.at ?? 0)}
           many={[{ id: 'trash.back-all', label: 'Put back', does: back }]}
           onOpen={(one) => go(toRef(one.ref))} onEnd={() => { if (more) bringMore(); }} swipe={{ right: 'trash.back' }}
         />
       )}
+      {only && items.length > 0 && !more && <ActRow><Act plain do={ALL} /></ActRow>}
     </Screen>
   );
 }

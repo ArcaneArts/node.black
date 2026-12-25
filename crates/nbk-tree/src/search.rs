@@ -101,6 +101,7 @@ impl Inner {
             text: ask.text,
             under: self.under(me, ask.under.as_ref())?,
             kind: ask.kind,
+            kinds: ask.kinds,
             by: self.somebody(ask.by.as_deref())?,
             has: ask.has,
             from: ask.from,
@@ -167,6 +168,7 @@ impl Inner {
             text: ask.text,
             under: self.under(me, ask.under.as_ref())?,
             kind: ask.kind,
+            kinds: ask.kinds,
             folders: what == Suggested::Folders,
             nodes: what != Suggested::People,
             people: matches!(what, Suggested::All | Suggested::People),
@@ -217,9 +219,9 @@ impl Inner {
             by: me.by(None),
         });
         // What an AI opens on somebody's account says nothing about what they
-        // like to open themselves. Neither does what a driver looks at for them, or
-        // what a stranger opens with a link.
-        let others = me.really.is_some() || me.looking || me.is_link();
+        // like to open themselves. Nor does what a stranger opens with a link, or a
+        // driver looks at for them.
+        let others = me.really.is_some() || me.is_link() || me.looking;
         let themselves = !others && (!me.ai || me.person.account.avatar);
         if let Some(index) = self.index.get().filter(|_| themselves) {
             index.opened(me.id(), &at, me.now);
@@ -559,6 +561,9 @@ impl Host for Looks {
     async fn contents(&self, node: &str) -> Answered<Option<Body>> {
         self.eyes.contents(node).await
     }
+    async fn contents_from(&self, node: &str, from: u64) -> Answered<Option<(Blob, Body)>> {
+        self.eyes.contents_from(node, from).await
+    }
     async fn put_blob(&self, _: &str, _: &str, _: Body) -> Answered<Blob> {
         not_here("saving bytes")
     }
@@ -579,6 +584,15 @@ impl Host for Looks {
     }
     async fn connect(&self, _: &str, _: &Server) -> Answered<Box<dyn Wire>> {
         not_here("another server")
+    }
+    async fn lookup(&self, _: &str, _: &str, _: &str) -> Answered<Vec<String>> {
+        not_here("another server")
+    }
+    async fn known(&self, _: &str, _: &str, _: &Value) -> Answered<Vec<nbk_driver::Known>> {
+        not_here("other nodes")
+    }
+    async fn mac(&self, _: &str, _: &str, _: &[u8]) -> Answered<Vec<u8>> {
+        not_here("a secret")
     }
     async fn fetch(&self, _: &str, _: Ask, _: Option<u64>) -> Answered<Answer> {
         not_here("another server")

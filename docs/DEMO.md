@@ -29,6 +29,8 @@ Six people build small rowing boats. In three weeks they open orders for a new o
 
 **Mail** works between these people and whoever is in their inboxes. A small mail server of the demo's own holds the accounts and keeps the letters. It listens on this computer only and refuses every address it does not have, so nothing can leave. There is a shared inbox, `support`, and one each for Dana, Sam and Lee. Its ports are 4749 for IMAP and 4750 for SMTP, or two others if one of these is taken on the first start.
 
+**A domain** of the new boat, `plover.example`, in the launch folder. The demo is its name server, at `127.0.0.1:4753` or at a free port if that is taken, and only this computer can ask: `dig @127.0.0.1 -p 4753 www.plover.example`.
+
 Also in there: the code of the booking service with two pull requests that were merged and two that are open, a list of tasks where something is late, a list of bugs with a form to report one, a form for test rows that anybody can fill in with a link and one for taking a boat out, a table with a formula and a rule, somebody who waits for access, two limited folders, a share that has ended, notes that lead to each other, Sam's journal and two templates, links from one place to another, things in the trash, a change that was taken back, a file that five people changed, and a picture folder with a quota.
 
 **Every date counts from the day it is first started.** The launch is always three weeks away, and there is always something this week. What happened before today happened on working days.
