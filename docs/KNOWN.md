@@ -41,6 +41,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Files for a job are chosen with the command or the API. The dialog in the app has no field for them.
 - A driver gets what its job left as files in a folder, and not as blobs of its own.
 - On a Linux with neither Landlock nor user namespaces, commands without a container do not run, because the key of the computer cannot be hidden from them. `hide_key = false` allows it anyway.
+- A command without a container can leave something behind that starts later, outside of the job, and that can read the key of the computer. Only a worker that root started runs commands as somebody else.
 - On Linux, a command without a container cannot make something new right in the home folder of whoever runs the worker, only in what is in there. `sudo` does not work in one.
 - Jobs of many nodes that somebody cannot open make their list of jobs slower to read.
 - Certificates of your own authority are not accepted, only those that browsers trust. Without TLS it works, because the line is encrypted anyway.

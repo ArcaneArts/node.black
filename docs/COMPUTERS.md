@@ -163,6 +163,8 @@ With `docker` or `podman`, whichever the computer has. The job starts in `/work`
 
 Only for the names in `commands`. Such a job can read and change everything that whoever runs the worker can, with one exception: it does not see the folder with the key of the computer. On a Mac the system keeps it out (`sandbox-exec`). On Linux the job may open everything but that folder (Landlock, in every kernel since 5.13). It cannot make something new right in a folder that the key is somewhere below, such as the home of whoever runs the worker, and `sudo` does not work in it. Where a system has no Landlock, an empty folder is put over the key, in a view of the disk that only this job has (`unshare`). If neither works, such a job fails and says so. `hide_key = false` turns it off, and then whoever runs a command can become that computer.
 
+This keeps the job itself away from the key, and not what it leaves behind. A command that adds a line to the profile of a shell, or something that starts with the computer, has that run later as whoever runs the worker, with nothing in its way. So `commands` is for people who are trusted with the computer. Started by root, the worker runs commands as somebody else (`[jobs] user`, or `nobody`), who cannot leave anything there.
+
 ### What it prints
 
 It comes as it is printed, and is kept with the job, up to 64 MB for each try. The computer takes secrets out before anything leaves it. The server takes out everything that a terminal would obey, apart from colors, so nobody's screen is taken over by somebody else's job.
