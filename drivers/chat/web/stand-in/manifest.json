@@ -268,6 +268,14 @@
               "worked_out": false
             },
             {
+              "id": "brought",
+              "name": "Brought in",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
               "id": "gone",
               "name": "Deleted",
               "holds": "time",
@@ -821,6 +829,35 @@
               "name": "An ID for the message",
               "holds": "text",
               "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "bring_in",
+          "name": "Bring in from another service",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "service",
+              "name": "Where they are from, such as Slack",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "messages",
+              "name": "Up to 500 messages, the oldest first, each with id, name (who wrote it), at (when, in milliseconds since 1970), text, and if needed thread, also, edited and reactions: { emoji, count, names }",
+              "holds": "any",
+              "required": true,
               "indexed": false,
               "worked_out": false
             }
@@ -1305,6 +1342,10 @@
           "text": "replied in a thread"
         },
         {
+          "id": "brought_in",
+          "text": "brought in {count} messages from {service}"
+        },
+        {
           "id": "asked",
           "text": "started a poll"
         },
@@ -1698,6 +1739,14 @@
               "id": "edited",
               "name": "Edited",
               "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "brought",
+              "name": "Brought in",
+              "holds": "any",
               "required": false,
               "indexed": false,
               "worked_out": false
@@ -2264,6 +2313,35 @@
           "can_wait": true
         },
         {
+          "id": "bring_in",
+          "name": "Bring in from another service",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "service",
+              "name": "Where they are from, such as Slack",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "messages",
+              "name": "Up to 500 messages, the oldest first, each with id, name (who wrote it), at (when, in milliseconds since 1970), text, and if needed thread, also, edited and reactions: { emoji, count, names }",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
           "id": "vote",
           "name": "Vote",
           "needs": "read",
@@ -2716,6 +2794,10 @@
         {
           "id": "replied",
           "text": "replied in a thread"
+        },
+        {
+          "id": "brought_in",
+          "text": "brought in {count} messages from {service}"
         },
         {
           "id": "asked",

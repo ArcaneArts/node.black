@@ -175,8 +175,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
-- Not built yet, and says so: connecting to other servers.
 - What points at something from inside a text is found when the search index reads that text, so it can be a moment late, and is missing for texts above 8 MB.
+- Allowing a server in your own network has no button yet. It takes `allow_servers` over HTTP.
+- A server that reaches itself through its router, by the router's public address, is not recognized as this computer.
+- Connections to other servers do not go through a proxy.
+- If a password is refused by one server and taken by another while it is typed, it belongs to both.
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
 - What only somebody who was removed could see, such as drafts of mail in a shared inbox, is kept and nobody can open it. It is there again if they are brought back.
@@ -247,10 +250,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
 - There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
-- Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
 - Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
+- What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
+- The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
 - While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.
 
 ## Tables
@@ -278,9 +282,17 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
 - A device that was cut off by mistake has to be told again what to always sync.
 - A device that is never online again never hears that it was cut off, and keeps what it has.
+- A folder that was thrown away right before a device was cut off is there again once it is let in, because the device cannot know any more what others put in it.
 - Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
 - After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
+- Only folders and files are in a real folder on your computer. Calendars, mail and tables are not there yet.
+- A real folder is looked at every ten seconds, and does not hear from the system when something changed. In one with very many files that is work for the disk.
+- Tags in Finder, and whether a file is a program that can be started, do not travel. A new version from elsewhere arrives without the tags the old one had.
+- Two names for the very same file on a disk become two files.
+- After a link or the like was in the way of a folder and then went, an empty folder can stay beside the real one.
+- Real folders were never tried on Windows, and on Linux only by our tests. On a disk that is shared over a network they were not tried either.
+- If a disk with a synced folder is not there when a device is cut off, the files on it stay.
 - A device hears of a change within five seconds, because it asks. The server has no way to say so over HTTP yet, and notices do not arrive that way either.
 - A server with a certificate of its own, or one from a company, is not trusted. Only the usual authorities are.
 - A device uses a proxy only if the environment names one, as in `HTTPS_PROXY`, and none was tried. The proxy in the settings of the system is not used.
