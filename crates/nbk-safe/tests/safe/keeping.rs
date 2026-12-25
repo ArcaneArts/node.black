@@ -82,13 +82,16 @@ fn a_backup_is_made_when_it_is_due() {
     kept.after(1);
     assert_eq!(kept.states(), 3, "asked once, made once");
     // The clock was set back a year. It does not stop for a year.
+    // The new state still counts as the newest, right after the last one, and takes
+    // its place, because only one stays for an hour.
     kept.after(-365 * 24 * 60);
-    assert_eq!(kept.states(), 4);
+    assert_eq!(kept.status().good, Some(kept.now.get()));
+    assert_eq!(kept.states(), 3);
     assert!(kept.keeper.forget(&kept.place()).unwrap());
     assert!(!kept.keeper.forget(&kept.place()).unwrap());
     put(&kept.store, "calendar", "four", b"four");
     kept.after(600);
-    assert_eq!(kept.states(), 4);
+    assert_eq!(kept.states(), 3);
 }
 
 #[test]
