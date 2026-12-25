@@ -171,8 +171,10 @@ operations! {
         under: Option<Target>,
         /// Only in this kind of node.
         kind: Option<String>,
-        /// Only what is by or about this user.
-        person: Option<String>,
+        /// Only what this user wrote, sent or made.
+        by: Option<String>,
+        /// Only what comes with something: `file`, `link`, `picture`.
+        has: Option<String>,
         /// Only what happened or was written at this time or later, in
         /// milliseconds since 1970.
         from: Option<Time>,

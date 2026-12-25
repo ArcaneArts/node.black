@@ -69,6 +69,10 @@ test('searching and finding show only what somebody can open', async () => {
   assert.deepEqual(await found('dana', 'taxes'), []);
   assert.deepEqual(await found('claude', 'handbook'), []);
   assert.deepEqual((await wire.other('claude', 'find', { shape: 'events' })).items.map((one) => one.name), ['launch']);
+  const names = async (user: string, text: string) => (await wire.other(user, 'suggest', { text })).map((one) => one.name);
+  assert.equal((await names('sam', 'tax'))[0], 'taxes');
+  assert.deepEqual(await names('dana', 'taxes'), []);
+  assert.ok((await wire.other('claude', 'suggest', { text: 'da', what: 'people' })).every((one) => one.user));
 });
 
 test('names follow the rules of the tree', async () => {

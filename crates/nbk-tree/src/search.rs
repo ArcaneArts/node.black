@@ -7,7 +7,7 @@
 use crate::drivers::Work;
 use crate::host::Eyes;
 use crate::people::Me;
-use crate::{Inner, Tree, hold, limit, stored};
+use crate::{Inner, Tree, limit, stored};
 use nbk_core::{
     Caller, Crumb, Error, Hit, Level, NodeId, Page, Part, Result, Suggested, Suggestion, Time,
     UserId, UserState, op,
@@ -95,7 +95,8 @@ impl Inner {
             text: ask.text,
             under: self.under(me, ask.under.as_ref())?,
             kind: ask.kind,
-            person: self.somebody(ask.person.as_deref())?,
+            by: self.somebody(ask.by.as_deref())?,
+            has: ask.has,
             from: ask.from,
             to: ask.to,
             ahead: ask.ahead.unwrap_or(0),
@@ -498,27 +499,4 @@ impl Source for Reading<'_> {
         }
         Ok(false)
     }
-}
-
-/// Rings when something changed.
-pub(crate) struct Bells(pub tokio::sync::broadcast::Receiver<crate::live::Bell>);
-
-impl Bells {
-    /// Waits for the next change, or for more than it could remember.
-    async fn next(&mut self) {
-        use tokio::sync::broadcast::error::RecvError;
-        loop {
-            match self.0.recv().await {
-                Ok(crate::live::Bell::Changed(_)) | Err(RecvError::Lagged(_)) => return,
-                Ok(_) => {}
-                // The tree is gone, and whoever waits finds that out.
-                Err(RecvError::Closed) => return,
-            }
-        }
-    }
-}
-
-/// So that nobody has to know what is behind the lock.
-pub(crate) fn last(of: &std::sync::Mutex<i64>) -> i64 {
-    *hold(of)
 }

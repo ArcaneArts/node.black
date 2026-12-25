@@ -17,7 +17,9 @@ async fn stage() -> (Stage, TempDir) {
     stage.make("/", "Projects", "folder").await;
     let plan = stage.make("/Projects", "Harbor plan.md", "note").await;
     let text = "Paint the pier.\nThe crane comes in spring, says Zoë.";
-    stage.ok(&stage.dana, "write", json!({ "ref": plan, "text": text })).await;
+    stage
+        .ok(&stage.dana, "write", json!({ "ref": plan, "text": text }))
+        .await;
     let list = stage.make("/Projects", "Things to do", "list").await;
     let add = json!({ "ref": list, "action": "add", "input": { "title": "Order a new anchor" } });
     stage.ok(&stage.dana, "call", add).await;
@@ -48,7 +50,8 @@ async fn find(stage: &Stage, who: &Caller, text: &str) -> Vec<String> {
 
 fn titles(all: &Value, field: &str) -> Vec<String> {
     let all = all.as_array().unwrap().iter();
-    all.map(|it| it[field].as_str().unwrap().to_owned()).collect()
+    all.map(|it| it[field].as_str().unwrap().to_owned())
+        .collect()
 }
 
 async fn names(stage: &Stage, who: &Caller, ask: Value) -> Vec<String> {
@@ -63,7 +66,10 @@ async fn it_finds_nodes_texts_and_records() {
     assert_eq!(find(&stage, dana, "harbor").await, ["Harbor plan.md"]);
     assert_eq!(find(&stage, dana, "crane zoe").await, ["Harbor plan.md"]);
     assert_eq!(find(&stage, dana, "anchor").await, ["Order a new anchor"]);
-    assert_eq!(find(&stage, dana, "from:dana pier").await, ["Harbor plan.md"]);
+    assert_eq!(
+        find(&stage, dana, "from:dana pier").await,
+        ["Harbor plan.md"]
+    );
     let page = stage.ok(dana, "search", json!({ "text": "anchor" })).await;
     let hit = &page["items"][0];
     assert!(hit["ref"].as_str().unwrap().contains("#thing/"), "{hit}");
@@ -72,7 +78,12 @@ async fn it_finds_nodes_texts_and_records() {
     assert_eq!(hit["title_marks"], json!([[12, 18]]));
     let page = stage.ok(dana, "search", json!({ "text": "crane" })).await;
     let hit = &page["items"][0];
-    assert_eq!(hit["text"], "The crane comes in spring, says Zoë.".to_owned().replace("The", "…The"));
+    assert_eq!(
+        hit["text"],
+        "The crane comes in spring, says Zoë."
+            .to_owned()
+            .replace("The", "…The")
+    );
     assert_eq!((&hit["marks"], &hit["at"]), (&json!([[5, 10]]), &json!(16)));
     // Only below a folder, and only one kind.
     let under = json!({ "text": "harbor", "under": "/users" });
@@ -85,10 +96,16 @@ async fn it_finds_nodes_texts_and_records() {
 async fn nobody_finds_what_they_cannot_open() {
     let (stage, _folder) = stage().await;
     let sam = stage.person("Sam").await;
-    let secret = stage.make("/users/sam", "Sams harbor diary.md", "note").await;
+    let secret = stage
+        .make("/users/sam", "Sams harbor diary.md", "note")
+        .await;
     settle(&stage).await;
     assert!(find(&stage, &sam, "harbor").await == ["Sams harbor diary.md"]);
-    assert_eq!(find(&stage, &stage.dana, "diary").await, [""; 0], "running it all opens nothing");
+    assert_eq!(
+        find(&stage, &stage.dana, "diary").await,
+        [""; 0],
+        "running it all opens nothing"
+    );
     // Each of these counts from the moment it is answered.
     stage.share("/Projects", "sam", "read").await;
     assert_eq!(find(&stage, &sam, "anchor").await.len(), 1);
@@ -96,14 +113,34 @@ async fn nobody_finds_what_they_cannot_open() {
     let limit = json!({ "ref": "/Projects/Things to do", "on": true });
     stage.ok(&stage.dana, "limit", limit).await;
     assert!(find(&stage, &sam, "anchor").await.is_empty());
-    assert!(names(&stage, &sam, json!({ "text": "thin" })).await.is_empty());
+    assert!(
+        names(&stage, &sam, json!({ "text": "thin" }))
+            .await
+            .is_empty()
+    );
     let shown = json!({ "text": "x", "under": "/Projects/Things to do" });
     let closed = stage.run(&sam, "search", shown).await;
     assert!(matches!(closed, Err(Error::NoAccess { .. })), "{closed:?}");
-    stage.ok(&stage.dana, "trash", json!({ "ref": "/Projects/Harbor plan.md" })).await;
+    stage
+        .ok(
+            &stage.dana,
+            "trash",
+            json!({ "ref": "/Projects/Harbor plan.md" }),
+        )
+        .await;
     assert_eq!(find(&stage, &sam, "harbor").await.len(), 1);
-    stage.ok(&stage.dana, "unshare", json!({ "ref": "/Projects", "user": "sam" })).await;
-    assert!(names(&stage, &sam, json!({ "text": "proj" })).await.is_empty());
+    stage
+        .ok(
+            &stage.dana,
+            "unshare",
+            json!({ "ref": "/Projects", "user": "sam" }),
+        )
+        .await;
+    assert!(
+        names(&stage, &sam, json!({ "text": "proj" }))
+            .await
+            .is_empty()
+    );
     let _ = secret;
 }
 
@@ -112,7 +149,9 @@ async fn a_connection_finds_only_what_it_may_use() {
     let (stage, _folder) = stage().await;
     stage.make("/", "Harbor", "folder").await;
     let all = stage.connected(&stage.dana, None, "read", None).await;
-    let some = stage.connected(&stage.dana, None, "read", Some(&["/Projects"])).await;
+    let some = stage
+        .connected(&stage.dana, None, "read", Some(&["/Projects"]))
+        .await;
     let claude = stage.avatar("Claude").await;
     settle(&stage).await;
     assert_eq!(find(&stage, &all, "harbor").await.len(), 2);
@@ -127,7 +166,8 @@ async fn personal_records_are_found_by_whoever_they_belong_to() {
     let (stage, _folder) = stage().await;
     let sam = stage.person("Sam").await;
     stage.share("/Projects", "sam", "read").await;
-    let read = json!({ "ref": "/Projects/Things to do", "action": "read_to", "input": { "at": 4242 } });
+    let read =
+        json!({ "ref": "/Projects/Things to do", "action": "read_to", "input": { "at": 4242 } });
     stage.ok(&sam, "call", read).await;
     settle(&stage).await;
     assert_eq!(find(&stage, &sam, "4242").await, ["read up to 4242"]);
@@ -146,16 +186,29 @@ async fn names_are_suggested_with_the_last_ones_first() {
     for name in ["Paula", "Projects", "Plan B"] {
         assert!(first.iter().any(|it| it == name), "{name} in {first:?}");
     }
-    let paula = all.as_array().unwrap().iter().find(|it| it["name"] == "Paula").unwrap();
+    let paula = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|it| it["name"] == "Paula")
+        .unwrap();
     assert_eq!(paula["user"]["name"], "Paula");
     let people = json!({ "text": "p", "what": "people" });
     assert_eq!(names(&stage, dana, people).await, ["Paula"]);
     let folders = json!({ "text": "plan", "what": "folders" });
     assert_eq!(names(&stage, dana, folders).await, ["Plan B"]);
-    assert_eq!(names(&stage, dana, json!({ "text": "projects/har" })).await, ["Harbor plan.md"]);
+    assert_eq!(
+        names(&stage, dana, json!({ "text": "projects/har" })).await,
+        ["Harbor plan.md"]
+    );
     // Opened a moment ago, so it is offered before anything was typed.
-    stage.ok(dana, "read", json!({ "ref": "/Projects/Harbor plan.md" })).await;
-    assert_eq!(names(&stage, dana, json!({ "text": "" })).await, ["Harbor plan.md"]);
+    stage
+        .ok(dana, "read", json!({ "ref": "/Projects/Harbor plan.md" }))
+        .await;
+    assert_eq!(
+        names(&stage, dana, json!({ "text": "" })).await,
+        ["Harbor plan.md"]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -173,12 +226,23 @@ async fn it_keeps_up_by_itself_and_after_a_restart() {
     }
     assert!(find(&stage, &stage.dana, "crane").await.is_empty());
     let stage = stage.again();
-    stage.ok(&stage.dana, "move", json!({ "ref": "/Projects/Harbor plan.md", "name": "Diary.md" })).await;
+    stage
+        .ok(
+            &stage.dana,
+            "move",
+            json!({ "ref": "/Projects/Harbor plan.md", "name": "Diary.md" }),
+        )
+        .await;
     search(&stage, folder.path());
     settle(&stage).await;
-    assert_eq!(find(&stage, &stage.dana, "diary lighthouse").await, ["Diary.md"]);
+    assert_eq!(
+        find(&stage, &stage.dana, "diary lighthouse").await,
+        ["Diary.md"]
+    );
     // Without an index the rest still works, and searching says why not.
     let stage = stage.again();
-    let none = stage.run(&stage.dana, "search", json!({ "text": "diary" })).await;
+    let none = stage
+        .run(&stage.dana, "search", json!({ "text": "diary" }))
+        .await;
     assert!(matches!(none, Err(Error::Unsupported { .. })), "{none:?}");
 }

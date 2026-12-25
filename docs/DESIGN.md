@@ -178,7 +178,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 
 | Operations | Do |
 | --- | --- |
-| `get`, `describe`, `list`, `find`, `search`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. |
+| `get`, `describe`, `list`, `find`, `search`, `suggest`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. `suggest` gives names while somebody types. |
 | `create`, `link`, `move`, `trash`, `restore`, `delete` | Change the tree. `delete` is for good, and only works on what is in the trash. |
 | `read`, `write`, `upload`, `query`, `tally`, `get_record`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, and `call` uses an action. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
@@ -707,7 +707,23 @@ The file is thrown away and made again if it is damaged, if it is from another v
 
 ### By meaning, later
 
-The text of everything is kept in the index, cut the same way every time. So embeddings can be made from it without asking a driver again.
+*Not built. Off by default when it is.*
+
+The text of everything is kept in the index, cut the same way every time. So embeddings can be made from it without asking a driver again. They would sit in the same file under the same numbers, which means that access works for them as it does for words: checked before anything is counted.
+
+What could run on the same machine, with no internet and an open license, looked up in December 2026:
+
+| Model | License | Size | What it takes to run |
+| --- | --- | --- | --- |
+| [bekko-static-embedding-v1](https://huggingface.co/hotchpotch/bekko-static-embedding-v1), 40 languages | MIT | 52 MB with 256 numbers for each piece, and 5 MB for its words | A table. Look up each word, take the average. No library. |
+| [potion-multilingual-128M](https://huggingface.co/minishlab/potion-multilingual-128M), 101 languages | MIT | About 128 million numbers | The same |
+| [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) | MIT | A real language model | A library to run it, and much more time for each text |
+
+By their authors' own tests, the first one is not far behind the third at finding texts (43.8 against 51.2 on one test, 50.0 against 50.9 on another), and well ahead of the second (32.2 and 37.9). Nobody else has confirmed that. In the same tests, plain word search was better in 21 of 37 comparisons. So it would add results to those from words, and never replace them.
+
+**What it would cost.** 256 bytes for each piece of text. The 200,000 messages and 20,000 files that the measurements below use come to about 300,000 pieces, so 77 MB. Comparing a question with all of them is one pass over that memory. That size needs no special index, and [sqlite-vec](https://github.com/asg017/sqlite-vec), which has one, still calls itself unfinished.
+
+The model would not come with the program. Whoever wants it puts the file in a folder.
 
 ## Ways to run it
 
