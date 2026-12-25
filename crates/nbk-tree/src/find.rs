@@ -122,8 +122,13 @@ impl Inner {
     }
 
     fn walk(&self, me: &Me, path: &TreePath) -> Result<Found> {
-        let top = self.top()?;
-        let mut at = self.by_ref(me, &top.id.clone().into())?;
+        // For somebody who only has a link, what it leads to is the top. They have
+        // no use for a real path, and it would tell what is above.
+        let top = match me.link() {
+            Some(to) => to.clone(),
+            None => self.top()?.id.clone(),
+        };
+        let mut at = self.by_ref(me, &top.into())?;
         let mut names = path.names().iter();
         while let Some(name) = names.next() {
             at = self.follow(me, at)?;

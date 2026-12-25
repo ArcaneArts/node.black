@@ -40,16 +40,14 @@ async fn office() -> Stage {
 async fn a_link_shows_one_thing_and_what_is_in_it() {
     let stage = office().await;
     let (anybody, _) = open(&stage, &stage.dana, json!({ "ref": "/work" })).await;
-    // Dana can open what is limited, and it does not go along.
-    assert_eq!(stage.names(&anybody, "/work").await, ["a.txt", "deep"]);
-    assert_eq!(stage.names(&anybody, "/work/deep").await, ["b.txt"]);
-    let read = json!({ "ref": "/work/a.txt" });
-    assert_eq!(
-        stage.ok(&anybody, "read", read.clone()).await["text"],
-        "now"
-    );
+    // Dana can open what is limited, and it does not go along. What the link leads
+    // to is the top for whoever has it.
+    assert_eq!(stage.names(&anybody, "/").await, ["a.txt", "deep"]);
+    assert_eq!(stage.names(&anybody, "/deep").await, ["b.txt"]);
+    let read = json!({ "ref": "/a.txt" });
+    assert_eq!(stage.ok(&anybody, "read", read).await["text"], "now");
     let get = op::Get {
-        r#ref: "/work/a.txt".parse().unwrap(),
+        r#ref: "/a.txt".parse().unwrap(),
     };
     let entry = nbk_core::ask(&stage.tree, &anybody, get).await.unwrap();
     assert_eq!(entry.level, Some(Level::Read));
@@ -57,27 +55,42 @@ async fn a_link_shows_one_thing_and_what_is_in_it() {
     assert_eq!(entry.changed_by, None);
     assert_eq!(entry.above.len(), 1);
     assert_eq!(entry.above[0].name, "work");
+    let mut closed = Vec::new();
     for at in ["/", "/other", "/work/pay", "/work/pay/c.txt", "/users/dana"] {
+        let get = json!({ "ref": at });
+        closed.push(stage.ok(&stage.dana, "get", get).await["ref"].clone());
+    }
+    for at in closed {
         for id in ["get", "list", "read"] {
             let got = stage.run(&anybody, id, json!({ "ref": at })).await;
             assert_eq!(got, Err(NO), "{id} {at}");
         }
     }
+    // The paths of everybody else mean nothing here.
+    for at in ["/work", "/other", "/pay/d.txt", "/users/dana"] {
+        let got = stage.run(&anybody, "get", json!({ "ref": at })).await;
+        got.unwrap_err();
+    }
     // What it said before is nobody's business.
-    let past = json!({ "ref": "/work/a.txt", "rev": 1 });
-    assert_eq!(stage.run(&anybody, "read", past).await, Err(NO));
-    let read = serde_json::from_value(json!({ "ref": "/work/a.txt", "rev": 1 })).unwrap();
+    let past = json!({ "ref": "/a.txt", "rev": 1 });
+    assert_eq!(stage.run(&anybody, "read", past.clone()).await, Err(NO));
+    let read = serde_json::from_value(past).unwrap();
     let opened = stage.tree.open(&anybody, read).await;
     assert_eq!(opened.map(drop), Err(NO));
     // In the trash it is gone.
     stage
         .ok(&stage.dana, "trash", json!({ "ref": "/work/a.txt" }))
         .await;
-    assert_eq!(stage.names(&anybody, "/work").await, ["deep"]);
+    assert_eq!(stage.names(&anybody, "/").await, ["deep"]);
     stage
-        .run(&anybody, "read", json!({ "ref": "/work/a.txt" }))
+        .run(&anybody, "read", json!({ "ref": "/a.txt" }))
         .await
         .unwrap_err();
+
+    // One file alone is the top as well.
+    let (anybody, _) = open(&stage, &stage.dana, json!({ "ref": "/work/deep/b.txt" })).await;
+    let get = stage.ok(&anybody, "get", json!({ "ref": "/" })).await;
+    assert_eq!((&get["name"], &get["above"]), (&json!("b.txt"), &json!([])));
 }
 
 /// Whoever adds an operation does not have to think of links.
@@ -92,9 +105,9 @@ async fn a_link_can_do_nothing_else() {
         }
         let inputs = [
             json!({}),
-            json!({ "ref": "/work" }),
-            json!({ "ref": "/work/a.txt", "text": "mine" }),
-            json!({ "in": "/work", "name": "mine" }),
+            json!({ "ref": "/" }),
+            json!({ "ref": "/a.txt", "text": "mine" }),
+            json!({ "in": "/", "name": "mine" }),
             json!({ "text": "a" }),
             json!({ "user": "dana" }),
         ];
@@ -139,7 +152,7 @@ async fn only_an_admin_opens_something_to_everybody() {
         let got = stage.run(&stage.dana, "set_connection", set).await;
         assert!(matches!(got, Err(Error::Refused { .. })), "{got:?}");
     }
-    assert_eq!(stage.level(&anybody, "/other").await, None);
+    assert_eq!(stage.names(&anybody, "/").await, ["a.txt", "deep"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -149,7 +162,7 @@ async fn a_link_ends() {
     stage.share("/work", "sam", "admin").await;
     let out = Err(Error::SignedOut);
     let look = async |anybody: &Caller| {
-        let got = stage.run(anybody, "get", json!({ "ref": "/work" })).await;
+        let got = stage.run(anybody, "get", json!({ "ref": "/" })).await;
         got.map(drop)
     };
 

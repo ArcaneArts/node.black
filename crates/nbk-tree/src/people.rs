@@ -166,12 +166,17 @@ impl Me {
         connection.is_some_and(|c| c.kind == ConnectionKind::Link)
     }
 
+    /// What a link leads to, if this is somebody who only has one.
+    pub fn link(&self) -> Option<&NodeId> {
+        self.connection.as_ref().and_then(leads_to)
+    }
+
     /// What they may do somewhere, with the limits of their connection.
     pub fn level(&self, place: &Place) -> Option<Level> {
         // Not what the one who made it may do, who is Admin in more places.
         if self.is_link() {
-            let to = self.connection.as_ref().and_then(leads_to);
-            return to.filter(|to| place.is_open_from(to)).map(|_| Level::Read);
+            let to = self.link().filter(|to| place.is_open_from(to));
+            return to.map(|_| Level::Read);
         }
         let level = place.reach(self.id()).here.level(self.now);
         let Some(connection) = &self.connection else {

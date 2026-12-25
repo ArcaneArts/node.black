@@ -135,7 +135,7 @@ fn anybody_with_the_link_looks_and_downloads() {
     // The key is in the address, and no other site gets to see it.
     assert_eq!(page.header("referrer-policy"), "same-origin");
 
-    let list = server.ask(&format!("{open}/v1/list"), &[], json!({"ref": "/press"}));
+    let list = server.ask(&format!("{open}/v1/list"), &[], json!({"ref": "/"}));
     assert_eq!(list.status, 200, "{}", list.text);
     let list = list.json();
     assert_eq!(list["items"][0]["name"], "kit.md");
@@ -152,14 +152,15 @@ fn anybody_with_the_link_looks_and_downloads() {
     let kit = server.ask(&kit, &[], Value::Null);
     assert!(kit.header("content-disposition").starts_with("attachment"));
 
+    let home = server.ok("/v1/get", json!({"ref": "/"}))["ref"].clone();
     for (op, input) in [
         ("me", json!({})),
         ("users", json!({})),
-        ("write", json!({"ref": "/press/kit.md", "text": "mine"})),
-        ("create", json!({"in": "/press", "name": "mine"})),
-        ("history", json!({"ref": "/press"})),
-        ("list", json!({"ref": "/"})),
-        ("list", json!({"ref": "/press", "act_as": "sam"})),
+        ("write", json!({"ref": "/kit.md", "text": "mine"})),
+        ("create", json!({"in": "/", "name": "mine"})),
+        ("history", json!({"ref": "/"})),
+        ("list", json!({"ref": home})),
+        ("list", json!({"ref": "/", "act_as": "sam"})),
     ] {
         let got = server.ask(&format!("{open}/v1/{op}"), &[], input);
         assert!([400, 403].contains(&got.status), "{op}: {}", got.text);
@@ -167,12 +168,12 @@ fn anybody_with_the_link_looks_and_downloads() {
 
     // Taken back, it looks like one that never was.
     server.ok("/v1/end_link", json!({"ref": "/press", "id": id}));
-    let gone = server.ask(&format!("{open}/v1/list"), &[], json!({"ref": "/press"}));
-    let never = server.ask("/open/link_x/v1/list", &[], json!({"ref": "/press"}));
+    let gone = server.ask(&format!("{open}/v1/list"), &[], json!({"ref": "/"}));
+    let never = server.ask("/open/link_x/v1/list", &[], json!({"ref": "/"}));
     assert_eq!((gone.status, &gone.text), (404, &never.text));
     // And no other key works here.
     let own = format!("/open/{}/v1/list", server.sam);
-    let own = server.ask(&own, &[], json!({"ref": "/press"}));
+    let own = server.ask(&own, &[], json!({"ref": "/"}));
     assert_eq!((own.status, own.text), (404, never.text));
 }
 
@@ -186,14 +187,10 @@ fn a_password_is_asked_for_everywhere() {
     assert_eq!(access["links"][0]["locked"], true, "{access}");
 
     let list = format!("{open}/v1/list");
-    let look = |headers: &[(&str, &str)]| server.ask(&list, headers, json!({"ref": "/press"}));
+    let look = |headers: &[(&str, &str)]| server.ask(&list, headers, json!({"ref": "/"}));
     let no = look(&[]);
     assert_eq!((no.status, &no.json()["prove"]), (403, &json!(true)));
-    let read = server.ask(
-        &format!("{open}/v1/read?ref=/press/kit.md"),
-        &[],
-        Value::Null,
-    );
+    let read = server.ask(&format!("{open}/v1/read?ref=/kit.md"), &[], Value::Null);
     assert_eq!(read.status, 403);
     // The key alone opens no other door either.
     let key = format!("Bearer {}", open.trim_start_matches("/open/"));
