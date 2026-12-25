@@ -1,12 +1,12 @@
 //! Folders and files out of a zip, for the services whose exports are mostly that.
 
 use crate::hand::Contents;
-use crate::work::{Did, End, Work, name_or};
+use crate::work::{Did, End, Export, Work, name_or};
 use nbk_core::{Error, NodeId};
 use nbk_driver::Value;
 use nbk_formats::Error as Unreadable;
+use nbk_formats::archive::{Entry, Kept};
 use std::collections::BTreeMap;
-use std::time::Duration;
 
 /// A file in the export.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +17,29 @@ pub(crate) struct Item {
     pub entry: usize,
     /// Its path, without the folder that everything is in.
     pub path: String,
+    /// Its path with that folder.
+    pub whole: String,
+    /// How large it says it is.
+    pub bytes: u64,
+    /// Where it is in its archive.
+    pub kept: Option<Kept>,
+    /// When it was changed last, as far as the archive says.
+    pub dated: Option<i64>,
+}
+
+impl From<(usize, Entry)> for Item {
+    /// Something in the archive with this number.
+    fn from((archive, entry): (usize, Entry)) -> Self {
+        Self {
+            dated: entry.changed(),
+            archive,
+            entry: entry.index,
+            whole: entry.path.clone(),
+            path: entry.path,
+            bytes: entry.bytes,
+            kept: entry.kept,
+        }
+    }
 }
 
 impl Item {
@@ -30,17 +53,10 @@ impl Item {
     }
 }
 
-/// The largest file that comes out of an archive in memory.
-const SMALL: u64 = 32 << 20;
-/// The largest one at all.
-const LARGEST: u64 = 200 << 30;
-/// How many times larger than the whole archive a file may be, so that a small
-/// archive cannot fill the disk. Text gets about ten times smaller in a zip.
-const TIMES: u64 = 30;
-/// How long the reader may work on a large file.
-const LONG: Duration = Duration::from_secs(60 * 60);
-/// How often to look whether somebody stopped the import meanwhile.
-const LOOK: Duration = Duration::from_millis(500);
+/// Files from this size on are not taken into memory.
+const LARGE: u64 = 16 << 20;
+/// The largest file that comes out of an archive.
+const LARGEST: u64 = 20 << 30;
 
 /// Some files that cannot be read, and what to say about them.
 pub(crate) const UNREADABLE: (&str, &str) = (
@@ -50,40 +66,30 @@ pub(crate) const UNREADABLE: (&str, &str) = (
 
 /// Whether only this file is the trouble, and the rest can go on.
 pub(crate) fn only_this(end: &End) -> bool {
-    matches!(end, End::File(e) if !matches!(e, Unreadable::NotWorking { .. }))
+    match end {
+        End::File(e) => !matches!(e, Unreadable::NotWorking { .. }),
+        // A large one, which turned out to be damaged while it was read.
+        End::Core(Error::BadInput { .. } | Error::Unsupported { .. }) => true,
+        _ => false,
+    }
 }
 
-/// One file out of an archive. A small one is in memory, and a large one on the
-/// disk without a name.
-pub(crate) async fn take_out(work: &Work<'_>, item: &Item) -> Did<Contents> {
-    let export = work.export;
-    let source = export.nth(item.archive)?;
-    let read = export.formats.export_part(source, item.entry, 0, SMALL);
-    let first = read.await?.0;
-    if (first.len() as u64) < SMALL {
-        return Ok(Contents::Bytes(first));
+/// One file out of an archive.
+pub(crate) async fn take_out(export: &Export, item: &Item) -> Did<Contents> {
+    let too_much = || Unreadable::too_much(nbk_formats::Limit::Output);
+    if item.bytes > LARGEST {
+        return Err(too_much().into());
     }
-    drop(first);
-    let disk = |e: std::io::Error| Error::broken(format!("unpacking a file: {e}"));
-    let packed = export.nth_file(item.archive)?;
-    let whole = packed.metadata().map_err(disk)?.len();
-    let most = whole.saturating_mul(TIMES).clamp(1 << 30, LARGEST);
-    let file = tempfile::tempfile_in(work.it.folder()).map_err(disk)?;
-    let to = file.try_clone().map_err(disk)?;
-    let formats = export.formats.with(nbk_formats::apart::Limits {
-        time: LONG,
-        ..export.formats.limits()
-    });
-    let unpack = formats.unpack(packed, item.entry, most, to);
-    tokio::pin!(unpack);
-    loop {
-        tokio::select! {
-            done = &mut unpack => {
-                done?;
-                return Ok(Contents::File(file));
-            }
-            () = tokio::time::sleep(LOOK) => work.go_on()?,
-        }
+    if item.bytes >= LARGE {
+        // Whoever reads it hears at the end if it was not that.
+        return Ok(Contents::There(export.place(item)?, export.rev));
+    }
+    let source = export.nth(item.archive)?;
+    let read = export.formats.export_part(source, item.entry, 0, LARGE);
+    let bytes = read.await?.0;
+    match bytes.len() as u64 == item.bytes {
+        true => Ok(bytes.into()),
+        false => Err(Unreadable::damaged("a file in it is not as long as it says").into()),
     }
 }
 

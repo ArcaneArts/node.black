@@ -1,7 +1,8 @@
 //! Finding out which servers an address uses, without asking anybody but the
 //! owner of its domain.
 
-use super::{Limits, imap::Imap, smtp::Smtp};
+use super::smtp::{NOBODY, Smtp};
+use super::{Limits, imap::Imap};
 use nbk_driver::{Ask, Body, Cx, Server, Tls};
 use tokio::io::AsyncReadExt;
 
@@ -133,7 +134,7 @@ pub(crate) async fn servers(cx: &Cx, address: &str, limits: Limits) -> Option<Se
     for host in [format!("smtp.{domain}"), format!("mail.{domain}"), domain] {
         for (port, tls) in [(465, Tls::Always), (587, Tls::Later)] {
             let smtp = server(&host, port, tls);
-            if Smtp::greet(cx, &smtp, limits).await.is_ok() {
+            if Smtp::greet(cx, &smtp, NOBODY, limits).await.is_ok() {
                 return Some(Servers { imap, smtp });
             }
         }

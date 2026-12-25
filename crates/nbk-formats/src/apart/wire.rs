@@ -2,6 +2,7 @@
 //! two lengths, some JSON, and bytes that are not JSON, such as an attachment.
 
 use super::ask::Bytes;
+use crate::export::bits::Several;
 use crate::photo::Small;
 use crate::{Error, Limit, Result};
 use serde::{Serialize, de::DeserializeOwned};
@@ -55,6 +56,20 @@ impl Answer for Bytes {
     }
 }
 
+impl Answer for Several {
+    fn pack(self) -> Result<Packed> {
+        Ok(Packed {
+            bytes: self.bytes,
+            ..self.sizes.pack()?
+        })
+    }
+    fn unpack(mut packed: Packed) -> Result<Self> {
+        let bytes = std::mem::take(&mut packed.bytes);
+        let sizes = Answer::unpack(packed)?;
+        Ok(Self { sizes, bytes })
+    }
+}
+
 impl Answer for Small {
     fn pack(self) -> Result<Packed> {
         Ok(Packed {
@@ -87,18 +102,6 @@ pub(super) fn send(answer: Result<Packed>, most: u64, mut to: impl Write) -> std
     to.write_all(&packed.json)?;
     to.write_all(&packed.bytes)?;
     to.flush()
-}
-
-/// The longest piece of something that is poured.
-pub(super) const PIECE: usize = 256 << 10;
-
-/// Writes a piece of something too large for one answer: how long it is, and then
-/// the piece. An empty one is the end, and an answer comes after it.
-pub(super) fn pour(piece: &[u8], mut to: impl Write) -> std::io::Result<()> {
-    debug_assert!(piece.len() <= PIECE);
-    let long = u32::try_from(piece.len()).map_err(std::io::Error::other)?;
-    to.write_all(&long.to_le_bytes())?;
-    to.write_all(piece)
 }
 
 /// Understands what the other process wrote. Nothing in it is trusted.

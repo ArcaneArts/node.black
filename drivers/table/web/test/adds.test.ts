@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayIn, knownIn, startsIn, valuesOf } from '../src/adds.ts';
+import { dayIn, groupFor, knownIn, startsIn, valuesOf } from '../src/adds.ts';
 import type { Field } from '../src/model.ts';
 import { readQuick } from '../src/quick.ts';
 
@@ -37,6 +37,17 @@ test('a day in a cell is the one of whoever typed it', () => {
 
 test('what a table has no column for stays in the name', () => {
   assert.deepEqual(read('Paint tomorrow @dana !high', [field('title', 'text')]), { title: 'Paint tomorrow @dana !high' });
+});
+
+test('a new row never begins as done', () => {
+  const status = field('status', 'status', { options: [{ id: 'done', name: 'Done', tint: undefined, group: 'done' }, { id: 'todo', name: 'To do', tint: undefined, group: 'todo' }] });
+  const groups = (...values: unknown[]) => values.map((value) => ({ value }));
+  assert.equal(groupFor(status, groups('done', 'todo')), 1);
+  assert.equal(groupFor(status, groups('todo', 'done')), 0);
+  assert.equal(groupFor(status, groups(null, 'done', 'todo')), 2, 'not among those without a status either');
+  assert.equal(groupFor(status, groups('done')), 0);
+  assert.equal(groupFor(field('owner', 'person'), groups('dana', 'lee')), 0);
+  assert.equal(groupFor(undefined, []), 0);
 });
 
 test('a row starts with what its group has in common', () => {

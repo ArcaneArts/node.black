@@ -15,6 +15,8 @@ pub(crate) mod names;
 pub(crate) mod put;
 pub(crate) mod take_in;
 
+pub(crate) use put::is_version;
+
 use crate::db::{Tx, all, id, maybe_id, one, run};
 use crate::device::{Device, Inner};
 use crate::nodes::{self, find};
@@ -222,6 +224,8 @@ pub(crate) struct Tended {
     pub gone: HashMap<NodeId, Duration>,
     /// Somebody said that all of it may go.
     pub may_go: bool,
+    /// What was left and what was wrong when people were last told to look.
+    pub told: Option<(usize, Vec<Problem>)>,
 }
 
 /// A connected folder, as it is written down.
@@ -274,15 +278,58 @@ fn read_root(r: &rusqlite::Row<'_>) -> Result<Root> {
     })
 }
 
+/// Whether a node belongs into a folder, asked while going down from its top. Not if
+/// it is closed to us, and not if it has a folder of its own on this computer. Those
+/// are left out of every other one, so nothing is on this computer twice.
+const IN_HERE: &str = "(nodes.told IS NULL OR json_extract(nodes.told, '$.level') IS NOT NULL)
+    AND nodes.id NOT IN (SELECT node FROM folders WHERE id <> ?2
+      AND state <> '\"lost\"' AND state NOT LIKE '{\"put_away\"%')";
+
+/// The nodes that have a folder of their own, for all but that folder.
+pub(crate) fn elsewhere(conn: &Connection, root: &Root) -> Result<HashSet<NodeId>> {
+    if broken!("puts a folder of its own into the one around it") {
+        return Ok(HashSet::new());
+    }
+    let all = roots(conn)?.into_iter();
+    let others = all.filter(|other| other.id != root.id && !other.state.is_over());
+    Ok(others.map(|other| other.node).collect())
+}
+
+/// How much waits to go out, or is not on the disk yet. What the server does not take,
+/// and what is in it, is told as stuck.
+fn left(conn: &Connection, root: &Root) -> Result<usize> {
+    let sql = format!(
+        "WITH RECURSIVE below (id, stuck) AS (
+                 SELECT ?1, 0 UNION ALL
+                 SELECT nodes.id, below.stuck OR EXISTS (SELECT 1 FROM waiting
+                   WHERE waiting.node = nodes.id AND waiting.stuck IS NOT NULL)
+                 FROM nodes JOIN below ON nodes.parent = below.id
+                 WHERE nodes.gone = 0 AND {IN_HERE})
+               SELECT count(*) FROM below JOIN nodes USING (id)
+               LEFT JOIN files ON files.folder = ?2 AND files.node = nodes.id
+               WHERE nodes.id <> ?1 AND (holds = 1 OR nodes.hash IS NOT NULL)
+                 AND (told IS NULL OR json_extract(told, '$.level') IS NOT NULL
+                   AND json_extract(told, '$.link') IS NULL)
+                 AND (files.parent IS NOT nodes.parent
+                   OR files.hash IS NOT nodes.hash
+                   OR NOT below.stuck AND EXISTS (SELECT 1 FROM waiting
+                     WHERE waiting.node = nodes.id))"
+    );
+    let read = |r: &rusqlite::Row<'_>| Ok(r.get::<_, i64>(0)? as usize);
+    Ok(one(conn, &sql, &[&root.node.as_str(), &root.id], read)?.unwrap_or_default())
+}
+
 /// Whether something in a node still has to go out, and can.
-fn has_unsent(conn: &Connection, node: &NodeId) -> Result<bool> {
-    let sql = "WITH RECURSIVE below (id) AS (
+fn has_unsent(conn: &Connection, root: &Root) -> Result<bool> {
+    let sql = format!(
+        "WITH RECURSIVE below (id) AS (
                  SELECT ?1 UNION SELECT nodes.id FROM nodes JOIN below ON nodes.parent = below.id
-                 WHERE NOT EXISTS (SELECT 1 FROM waiting
+                 WHERE {IN_HERE} AND NOT EXISTS (SELECT 1 FROM waiting
                    WHERE waiting.node = nodes.id AND waiting.stuck IS NOT NULL))
                SELECT 1 FROM below JOIN waiting ON waiting.node = below.id
-               WHERE waiting.stuck IS NULL LIMIT 1";
-    Ok(one(conn, sql, &[&node.as_str()], |_| Ok(()))?.is_some())
+               WHERE waiting.stuck IS NULL LIMIT 1"
+    );
+    Ok(one(conn, &sql, &[&root.node.as_str(), &root.id], |_| Ok(()))?.is_some())
 }
 
 pub(crate) fn roots(conn: &Connection) -> Result<Vec<Root>> {
@@ -387,9 +434,29 @@ pub(crate) fn store(tx: &Tx<'_>, folder: i64, row: &Row) -> Result<()> {
 }
 
 pub(crate) fn forget(tx: &Tx<'_>, folder: i64, node: &NodeId) -> Result<()> {
-    let sql = "DELETE FROM files WHERE folder = ?1 AND node = ?2";
-    run(tx, sql, &[&folder, &node.as_str()])?;
+    let sql = "DELETE FROM files WHERE folder = ?1 AND node = ?2 RETURNING node";
+    forget_files(tx, sql, &[&folder, &node.as_str()])?;
     Ok(())
+}
+
+/// Every file of a folder, for [`forget_files`].
+const ALL_FILES: &str = "DELETE FROM files WHERE folder = ?1 RETURNING node";
+
+/// Forgets files, and says how many. One of them may have been the only copy on this
+/// device of something that has to be here. Then it has to come again.
+fn forget_files(tx: &Tx<'_>, sql: &str, values: &[&dyn rusqlite::ToSql]) -> Result<usize> {
+    let gone = all(tx, sql, values, |r| crate::db::id(r, 0))?;
+    if broken!("does not get again what went with a folder") {
+        return Ok(gone.len());
+    }
+    for id in &gone {
+        if let Some(node) = find(tx, id)?
+            && nodes::is_live(tx, id)?
+        {
+            nodes::want(tx, &node)?;
+        }
+    }
+    Ok(gone.len())
 }
 
 /// Forgets what is written down as being in a folder that is not. It has no place on
@@ -398,8 +465,9 @@ pub(crate) fn forget(tx: &Tx<'_>, folder: i64, node: &NodeId) -> Result<()> {
 fn forget_lost(tx: &Tx<'_>, root: &Root) -> Result<()> {
     let sql = "DELETE FROM files WHERE folder = ?1 AND parent IS NOT NULL AND parent <> ?2
                AND NOT EXISTS (SELECT 1 FROM files AS above
-                 WHERE above.folder = ?1 AND above.node = files.parent)";
-    while run(tx, sql, &[&root.id, &root.node.as_str()])? > 0 {}
+                 WHERE above.folder = ?1 AND above.node = files.parent)
+               RETURNING node";
+    while forget_files(tx, sql, &[&root.id, &root.node.as_str()])? > 0 {}
     Ok(())
 }
 
@@ -601,11 +669,31 @@ impl Inner {
     /// Does everything there is to do about one folder. This is the only place
     /// that touches it, and there is only ever one of these at a time.
     pub fn tend(&self, folder: i64) -> Result<()> {
+        let shows = || {
+            self.db.read(|c| {
+                let Some(root) = root(c, folder)? else {
+                    return Ok(None);
+                };
+                Ok(Some((left(c, &root)?, problems(c, folder, 1000)?)))
+            })
+        };
+        let before = shows()?;
         let began = self.clock.running();
         let done = self.tend_once(folder);
         let took = self.clock.running().saturating_sub(began);
+        let now = shows()?;
+        // Somebody may have looked in between, and still shows that.
+        let mut news = before != now;
         if let Some(one) = self.tended().get_mut(&folder) {
             one.rest = began + took * 4 + Duration::from_millis(300);
+            // One with very many files is looked at less often, so that this is never
+            // more than a small part of what the computer does.
+            one.look_at = one.look_at.max(began + took * 10);
+            news |= one.told != now;
+            one.told = now;
+        }
+        if news && !broken!("does not say when less is left") {
+            self.tell(crate::Heard::Folder(folder));
         }
         done
     }
@@ -640,13 +728,16 @@ impl Inner {
         let ready = self.db.read(|c| {
             // What is in the node has to be known first. Otherwise everything that is
             // here already would look new.
-            let sql = "WITH RECURSIVE below (id) AS (
+            let sql = format!(
+                "WITH RECURSIVE below (id) AS (
                          SELECT ?1 UNION SELECT nodes.id FROM nodes
-                         JOIN below ON nodes.parent = below.id WHERE nodes.gone = 0)
+                         JOIN below ON nodes.parent = below.id
+                         WHERE nodes.gone = 0 AND {IN_HERE})
                        SELECT 1 FROM below JOIN nodes USING (id)
                        WHERE holds = 1 AND listed = 0
-                         AND json_extract(told, '$.level') IS NOT NULL LIMIT 1";
-            Ok(one(c, sql, &[&root.node.as_str()], |_| Ok(()))?.is_none())
+                         AND json_extract(told, '$.level') IS NOT NULL LIMIT 1"
+            );
+            Ok(one(c, &sql, &[&root.node.as_str(), &root.id], |_| Ok(()))?.is_none())
         })?;
         if !ready {
             again(Duration::from_secs(1));
@@ -667,7 +758,7 @@ impl Inner {
             }
             look::Looked::Done => {
                 again(self.settings.look_often);
-                if root.leaving && self.db.read(|c| has_unsent(c, &root.node))? {
+                if root.leaving && self.db.read(|c| has_unsent(c, &root))? {
                     // It is looked at again as soon as something went out.
                     return self.set_folder(&root, FolderState::Fine);
                 } else if root.leaving {
@@ -767,10 +858,12 @@ impl Inner {
     /// Stops keeping a folder in step, and says why.
     fn let_folder_go(&self, root: &Root, state: FolderState) -> Result<()> {
         self.save(|tx| {
-            run(tx, "DELETE FROM files WHERE folder = ?1", &[&root.id])?;
+            forget_files(tx, ALL_FILES, &[&root.id])?;
             run(tx, "DELETE FROM problems WHERE folder = ?1", &[&root.id])?;
             set_state(tx, root.id, &state)
         })?;
+        // It may belong into another folder now.
+        self.stir(true);
         self.tell(crate::Heard::Folder(root.id));
         Ok(())
     }
@@ -803,12 +896,31 @@ struct Mark {
     device: String,
 }
 
+/// Writes down that a node has a folder of its own, from now on.
+fn add_root(tx: &Tx<'_>, node: &NodeId, path: &Path, how: Connect) -> Result<i64> {
+    let sql = "INSERT INTO folders (node, path, made, mark, state)
+               VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id";
+    let text = path
+        .to_str()
+        .ok_or_else(|| refused("the path is not text"))?;
+    let values: [&dyn rusqlite::ToSql; 5] = [
+        &node.as_str(),
+        &text,
+        &(how == Connect::Made),
+        &nodes::random_id(tx)?,
+        &serde_json::to_string(&FolderState::New)?,
+    ];
+    let id = one(tx, sql, &values, |r| Ok(r.get::<_, i64>(0)?))?;
+    id.ok_or_else(|| Error::broken("a folder without a number"))
+}
+
 fn refused(why: impl Into<String>) -> nbk_core::Error {
     nbk_core::Error::refused(why)
 }
 
 impl Device {
-    /// Keeps a node and a folder on this computer in step, from now on. Everything
+    /// Keeps a node and a folder on this computer in step, from now on. If the node is
+    /// in another one that has a folder here, it is left out there. Everything
     /// in the node comes to the folder, and everything in the folder goes to the
     /// node. What is in both and the same stays as it is. What has the same name
     /// and is different is kept twice.
@@ -827,31 +939,24 @@ impl Device {
                 let why = format!("{} is not a folder", found.name);
                 return Err(refused(why).into());
             }
-            for other in roots(tx)? {
-                if nodes::is_in(tx, &node, &other.node)? || nodes::is_in(tx, &other.node, &node)? {
+            // It can be in a node that has a folder already, or have one in it. Each is
+            // only in its own then. What is on the disk somewhere already is not taken
+            // out of there under people's hands.
+            for other in roots(tx)?
+                .into_iter()
+                .filter(|other| !other.state.is_over())
+            {
+                let there = row(tx, other.id, &node)?.is_some_and(|row| row.parent.is_some());
+                if other.node == node || there {
                     let why = format!("it is already at {}", other.path.display());
                     return Err(refused(why).into());
                 }
             }
-            let sql = "INSERT INTO folders (node, path, made, mark, state)
-                       VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id";
-            let text = path
-                .to_str()
-                .ok_or_else(|| refused("the path is not text"))?;
-            let mark = nodes::random_id(tx)?;
-            let state = serde_json::to_string(&FolderState::New)?;
-            let values: [&dyn rusqlite::ToSql; 5] = [
-                &node.as_str(),
-                &text,
-                &(how == Connect::Made),
-                &mark,
-                &state,
-            ];
-            let id = one(tx, sql, &values, |r| Ok(r.get::<_, i64>(0)?))?;
+            let id = add_root(tx, &node, &path, how)?;
             found.chosen = true;
             found.store(tx)?;
             nodes::settle(tx, &node)?;
-            id.ok_or_else(|| Error::broken("a folder without a number"))
+            Ok(id)
         })?;
         it.tended().insert(id, Tended::default());
         it.ring();
@@ -870,21 +975,35 @@ impl Device {
             (None, Some(Ok(name))) => name,
             (None, _) => return Err(nbk_core::Error::bad_input("name", "is required")),
         };
+        // The connection comes first. If the node did, it could be put into another
+        // folder that it is in, before anybody knows that it has one of its own.
+        let it = &self.it;
+        let node = it.db.read(nodes::new_id)?;
+        let id = it.save(|tx| add_root(tx, &node, &path, Connect::Existing))?;
         let create = op::Create {
             r#in: into.clone(),
-            id: None,
+            id: Some(node.clone()),
             name,
             kind: Some(self.it.settings.folder.clone()),
             input: Default::default(),
             text: None,
             blob: None,
             rename: true,
+            dated: None,
         };
-        let made = self.run(nbk_core::Request::from(op::Op::from(create)))?;
-        let crate::Ran::Done(op::Answer::Create(made)) = made else {
-            return Err(nbk_core::Error::broken("a folder could not be made"));
-        };
-        self.connect(&made.entry.r#ref.into(), &path, Connect::Existing)
+        if let Err(e) = self.run(nbk_core::Request::from(op::Op::from(create))) {
+            it.save(|tx| run(tx, "DELETE FROM folders WHERE id = ?1", &[&id]))?;
+            return Err(e);
+        }
+        it.save(|tx| {
+            let mut made = nodes::get(tx, &node)?;
+            made.chosen = true;
+            made.store(tx)?;
+            nodes::settle(tx, &node)
+        })?;
+        it.tended().insert(id, Tended::default());
+        it.ring();
+        Ok(id)
     }
 
     /// Whether a folder can be kept in step at all.
@@ -949,16 +1068,14 @@ impl Device {
         let it = &self.it;
         let root = it.db.read(|c| root(c, folder))?;
         it.save(|tx| {
-            for sql in [
-                "DELETE FROM folders WHERE id = ?1",
-                "DELETE FROM files WHERE folder = ?1",
-                "DELETE FROM problems WHERE folder = ?1",
-            ] {
-                run(tx, sql, &[&folder])?;
-            }
-            Ok(())
+            run(tx, "DELETE FROM folders WHERE id = ?1", &[&folder])?;
+            run(tx, "DELETE FROM problems WHERE folder = ?1", &[&folder])?;
+            forget_files(tx, ALL_FILES, &[&folder]).map(|_| ())
         })?;
         it.tended().remove(&folder);
+        // It may belong into another folder now.
+        it.stir(true);
+        it.ring();
         if let Some(root) = root {
             // If this does not work, a hidden folder of ours stays behind.
             let _ = std::fs::remove_file(root.path.join(OURS).join("folder.json"));
@@ -1016,30 +1133,10 @@ impl Device {
             let mut out = Vec::new();
             for root in roots(c)? {
                 let node = find(c, &root.node)?;
-                // What waits to go out, and what is not on the disk yet.
-                // What the server does not take, and what is in it, is told as stuck.
-                let sql = "WITH RECURSIVE below (id, stuck) AS (
-                             SELECT ?1, 0 UNION ALL
-                             SELECT nodes.id, below.stuck OR EXISTS (SELECT 1 FROM waiting
-                               WHERE waiting.node = nodes.id AND waiting.stuck IS NOT NULL)
-                             FROM nodes JOIN below ON nodes.parent = below.id
-                             WHERE nodes.gone = 0)
-                           SELECT count(*) FROM below JOIN nodes USING (id)
-                           LEFT JOIN files ON files.folder = ?2 AND files.node = nodes.id
-                           WHERE nodes.id <> ?1 AND (holds = 1 OR nodes.hash IS NOT NULL)
-                             AND (told IS NULL OR json_extract(told, '$.level') IS NOT NULL
-                               AND json_extract(told, '$.link') IS NULL)
-                             AND (files.parent IS NOT nodes.parent
-                               OR files.hash IS NOT nodes.hash
-                               OR NOT below.stuck AND EXISTS (SELECT 1 FROM waiting
-                                 WHERE waiting.node = nodes.id))";
-                let left = one(c, sql, &[&root.node.as_str(), &root.id], |r| {
-                    Ok(r.get::<_, i64>(0)?)
-                })?;
                 out.push(Folder {
                     id: root.id,
                     name: node.map(|node| node.name).unwrap_or_default(),
-                    left: left.unwrap_or_default() as usize,
+                    left: left(c, &root)?,
                     problems: problems(c, root.id, 1000)?,
                     node: root.node,
                     path: root.path,

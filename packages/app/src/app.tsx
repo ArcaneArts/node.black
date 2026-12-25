@@ -3,22 +3,25 @@
 
 import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, refToRecord, Unreachable, useAsk, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
 import { writing } from '@node-black/editor/small';
-import { type Host, List, Loading, NotHere, Nothing, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, type Theme, Ui } from '@node-black/ui';
-import { Bell, LayoutGrid, Search, Share2, Waves } from 'lucide-react';
+import { type Host, List, Loading, NotHere, Nothing, type OneApp, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, type Theme, Ui } from '@node-black/ui';
+import { Bell, LayoutGrid, Search, Settings2, Share2, Trash2, UserRound, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useClosed } from './closed.ts';
 import { browserTab, type Device } from './device.ts';
 import type { DriverWeb } from './driver.ts';
+import { type Leads, readOther } from './elsewhere.ts';
 import { FindBar } from './find/bar.tsx';
 import { TALK } from './find/lines.ts';
 import { SearchPage } from './find/page.tsx';
 import type { Auth } from './sign-in/auth.ts';
-import { Notices } from './notices.tsx';
+import { Notices, showQuiet } from './notices.tsx';
 import { Closed, NodeScreen, useOfflineStrip } from './node-screen.tsx';
-import { below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
-import { browserSheet, load, SetupProvider, type ShareTo, useAddress, useDevice, useKinds, useMe, useSetup, useVisit } from './setup.tsx';
+import { back, below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
+import { browserSheet, load, SetupProvider, type ShareTo, type Tells, useAddress, useDevice, useGo, useHome, useKinds, useMe, useSetup, useVisit } from './setup.tsx';
 import { Sharing } from './sharing/sharing.tsx';
-import { NodeCard, textHosts } from './text.tsx';
+import { NodeCard } from './embed/embed.tsx';
+import { textHosts } from './text.tsx';
+import { Trash } from './trash.tsx';
 import { sendAllWaiting } from './text/together.ts';
 import { Tree } from './tree/tree.tsx';
 
@@ -43,13 +46,21 @@ export interface AppProps {
   /** Opens the phone's own sheet for sending something. Left out, the one of the
    * browser on a phone. Null for none. */
   share?: ShareTo | null;
+  /** Opens an address in another app of ours, and says whether that was there.
+   * Left out where there are no others. */
+  leads?: Leads;
+  /** Whether a phone may show notices, and asking for it. */
+  tells?: Tells;
+  /** Hears how many notices of an app for one job are waiting, for the number on
+   * its icon. */
+  onWaiting?: (count: number) => void;
   /** For tests and pictures, which are always about the same moment. */
   now?: () => number;
   timeZone?: string;
   hour12?: boolean;
 }
 
-export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, theme = 'system', titlebar = 'browser', origin = location.origin, share, now = Date.now, timeZone, hour12 }: AppProps) {
+export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, theme = 'system', titlebar = 'browser', origin = location.origin, share, leads, tells, onWaiting, now = Date.now, timeZone, hour12 }: AppProps) {
   const [here] = useState(() => device ?? browserTab());
   const [sheet] = useState(browserSheet);
   // The looks are small and wanted at the first press, so they come early.
@@ -72,38 +83,43 @@ export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, 
   }), [wire, me]);
   return (
     <ClientProvider client={client}>
-      <SetupProvider drivers={drivers} device={here} only={only} auth={auth} origin={origin} share={share === undefined ? sheet : (share ?? undefined)} signedOut={(why) => onSignedOut?.(why)}>
-        <Hosted theme={theme} now={now} timeZone={timeZone} hour12={hour12} titlebar={titlebar} />
+      <SetupProvider drivers={drivers} device={here} only={only} auth={auth} origin={origin} share={share === undefined ? sheet : (share ?? undefined)} leads={leads} tells={tells} signedOut={(why) => onSignedOut?.(why)}>
+        <Hosted theme={theme} now={now} timeZone={timeZone} hour12={hour12} titlebar={titlebar} onWaiting={onWaiting} />
       </SetupProvider>
     </ClientProvider>
   );
 }
 
-function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now: () => number; timeZone: string | undefined; hour12: boolean | undefined; titlebar: 'browser' | 'mac' }) {
+interface Around { titlebar: 'browser' | 'mac'; onWaiting: ((count: number) => void) | undefined }
+
+function Hosted({ theme, now, timeZone, hour12, ...around }: Around & { theme: Theme; now: () => number; timeZone: string | undefined; hour12: boolean | undefined }) {
   const client = useClient();
   const device = useDevice();
   // Also those who were removed, because history still speaks of them.
   const { items: users } = useList('users', { gone: true });
   const visit = useVisit();
-  const words = useMemo(() => writing({ ...textHosts(client, undefined, visit), Card: NodeCard }), [client, visit]);
+  const { origin, only } = useSetup();
+  const home = useHome().to;
+  const goTo = useGo();
+  const words = useMemo(() => writing({ ...textHosts(client, undefined, visit, origin), Card: NodeCard }), [client, visit, origin]);
   const host = useMemo((): Host => {
-    const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}` }) : undefined }]));
-    return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
-  }, [client, users, now, timeZone, hour12, device.name, words]);
-  return <Ui host={host} theme={theme}><Whole titlebar={titlebar} /></Ui>;
+    const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}`, blob: one.picture }) : undefined }]));
+    return { go: goTo, ...(only !== undefined && { back: (to) => back(to, home) }), href: (to) => readOther(to)?.address ?? to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
+  }, [client, users, now, timeZone, hour12, device.name, words, goTo, only, home]);
+  return <Ui host={host} theme={theme}><Whole {...around} /></Ui>;
 }
 
 /** A page of a driver with nothing around it, or else the window with all places. */
-function Whole({ titlebar }: { titlebar: 'browser' | 'mac' }) {
+function Whole(around: Around) {
   const route = useRoute();
   const { drivers } = useSetup();
   const own = route.is === 'page' ? drivers.map((one) => one.pages?.[route.page]).find((one) => one !== undefined) : undefined;
-  if (!own) return <Window titlebar={titlebar} />;
+  if (!own) return <Window {...around} />;
   const Own = load(own);
   return <Suspense fallback={<Loading />}><Own /></Suspense>;
 }
 
-function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
+function Window({ titlebar, onWaiting }: Around) {
   const client = useClient();
   const route = useRoute();
   const { only } = useSetup();
@@ -123,20 +139,38 @@ function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
   const mine: Place | undefined = me && { id: 'me', name: me.user.name, face: me.user.id, to: usersFolder && hasPath(usersFolder) ? toPath(`${pathOf(usersFolder)}/${me.user.handle}`) : toRef(`node:${me.user.id}`) };
   // Somebody who has only what was shared with them has no top.
   const top: Place | undefined = me && me.level !== null ? { id: 'tree', name: me.top.name, to: toPath('/'), icon: Waves } : undefined;
-  const notices: Place = { id: 'notices', name: 'Notices', to: '/notices', icon: Bell, count: me?.unseen ?? 0, loud: true };
+  const waiting = useWaiting();
+  useEffect(() => { if (waiting !== undefined) onWaiting?.(waiting); }, [waiting, onWaiting]);
+  // Nothing waits for somebody who signed out.
+  useEffect(() => () => onWaiting?.(0), [onWaiting]);
+  const notices: Place = { id: 'notices', name: 'Notices', to: '/notices', icon: Bell, count: waiting ?? 0, loud: true };
   const shared: Place = { id: 'shared', name: 'Shared with me', to: '/shared', icon: Share2 };
   const appPlaces = apps.map((one): Place => ({ id: `app-${one.id}`, name: one.name, icon: one.icon, to: toApp(one.id), ...counts.get(one.id) }));
   const kept = useKept();
-  const groups: PlaceGroup[] = only ? [{ places: appPlaces.filter((one) => one.id === `app-${only}`) }, { places: [notices, ...(mine ? [mine] : [])] }] : [
-    { places: [top, shared, notices, mine].filter((one) => one !== undefined) },
+  const groups: PlaceGroup[] = only ? [{ places: appPlaces.filter((one) => one.id === `app-${only}`) }, { places: [notices, ...(mine ? [mine] : []), TRASH] }] : [
+    { places: [top, shared, notices, mine, TRASH].filter((one) => one !== undefined) },
     { name: 'Apps', places: appPlaces },
     { name: 'Always synced', places: kept.map((one): Place => ({ ...leadOf(one), id: `kept-${one.ref}`, name: one.name, to: address(one), sync: device.of(one.ref) })) },
   ];
-  const tabs = (only ? [...appPlaces.filter((one) => one.id === `app-${only}`), SEARCH, notices, mine] : [top ?? { ...shared, name: 'Shared' }, SEARCH, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine]).filter((one) => one !== undefined);
+  const tabs = only ? [] : [top ?? { ...shared, name: 'Shared' }, SEARCH, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
   const at = route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree';
 
+  const home = useHome();
+  const its = apps.find((one) => one.id === only);
+  const one: OneApp | null = only === undefined ? null : {
+    home,
+    own: at === `app-${only}`,
+    places: [...(its?.seeks ? [] : [{ ...SEARCH, name: `Search ${home.name}` }]), notices],
+    ...(mine && { person: { lead: mine, acts: [
+      { id: 'me.account', label: 'Your account', icon: UserRound, does: () => go(mine.to) },
+      { id: 'me.hear', label: 'What you hear about', icon: Bell, does: showQuiet },
+      { id: 'me.trash', label: TRASH.name, icon: Trash2, does: () => go(TRASH.to) },
+    ] } }),
+    again: () => client.lookAgain(),
+  };
+
   return (
-    <Shell groups={groups} tabs={tabs} at={at} titlebar={titlebar} onFind={openCommandBar}>
+    <Shell groups={groups} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar}>
       <Suspense fallback={<Loading />}><Page /></Suspense>
       <FindBar />
       {route.query.has('share') && <Sharing key={route.query.get('share')} target={route.query.get('share') ?? ''} onClose={() => replace(withQuery(route.query, { share: null }))} />}
@@ -145,6 +179,17 @@ function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
 }
 
 const SEARCH: Place = { id: 'search', name: 'Search', to: '/search', icon: Search };
+const TRASH: Place = { id: 'trash', name: 'Trash', to: '/trash', icon: Trash2 };
+
+/** How many notices somebody has not seen. An app for one job counts its own, up to
+ * a hundred. Nothing while nobody knows. */
+function useWaiting(): number | undefined {
+  const { own } = useKinds();
+  const me = useMe();
+  const input = useMemo(() => (own ? { unseen: true, kinds: own, limit: 100 } : null), [own]);
+  const { data } = useAsk('notices', input);
+  return own ? data?.items.filter((one) => !one.seen).length : me?.unseen;
+}
 
 /** What stands beside the names of the apps, such as how much is unread. */
 function useCounts(): ReadonlyMap<string, { count: number; loud: boolean }> {
@@ -176,7 +221,8 @@ function Page() {
   const { only } = useSetup();
   const me = useMe();
   const lost = route.is === 'tree' && route.path === '/' && !only && me?.level === null;
-  useEffect(() => { if (lost) replace(`${toRef(`node:${me.user.id}`)}?files`); }, [lost, me]);
+  // They came for what somebody shared, and their own folder is empty at first.
+  useEffect(() => { if (lost) replace('/shared'); }, [lost]);
   if (lost) return <Loading />;
   if (route.is === 'tree') {
     // An app for one job begins with its job.
@@ -194,7 +240,9 @@ function Page() {
   if (route.page === 'search') return <SearchPage />;
   if (route.page === 'shared') return <Shared />;
   if (route.page === 'notices') return <Notices />;
+  if (route.page === 'trash') return <Trash />;
   if (route.page === 'apps') return <Apps />;
+  if (route.page === 'settings') return <Settings />;
   return <Lost what={`/${route.page}`} />;
 }
 
@@ -202,10 +250,11 @@ function Page() {
  * bottom. */
 function Apps() {
   const { apps } = useKinds();
+  const me = useMe();
   return (
     <Screen title="Apps">
       <List label="Apps" rows={apps.map((one) => ({ id: one.id, name: one.name, icon: one.icon, to: toApp(one.id) }))} />
-      <Section><List label="More" rows={[{ id: 'shared', name: 'Shared with me', icon: Share2, to: '/shared' }]} /></Section>
+      <Section><List label="More" rows={[{ id: 'shared', name: 'Shared with me', icon: Share2, to: '/shared' }, TRASH, ...(me?.level === 'admin' ? [{ id: 'settings', name: `Settings of ${me.top.name}`, icon: Settings2, to: '/settings' }] : [])]} /></Section>
     </Screen>
   );
 }
@@ -216,6 +265,12 @@ function AppPage({ id, at, open }: { id: string; at: string; open: string | unde
   if (!app) return <Lost what={id} />;
   const Own = load(app.screen);
   return <Own at={at} open={open} />;
+}
+
+const organization = () => import('./organization.tsx');
+function Settings() {
+  const Own = load(organization);
+  return <Own />;
 }
 
 const WHOLE: Part = { kind: 'node' };
@@ -248,14 +303,18 @@ function At({ target, on }: { target: string; on: Part }) {
   const last = useRef<{ target: string; ref: string } | null>(null);
   if (found) last.current = { target, ref: found.ref };
   const known = found ? null : last.current?.target === target ? last.current.ref : null;
-  const { data: again } = useNode(known);
-  const entry = found ?? again ?? (known ? client.entry(known) : undefined);
+  const { data: again, error: no } = useNode(known);
+  // What is remembered bridges the moment of a rename. A no from the server ends
+  // it, or a folder that was closed would look empty.
+  const entry = found ?? again ?? (known && !(no instanceof Problem) ? client.entry(known) : undefined);
   const into = entry ? partOf(entry.ref) : WHOLE;
   const { data: holder, loading: asking } = useNode(entry && into.kind === 'path' ? refOf(nodeOf(entry.ref)) : null);
   const shows = holder && web(holder.kind)?.screen ? holder : undefined;
   const node = asking ? undefined : (shows ?? entry);
   const at: Part = inHome !== null ? { kind: 'path', path: inHome } : shows ? into : on;
-  home.current = node && web(node.kind)?.screen ? { ref: node.ref, path: pathOf(node) } : null;
+  // Real children of a folder (including a user account) have their own
+  // screens. Only paths provided by a driver belong to its current screen.
+  home.current = node && !node.holds_nodes && web(node.kind)?.screen ? { ref: node.ref, path: pathOf(node) } : null;
   const rest = new URLSearchParams(route.query);
   rest.delete('on');
   const to = node && address(node, { at, query: rest.toString().replace(/=(?=&|$)/g, '') });
@@ -278,7 +337,7 @@ function At({ target, on }: { target: string; on: Part }) {
 const nameOf = (target: string) => (target.startsWith('/') ? (target.split('/').at(-1) || 'Loading') : 'Loading');
 
 function Frame({ title, children }: { title: string; children: ReactNode }) {
-  return <Screen title={title} back={{ to: toPath('/'), name: 'the top' }} strip={useOfflineStrip()}>{children}</Screen>;
+  return <Screen title={title} back={useHome()} strip={useOfflineStrip()}>{children}</Screen>;
 }
 
 /** The screen of a kind, or what everything without one gets. */
@@ -295,7 +354,13 @@ function NodePage({ node, at }: { node: Entry; at: Part }) {
   useEffect(() => {
     if (away) replace(address(node, { at }));
   }, [away, node, at, address]);
-  if (away) return <Frame title={node.name}><Loading /></Frame>;
+  // A link has no page of its own. It is the way to something else.
+  const leads = node.kind === 'link' ? node.link : null;
+  useEffect(() => {
+    if (leads) replace(toRef(leads));
+  }, [leads]);
+  if (away || leads) return <Frame title={node.name}><Loading /></Frame>;
+  if (node.kind === 'link' && node.level !== null) return <NodeScreen node={node} panel={null}><Nothing title="This link leads nowhere now">What it led to was removed, or it is closed to you.</Nothing></NodeScreen>;
   const offer = at.kind === 'node' && offersOf(node).find((one) => route.query.has(one.id));
   if (offer) {
     const Offer = load(offer.page);
@@ -308,9 +373,9 @@ function NodePage({ node, at }: { node: Entry; at: Part }) {
   }
   if (node.level === null) return <NodeScreen node={node} panel={null}><Closed node={node} /></NodeScreen>;
   if (node.holds_nodes) return <Tree node={node} />;
-  return <NodeScreen node={node}><Nothing title={`No preview for ${article(called(node))} yet`}>Its driver has not brought a screen.</Nothing></NodeScreen>;
+  return <NodeScreen node={node}><Nothing title={`${article(called(node), true)} cannot be shown here yet`}>Everything else works: sharing, comments, moving it, and what happened to it.</Nothing></NodeScreen>;
 }
-const article = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name === name.toUpperCase() ? name : name.toLowerCase()}`;
+const article = (name: string, begins = false) => `${begins ? 'A' : 'a'}${/^[aeiou]/i.test(name) ? 'n' : ''} ${name === name.toUpperCase() ? name : name.toLowerCase()}`;
 
 function Shared() {
   const { items, loading } = useList('shared', {});
@@ -327,9 +392,10 @@ function Shared() {
 
 function Lost({ what }: { what: string }) {
   const { online } = useGoing();
+  const { to, name } = useHome();
   return (
     <Frame title="Nothing here">
-      <Nothing title={`There is nothing at ${what}`} act={{ label: 'Go to the top', does: () => go(toPath('/')) }}>{online ? 'It may have been moved or removed, or it was never shared with you.' : 'It may be there once you are back online.'}</Nothing>
+      <Nothing title={`There is nothing at ${what}`} act={{ label: `Go to ${name}`, does: () => go(to) }}>{online ? 'It may have been moved or removed, or it was never shared with you.' : 'It may be there once you are back online.'}</Nothing>
     </Frame>
   );
 }

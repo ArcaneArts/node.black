@@ -156,6 +156,11 @@ pub fn document(file: &[u8], most: usize) -> Result<Document> {
     })
 }
 
+/// Every row of a text that is known to be a table.
+pub(crate) fn lines(text: &str, separator: char) -> impl Iterator<Item = Vec<String>> {
+    all(text, separator)
+}
+
 /// Every row. A quote inside a quoted cell is written twice. A quote that never
 /// ends goes to the end of its line only, or one mistake would swallow the rest.
 fn all(text: &str, separator: char) -> impl Iterator<Item = Vec<String>> {

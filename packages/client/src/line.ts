@@ -76,6 +76,9 @@ export function openLine({ open, opened, broke, useless }: LineOptions) {
       socket = undefined;
       clearTimeout(answer);
       if (watches.size === 0) return;
+      // The key does not work any more. Nothing on screen would say so before
+      // somebody presses something, so all of it is asked for again.
+      if (OUT.includes(code)) for (const watch of [...watches.values()]) watch.hear({ type: 'behind' });
       const answers = await broke();
       // Somebody else may have connected in the meantime, or nobody watches.
       if (socket || watches.size === 0) return;

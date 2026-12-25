@@ -21,12 +21,12 @@ enum Lowest {
     Top,
 }
 
-/// The input for each operation on a list, `list`, that has a thing in it. The
-/// numbers keep names apart.
-fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)> {
+/// The input for each operation on a list, `list`, that has a thing in it, or on
+/// the folder it is in, or on the page beside it. The numbers keep names apart.
+fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)> {
     use Lowest::*;
     let at = json!({ "ref": list });
-    let folder = "/shared/inner";
+    let page = format!("{folder}/page.txt");
     vec![
         ("get", Read, at.clone()),
         ("describe", Read, at.clone()),
@@ -67,16 +67,18 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
             Top,
             json!({ "servers": ["mail.home.arpa"] }),
         ),
+        ("get_backups", Top, json!({})),
+        ("backup_now", Top, json!({})),
         (
             "set_secret",
             Admin,
             json!({ "ref": list, "name": "password", "secret": "x" }),
         ),
-        ("read", Read, json!({ "ref": "/shared/inner/page.txt" })),
+        ("read", Read, json!({ "ref": page })),
         (
             "write",
             Write,
-            json!({ "ref": "/shared/inner/page.txt", "text": format!("{n}") }),
+            json!({ "ref": page, "text": format!("{n}") }),
         ),
         ("upload", Anybody, json!({})),
         (
@@ -102,6 +104,11 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
             json!({ "ref": list, "action": "add", "input": { "title": "a" } }),
         ),
         (
+            "call_all",
+            Write,
+            json!({ "ref": list, "calls": [{ "action": "add", "input": { "title": "a" } }] }),
+        ),
+        (
             "merge",
             Write,
             json!({ "ref": list, "base": 0, "changes": [
@@ -121,6 +128,8 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
         ),
         ("unshare", Admin, json!({ "ref": list, "user": "lee" })),
         ("limit", Admin, json!({ "ref": list, "on": false })),
+        ("make_link", Admin, at.clone()),
+        ("end_link", Admin, json!({ "ref": list, "id": "none" })),
         ("ask_access", Anybody, at.clone()),
         (
             "refuse_access",
@@ -136,6 +145,7 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
             json!({ "name": format!("Nobody {n}") }),
         ),
         ("set_user", Manager, json!({ "user": "lee", "name": "Lee" })),
+        ("set_status", Anybody, json!({ "text": "here" })),
         ("invite", Manager, json!({ "user": "newcomer" })),
         (
             "turn_user",
@@ -165,6 +175,7 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
         ("activity", Anybody, json!({})),
         ("opened", Admin, at.clone()),
         ("opened_by", Manager, json!({ "user": "lee" })),
+        ("opened_in", Manager, json!({ "user": "lee" })),
         ("get_usage", Admin, at.clone()),
         ("changes", Anybody, json!({})),
         ("comments", Read, at.clone()),
@@ -190,6 +201,8 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
         ("get_notice_settings", Anybody, json!({})),
         ("set_quiet", Anybody, json!({})),
         ("silence", Read, json!({ "ref": list, "tell": "nothing" })),
+        ("get_choices", Anybody, json!({})),
+        ("set_choices", Anybody, json!({ "values": {} })),
         ("here", Read, at.clone()),
         ("arrive", Read, json!({ "ref": list, "screen": "1" })),
         ("leave", Anybody, json!({ "ref": list, "screen": "1" })),
@@ -207,8 +220,31 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
             Read,
             json!({ "ref": list, "screen": "1", "to": "2" }),
         ),
+        ("join_code", Write, at.clone()),
+        ("programs", Anybody, json!({})),
+        ("cut_off", Write, at.clone()),
+        ("uses", Write, at.clone()),
+        ("end_use", Write, json!({ "ref": list, "id": "1" })),
         ("watch", Anybody, json!({})),
     ]
+}
+
+/// A folder with a page and a list in it. Returns the refs of the list and of a
+/// thing in it.
+async fn fill(stage: &Stage, who: &Caller, above: &str, name: &str) -> (String, String) {
+    let make = async |folder: &str, name: &str, kind: &str| {
+        let new = json!({ "in": folder, "name": name, "kind": kind });
+        let made = stage.ok(who, "create", new).await;
+        made["entry"]["ref"].as_str().unwrap().to_owned()
+    };
+    make(above, name, "folder").await;
+    let folder = format!("{above}/{name}");
+    make(&folder, "page.txt", "text").await;
+    let list = make(&folder, "list", "list").await;
+    let add = json!({ "ref": list, "action": "add", "input": { "title": "first" } });
+    let first = stage.ok(who, "call", add).await;
+    let thing = format!("{list}#thing/{}", first["reply"].as_str().unwrap());
+    (list, thing)
 }
 
 /// Whether somebody was let through. Whatever happens after that is for other
@@ -221,12 +257,7 @@ fn let_through(answer: &Result<Value>) -> bool {
 async fn every_operation_asks_for_its_level() {
     let stage = Stage::new().await;
     stage.make("/", "shared", "folder").await;
-    stage.make("/shared", "inner", "folder").await;
-    stage.make("/shared/inner", "page.txt", "text").await;
-    let list = stage.make("/shared/inner", "list", "list").await;
-    let add = json!({ "ref": list, "action": "add", "input": { "title": "first" } });
-    let first = stage.ok(&stage.dana, "call", add).await;
-    let thing = format!("{list}#thing/{}", first["reply"].as_str().unwrap());
+    let (list, thing) = fill(&stage, &stage.dana, "/shared", "inner").await;
     stage.person("Lee").await;
     for name in ["Newcomer", "Helper"] {
         let new = json!({ "name": name, "avatar": name == "Helper" });
@@ -256,7 +287,7 @@ async fn every_operation_asks_for_its_level() {
     stage.share("/users", "max", "admin").await;
     people.push(("Dana", Some(Level::Admin), stage.dana.clone()));
 
-    let rows_for = |n| rows(&list, &thing, n);
+    let rows_for = |n| rows("/shared/inner", &list, &thing, n);
     let covered: Vec<_> = rows_for(0).iter().map(|(id, ..)| *id).collect();
     let all: Vec<_> = OPERATIONS.iter().map(|op| op.id).collect();
     assert_eq!(
@@ -295,8 +326,214 @@ async fn no_operation_works_for_somebody_who_was_turned_off() {
     stage.share("/", "lee", "admin").await;
     let off = json!({ "user": "lee", "on": false });
     stage.ok(&stage.dana, "turn_user", off).await;
-    for (id, _, input) in rows("/", "/", 0) {
+    for (id, _, input) in rows("/x", "/", "/", 0) {
         let answer = stage.run(&lee, id, input).await;
         assert_eq!(answer, Err(Error::SignedOut), "{id}");
     }
+}
+
+/// Three folders with the same in them: an ordinary one, one that is closed to
+/// whoever can open what is above it, and one of somebody's own.
+const PLACES: [&str; 3] = ["/shared/inner", "/shared/closed", "/users/sam/mine"];
+
+/// Everybody who came to a level, or to none, in one way, and tries everything
+/// in the three places.
+struct Ways {
+    stage: Stage,
+    sam: Caller,
+    /// The list and the thing in each of the places.
+    there: Vec<(String, String)>,
+    tried: usize,
+    wrong: Vec<String>,
+}
+
+impl Ways {
+    async fn new() -> Self {
+        let stage = Stage::new().await;
+        let sam = stage.person("Sam").await;
+        stage.person("Lee").await;
+        stage.make("/", "shared", "folder").await;
+        stage.make("/", "other", "folder").await;
+        let mut there = Vec::new();
+        for (who, above, name) in [
+            (&stage.dana, "/shared", "inner"),
+            (&stage.dana, "/shared", "closed"),
+            (&sam, "/users/sam", "mine"),
+        ] {
+            there.push(fill(&stage, who, above, name).await);
+        }
+        let limit = json!({ "ref": "/shared/closed", "on": true });
+        stage.ok(&stage.dana, "limit", limit).await;
+        Self {
+            stage,
+            sam,
+            there,
+            tried: 0,
+            wrong: Vec::new(),
+        }
+    }
+
+    /// Somebody new, with shares: where, the level, and what else there is to say
+    /// about it. Whoever can gives it to them.
+    async fn person(&mut self, shares: &[(&str, Level, Value)]) -> Caller {
+        self.tried += 1;
+        let name = format!("Person{}", self.tried);
+        let who = self.stage.person(&name).await;
+        for (at, level, more) in shares {
+            let mut share = json!({ "ref": at, "user": who.user, "level": level });
+            for (field, value) in more.as_object().into_iter().flatten() {
+                share[field] = value.clone();
+            }
+            let theirs = at.starts_with("/users/sam");
+            let giver = if theirs { &self.sam } else { &self.stage.dana };
+            self.stage.ok(giver, "share", share).await;
+        }
+        who
+    }
+
+    /// Tries every operation that asks for a level there, in each place.
+    async fn expect(&mut self, way: &str, who: &Caller, levels: [Option<Level>; 3]) {
+        for ((place, (list, thing)), level) in PLACES.iter().zip(&self.there).zip(levels) {
+            self.tried += 1;
+            for (id, from, input) in rows(place, list, thing, self.tried) {
+                let needs = match from {
+                    // It changes what its owner hears, and an AI that was
+                    // connected with Read changes nothing at all.
+                    Lowest::Read
+                        if id == "silence" && ["an AI", "an AI for this folder"].contains(&way) =>
+                    {
+                        Level::Write
+                    }
+                    Lowest::Read => Level::Read,
+                    Lowest::Write => Level::Write,
+                    Lowest::Admin => Level::Admin,
+                    _ => continue,
+                };
+                let answer = self.stage.run(who, id, input).await;
+                if let_through(&answer) != (level >= Some(needs)) {
+                    let wrong = format!("{way}: {id} in {place} with {level:?} says {answer:?}");
+                    self.wrong.push(wrong);
+                }
+                if matches!(&answer, Err(Error::Broken { .. })) {
+                    self.wrong
+                        .push(format!("{way}: {id} in {place}: {answer:?}"));
+                }
+            }
+        }
+    }
+}
+
+/// Every operation at every level again, for each way to come to one: sharing
+/// at different depths, for a time, for one folder only, in what is closed, in a
+/// folder of one's own, and as an AI.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_level_is_the_same_however_somebody_came_to_it() {
+    use Level::{Admin, Read, Write};
+    let mut ways = Ways::new().await;
+    let plain = || json!({});
+    let only_here = || json!({ "only_here": true });
+    let until = |stage: &Stage, more: i64| json!({ "until": stage.now() + more });
+
+    for level in [Read, Write, Admin] {
+        let some = Some(level);
+        // What is closed lets in an Admin from above, and nobody else from there.
+        let closed = some.filter(|level| *level == Admin);
+        for (way, shares, levels) in [
+            (
+                "at the top",
+                vec![("/", level, plain())],
+                [some, closed, None],
+            ),
+            (
+                "one folder up",
+                vec![("/shared", level, plain())],
+                [some, closed, None],
+            ),
+            (
+                "at the folder",
+                vec![(PLACES[0], level, plain())],
+                [some, None, None],
+            ),
+            (
+                "in what is closed",
+                vec![(PLACES[1], level, plain())],
+                [None, some, None],
+            ),
+            (
+                "by somebody, in their own folder",
+                vec![(PLACES[2], level, plain())],
+                [None, None, some],
+            ),
+            (
+                "only this folder",
+                vec![(PLACES[0], level, only_here())],
+                [some, None, None],
+            ),
+            (
+                "only the folder above",
+                vec![("/shared", level, only_here())],
+                [None; 3],
+            ),
+            (
+                "more below than above",
+                vec![("/", Read, plain()), (PLACES[0], level, plain())],
+                [some, None, None],
+            ),
+            (
+                "less below than above",
+                vec![("/shared", level, plain()), (PLACES[0], Read, plain())],
+                [some, closed, None],
+            ),
+            (
+                "everywhere",
+                PLACES.map(|place| (place, level, plain())).to_vec(),
+                [some; 3],
+            ),
+            (
+                "to look after accounts",
+                vec![("/users", level, plain())],
+                [None; 3],
+            ),
+        ] {
+            let who = ways.person(&shares).await;
+            ways.expect(way, &who, levels).await;
+        }
+
+        // For an hour, and an hour later.
+        let hour = 3_600_000;
+        let soon = until(&ways.stage, hour);
+        let who = ways.person(&[(PLACES[0], level, soon)]).await;
+        ways.expect("for an hour", &who, [some, None, None]).await;
+        ways.stage.wait(hour);
+        ways.expect("after that hour", &who, [None; 3]).await;
+
+        // An AI has no more than it was given, no more than whoever it is for, and
+        // never Admin on somebody's account.
+        let (some, closed) = (Some(level.min(Write)), closed.map(|_| Write));
+        let text = serde_json::to_value(level).unwrap();
+        let text = text.as_str().unwrap();
+        let boss = ways.person(&[("/shared", Admin, plain())]).await;
+        let ai = ways.stage.connected(&boss, None, text, None).await;
+        ways.expect("an AI", &ai, [some, some, None]).await;
+        let there = Some(&[PLACES[0]][..]);
+        let ai = ways.stage.connected(&boss, None, text, there).await;
+        ways.expect("an AI for this folder", &ai, [some, None, None])
+            .await;
+        let small = ways.person(&[("/shared", level, plain())]).await;
+        let ai = ways.stage.connected(&small, None, "admin", None).await;
+        ways.expect("an AI of somebody", &ai, [some, closed, None])
+            .await;
+        let both = [("/shared", Admin, plain()), ("/other", Admin, plain())];
+        let boss = ways.person(&both).await;
+        let there = Some(&["/other"][..]);
+        let ai = ways.stage.connected(&boss, None, text, there).await;
+        ways.expect("an AI for another folder", &ai, [None; 3])
+            .await;
+    }
+    let (sam, dana) = (ways.sam.clone(), ways.stage.dana.clone());
+    ways.expect("their own folder", &sam, [None, None, Some(Admin)])
+        .await;
+    let all = [Some(Admin), Some(Admin), None];
+    ways.expect("whoever runs everything", &dana, all).await;
+    assert!(ways.wrong.is_empty(), "{}", ways.wrong.join("\n"));
 }

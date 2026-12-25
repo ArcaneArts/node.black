@@ -107,6 +107,7 @@ fn create(id: String, parent: Option<String>, name: String, kind: Arc<Kind>) -> 
         also: vec![],
         said: vec![],
         tell: vec![],
+        dated: None,
     }
 }
 
@@ -126,6 +127,7 @@ fn save(node: &str, kind: Arc<Kind>, changes: Vec<Change>) -> Save {
         tell: vec![],
         only_for: None,
         undo: Undo::Automatic,
+        needs: None,
     }
 }
 

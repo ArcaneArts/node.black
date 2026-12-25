@@ -74,6 +74,8 @@ pub fn write(s: &mut Script) {
     // It was in the workshop at first. See `traces`.
     s.folder(s.at(-46, 9, 2), "lee", "/workshop/first boats");
     s.folder(s.at(-13, 8, 0), "dana", "/company/weekly");
+    s.folder(s.at(-13, 10, 54), "ines", "/company/weekly/templates");
+    s.folder(s.at(-10, 16, 0), "sam", "/users/sam/templates");
     s.folder(s.at(-29, 16, 0), "sam", "/users/sam/journal");
     s.folder(s.at(-32, 16, 0), "lee", "/users/lee/drawings");
     // The rest of a folder of a gigabyte is nobody's business but Noor's.

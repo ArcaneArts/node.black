@@ -15,7 +15,7 @@ Each reader turns the bytes of a file into plain data. A screen, the search inde
 | `.vcf`, versions 2.1, 3.0 and 4.0 | The same, and a plain card with names, numbers and addresses | Yes |
 | HTML | A copy that is safe to show, the text a person would see, the text that is hidden from people, every link, and every picture from outside | |
 | `.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp` | Headings, paragraphs, lists, tables, links, notes and the words for pictures, in the order they are read | |
-| `.rtf` | The same, without pictures. Written by TextEdit, WordPad and Word. | |
+| `.rtf` | The same, without pictures. Written by TextEdit, WordPad and Word. | In [the editor](../packages/editor/README.md#rich-text), by itself |
 | `.ipynb` | A notebook as Markdown: the words, the code, and what it printed. Pictures are left out. | |
 | `.pdf` | Its text, put back into headings, paragraphs, lists and tables, page by page | |
 | Pictures | How large they are the way people see them, when, where and with which camera they were taken, and a small copy that is the right way up | |
@@ -44,12 +44,98 @@ The files driver offers other forms of a file as things below it. They are made 
 | `node:k29x/text.md` | Its text as Markdown. This is what an AI should read, whatever the file is. |
 | `node:k29x/about.json` | What it is, by its contents, and what a picture or a song says about itself |
 | `node:k29x/small.jpg` | A small copy of a picture, the cover of a song, or the picture that some documents bring |
+| `node:k29x/preview.jpg` | A copy of a picture that every browser can show. It is as large as the picture, up to 3,200 pixels on a side. |
+| `node:k29x/plays.json` | Has a copy of a film or a song made that plays everywhere, if `ffmpeg` is on the server, and says how far it is. Then it is in `plays.mp4` or `plays.m4a`. |
 | `node:k29x/inside/…` | The files in an archive. Listing `node:k29x/inside` shows its folders. |
+| `node:k29x/parts/…` | The files that came with a letter, such as `parts/3-lamp.pdf` |
+| `node:k29x/mails/…` | The letters in a mailbox, such as `mails/1204.eml`. The number is where it starts. |
+| `node:k29x/log/lines/0/900000/tide` | Lines of a log with `tide` in them that start in its first 900,000 bytes, as JSON. More about it [below](#logs). |
 | `node:k29x/table/0/300` | A hundred rows of the first sheet of a table, from row 300 on, as JSON. For CSV, Excel and OpenDocument. It is made for the screen that shows tables, and is not listed. |
 
-A file in an archive has all of these as well: `node:k29x/inside/papers/lease.docx/text.md`. An archive in an archive can be opened too, up to four deep.
+A file in an archive, a letter or a mailbox has all of these as well: `node:k29x/inside/papers/lease.docx/text.md`. Files in files can be opened up to four deep.
+
+What is packed by itself, such as `harbor.log.gz`, has one file inside, under its own name: `node:k29x/inside/harbor.log`. Any part of it can be read, however long it is.
+
+Two more are only made for screens and are not listed: `letter.json` is a letter with its page made safe, and `people.json` is everybody in a file with contacts.
 
 Search sees the same text, without what is hidden from people, so nobody finds a file by words that they cannot see in it. A file also has the fact `type`, such as `pdf` or `office`. One that is damaged or has a password is still found by its name.
+
+## Logs
+
+A log opens at its end and follows it. That works the same for one of 2 KB and one far larger than memory, because nobody ever reads all of it: the screen asks for some 100 KB around what somebody looks at.
+
+| Read | To get |
+| --- | --- |
+| The file with `from` and `to` | These bytes. For a `.log.gz` the same on `inside/harbor.log`. |
+| `log.json` | How long the text is. What is packed is gone through once, a step each time somebody asks, and this says how far it is. |
+| `log/find/0/900000/tide` | Where `tide` stands in lines that start in these bytes, once for each line, in any letter case |
+| `log/lines/0/900000/tide` | The same with the text of the lines, and at most 200 at a time |
+| `log/find-exact/…`, `log/lines-exact/…` | Only with these very letters |
+
+An answer says up to where it `looked`. If that is less than what was asked for, go on from there. The words are written as in an address, so `/` is `%2F`.
+
+**What is packed cannot be read from the middle**, because every piece may repeat something from the 32 KB before it. So the server goes through it once and keeps places in memory where reading can begin, 4 MB apart at first. After that, any part costs as much as the way from the place before it. This happens in the process for files from strangers, like everything that unpacks.
+
+**What a line says about itself** is worked out on the screen, from how programs really write logs: some twenty ways to write a time, and levels as words, letters, numbers and in JSON. What is not certain is left alone.
+
+**Repeated lines** are one line with a number. Lines that differ only in the time count as the same, and only if the time stands where logs have it, at the start or under a name such as `time`, and every other letter is the same. A stack trace belongs to the line before it and is folded with it.
+
+**A file that changed while it was open** is compared at its start and where its end was. If both are the same, there is more of it. If not, it was cut short or replaced, and the page says so. Whoever was reading further up keeps what they had until they want the new one.
+
+## Pictures
+
+A browser draws a picture by itself if it can. Whenever one pixel of it is larger than one of the screen it is sharp, and otherwise smooth, whatever its size.
+
+If a browser cannot draw it, the server makes a copy that every browser can. The copy is only kept in memory, has exactly the access of the picture, and never takes its place: comments, versions and downloads are those of the original, and the page says that this is a copy.
+
+| Format | Chrome, Edge, Firefox | Safari | The copy is made from |
+| --- | --- | --- | --- |
+| PNG, JPEG, GIF, WebP, AVIF, SVG, BMP, ICO | Drawn | Drawn | |
+| HEIC, HEIF, as iPhones take photos | A copy | Drawn | The photo itself, with its colors and the right way up |
+| TIFF | A copy | Drawn | The first page |
+| DNG, CR2, CR3, NEF, NRW, ARW, SRF, SR2, ORF, RW2, RAF, PEF, SRW and other files of cameras | A copy | A copy | The largest finished picture that the camera put inside. What the sensor saw is not developed. |
+| Photoshop (`.psd`, `.psb`) | A copy | A copy | All layers together, as Photoshop saves them for others |
+| TGA, DDS, QOI, PPM, PGM, PBM, PAM | A copy | A copy | The picture itself. One with few pixels, such as a texture, stays exact. |
+
+A picture is unpacked in the process for files from strangers. One with more than 64 million pixels, or that would take more than 400 MB, is refused.
+
+## Films and sound
+
+The browser plays them, and what it plays differs. If it does not know a format, the page says which one it is and where it plays.
+
+| Format | Chrome, Edge | Firefox | Safari |
+| --- | --- | --- | --- |
+| MP4 or MOV with H.264 and AAC | Yes | Yes | Yes |
+| MP4 or MOV with HEVC, as newer iPhones film | On most Macs and Windows computers | On some | Yes |
+| WebM with VP8, VP9 or AV1 | Yes | Yes | VP8 and VP9. AV1 on newer devices |
+| MKV | If it holds one of the above | On some | No |
+| MOV with ProRes | No | No | On a Mac |
+| AVI, WMV, FLV, MPEG-1 and MPEG-2, DVDs, AVCHD, DivX | No | No | No |
+| MP3, WAV, FLAC, AAC, M4A | Yes | Yes | Yes |
+| Ogg Vorbis, Opus | Yes | Yes | On newer devices |
+| Apple Lossless, AIFF, CAF | No | No | Yes |
+| WMA, AMR, APE, WavPack | No | No | No |
+
+These come from what the makers of the browsers say, and from trying some of them. We did not try every one.
+
+**If `ffmpeg` is installed on the server**, the page offers to make a copy that plays everywhere: MP4 with H.264 and AAC, at most 1920 pixels on a side. We neither bring it nor ask for it. Without it there is the download.
+
+- It is made only when somebody asks, one at a time, with half of the cores, and stops when nobody has waited for a minute.
+- It is a file in a folder that goes when the server stops. All copies together take 8 GB, and then the oldest go.
+- ffmpeg is a large program that reads files from strangers. It gets an empty environment, may open files and nothing on the network, and only takes formats that hold everything themselves. A playlist or a list of other files is refused, because it could name any file of the server. Unlike our own readers it is not kept from opening files, so install it only if you want this.
+
+## Archives
+
+A `.zip` is browsed like a folder: into it, up again, and what is in it opens like any other file. So do `.tar` and `.tar.gz`.
+
+- **Nothing is unpacked to look at it.** A zip has its list at its end, so only that is read, whether it has 40 KB or 40 GB. It is kept in memory, and so opening the next file in it reads nothing again.
+- **Only what somebody reads is read.** A film that a zip holds as it is can be watched from its middle at once. One that is packed is gone through up to there the first time, and after that it starts from the nearest of the places that were kept, as with [logs](#logs).
+- **Archives in archives** work the same way, up to four deep, and none of them is unpacked whole.
+- **A file is what it was when it was packed, or it ends in an error.** Its length and its sum are checked by whoever reads all of it.
+
+Some archives are made to hurt. One of 400 KB can hold 400 MB of zeros, or gigabytes. It costs only what somebody reads of it, and what is made from a whole file, such as its text, stops at 128 MB. A path such as `../../etc/passwd` becomes `etc/passwd`. A path with more than 200 folders, or longer than 4,096 letters, is left out, and the page says that something is missing. What an archive says about its own sizes is never believed.
+
+`.7z` and `.rar` are not opened, see [below](#what-we-do-not-read-and-why).
 
 ## HTML from strangers
 
@@ -73,13 +159,66 @@ What this cannot tell: words in a picture, text that is only white on a dark pic
 
 ## Office files
 
-They are zip files with XML inside, and we read that ourselves. This is for reading and searching, and it is not a picture of the page: fonts, colors, page breaks and charts are left out. Editing happens in the program that made the file.
+They are zip files with XML inside, and we read that ourselves. This is for reading and searching, and it is not a picture of the page: fonts, colors, page breaks and charts are left out. Word files can also be [changed](#changing-word-files). The others are edited in the program that made them.
 
 - Numbers in a sheet look as they do in Excel where it matters: days, times and percent. Other formats, such as money, show the plain number. Formulas show their last result.
 - A sheet gives at most 20,000 rows and 200 columns, and the document says that there was more.
 - As a document, long gaps and empty first columns are left out. As a table on the screen, every cell stays where it is, so `B12` is also `B12` in Excel.
 - Text that is hidden in Word, or white, or tiny, comes apart from the rest, as it does for HTML. Hidden sheets and slides are kept, and say that they are hidden.
 - Deleted text that Word still keeps is left out. Added text is there.
+
+## Changing Word files
+
+A `.docx` opens on its pages, and whoever has Write can change it there: text, bold, italic, underlined and struck through, styles such as headings, lists, links, tables and their cells, pictures, undo. It saves by itself as a new version. The code is [`packages/word`](../packages/word/README.md), and the pages are drawn by the open part of [EigenPal's docx-editor](https://github.com/eigenpal/docx-editor), version 2.45.1.
+
+**What nobody touched stays as it was, byte for byte.** The editor writes the whole file anew. Before anything is saved, we compare it with the file as it was. Every part that still means the same gets its old bytes back. In a part that changed, every paragraph, table row and run that means the same gets its old text back.
+
+**What saving would lose is said before the first change.** Right after opening, the file is saved once with nothing changed, and compared. If something is missing, the page says what, and offers to edit a copy. So nobody had to think of every feature Word has. In all 24 files below, nothing was missing. A signature is always named, because it only fits the file as it is, and it is taken out once something changes.
+
+**The file cannot do anything.** It is only opened in a frame without an address, which has no way to the app, its cookies, our server or any other. Its policy lets it load nothing, and the app hands it fonts by name from a fixed list. A test opens a file full of scripts and outside addresses, and tries ten ways out of the frame, in Chromium and WebKit.
+
+**Two people.** Whoever comes second sees who is editing. A change from somebody else shows up by itself. If both change it at once, whoever saves second gets their version as a copy beside it. Nothing is overwritten.
+
+### The 24 files
+
+Each was opened in the browser, a word was typed, and it was saved. Then every part was compared with the file before, by our own code and by a second program written only for this. macOS's `textutil` read the same words in both, except for the typed one. LibreOffice drew the same number of pages, and only the line with the word looked different. "Kept" means that the typed word is the only difference in the whole file.
+
+| File | What is in it | After the change | On the first page |
+| --- | --- | --- | --- |
+| `styles` | Own styles, theme colors, borders, tabs, spacing, a glow, hidden text | Kept | All but the glow |
+| `lists` | Three levels, a list that starts again at five, bullets | Kept | All |
+| `tables` | Merged cells both ways, a table in a table, text on its side, a fixed row | Kept | All |
+| `pictures` | In the line and beside the text, turned, cut, one from another server | Kept | All. The one from outside is a gray box, and nothing asks for it |
+| `sections` | Tall and wide paper, columns, other headers on the first and on even pages, page numbers | Kept | All |
+| `notes` | Footnotes and endnotes | Kept | All |
+| `comments` | Comments with an answer, marked as done, and who wrote them | Kept | Not shown |
+| `tracked` | Text put in, taken out and moved, changed looks, a new row | Kept | What was put in. What was taken out is not shown |
+| `fields` | Table of contents, page and other references, dates, a box to tick | Kept | All |
+| `controls` | Fields to fill in, tied to data in the file, a list to choose from, a date, a section that repeats | Kept | All |
+| `fonts` | A font inside the file | Kept | Another font, since this one is not a real one |
+| `rtl` | Arabic, Hebrew, mixed directions, reading aids for Japanese | Kept | All but the reading aids |
+| `equations` | A fraction, a power, a sum | Kept | All |
+| `unknown` | Elements and parts that no program knows, a web page and a sheet inside, notes of other programs | Kept | What Word itself would show in place of them, not the web page and the sheet |
+| `poi-60316` | A CV made from a template, 27 fields to fill in | Kept | All |
+| `poi-PageSpecificHeadFoot` | Two headers and two footers, with tables | Kept | All |
+| `poi-chartex` | Eight charts, six of them the older kind | Kept | Gray boxes that say so |
+| `poi-checkboxes` | Nine boxes to tick, in text, a table and a text box | Kept | All |
+| `poi-delins` | 36 tracked changes from Word | Kept | As above |
+| `poi-drawing` | 227 paragraphs, 12 tables, a file inside, pictures in an old format | Kept | All we looked at |
+| `poi-form_footnotes` | A form with 56 merged cells and 178 parts of fields | Kept | All we looked at |
+| `poi-shapes-with-text` | Shapes, a group, an arrow, text boxes | Kept | All |
+| `poi-word-extensions` | The newest additions of Word | Kept | All but the comment |
+| `pyd-comments-rich-para` | Comments with formatting | Kept | Not the comments |
+
+The first 14 are made by [our own code](../packages/word/test/made.ts). `poi-` files are from the tests of Apache POI (Apache-2.0), and the `pyd-` file is from python-docx (MIT). `pnpm --dir packages/word check` does all of it again, and `KEEP=folder` keeps the files and a picture of each.
+
+A file of 5,000 tables inside each other is refused, and its text is shown. If one bookmark is all around a word and somebody replaces the whole word, the bookmark goes with it.
+
+### Where it is not used
+
+- **On a phone**, in an archive, and for `.docm`, the text is shown as before.
+- **If it cannot be opened**, such as with a password, the page says why or shows the text.
+- **Changes are not marked.** If a file is set to mark changes, the page says that ours are saved without a mark.
 
 ## PDF
 
@@ -101,7 +240,10 @@ Compared with `pdftotext` on eleven files from Chromium, Ghostscript, macOS and 
 `export` reads what Slack, Trello, Notion and Google give people who take their things out, for [importing](IMPORT.md). `service` says which of them a file is from.
 
 - **A large export is read in pieces**, each in a process of its own: first what channels there are, then 500 messages at a time. A day of messages is read bit by bit, so a file far larger than memory is fine.
+- **Cells of a Notion database** say more than their letters: a relation is `Plover (https://www.notion.so/…)`, and a date has an end and a zone. `cells.rs` lists how each is written. A column only counts as one if every cell of it fits.
 - **Links between pages of Notion** are told apart from the text, by the path or the ID they lead to. So whoever imports can put the real places in.
+- **An archive stays where it is.** `bits` takes files out of a stretch of a zip, hundreds at a time, so whoever imports reads only what is needed from one of 50 GB. This is for Google.
+- **Which picture a JSON file is about** is not simple: Google cuts names off, moves the number of a second `boat.jpg`, and has changed the ending. `photos.rs` lists the ways.
 - **Slack's own marks become Markdown**, and whatever would mean something in Markdown and did not in Slack is escaped.
 - **Nothing in it can lead into our own tree.** `node:dana` in a text would mention Dana, so every pointer like that is broken, also in names and in code, and links only lead to the web.
 - **The key in the addresses of files is taken out.** Slack puts one there that opens every file of the workspace.
@@ -113,7 +255,8 @@ Compared with `pdftotext` on eleven files from Chromium, Ghostscript, macOS and 
 | --- | --- |
 | `.doc`, `.xls`, `.ppt` | From before 2007. Each is a small file system with its own binary format. Good readers are entire office suites. |
 | `.pages`, `.numbers`, `.key` | Apple does not describe them, and they change. Most have a picture of the first page inside. |
-| Small copies of HEIC and AVIF | Unpacking them takes a large C library. iPhones take HEIC. We read their size and when they were taken, and Safari shows them. |
+| Small copies of AVIF | Every browser shows them, and they are small already. |
+| JPEG XL, OpenEXR, Radiance | Each takes another library, for something few people have. |
 | Pictures from a video | The same. A browser can show them. |
 | `.rar`, `.7z`, `.xz` | A large library or a restrictive license, for something few people send. |
 | Files with a password | We would have to ask for it and handle it. |
@@ -130,8 +273,8 @@ let mail = formats.mail(bytes).await?;
 | A file that | Gives |
 | --- | --- |
 | Crashes the reader | An error. The reader's last words are kept for a log. |
-| Keeps it busy | An error after 10 seconds of work, or a minute if the computer is busy with something else |
-| Fills the memory | An error at 512 MB |
+| Keeps it busy | An error after 10 seconds of work, or a minute if the computer is busy with something else. A copy of a picture may take three times as long |
+| Fills the memory | An error at 512 MB, for a copy of a picture at 768 MB. A photo of 48 megapixels takes 430 MB and 1.4 seconds |
 | Has an endless answer | An error at 64 MB |
 | Tries to open files, use the network or start a program | Nothing to reach. The reader gives those up before it looks at the file. |
 
@@ -161,6 +304,10 @@ So a process for each file costs a few milliseconds. An import of 200,000 messag
 ## What we use from others
 
 `html5ever`, from the Servo browser, reads HTML. Being safe depends on seeing a page exactly as a browser does, so this is no place for our own parser. The list of what may stay is ours. The usual library for that, `ammonia`, brings 57 packages, and cannot tell hidden text or mark pictures.
+
+`miniz_oxide` unpacks what a part of is read, since it can stop between two blocks and begin again there. `regex` looks for words in logs, because it knows that `Ä` and `ä` are the same and still goes through a gigabyte in about a second.
+
+`heic` unpacks photos of iPhones. It is written in Rust without `unsafe`, and shares our license. The usual one, `libheif`, is a large library in C that would have to be built along. HEVC, the way these photos are packed, is covered by patents in some countries. Whoever ships a product with it should look into that.
 
 `mail-parser` reads mail, because MIME and forty text encodings are hard to get right. It stays at version 0.11, since 1.0 needs a newer Rust than ours. `quick-xml` and `flate2` take apart the XML and the compression of office files, and what the pieces mean is our own code. The same goes for PDF: the usual libraries bring 53 to 60 packages, most of them for things other than text. So are zip and tar, which are a few hundred lines.
 

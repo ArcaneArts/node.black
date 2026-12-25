@@ -21,7 +21,7 @@ fn tls_name(tls: Tls) -> &'static str {
     match tls {
         Tls::Always => "always",
         Tls::Later => "later",
-        Tls::Never => "never",
+        Tls::Never | Tls::Open => "never",
     }
 }
 
@@ -183,6 +183,11 @@ pub(crate) async fn save_identity(work: &mut Work<'_>, input: &Fields) -> Result
         "" => Record::new("identity", work.cx.new_id()),
         id => work.get("identity", id).await?,
     };
+    let same = text("address").eq_ignore_ascii_case(identity.text("address"));
+    if identity.yes(crate::own::OWN) && !same {
+        let why = "belongs to a domain that is kept here. Its page has the addresses";
+        return Err(Error::bad_input("address", why));
+    }
     for field in ["address", "name", "signature"] {
         if input.contains_key(field) {
             identity.set(field, Some(text(field)).filter(|t| !t.is_empty()));

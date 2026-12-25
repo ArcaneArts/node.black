@@ -73,7 +73,9 @@ impl Inner {
             Err(Error::NotFound { .. }) => return Ok(None),
             Err(e) => return Err(e),
         };
-        if !me.sees(&place) {
+        // What is in the trash is no place to go to, also for whoever can take it
+        // out again.
+        if !me.sees(&place) || place.in_trash().is_some() {
             return Ok(None);
         }
         if let Some(Part::Record { kind, id }) = &from.part {
@@ -123,6 +125,10 @@ impl Inner {
         let Some(blob) = contents.map_err(|e| self.wrong(e))?.it else {
             return Ok(None);
         };
+        // What is on another server is not read only to find out where it points.
+        if self.is_only_there(&crate::stored::id(&entry.id)?, &blob.id) {
+            return Ok(None);
+        }
         let mut bytes = Vec::new();
         let from = self.storage.read_blob(&blob.id);
         let read = from

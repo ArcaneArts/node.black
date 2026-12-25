@@ -35,10 +35,12 @@ pub use zones::Zones;
 
 use acts::Input;
 use book::Book;
+use manifest::HIDDEN;
 use nbk_driver::*;
 use nbk_formats::{Apart, component::Components};
-use series::{Own, Part, difference};
-use whole::Whole;
+use series::{Own, Part, difference, is_empty};
+use std::collections::BTreeMap;
+use whole::{BUSY, Whole};
 
 /// Adds the `calendar` kind.
 #[derive(Debug, Clone, Default)]
@@ -64,6 +66,16 @@ async fn honest(cx: &Cx, me: &str, edit: &Edit, edits: &[Edit]) -> Result<()> {
         return Ok(());
     };
     let not_me = |field: &str| !after.text(field).is_empty() && after.text(field) != me;
+    // Only whoever made it private opens it again. If somebody else could undo
+    // that, everybody would read what it was before.
+    let hidden = edit.before.as_ref().is_some_and(|b| b.yes("private"));
+    let theirs = !was("by").is_empty() && was("by") != me;
+    let opens = !after.yes("private") || after.text("by") != was("by");
+    if kind == "event" && hidden && theirs && opens {
+        return Err(Error::NoAccess {
+            needs: Level::Admin,
+        });
+    }
     match kind {
         // It goes out from the inbox of whoever it says it is from.
         "letter" => honestly(!not_me("by"), "by"),
@@ -73,6 +85,16 @@ async fn honest(cx: &Cx, me: &str, edit: &Edit, edits: &[Edit]) -> Result<()> {
             let mine = made_by(cx, after.text("event"), me, edits).await?;
             honestly(mine, "user")
         }
+        // Somebody here says so in an answer of their own, and not on the list.
+        "guest" if !after.text("user").is_empty() => {
+            let before = edit.before.as_ref();
+            let new = |field: &&str| {
+                let said = after.fields.get(*field);
+                said.is_some() && said != before.and_then(|b| b.fields.get(*field))
+            };
+            let said = ["answer", "note", "some"].into_iter().find(|f| new(f));
+            honestly(said.is_none(), said.unwrap_or_default())
+        }
         // A later part of a series was made by whoever made the series.
         "event" if not_me("by") && after.text("by") != was("by") => {
             let part = made_by(cx, after.text("series"), after.text("by"), edits).await?;
@@ -80,6 +102,48 @@ async fn honest(cx: &Cx, me: &str, edit: &Edit, edits: &[Edit]) -> Result<()> {
         }
         _ => Ok(()),
     }
+}
+
+/// What is private about an event stays beside it. This holds for everybody,
+/// since an undo of something older would put it back in the open.
+async fn discreet(cx: &Cx, edits: &[Edit]) -> Result<()> {
+    let all = || edits.iter().filter_map(|e| Some((e, e.after.as_ref()?)));
+    let events = all().filter(|(_, r)| r.kind == "event");
+    let mut private: BTreeMap<&str, bool> = events
+        .map(|(_, r)| (r.id.as_str(), r.yes("private")))
+        .collect();
+    for (edit, after) in all() {
+        let line = match after.kind.as_str() {
+            "event" => after.id.as_str(),
+            "change" => after.text("series"),
+            "guest" | "letter" => after.text("event"),
+            _ => continue,
+        };
+        if !private.contains_key(line) {
+            let there = cx.find("event", line).await?;
+            private.insert(line, there.is_some_and(|e| e.yes("private")));
+        }
+        if !private[line] {
+            continue;
+        }
+        let was = |field: &str| edit.before.as_ref().and_then(|b| b.fields.get(field));
+        let new = |field: &&str| {
+            let is = after.fields.get(*field).filter(|v| !is_empty(v));
+            is.is_some_and(|is| Some(is) != was(field) && is != BUSY)
+        };
+        let whole = ["guest", "letter"].contains(&after.kind.as_str());
+        let shown = match whole {
+            true => (edit.before.as_ref() != Some(after)).then_some("event"),
+            false => HIDDEN.into_iter().find(new),
+        };
+        if let Some(field) = shown {
+            return Err(Error::bad_input(
+                field,
+                "is private, and everybody could read it there",
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn honestly(it_is: bool, field: &str) -> Result<()> {
@@ -204,11 +268,9 @@ impl Driver for Calendars {
 
     async fn create(&self, cx: &Cx, _input: Fields) -> Result<Outcome> {
         // Ten minutes before, and at nine in the evening before a whole day.
-        let zone = Some(cx.caller.zone.clone()).filter(|z| self.zones.find(z).is_some());
         let reminder = Record::new("reminder", "all")
             .with("before", json!([10]))
-            .with("days", json!([180]))
-            .with("zone", zone.unwrap_or_else(|| "UTC".into()));
+            .with("days", json!([180]));
         let mut out = Outcome::default();
         if cx.caller.user.is_some() {
             out = out.put(reminder);
@@ -289,6 +351,7 @@ impl Driver for Calendars {
                 honest(cx, me, edit, edits).await?;
             }
         }
+        discreet(cx, edits).await?;
         for record in edits.iter().filter_map(|e| e.after.as_ref()) {
             for field in ["title", "place", "notes", "url"] {
                 if invisible(record.text(field)) {

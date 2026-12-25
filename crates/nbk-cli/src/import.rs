@@ -8,9 +8,10 @@ use nbk_core::{Ask, Entry, Import as Told, ImportCount, ImportState, Request, Ta
 use nbk_remote::Remote;
 use nbk_sync::Server as _;
 use sha2::{Digest as _, Sha256};
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{IsTerminal as _, Read as _, Seek as _, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 type Result<T> = std::result::Result<T, String>;
@@ -20,9 +21,12 @@ const OFTEN: Duration = Duration::from_millis(500);
 
 #[derive(Args)]
 pub struct Import {
-    /// The file you got from Slack, Trello, Notion or Google
-    file: PathBuf,
+    /// The file you got from Google, Notion, Slack or Trello. If it came in several,
+    /// all of them
+    #[arg(required = true)]
+    files: Vec<PathBuf>,
     /// The folder at the server to put it in, such as /projects
+    #[arg(required = true)]
     folder: Target,
     /// What to call it there
     #[arg(long)]
@@ -162,7 +166,7 @@ impl Import {
             };
             let mine = match &hash {
                 Some(hash) => hash,
-                None => hash.insert(self.hash()?),
+                None => hash.insert(hash_of(self.first()?)?),
             };
             if file.hash.as_ref() == Some(mine) {
                 return Ok(Some(import));
@@ -171,54 +175,41 @@ impl Import {
         Ok(None)
     }
 
-    fn open(&self) -> Result<File> {
-        File::open(&self.file).map_err(|e| format!("{}: {e}", self.file.display()))
+    /// The one that the others belong to.
+    fn first(&self) -> Result<&Path> {
+        let first = self.files.iter().min();
+        first
+            .map(PathBuf::as_path)
+            .ok_or_else(|| "which file?".into())
     }
 
-    fn hash(&self) -> Result<String> {
-        let mut file = self.open()?;
-        let mut hash = Sha256::new();
-        let mut some = vec![0; 1 << 20];
-        loop {
-            let read = file.read(&mut some);
-            let read = read.map_err(|e| format!("{}: {e}", self.file.display()))?;
-            if read == 0 {
-                let hash = hash.finalize();
-                return Ok(hash.iter().map(|b| format!("{b:02x}")).collect());
-            }
-            hash.update(&some[..read]);
-        }
-    }
-
-    /// Sends the file into the person's own folder, and has it looked into. Not
-    /// into the folder they named: it can have more in it than others there may
-    /// see.
+    /// Sends what is not there yet, into their own folder: it can have more in it
+    /// than others in the folder it is for may see.
     fn send(&self, server: &Remote) -> Result<Told> {
-        let mut file = self.open()?;
-        let size = file.seek(std::io::SeekFrom::End(0));
-        let size = size
-            .and_then(|size| file.rewind().map(|()| size))
-            .map_err(|e| format!("{}: {e}", self.file.display()))?;
-        let name = self.file.file_name().unwrap_or_default().to_string_lossy();
-        say(&format!(
-            "Sending {name}, {} MB, into your own folder.",
-            number(size.div_ceil(1 << 20))
-        ))?;
         let me = ask(server, op::GetMe {})?;
-        let create = op::Create {
-            r#in: me.user.id.into(),
-            id: None,
-            name: name.into_owned(),
-            kind: None,
-            input: Default::default(),
-            text: None,
-            blob: None,
-            rename: true,
-        };
-        let sent = server.send(Request::from(op::Op::from(create)), Box::new(file));
-        let sent = sent.map_err(words)?;
-        let made = op::Create::answer(sent).ok_or("the server gave another answer")?;
-        let file = made.entry.r#ref.into();
+        let mut there: BTreeMap<String, Entry> = BTreeMap::new();
+        let mut after = None;
+        loop {
+            let list = op::List {
+                r#ref: me.user.id.clone().into(),
+                after,
+                limit: Some(1000),
+            };
+            let page = ask(server, list)?;
+            there.extend(page.items.into_iter().map(|it| (it.name.clone(), it)));
+            after = page.next;
+            if after.is_none() {
+                break;
+            }
+        }
+        let mut files = self.files.clone();
+        files.sort();
+        let mut first = None;
+        for path in &files {
+            let sent = send_one(server, &me.user.id, path, &there)?;
+            first.get_or_insert(sent);
+        }
+        let file = first.ok_or("which file?")?;
         ask(server, op::ReadExport { r#ref: file })
     }
 
@@ -255,6 +246,66 @@ impl Import {
             show("\r                              \r")?;
         }
         Ok(import)
+    }
+}
+
+/// Sends one file, unless it is there from an earlier try.
+fn send_one(
+    server: &Remote,
+    me: &nbk_core::UserId,
+    path: &Path,
+    there: &BTreeMap<String, Entry>,
+) -> Result<Target> {
+    let mut file = open(path)?;
+    let size = file.seek(std::io::SeekFrom::End(0));
+    let size = size
+        .and_then(|size| file.rewind().map(|()| size))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    if let Some(known) = there.get(&*name)
+        && known.bytes == Some(size)
+        && known.hash.as_ref() == Some(&hash_of(path)?)
+    {
+        say(&format!("{name} is in your own folder already."))?;
+        return Ok(known.r#ref.clone().into());
+    }
+    say(&format!(
+        "Sending {name}, {} MB, into your own folder.",
+        number(size.div_ceil(1 << 20))
+    ))?;
+    let create = op::Create {
+        r#in: me.clone().into(),
+        id: None,
+        name: name.into_owned(),
+        kind: None,
+        input: Default::default(),
+        text: None,
+        blob: None,
+        rename: true,
+        dated: None,
+    };
+    let sent = server.send(Request::from(op::Op::from(create)), Box::new(file));
+    let made = op::Create::answer(sent.map_err(words)?);
+    let made = made.ok_or("the server gave another answer")?;
+    Ok(made.entry.r#ref.into())
+}
+
+fn open(path: &Path) -> Result<File> {
+    File::open(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn hash_of(path: &Path) -> Result<String> {
+    let mut file = open(path)?;
+    let mut hash = Sha256::new();
+    let mut some = vec![0; 1 << 20];
+    loop {
+        let read = file.read(&mut some);
+        let read = read.map_err(|e| format!("{}: {e}", path.display()))?;
+        if read == 0 {
+            let hash = hash.finalize();
+            return Ok(hash.iter().map(|b| format!("{b:02x}")).collect());
+        }
+        hash.update(&some[..read]);
     }
 }
 

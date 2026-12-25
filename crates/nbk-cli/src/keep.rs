@@ -18,7 +18,11 @@ pub fn make(folder: &Path) -> io::Result<()> {
     let mut new = std::fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut new, 0o700);
-    new.create(folder)
+    match new.create(folder) {
+        // Another one of us made it at the same moment.
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && folder.is_dir() => Ok(()),
+        done => done,
+    }
 }
 
 /// Whether somebody else on this computer can look into it.

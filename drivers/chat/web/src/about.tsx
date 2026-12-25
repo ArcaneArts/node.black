@@ -2,7 +2,7 @@
 
 import { callAction, KeepHere, useKinds, WhoHas } from '@node-black/app';
 import { type Entry, refToRecord, useAsk, useClient, useRecords } from '@node-black/client';
-import { Act, Heading, List, OneOf, Section, Text, useWords } from '@node-black/ui';
+import { Act, Heading, List, OneOf, Section, Switch, Text, useWords } from '@node-black/ui';
 import { Pencil } from 'lucide-react';
 import { useMemo } from 'react';
 import { inShort, PINNED, readSaid } from './model.ts';
@@ -14,7 +14,7 @@ type Hears = (typeof HEARS)[number]['id'];
 export function About({ node, onMessage }: { node: Entry; onMessage: (id: string) => void }) {
   const client = useClient();
   const { kind, leadOf } = useKinds();
-  const { data: about } = useAsk('get_record', { ref: refToRecord(node.ref, 'about', 'about') });
+  const { data: about, loading } = useAsk('get_record', { ref: refToRecord(node.ref, 'about', 'about') });
   const { data: hear } = useAsk('get_record', { ref: refToRecord(node.ref, 'hear', 'hear') });
   const { records } = useRecords(node.ref, PINNED);
   const pinned = useMemo(() => records.map(readSaid).filter((one) => !one.gone), [records]);
@@ -35,6 +35,12 @@ export function About({ node, onMessage }: { node: Entry; onMessage: (id: string
           onPick={(notices) => { client.do('call', { ref: node.ref, action: 'hear', on: null, input: { notices } }, { waits: true }); }}
         />
       </Section>
+      {!direct && node.level === 'admin' && !loading && (
+        <Switch
+          name="Show what happens in the folder" note="Quiet lines between the messages" on={about?.record.fields.lines === true}
+          onSwitch={(lines) => { client.do('call', { ref: node.ref, action: 'arrange', on: null, input: { lines } }, { waits: true }); }}
+        />
+      )}
       {pinned.length > 0 && (
         <Section title="Pinned" quiet>
           <List

@@ -3,7 +3,18 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
+  <queries>
+    <package android:name="black.node.main" />
+    <package android:name="black.node.calendar" />
+    <package android:name="black.node.chat" />
+    <package android:name="black.node.code" />
+    <package android:name="black.node.mail" />
+    <package android:name="black.node.notes" />
+    <package android:name="black.node.tables" />
+  </queries>
     <application>
+        <!-- What touching and holding the icon offers opens this first. `Add.kt` says why. -->
+        <activity android:name=".Add" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" android:theme="@android:style/Theme.NoDisplay" />
         <!-- Reminders are planned again when Android has forgotten them or the clock was changed. -->
         <receiver android:name=".Due" android:exported="false">
             <intent-filter>

@@ -78,6 +78,7 @@ pub fn by(at: i64, request: &str) -> By {
         really: None,
         at,
         request: (!request.is_empty()).then(|| request.into()),
+        way: None,
     }
 }
 
@@ -93,6 +94,7 @@ pub fn create(id: &str, parent: Option<&str>, kind: Arc<Kind>, by: By) -> Create
         also: vec![],
         said: vec![],
         tell: vec![],
+        dated: None,
     }
 }
 
@@ -109,5 +111,6 @@ pub fn save(node: &str, kind: Arc<Kind>, by: By, base: Base, changes: Vec<Change
         tell: vec![],
         only_for: None,
         undo: Undo::Automatic,
+        needs: None,
     }
 }

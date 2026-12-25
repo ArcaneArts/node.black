@@ -5,16 +5,16 @@ name: Check
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - crates/**
       - drivers/**
       - '!drivers/*/web/**'
       - Cargo.*
+      - .github/ready/**
       - .github/workflows/check.yml
   push:
     branches: [main]
-  # For a pull request that touches something that belongs to macOS:
-  #   gh workflow run Check --ref some/branch
   workflow_dispatch:
 
 permissions:
@@ -30,17 +30,16 @@ env:
 
 jobs:
   rust:
-    name: Rust on ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # GitHub has few Macs, and we write this on Macs. So pull requests run on
-        # Linux, and `main` runs on both.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
-    # `LINUX_RUNNER` is a variable of the repository, such as
-    # ["self-hosted","linux","x64","dans-builder"]. Without it, and for a pull request
-    # from a fork, GitHub's own machines do it.
-    runs-on: ${{ matrix.os == 'ubuntu-latest' && vars.LINUX_RUNNER != '' && !github.event.pull_request.head.repo.fork && fromJSON(vars.LINUX_RUNNER) || matrix.os }}
+    name: Rust on Linux
+    # Never for a pull request from a fork: this repository is public, and the
+    # machine is the owner's. A draft waits until it is marked as ready.
+    if: ${{ !github.event.pull_request.head.repo.fork && !github.event.pull_request.draft }}
+    # Our machine has room for a few of these at a time: 21 at once left it without
+    # memory. The others wait here in line, and do not take a place on it.
+    concurrency:
+      group: builder-rust-${{ (endsWith(github.run_number, '1') || endsWith(github.run_number, '3') || endsWith(github.run_number, '5') || endsWith(github.run_number, '7') || endsWith(github.run_number, '9')) && 'a' || 'b' }}
+      queue: max
+    runs-on: [self-hosted, linux, x64, dans-builder]
     timeout-minutes: 60
     steps:
       # Our own machine keeps what it built for the next job. Whatever else a job
@@ -49,15 +48,6 @@ jobs:
         with:
           clean: ${{ runner.environment == 'github-hosted' }}
       - uses: ./.github/ready
-      - if: runner.environment == 'github-hosted'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ matrix.os }}-1.93.0-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ matrix.os }}-1.93.0-
       # For the test that runs the TypeScript client against the server.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -67,7 +57,7 @@ jobs:
       - run: cargo doc --workspace --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
-      - run: cargo test --workspace --locked --no-fail-fast
+      - run: node .github/ready/tests.mjs
       # The web app on the program that was just built, as two people use it.
       - if: runner.os == 'Linux'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -75,3 +65,6 @@ jobs:
         run: pnpm install --frozen-lockfile && pnpm exec playwright install $WITH_DEPS chromium
       - if: runner.os == 'Linux'
         run: pnpm --dir apps/web check:server
+      # Memory is not given back by itself.
+      - if: ${{ always() && runner.environment != 'github-hosted' }}
+        run: rm -rf "/dev/shm/nbk-${RUNNER_NAME:?}"

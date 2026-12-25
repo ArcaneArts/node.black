@@ -6,14 +6,16 @@ Asks for several things. Made from field definitions, which use the same words a
 
 - `onSave` may return what is wrong, by field, to keep it open. A promise keeps the button waiting.
 - `when` shows a field only if another was filled in a certain way.
-- `fills` lets a password manager put in a name or a password. `locked` shows something that is not to be changed.
+- `usual` is shown as chosen until somebody chooses something else. It is not among the values, so whoever saves them has to know it too.
+- `fills` lets a password manager put in a name, or the code of an authenticator app. `locked` shows something that is not to be changed.
+- `puts` lists what can go into a text, such as a value that is only known later. It goes in where the cursor is.
 - `steps` for a long one with several separate decisions.
 - For one setting that takes effect at once use `Switch` or `OneOf`.
 
 | `holds` | Becomes |
 | --- | --- |
 | `text`, with `long` | A line, or several |
-| `secret` | A password, not shown while it is typed |
+| `secret` | A password for another service, not shown while it is typed |
 | `number`, with `unit` | A number |
 | `bool` | A switch |
 | `time` | A day and a time, in milliseconds |

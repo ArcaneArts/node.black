@@ -62,6 +62,11 @@ impl Change {
         self.0.iter().map(long).sum()
     }
 
+    /// How many stretches of text it speaks of, which is how much work it is.
+    pub fn parts(&self) -> usize {
+        self.0.len()
+    }
+
     /// Whether nothing is different after it.
     pub fn is_nothing(&self) -> bool {
         self.0.iter().all(|part| part.put.is_none())

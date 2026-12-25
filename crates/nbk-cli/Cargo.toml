@@ -18,19 +18,29 @@ bytes = "1"
 clap = { version = "4.6.10", default-features = false, features = ["derive", "env", "error-context", "help", "std", "suggestions", "usage"] }
 clap_complete = "4.6.12"
 getrandom.workspace = true
+if-addrs = "0.16.0"
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system"] }
+nbk-applet = { path = "../../drivers/applet" }
+nbk-automation = { path = "../../drivers/automation" }
 nbk-calendar = { path = "../../drivers/calendar" }
 nbk-chat = { path = "../../drivers/chat" }
+nbk-computer = { path = "../../drivers/computer" }
 nbk-core.workspace = true
 nbk-demo.workspace = true
+nbk-dial.workspace = true
+nbk-domain = { path = "../../drivers/domain" }
 nbk-driver.workspace = true
 nbk-files = { path = "../../drivers/files" }
+nbk-form = { path = "../../drivers/form" }
 nbk-formats.workspace = true
 nbk-import.workspace = true
+nbk-link.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
 nbk-notes = { path = "../../drivers/notes" }
+nbk-reach.workspace = true
 nbk-remote.workspace = true
 nbk-repository = { path = "../../drivers/repository" }
+nbk-safe.workspace = true
 nbk-search.workspace = true
 nbk-server.workspace = true
 nbk-store.workspace = true
@@ -38,18 +48,23 @@ nbk-sync.workspace = true
 nbk-table = { path = "../../drivers/table" }
 nbk-tree.workspace = true
 nbk-users = { path = "../../drivers/users" }
+nbk-worker.workspace = true
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal"] }
+tokio-rustls = { version = "0.26.6", default-features = false }
 url = "2"
 
 [target.'cfg(unix)'.dependencies]
-rustix.workspace = true
+rustix = { workspace = true, features = ["system"] }
 
 [dev-dependencies]
 base64 = "0.23.1"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+hickory-proto = { version = "0.26.4", default-features = false, features = ["std"] }
 nbk-mail-testserver = { path = "../../drivers/mail/testserver" }
 rmcp = { version = "3.15.0", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
 tempfile.workspace = true

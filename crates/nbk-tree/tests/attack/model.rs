@@ -220,7 +220,11 @@ impl Model {
     pub fn total(&self, seat: &Seat, id: &str) -> Option<u64> {
         let below = self.below(id);
         let all = below.iter().all(|one| self.opens(seat, one));
-        all.then(|| below.iter().map(|one| self.nodes[one].bytes).sum())
+        // What is in the trash is gone for whoever cannot put it back.
+        let reads = self.level(seat, id) < Some(Level::Write);
+        let there = |one: &&Id| !reads || !self.in_trash(one);
+        let there = below.iter().filter(there);
+        all.then(|| there.map(|one| self.nodes[one].bytes).sum())
     }
 
     /// Something in a folder by its name.
@@ -231,11 +235,13 @@ impl Model {
     }
 
     /// Where a link leads for somebody. A link they cannot open leads nowhere, and
-    /// `None` is one to something that was deleted.
+    /// neither does one in the trash that they cannot take out again. `None` is one
+    /// to something that was deleted.
     pub fn follow(&self, seat: &Seat, id: &str) -> Option<Id> {
         let mut at = id.to_owned();
         while let Some(to) = &self.nodes.get(&at)?.link {
-            if !self.opens(seat, &at) {
+            let gone = self.in_trash(&at) && self.level(seat, &at) < Some(Level::Write);
+            if !self.opens(seat, &at) || gone {
                 break;
             }
             at = to.clone();

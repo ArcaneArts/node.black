@@ -44,7 +44,7 @@ Built. See [CALENDAR.md](CALENDAR.md).
 
 ## Mail
 
-Built for accounts at another provider: see [MAIL.md](MAIL.md). What waits is an address on our own domain, with [Stalwart](https://github.com/stalwartlabs/stalwart), a Rust mail server, running beside us. Receiving works anywhere. Sending goes through a relay until we have an address with a clean reputation, because [DigitalOcean](https://docs.digitalocean.com/support/why-is-smtp-blocked/) and [Google Cloud](https://docs.cloud.google.com/compute/docs/tutorials/sending-mail) block outgoing mail from their machines. [NEEDS-YOU.md](NEEDS-YOU.md#mail) lists the steps.
+Built, for accounts at another provider and for [addresses on our own domains](MAIL.md#addresses-of-our-own). What waits is a server that the world can reach. Receiving works anywhere. Sending goes through another server until ours has an address with a clean reputation, because [DigitalOcean](https://docs.digitalocean.com/support/why-is-smtp-blocked/) and [Google Cloud](https://docs.cloud.google.com/compute/docs/tutorials/sending-mail) block outgoing mail from their machines. [NEEDS-YOU.md](NEEDS-YOU.md#mail) lists the steps.
 
 ## Chat
 
@@ -78,9 +78,7 @@ A secret is a node with a "use" permission separate from "read". A driver can us
 
 ## Automations
 
-A flow is a node with a trigger, steps and picked nodes. Triggers come from the event log or a clock. Steps are actions. Runs are virtual children with logs. CI is a flow triggered by a push that runs a container, so it needs the cloud.
-
-Picking is granting: an automation given one calendar and one light can reach one calendar and one light. Nobody fills in a scopes screen. With objects, this grows into "when a Task moves to Done, do this". A visual editor comes after that.
+Built, in [`drivers/automation`](../drivers/automation/README.md). What still waits: a push that runs a container, which needs the cloud, and drawing the steps as a picture.
 
 ## Our own document format
 
@@ -90,24 +88,18 @@ A document would be one real file, `.nbdoc`, that holds the text and its editing
 
 ## Word files
 
-A `.docx` should open in our own editor and save back to the same `.docx`. The danger is losing something, so:
+Built: [FORMATS.md](FORMATS.md#changing-word-files) says how, and what is kept. The open part of [EigenPal's docx-editor](https://github.com/eigenpal/docx-editor) does it. Its core, fonts and translations are Apache-2.0. Four other packages (`pro`, `editor-api`, `docx-to-pdf`, `telemetry`) need a paid license and are not used. [SuperDoc](https://github.com/superdoc/docx-editor) was ruled out, because it needs an engine whose [license](https://docs.superdoc.dev/resources/docx-engine-license) says that it is proprietary and cannot be redistributed.
 
-- What we cannot edit is shown as a locked block and written back unchanged.
-- A save changes the parts you touched and leaves the rest alone.
-- Things only we have, such as a live embed, are saved into a Word file as a link.
+What could come next, none of it from the paid packages:
 
-We should not write this from nothing. Two libraries were checked, and the license decided it:
-
-| Library | License | Verdict |
-| --- | --- | --- |
-| [EigenPal docx-editor](https://github.com/eigenpal/docx-editor) | Core and React parts are Apache-2.0. Some extras need a paid license. | First to try, using only the open parts |
-| [SuperDoc](https://github.com/superdoc/docx-editor) | The editor is AGPL-3.0, but it needs an engine whose [license](https://docs.superdoc.dev/resources/docx-engine-license) says it is proprietary and cannot be redistributed | Ruled out |
-
-[One comparison](https://benchmarks.law/editors-trial/round-trip) found EigenPal kept everything it checked, but that was a single document opened and saved without edits. Before choosing, take about twenty real Word files, change one sentence in each, save, and look at the result in Word.
+- Word's own comments beside the page, and marking changes. The file keeps both, and we would draw them ourselves.
+- Several people in one Word file at once.
+- Charts drawn on the page.
+- Something only we have, such as a live embed, saved into a Word file as a link.
 
 ## Spreadsheets and slides
 
-Editing `.xlsx` and `.pptx` in the browser. [Euro-Office](https://github.com/Euro-Office/DocumentServer) can do it: AGPL-3.0, works in Microsoft's formats internally and speaks WOPI, the standard way to plug an editor into a file host. It is a whole server, and it looks like Office and not like us. It is also the fallback for Word files if our own editor cannot do them justice.
+Editing `.xlsx` and `.pptx` in the browser. [Euro-Office](https://github.com/Euro-Office/DocumentServer) can do it: AGPL-3.0, works in Microsoft's formats internally and speaks WOPI, the standard way to plug an editor into a file host. It is a whole server, and it looks like Office and not like us.
 
 For Pages, Numbers and Keynote, Apple does not document the format. [iwork-rs](https://github.com/zebra-pig/iwork-rs) is a young Rust library that writes it and needs testing on real files.
 
@@ -146,7 +138,9 @@ S3 for backup tools, WebDAV for Finder and phone file apps, IMAP and SMTP for ma
 
 ## Small apps made by AIs
 
-A screen made only of our components is a tree with no styling and no code, so it can be written as data. An AI could make a small app by producing that tree. It would look right because our components draw it, and it could only do what the AI's own access allows.
+Built. [Their own page](../drivers/applet/README.md) says how they work, and what keeps them locked in. The first idea was a tree of components written as data, without any code. That is still what an app sends to the screen, but it is written as a component in JSX, because that is what an AI gets right the first time.
+
+Still later: an app that runs by itself, one that opens another, and pictures from the tree in one.
 
 ## Other projects worth looking at
 

@@ -32,8 +32,13 @@ pub(crate) fn follows(conn: &Connection, entry: &Entry) -> Result<bool> {
 }
 
 /// Takes in what a node is on the server now.
-pub(crate) fn tell(tx: &Tx<'_>, here: &Here, entry: Entry, from: From) -> Result<()> {
+pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Result<()> {
     let id = entry.r#ref.node.clone();
+    if let Some(mark) = nodes::mark_of(&entry).cloned() {
+        // From here on it is like any other hash: the same as long as the contents
+        // are, and another one after that.
+        entry.hash = Some(nodes::behind_mark(tx, &mark)?.unwrap_or(mark));
+    }
     let old = find(tx, &id)?;
     if let Some(told) = old.as_ref().and_then(|node| node.told.as_ref())
         && *told == entry
@@ -61,7 +66,6 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, entry: Entry, from: From) -> Result
         Node::new(id.clone(), parent, "", "", entry.holds_nodes)
     });
     let before = node.told.take();
-    let mut entry = entry;
     if let Some(before) = &before {
         if before.rev > entry.rev && !closed {
             // An answer that took longer than a newer one.

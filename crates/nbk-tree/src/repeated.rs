@@ -49,11 +49,13 @@ impl Inner {
                 rev: saved.rev,
                 change: saved.change,
             }),
+            Op::CallAll(_) => Answer::CallAll(crate::several::called_all(saved)),
             Op::SetSettings(_) | Op::SetQuota(_) => {
                 let is_admin = entry()?.level >= Some(Level::Admin);
                 let mut settings = self.place(&node)?.0.bag.settings(saved.rev);
                 if !is_admin {
                     settings.servers.clear();
+                    settings.own = Default::default();
                 }
                 match op {
                     Op::SetQuota(_) => {

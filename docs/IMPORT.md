@@ -1,6 +1,6 @@
 # Bringing things in
 
-Status: Slack, Trello, Notion and Google work, on exports we wrote ourselves. The code is [`crates/nbk-import`](../crates/nbk-import/src/lib.rs), with the readers in [`nbk-formats`](FORMATS.md#exports-of-other-services) and the screens in [`packages/import`](../packages/import/index.ts).
+Status: Google, Notion, Slack and Trello work, on exports we wrote ourselves. Google's mail stays a file for now. The code is [`crates/nbk-import`](../crates/nbk-import/src/lib.rs), with the readers in [`nbk-formats`](FORMATS.md#exports-of-other-services) and the screens in [`packages/import`](../packages/import/index.ts).
 
 Take your things out at the other service, and bring in the file you got. You see what is in it before anything is made.
 
@@ -10,6 +10,8 @@ In a terminal    nbk import "Tidewater Slack export.zip" /projects, after nbk lo
 An AI, a script  read_export, then run_import, and imports to see how far it is
 ```
 
+"From another service" asks where your things are now, and then says step by step how to get the file there, with a link to what the service says itself. Those menus change, so the steps have a date in [the code](../packages/import/src/steps.ts).
+
 We never ask the other service anything. Whatever is not in the file does not come over.
 
 ## What comes over
@@ -18,14 +20,36 @@ We never ask the other service anything. Whatever is not in the file does not co
 | --- | --- | --- | --- |
 | **Slack**, the `.zip` | A folder with a channel for each channel | Messages with their time and the name of who wrote them, threads, reactions, edits, topics, links from one channel to another, what apps wrote | Files, which are only links in there. Lines such as "Kim joined". What a message said before it was changed. The pictures of emoji a company made itself. Canvases, and what was flagged. |
 | **Trello**, the `.json` | A table with a status for each list | Cards with their text, labels, names, dates, checklists, comments, own fields, archived ones, links from one card to another. A board and a calendar to look at them. | Files, which are only links in there. Comments older than the last 1,000 things that happened. Covers, stickers, votes and automation. |
-| **Notion**, the `.zip` as "Markdown & CSV" | Notes in folders, and a table for each database | Pages with their checklists, tables and pictures. Links from one page to another, also to a row. Databases with fitting columns, and the page of each row as its text. | Comments, history and who wrote what. More than one view of a database. An export as HTML. |
-| **Google**, the `.zip` from Takeout | A folder with a folder for each service | Documents in their folders. Calendars as calendars. The notes of Keep as notes, with labels, pictures and what was ticked. Contacts and mail as the files they are, which open here. | Who has access, comments, older versions. Notes in the trash. Mail as an inbox, because an inbox belongs to an account at a mail server. A Takeout as `.tgz`. |
+| **Google**, every `.zip` from Takeout | A folder with a folder for each service | [See below](#google) | Who has access and older versions. Names of people in photos. What you threw away. A Takeout as `.tgz`. |
+| **Notion**, the `.zip` as "Markdown & CSV" | Notes in folders, and a table for each database | Pages with their checklists, tables and pictures. Links from one page to another, also to a row. Databases with fitting columns, and the page of each row as its text. Relations lead to the same rows as before, also into another table, and files in a column lead to the file. | Comments, history and who wrote what. More than one view of a database, and what a formula was. An export as HTML. |
 
 What is left out of your file is counted and listed, before and after.
 
-**A large Takeout comes in several files.** Bring in one after the other. Each makes a folder of its own.
+**Columns of a Notion database** come from what is in the cells, as for any CSV file. If a guess is wrong, change the type of the column. People in it stay names. A relation that Notion wrote down on both sides is one relation here too: it is changed in one of the two tables, and the other one shows it. What a column led to and is not in the file is counted.
 
-**Columns of a Notion database** come from what is in the cells, as for any CSV file. If a guess is wrong, change the type of the column. People in it stay names.
+**Rows with the same name**, such as a meeting every week, get their own page back, because the values at the top of the page say which row it is. If two rows are the same in everything, their pages go in order.
+
+**`Private & Shared`** and the name of a team space are folders that Notion puts around everything. If there is only one, it is left out.
+
+## Google
+
+| In a Takeout | Here |
+| --- | --- |
+| **Drive** | The files in their folders, with the day they were changed. Documents, sheets and slides come as Word, Excel and PowerPoint files, and those open here. |
+| **Photos** | Each picture once, in the folder of its year, with the day it was taken. An album is a folder with links to them, under its whole name. What was written under them is in a note beside them. |
+| **Calendar** | A calendar for each |
+| **Keep** | A note for each, with labels, pictures and what was ticked. Archived ones are in a folder. |
+| **Tasks** | A table for each list, with what is due and what is a part of what |
+| **Chat** | A channel for each conversation, with threads, reactions and files. Only if you tick them, and then [only for you](#what-was-private-stays-private). |
+| **Contacts**, **Mail** and all others | The files they are. `.vcf` and `.mbox` open here. |
+
+**It comes in several files.** Bring in all of them at once, or put them in one folder and open any. They are read as one, so a photo in the first finds its date in the third. If a number in the middle is missing, it says which. It cannot know about one that is missing at the end.
+
+**Nothing is copied first.** A Takeout can be several files of 50 GB. We read the list of each and then only the part that is needed, so the server needs room for the files and for what comes out of them, and no more.
+
+**Folders are known by what is in them.** Google names them in the language of the account: `Photos from 2019` is `Vuosi 2019` in Finnish.
+
+**Dates.** Something that is older than today keeps its day, also in lists and when you sort. Its history still says who brought it here and when. Google writes the day of the export on some files. Those get the day of the import, because the other one would say nothing.
 
 ## People
 
@@ -48,13 +72,16 @@ The file has them as well. Its page says so if others can open it, and a file yo
 
 ## A file from outside
 
-It is read [in a process of its own](FORMATS.md#reading-a-file-from-somebody-else) that can reach nothing, for at most two minutes and with 1 GB of memory for each piece. The path of a file in a zip leads nowhere, whatever it says. What a server gets is a copy without a name, which is gone when the import ends.
+It is read [in a process of its own](FORMATS.md#reading-a-file-from-somebody-else) that can reach nothing, for at most two minutes and with 1 GB of memory for each piece. The path of a file in a zip leads nowhere, whatever it says. A zip whose files lie on top of each other is refused, because a small one could fill any disk that way. What a server gets from Slack, Trello and Notion is a copy without a name, which is gone when the import ends. A Takeout is read where it is.
 
 ## How it was tested
 
 With exports we wrote ourselves, from what [Slack](https://slack.com/help/articles/220556107-How-to-read-Slack-data-exports) and [Trello](https://support.atlassian.com/trello/docs/exporting-data-from-trello/) say about theirs. **No real export was ever tried**, and that is the first thing worth doing.
 
 - The program was killed in the middle of an import, twice in a row, and the result compared message by message.
-- The same with 750 pages of Notion that lead to each other, and with 700 files of Google.
+- The same with 750 pages of Notion that lead to each other, and with 700 files of Google in two archives.
+- What a Takeout looks like comes from [Google's help](https://support.google.com/accounts/answer/3024190) and from programs that others tried on theirs. Google does not describe the inside of Photos, Keep and Chat.
+- 50,000 pages of Notion, half of them rows of one table that all have the same name. Each had its own text and led to the right next one. That took three and a half minutes in a slow build on a busy Mac, and 260 MB of memory.
+- What Notion's files look like comes from [their help](https://www.notion.com/help/export-your-content) and from others who read them, because Notion does not describe the inside.
 - Files that stop halfway, days that make no sense, 20,000 messages in one channel, names and texts made to look like something here.
 - 20,000 messages took 4.5 seconds on GitHub's Linux machine, and 20 on a Mac that was busy with other work.

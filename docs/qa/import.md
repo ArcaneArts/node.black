@@ -33,12 +33,42 @@ If you have a real file from one of them, try that one too. We never had one.
 | `IMP-22` | Open the card `Leaflet` | Its text, a checklist, a link to the card `Prices`, and two comments that say who wrote them |
 | `IMP-23` | Choose **Table**, and show what is archived | The card about the choir, and the list from last year |
 
+## Notion
+
+| | Do | Then |
+| --- | --- | --- |
+| `IMP-60` | Open `company`, `Export-5b1d0c3e-Tidewater handbook.zip`, and press **Bring it in** | "Notion gave you 2 pages, 4 rows with a page, 2 tables and 3 files." Nothing is made yet. |
+| `IMP-61` | Press **Bring it in** at the top | "Notion is here." One link in a table led to something that is not in the file, and it says so. |
+| `IMP-62` | Press **Open it**, then `Handbook.md` | Text, a list with one thing ticked, a picture of the jetty, and links. No long numbers in any name. |
+| `IMP-63` | Press `Work` in the text, then **Open** | A table. Two rows are called `Sand it`. Under **Boat** they lead to `Plover`, which is a row of the other table. |
+| `IMP-64` | Go to the folder `Handbook`, open the table `Boats`, and open the row `Plover` | Under **Work** are both rows. Under **Text** is what its page said, with a picture of the hull. |
+| `IMP-65` | In `Work`, open the first `Sand it`, then the second | "With 120" belongs to the first round, and "With 240" to the second |
+| `IMP-66` | In `Boats`, open `Plover` and take both rows out of **Work** | In the table `Work`, nothing leads to a boat any more |
+| `IMP-67` | In `Work`, open a row, and write something below its text. Reload the page. | It is still there. There was no button for saving. |
+
+## Google
+
+In `users`, `dana`, `from before` are two files of one Takeout.
+
+| | Do | Then |
+| --- | --- | --- |
+| `IMP-70` | Open the second one, `takeout-…-002.zip`, and press **Bring it in** | "Google gave you 8 files, 3 photos, 1 album, 2 calendars, 4 notes, 3 tasks and 1 closed conversation." Below it says that both files belong together. |
+| `IMP-71` | Read **What does not come along** | Who has access, names of people in photos, and one photo in the trash |
+| `IMP-72` | Turn on **Only for you**, and press **Bring it in** at the top | "Google Takeout is here", with two folders. One is only for you. |
+| `IMP-73` | Open `Google Takeout`, `Drive`, and there `Plan for the stand.docx`, `Costs.xlsx` and `Talk.pptx` | Each opens. The plan was changed on 20 November 2024. |
+| `IMP-74` | Open `Google Photos`, `Photos from 2024` | Two pictures, from 4 and 5 July 2024, and a note with what was written under the first one |
+| `IMP-75` | Open the album, `A week at the harbor` | One picture. It is a link to the first one. |
+| `IMP-76` | Open `Tasks`, `Before the show` | Three rows. `Ask for the price` is a part of `Print the leaflets`. |
+| `IMP-77` | Open the folder that is only for you, and `Tom Beck` in it | Three messages of March 2025, with a thread and a picture. Nobody can change them. |
+| `IMP-78` | Sign in as Mika, in a private window | She finds nothing of all this, not even by searching for `trailer` |
+
 ## From the Add menu
 
 | | Do | Then |
 | --- | --- | --- |
-| `IMP-30` | In any folder: **Add**, **From another service** | It says which file each service gives you |
-| `IMP-31` | Choose a file from your computer | It goes into your own folder. Then you see what is in it, and that it will go into the folder you came from. |
+| `IMP-30` | In any folder: **Add**, **From another service**, then **Notion** | Five steps that say how to get the file, and a link to what Notion says about it. The arrow leads back to the other services. |
+| `IMP-33` | The same with **Google** | Six steps, and a button for choosing several files |
+| `IMP-31` | Press **Choose the file**, and choose one from your computer | It goes into your own folder. Then you see what is in it, and that it will go into the folder you came from. |
 | `IMP-32` | Do the same with some other `.json` | "We cannot bring this in", and why |
 
 ## In a terminal

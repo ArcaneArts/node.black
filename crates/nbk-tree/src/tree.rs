@@ -1,13 +1,15 @@
 //! The tree itself: setting it up, and doing one operation after another.
 
+use crate::access::is_steady_admin;
 use crate::bag::Account;
 use crate::drivers::{Drivers, Work};
 use crate::find::Found;
-use crate::people::Me;
+use crate::people::{Me, Person, handle_for, said_name};
+use crate::place::Place;
 use crate::{Inner, Setup, TOP, USERS, live, not_yet, stored};
 use nbk_core::*;
 use nbk_driver::async_trait;
-use nbk_store::{By, Create, Error as Stored, To};
+use nbk_store::{By, Create, Edit, Error as Stored, To};
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
@@ -36,17 +38,23 @@ impl Tree {
             sharing: Default::default(),
             defined: Default::default(),
             runs: Default::default(),
+            listening: Default::default(),
             reach: Default::default(),
             salt: Default::default(),
             turns: Default::default(),
             passages: Default::default(),
+            statuses: Default::default(),
+            choosing: Default::default(),
             index: Default::default(),
+            safe: Default::default(),
+            away: Default::default(),
             this: Default::default(),
         };
         let inner = Arc::new(inner);
         let _ = inner.this.set(Arc::downgrade(&inner));
         inner.start_listening()?;
         inner.meet_everybody()?;
+        inner.read_statuses()?;
         Ok(Self(inner))
     }
 
@@ -55,12 +63,33 @@ impl Tree {
         self.0.top().is_err()
     }
 
-    /// Makes the organization, with its first person, who is Admin of all of it.
-    /// The answer has the code that lets them in. If this was interrupted, doing
-    /// it again finishes it.
+    /// A way in for whoever starts the server, as long as nobody who is Admin of
+    /// everything can sign in. The first time it makes the organization, with its
+    /// first person. Whoever has the code can still name both of them, with
+    /// [`begin`](Accounts::begin). If this was interrupted, doing it again finishes
+    /// it.
+    ///
+    /// [`Error::Refused`] if there is an Admin who can sign in. Then only they let
+    /// somebody in.
     pub async fn found(&self, name: &str, first: &str) -> Result<Invitation> {
         let (name, first) = (name.to_owned(), first.to_owned());
         self.wait(move |tree, _| tree.found(&name, &first)).await
+    }
+
+    /// An invitation for one person, whoever they are. Only for whoever runs the
+    /// server and can read everything on it anyway, such as for the only Admin,
+    /// who lost every way in. No door may offer this.
+    pub async fn let_in(&self, who: &str) -> Result<Invitation> {
+        let who = who.to_owned();
+        self.wait(move |tree, _| {
+            let person = tree.person(&who)?;
+            if person.account.avatar || person.account.state == UserState::Off {
+                let why = format!("{} is turned off, or is an avatar", person.account.name);
+                return Err(Error::refused(why));
+            }
+            tree.invitation(&person.id, 1, &tree.nobody())
+        })
+        .await
     }
 
     /// Runs something on a thread that may wait. If a driver hangs in there, it
@@ -110,6 +139,7 @@ impl Inner {
                 also: vec![],
                 said: vec![],
                 tell: vec![],
+                dated: None,
             });
             match made {
                 Ok(_) => {}
@@ -120,12 +150,20 @@ impl Inner {
         }
         self.places.forget();
         let everybody = self.everybody();
-        if everybody
-            .all
-            .values()
-            .any(|p| p.account.state != UserState::New)
-        {
-            return Err(Error::refused("there is an organization here already"));
+        let top = stored::id(TOP)?;
+        let admins = self.place(&top)?.0.shares.clone();
+        let admins = admins.iter().filter(|(_, share)| is_steady_admin(**share));
+        let admins: Vec<_> = admins.filter_map(|(id, _)| everybody.all.get(id)).collect();
+        if admins.iter().any(|person| person.can_sign_in()) {
+            return Err(Error::refused("somebody here can sign in already"));
+        }
+        let able = |p: &&&Arc<Person>| !p.account.avatar && p.account.state != UserState::Off;
+        if let Some(admin) = admins.iter().find(able) {
+            return self.invitation(&admin.id, 7, &by);
+        }
+        if !self.nobody_came() {
+            let why = "nobody here can sign in and is Admin of everything";
+            return Err(Error::refused(why));
         }
         let person = match everybody.all.values().next() {
             Some(person) => person.clone(),
@@ -142,13 +180,13 @@ impl Inner {
                     zone_chosen: false,
                     invited: None,
                     connections: vec![],
+                    way_in: WayIn::default(),
                     secrets: BTreeMap::new(),
                 };
-                let handle = crate::people::handle_for(first);
+                let handle = handle_for(first);
                 self.make_user(&handle, account, None, &by)?
             }
         };
-        let top = stored::id(TOP)?;
         let (place, entry) = self.place(&top)?;
         let share = Share {
             level: Level::Admin,
@@ -165,6 +203,58 @@ impl Inner {
         self.invitation(&person.id, 7, &by)
     }
 
+    /// Names the organization and its first person, while nobody has come yet.
+    pub(crate) fn begin(&self, code: &str, name: &str, first: &str) -> Result<User> {
+        let name = name.trim();
+        check_name(name).map_err(|e| match e {
+            Error::BadInput { why, .. } => Error::bad_input("organization", why),
+            other => other,
+        })?;
+        let first = said_name(first)?;
+        let alone = self.alone();
+        let person = self.invited(code)?;
+        if !self.nobody_came() {
+            return Err(Error::refused("somebody has signed in here already"));
+        }
+        let by = self.nobody();
+        let mut edits = Vec::new();
+        let mut edit = |place: &Place, base: Rev, to: To| {
+            edits.push(Edit {
+                node: place.id.to_string(),
+                by: by.clone(),
+                base,
+                to,
+                said: vec![],
+                tell: vec![],
+            });
+        };
+        let (top, entry) = self.place(&stored::id(TOP)?)?;
+        if entry.name != name {
+            let (parent, name) = (String::new(), name.to_owned());
+            edit(&top, entry.rev, To::Place { parent, name });
+        }
+        let (place, entry) = self.place(&person.id)?;
+        let handle = handle_for(&first);
+        if entry.name != handle {
+            let (parent, name) = (USERS.to_owned(), handle);
+            edit(&place, entry.rev, To::Place { parent, name });
+        }
+        let mut bag = place.bag.clone();
+        if let Some(account) = &mut bag.user {
+            account.name = first;
+        }
+        if bag != place.bag {
+            edit(&place, entry.rev, To::Settings(bag.write()?));
+        }
+        if !edits.is_empty() {
+            self.edit_all(edits)?;
+        }
+        drop(alone);
+        let person = self.meet_again(&person.id)?;
+        self.live.people_changed();
+        Ok(person.user())
+    }
+
     /// Does one operation. Everything a door can ask for comes through here.
     pub(crate) fn run(
         &self,
@@ -173,11 +263,26 @@ impl Inner {
         bytes: Option<Bytes>,
         work: &Work,
     ) -> Result<Answer> {
-        let mut me = self.me(caller)?;
+        let mut me = self.me_or_link(caller)?;
         if self.follow_zone(&me, &request.op) {
-            me = self.me(caller)?;
+            me = self.me_or_link(caller)?;
         }
         self.run_as(&me, request, bytes, work)
+    }
+
+    /// The same for a driver that looks around for somebody. It gets what they
+    /// can open, and nothing changes.
+    pub(crate) fn look_for(&self, caller: &Caller, op: Op, work: &Work) -> Result<Answer> {
+        let looks = op.about().does == Does::Looks && op.about().body != Body::Events;
+        if !looks && !matches!(op, Op::Call(_)) {
+            let why = format!("{} while looking around", op.about().id);
+            return Err(Error::unsupported(why));
+        }
+        let me = Me {
+            looking: true,
+            ..self.me(caller)?
+        };
+        self.run_as(&me, Request::from(op), None, work)
     }
 
     fn run_as(
@@ -187,6 +292,15 @@ impl Inner {
         bytes: Option<Bytes>,
         work: &Work,
     ) -> Result<Answer> {
+        // Everybody who has a link shares it. With an ID that somebody else comes up
+        // with as well, they would get the answer to that.
+        let short = |id: &String| id.chars().count() < 16;
+        if me.is_link() && request.id.as_ref().is_some_and(short) {
+            let why = "needs at least 16 random letters";
+            return Err(Error::bad_input("request", why));
+        }
+        // What a stranger does with a link, nobody here has done. It is noted as
+        // "Somebody with a link", and not as the person who made the link.
         let by = me.by(request.id.as_deref());
         if let Some(before) = self.done_before(me, &by, &request.op)? {
             return Ok(before);
@@ -197,13 +311,21 @@ impl Inner {
         if let (Some(op), Err(e)) = (op, &done) {
             self.refused(me, &op, e);
         }
-        done
+        match (done, &me.really) {
+            // They could show who they are as often as they like.
+            (Err(Error::Prove), Some(_)) => {
+                let why = "you are acting as somebody else, and only they can open this";
+                Err(Error::refused(why))
+            }
+            (done, _) => done,
+        }
     }
 
     /// Only an AI is let off asking for access by itself. Whoever can give it
     /// hears that it ran into something.
-    fn refused(&self, me: &Me, op: &Op, e: &Error) {
-        if let (true, Error::NoAccess { needs }) = (me.ai, e) {
+    pub(crate) fn refused(&self, me: &Me, op: &Op, e: &Error) {
+        // Something that looks around for them is not them asking.
+        if let (true, Error::NoAccess { needs }) = (me.ai && !me.looking, e) {
             // If it is closed, they only hear that. Whoever decides hears what it
             // was for.
             let needs = match op.about().needs {
@@ -216,7 +338,10 @@ impl Inner {
 
     /// What every operation has to pass. It goes by the list of operations, so
     /// one that is added there is checked here from the start.
-    fn gate(&self, me: &Me, op: &Op) -> Result<Option<Found>> {
+    pub(crate) fn gate(&self, me: &Me, op: &Op) -> Result<Option<Found>> {
+        if me.is_link() {
+            self.may_by_link(me, op)?;
+        }
         let at = match op.target() {
             None => None,
             Some(target) => Some(self.find(me, target, follows(op))?),
@@ -226,6 +351,14 @@ impl Inner {
             false => Err(Error::NoAccess { needs }),
         };
         let level = at.as_ref().and_then(|at| at.level);
+        // Everybody here may see what everybody looks like.
+        if let (Op::Read(it), Some(found)) = (op, &at)
+            && found.part.is_none()
+            && let (Some(account), Some(_)) = (&found.place.bag.user, &it.blob)
+            && account.picture == it.blob
+        {
+            return Ok(at);
+        }
         if let Some(at) = &at {
             // For whoever cannot open it, that is all there is to say. Anything
             // more would tell what is there. Whoever looks after the folder above
@@ -236,6 +369,21 @@ impl Inner {
                 _ => level,
             };
             has(from, Level::Read)?;
+            // A record is for people. Somebody with a link does not even hear
+            // whether there is one with this ID.
+            if me.is_link() && at.part.is_some() {
+                has(None, Level::Read)?;
+            }
+            // An action is only for what the link itself leads to, and not for one
+            // that happens to be in a folder.
+            if let (true, Op::Call(it)) = (me.is_link(), op) {
+                let known = self.drivers.get(&at.entry.kind)?;
+                let action = known.kind.action(&it.action);
+                let open = action.is_some_and(|action| action.by_link);
+                if !open || me.link() != Some(&at.place.id) {
+                    has(None, Level::Read)?;
+                }
+            }
             self.not_in_the_trash(me, op, at)?;
         }
         match op.about().needs {
@@ -256,7 +404,39 @@ impl Inner {
         Ok(at)
     }
 
-    fn act(
+    /// What somebody who only has a link may do besides looking: use the actions
+    /// that a driver opens to strangers, and send a file for one.
+    fn may_by_link(&self, me: &Me, op: &Op) -> Result<()> {
+        let sends = |action: &nbk_driver::ActionDef| {
+            let file = |field: &nbk_driver::FieldDef| match &field.holds {
+                nbk_driver::Holds::Many(one) => **one == nbk_driver::Holds::Blob,
+                one => *one == nbk_driver::Holds::Blob,
+            };
+            action.by_link && action.input.iter().any(file)
+        };
+        match op {
+            // Which action, and on what, is looked at once it is found.
+            Op::Call(_) => return Ok(()),
+            Op::Upload(_) => {
+                let to = me.link().and_then(|to| self.place(to).ok());
+                if let Some((to, entry)) = to.filter(|(to, _)| me.sees(to))
+                    && self
+                        .drivers
+                        .get(&entry.kind)?
+                        .kind
+                        .actions
+                        .iter()
+                        .any(sends)
+                {
+                    return to.in_trash().map_or(Ok(()), |_| only_looks(op));
+                }
+            }
+            _ => {}
+        }
+        only_looks(op)
+    }
+
+    pub(crate) fn act(
         &self,
         me: &Me,
         by: &By,
@@ -278,7 +458,9 @@ impl Inner {
             Op::Link(it) => Answer::Link(self.link(me, by, &at()?, it)?),
             Op::Move(it) => Answer::Move(self.move_node(me, by, &at()?, it)?),
             Op::GetSettings(_) => Answer::GetSettings(self.settings(&at()?)?),
-            Op::SetSettings(it) => Answer::SetSettings(self.set_settings(me, by, &at()?, it)?),
+            Op::SetSettings(it) => {
+                Answer::SetSettings(self.set_settings(me, by, &at()?, it, work)?)
+            }
 
             Op::Read(it) => Answer::Read(self.read_text(me, &at()?, &it, work)?),
             Op::Write(it) => Answer::Write(self.write(me, by, &at()?, it, bytes, work)?),
@@ -287,13 +469,21 @@ impl Inner {
             Op::Records(it) => Answer::Records(self.query(me, &at()?, it.query, work)?),
             Op::CountRecords(it) => Answer::CountRecords(self.tally(me, &at()?, &it)?),
             Op::Call(it) => Answer::Call(self.call(me, by, &at()?, it, work)?),
+            Op::CallAll(it) => Answer::CallAll(self.call_all(me, by, &at()?, it, work)?),
             Op::Merge(it) => Answer::Merge(self.merge(me, by, &at()?, it, work)?),
             Op::GetStatus(_) => Answer::GetStatus(self.status(me, &at()?, work)?),
 
+            Op::MakeLink(it) => Answer::MakeLink(self.make_link(me, &at()?, it, by)?),
+            Op::EndLink(it) => Answer::EndLink(self.end_link(&at()?, &it.id, by)?),
             // Done by whoever stands around the tree, with the operations of the
             // tree. See `nbk-import`.
             Op::ReadExport(_) | Op::Imports(_) | Op::RunImport(_) | Op::StopImport(_) => {
                 return Err(Error::unsupported("bringing things in"));
+            }
+
+            // The same, by whoever holds the connections. See `nbk-computers`.
+            Op::JoinCode(_) | Op::Programs(_) | Op::CutOff(_) | Op::Uses(_) | Op::EndUse(_) => {
+                return Err(Error::unsupported("programs that dial in"));
             }
 
             Op::GetAccess(_) => Answer::GetAccess(self.get_access(me, &at()?)?),
@@ -303,6 +493,7 @@ impl Inner {
 
             Op::GetMe(_) => Answer::GetMe(self.get_me(me)?),
             Op::Users(it) => Answer::Users(self.users(it)),
+            Op::SetStatus(it) => Answer::SetStatus(self.set_status(me, it)?),
             Op::AddUser(it) => Answer::AddUser(self.add_user(me, it, by)?),
             Op::SetUser(it) => Answer::SetUser(self.set_user(me, it, by)?),
             Op::Invite(it) => Answer::Invite(self.invite(me, it, by)?),
@@ -312,7 +503,7 @@ impl Inner {
             Op::SetConnection(it) => Answer::SetConnection(self.set_connection(me, it, by)?),
 
             Op::Here(_) => Answer::Here(self.here(&at()?)),
-            Op::Arrive(it) => Answer::Arrive(self.arrive(me, &at()?, it)),
+            Op::Arrive(it) => Answer::Arrive(self.arrive(me, &at()?, it)?),
             Op::Leave(it) => Answer::Leave(self.leave(me, &it)),
             Op::Signal(it) => Answer::Signal(self.signal(me, &at()?, it)?),
             Op::Calls(_) => Answer::Calls(self.calls(me)?),
@@ -341,11 +532,21 @@ impl Inner {
             Op::Changes(it) => Answer::Changes(self.changes(me, &it)?),
             Op::Opened(it) => Answer::Opened(self.opened(&it, &at()?, me)?),
             Op::OpenedBy(it) => Answer::OpenedBy(self.opened_by(me, &it)?),
+            Op::OpenedIn(it) => Answer::OpenedIn(self.opened_in(me, &it)?),
             Op::Undo(it) => Answer::Undo(self.undo(me, by, &it, work)?),
             Op::UndoSince(it) => Answer::UndoSince(self.undo_since(me, by, &it, work)?),
 
             Op::Backlinks(it) => Answer::Backlinks(self.backlinks(me, &at()?, &it)?),
             Op::AllowServers(it) => Answer::AllowServers(self.allow_servers(me, by, it.servers)?),
+            Op::GetBackups(_) => {
+                let backups = self.safekeeping(me)?.backups();
+                Answer::GetBackups(backups.map_err(Error::broken)?)
+            }
+            Op::BackupNow(_) => {
+                let asked = self.safekeeping(me)?.make_one();
+                asked.map_err(Error::broken)?;
+                Answer::BackupNow(Done {})
+            }
             Op::SetSecret(it) => {
                 self.type_secret(me, by, &at()?, &it)?;
                 Answer::SetSecret(Done {})
@@ -361,10 +562,14 @@ impl Inner {
             Op::React(it) => Answer::React(self.react(me, by, &at()?, &it, work)?),
             Op::Resolve(it) => Answer::Resolve(self.resolve(me, by, &at()?, &it, work)?),
             Op::Notices(it) => Answer::Notices(self.notices(me, &it)?),
-            Op::SeeNotices(it) => Answer::SeeNotices(self.see_notices(me, it.ids)?),
+            Op::SeeNotices(it) => {
+                Answer::SeeNotices(self.see_notices(me, it.ids, it.kinds.as_deref())?)
+            }
             Op::ReadNotice(it) => Answer::ReadNotice(self.read_notice(me, &it.id)?),
             Op::GetNoticeSettings(_) => Answer::GetNoticeSettings(self.notice_settings(me)?),
             Op::SetQuiet(it) => Answer::SetQuiet(self.set_quiet(me, it)?),
+            Op::GetChoices(_) => Answer::GetChoices(self.get_choices(me)?),
+            Op::SetChoices(it) => Answer::SetChoices(self.set_choices(me, it)?),
             Op::Silence(it) => Answer::Silence(self.silence(me, &at()?, it.tell)?),
         })
     }
@@ -377,6 +582,19 @@ fn follows(op: &Op) -> bool {
         op,
         Op::Get(_) | Op::Move(_) | Op::Trash(_) | Op::Restore(_) | Op::Delete(_)
     )
+}
+
+/// What anybody may do who only has a link: look at what is there now, and take it
+/// along. What it said before may be the reason why it was changed.
+fn only_looks(op: &Op) -> Result<()> {
+    match op {
+        Op::Get(_) | Op::List(_) => Ok(()),
+        Op::Read(read) if read.rev.is_none() && read.blob.is_none() => Ok(()),
+        _ => {
+            let needs = Level::Read;
+            Err(Error::NoAccess { needs })
+        }
+    }
 }
 
 #[async_trait]
@@ -421,7 +639,7 @@ impl Core for Tree {
     async fn open(&self, caller: &Caller, read: op::Read) -> Result<(Contents, Bytes)> {
         let caller = caller.clone();
         self.wait(move |tree, work| {
-            let me = tree.me(&caller)?;
+            let me = tree.me_or_link(&caller)?;
             let op = Op::from(read.clone());
             let at = tree.gate(&me, &op);
             let at = at.inspect_err(|e| tree.refused(&me, &op, e))?;

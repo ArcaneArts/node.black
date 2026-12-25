@@ -6,19 +6,9 @@
 # For a branch without a pull request, start it by hand: gh workflow run Apps --ref some/branch
 name: Apps
 
+# Needs machines of GitHub. The owner wants none of those used, so it only starts by
+# hand, and only when they say so.
 on:
-  pull_request:
-    paths: &paths
-      - apps/Cargo.*
-      - apps/shell/**
-      - apps/desktop/**
-      - apps/*/Cargo.toml
-      - apps/*/tauri.conf.json
-      - apps/*/icon.svg
-      - .github/workflows/apps.yml
-  push:
-    branches: [main]
-    paths: *paths
   workflow_dispatch:
 
 permissions:
@@ -47,7 +37,7 @@ jobs:
     env:
       platform: ${{ contains(fromJSON('["iphone", "android"]'), matrix.app) && matrix.app || 'desktop' }}
       # Every app of our own, in the order they were made.
-      apps: main chat
+      apps: main chat calendar notes mail code
     timeout-minutes: 60
     defaults:
       run:

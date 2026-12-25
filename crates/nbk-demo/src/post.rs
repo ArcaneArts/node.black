@@ -3,9 +3,9 @@
 //! goes somewhere. It has no way to reach anybody else.
 
 use crate::letter::{self, Letter, address};
-use crate::parts::mail::{LETTERS, PAGES, enclosed};
+use crate::parts::mail::{HELLO, LETTERS, PAGES, enclosed};
 use crate::when::When;
-use crate::{Error, PASSWORD, Result};
+use crate::{Error, MAIL_PASSWORD, Result};
 use nbk_mail_testserver::{Abilities, Server};
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
@@ -65,7 +65,12 @@ impl Post {
         // be refused.
         let people: BTreeSet<_> = letters.iter().flat_map(Letter::everybody).collect();
         for person in &people {
-            self.server.add(person, PASSWORD);
+            self.server.add(person, MAIL_PASSWORD);
+        }
+        // And whoever wrote to the new boat, so that an answer goes somewhere. What
+        // comes to the boat itself never passes here.
+        for letter in letter::read(when, HELLO) {
+            self.server.add(address(&letter.from), MAIL_PASSWORD);
         }
         for (other, person) in [("press", "dana"), ("rows", "support")] {
             let at = |name: &str| format!("{name}@tidewater.example");

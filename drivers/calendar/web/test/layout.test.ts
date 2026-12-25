@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Entry } from '@node-black/client';
 import { addMonths, DAY, fromDate, HOUR, monthOf, toDate, toLocal, weekday, weekNumber, weekOf, zoneClock } from '../src/days.ts';
 import { place, type Placed } from '../src/events.ts';
-import { fitBars, layBars, layDay } from '../src/layout.ts';
+import { fitBars, layBars, layDay, opensAt } from '../src/layout.ts';
 
 const calendar = { ref: 'node:k29x' } as Partial<Entry> as Entry;
 const today = fromDate('2026-12-24');
@@ -120,4 +120,11 @@ test('whole days are the same days everywhere', () => {
     const one = place(seen, calendar, 'teal', zoneClock(name), true);
     assert.deepEqual([one.from / DAY, one.to / DAY], [today, today + 3]);
   }
+});
+
+test('days open at the hour before now, and at night with the morning', () => {
+  const top = (hours: number, day = today - 3) => opensAt(today * DAY + hours * HOUR, day, 7);
+  assert.deepEqual([0.5, 5.9, 6, 10, 23].map((hours) => top(hours)), [7.5, 7.5, 4.5, 8.5, 21.5]);
+  // The weeks before and after this one.
+  assert.deepEqual([top(15, today + 1), top(15, today - 7)], [7.5, 7.5]);
 });

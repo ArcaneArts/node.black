@@ -2,6 +2,7 @@
 //! that are broken on purpose, and settings read back.
 
 mod attack;
+mod away;
 mod backups;
 mod blobs;
 mod crowd;
@@ -15,6 +16,7 @@ mod kill;
 mod kinds;
 mod logs;
 mod many;
+mod moment;
 mod more;
 mod older;
 #[cfg(target_os = "macos")]

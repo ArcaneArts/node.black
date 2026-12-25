@@ -503,6 +503,188 @@
           "file": null
         },
         {
+          "id": "release",
+          "fields": [
+            {
+              "id": "tag",
+              "name": "Tag",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "commit",
+              "name": "Commit",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "draft",
+              "name": "Draft",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "early",
+              "name": "Not for everyone yet",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "author",
+              "name": "By",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "release_file",
+          "fields": [
+            {
+              "id": "release",
+              "name": "Release",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file",
+              "name": "File",
+              "holds": "blob",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "mirror",
+          "fields": [
+            {
+              "id": "address",
+              "name": "Address",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "user",
+              "name": "Name there",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "state",
+              "name": "State",
+              "holds": {
+                "one_of": [
+                  "fine",
+                  "apart",
+                  "stuck"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "why",
+              "name": "Why",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Last time",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "again",
+              "name": "Next time",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "sent",
+              "name": "Sent",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
           "id": "viewed",
           "fields": [
             {
@@ -2124,6 +2306,255 @@
           ],
           "undo": "automatic",
           "can_wait": false
+        },
+        {
+          "id": "make_release",
+          "name": "New release",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "tag",
+              "name": "Tag",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "draft",
+              "name": "Draft",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "early",
+              "name": "Not for everyone yet",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "driver",
+          "can_wait": false
+        },
+        {
+          "id": "change_release",
+          "name": "Edit",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "release",
+          "below": false,
+          "input": [
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "draft",
+              "name": "Draft",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "early",
+              "name": "Not for everyone yet",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_release",
+          "name": "Remove",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "release",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "add_release_file",
+          "name": "Add a file",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "release",
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file",
+              "name": "File",
+              "holds": "blob",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_release_file",
+          "name": "Remove",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "release_file",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "release_notes",
+          "name": "What is new",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "since",
+              "name": "Since",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "unfinished",
+          "name": "Your unfinished work",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "set_mirror",
+          "name": "Copy to another host",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "address",
+              "name": "Address",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "user",
+              "name": "Name there",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "password",
+              "name": "Password or key",
+              "holds": "secret",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "remove_mirror",
+          "name": "Stop copying",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
         }
       ],
       "activity": [
@@ -2232,6 +2663,42 @@
           "text": "reported {name} on {short}: {state}"
         },
         {
+          "id": "released",
+          "text": "released {title}"
+        },
+        {
+          "id": "changed_release",
+          "text": "changed the release {title}"
+        },
+        {
+          "id": "removed_release",
+          "text": "removed the release {title}"
+        },
+        {
+          "id": "added_file",
+          "text": "added {name} to the release {title}"
+        },
+        {
+          "id": "removed_file",
+          "text": "removed {name} from a release"
+        },
+        {
+          "id": "mirrored",
+          "text": "set up a copy at {address}"
+        },
+        {
+          "id": "unmirrored",
+          "text": "stopped the copy at {address}"
+        },
+        {
+          "id": "mirror_done",
+          "text": "brought the copy at {address} in step"
+        },
+        {
+          "id": "mirror_stuck",
+          "text": "could not bring the copy at {address} in step"
+        },
+        {
           "id": "protected",
           "text": "protected {branches}"
         },
@@ -2248,6 +2715,11 @@
         {
           "id": "tidy",
           "when": "changed"
+        },
+        {
+          "id": "mirror",
+          "when": "changed",
+          "beside": true
         }
       ],
       "provides": [
@@ -2302,6 +2774,11 @@
           "id": "failed",
           "text": "{name} failed on {title}",
           "reaches": false
+        },
+        {
+          "id": "mirror_stuck",
+          "text": "The copy at {address} is not in step",
+          "reaches": false
         }
       ],
       "live": [],
@@ -2310,6 +2787,7 @@
       "settings": [],
       "tucked": false,
       "copy_last": [
+        "unfinished",
         "objects"
       ]
     }

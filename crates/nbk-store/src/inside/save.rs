@@ -43,7 +43,8 @@ pub(super) fn save(conn: &Connection, save: Save) -> Result<(Saved, Option<Note>
     let ran = ran(&save);
     let outcome = save.outcome;
     let asked = outcome.wakes;
-    let wakes = Wakes { ran, asked };
+    let way = save.by.way.clone();
+    let wakes = Wakes { ran, asked, way };
     for change in outcome.changes {
         saving.apply(change)?;
     }
@@ -81,6 +82,7 @@ pub(super) fn save(conn: &Connection, save: Save) -> Result<(Saved, Option<Note>
         request: save.by.request.clone(),
         only_for: save.only_for,
         undo: (save.undo != Undo::Automatic).then_some(save.undo),
+        needs: save.needs,
         before: current,
         after,
         usage: saving.usage,

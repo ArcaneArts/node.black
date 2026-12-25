@@ -214,6 +214,23 @@ export const CALENDAR: Check[] = [
     },
   })),
   ...([['week', '2026-12-21', '2026-12-28'], ['month', '2026-12-01', '2027-01-01']] as const).map(([view, from, to]): Check => ({
+    name: `calendar: a glide that goes on after a ${view} has arrived leads nowhere`, at: `/apps/calendar/${view}/${from}`, on: { ...desktop, reducedMotion: 'reduce' },
+    async run(page) {
+      await page.locator('.cal-event').first().waitFor();
+      await page.waitForTimeout(300);
+      await page.keyboard.press('ArrowRight');
+      await page.waitForURL(new RegExp(`${to}$`));
+      // It is there, and has seen that it is.
+      await page.waitForTimeout(250);
+      await page.evaluate((name) => {
+        const by = document.querySelector(name === 'week' ? '.cal-column' : '.cal-week')!.getBoundingClientRect();
+        document.querySelector(name === 'week' ? '.cal-hours' : '.cal-month')!.scrollBy(name === 'week' ? { left: by.width * 2 } : { top: by.height * 2 });
+      }, view);
+      await page.waitForTimeout(600);
+      same(page.url().slice(-10), to, 'where it is');
+    },
+  })),
+  ...([['week', '2026-12-21', '2026-12-28'], ['month', '2026-12-01', '2027-01-01']] as const).map(([view, from, to]): Check => ({
     name: `calendar: a browser that goes too far does not take the ${view} along`, at: `/apps/calendar/${view}/${from}`, on: desktop,
     async run(page) {
       await page.locator('.cal-event').first().waitFor();
@@ -396,12 +413,12 @@ export const CALENDAR: Check[] = [
       await event(page, 'Check the engines').waitFor();
       await page.evaluate(() => (window as unknown as { wire: { run: (op: string, input: unknown) => Promise<unknown> } }).wire.run('move', { ref: 'node:boats', name: 'home' }));
       const list = page.getByRole('group', { name: 'Calendars' });
-      await list.getByRole('button', { name: 'home, yours' }).waitFor();
-      await list.getByRole('button', { name: 'home, boathouse' }).waitFor();
-      await until(page, 'the event does not say which', async () => (await heard(page, 'Check the engines')).join().includes('home, boathouse'));
+      await list.getByRole('button', { name: 'yours / home' }).waitFor();
+      await list.getByRole('button', { name: 'boathouse / home' }).waitFor();
+      await until(page, 'the event does not say which', async () => (await heard(page, 'Check the engines')).join().includes('boathouse / home'));
       await page.keyboard.press('f');
-      await page.getByRole('dialog').getByRole('region', { name: 'home, boathouse' }).waitFor();
-      await page.getByRole('dialog').getByRole('region', { name: 'home, yours' }).waitFor();
+      await page.getByRole('dialog').getByRole('region', { name: 'boathouse / home' }).waitFor();
+      await page.getByRole('dialog').getByRole('region', { name: 'yours / home' }).waitFor();
     },
   },
   {
@@ -421,9 +438,32 @@ export const CALENDAR: Check[] = [
       await box.getByRole('button', { name: 'Go on' }).click();
       await box.getByText('nbk_').waitFor();
       await box.getByText('sam', { exact: true }).waitFor();
+      // The made-up server has no encryption, and Apple insists on it.
+      await box.getByText('begins with https').waitFor();
       const sent = await page.evaluate(() => (window as unknown as { sent: { kind: string; level: string; only: string[] } }).sent);
       same([sent.kind, sent.level], ['key', 'write'], 'what it asked for');
       must(sent.only.length > 1 && !sent.only.includes('node:boats'), `it can use ${sent.only.join(', ')}`);
+    },
+  },
+  {
+    name: 'calendar: tasks with a date stand among the events, and can be hidden', at: `${WEEK}?tasks`, on: desktop,
+    async run(page) {
+      await event(page, 'Launch call').waitFor();
+      await page.evaluate(async (at) => {
+        const { wire } = window as unknown as { wire: { run: (op: string, input: unknown) => Promise<unknown> } };
+        const put = (id: string, fields: object) => ({ put: { kind: 'row', id, fields: { done: false, ...fields } } });
+        // One list keeps a day, under a name of its own, and the other a moment.
+        await wire.run('merge', { ref: 'node:by-day', base: 0, changes: [put('jetty', { title: 'Paint the jetty', deadline: '2026-12-23' }), put('later', { title: 'Next year', deadline: '2027-06-01' })] });
+        await wire.run('merge', { ref: 'node:by-time', base: 0, changes: [put('ropes', { title: 'Order ropes', due: at })] });
+      }, Date.UTC(2026, 11, 24, 9));
+      await event(page, 'Paint the jetty').waitFor();
+      must((await heard(page, 'Paint the jetty'))[0]?.includes('Wednesday 23 December') ?? false, 'it is on another day');
+      await event(page, 'Order ropes').waitFor();
+      await page.getByRole('group', { name: 'Calendars' }).getByRole('button', { name: 'Harbor work' }).click();
+      await event(page, 'Paint the jetty').waitFor({ state: 'detached' });
+      await event(page, 'Order ropes').click();
+      await page.getByRole('button', { name: 'Open', exact: true }).click();
+      await page.waitForURL(/ropes/);
     },
   },
   {

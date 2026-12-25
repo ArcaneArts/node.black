@@ -167,7 +167,11 @@ async fn off_and_on_again_does_not_make_somebody_new() {
     // Somebody whose door keeps nothing about them.
     ground.newcomer("Ivy").await;
     let code = ground.code(&ground.dana, "ivy").await.unwrap();
-    let ivy = ground.tree.accept(&code).await.unwrap();
+    let ivy = ground
+        .tree
+        .accept(&code, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+        .await
+        .unwrap();
     sign_in(&ground.tree, &ivy.id).await;
     assert_eq!(ground.code(&max, "ivy").await, Err(NO_ADMIN));
     for on in [false, true] {
@@ -284,7 +288,11 @@ async fn an_invitation_lets_one_of_many_in() {
             .unwrap();
         let all = (0..8).map(|_| {
             let (tree, code) = (ground.tree.clone(), code.clone());
-            tokio::spawn(async move { tree.accept(&code).await.is_ok() })
+            tokio::spawn(async move {
+                tree.accept(&code, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+                    .await
+                    .is_ok()
+            })
         });
         let mut came = 0;
         for one in all.collect::<Vec<_>>() {

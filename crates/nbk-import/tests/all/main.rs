@@ -37,11 +37,18 @@ const TESTS: &[(&str, Test)] = tests![
     trello::it_goes_on_and_makes_nothing_twice,
     trello::words_from_outside_call_nobody,
     notion::pages_become_notes_and_databases_tables,
+    notion::what_rows_lead_to_comes_along,
+    notion::large_files_come_along,
     notion::it_goes_on_with_many_pages,
     notion::odd_exports_of_notion,
     google::each_service_becomes_what_it_was,
+    google::photos_keep_their_day_and_their_albums,
+    google::conversations_only_come_to_whoever_asks,
+    google::in_any_language_and_with_a_hole,
+    google::many_photos,
     google::it_goes_on_with_many_files,
     google::odd_files_of_google_cost_only_themselves,
+    notion::many_pages,
 ];
 
 fn main() {

@@ -1,8 +1,8 @@
 //! The demo on the real core and real storage: that it can be filled, and that
 //! what comes out is what people will look at.
 
-use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Error, Level, Limits, Op};
-use nbk_demo::{Clock, Demo, Large, PEOPLE, Size, fill};
+use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Error, Level, Limits, Op, WayIn};
+use nbk_demo::{Clock, Demo, Filled, Large, PEOPLE, Size, fill};
 use nbk_driver::{Value, json};
 use nbk_store::Store;
 use nbk_tree::{Kinds, Setup, Tree};
@@ -11,14 +11,23 @@ use std::sync::Arc;
 use std::time::Duration;
 
 fn open(folder: &Path, clock: &Clock) -> Tree {
-    let tree = Tree::open(Setup {
-        storage: Arc::new(Store::open(folder).unwrap()),
+    grow(Arc::new(Store::open(folder).unwrap()), clock).unwrap()
+}
+
+fn grow(storage: Arc<Store>, clock: &Clock) -> nbk_core::Result<Tree> {
+    Tree::open(Setup {
+        storage,
         drivers: vec![
+            Arc::new(nbk_automation::Automations),
             Arc::new(nbk_files::Files::default()),
+            Arc::new(nbk_notes::Notes),
             Arc::new(nbk_users::Users),
             Arc::new(nbk_chat::Chat),
             Arc::new(nbk_calendar::Calendars::default()),
             Arc::new(nbk_table::Tables),
+            Arc::new(nbk_form::Forms),
+            Arc::new(nbk_domain::Domains::default()),
+            Arc::new(nbk_applet::Applets::default()),
             Arc::new(nbk_repository::Repositories::default()),
             Arc::new(nbk_mail::Mail::new(nbk_mail::Reader::Here)),
         ],
@@ -32,13 +41,24 @@ fn open(folder: &Path, clock: &Clock) -> Tree {
         // The computer that runs this may be busy.
         patience: Duration::from_secs(300),
         trouble: Arc::new(|text| println!("trouble: {text}")),
-    });
-    tree.unwrap()
+    })
+}
+
+/// Fills it, unless that was done before, and opens it. Also gives the key of
+/// Claude.
+async fn start(demo: &mut Demo) -> (Tree, String) {
+    let clock = demo.clock().clone();
+    let filled = demo.fill(|store| grow(store, &clock), str::to_owned).await;
+    let key = filled.unwrap().claude.clone();
+    let tree = open(demo.folder(), &clock);
+    demo.keep_codes(&tree, str::to_owned).await.unwrap();
+    (tree, key)
 }
 
 struct Stage {
     tree: Tree,
     clock: Clock,
+    filled: Filled,
     _folder: tempfile::TempDir,
 }
 
@@ -52,13 +72,18 @@ impl Stage {
         let clock = Clock::new();
         let tree = open(folder.path(), &clock);
         let start = std::time::Instant::now();
-        let filled = fill(&tree, &clock, size, large, "a hash").await;
+        let filled = fill(&tree, &clock, size, large, str::to_owned).await;
         let filled = filled.unwrap_or_else(|e| panic!("{e}"));
         println!("{size:?} took {:?}", start.elapsed());
+        // Refs in texts are found by whoever reads them for searching.
+        let index = nbk_search::Index::open(&folder.path().join("search.db")).unwrap();
+        tree.search_with(index).unwrap();
+        while tree.indexed().await.unwrap().unwrap().waiting > 0 {}
         assert!(filled.claude.starts_with("nbk"), "no key for Claude");
         Self {
             tree,
             clock,
+            filled,
             _folder: folder,
         }
     }
@@ -135,8 +160,10 @@ async fn a_tiny_one_has_the_people_and_their_access() {
     for person in PEOPLE {
         let user = stage.tree.account(person.handle).await.unwrap();
         assert_eq!(user.name, person.name);
-        let hash = stage.tree.secret(&user.id, "password").await.unwrap();
-        assert_eq!(hash, "a hash");
+        // The one way in they have is the code that the terminal shows.
+        let way = stage.tree.way_in(&user.id).await.unwrap();
+        assert_eq!(way.codes, [stage.filled.codes[person.handle].clone()]);
+        assert!(!way.lasts());
     }
     let [dana, sam, lee, ines, jo, noor] = [
         stage.enter("dana").await,
@@ -180,6 +207,7 @@ async fn a_normal_one_is_believable() {
     tables_show_what_is_going_on(&stage).await;
     the_code_has_a_history_and_open_work(&stage).await;
     people_talk_and_have_something_to_read(&stage).await;
+    notes_lead_to_each_other(&stage).await;
     somebody_from_outside_sees_one_folder(&stage).await;
     what_claude_did_today_can_be_taken_back(&stage).await;
 }
@@ -204,7 +232,9 @@ async fn it_happened_over_months(stage: &Stage) {
             assert!(changed <= now, "{path} was changed in the future");
         }
         assert!(!path.contains("{{"), "{path}");
-        let text = entry["kind"] == "file" && !entry["level"].is_null();
+        // A template is for somebody else to fill in.
+        let ours = !path.contains("/templates/") && !entry["level"].is_null();
+        let text = ours && (entry["kind"] == "file" || entry["kind"] == "note");
         if text && entry["bytes"].as_u64() < Some(200_000) {
             let read = stage.ok(&dana, "read", json!({ "ref": path })).await;
             let text = read["text"].as_str().unwrap_or_default();
@@ -233,10 +263,13 @@ async fn it_happened_over_months(stage: &Stage) {
     let brief = json!({ "ref": "/launch/launch brief.md" });
     let text = stage.ok(&dana, "read", brief.clone()).await["text"].clone();
     let text = text.as_str().unwrap();
-    let (_, led) = text.split_once("(node:").expect("a link in the brief");
-    let to = format!("node:{}", led.split(')').next().unwrap());
-    let led = stage.ok(&dana, "get", json!({ "ref": to })).await;
-    assert_eq!(led["name"], "shot list.md");
+    let mut names = Vec::new();
+    for led in text.split("(node:").skip(1) {
+        let to = format!("node:{}", led.split(')').next().unwrap());
+        let led = stage.ok(&dana, "get", json!({ "ref": to })).await;
+        names.push(led["name"].as_str().unwrap().to_owned());
+    }
+    assert_eq!(names, ["how it works.md", "shot list.md"]);
 
     // What Claude got wrong was taken back, and both are in the history.
     assert!(!text.contains("4,690"), "the wrong price is still there");
@@ -338,6 +371,38 @@ async fn people_talk_and_have_something_to_read(stage: &Stage) {
     assert_eq!(asked[0]["user"]["name"], "Lee", "{asked}");
 }
 
+/// Notes lead to each other, and a page says what leads to it. A page that
+/// somebody cannot open is not in that.
+async fn notes_lead_to_each_other(stage: &Stage) {
+    let leads = async |who: &str, at: &str| {
+        let who = stage.enter(who).await;
+        let all = stage.all(&who, "backlinks", json!({ "ref": at })).await;
+        let all = all
+            .iter()
+            .map(|one| one["entry"]["name"].as_str().unwrap().to_owned());
+        all.collect::<std::collections::BTreeSet<_>>()
+    };
+    let how = leads("dana", "/booking/how it works.md").await;
+    for from in ["launch brief.md", "003 wind decides at seven.md", "chat"] {
+        assert!(how.contains(from), "{how:?}");
+    }
+    // Sam writes about it in a journal that is nobody else's.
+    let one = "/booking/001 one row per slot.md";
+    assert_eq!(leads("dana", one).await, ["how it works.md".into()].into());
+    assert_eq!(leads("sam", one).await.len(), 2);
+    let dana = stage.enter("dana").await;
+    let weeks = stage
+        .all(&dana, "list", json!({ "ref": "/company/weekly" }))
+        .await;
+    let weeks = weeks.iter().filter_map(|week| week["name"].as_str());
+    let mut weeks: Vec<_> = weeks.filter(|name| name.ends_with(".md")).collect();
+    weeks.sort_unstable();
+    for two in weeks.windows(2) {
+        let from = leads("jo", &format!("/company/weekly/{}", two[0])).await;
+        assert!(from.contains(two[1]), "{two:?}: {from:?}");
+    }
+}
+
 async fn somebody_from_outside_sees_one_folder(stage: &Stage) {
     let noor = stage.enter("noor").await;
     let shared = stage.all(&noor, "shared", json!({})).await;
@@ -371,19 +436,32 @@ async fn what_claude_did_today_can_be_taken_back(stage: &Stage) {
 async fn a_demo_keeps_what_was_changed_and_can_start_over() {
     let above = tempfile::tempdir().unwrap();
     let folder = above.path().join("demo");
+    // The first time, it is interrupted before there is anything in it.
     let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
-    let tree = open(demo.folder(), demo.clock());
-    let key = demo.fill(&tree, "a hash").await.unwrap().claude.clone();
+    let ends = |_| Err(Error::refused("the program ends here"));
+    assert!(demo.fill(ends, str::to_owned).await.is_err());
+    assert!(demo.filled().is_none());
+    assert!(Store::open(&folder).is_err());
+
+    let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
+    let (tree, key) = start(&mut demo).await;
     let claude = tree.enter(&key, None).await.unwrap();
     let note = json!({ "in": "/launch", "name": "kept.md", "text": "Still here" });
     let made = tree.run(&claude, Op::parse("create", note).unwrap().into());
     made.await.unwrap();
+    // Sam tries what happens with other codes. The terminal still shows the old one.
+    let sam = tree.account("sam").await.unwrap().id;
+    let new = WayIn::with_codes(vec!["mine".into()]);
+    tree.change_way_in(&sam, new).await.unwrap();
     drop(tree);
 
     // The next start finds everything, and does not fill it again.
     let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
-    let tree = open(demo.folder(), demo.clock());
-    assert_eq!(demo.fill(&tree, "another").await.unwrap().claude, key);
+    let (tree, same) = start(&mut demo).await;
+    assert_eq!(same, key);
+    let shown = demo.filled().unwrap().codes["sam"].clone();
+    let codes = tree.way_in(&sam).await.unwrap().codes;
+    assert_eq!(codes, ["mine".to_owned(), shown]);
     let claude = tree.enter(&key, None).await.unwrap();
     let read = |path: &str| Op::parse("read", json!({ "ref": path })).unwrap().into();
     assert!(tree.run(&claude, read("/launch/kept.md")).await.is_ok());
@@ -394,8 +472,7 @@ async fn a_demo_keeps_what_was_changed_and_can_start_over() {
 
     Demo::reset(&folder).unwrap();
     let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
-    let tree = open(demo.folder(), demo.clock());
-    let key = demo.fill(&tree, "a hash").await.unwrap().claude.clone();
+    let (tree, key) = start(&mut demo).await;
     let claude = tree.enter(&key, None).await.unwrap();
     assert!(tree.run(&claude, read("/launch/kept.md")).await.is_err());
 }

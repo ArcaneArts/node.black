@@ -88,6 +88,7 @@ function Ready({ node, it, going, strip }: { node: Entry; it: Import; going: Goi
       {shut.length > 0 && others > 0 && (
         <Strip tone="attention" title="This file has closed conversations in it.">{others === 1 ? 'Somebody else' : `${others} other people`} can open it where it is now.</Strip>
       )}
+      {it.with.length > 0 && <Text quiet>{number(it.with.length + 1)} files belong together: {[it.file, ...it.with].map((one) => one.name).sort().join(', ')}.</Text>}
       <Section title="Where it goes">
         <List label="Where it goes" rows={[{ id: 'to', name: folder?.name ?? (to === null ? 'Nowhere yet' : 'Loading'), note: it.service === 'Trello' ? `As a table, ${it.name}` : `As a new folder, ${it.name}`, icon: Folder, end: <Act plain do={{ label: 'Change', icon: FolderInput, does: choose }} /> }]} />
       </Section>

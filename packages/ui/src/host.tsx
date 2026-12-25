@@ -17,12 +17,22 @@ export interface Offer extends Lead {
   address?: string | undefined;
 }
 
+export interface WritingHandle {
+  focus: () => void;
+  clear: () => void;
+  put: (text: string) => void;
+  /** Puts something else in the place of words that are there. */
+  swap: (words: string, by: string) => void;
+}
+
 /** The place to write in, inside the bar that `Compose` draws. */
 export interface WritingProps {
   label: string;
   /** Read only when it appears. Another `key` for another text. */
   start: string;
   enter: 'sends' | 'breaks';
+  /** Writing begins above the text that is there, such as a signature. */
+  above?: boolean | undefined;
   suggest?: Readonly<Record<string, (typed: string) => readonly Offer[]>> | undefined;
   /** Markdown, after every change. */
   onText: (text: string) => void;
@@ -31,7 +41,7 @@ export interface WritingProps {
   onUp?: (() => void) | undefined;
   /** Pasted or dropped into the text. Missing when files are not wanted. */
   onFiles?: ((files: readonly File[]) => void) | undefined;
-  ref?: Ref<{ focus: () => void; clear: () => void; put: (text: string) => void }>;
+  ref?: Ref<WritingHandle>;
 }
 
 export interface Host extends Clock {
@@ -39,9 +49,11 @@ export interface Host extends Clock {
   Writing?: ComponentType<WritingProps> | undefined;
   /** Draws what somebody wrote. `Prose` without it. */
   Said?: ComponentType<{ text: string }> | undefined;
-  /** Goes to an address in the app. `from` is the ID of the thing to grow out
-   * of, or to shrink back into. */
-  go: (to: string, from?: string) => void;
+  /** Goes to an address in the app. */
+  go: (to: string) => void;
+  /** For the arrow at the top. It gets where that leads, or nothing for the page
+   * before. Left out, it goes there like any link. */
+  back?: ((to?: string) => void) | undefined;
   /** Turns an address in the app into one a browser can open. */
   href: (to: string) => string;
   person: (id: string) => Person;
@@ -92,14 +104,22 @@ export const keyOf = (who: Who): string => (typeof who === 'string' ? who : `${w
 
 /** What a link needs: a real address to copy or open in a new tab, and a click
  * that stays in the app. */
-export function useLink(): (to: string, from?: string) => { href: string; onClick: (e: MouseEvent) => void } {
-  const { go, href } = useHost();
-  return (to, from) => ({
+export function useLink(): (to: string) => { href: string; onClick: (e: MouseEvent) => void } {
+  return useLinkWith(useHost().go);
+}
+/** The same for the arrow that leads back. */
+export function useBack(anywhere: boolean): (to: string) => { href: string; onClick: (e: MouseEvent) => void } {
+  const { go, back } = useHost();
+  return useLinkWith(back ? (to) => back(anywhere ? undefined : to) : go);
+}
+function useLinkWith(go: (to: string) => void): (to: string) => { href: string; onClick: (e: MouseEvent) => void } {
+  const { href } = useHost();
+  return (to) => ({
     href: href(to),
     onClick: (e) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
-      go(to, from);
+      go(to);
     },
   });
 }

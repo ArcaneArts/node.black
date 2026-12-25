@@ -25,7 +25,7 @@ pub use child::{answer_by_hand, serve_if_asked};
 
 use crate::{Error, Limit, Result, Source};
 use ask::Question;
-use child::{Asked, Job};
+use child::Job;
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -122,60 +122,37 @@ impl Apart {
         self.limits
     }
 
-    /// Unpacks one file of a zip into `to`, in one go from front to back, and gives
-    /// how long it is. The number is its place in [`export::files`](crate::export::files).
-    /// It never is in memory, so it can be as large as `most`. The time of the
-    /// [`Limits`] is for all of it. Whoever stops waiting for this ends it.
-    ///
-    /// If this gives an error, `to` holds the first part of the file.
-    pub async fn unpack(
-        &self,
-        file: std::fs::File,
-        entry: usize,
-        most: u64,
-        to: std::fs::File,
-    ) -> Result<u64> {
-        let _turn = self.turns.acquire().await.map_err(Error::not_working)?;
-        let asked = Asked::<&Question>::Pour { entry, most };
-        let mut child = self.start(asked, Stdio::from(file))?;
-        let patience = self.limits.time * PATIENCE;
-        let poured = tokio::time::timeout(patience, pour(&mut child, most, to)).await;
-        let Ok(poured) = poured else {
-            let _ = child.kill().await;
-            return Err(Error::too_much(Limit::Time));
-        };
-        let poured = match poured {
-            Ok(poured) => poured,
-            Err(e) => {
-                let _ = child.kill().await;
-                return Err(e);
-            }
-        };
-        match poured.said.status {
-            Some(status) if status.success() => {
-                let long: u64 = wire::Answer::unpack(wire::receive(poured.said.answer)?)?;
-                match long == poured.long {
-                    true => Ok(long),
-                    false => Err(Error::not_working("its answer was cut short")),
-                }
-            }
-            Some(status) => Err(why_it_died(status, &poured.said.last_words)),
-            None => Err(Error::not_working("it did not end")),
-        }
-    }
-
     async fn ask(&self, question: &Question, file: Source) -> Result<wire::Packed> {
         if let Source::Bytes(bytes) = &file
             && bytes.len() as u64 > self.limits.input
         {
             return Err(Error::too_much(Limit::Input));
         }
+        let job = Job {
+            question,
+            limits: self.limits,
+        };
+        let job = serde_json::to_string(&job).map_err(Error::not_working)?;
         let _turn = self.turns.acquire().await.map_err(Error::not_working)?;
         let (input, bytes) = match file {
             Source::File(file) => (Stdio::from(file), Vec::new()),
             Source::Bytes(bytes) => (Stdio::piped(), bytes),
         };
-        let mut child = self.start(Asked::Answer(question), input)?;
+        let mut command = Command::new(&self.program);
+        command
+            .args(&self.arguments)
+            .env_clear()
+            .env(ASK, job)
+            .stdin(input)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            // Also when whoever asked no longer wants to know.
+            .kill_on_drop(true);
+        // Windows finds its own libraries through this one.
+        if let Some(root) = std::env::var_os("SystemRoot") {
+            command.env("SystemRoot", root);
+        }
+        let mut child = command.spawn().map_err(Error::not_working)?;
         let patience = self.limits.time * PATIENCE;
         let talk = tokio::time::timeout(patience, talk(&mut child, bytes, self.limits));
         let Ok(said) = talk.await else {
@@ -193,91 +170,6 @@ impl Apart {
             None => Err(Error::not_working("it did not end")),
         }
     }
-
-    fn start(&self, question: Asked<&Question>, input: Stdio) -> Result<Child> {
-        let job = Job {
-            question,
-            limits: self.limits,
-        };
-        let job = serde_json::to_string(&job).map_err(Error::not_working)?;
-        let mut command = Command::new(&self.program);
-        command
-            .args(&self.arguments)
-            .env_clear()
-            .env(ASK, job)
-            .stdin(input)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            // Also when whoever asked no longer wants to know.
-            .kill_on_drop(true);
-        // Windows finds its own libraries through this one.
-        if let Some(root) = std::env::var_os("SystemRoot") {
-            command.env("SystemRoot", root);
-        }
-        command.spawn().map_err(Error::not_working)
-    }
-}
-
-/// What came out of [`pour`].
-struct Poured {
-    /// How much was written.
-    long: u64,
-    said: Said,
-}
-
-/// Writes what the child pours to a file, and then takes its answer. Nothing it
-/// says is trusted: not how long a piece is, and not how many there are.
-async fn pour(child: &mut Child, most: u64, to: std::fs::File) -> Result<Poured> {
-    let (output, errors) = (child.stdout.take(), child.stderr.take());
-    let (Some(output), Some(mut errors)) = (output, errors) else {
-        return Err(Error::not_working("it says nothing"));
-    };
-    let take = async {
-        let mut output = tokio::io::BufReader::with_capacity(wire::PIECE, output);
-        let mut to = tokio::fs::File::from_std(to);
-        let (mut long, mut piece) = (0, Vec::new());
-        // If there is nothing more to read, it died, and how it ended says why.
-        while let Ok(next) = output.read_u32_le().await {
-            let next = next as usize;
-            if next == 0 {
-                break;
-            }
-            long += next as u64;
-            if next > wire::PIECE || long > most {
-                return Err(Error::too_much(Limit::Output));
-            }
-            piece.resize(next, 0);
-            if output.read_exact(&mut piece).await.is_err() {
-                break;
-            }
-            to.write_all(&piece).await.map_err(Error::not_working)?;
-        }
-        to.flush().await.map_err(Error::not_working)?;
-        let mut answer = Vec::new();
-        let rest = output.take(LAST_WORDS * 16).read_to_end(&mut answer).await;
-        rest.map_err(Error::not_working)?;
-        Ok((long, answer))
-    };
-    let mut last_words = Vec::new();
-    let listen = async {
-        let _ = (&mut errors)
-            .take(LAST_WORDS)
-            .read_to_end(&mut last_words)
-            .await;
-        let _ = tokio::io::copy(&mut errors, &mut tokio::io::sink()).await;
-        Ok(())
-    };
-    // The first error ends both, and then whoever asked ends the child.
-    let ((long, answer), ()) = tokio::try_join!(take, listen)?;
-    let status = child.wait().await.map_err(Error::not_working)?;
-    Ok(Poured {
-        long,
-        said: Said {
-            answer,
-            last_words,
-            status: Some(status),
-        },
-    })
 }
 
 struct Said {

@@ -9,7 +9,7 @@ use crate::place::Place;
 use crate::{Inner, LONGEST_PAGE, USERS, ids, limit, not_yet, stored};
 use nbk_core::*;
 use nbk_driver::{Change, FieldDef, Fields, Holds, Kind, SyncWay, Thing, Value};
-use nbk_store::{By, Create, Entry as Stored, Line, Saved, To};
+use nbk_store::{By, Create, Entry as Stored, Lies, Line, Saved, To};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -19,13 +19,19 @@ const SHORTEST_ID: usize = 16;
 
 /// How many folders can be in each other. A path on a Mac hardly holds more. Without an
 /// end, somebody could make every line in the logs name thousands of folders.
-const DEEPEST: usize = 250;
+pub(crate) const DEEPEST: usize = 250;
 
 fn is_secret(holds: &Holds) -> bool {
     match holds {
         Holds::Many(one) => is_secret(one),
         one => *one == Holds::Secret,
     }
+}
+
+/// Whether a setting holds a secret. Those are kept where nobody can read them.
+fn is_kept_apart(kind: &Kind, id: &str) -> bool {
+    let def = kind.settings.iter().find(|def| def.id == id);
+    def.is_some_and(|def: &FieldDef| is_secret(&def.holds))
 }
 
 impl Inner {
@@ -37,7 +43,7 @@ impl Inner {
             name: stored.name.clone(),
             kind: stored.kind.clone(),
             holds_nodes: place.holds_nodes,
-            level,
+            level: me.could(place),
             above: vec![],
             rev: None,
             inside: None,
@@ -51,6 +57,7 @@ impl Inner {
             link: None,
             trashed: None,
             facts: Default::default(),
+            away: None,
         };
         if level.is_none() {
             return entry;
@@ -60,20 +67,28 @@ impl Inner {
         let above = place.up().skip(1).take_while(|p| me.level(p).is_some());
         entry.above = above.map(Place::crumb).collect();
         entry.above.reverse();
-        entry.rev = Some(stored.rev);
-        entry.inside = stored.inside;
+        // Whoever only has a link learns nobody's name, and not how often something
+        // changed.
+        let told = !me.is_link();
+        entry.rev = Some(stored.rev).filter(|_| told);
+        entry.inside = stored.inside.filter(|_| told);
         entry.bytes = stored.bytes;
-        if stored.bytes.is_some() {
-            let contents = self.storage.contents(&stored.id).ok();
-            entry.hash = contents.and_then(|seen| seen.it).map(|blob| blob.id);
-        }
+        // A mark is no hash, and whoever took it for one would find the contents
+        // damaged.
+        entry.hash = stored.hash.clone().filter(|_| stored.lies != Lies::Unread);
+        entry.away = self.away(place, stored);
         // With something in it that is closed to them, the number would tell how
         // much that is.
         let hides = place.holds_nodes && self.hidden(me).is_none_or(|h| h.contains(&place.id));
-        entry.total = Some(stored.total.now).filter(|_| !hides);
+        // What is in the trash is gone for whoever cannot take it out again.
+        let gone = match level {
+            Some(Level::Read) => stored.in_trash,
+            _ => 0,
+        };
+        entry.total = Some(stored.total.now.saturating_sub(gone)).filter(|_| !hides);
         entry.made = Some(stored.made);
         entry.changed = Some(stored.changed);
-        entry.changed_by = Some(self.who(&stored.changed_by));
+        entry.changed_by = told.then(|| self.who(&stored.changed_by));
         entry.limited = place.limited;
         entry.link = place.link.clone();
         entry
@@ -194,7 +209,7 @@ impl Inner {
             name,
             kind,
             holds_nodes,
-            level: at.level,
+            level: me.could(&at.place),
             above,
             rev: None,
             inside: None,
@@ -208,6 +223,7 @@ impl Inner {
             link: None,
             trashed: None,
             facts: thing.facts,
+            away: None,
         }
     }
 
@@ -288,13 +304,36 @@ impl Inner {
             return Ok(Page { items, next });
         }
         at.whole()?;
-        let found = self.storage.children(at.place.id.as_str(), after, limit);
-        let found = found.map_err(|e| self.wrong(e))?;
-        let full = found.len() == limit;
-        let next = found.last().filter(|_| full).map(|last| last.name.clone());
-        let entry = |stored: &Stored| Ok(self.entry(me, &*self.place_of(stored)?, stored));
-        let items = found.iter().map(entry).collect::<Result<_>>()?;
-        Ok(Page { items, next })
+        // What is in the trash is there only for whoever can put it back. In a folder
+        // that is not, whoever opens it sees that there is something else, and closed.
+        // Somebody who only has a link does not. A page with a gap in it would say so
+        // too, so it is filled up.
+        let thrown = at.place.in_trash().is_some();
+        self.look_there_for(at, after, limit)?;
+        let (mut items, mut after) = (Vec::new(), ask.after.clone());
+        loop {
+            let found = self
+                .storage
+                .children(at.place.id.as_str(), after.as_deref(), limit);
+            let found = found.map_err(|e| self.wrong(e))?;
+            for stored in &found {
+                let place = self.place_of(stored)?;
+                let entry = self.entry(me, &place, stored);
+                let closed = me.is_link() && entry.level.is_none();
+                if closed || thrown && !me.sees(&place) {
+                    continue;
+                }
+                items.push(entry);
+                if items.len() == limit {
+                    let next = Some(stored.name.clone());
+                    return Ok(Page { items, next });
+                }
+            }
+            if found.len() < limit {
+                return Ok(Page { items, next: None });
+            }
+            after = found.last().map(|last| last.name.clone());
+        }
     }
 
     /// An error unless nothing ever had this ID. What was deleted keeps its own,
@@ -399,6 +438,7 @@ impl Inner {
         }
         let missing = |_| Error::bad_input("kind", format!("there is no kind {kind}"));
         let known = self.drivers.get(&kind).map_err(missing)?;
+        self.fits_away(&folder.place, &kind)?;
         if upload.is_some() && known.kind.sync != SyncWay::File {
             let why = format!("a {} has no contents of its own", known.kind.name);
             return Err(Error::bad_input("kind", why));
@@ -425,7 +465,24 @@ impl Inner {
         let level = folder.level.unwrap_or(Level::Read);
         let host = self.host(&new.id, known, Some(me), true);
         let cx = self.context(me, new, level, host.clone());
-        let input = self.making(me, known, ask.input, &host)?;
+        let mut also = vec![];
+        let input = match known.kind.elsewhere {
+            false => self.making(me, known, ask.input, &host)?,
+            true => {
+                // What making one takes are its settings. They are tried first, so
+                // that nobody has to find out later that a password was wrong.
+                let mut own = self.input(me, &known.kind.settings, ask.input, &host)?;
+                own.retain(|id, _| !is_kept_apart(&known.kind, id));
+                let own = self.meet_away(known, &cx, own, None, work)?;
+                let bag = crate::bag::Bag {
+                    own: own.into(),
+                    ..Default::default()
+                };
+                also.push(To::Settings(bag.write()?));
+                self.read_to_the_end()?;
+                Fields::new()
+            }
+        };
         let mut outcome = work.ask(
             self.patience,
             &known.kind.name,
@@ -459,11 +516,16 @@ impl Inner {
             by: by.clone(),
             outcome: vetted.outcome,
             blobs: host.held(),
-            also: vec![],
+            also,
             said: vec![said("_made", "added it")],
             tell,
+            // Nothing can have been changed in a time to come.
+            dated: ask.dated.map(|at| at.clamp(0, by.at)),
         });
         let made = made.map_err(|e| self.wrong(e))?;
+        if known.kind.elsewhere {
+            self.is_connected(&stored::id(&made.node)?)?;
+        }
         drop(along);
         self.tell();
         self.live.told(told);
@@ -515,6 +577,7 @@ impl Inner {
             also: vec![],
             said: vec![said("_made", "added it")],
             tell: vec![],
+            dated: None,
         });
         let made = made.map_err(|e| self.wrong(e))?;
         drop(along);
@@ -583,6 +646,7 @@ impl Inner {
             also,
             said: vec![said("_made", "added it")],
             tell: vec![],
+            dated: None,
         });
         let made = made.map_err(|e| self.wrong(e))?;
         self.tell();
@@ -591,6 +655,7 @@ impl Inner {
 
     pub fn link(&self, me: &Me, by: &By, folder: &Found, ask: op::Link) -> Result<Entry> {
         self.takes_nodes(me, folder)?;
+        self.fits_away(&folder.place, LINK)?;
         let to = self.find_open(me, &ask.to, true)?;
         let along = self.along();
         let (me, folder) = &self.again(me, &folder.place.id, Level::Write)?;
@@ -663,13 +728,15 @@ impl Inner {
     /// What somebody has comes from the folders above. So a move could give them
     /// more than they were given, most of all by carrying something home. Nobody
     /// gets more by moving. An Admin has everything already, and can do it.
-    /// `back` is for whoever takes back their own move: they had this.
+    /// `back` is for whoever takes back their own move and has lost nothing since:
+    /// they had this.
     ///
     /// Admins from above can also open what is limited. So a folder that has
     /// something limited in it would open to the Admins of wherever it goes.
     /// That is for an Admin of what is limited to decide.
     pub fn may_go(&self, me: &Me, place: &Place, to: &Place, back: bool) -> Result<()> {
         self.has_room_for(me, place, to)?;
+        self.may_go_away(me, place, to)?;
         let now = place.reach(me.id());
         let runs = |grant: Grant| grant.level(me.now) == Some(Level::Admin);
         let then = place.reach_in(to, me.id());
@@ -713,6 +780,9 @@ impl Inner {
         if at.level < Some(Level::Admin) {
             out.servers.clear();
         }
+        if self.hides_settings(&at.entry.kind, at.level) {
+            out.own = Value::Null;
+        }
         Ok(out)
     }
 
@@ -737,9 +807,11 @@ impl Inner {
         by: &By,
         at: &Found,
         ask: op::SetSettings,
+        work: &Work,
     ) -> Result<Settings> {
         at.whole()?;
-        let kind = &self.drivers.get(&at.entry.kind)?.kind;
+        let known = self.drivers.get(&at.entry.kind)?;
+        let kind = &known.kind;
         let own = match ask.own {
             Value::Object(own) => own,
             Value::Null => Fields::new(),
@@ -747,10 +819,10 @@ impl Inner {
         };
         let eyes = self.eyes(me, at)?;
         let mut own = self.input(me, &kind.settings, own, &eyes)?;
-        // Those are kept apart, where nobody can read them.
-        let hidden = |def: &&FieldDef| is_secret(&def.holds);
-        for def in kind.settings.iter().filter(hidden) {
-            own.remove(&def.id);
+        own.retain(|id, _| !is_kept_apart(kind, id));
+        if kind.elsewhere {
+            let cx = self.cx_with(me, at, eyes.clone());
+            own = self.meet_away(known, &cx, own, Some(&at.place.bag.own), work)?;
         }
         let alone = self.alone();
         let (me, at) = &self.again(me, &at.place.id, Level::Admin)?;
@@ -772,6 +844,10 @@ impl Inner {
         let cx = self.cx(me, at)?;
         let name = &known.kind.name;
         let mut health = work.ask(self.patience, name, known.driver.health(&cx));
+        // Nobody gets through to where it is.
+        if let Some(why) = self.trouble_away_for(at) {
+            health = Ok(nbk_driver::Health::Stuck { why, fix: None });
+        }
         // Something that fails again and again is not fine, whatever it says.
         if let (Ok(nbk_driver::Health::Fine), Some(why)) =
             (&health, self.runs.trouble(&at.entry.id))
@@ -784,7 +860,13 @@ impl Inner {
                 why: e.to_string(),
                 fix: None,
             }),
-            stats: work.ask(self.patience, name, known.driver.stats(&cx))?,
+            stats: {
+                let stats = work.ask(self.patience, name, known.driver.stats(&cx))?;
+                self.stats_away(&at.place)?
+                    .into_iter()
+                    .chain(stats)
+                    .collect()
+            },
         })
     }
 }

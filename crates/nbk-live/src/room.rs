@@ -13,6 +13,13 @@ const KEPT: usize = 5000;
 /// How many editors a file remembers after everybody left. One that comes back
 /// after so many others may send again what it sent before.
 const EDITORS: usize = 2000;
+/// The most changes an editor may send at once. It joins what was not sent yet
+/// into one, so two are already unusual.
+const AT_ONCE: usize = 100;
+/// How much work it may be to move them over what others did meanwhile, in parts
+/// of a change that are looked at. More than that is started again from the text,
+/// and then there is nothing to move them over.
+const WORK: usize = 4_000_000;
 /// The most letters a text may grow to while people are in it.
 const LONGEST: usize = 16 * 1024 * 1024;
 
@@ -260,8 +267,20 @@ impl Room {
         }
         let (client, by) = (guest.client.clone(), guest.who.id.clone());
         let apart = guest.who.apart;
+        if changes.len() > AT_ONCE {
+            return Err(Refused::Lost);
+        }
+        let missed = self.since(version).ok_or(Refused::Lost)?;
+        let parts = |change: &Change| change.parts();
+        let own: usize = changes.iter().map(parts).sum();
+        let others: usize = missed.iter().map(|update| parts(&update.change)).sum();
+        // Every change of theirs goes over every one of ours, and back.
+        let work = own * missed.len() + others * changes.len();
+        if work > WORK {
+            return Err(Refused::Lost);
+        }
         let mut mine: VecDeque<Change> = changes.into();
-        for theirs in self.since(version).ok_or(Refused::Lost)? {
+        for theirs in missed {
             if theirs.client == client {
                 mine.pop_front();
                 continue;

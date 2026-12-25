@@ -38,6 +38,8 @@ pub struct Node {
     pub link: Option<NodeId>,
     /// By the rest of the ref and the owner.
     pub things: BTreeMap<(String, String), Thing>,
+    /// The paths of files its driver lists.
+    pub listed: Vec<String>,
     rev: i64,
 }
 
@@ -116,6 +118,7 @@ impl World {
                 contents: None,
                 link: None,
                 things: BTreeMap::new(),
+                listed: vec![],
                 rev: 0,
             };
             state.nodes.insert(id(name_id), node);
@@ -197,6 +200,16 @@ impl World {
             };
             it.things
                 .insert((part.into(), owner.unwrap_or("").into()), thing);
+            Self::changed(state, &id(node), Touched::Inside);
+        });
+    }
+
+    /// Says which files its driver lists in it now.
+    pub fn list(&self, node: &str, paths: &[&str]) {
+        self.with(|state| {
+            let it = state.nodes.get_mut(&id(node)).unwrap();
+            it.spot.has_inside = true;
+            it.listed = paths.iter().map(|path| (*path).to_owned()).collect();
             Self::changed(state, &id(node), Touched::Inside);
         });
     }
@@ -416,6 +429,19 @@ impl Source for World {
             }))
         })
     }
+    fn names(&self, node: &NodeId, stamp: &str) -> Result<Option<Names>> {
+        self.with(|state| {
+            if state.broken.contains(node) {
+                return Err(Error::Unavailable {
+                    what: "the driver".into(),
+                });
+            }
+            let all = state.nodes.get(node).map(|it| it.listed.clone());
+            let all = all.unwrap_or_default();
+            let now = format!("{all:?}");
+            Ok((now != stamp).then_some(Names { all, stamp: now }))
+        })
+    }
     fn still(&self, node: &NodeId, thing: Option<&Moved>, was: &str) -> Result<bool> {
         let now = self.with(|state| stamp(state.nodes.get(node)?, thing));
         Ok(now.as_deref() == Some(was))
@@ -473,6 +499,10 @@ fn stamp(node: &Node, thing: Option<&Moved>) -> Option<String> {
             let piece = node.contents.as_ref()?;
             Some(format!("{} {piece:?}", node.spot.name))
         }
+        Some(Moved {
+            part: Part::Path(_),
+            ..
+        }) => Some(format!("{:?}", node.listed)),
         Some(moved) => node
             .thing(moved)
             .map(|thing| format!("{:?}", node.piece(thing))),

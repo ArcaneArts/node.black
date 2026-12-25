@@ -1,10 +1,9 @@
 import { ChevronLeft, ChevronRight, Minimize2 } from 'lucide-react';
-import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './picture.css';
 import { isFromEdge } from './swipe.tsx';
 import { useHost } from './host.tsx';
 import { FaceAt } from './marks.tsx';
-import { growsPicture } from './travel.ts';
 import { isCalm, useWidth } from './width.ts';
 import { type Point, useZoom, type Zoom } from './zoom.ts';
 
@@ -25,13 +24,16 @@ type Hand =
 /** One picture, as large as there is room, with the comments on it. It zooms
  * with a wheel, two fingers, two taps or the keyboard. On a phone the next one
  * follows the finger. */
-export function Picture({ src, name, grow, pins = [], chosen = null, onChoose, placing = false, draft = null, onPlace, before, after, onStep, start }: {
+export function Picture({ src, name, instead, onInstead, pins = [], chosen = null, onChoose, placing = false, draft = null, onPlace, before, after, onStep, start }: {
   /** Its address. Another version of the same picture keeps the same part in
    * sight. */
   src: string;
   name: string;
-  /** Its ID, so it grows out of the row it was opened from. */
-  grow?: string;
+  /** What to show if this browser cannot draw the first one, such as a photo in a
+   * format of one maker. */
+  instead?: string | undefined;
+  /** That is what happened. */
+  onInstead?: () => void;
   pins?: readonly Pin[];
   chosen?: string | null;
   onChoose?: (id: string) => void;
@@ -61,7 +63,32 @@ export function Picture({ src, name, grow, pins = [], chosen = null, onChoose, p
   const [near, setNear] = useState(false);
   const [shape, setShape] = useState<{ ratio: number; width: number } | null>(null);
   const [broken, setBroken] = useState(false);
+  /** The one that could not be drawn. */
+  const [undrawn, setUndrawn] = useState<string | null>(null);
+  const from = instead !== undefined && undrawn === src ? instead : src;
+  const frame = useRef<HTMLDivElement>(null);
   const inside = zoom.s > 1;
+  const [pixels, setPixels] = useState(0);
+  // The strip is the unzoomed fit. Its CSS width can stay the same when
+  // the window moves between displays of different densities.
+  useLayoutEffect(() => {
+    const box = strip.current;
+    if (!box) return;
+    const measure = () => setPixels(box.getBoundingClientRect().width * devicePixelRatio);
+    const size = new ResizeObserver(measure);
+    size.observe(box);
+    let density: MediaQueryList;
+    const watch = () => {
+      measure();
+      density = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+      density.addEventListener('change', watch, { once: true });
+    };
+    watch();
+    return () => {
+      size.disconnect();
+      density.removeEventListener('change', watch);
+    };
+  }, []);
 
   const inOrOut = (at: Point) => (now.current.s > 1 ? whole() : carry(now.current, 2.5, at, at, true));
   const slide = (to: string, quick = false) => {
@@ -221,19 +248,25 @@ export function Picture({ src, name, grow, pins = [], chosen = null, onChoose, p
       onPointerUp={up}
       onPointerCancel={up}
     >
-      <div className="nb-picture-strip" ref={strip} style={{ '--ratio': shape?.ratio ?? 1.5, '--most': shape ? `${Math.max(shape.width * 2, 160)}px` : '100cqw' } as CSSProperties}>
+      <div className="nb-picture-strip" ref={strip} style={{ '--ratio': shape?.ratio ?? 1.5 } as CSSProperties}>
         {near && !inside && before && <div className="nb-picture-frame" data-side="before"><img src={before} alt="" /></div>}
         <div
+          ref={frame}
           className="nb-picture-frame"
           role="img"
           aria-label={name}
           aria-busy={(!shape && !broken) || undefined}
-          style={{ ...(grow && growsPicture(grow)), ...(inside && { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` }) }}
+          style={inside ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` } : undefined}
         >
           <img
-            src={src} alt="" draggable={false} decoding="async"
+            src={from} alt="" draggable={false} decoding="async"
+            data-pixels={shape && !/\.svgz?$/i.test(name) && pixels * zoom.s > shape.width || undefined}
             onLoad={({ currentTarget: { naturalWidth: w, naturalHeight: h } }) => { setBroken(false); setShape(w && h ? { ratio: w / h, width: w } : { ratio: 1.5, width: 1200 }); }}
-            onError={() => setBroken(true)}
+            onError={() => {
+              if (instead === undefined || from === instead) return setBroken(true);
+              setUndrawn(src);
+              onInstead?.();
+            }}
           />
         </div>
         {near && !inside && after && <div className="nb-picture-frame" data-side="after"><img src={after} alt="" /></div>}
@@ -249,7 +282,7 @@ export function Picture({ src, name, grow, pins = [], chosen = null, onChoose, p
         {draft && <span className="nb-pin" data-draft style={spotAt(draft)} aria-hidden><i /></span>}
         {placing && shape && (
           <Placing
-            start={draft ?? { x: 0.5, y: 0.5 }} spotAt={spotAt} dragged={() => dragged.current} onMove={reveal} onPlace={(spot) => onPlace?.(spot)}
+            frame={frame} start={draft ?? { x: 0.5, y: 0.5 }} spotAt={spotAt} dragged={() => dragged.current} onMove={reveal} onPlace={(spot) => onPlace?.(spot)}
             style={{ ...spotAt({ x: 0, y: 0 }), width: `${zoom.s * 100}%`, height: `${zoom.s * 100}%` }}
           />
         )}
@@ -274,7 +307,10 @@ const along = (part: number, s: number, moved: number) => (s === 1 ? `${part * 1
 
 /** Takes the press that says where. The arrow keys move the spot too. It lies
  * exactly over the picture, however large that is. */
-function Placing({ start, style, spotAt, dragged, onMove, onPlace }: {
+function Placing({ frame, start, style, spotAt, dragged, onMove, onPlace }: {
+  /** The picture as it is drawn. On its way to another size it is not where this
+   * layer is. */
+  frame: RefObject<HTMLElement | null>;
   start: Point;
   style: CSSProperties;
   spotAt: (spot: Point) => CSSProperties;
@@ -286,6 +322,8 @@ function Placing({ start, style, spotAt, dragged, onMove, onPlace }: {
   const [keyed, setKeyed] = useState(false);
   const layer = useRef<HTMLButtonElement>(null);
   const latest = useRef<(e: KeyboardEvent) => void>(() => {});
+  /** What was under the finger when it came down. */
+  const pressed = useRef<Point | null>(null);
   useEffect(() => {
     layer.current?.focus({ preventScroll: true });
     const listen = (e: KeyboardEvent) => latest.current(e);
@@ -317,10 +355,13 @@ function Placing({ start, style, spotAt, dragged, onMove, onPlace }: {
         className="nb-placing"
         style={style}
         aria-label="Press the spot you mean, or move it with the arrow keys and press Enter"
+        onPointerDown={(e) => {
+          const box = frame.current?.getBoundingClientRect();
+          const part = (at: number, size: number) => Math.min(1, Math.max(0, at / size));
+          pressed.current = box ? { x: part(e.clientX - box.left, box.width), y: part(e.clientY - box.top, box.height) } : null;
+        }}
         onClick={(e) => {
-          if (e.detail === 0 || dragged()) return;
-          const box = e.currentTarget.getBoundingClientRect();
-          onPlace({ x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height });
+          if (e.detail !== 0 && !dragged() && pressed.current) onPlace(pressed.current);
         }}
       />
       {keyed && <span className="nb-pin" data-draft data-keyed style={spotAt(spot)}><i /></span>}

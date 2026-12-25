@@ -4,7 +4,7 @@
 //! threads that carry bytes between them.
 
 use super::access::Rules;
-use super::{open, wait};
+use super::{open, unfinished, wait};
 use crate::git::{Door, Output, RefChange, Repo, Service, Session, Style, gunzip};
 use nbk_driver::*;
 use std::collections::HashMap;
@@ -33,15 +33,19 @@ enum Wants {
     Talk(Service),
 }
 
+/// Below this path, everyone finds their own unfinished work.
+const UNFINISHED: &str = "unfinished/";
+
 fn wants(ask: &Ask) -> Option<Wants> {
+    let path = ask.path.strip_prefix(UNFINISHED).unwrap_or(&ask.path);
     match ask.method.as_str() {
-        "GET" if ask.path == "info/refs" => {
+        "GET" if path == "info/refs" => {
             let mut words = ask.query.split('&');
             let name = words.find_map(|word| word.strip_prefix("service="))?;
             Service::from_name(name).map(Wants::Greeting)
         }
-        "POST" => Service::from_name(&ask.path).map(Wants::Answer),
-        "SSH" => Service::from_name(&ask.path).map(Wants::Talk),
+        "POST" => Service::from_name(path).map(Wants::Answer),
+        "SSH" => Service::from_name(path).map(Wants::Talk),
         _ => None,
     }
 }
@@ -49,6 +53,8 @@ fn wants(ask: &Ask) -> Option<Wants> {
 pub fn answers(ask: &Ask) -> Option<Level> {
     let (Wants::Greeting(service) | Wants::Answer(service) | Wants::Talk(service)) = wants(ask)?;
     Some(match service {
+        // It is theirs, so nobody has to let them.
+        _ if ask.path.starts_with(UNFINISHED) => Level::Read,
         Service::Fetch => Level::Read,
         Service::Push => Level::Write,
     })
@@ -64,7 +70,13 @@ pub async fn answer(cx: &Cx, ask: Ask, left: &Arc<Left>) -> Result<Answer> {
         protocol: ask.header("git-protocol").map(Into::into),
         ..Door::new(style)
     };
-    let repo = open(cx).await?;
+    let own = ask.path.starts_with(UNFINISHED);
+    let repo = if own {
+        let mine = unfinished::repository(cx, true).await?;
+        mine.ok_or_else(|| Error::not_found(&ask.path))?
+    } else {
+        open(cx).await?
+    };
     let reply = |kind: String, body| Answer {
         status: 200,
         headers: vec![
@@ -83,6 +95,19 @@ pub async fn answer(cx: &Cx, ask: Ask, left: &Arc<Left>) -> Result<Answer> {
     let zipped = style == Style::Ask && ask.header("content-encoding") == Some("gzip");
     let session = match service {
         Service::Fetch => wait(move || repo.fetch(&door)).await?,
+        Service::Push if own => {
+            let may = |_: &Repo, change: &RefChange| match change.branch_name() {
+                Some(_) => Ok(()),
+                None => Err("only branches can be put here".into()),
+            };
+            // They may have lost access while it arrived.
+            let (cx, handle) = (cx.clone(), Handle::current());
+            let last = move || {
+                let still = handle.block_on(cx.still(Level::Read));
+                still.map_err(|_| "you cannot push here any more".to_owned())
+            };
+            wait(move || repo.push_and_look_again(&door, may, last)).await?
+        }
         Service::Push => {
             // Asked once everything has arrived, and not before. Somebody decides
             // how long that takes, and by then they may have lost access, or an

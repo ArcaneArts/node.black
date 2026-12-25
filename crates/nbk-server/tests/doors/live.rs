@@ -208,8 +208,7 @@ async fn after_a_break_nothing_is_missing_and_nothing_floods() {
 async fn another_site_cannot_open_one_with_our_cookie() {
     let server = Server::start().await;
     let mut browser = server.browser();
-    let accept = json!({"code": "invite-sam", "password": "a long sentence"});
-    let got = browser.post("/auth/accept", accept).await.ok();
+    let (got, _) = crate::client::come_in(&browser, "invite-sam", None).await;
     browser.take_cookies(&got);
     let mut line = open(&server, &browser).await.ok().unwrap();
     line.say(json!({"id": 1, "op": "me"})).await;

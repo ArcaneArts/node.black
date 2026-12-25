@@ -3,11 +3,10 @@
 //! they would be if they had done it by hand, and doing a step again gives the
 //! first answer and makes nothing twice.
 
-use nbk_core::{Ask, Caller, Core, Error, NodeId, Request, Result, Target};
+use nbk_core::{Ask, Bytes, Caller, Core, Error, NodeId, Ref, Request, Result, Rev, Target, Time};
 use nbk_driver::{Fields, Value};
 use sha2::{Digest, Sha256};
-use std::fs::File;
-use std::io::{Cursor, Seek as _};
+use std::io::Cursor;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,22 +17,14 @@ const TRIES: u32 = 6;
 pub(crate) enum Contents {
     /// All of it.
     Bytes(Vec<u8>),
-    /// It is on the disk, because it is large.
-    File(File),
+    /// It is large, so it stays where it is: something in an archive, at this
+    /// revision of the archive. It is unpacked as fast as somebody takes it.
+    There(Ref, Rev),
 }
 
-impl Contents {
-    /// From the start, as often as somebody asks.
-    fn read(&self) -> Result<nbk_core::Bytes> {
-        let disk = |e: std::io::Error| Error::broken(format!("reading a file again: {e}"));
-        Ok(match self {
-            Self::Bytes(bytes) => Box::new(Cursor::new(bytes.clone())),
-            Self::File(file) => {
-                let mut file = file.try_clone().map_err(disk)?;
-                file.rewind().map_err(disk)?;
-                Box::new(file)
-            }
-        })
+impl From<Vec<u8>> for Contents {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self::Bytes(bytes)
     }
 }
 
@@ -127,6 +118,47 @@ impl Hand {
         Ok(self.step(step, call).await?.reply)
     }
 
+    /// What is in a file, from the start, as often as somebody asks.
+    pub async fn open(&self, contents: &Contents) -> Result<Bytes> {
+        let (at, rev) = match contents {
+            Contents::Bytes(bytes) => return Ok(Box::new(Cursor::new(bytes.clone()))),
+            Contents::There(at, rev) => (at, rev),
+        };
+        let read = nbk_core::op::Read {
+            r#ref: at.clone().into(),
+            rev: Some(*rev),
+            blob: None,
+            r#as: None,
+            from: None,
+            to: None,
+        };
+        Ok(self.core.open(&self.caller, read).await?.1)
+    }
+
+    /// Some bytes of a file, at this revision of it.
+    pub async fn range(&self, file: &Ref, rev: Rev, from: u64, to: u64) -> Result<Bytes> {
+        let read = nbk_core::op::Read {
+            r#ref: file.clone().into(),
+            rev: Some(rev),
+            blob: None,
+            r#as: None,
+            from: Some(from),
+            to: Some(to),
+        };
+        Ok(self.core.open(&self.caller, read).await?.1)
+    }
+
+    /// Stores bytes, to be named in the action that follows.
+    pub async fn upload(&self, contents: &Contents) -> Result<String> {
+        let ask = nbk_core::op::Upload { label: None };
+        let request = Request::from(nbk_core::Op::from(ask));
+        let bytes = self.open(contents).await?;
+        match self.core.send(&self.caller, request, bytes).await? {
+            nbk_core::Answer::Upload(blob) => Ok(blob.id),
+            _ => Err(Error::broken("another answer came back")),
+        }
+    }
+
     /// Makes a file, or whatever its ending says it is, with what is in it.
     pub async fn put(
         &self,
@@ -134,6 +166,7 @@ impl Hand {
         folder: &NodeId,
         name: &str,
         contents: Contents,
+        dated: Option<Time>,
     ) -> Result<nbk_core::Entry> {
         let mut tried = 0;
         loop {
@@ -148,14 +181,12 @@ impl Hand {
                     text: None,
                     blob: None,
                     rename: true,
+                    dated,
                 }
                 .into(),
             };
-            match self
-                .core
-                .send(&self.caller, request, contents.read()?)
-                .await
-            {
+            let bytes = self.open(&contents).await?;
+            match self.core.send(&self.caller, request, bytes).await {
                 Ok(nbk_core::Answer::Create(made)) => return Ok(made.entry),
                 Ok(_) => return Err(Error::broken("another answer came back")),
                 Err(Error::Unavailable { .. } | Error::Conflict { .. }) if tried < TRIES => {
@@ -164,20 +195,6 @@ impl Hand {
                 }
                 Err(e) => return Err(e),
             }
-        }
-    }
-
-    /// Stores bytes, to be named in the action that follows.
-    pub async fn upload(&self, contents: &Contents) -> Result<String> {
-        let ask = nbk_core::op::Upload { label: None };
-        let request = Request::from(nbk_core::Op::from(ask));
-        match self
-            .core
-            .send(&self.caller, request, contents.read()?)
-            .await?
-        {
-            nbk_core::Answer::Upload(blob) => Ok(blob.id),
-            _ => Err(Error::broken("another answer came back")),
         }
     }
 
@@ -200,6 +217,7 @@ impl Hand {
             text: None,
             blob: None,
             rename: true,
+            dated: None,
         };
         Ok(self.step(&step, create).await?.entry)
     }

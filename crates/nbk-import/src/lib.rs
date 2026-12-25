@@ -15,6 +15,7 @@
 //!
 //! No service is ever asked anything.
 
+mod archives;
 mod google;
 mod hand;
 mod jobs;

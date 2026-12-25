@@ -114,6 +114,57 @@ fn a_total_is_always_everything_below() {
     assert!(matches!(store.total("nobody"), Err(Error::NotFound { .. })));
 }
 
+/// How much of a folder is in the trash, for people who are not to know.
+#[test]
+fn the_trash_is_counted_apart() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    let sizes = |node: &str| {
+        let entry = store.entry(node).unwrap();
+        assert_eq!(recount(folder.path()), Vec::<String>::new());
+        (entry.total.now, entry.in_trash)
+    };
+    write(&store, "in-a", "12345");
+    write(&store, "b", "1234567");
+    assert_eq!([sizes("a"), sizes("top")], [(5, 0), (12, 0)]);
+
+    // For the thing itself, nothing is in the trash.
+    edit(&store, "in-a", To::Trashed(true));
+    let now = [sizes("in-a"), sizes("a"), sizes("top")];
+    assert_eq!(now, [(5, 0), (5, 5), (12, 5)]);
+    // The folder goes as well, and counts once. Somebody writes to what is in it.
+    edit(&store, "a", To::Trashed(true));
+    assert_eq!([sizes("a"), sizes("top")], [(5, 5), (12, 5)]);
+    write(&store, "in-a", "123456789");
+    assert_eq!([sizes("a"), sizes("top")], [(9, 9), (16, 9)]);
+
+    // Taken out one after the other, the outer one first.
+    edit(&store, "a", To::Trashed(false));
+    assert_eq!([sizes("a"), sizes("top")], [(9, 9), (16, 9)]);
+    // In the trash it can still be moved.
+    let there = To::Place {
+        parent: "top".into(),
+        name: "elsewhere".into(),
+    };
+    edit(&store, "in-a", there);
+    assert_eq!([sizes("a"), sizes("top")], [(0, 0), (16, 9)]);
+    edit(&store, "in-a", To::Trashed(false));
+    assert_eq!(sizes("top"), (16, 0));
+
+    // Gone for good.
+    edit(&store, "b", To::Trashed(true));
+    assert_eq!(sizes("top"), (16, 7));
+    store
+        .delete(Delete {
+            node: "b".into(),
+            by: by(9, ""),
+            base: store.entry("b").unwrap().rev,
+            said: vec![],
+        })
+        .unwrap();
+    assert_eq!(sizes("top"), (9, 0));
+}
+
 #[test]
 fn a_folder_shows_what_happened_in_it_at_the_time() {
     let folder = tempfile::tempdir().unwrap();
