@@ -95,16 +95,23 @@ impl Server {
         said.err
     }
 
-    /// Signs in with Sam's key, the way a script does.
-    fn sign_in(&self) {
-        let mut command = self.command(&["login", "--key", &self.address]);
+    /// Types a line that nobody else is to see.
+    #[track_caller]
+    fn typed(&self, args: &[&str], line: &str) -> String {
+        let mut command = self.command(args);
         command.stdin(Stdio::piped()).stdout(Stdio::piped());
         let mut child = command.spawn().expect("nbk runs");
         let mut to = child.stdin.take().expect("piped");
-        writeln!(to, "{}", self.sam).expect("it listens");
+        writeln!(to, "{line}").expect("it listens");
         drop(to);
         let out = child.wait_with_output().expect("it ends");
-        let said = String::from_utf8(out.stdout).expect("text");
+        assert!(out.status.success(), "{args:?}");
+        String::from_utf8(out.stdout).expect("text")
+    }
+
+    /// Signs in with Sam's key, the way a script does.
+    fn sign_in(&self) {
+        let said = self.typed(&["login", "--key", &self.address], &self.sam);
         assert!(said.contains("as Sam"), "{said}");
     }
 
@@ -172,6 +179,78 @@ fn files_go_there_and_come_back() {
     assert!(gone.contains("restore"), "{gone}");
     let no = server.no(&["cat", "/projects/launch.md"]);
     assert!(no.contains("not found"), "{no}");
+}
+
+#[test]
+fn a_link_lets_anybody_look() {
+    let server = Server::start();
+    server.sign_in();
+    server.ok(&["mkdir", "/press"]);
+    let link = server.ok(&[
+        "link",
+        "/press",
+        "--name",
+        "Papers",
+        "--until",
+        "2099-01-08",
+    ]);
+    let link = link.trim();
+    assert!(
+        link.starts_with(&format!("{}/open/link_", server.address)),
+        "{link}"
+    );
+    let look = |link: &str| {
+        let agent = ureq::Agent::config_builder().http_status_as_error(false);
+        let ask = agent
+            .build()
+            .new_agent()
+            .get(format!("{link}/v1/get?ref=/"));
+        ask.call().expect("an answer").status().as_u16()
+    };
+    assert_eq!(look(link), 200);
+    let locked = server.typed(&["link", "/press", "--password"], "sesame, please");
+    assert_eq!(look(locked.trim()), 403);
+
+    let who = server.ok(&["share", "/press"]);
+    assert!(
+        who.contains("Papers  a link by Sam") && who.contains("with a password"),
+        "{who}"
+    );
+    let line = who
+        .lines()
+        .find(|line| line.starts_with("Papers"))
+        .expect("a line");
+    let id = line.rsplit(' ').next().expect("an ID");
+    server.ok(&["link", "/press", "--end", id]);
+    assert_eq!(look(link), 404);
+}
+
+#[test]
+fn whoever_cannot_open_the_top_begins_with_what_they_have() {
+    let server = Server::start();
+    server.sign_in();
+    server.ok(&["mkdir", "/press"]);
+    server.ok(&["mkdir", "/legal"]);
+    let new = [
+        "op",
+        "connect",
+        "name=x",
+        "kind=key",
+        "level=read",
+        "only=/press",
+    ];
+    let made: Value = serde_json::from_str(&server.ok(&new)).expect("JSON");
+    let mut command = server.command(&["ls"]);
+    command.env("NBK_SERVER", &server.address);
+    command.env("NBK_KEY", made["key"].as_str().expect("a key"));
+    let out = command.output().expect("nbk runs");
+    let (said, beside) = (String::from_utf8(out.stdout), String::from_utf8(out.stderr));
+    let (said, beside) = (said.expect("text"), beside.expect("text"));
+    assert!(
+        said.starts_with("press/") && !said.contains("legal"),
+        "{said}"
+    );
+    assert!(beside.contains("cannot open the top"), "{beside}");
 }
 
 #[test]

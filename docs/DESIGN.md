@@ -281,6 +281,7 @@ nbk ls /projects
 nbk put plan.md /projects              # a new file, or a new version of it
 nbk cat /projects/plan.md
 nbk share /projects dana --as write --until friday
+nbk link /press --until friday         # a link for anybody
 nbk do /team/calendar                  # what this node can do
 nbk do /team/calendar add --title Launch --start "2027-01-08 09:00"
 nbk op                                 # every operation there is

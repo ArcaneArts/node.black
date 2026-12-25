@@ -43,8 +43,61 @@ fn random() -> Result<String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
+/// Reads one line that nobody else is to see. At a terminal it is not shown while
+/// it is typed.
+pub fn secret(ask: &str) -> Result<String> {
+    let shown = Shown::off(ask);
+    let mut line = String::new();
+    let read = std::io::stdin().lock().take(4_000).read_line(&mut line);
+    drop(shown);
+    read.map_err(|e| format!("the input: {e}"))?;
+    let line = line.trim_end_matches(['\r', '\n']).to_owned();
+    match line.is_empty() {
+        true => Err("nothing was typed".into()),
+        false => Ok(line),
+    }
+}
+
+/// Shows again what is typed, once it is dropped.
+struct Shown {
+    #[cfg(unix)]
+    before: Option<rustix::termios::Termios>,
+}
+
+impl Shown {
+    fn off(ask: &str) -> Self {
+        if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+            eprint!("{ask}");
+        }
+        #[cfg(unix)]
+        {
+            use rustix::termios::{LocalModes, OptionalActions, tcgetattr, tcsetattr};
+            let stdin = std::io::stdin();
+            let before = tcgetattr(&stdin).ok();
+            if let Some(mut silent) = before.clone() {
+                silent.local_modes.remove(LocalModes::ECHO);
+                let _ = tcsetattr(&stdin, OptionalActions::Now, &silent);
+            }
+            Self { before }
+        }
+        #[cfg(not(unix))]
+        Self {}
+    }
+}
+
+impl Drop for Shown {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        if let Some(before) = &self.before {
+            use rustix::termios::{OptionalActions, tcsetattr};
+            let _ = tcsetattr(std::io::stdin(), OptionalActions::Now, before);
+            eprintln!();
+        }
+    }
+}
+
 /// Asks the server something outside the list of operations.
-fn post(address: &Url, path: &str, key: Option<&str>, body: Option<&Value>) -> Result<Value> {
+pub fn post(address: &Url, path: &str, key: Option<&str>, body: Option<&Value>) -> Result<Value> {
     let url = address.join(path).map_err(|e| e.to_string())?;
     let client = nbk_remote::client();
     let mut ask = match body {
@@ -83,12 +136,7 @@ impl LogIn {
             return Err(format!("{} is no server of node.black", shown(&address)));
         }
         let key = match self.key {
-            true => {
-                let mut key = String::new();
-                let read = std::io::stdin().lock().take(1_000).read_line(&mut key);
-                read.map_err(|e| format!("the key: {e}"))?;
-                key.trim().to_owned()
-            }
+            true => secret("The key: ")?.trim().to_owned(),
             false => self.through_the_browser(&address)?,
         };
         let me = post(&address, "/v1/me", Some(&key), Some(&json!({})))?;

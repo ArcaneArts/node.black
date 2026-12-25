@@ -54,6 +54,8 @@ enum What {
     Share(acts::Share),
     /// Takes that back
     Unshare(acts::Unshare),
+    /// Makes a link that shows a file or folder to anybody who has it
+    Link(acts::Link),
     /// Uses an action of a node, such as adding an event to a calendar. With only
     /// the node, it says what there is
     Do(acts::Do),
@@ -86,6 +88,7 @@ fn main() -> ExitCode {
         What::Find(it) => it.run(),
         What::Share(it) => it.run(),
         What::Unshare(it) => it.run(),
+        What::Link(it) => it.run(),
         What::Do(it) => it.run(),
         What::Op(it) => it.run(),
         What::Completion { shell } => {
