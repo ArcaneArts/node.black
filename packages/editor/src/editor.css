@@ -273,3 +273,32 @@
 .ed-guest:hover i { opacity: 1; }
 .ed-guest-range { background: color-mix(in srgb, var(--who) 22%, transparent); border-radius: 2px; }
 @keyframes ed-guest { 0%, 86% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Words that somebody commented on, and who it was, beside the paragraph. */
+.ed-talk-words, .ed-table [data-talk] { border-radius: 4px; background: var(--fill-2); cursor: pointer; }
+.ed-talk-words { padding: 2px 3px; margin: 0 -3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background 200ms var(--ease, ease-out), color 200ms var(--ease, ease-out); }
+.ed-talk-words[data-on], .ed-table [data-talk][data-on] { background: var(--strong); color: var(--on-strong); }
+/* The dark ground must not cover a full stop right behind it. */
+.ed-talk-words[data-on] { padding: 2px 1px; margin: 0 -1px; }
+.ed-talk-words[data-on] *, .ed-table [data-talk][data-on] * { color: inherit; }
+@media (hover: hover) { .ed-talk-words:not([data-on]):hover, .ed-table [data-talk]:not([data-on]):hover { background: var(--fill-3); } }
+.ed-talk-face { position: absolute; top: 0; left: calc(min(660px, 100%) + 22px + var(--nth) * 32px); width: 28px; height: 28px; padding: 0; border: 4px solid var(--fill-2); border-radius: 14px 14px 14px 4px; font: 600 10px/20px system-ui, sans-serif; text-align: center; color: var(--text); background: var(--panel); cursor: pointer; user-select: none; -webkit-user-select: none; transition: border-color 200ms var(--ease, ease-out); }
+.ed-talk-face[data-on] { border-color: var(--strong); }
+/* Without room beside the words, the marks are enough. */
+.ed-page:not([data-room]) .ed-talk-face, .ed-source .ed-talk-face { display: none; }
+.ed-talk-offer button { color: var(--text); font-weight: 500; }
+
+/* What changed in a page. */
+.ed-new { padding: 2px 3px; margin: 0 -3px; border-radius: 4px; background: var(--fill-3); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.ed-gone { color: var(--muted); text-decoration: line-through var(--faint); }
+.ed-gone:not(.ed-gone-block) { margin-right: 5px; }
+.ed-gone-block { display: block; max-width: 660px; padding: 0 0 6px calc(var(--in) * var(--step)); }
+
+/* Above a phone's keyboard. It has everything the other bar has. */
+@media (pointer: coarse) and (max-width: 699px) { .ed-bar[role] { display: none; } }
+.ed-keys { position: fixed; z-index: 70; left: 0; right: 0; display: flex; align-items: center; padding: 0 4px; background: color-mix(in srgb, var(--ground) 94%, transparent); backdrop-filter: blur(26px) saturate(1.5); box-shadow: 0 -1px 0 var(--fill-2); }
+.ed-keys .ed-bar { flex: 1; min-width: 0; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; gap: 6px; }
+.ed-keys button { min-width: 42px; height: 44px; }
+.ed-keys .ed-key { min-width: 38px; font: 16px/1 var(--mono); color: var(--text); }
+.ed-keys-away { flex: none; display: grid; place-items: center; padding: 0; border: 0; color: var(--muted); background: none; }
+.ed-keys button:active { background: var(--fill-2); }

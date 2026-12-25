@@ -554,6 +554,10 @@ impl Storage for Store {
             .read(|conn| central::changes_of(conn, node, before, limit))
     }
 
+    fn moves(&self, node: &str) -> Result<Vec<Changed>> {
+        self.central.read(|conn| central::moves(conn, node))
+    }
+
     fn changes_by(
         &self,
         user: &str,

@@ -1,6 +1,8 @@
 //! Attempts of one person in a text to harm another, by somebody who wrote none
 //! of it. Everybody is told the name of everybody's editor, so it is no secret.
 
+// Only part of it is needed here.
+#[allow(dead_code)]
 mod editor;
 
 use editor::Editor;

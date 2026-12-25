@@ -208,6 +208,24 @@ async fn on_the_real_tree() {
         .await;
     assert_eq!(done().await, [true, false]);
 
+    // Mail makes a task, and knows only the fields of the shape.
+    let described = stage.ok(&dana, "describe", json!({ "ref": tasks })).await;
+    let shapes = described["kind"]["provides"].as_array().unwrap();
+    let shape = shapes.iter().find(|p| p["shape"] == "tasks").unwrap();
+    let own = |name: &str| shape["fields"][name].as_str().unwrap().to_owned();
+    let mut fields = Fields::new();
+    fields.insert(own("title"), "Answer Noor".into());
+    fields.insert(own("done"), false.into());
+    fields.insert(own("due"), "2026-12-28".into());
+    let put = json!({ "put": { "kind": shape["record"], "id": "mail1", "fields": fields } });
+    let new = json!({ "ref": tasks, "base": rev, "changes": [put] });
+    stage.ok(&dana, "merge", new).await;
+    let last = stage.rows(&dana, &tasks).await.pop().unwrap();
+    assert_eq!(
+        (&last["title"], &last["status"]),
+        (&json!("Answer Noor"), &json!("to_do"))
+    );
+
     // A new type, and everything again after a restart.
     let retyped = stage
         .act(

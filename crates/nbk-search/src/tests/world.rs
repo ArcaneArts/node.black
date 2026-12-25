@@ -26,6 +26,9 @@ pub struct Thing {
     pub changed: Time,
     pub rev: i64,
     pub gone: bool,
+    /// The rest of the ref of a record whose title its text starts with, as a
+    /// row's with the name of its status.
+    pub with: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -190,10 +193,20 @@ impl World {
                 changed: now,
                 rev: it.rev,
                 gone: false,
+                with: None,
             };
             it.things
                 .insert((part.into(), owner.unwrap_or("").into()), thing);
             Self::changed(state, &id(node), Touched::Inside);
+        });
+    }
+
+    /// Makes the text of a record start with the title of another one.
+    pub fn made_with(&self, node: &str, part: &str, with: &str) {
+        self.with(|state| {
+            let it = state.nodes.get_mut(&id(node)).unwrap();
+            let thing = it.things.get_mut(&(part.into(), String::new()));
+            thing.unwrap().with = Some(with.into());
         });
     }
 
@@ -393,17 +406,19 @@ impl Source for World {
                     ..Scraped::default()
                 }));
             };
-            let thing = it.thing(moved);
-            Ok(thing.map(|thing| Scraped {
-                pieces: vec![thing.piece.clone()],
+            let kind = |with: &String| with[1..].split('/').next().unwrap().to_owned();
+            Ok(it.thing(moved).map(|thing| Scraped {
+                pieces: vec![it.piece(thing)],
                 people: thing.people.clone(),
                 changed: Some(thing.changed),
                 stamp,
+                needs: thing.with.iter().map(kind).collect(),
             }))
         })
     }
-    fn stamp(&self, node: &NodeId, thing: Option<&Moved>) -> Result<Option<String>> {
-        Ok(self.with(|state| stamp(state.nodes.get(node)?, thing)))
+    fn still(&self, node: &NodeId, thing: Option<&Moved>, was: &str) -> Result<bool> {
+        let now = self.with(|state| stamp(state.nodes.get(node)?, thing));
+        Ok(now.as_deref() == Some(was))
     }
     fn people(&self) -> Result<Vec<Person>> {
         Ok(self.with(|state| state.people.clone()))
@@ -439,6 +454,17 @@ impl Node {
         );
         self.things.get(&key).filter(|thing| !thing.gone)
     }
+
+    /// What there is to find in a record right now.
+    pub fn piece(&self, thing: &Thing) -> Piece {
+        let mut piece = thing.piece.clone();
+        let with = thing.with.as_ref();
+        let with = with.and_then(|with| self.things.get(&(with.clone(), String::new())));
+        if let Some(with) = with.filter(|with| !with.gone) {
+            piece.text = format!("{} {}", with.piece.title, piece.text);
+        }
+        piece
+    }
 }
 
 fn stamp(node: &Node, thing: Option<&Moved>) -> Option<String> {
@@ -447,7 +473,9 @@ fn stamp(node: &Node, thing: Option<&Moved>) -> Option<String> {
             let piece = node.contents.as_ref()?;
             Some(format!("{} {piece:?}", node.spot.name))
         }
-        Some(moved) => node.thing(moved).map(|thing| format!("{:?}", thing.piece)),
+        Some(moved) => node
+            .thing(moved)
+            .map(|thing| format!("{:?}", node.piece(thing))),
     }
 }
 

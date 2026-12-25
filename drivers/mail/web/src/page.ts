@@ -16,6 +16,8 @@ export interface Page {
 
 export type Warning =
   | { what: 'other_name'; claims: string; is: string }
+  | { what: 'known_name'; usual: string; is: string }
+  | { what: 'several_senders'; who: readonly string[] }
   | { what: 'answers_elsewhere'; to: string }
   | { what: 'not_from_there'; domain: string }
   | { what: 'link'; says: string; goes: string }
@@ -40,6 +42,8 @@ export interface Invite {
 export function inWords(warning: Warning): string {
   switch (warning.what) {
     case 'other_name': return `It calls itself ${warning.claims}, and comes from ${warning.is}.`;
+    case 'known_name': return `You know somebody with this name as ${warning.usual}. This comes from ${warning.is}.`;
+    case 'several_senders': return `It names more than one sender: ${warning.who.join(', ')}.`;
     case 'answers_elsewhere': return `Answers go to ${warning.to}, and not to the sender.`;
     case 'not_from_there': return `The mail server found that this does not come from ${warning.domain}.`;
     case 'link': return `A link says ${warning.says} and leads to ${warning.goes}.`;
@@ -89,8 +93,9 @@ export function textPage(text: string): string {
 }
 
 /** Everything the frame may do: show, and open a link in a new tab. Pictures
- * only come from our own server. */
-const POLICY = "default-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline'; font-src 'none'; form-action 'none'; base-uri 'none'";
+ * only come from our own server, by its name: to Firefox, nothing is "self" in a
+ * frame like ours. */
+const policy = (): string => `default-src 'none'; img-src ${typeof location === 'undefined' ? '' : location.origin} 'self' data: blob:; style-src 'unsafe-inline'; font-src 'none'; form-action 'none'; base-uri 'none'`;
 
 /** Whether a page brings looks of its own. If not, it can look like ours. */
 const isPainted = (html: string): boolean => /<table|\b(?:background|bgcolor|color)\b[^;"]*[:=]/i.test(html);
@@ -127,7 +132,7 @@ export function folded(html: string): string {
 /** The whole document for the frame. */
 export function frameOf(page: Page, colors: string, address: (path: string) => string = () => '', outside = false): string {
   const html = page.html ? folded(pictured(page.html, address, outside)) : undefined;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><meta name="referrer" content="no-referrer"><base target="_blank">`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy()}"><meta name="referrer" content="no-referrer"><base target="_blank">`
     + `<style>${colors}${STYLE}</style></head><body class="${page.html && isPainted(page.html) ? 'rich' : 'plain'}">${html ?? textPage(page.text)}</body></html>`;
 }
 

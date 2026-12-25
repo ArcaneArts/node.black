@@ -9,7 +9,7 @@ import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemir
 import type { SyntaxNode, Tree } from '@lezer/common';
 import { breaking, describe, frontOpen, isOpenBreak, toggleFront } from './lines.ts';
 import { FrontMatter } from './front.ts';
-import { TableWidget } from './table.ts';
+import { cellTalks, TableWidget } from './table.ts';
 
 /** A line break in the file that reads as a space. */
 class Space extends WidgetType {
@@ -120,4 +120,4 @@ const field: StateField<Structure> = StateField.define<Structure>({
     EditorView.atomicRanges.of((view) => view.state.field(self).decorations),
   ],
 });
-export const structure: Extension = [frontOpen, field];
+export const structure: Extension = [frontOpen, field, cellTalks];
