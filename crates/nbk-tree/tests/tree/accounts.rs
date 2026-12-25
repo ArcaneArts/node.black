@@ -1,7 +1,8 @@
 //! People, AIs, and everything that acts as them.
 
 use crate::stage::{Stage, browser};
-use nbk_core::{Accounts, Error, Level, UserState};
+use nbk_core::op::Write;
+use nbk_core::{Accounts, Caller, Core, Error, Level, UserState};
 use nbk_driver::{Value, json};
 
 #[tokio::test(flavor = "multi_thread")]
@@ -109,6 +110,56 @@ async fn cutting_off_works_at_once() {
     assert_eq!(stage.tree.enter(key, None).await, Err(Error::CutOff));
     stage.ok(&stage.dana, "turn_user", turn(true)).await;
     stage.tree.enter(key, None).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_typed_before_a_connection_ended_is_still_its_own() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    for name in ["a", "b"] {
+        stage.make("/", name, "folder").await;
+        stage.share(&format!("/{name}"), "sam", "write").await;
+        stage.make(&format!("/{name}"), "x.txt", "file").await;
+    }
+    let ai = stage.connected(&sam, None, "write", Some(&["/a"])).await;
+    let write = async |caller: &Caller, at: &str, id: &str| {
+        let write = Write {
+            r#ref: at.parse().unwrap(),
+            text: None,
+            blob: None,
+            base: None,
+        };
+        let bytes = Box::new(std::io::Cursor::new(id.to_owned()));
+        let done = stage.tree.write_late(caller, write, id.into(), bytes);
+        done.await.map(|entry| entry.changed_by.unwrap())
+    };
+    let off = json!({ "id": ai.connection, "on": false });
+    stage.ok(&sam, "set_connection", off).await;
+    let text = json!({ "ref": "/a/x.txt", "text": "x" });
+    let now = stage.run(&ai, "write", text).await;
+    assert_eq!(now, Err(Error::SignedOut));
+
+    let who = write(&ai, "/a/x.txt", "1").await.unwrap();
+    assert_eq!(who.user.unwrap().name, "Sam");
+    assert_eq!(who.through.unwrap().name, "Claude");
+    // Its limits go on counting, and so does what Sam may do now.
+    let needs = Level::Write;
+    let no = Err(Error::NoAccess { needs });
+    assert!(write(&ai, "/b/x.txt", "2").await.is_err());
+    stage.share("/a", "sam", "read").await;
+    assert_eq!(write(&ai, "/a/x.txt", "3").await.map(|_| ()), no);
+    // Nor does it bring an account back that was turned off.
+    stage.share("/a", "sam", "write").await;
+    let turn = json!({ "user": "sam", "on": false });
+    stage.ok(&stage.dana, "turn_user", turn).await;
+    let out = Err(Error::SignedOut);
+    assert_eq!(write(&ai, "/a/x.txt", "4").await.map(|_| ()), out);
+    // And whoever never had this connection has nothing.
+    let made_up = Caller {
+        connection: Some("c-of-nobody".into()),
+        ..stage.dana.clone()
+    };
+    assert_eq!(write(&made_up, "/a/x.txt", "5").await.map(|_| ()), out);
 }
 
 #[tokio::test(flavor = "multi_thread")]

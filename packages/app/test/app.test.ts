@@ -1,11 +1,12 @@
-import type { Entry, Moving } from '@node-black/client';
+import type { Entry, Moving, User } from '@node-black/client';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load } from './load.ts';
 
 const { refInto, refToRecord } = await load<typeof import('@node-black/client')>('@node-black/client');
 const { below, readRoute, toApp, toPath, toRef } = await load<typeof import('../src/route.ts')>('/src/route.ts');
-const { arriving, sorted } = await load<typeof import('../src/tree/rows.ts')>('/src/tree/rows.ts');
+const { isMade } = await load<typeof import('../src/setup.tsx')>('/src/setup.tsx');
+const { arriving, changeOf, sorted } = await load<typeof import('../src/tree/rows.ts')>('/src/tree/rows.ts');
 const { called, letIn, levelsFor } = await load<typeof import('../src/sharing/words.ts')>('/src/sharing/words.ts');
 const { plainly } = await load<typeof import('../src/text.tsx')>('/src/text.tsx');
 const { aboutOf } = await load<typeof import('../src/notices.tsx')>('/src/notices.tsx');
@@ -57,11 +58,15 @@ test('folders come first, numbers count, and what is closed is last either way',
 
 test('a file on its way is a row in its folder only, and says what it waits for', () => {
   const moving = { request: 'r1', op: 'create', input: { in: 'node:api', name: 'tide.txt' }, bytes: 2000, at: 5, waiting: false, progress: 0.5 } as unknown as Moving;
-  assert.deepEqual(arriving([moving], folder('boathouse'), 'sam'), []);
-  const [row] = arriving([moving], folder('api'), 'sam');
+  const sam = { id: 'sam', name: 'Sam', avatar: false } as User;
+  assert.deepEqual(arriving([moving], folder('boathouse'), sam), []);
+  const [row] = arriving([moving], folder('api'), sam);
   assert.equal(row?.node.name, 'tide.txt');
-  assert.equal(row?.live.progress, 0.5);
-  assert.equal(arriving([{ ...moving, waiting: true }], folder('api'), 'sam')[0]?.live.text, 'Waiting to send');
+  assert.equal(row?.live?.progress, 0.5);
+  assert.equal(arriving([{ ...moving, waiting: true }], folder('api'), sam)[0]?.live?.text, 'Waiting to send');
+  // A folder is only a name, so there is nothing to say about it.
+  const made = arriving([{ ...moving, input: { in: 'node:api', name: 'art', kind: 'folder' }, bytes: undefined }], folder('api'), sam)[0];
+  assert.deepEqual([made?.node.kind, made?.node.holds_nodes, made?.live, made && isMade(made.node)], ['folder', true, undefined, false]);
 });
 
 test('sharing with an avatar names whoever could not get in without it', () => {
@@ -86,4 +91,12 @@ test('Markdown becomes plain words, wherever it is cut off', () => {
   assert.equal(plainly('# Launch\n\nWe **open** on the `14th`.\n- ask [Lee](node:lee)\n1. row'), 'Launch We open on the 14th. ask Lee row');
   assert.equal(plainly('see [the plan](node:k2'), 'see the plan');
   assert.equal(plainly('row [2] of 3'), 'row [2] of 3');
+});
+
+test('a row says who changed it, also if nobody did', () => {
+  const ago = () => 'just now';
+  const by = (user: { id: string; name: string; avatar: boolean } | null) => entry('users', { changed: 5, changed_by: { user, through: null, really: null } as Entry['changed_by'] });
+  assert.equal(changeOf(by({ id: 'sam', name: 'Sam', avatar: false }), ago), 'Sam, just now');
+  assert.equal(changeOf(by(null), ago), 'node.black, just now');
+  assert.equal(changeOf(entry('closed', { changed: null }), ago), '');
 });

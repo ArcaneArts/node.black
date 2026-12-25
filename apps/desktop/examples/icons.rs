@@ -17,7 +17,7 @@ fn main() -> std::io::Result<()> {
         ("offline", Glance::Offline, 0),
     ];
     for (name, glance, frame) in all {
-        for (ink, word) in [(Ink::Black, "black"), (Ink::White, "white")] {
+        for (ink, word) in [(Ink::Black, "black"), (Ink::Edged, "white")] {
             for size in [36, 216] {
                 let file = folder.join(format!("{name}-{word}-{size}.rgba"));
                 fs::write(file, draw(glance, size, ink, frame))?;

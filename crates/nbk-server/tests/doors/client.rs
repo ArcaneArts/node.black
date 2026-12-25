@@ -16,6 +16,7 @@ pub struct Server {
     pub at: SocketAddr,
     pub core: Arc<StandIn>,
     pub uploads: tempfile::TempDir,
+    _texts: tempfile::TempDir,
 }
 
 impl Server {
@@ -26,16 +27,23 @@ impl Server {
     pub async fn with(web: Web, address: Option<&str>) -> Self {
         let core = Arc::new(StandIn::organization());
         let uploads = tempfile::tempdir().expect("a folder");
+        let texts = tempfile::tempdir().expect("a folder");
         let settings = Settings {
             address: address.map(|a| a.parse().expect("an address")),
             uploads: uploads.path().to_owned(),
+            texts: texts.path().to_owned(),
             web,
         };
         let door = Door::new(core.clone(), core.clone(), settings).expect("doors");
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
         let at = listener.local_addr().expect("an address");
         tokio::spawn(serve(listener, door, std::future::pending()));
-        Self { at, core, uploads }
+        Self {
+            at,
+            core,
+            uploads,
+            _texts: texts,
+        }
     }
 
     /// The origin of its pages.

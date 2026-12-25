@@ -46,6 +46,10 @@ pub struct State {
     pub accepted: BTreeMap<String, Taken>,
     /// Who changed something since it was saved, the last one last.
     pub by: Vec<String>,
+    /// Whether the last one is somebody whose changes are saved
+    /// [apart](Who::apart).
+    #[serde(default)]
+    pub apart: bool,
 }
 
 impl State {
@@ -73,6 +77,7 @@ impl State {
             form,
             accepted,
             by: Vec::new(),
+            apart: false,
         }
     }
 
@@ -91,6 +96,7 @@ impl State {
         if !update.client.is_empty() {
             self.by.retain(|by| *by != update.by);
             self.by.push(update.by.clone());
+            self.apart = update.apart;
         }
         Ok(())
     }
@@ -220,6 +226,18 @@ impl Room {
         self.seats.values().map(|seat| seat.guest.clone()).collect()
     }
 
+    /// Whether a change from this seat must not be saved together with what is
+    /// not saved yet, because an AI made one of the two and somebody else the
+    /// other.
+    pub fn changes_hands(&self, seat: u64) -> bool {
+        let (Some(seat), Some(last)) = (self.seats.get(&seat), self.state.by.last()) else {
+            return false;
+        };
+        let who = &seat.guest.who;
+        let apart = self.state.apart || who.apart;
+        seat.can_write && apart && *last != who.id && !self.state.is_saved()
+    }
+
     fn since(&self, version: u64) -> Option<Vec<Update>> {
         let missed = usize::try_from(self.state.version.checked_sub(version)?).ok()?;
         let start = self.updates.len().checked_sub(missed)?;
@@ -241,6 +259,7 @@ impl Room {
             return Err(Refused::Access);
         }
         let (client, by) = (guest.client.clone(), guest.who.id.clone());
+        let apart = guest.who.apart;
         let mut mine: VecDeque<Change> = changes.into();
         for theirs in self.since(version).ok_or(Refused::Lost)? {
             if theirs.client == client {
@@ -257,6 +276,7 @@ impl Room {
         let update = |change| Update {
             client: client.clone(),
             by: by.clone(),
+            apart,
             change,
         };
         self.take(mine.into_iter().map(update).collect())
@@ -335,7 +355,13 @@ impl Room {
         } else {
             let client = String::new();
             let by = by.to_owned();
-            self.take(vec![Update { client, by, change }])?
+            let apart = false;
+            self.take(vec![Update {
+                client,
+                by,
+                apart,
+                change,
+            }])?
         };
         self.state.form = form;
         self.state.base = new;
@@ -364,7 +390,8 @@ mod tests {
 
     fn who() -> Who {
         let (id, name) = ("sam".to_owned(), "Sam".to_owned());
-        Who { id, name }
+        let apart = false;
+        Who { id, name, apart }
     }
 
     #[test]

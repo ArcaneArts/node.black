@@ -2,6 +2,11 @@ import { type CSSProperties, type PointerEvent, type ReactNode, useRef, useState
 import { type Acts, ready } from './acts.tsx';
 
 const FAR = 76;
+/** On a phone, a finger from here goes back a page. */
+const EDGE = 24;
+
+/** Whether a finger comes from the left edge, which belongs to the phone. */
+export const isFromEdge = (e: { pointerType: string; clientX: number }): boolean => e.pointerType !== 'mouse' && e.clientX < EDGE;
 
 /** A finger that pulls a row aside does one of its actions. */
 export function useSwipe<T>(ways: { left?: string; right?: string } | undefined, acts: Acts<T>, on: T, cancelHold: () => void) {
@@ -41,7 +46,7 @@ export function useSwipe<T>(ways: { left?: string; right?: string } | undefined,
       onPointerDown: (e) => {
         first.onPointerDown(e);
         moved.current = false;
-        hand.current = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY, going: false };
+        hand.current = e.pointerType === 'mouse' || isFromEdge(e) ? null : { x: e.clientX, y: e.clientY, going: false };
       },
       onPointerMove: (e) => {
         first.onPointerMove(e);

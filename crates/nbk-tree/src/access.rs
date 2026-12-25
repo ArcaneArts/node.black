@@ -109,7 +109,7 @@ impl Inner {
         self.access_now(me, &place.id)
     }
 
-    fn access_now(&self, me: &Me, id: &NodeId) -> Result<Access> {
+    pub fn access_now(&self, me: &Me, id: &NodeId) -> Result<Access> {
         let (place, entry) = self.place(id)?;
         let level = me.level(&place);
         let at = Found {

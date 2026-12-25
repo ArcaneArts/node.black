@@ -1,7 +1,7 @@
 // The real thing behind `Wire`, for a browser: every operation over HTTP.
 
 import { type Answer, type Event, type Input, OPERATIONS, type OpId, type Wrong } from './generated.ts';
-import { openLine, type Socket } from './line.ts';
+import { OPEN, openLine, type Socket } from './line.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from './wire.ts';
 
 export interface HttpOptions {
@@ -207,12 +207,13 @@ export function httpWire(options: HttpOptions = {}): Wire {
 
   const watching = new Set<{ input: Input<'watch'>; hear: (event: Event) => void; stop: () => void }>();
   let asking = false;
+  function lasting(path: string): Socket {
+    const at = new URL(base + path, globalThis.location?.href);
+    at.protocol = at.protocol === 'https:' ? 'wss:' : 'ws:';
+    return options.socket?.(at.href) ?? new WebSocket(at);
+  }
   const line = openLine({
-    open() {
-      const at = new URL(`${base}/v1/live`, globalThis.location?.href);
-      at.protocol = at.protocol === 'https:' ? 'wss:' : 'ws:';
-      return options.socket?.(at.href) ?? new WebSocket(at);
-    },
+    open: () => lasting('/v1/live'),
     opened: () => reached(true),
     broke: () => run('me', {}).then(() => true, (e: unknown) => !(e instanceof Unreachable)),
     useless() {
@@ -255,6 +256,18 @@ export function httpWire(options: HttpOptions = {}): Wire {
         if (watching.size > 0) return;
         deaf.abort();
         clearTimeout(seeking);
+      };
+    },
+
+    text(input, hears) {
+      if (asking) return undefined;
+      const socket = lasting(`/v1/text?${query({ ...input, ...beside })}`);
+      socket.onopen = hears.open;
+      socket.onmessage = ({ data }) => hears.message(String(data));
+      socket.onclose = hears.close;
+      return {
+        send: (text) => socket.readyState === OPEN && socket.send(text),
+        close: () => socket.close(),
       };
     },
 

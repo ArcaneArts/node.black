@@ -3,7 +3,9 @@
 import { ArrowRight, Check, Copy as CopyIcon } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import './text.css';
+import { copyText } from './copy.ts';
 import { useHost, useLink } from './host.tsx';
+import { say } from './tell.tsx';
 
 /** A paragraph. */
 export function Text({ children, quiet = false, small = false }: {
@@ -148,9 +150,11 @@ export function Copy({ text, onCopy }: { text: string; onCopy?: () => void }) {
         className="nb-act"
         data-kind="button"
         onClick={() => {
-          navigator.clipboard?.writeText(text).catch(() => {});
-          setCopied(true);
-          onCopy?.();
+          void copyText(text).then((worked) => {
+            if (!worked) return say('This browser does not let us copy it. Select it, and copy it yourself.');
+            setCopied(true);
+            onCopy?.();
+          });
         }}
       >
         {copied ? <Check size={15} aria-hidden /> : <CopyIcon size={15} aria-hidden />}<span>{copied ? 'Copied' : 'Copy'}</span>
