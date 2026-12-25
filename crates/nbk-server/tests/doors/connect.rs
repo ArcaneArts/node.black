@@ -108,7 +108,7 @@ fn value(url: &Url, name: &str) -> Option<String> {
 #[tokio::test]
 async fn a_program_finds_its_own_way_in() {
     let server = Server::start().await;
-    let here = format!("http://{}", server.at);
+    let here = server.origin();
     // It only knows the address, and is told where to go from there.
     let got = server.stranger().post("/mcp/claude", json!({})).await;
     assert_eq!(got.status.as_u16(), 401);
