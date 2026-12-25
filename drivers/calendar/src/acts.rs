@@ -460,10 +460,11 @@ pub fn stamp(whole: &mut Whole, before: &[Record], now: Time) {
 }
 
 /// A line in the activity list, which never says what is private.
-pub fn say(mut out: Outcome, word: &str, whole: &Whole, one: &Occurrence) -> Outcome {
+pub fn say(mut out: Outcome, word: &'static str, whole: &Whole, one: &Occurrence) -> Outcome {
     let word = if whole.is_private() { "private" } else { word };
-    out.activity
-        .push(Activity::new(word, tell::sentence(whole, one)));
+    let values = tell::sentence(whole, one);
+    let word = tell::worded(word, &values);
+    out.activity.push(Activity::new(word, values));
     out
 }
 
