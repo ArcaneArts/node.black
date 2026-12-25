@@ -11,10 +11,11 @@ const node = (name: string, kind: string, level: Entry['level'] = 'write') => ({
 const all = commandsOf([node('launch', 'calendar'), node('to do', 'table'), node('closed', 'table', 'read'), node('plan.md', 'file')], (id) => ({ calendar, table })[id]);
 
 test('a command is what somebody can really use from one line', () => {
-  assert.deepEqual(all.map((one) => one.words), ['launch add', 'to do add', 'launch quick_add']);
-  assert.deepEqual(matching(all, '').map((one) => one.words), ['launch add', 'to do add']);
-  assert.deepEqual(matching(all, 'la').map((one) => one.words), ['launch add', 'launch quick_add']);
-  assert.deepEqual(matching(all, 'add').map((one) => one.words), ['launch add', 'to do add', 'launch quick_add']);
+  assert.deepEqual(all.map((one) => one.words), ['launch quick_add', 'to do add', 'launch add']);
+  // What one line fills comes before what wants a title and an exact time.
+  assert.deepEqual(matching(all, '').map((one) => one.words), ['launch quick_add', 'to do add']);
+  assert.deepEqual(matching(all, 'la').map((one) => one.words), ['launch quick_add', 'launch add']);
+  assert.deepEqual(matching(all, 'add').map((one) => one.words), ['launch quick_add', 'to do add', 'launch add']);
   assert.deepEqual(matching(all, 'xyz'), []);
 });
 
@@ -28,7 +29,7 @@ test('the name of a thing can have spaces, and one action can begin like another
 });
 
 test('what was written fills the fields', () => {
-  const [add, , quick] = all.map((one) => one.action.input);
+  const [quick, , add] = all.map((one) => one.action.input);
   assert.deepEqual(fill(add ?? [], '"Launch call" tomorrow 15:00'), { values: { title: 'Launch call', start: 'tomorrow 15:00' }, whole: true });
   assert.deepEqual(fill(add ?? [], '“Launch call” tomorrow 15:00 where: jetty'), { values: { where: 'jetty', title: 'Launch call', start: 'tomorrow 15:00' }, whole: true });
   assert.deepEqual(fill(quick ?? [], 'lunch with Dana friday 12:30'), { values: { text: 'lunch with Dana friday 12:30' }, whole: true });

@@ -181,7 +181,8 @@ export const besides = (now: number): readonly Seed[] => [
 ];
 export const happened = (now: number) => [
   { on: 'season', who: 'dana', at: now - 3 * DAY * MINUTE, said: 'moved Lift the pontoons to Friday' },
-  ...[24, 22, 20].map((ago) => ({ on: 'packing', who: 'lee', at: now - ago * MINUTE, said: 'changed packing list.md' })),
+  ...['Dry the ropes', 'Paint the small one'].map((title, i) => ({ on: 'season', who: 'dana', at: now - (3 * DAY - 2 - i) * MINUTE, said: `added ${title}` })),
+  ...[24, 22, 20].map((ago) => ({ on: 'packing', who: 'lee', at: now - ago * MINUTE, said: 'changed it' })),
 ];
 
 /** 100,000 messages, always the same for the same number. One in eleven is a

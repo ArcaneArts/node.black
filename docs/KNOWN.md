@@ -30,7 +30,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - There is no list of messages that somebody saved. `Remind me` sends a notice, and that is all it does so far.
 - A poll shows its first 1,000 answers.
 - Commands are for things straight in the folder of a channel, and there are none in a thread. What happens in the folder is shown for the latest 100 lines.
-- A moment in a command, such as `tomorrow 15:00`, is read by the driver it is for.
+- In a command, `quick_add` of a calendar reads `friday 9:00`. Its `add` wants a time such as `2027-01-08T09:00`, and opens its form for anything else.
 - A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 - The menu of a channel lists everything its driver can do, also what the page does by itself.

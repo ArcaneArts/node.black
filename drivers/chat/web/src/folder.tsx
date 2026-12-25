@@ -55,7 +55,8 @@ export function useCommands(node: Entry, thread?: string): Commands {
 }
 
 const MOST = 100;
-/** Closer together than this, the same person doing the same is one line. */
+/** Closer together than this, the same person doing the very same is one line.
+ * Two events that somebody added are two lines. */
 const TOGETHER = 10 * 60_000;
 
 /** What happened lately in the folder, if an Admin wants it between the messages.
@@ -70,13 +71,16 @@ export function useHappened(node: Entry): readonly Line[] {
   const said = useSaid();
   const talks = useMemo(() => new Set(channels.map((one) => one.ref)), [channels]);
   const line = useCallback((one: Happened, times: number): Line => {
-    const words = `${one.said.map(said).join(', ')}${times > 1 ? `, ${times} times` : ''}`;
+    const words = one.said.map(said).join(', ');
     const there = <Go to={toRef(one.ref)}>{one.name}</Go>;
-    // Often the words have the name already.
-    const [before, after] = words.split(one.name);
+    const often = times > 1 && `, ${times} times`;
+    // Often the words have the name already, or say "it" for it.
+    const plain = one.said.every(({ values }) => Object.keys(values).length === 0);
+    const name = one.name && words.includes(one.name) ? one.name : plain && /\bit\b/.test(words) ? 'it' : undefined;
+    const at = name === 'it' ? words.search(/\bit\b/) : words.indexOf(name ?? '');
     return {
       id: `did-${one.at}-${one.change ?? one.ref}`, at: one.at, note: true, who: one.who.user?.id ?? { name: one.who.through?.name ?? 'node.black' },
-      body: one.name && after !== undefined ? <>{before}{there}{words.slice((before?.length ?? 0) + one.name.length)}</> : <>{words} in {there}</>,
+      body: name ? <>{words.slice(0, at)}{there}{words.slice(at + name.length)}{often}</> : <>{words} in {there}{often}</>,
     };
   }, [said]);
   return useMemo(() => {
@@ -84,7 +88,7 @@ export function useHappened(node: Entry): readonly Line[] {
     for (const one of [...items].reverse()) {
       if (one.ref === node.ref || talks.has(refOf(nodeOf(one.ref))) || one.said.length === 0) continue;
       const last = out.at(-1);
-      const same = last && last.one.ref === one.ref && last.one.who.user?.id === one.who.user?.id && one.at - last.one.at < TOGETHER && last.one.said[0]?.id === one.said[0]?.id;
+      const same = last && last.one.ref === one.ref && last.one.who.user?.id === one.who.user?.id && one.at - last.one.at < TOGETHER && JSON.stringify(last.one.said) === JSON.stringify(one.said);
       if (same) out[out.length - 1] = { one, times: last.times + 1 };
       else out.push({ one, times: 1 });
     }

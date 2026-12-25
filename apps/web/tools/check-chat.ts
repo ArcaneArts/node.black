@@ -781,10 +781,10 @@ export const CHAT: Check[] = [
       const before = await sent();
       await bar(page).click();
       await page.keyboard.type('/sea');
-      await page.getByRole('option', { name: /season add/ }).first().waitFor();
+      await page.getByRole('option', { name: /season quick_add/ }).first().waitFor();
       await page.keyboard.press('Enter');
-      await until(page, async () => (await bar(page).innerText()).startsWith('/season add '), 'the command is not in the bar');
-      await page.keyboard.type('"Paint the small one" tomorrow 15:00');
+      await until(page, async () => (await bar(page).innerText()).startsWith('/season quick_add '), 'the command is not in the bar');
+      await page.keyboard.type('Paint the small one tomorrow 15:00');
       await page.keyboard.press('Enter');
       const events = async () => (await wire<{ items: { fields: Record<string, unknown> }[] }>(page, 'query', { ref: 'node:season', query: { kind: 'event' } })).items.map((one) => one.fields.title);
       await until(page, async () => (await events()).includes('Paint the small one'), 'the calendar does not have it');
@@ -798,6 +798,14 @@ export const CHAT: Check[] = [
       const form = page.getByRole('dialog');
       same(await form.getByRole('textbox', { name: 'Title' }).inputValue(), 'Dry', 'the title in the form');
       await page.keyboard.press('Escape');
+      await form.waitFor({ state: 'detached' });
+      // What the calendar refuses is not lost either.
+      await bar(page).click();
+      await page.keyboard.type('/season add "Dry the ropes" tomorrow 15:00');
+      await page.keyboard.press('Enter');
+      await until(page, async () => (await form.getByRole('textbox', { name: 'Title' }).inputValue().catch(() => '')) === 'Dry the ropes', 'the refused one is lost');
+      await page.keyboard.press('Escape');
+      await form.waitFor({ state: 'detached' });
       await bar(page).click();
       await page.keyboard.type('/poll Who paints?');
       await page.keyboard.press('Enter');
@@ -812,6 +820,8 @@ export const CHAT: Check[] = [
       await open(page);
       const notes = page.locator('.nb-noted');
       await notes.getByText('changed packing list.md, 3 times').waitFor();
+      // Only the very same is one line.
+      for (const title of ['Dry the ropes', 'Paint the small one']) must(await notes.getByText(`added ${title} in season`).count() === 1, `no line of its own for ${title}`);
       const order = await page.locator('.nb-thread .nb-said, .nb-thread .nb-noted').allInnerTexts();
       const at = (words: string) => order.findIndex((one) => one.includes(words));
       must(at('own hook now') < at('Lift the pontoons') && at('Lift the pontoons') < at('Closed between the years') && at('launch call to 15:00') < at('packing list'), `the order: ${order.join(' / ')}`);

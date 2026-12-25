@@ -1,4 +1,4 @@
-// `/launch add "Launch call" tomorrow 15:00`: the actions of the things beside a
+// `/launch quick_add Launch call tomorrow 15:00`: the actions of the things beside a
 // channel, used from the talk. The chat driver never hears of them. This only
 // reads. It draws nothing and asks nothing.
 
@@ -16,14 +16,24 @@ const RANK: Record<Level, number> = { read: 1, write: 2, admin: 3 };
 /** What nobody can write in a line, or fill in without knowing the driver. */
 const hidden = ({ holds }: FieldDef): boolean => holds === 'any' || holds === 'blob' || holds === 'secret' || (typeof holds === 'object' && 'many' in holds && ['any', 'blob', 'node'].includes(holds.many as string));
 
+const needed = ({ input }: ActionDef): FieldDef[] => input.filter((field) => field.required);
+/** Its driver lists what people use most at the top. If that wants several
+ * things, the first one that a single line fills goes before it: a sentence for
+ * a calendar, in place of a title and an exact time. */
+function lineFirst(actions: readonly ActionDef[]): readonly ActionDef[] {
+  if (!actions[0] || needed(actions[0]).length < 2) return actions;
+  const line = actions.find((one) => needed(one).length === 1 && needed(one)[0]?.holds === 'text');
+  return line ? [line, ...actions.filter((one) => one !== line)] : actions;
+}
+
 /** Everything that can be written after a slash, the first action of each thing
- * first. Its driver lists what people use most at the top. */
+ * first. */
 export function commandsOf(nodes: readonly Entry[], kindOf: (id: string) => Kind | undefined): Command[] {
   const all = nodes.map((node) => {
     const kind = kindOf(node.kind);
     const mine = node.level === null ? 0 : RANK[node.level];
     const fits = (action: ActionDef) => action.on === null && !action.below && action.needs !== 'read' && RANK[action.needs] <= mine && !action.input.some((field) => field.required && hidden(field));
-    return kind ? kind.actions.filter(fits).map((action): Command => ({ node, kind, action, words: `${node.name} ${action.id}` })) : [];
+    return kind ? lineFirst(kind.actions.filter(fits)).map((action): Command => ({ node, kind, action, words: `${node.name} ${action.id}` })) : [];
   });
   const most = Math.max(0, ...all.map((one) => one.length));
   return Array.from({ length: most }, (_, i) => all.flatMap((one) => one[i] ?? [])).flat();
