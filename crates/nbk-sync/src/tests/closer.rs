@@ -1065,14 +1065,15 @@ fn what_could_not_be_moved_out_is_not_thrown_away() {
     }
 }
 
-/// Dana gives a folder and a file other names and makes new ones with the old names.
-/// The server refuses, because Dana may only read there by now, so the old ones are
+/// Dana gives a folder and a file other names, throws another file away, and makes new
+/// ones with the old names. The server refuses, because Dana may only read there by now, so the old ones are
 /// back under their names.
 #[test]
 fn a_name_that_comes_back_is_there_once() {
     let mut desk = Desk::new();
     let docs = desk.folder(MAC, &id(TOP), "docs");
     let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+    let notes = desk.file(MAC, &id(TOP), "notes.md", "one");
     desk.settle();
     desk.on(DANA).line.plug(false);
     for (node, name) in [(&docs, "papers"), (&plan, "old plan.md")] {
@@ -1085,14 +1086,23 @@ fn a_name_that_comes_back_is_there_once() {
         };
         desk.do_it(DANA, rename).unwrap();
     }
+    let trash = op::Trash {
+        r#ref: notes.into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
     let new = desk.folder(DANA, &id(TOP), "docs");
     desk.file(DANA, &new, "a.md", "a");
     desk.file(DANA, &id(TOP), "plan.md", "new");
+    desk.file(DANA, &id(TOP), "notes.md", "new");
     desk.world().share(TOP, "dana", Some(Level::Read));
     desk.on(DANA).line.plug(true);
     desk.settle();
     let names = desk.names(DANA, &id(TOP));
-    assert_eq!(names, ["docs", "plan (from Dana's PC).md", "plan.md"]);
+    let both = |name: &str| [format!("{name} (from Dana's PC).md"), format!("{name}.md")];
+    let mut right = vec!["docs".to_owned()];
+    right.extend(both("notes").into_iter().chain(both("plan")));
+    assert_eq!(names, right);
     assert_eq!(desk.text(DANA, "/plan.md").unwrap(), "one");
     assert_eq!(desk.text(DANA, "/docs/a.md").unwrap(), "a");
 }

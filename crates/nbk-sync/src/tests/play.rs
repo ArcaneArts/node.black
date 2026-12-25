@@ -116,6 +116,41 @@ impl Actor {
 
     /// Lets the device work, perhaps to its death. Says whether it did anything.
     pub fn step(&mut self) -> Result<bool, String> {
+        let done = self.step_once();
+        if std::env::var("NBK_TRACE").is_ok()
+            && let Some(twice) = self.twice()
+        {
+            faults::trace(&"TWICE", &twice);
+        }
+        done
+    }
+
+    /// Two things with one name in one folder, which may never be. Which of them is
+    /// meant, nobody could say.
+    pub fn twice(&mut self) -> Option<String> {
+        let device = self.device();
+        let read = |c: &rusqlite::Connection| {
+            let mut names = BTreeMap::new();
+            for id in crate::db::all(c, "SELECT id FROM nodes", &[], |r| crate::db::id(r, 0))? {
+                let node = nodes::get(c, &id)?;
+                if !nodes::is_live(c, &id)? || node.is_closed() {
+                    continue;
+                }
+                let place = (node.parent.clone(), nbk_core::name_key(&node.name));
+                if let Some(other) = names.insert(place, node.id.clone()) {
+                    let waits = crate::waiting::of_node(c, &id)?;
+                    return Ok(Some(format!(
+                        "{} and {other} are both {:?} in {:?}, {waits:?}",
+                        node.id, node.name, node.parent
+                    )));
+                }
+            }
+            Ok(None)
+        };
+        device.it.db.read(read).unwrap()
+    }
+
+    fn step_once(&mut self) -> Result<bool, String> {
         let device = self.device();
         faults::WHO.set(self.name);
         match catch_unwind(AssertUnwindSafe(|| device.step())) {
@@ -683,6 +718,9 @@ impl Play {
         let mut fields = BTreeSet::new();
         for who in 0..self.actors.len() {
             self.compare(who)?;
+            if let Some(twice) = self.actors[who].twice() {
+                return Err(format!("on {}: {twice}", self.actors[who].name));
+            }
             let (name, device) = (self.actors[who].name, self.actors[who].device());
             for (_, note) in device.status().map_err(|e| e.to_string())?.notes {
                 match note {
