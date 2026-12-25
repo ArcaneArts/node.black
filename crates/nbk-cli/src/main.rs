@@ -3,9 +3,11 @@
 
 mod demo;
 mod drivers;
+mod import;
 mod keep;
 mod limits;
 mod serve;
+mod there;
 
 use clap::{Parser, Subcommand};
 use std::process::ExitCode;
@@ -26,6 +28,9 @@ enum What {
     /// Starts a server on Tidewater, a made-up organization to try things on. It
     /// prints who can sign in, and keeps what you do there.
     Demo(demo::Demo),
+    /// Brings in what another service gave you when you took your things out:
+    /// Slack or Trello. It says what is in it, and nothing is made twice.
+    Import(import::Import),
 }
 
 fn main() -> ExitCode {
@@ -35,6 +40,7 @@ fn main() -> ExitCode {
     let done = match Cli::parse().what {
         What::Serve(serve) => serve.run(),
         What::Demo(demo) => demo.run(),
+        What::Import(import) => import.run(),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

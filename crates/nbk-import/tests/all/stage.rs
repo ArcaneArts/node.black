@@ -159,25 +159,6 @@ impl Stage {
         }
     }
 
-    /// The program ends when there is nothing to do, and starts again.
-    pub async fn again(self) -> Self {
-        let Self {
-            core,
-            tree,
-            dana,
-            folder,
-        } = self;
-        drop((core, tree));
-        closed(folder.path()).await;
-        let (tree, core) = open(folder.path());
-        Self {
-            core,
-            tree,
-            dana,
-            folder,
-        }
-    }
-
     pub async fn run(&self, who: &Caller, id: &str, input: Value) -> Result<Value> {
         let answer = self.core.run(who, Op::parse(id, input)?.into()).await?;
         Ok(serde_json::to_value(answer).unwrap())
