@@ -93,6 +93,53 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'tree: something new is named first and made after, and Escape leaves nothing', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      const name = page.getByRole('treegrid').getByRole('textbox', { name: 'Name' });
+      const add = async () => { await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByRole('menuitem', { name: 'Folder', exact: true }).click(); await name.waitFor(); };
+      await add();
+      await page.keyboard.type('oars');
+      await page.keyboard.press('Enter');
+      await page.locator(row('oars')).waitFor();
+      await page.locator('.nb-panel').getByText('Sam added oars').waitFor();
+      same(await page.locator('.nb-panel').getByText(/renamed/).count(), 0, 'renamed');
+      same(await page.locator('[role=row][aria-selected=true] b').innerText(), 'oars', 'chosen row');
+      const before = await page.locator('[role=row]').count();
+      await add();
+      await page.keyboard.type('sails');
+      await page.keyboard.press('Escape');
+      await name.waitFor({ state: 'detached' });
+      same(await page.locator('[role=row]').count(), before, 'rows after Escape');
+      // The name it starts with is fine too.
+      await add();
+      await page.keyboard.press('Enter');
+      await page.locator(row('new folder')).waitFor();
+      // None of it needs the server before there is a name.
+      await plug(page, false);
+      await add();
+      await page.keyboard.type('ropes');
+      await page.keyboard.press('Enter');
+      await page.locator(row('ropes')).getByText('Waiting to send').waitFor();
+      await plug(page, true);
+      await page.locator(row('ropes')).getByText('Waiting to send').waitFor({ state: 'detached' });
+      await page.locator(row('ropes')).waitFor();
+    },
+  },
+  {
+    name: 'tree: a picture that is damaged has the mark of its kind, in the list, beside it and as a picture', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      const data = await page.evaluateHandle(() => { const all = new DataTransfer(); all.items.add(new File(['not a picture'], 'damaged.png', { type: 'image/png' })); return all; });
+      await page.dispatchEvent('.nb-screen', 'dragenter', { dataTransfer: data });
+      await page.dispatchEvent('.nb-screen', 'drop', { dataTransfer: data });
+      await page.locator(row('damaged.png')).locator('.nb-thumb svg').waitFor();
+      await page.locator(row('damaged.png')).click();
+      await page.locator('.nb-panel .nb-look[data-as=mark] svg').waitFor();
+      await page.getByRole('button', { name: 'Show as pictures' }).click();
+      await page.getByRole('option', { name: 'damaged.png' }).locator('.nb-tile-cover svg').waitFor();
+      same(await page.evaluate(() => [...document.querySelectorAll('img')].filter((one) => one.complete && one.naturalWidth === 0).length), 0, 'broken pictures');
+    },
+  },
+  {
     name: 'tree: enter opens, back returns to the same row', at: '/at/projects/api', on: desktop,
     async run(page) {
       await page.locator(row('contracts')).dblclick();

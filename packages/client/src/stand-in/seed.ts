@@ -75,6 +75,8 @@ cargo run
 const BUDGET = '# Budget\n\nThe roof comes first. Everything else waits until we know what the roof costs.\n';
 
 const field = (id: string, name: string, holds: FieldDef['holds'], required = false): FieldDef => ({ id, name, holds, required, indexed: false, worked_out: false });
+/** What a search finds in a PDF of four pages. */
+const LEASE = ['\fPage 1', 'Lease of the boathouse and the north pier', 'Between the harbor office and Tidewater, for the year 2026.', '\fPage 2', 'The rent is due on the first of each month. It covers water and the crane, and does not cover power.', '\fPage 3', 'Tidewater may put up signs, moor up to eleven boats, and use the slipway between sunrise and sunset.', '\fPage 4', 'Either side can end the lease with three months of notice. The harbor master settles what is not written here.'].join('\n');
 const kind = (id: string, name: string, more: Partial<Kind> = {}): Kind => ({ id, name, backing: 'owned', sync: 'file', extensions: [], records: [], actions: [], activity: [], runners: [], provides: [], notices: [], live: [], defined_by: null, holds_nodes: false, settings: [], tucked: false, copy_last: [], ...more });
 
 /** The kinds in the organization, and what one of them can do. Bring your own
@@ -162,7 +164,7 @@ export function tidewater(now: number = THEN): World {
       }),
       file('readme', 'README.md', 'api', 'sam', ago(4, DAY), 1_200, { text: README }),
       folder('contracts', 'contracts', 'api', 'dana', ago(20, DAY), { limited: true, shares: { claude: share('read', { only_here: true }) } }),
-      file('lease', 'lease 2026.pdf', 'contracts', 'dana', ago(20, DAY), 2_300_000, { versions: [{ by: 'dana', at: ago(33, DAY), said: 'added it' }, { by: 'dana', at: ago(20, DAY), said: 'replaced it with the signed copy' }] }),
+      file('lease', 'lease 2026.pdf', 'contracts', 'dana', ago(20, DAY), 2_300_000, { scraped: LEASE, versions: [{ by: 'dana', at: ago(33, DAY), said: 'added it' }, { by: 'dana', at: ago(20, DAY), said: 'replaced it with the signed copy' }] }),
       file('insurance', 'insurance.pdf', 'contracts', 'dana', ago(31, DAY), 910_000),
       folder('interviews', 'interviews', 'api', 'sam', ago(4, HOUR)),
 

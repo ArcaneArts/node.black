@@ -25,7 +25,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
 - Emoji of your own are not there yet.
 - A thread shows its latest 1,000 replies.
-- An AI that writes on somebody's own account is not marked on screen yet. The driver knows it.
+- A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 - The menu of a channel lists everything its driver can do, also what the page does by itself.
 
@@ -158,7 +158,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
 - What a driver lists and does not store, such as the files in a repository, is not in the index. A repository has its own search for code.
-- Comments are not found yet.
 - If somebody's account is turned off while the index is being made, their personal records are read after the next start.
 
 ## The tree
@@ -167,10 +166,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
 - A comment on a file in a repository does not follow the file when that gets another name.
-- What people say in comments is not found by the search yet.
 - Whoever writes a comment on something in a repository or a table is the only one who hears of the first answer. The core does not know who wrote a line of code.
 - What a driver started in a folder cannot be stopped. After five minutes the core gives up on it, and looks at the folder again 20 seconds and 10 minutes later.
-- A runner in a node with a folder of its own keeps everybody else from changing it until it is done.
+- A runner in a node with a folder of its own keeps everybody else from changing it until it is done, unless it says that it only reads the folder.
+- A runner beside the others starts again whenever something is pushed. If pushes come faster than it is done, it never gets to the end.
+- Nothing in the program makes backups yet. When it does, it has to keep a folder still the way settling does (`Inner::still`).
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
 - A folder's size counts what is in its trash, also for people for whom that is gone. The size of a node counts drafts, so others can see that somebody has one and how long it is.
 - Somebody with Write can move something to a folder where a friend is Admin. The friend can share it with themselves there, and keeps that when it is moved back.
@@ -243,6 +243,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
 - What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
+- A device that was cut off by mistake has to be told again what to always sync.
+- A device that is never online again never hears that it was cut off, and keeps what it has.
 - Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
 - After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
