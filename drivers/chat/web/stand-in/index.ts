@@ -37,6 +37,7 @@ function send(input: Record<string, unknown>, { records, me, now, newId }: Actin
   const root = inside?.fields.thread ? messages.find((one) => one.id === inside.fields.thread) : inside;
   const fields = {
     from: me, at: now, n, text, ...some('mentions', mentions), ...some('calls', calls), ...(answered && { answers: answered.id }),
+    ...some('options', list(input.options)), ...(input.many === true && { many: true }), ...(input.until !== undefined && { until: input.until }),
     ...some('files', list(input.files)), ...some('blobs', list(input.blobs)), ...(Array.isArray(input.attached) && { attached: input.attached }), ...(list(input.files).length + list(input.blobs).length > 0 && { filed: n }),
     ...(root ? { thread: root.id, spot: spot(root.id, n) } : { line: n }),
   };
@@ -67,6 +68,18 @@ function act({ action, on, input }: Does, cx: Acting): Out {
       const root = records.find((one) => one.kind === 'message' && one.id === on?.fields.thread);
       return on ? { changes: [patch('message', on.id, { text: '', gone: now, gone_by: me, mentions: null, calls: null, edited: null, answers: null }), ...(root ? [patch('message', root.id, { replies: num(root.fields.replies) - 1 })] : [])], said: 'deleted a message' } : {};
     }
+    case 'poll': return send({ ...input, text: input.question }, cx);
+    case 'vote': {
+      if (!on) return {};
+      const id = `${on.id}.${me}`;
+      const picks = Array.isArray(input.picks) ? input.picks : [];
+      if (picks.length > 0) return { changes: [put('vote', id, { message: on.id, n: on.fields.n, user: me, picks })], said: 'voted in a poll' };
+      return records.some((one) => one.kind === 'vote' && one.id === id) ? { changes: [{ remove: { kind: 'vote', id } }] } : {};
+    }
+    case 'close': return on ? { changes: [patch('message', on.id, { closed: now, until: null })], said: 'closed a poll' } : {};
+    case 'later': { const id = cx.newId(); return { changes: [put('later', id, input)], reply: { id, at: input.at } }; }
+    case 'cancel': return on ? { changes: [{ remove: { kind: 'later', id: on.id } }] } : {};
+    case 'save': return on ? { changes: [put('saved', on.id, { at: now, ...input })] } : {};
     case 'pin': return on ? { changes: [patch('message', on.id, input.on === false ? { pinned: null, pinned_by: null } : { pinned: now, pinned_by: me })], said: input.on === false ? 'took down a pinned message' : 'pinned a message' } : {};
     case 'react': {
       if (!on) return {};

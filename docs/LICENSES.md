@@ -48,7 +48,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [tempfile](https://github.com/Stebalien/tempfile) | MIT or Apache-2.0 | Folders and files that remove themselves, and uploads on their way in |
 | [thiserror](https://github.com/dtolnay/thiserror) | MIT or Apache-2.0 | Error types |
 | [tokio](https://tokio.rs) | MIT | Waiting for many things at once |
-| [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) | MIT | The connection that stays open, in the apps |
+| [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) | MIT | The connection that stays open, in the apps and in devices |
 | [unicode-normalization](https://github.com/unicode-rs/unicode-normalization) | MIT or Apache-2.0, and Unicode-3.0 | Telling when two names are the same |
 | [url](https://github.com/servo/rust-url), `percent-encoding` | MIT or Apache-2.0 | Reading and writing addresses |
 | [webauthn-rs](https://github.com/kanidm/webauthn-rs), `uuid` | MPL-2.0, MIT or Apache-2.0 | Checking passkeys. No OpenSSL since 0.6. |

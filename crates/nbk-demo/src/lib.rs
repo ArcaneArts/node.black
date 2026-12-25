@@ -14,8 +14,10 @@ mod clock;
 pub mod exports;
 mod folder;
 mod large;
+mod letter;
 mod make;
 mod parts;
+mod post;
 mod script;
 mod when;
 
@@ -25,9 +27,11 @@ pub use large::{Large, Much};
 
 use jiff::tz::TimeZone;
 use nbk_tree::Tree;
+use post::Post;
 use script::{Script, Stage};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::time::Duration;
 use when::When;
 
 /// What went wrong.
@@ -120,7 +124,7 @@ pub async fn read_for_search(tree: &Tree) {
 
 /// Fills an empty organization, and adds much of something if that is asked for.
 /// `clock` has to be the clock of that tree, and `password` what the doors keep
-/// for [`PASSWORD`].
+/// for [`PASSWORD`]. For one with mail in it, use [`Demo`].
 ///
 /// If this ends in an error, there is half an organization. Throw it away.
 pub async fn fill(
@@ -130,17 +134,74 @@ pub async fn fill(
     large: &[Large],
     password: &str,
 ) -> Result<Filled> {
+    fill_with(tree, clock, size, large, None, password).await
+}
+
+/// The same, with inboxes if there is a mail server.
+pub(crate) async fn fill_with(
+    tree: &Tree,
+    clock: &Clock,
+    size: Size,
+    large: &[Large],
+    post: Option<&Post>,
+    password: &str,
+) -> Result<Filled> {
     let when = When::new(clock.now(), TimeZone::system());
     // The real time comes back when this ends, whether it worked or not.
     let _borrowed = clock.borrow();
     clock.set(when.at(parts::people::FOUNDED, 9, 5));
     let mut stage = Stage::found(tree, when.clone(), password, "Tidewater", "Dana").await?;
-    let mut script = Script::new(when.clone(), size, stage.kinds("dana").await?);
+    let kinds = stage.kinds("dana").await?;
+    let post = post.filter(|_| kinds.contains("inbox"));
+    let mut script = Script::new(when.clone(), size, kinds.clone());
     parts::write(&mut script);
+    if let Some(post) = post {
+        post.deliver(&when);
+        parts::mail::write(&mut script, post.ports());
+    }
     script.play(&mut stage, clock).await?;
     clock.set(when.start());
     large::add(&mut stage, large, clock, when.start()).await?;
+    if post.is_some() {
+        // Fetching mail takes real time, so from here on it is the real time.
+        clock.set_real();
+        let tended = tree.clone();
+        let tending = tokio::spawn(async move { tended.tend().await });
+        let here = mail_is_here(&stage).await;
+        // Without the letters there is nothing to sort. They come later then.
+        let sorted = match here {
+            true => {
+                let when = When::new(clock.now(), TimeZone::system());
+                let mut script = Script::new(when, size, kinds);
+                parts::mail::sort(&mut script);
+                script.play(&mut stage, clock).await
+            }
+            false => Ok(()),
+        };
+        tending.abort();
+        let _ = tending.await;
+        sorted?;
+    }
     Ok(Filled {
         claude: stage.keys.get("claude").cloned().unwrap_or_default(),
     })
+}
+
+/// Waits until every inbox has fetched its mail, for a minute at most.
+async fn mail_is_here(stage: &Stage) -> bool {
+    let fetched = async |who: &str, path: &str| {
+        let account = stage.record(who, path, "account", "account").await;
+        account.is_ok_and(|account| account["fields"]["state"] == "fine")
+    };
+    for _ in 0..600 {
+        let mut all = true;
+        for (who, path) in parts::mail::inboxes() {
+            all = all && fetched(who, path).await;
+        }
+        if all {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    false
 }

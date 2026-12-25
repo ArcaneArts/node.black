@@ -31,7 +31,7 @@ What is left out of your file is counted and listed, before and after.
 
 Whoever is in the file has no account here, and we do not guess. So people stay names: on a message with an empty ring in place of a face, and in Trello as a column of names. Somebody here with the same name is somebody else.
 
-**Nobody can put words in somebody's mouth with this.** A file can say anything. So everything says that it was brought in, by whom and from where, on screen and in the activity list. A text from outside cannot mention anybody here or lead to anything here, and nobody can change it afterwards.
+**Nobody can put words in somebody's mouth with this.** A file can say anything. So a message says that it was brought in, by whom and from where, on screen and in the activity list, and nobody can change it afterwards. Everything else, such as a page or a card, is made by whoever brings it in, and its history says so. A text from outside cannot mention anybody here or lead to anything here.
 
 ## What was private stays private
 

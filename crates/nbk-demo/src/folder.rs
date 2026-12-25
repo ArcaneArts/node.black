@@ -3,7 +3,8 @@
 //! Clearing removes everything in a folder, so it only ever happens to one that
 //! was empty when the demo took it, and that has our mark in it.
 
-use crate::{Clock, Error, Filled, Large, Result, Size, fill};
+use crate::post::Post;
+use crate::{Clock, Error, Filled, Large, Result, Size, fill_with};
 use nbk_tree::Tree;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, TryLockError};
@@ -23,12 +24,17 @@ struct Mark {
     size: Size,
     #[serde(default)]
     large: Vec<Large>,
+    /// The ports of the mail server, which every inbox remembers.
+    #[serde(default)]
+    mail: Option<(u16, u16)>,
     /// Null until it was filled to the end.
     filled: Option<Filled>,
 }
 
 /// The demo, in its folder.
 pub struct Demo {
+    /// Runs for as long as this is here.
+    post: Option<Post>,
     folder: PathBuf,
     mark: Mark,
     clock: Clock,
@@ -80,11 +86,13 @@ impl Demo {
                         .into(),
                     size,
                     large: large.to_vec(),
+                    mail: None,
                     filled: None,
                 }
             }
         };
         let demo = Self {
+            post: None,
             folder,
             mark,
             clock: Clock::new(),
@@ -151,12 +159,31 @@ impl Demo {
         self.mark.filled.as_ref()
     }
 
+    /// Starts the mail server, with everything that was in it before. Call this
+    /// before filling, or there will be no inboxes. A demo that was made without
+    /// mail stays without.
+    pub async fn open_mail(&mut self) -> Result<()> {
+        if self.mark.filled.is_some() && self.mark.mail.is_none() {
+            return Ok(());
+        }
+        let post = Post::open(&self.folder.join("mail"), self.mark.mail).await?;
+        self.mark.mail = Some(post.ports());
+        self.post = Some(post);
+        self.write()
+    }
+
+    /// Whether there is a mail server.
+    pub fn has_mail(&self) -> bool {
+        self.post.is_some()
+    }
+
     /// Fills the tree in this folder, unless that was done before. `password` is
     /// what the doors keep for [`PASSWORD`](crate::PASSWORD).
     pub async fn fill(&mut self, tree: &Tree, password: &str) -> Result<&Filled> {
         if self.mark.filled.is_none() {
             let Mark { size, large, .. } = &self.mark;
-            let filled = fill(tree, &self.clock, *size, large, password).await?;
+            let post = self.post.as_ref();
+            let filled = fill_with(tree, &self.clock, *size, large, post, password).await?;
             self.mark.filled = Some(filled);
             self.write()?;
         }

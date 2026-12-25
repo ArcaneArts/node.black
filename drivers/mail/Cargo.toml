@@ -21,10 +21,11 @@ tokio = { workspace = true, features = ["io-util", "time"] }
 
 [dev-dependencies]
 nbk-driver-test.workspace = true
+nbk-tree-test.workspace = true
 nbk-mail-testserver = { path = "testserver" }
 nbk-store.workspace = true
 tempfile.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [lints]
 workspace = true

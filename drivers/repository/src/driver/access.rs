@@ -5,9 +5,11 @@
 //! rules hold for a push and for every action that moves a branch.
 
 use super::kind::RULE;
-use crate::git::{RefChange, Repo};
+use super::tips::HEADS;
+use crate::git::{Id, RefChange, Repo};
 use nbk_driver::*;
 
+#[derive(PartialEq)]
 struct Rule {
     branches: String,
     keep_history: bool,
@@ -33,6 +35,7 @@ pub struct Gate {
 }
 
 /// The rules that hold for one person.
+#[derive(PartialEq)]
 pub struct Rules(Vec<Rule>);
 
 impl Rules {
@@ -95,7 +98,21 @@ impl Rules {
         };
         for rule in self.on(branch) {
             match (change.old, change.new) {
-                (_, None) if rule.keep => return Err(format!("{branch} cannot be removed")),
+                // Or somebody could remove it and make it again with anything in
+                // it.
+                (Some(_), None) if rule.keep || rule.keep_history || rule.through_pull => {
+                    return Err(format!("{branch} cannot be removed"));
+                }
+                (None, Some(new)) if rule.through_pull => match self.is_settled(repo, new) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        return Err(format!(
+                            "{branch} changes through a pull request, so it has to start from \
+                             a commit that is on the main branch or another protected one"
+                        ));
+                    }
+                    Err(e) => return Err(e.to_string()),
+                },
                 (Some(_), Some(_)) if rule.through_pull => {
                     return Err(format!("{branch} changes through a pull request"));
                 }
@@ -108,6 +125,26 @@ impl Rules {
             }
         }
         Ok(())
+    }
+
+    /// Whether a commit is somewhere already where not everybody can put
+    /// something: on the main branch, or on one that only changes through a pull
+    /// request. Which one is the main branch is for an Admin to say. In a new
+    /// repository, everything is fine.
+    fn is_settled(&self, repo: &Repo, commit: Id) -> crate::git::Result<bool> {
+        let main = repo.default_branch()?;
+        let mut new = true;
+        for (name, tip) in repo.refs()? {
+            let Some(branch) = name.strip_prefix(HEADS) else {
+                continue;
+            };
+            new = false;
+            let counts = branch == main || self.on(branch).any(|rule| rule.through_pull);
+            if counts && repo.is_part_of(commit, tip)? {
+                return Ok(true);
+            }
+        }
+        Ok(new)
     }
 
     /// The same, for an action.
