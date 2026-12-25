@@ -72,6 +72,7 @@
 .nb-letter-main > svg { color: var(--muted); transition: rotate 240ms var(--ease); }
 .nb-letter[data-open] .nb-letter-main > svg { rotate: 180deg; }
 .nb-letter-main .nb-ago { font-size: 13px; }
+.nb-letter-body > * + * { margin-top: 12px; }
 .nb-letter-body { max-width: 720px; padding: 6px 12px 26px 56px; line-height: 1.55; overflow-wrap: anywhere; }
 @media (hover: hover) { .nb-letter-main:enabled:hover { background: var(--fill-1); } }
 @media (max-width: 699px) { .nb-letter-body { padding-left: 12px; font-size: 16px; } .nb-said-body { font-size: 16px; line-height: 22px; } .nb-reactions button { height: 32px; padding: 0 11px; font-size: 14px; border-radius: 16px; } }

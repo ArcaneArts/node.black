@@ -1,0 +1,28 @@
+// What mail brings to the screen: an inbox in the tree, and the Mail app, which
+// shows every inbox somebody can open.
+
+import { driver } from '@node-black/app';
+import type { Status } from '@node-black/client';
+import { Inbox, Mail } from 'lucide-react';
+
+const stat = (status: Status, id: string): number => status.stats.find((one) => one.id === id)?.count ?? 0;
+
+export default driver({
+  id: 'mail',
+  kinds: {
+    inbox: {
+      icon: Inbox,
+      look: () => import('./src/look.tsx'),
+      now: (status) => (stat(status, 'unread') > 0 ? { tone: 'quiet', text: `${stat(status, 'unread')} unread` } : undefined),
+      adds: { label: 'Inbox', name: 'inbox' },
+    },
+  },
+  apps: [{
+    id: 'mail',
+    name: 'Mail',
+    icon: Mail,
+    finds: { kind: 'inbox' },
+    screen: () => import('./src/app.tsx'),
+    count: (all) => ({ count: all.reduce((sum, { status }) => sum + stat(status, 'unread'), 0) }),
+  }],
+});
