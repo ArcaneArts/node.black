@@ -223,6 +223,14 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
 - While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.
 
+## Command line
+
+- The key is in a file for its owner alone, and not in the keychain of the computer.
+- A shell completes commands and options, but not paths on the server.
+- `nbk do` takes a password for an action as text, so it stays in the history of the shell.
+- `nbk put` and `nbk get` take one file, not a whole folder. The desktop app keeps folders in step.
+- Never tried on Windows.
+
 ## Tables
 
 - Sorting or filtering by a formula, a count or people reads every row. See the README of the driver for how long that takes.

@@ -350,6 +350,7 @@ impl Rm {
     pub fn run(self) -> Result<()> {
         let trash = op::Trash {
             r#ref: target(&self.at)?,
+            base: None,
         };
         let done = run(&self.how.there.remote()?, trash.into()).map_err(words)?;
         let how = "nbk op list_trash shows it, and nbk op restore brings it back";

@@ -25,13 +25,13 @@ pub fn moment(text: &str) -> Option<Time> {
         return Some(time.as_millisecond());
     }
     let here: jiff::civil::DateTime = text.parse().ok()?;
-    let zoned = here.to_zoned(jiff::tz::TimeZone::system()).ok()?;
+    let zoned = here.to_zoned_datetime(jiff::tz::TimeZone::system()).ok()?;
     Some(zoned.timestamp().as_millisecond())
 }
 
 fn time(at: Time) -> String {
     let at = jiff::Timestamp::from_millisecond(at).unwrap_or_default();
-    let here = at.to_zoned(jiff::tz::TimeZone::system());
+    let here = at.to_zoned_datetime(jiff::tz::TimeZone::system());
     here.strftime("%Y-%m-%d %H:%M").to_string()
 }
 
