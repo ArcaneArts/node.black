@@ -479,7 +479,7 @@ impl Put<'_> {
             self.look_again();
             return Ok(Went::Later);
         }
-        if self.is_known(want)? && !careless() {
+        if self.is_known(want)? {
             self.look_again();
             return Ok(Went::Later);
         }
@@ -534,7 +534,8 @@ impl Put<'_> {
                 continue;
             };
             let now = self.it.disk.look(&from).map_err(|e| Error::io(&from, &e))?;
-            if !now.is_some_and(|now| row.seen.is_none_or(|was| was.file == now.file)) {
+            let same = now.is_some_and(|now| row.seen.is_none_or(|was| was.file == now.file));
+            if !same {
                 self.look_again();
                 continue;
             }
@@ -564,13 +565,11 @@ impl Put<'_> {
         let now = self.it.disk.look(&from).map_err(|e| Error::io(&from, &e))?;
         let same = |now: &super::Seen| row.seen.is_none_or(|was| was.file == now.file);
         if !now.is_some_and(|now| same(&now)) {
-            #[cfg(test)]
-            crate::tests::faults::trace(&"not what was", &(row, now));
             self.look_again();
             return Ok(Went::Later);
         }
         let there = self.it.disk.look(&to).map_err(|e| Error::io(&to, &e))?;
-        if there.is_none() && self.is_known(want)? && !careless() {
+        if there.is_none() && self.is_known(want)? {
             // What was there is gone, and nobody has found out yet where it went.
             self.look_again();
             return Ok(Went::Later);
@@ -580,8 +579,6 @@ impl Put<'_> {
             Ok(()) => return self.renamed(want, row, &to),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
             Err(e) => {
-                #[cfg(test)]
-                crate::tests::faults::trace(&"cannot rename", &(row, &e));
                 self.about(want, Err::<(), _>(e))?;
                 return self.give_up(row);
             }
@@ -612,7 +609,7 @@ impl Put<'_> {
     fn unpark(&mut self, want: &Want, row: &Row, aside: &Path) -> Result<Went> {
         if let Some(folder) = self.path(&want.parent)? {
             let to = folder.join(&want.name);
-            let free = !self.is_known(want)? || careless();
+            let free = !self.is_known(want)?;
             if free && self.it.disk.rename(aside, &to).is_ok() {
                 return self.renamed(want, row, &to);
             }
@@ -803,7 +800,7 @@ impl Put<'_> {
         };
         let path = folder.join(&want.name);
         let there = self.it.disk.look(&path).map_err(|e| Error::io(&path, &e))?;
-        if there.is_some() || self.is_known(want)? && !careless() {
+        if there.is_some() || self.is_known(want)? {
             // Somebody has something there that we have to look at first, or took
             // away what was there.
             self.look_again();
@@ -882,11 +879,6 @@ impl Put<'_> {
         disk.remove_file(&new).map_err(|e| Error::io(&new, &e))?;
         Ok(done)
     }
-}
-
-/// Whether to do it wrong in a test.
-fn careless() -> bool {
-    broken!("takes a place that something of ours is missing from")
 }
 
 /// Whether a new folder has nothing in it that could be kept in step, although it

@@ -131,12 +131,11 @@ impl Inner {
         let still = from.look().map_err(about)?.untouched(seen);
         let there = disk.look(path).map_err(about)?;
         let same = there.is_some_and(|now| now.untouched(seen));
-        if !(still && same && done.1 == seen.bytes)
-            && !broken!("reads a file that is being written")
-        {
-            return Err(busy());
+        let whole = still && same && done.1 == seen.bytes;
+        match whole || broken!("reads a file that is being written") {
+            true => Ok(done),
+            false => Err(busy()),
         }
-        Ok(done)
     }
 }
 

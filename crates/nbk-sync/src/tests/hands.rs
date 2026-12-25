@@ -251,7 +251,7 @@ impl Hands {
                 let to = folder.join(name);
                 let taken = fs::symlink_metadata(&to).is_ok();
                 let only_letters = from.parent() == to.parent()
-                    && from.as_os_str().to_ascii_lowercase() == to.as_os_str().to_ascii_lowercase();
+                    && from.as_os_str().eq_ignore_ascii_case(to.as_os_str());
                 if (taken && !only_letters) || to.starts_with(&from) && to != from {
                     return;
                 }

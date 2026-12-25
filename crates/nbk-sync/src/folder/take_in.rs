@@ -18,14 +18,17 @@ use std::path::PathBuf;
 /// them aside.
 type Contents = (String, u64, bool);
 
+/// Something that is somewhere else now: what it was, the folder it is in, its name,
+/// what it is, and what is in it if that is different too.
+type Moved = (Row, NodeId, String, Option<Seen>, Option<Contents>);
+
 /// What was found on the disk.
 #[derive(Default)]
 pub(crate) struct Found {
     /// Files that somebody wrote to, or that were put in the place of one.
     pub changed: Vec<(Row, Seen, String, u64, bool)>,
-    /// What is somewhere else now: the folder, the name, and what is in it if
-    /// that is different too.
-    pub moved: Vec<(Row, NodeId, String, Option<Seen>, Option<Contents>)>,
+    /// What is somewhere else now.
+    pub moved: Vec<Moved>,
     /// New folders: an ID for each, the folder it is in, and its name.
     pub folders: Vec<(NodeId, NodeId, String, Seen)>,
     /// New files.

@@ -158,7 +158,8 @@ pub(crate) fn come_back(tx: &Tx<'_>, here: &Here) -> Result<()> {
         // Made in there and moved out again, so it never has to go in there.
         let left =
             !told && matches!(wait.what, What::Make { .. }) && node.parent.as_ref() != Some(into);
-        if !left && !(told && matches!(wait.what, What::Move { .. })) {
+        let went_in = told && matches!(wait.what, What::Move { .. });
+        if !left && !went_in {
             continue;
         }
         let mut stuck = None;

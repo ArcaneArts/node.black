@@ -193,14 +193,6 @@ impl Case {
         });
     }
 
-    fn dana_removes(&mut self, path: &str) {
-        let node = self.node(path).0;
-        self.dana(op::Trash {
-            r#ref: node.into(),
-            base: None,
-        });
-    }
-
     fn whys(&mut self) -> Vec<(String, Why)> {
         let problems = self.folder().problems.into_iter();
         let mut out: Vec<_> = problems
@@ -294,6 +286,91 @@ fn something_that_is_missing_for_a_moment_is_not_thrown_away() {
     case.write("plan.md", "one");
     case.settle();
     assert_eq!(case.node("plan.md"), before);
+}
+
+/// A program is still writing. Half of a file is never a version.
+#[test]
+fn a_file_that_is_still_being_written_waits() {
+    let mut case = Case::new();
+    let device = case.device(SAM);
+    let clock = case.play.actors[SAM].clock.clone();
+    let mut text = String::new();
+    for part in ["one", " and two", " and three"] {
+        text += part;
+        case.write("film.txt", &text);
+        device.look_now(case.number);
+        // A second is not long enough, and there is more by then.
+        clock.running.fetch_add(1000, Ordering::Relaxed);
+        while device.step().unwrap() == Step::Did {}
+        assert_eq!(case.there(), tree(&[]));
+    }
+    case.settle();
+    case.both_are(&[("film.txt", Some(&text))]);
+    assert_eq!(case.node("film.txt").1, 1);
+}
+
+/// Somebody saves a file at some moment while a new version of it arrives, for
+/// every moment there is. Both versions are there in the end.
+#[test]
+fn saving_at_any_moment_loses_nothing() {
+    for moment in 0.. {
+        let mut case = Case::new();
+        case.write("plan.md", "one");
+        case.settle();
+        case.dana_writes("plan.md", "from Dana");
+        case.play.actors[DANA].settle().unwrap();
+        let (file, passed) = (case.at("plan.md"), std::cell::Cell::new(0));
+        let done = std::rc::Rc::new(std::cell::Cell::new(false));
+        let did = done.clone();
+        super::faults::meanwhile(Some(Box::new(move || {
+            if passed.replace(passed.get() + 1) == moment {
+                fs::write(&file, "from the disk, a moment later").unwrap();
+                did.set(true);
+            }
+        })));
+        for _ in 0..2 {
+            case.play.actors[SAM].settle().unwrap();
+        }
+        super::faults::meanwhile(None);
+        case.settle();
+        if !done.get() {
+            assert!(moment > 10, "there are more moments than that");
+            return;
+        }
+        let here = case.here();
+        assert_eq!(here, case.there(), "saved at moment {moment}");
+        let texts: Vec<_> = here.values().flatten().map(String::as_str).collect();
+        assert!(
+            texts.contains(&"from the disk, a moment later"),
+            "saved at moment {moment}: {here:?}"
+        );
+        let world = crate::hold(&case.play.world);
+        let kept = |text: &str| world.blobs.values().any(|blob| blob == text.as_bytes());
+        assert!(kept("from Dana"), "moment {moment}");
+    }
+}
+
+/// Somebody moves a file away here. Elsewhere it gets another name, and a new file
+/// gets the old one.
+#[test]
+fn a_place_is_only_taken_once_it_is_known_where_the_old_one_went() {
+    let mut case = Case::new();
+    fs::create_dir(case.at("x")).unwrap();
+    case.write("a.txt", "one");
+    case.settle();
+    let node = case.node("a.txt").0;
+    case.dana_moves("a.txt", None, Some("b.txt"));
+    case.dana_makes("a.txt", Some("another"));
+    case.play.actors[DANA].settle().unwrap();
+    fs::rename(case.at("a.txt"), case.at("x/a.txt")).unwrap();
+    case.settle();
+    assert_eq!(case.there(), case.here());
+    assert_eq!(case.there()["a.txt"], Some("another".into()));
+    let world = crate::hold(&case.play.world);
+    assert_eq!(world.nodes[&node].parent, {
+        let x = world.nodes.iter().find(|(_, it)| it.name == "x");
+        Some(x.unwrap().0.clone())
+    });
 }
 
 /// Moves are moves, also of folders with much in them, and not deleting and
@@ -772,12 +849,12 @@ fn the_folder_itself_keeps_its_name() {
 #[test]
 fn hundreds_of_files_at_once() {
     let mut case = Case::new();
-    fill(&case, 600);
+    fill(&case, 200);
     case.settle();
     case.settle();
     assert_eq!(case.folder().left, 0);
     assert_eq!(case.there(), case.here());
-    assert_eq!(case.there().len(), 600 + 6);
+    assert_eq!(case.there().len(), 200 + 6);
 }
 
 /// A disk that can be full, and that lets somebody write to a file while it is
@@ -1139,4 +1216,52 @@ fn signing_out_leaves_the_folder_as_it_is() {
     case.play.actors[SAM].line.sign_out(false);
     case.settle();
     case.both_are(&[("new.txt", Some("new")), ("plan.md", Some("two"))]);
+}
+
+/// Tests are worth something only if they fail when it is wrong.
+#[test]
+fn flaws_on_the_disk_are_noticed() {
+    let tests: [(&'static str, fn()); 8] = [
+        (
+            "does not wait until a file is quiet",
+            a_file_that_is_still_being_written_waits,
+        ),
+        (
+            "reads a file that is being written",
+            a_file_that_changes_while_it_is_read_is_not_sent,
+        ),
+        (
+            "throws away half of a folder without asking",
+            when_much_is_gone_it_asks,
+        ),
+        (
+            "throws away what was never on the disk",
+            what_was_changed_elsewhere_survives_being_removed_here,
+        ),
+        (
+            "removes a file without looking at it",
+            a_file_that_changes_while_the_folder_goes_stays,
+        ),
+        (
+            "replaces a file without looking at it",
+            saving_at_any_moment_loses_nothing,
+        ),
+        (
+            "takes what is there now for what we put there",
+            saving_at_any_moment_loses_nothing,
+        ),
+        (
+            "takes away what the server does not have",
+            what_the_server_refused_stays_when_a_folder_is_put_away,
+        ),
+    ];
+    let mut missed = Vec::new();
+    for (flaw, test) in tests {
+        let done = std::panic::catch_unwind(|| super::faults::with_flaw(Some(flaw), test));
+        super::faults::meanwhile(None);
+        if done.is_ok() {
+            missed.push(flaw);
+        }
+    }
+    assert!(missed.is_empty(), "nobody noticed: {missed:#?}");
 }

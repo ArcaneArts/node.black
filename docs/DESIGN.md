@@ -658,6 +658,28 @@ It also works from the other end. Right-click any folder you already have and ch
 
 Computers holding the same data pass pieces directly to each other when they can, and use the server when they cannot. The server always gets a complete copy.
 
+### A real folder, kept in step
+
+This is [`folder`](../crates/nbk-sync/src/folder/mod.rs) in `nbk-sync`. What was on the disk when we last looked is written down. Whatever is different there now was done by somebody at this computer, and goes out like any other change. Whatever is different in the node was done elsewhere, and is done on the disk. So a crash at any moment is found out by looking again, and never looks like somebody deleted something.
+
+| Rule | Why |
+| --- | --- |
+| What still has its name is the same thing, whatever is in it now | Most programs save by writing a new file and giving it the old name |
+| What lost its place is looked for by the number of the file, and then by its contents | A move is a move, and the history stays |
+| A file goes out once it was quiet for a moment, and only if it was the same before and after reading it | Nobody gets half of a save |
+| Something that is missing has to stay away for a moment before it counts as removed | Some programs move the old file away before they write the new one |
+| A new version is written next to its place, checked, and changes places with the old one in one step | A file in the folder is always whole, also when the disk is full |
+| What is replaced or removed is looked at once more when it is out of the way. If somebody changed it, it goes back. | People save at every moment there is |
+| If ten or more files and half of the folder are gone at once, it stops and asks | It can be a mistake, a virus or a broken disk |
+| If the folder is not there, or another one is in its place, nothing is done on either side | A disk that was taken out leaves an empty folder on some systems |
+| Links are not followed, Git repositories are left to Git, and a name that would not work elsewhere stays here and says why | Each would break something |
+
+A name that this system does not allow, such as `aux.txt` on Windows, gets one that looks alike and keeps its own everywhere else. If something that is not kept in step has the place a file should have, the file goes beside it.
+
+**A folder can go again.** Putting it away sends what was changed first, and then takes every file from the disk that the server has just as it is there. The rest stays, and people hear how many. The same happens to a folder that the app made when access is taken away or the device is cut off. A folder that somebody had before is made of their own files, and stays as it is.
+
+**What is proven.** Two people work in two real folders and in the apps at the same time, with connections that break, devices that are killed, clocks that jump and access that changes. They save the way real programs do, also in the middle of what the device is doing. At the end every byte on both disks has to be what the server has, and every version anybody saved has to be somewhere. Each rule above also has a test of its own, and most of them a flaw that the test has to notice.
+
 ### In a browser and on a phone
 
 The screens are React and Vite everywhere. In a browser that is the web app. On phones and the desktop, the same screens run inside small apps built with Tauri, one for everything and one per job, with our Rust and SQLite in each. [APPS.md](APPS.md) says how, and what was tried.
@@ -957,7 +979,7 @@ crates/
   nbk-store       The central database, node files, blobs, logs. Exists.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-live        Several people in one text at the same time. Exists.
-  nbk-sync        What a device holds, and the three ways to sync. Files and records exist.
+  nbk-sync        What a device holds, and the three ways to sync. Files, records and real folders exist.
   nbk-remote      How a device reaches its server over HTTP. Exists.
   nbk-server      Doors. HTTP and signing in exist.
   nbk-cli         The nbk program. `nbk serve` exists.
