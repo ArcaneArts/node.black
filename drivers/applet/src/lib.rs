@@ -3,7 +3,7 @@
 //! sharing and comments are those of any file.
 //!
 //! An app never runs in here as part of the server. In a browser it runs in a
-//! locked frame, see `web/`. When an AI tries one, [`look`] runs it in the
+//! locked frame, see `web/`. When an AI tries one, `look` runs it in the
 //! process that reads files from strangers, which can open nothing and reach
 //! nothing, and says what it looks like in words.
 

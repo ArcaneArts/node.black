@@ -33,7 +33,7 @@ function tryIt(text: string, steps: Step[] = []): Output {
     const context = vm.createContext({}, { microtaskMode: 'afterEvaluate' });
     const run = (code: string): unknown => vm.runInContext(code, context, { timeout: 5000 });
     run(`${kit}; globalThis.kit = kit;`);
-    run(`kit.begin(${JSON.stringify(JSON.stringify({ text, now: NOW, ahead: 60, answers, steps }))})`);
+    run(`kit.begin(${JSON.stringify(JSON.stringify({ text, now: NOW, ahead: 60, zone: 'Europe/Oslo', answers, steps }))})`);
     for (let i = 0; i < 1000 && run('kit.turn()'); i += 1);
     const out = JSON.parse(run('kit.end()') as string) as Output;
     if (out.wants.length === 0) return out;
@@ -77,6 +77,7 @@ test('and used, without changing anything', () => {
   assert.deepEqual(it.would, ['set in boats, on r1: {"status":"Here"}', 'add in boats: {"title":"Tern"}']);
   assert.deepEqual(it.said, ['Added Tern']);
   assert.deepEqual(it.not, ['The form stays open: Name: There is one already.', 'The form stays open: Name is needed.', 'There is no Fly here. There is "Add a boat".']);
+  assert.equal(it.clock, 'Today 10:00, Europe/Oslo');
 });
 
 test('a mistake is told in words that help', () => {
@@ -92,6 +93,33 @@ test('a mistake is told in words that help', () => {
   assert.match(tryIt(app('<Text>{useRows("ships").error ?? ""}</Text>')).screen.join(), /There is no ships in `uses`/);
   const refused = tryIt(`${app('<Act label="Go" does={() => act("boats", "add", { title: "x" }).catch((e) => say(e.message))} />')}`, [{ press: 'Go' }]);
   assert.deepEqual([refused.would, refused.said], [[], ['The app was only given Read here.']]);
+  // Nobody caught this one. It is no mistake of the app, so the app goes on.
+  const told = tryIt(app('<Act label="Go" does={() => act("boats", "add", { title: "x" })} />'), [{ press: 'Go' }]);
+  assert.deepEqual([told.wrong, told.said, told.not], [undefined, ['The app was only given Read here.'], ['add in boats was refused: The app was only given Read here.']]);
+  const late = tryIt("export default function App() {\n  const gone = undefined;\n  return (\n    <Text>\n      {gone.name}\n    </Text>\n  );\n}");
+  assert.match(late.wrong ?? '', /^Line 5: TypeError: /);
+});
+
+test('values are held against the fields, as the table would', () => {
+  const app = (input: string) => `export const uses = { jobs: { at: '/shop/Jobs', may: 'write' } };\nexport default () => <Act label="Go" does={() => act('jobs', 'done', ${input}, 'r1')} />;`;
+  const wrong = (input: string) => tryIt(app(input), [{ press: 'Go' }]).not.join();
+  assert.equal(wrong('{ done: true }'), '');
+  assert.match(wrong("{ done: 'yes' }"), /done takes true or false/);
+  assert.match(wrong('{ done: undefined }'), /done is undefined, so it is left out/);
+  assert.match(wrong('{ dun: true }'), /takes no dun/);
+});
+
+test('every kind of step does something', () => {
+  const app = `export default function App() {
+    const [at, setAt] = useState(today()); const [open, setOpen] = useState(true); const [got, setGot] = useState('');
+    return <><PickDay label="Day" value={at} onPick={setAt} /><Text>{got}</Text>
+      {open && <Form does="Save" onCancel={() => setOpen(false)} onSave={(v) => setGot(JSON.stringify(v))} fields={[{ id: 'b', name: 'Boat', holds: 'choice', options: [{ id: 'h6', name: 'Hull 6' }] }, { id: 't', name: 'At', holds: 'time' }, { id: 'n', name: 'Weight', holds: 'number', unit: 'kg', help: 'Dry' }]} />}
+      <Board label="Stages" lanes={[]} acts={[{ label: 'Weigh', does: () => {} }]} /></>; }`;
+  const it = tryIt(app, [{ pick: '2027-01-07' }, { fill: { Boat: 'hull 6', At: '2026-12-25T12:00:00Z', Weight: 39.4 } }, { fill: { Boat: 'Hull 7' } }, { fill: { Weight: '39,4' } }]);
+  assert.equal(it.wrong, undefined);
+  assert.deepEqual(it.screen, ['Day: 2027-01-07', `{"b":"h6","t":${Date.UTC(2026, 11, 25, 12)},"n":39.4}`, 'Form', '  Boat: one of Hull 6', '  At: time', '  Weight: number, in kg (Dry)', '  [Save] [Cancel]', 'Board "Stages", each has [Weigh]']);
+  assert.deepEqual(it.not, ['There is no Hull 7 here. There is "Hull 6".', 'There is no number 39,4 here. There is "12.5".']);
+  assert.ok(!tryIt(app, [{ press: 'Cancel' }]).screen.includes('Form'));
 });
 
 test('time is the time where the person is', () => {
@@ -105,8 +133,8 @@ test('an app that never ends is stopped', () => {
 });
 
 test('both examples in the guide work, with every button', () => {
-  const lend = tryIt(LEND, [{ press: 'Lend', on: 'Saw' }, { fill: { 'Back on': '2026-12-01' } }, { fill: {} }, { press: 'It is back', on: 'Drill' }]);
-  assert.deepEqual([lend.wrong, lend.not], [undefined, ['The form stays open: Back on: This day is over.']]);
+  const lend = tryIt(LEND, [{ press: 'Lend', on: 'Saw' }, { fill: { 'Back on': '2026-12-01' } }, { fill: {} }, { press: 'It is back', on: 'Drill' }, { press: 'Lend', on: 'Drill' }]);
+  assert.deepEqual([lend.wrong, lend.not], [undefined, ['The form stays open: Back on: This day is over.', 'There is no Lend for Drill here. There is "It is back".']]);
   assert.deepEqual(lend.screen.slice(0, 3), ['# 1 of 2 tools are lent.', 'List "Tools", 2 rows, each has [Lend] [It is back]', '  - Drill · Back Tomorrow']);
   assert.deepEqual(lend.would, ['set in tools, on r2: {"status":"Lent","who":"sam","back":"2027-01-01"}', 'set in tools, on r1: {"status":"Here","back":null}']);
   const week = tryIt(WEEK, [{ tick: 'Sweep' }]);

@@ -41,7 +41,7 @@ export const kitForServer = async (): Promise<string> => (await pack(at('../src/
  * same policy: it may not load, turn text into code, or reach anybody. */
 const policy = (script: string): string => {
   const hash = createHash('sha256').update(script).digest('base64');
-  return `default-src 'none'; script-src 'sha256-${hash}'; worker-src blob:; style-src 'unsafe-inline'`;
+  return `default-src 'none'; script-src 'sha256-${hash}'; worker-src blob:; style-src 'unsafe-inline'; form-action 'none'`;
 };
 
 /** `kit` is another one in place of ours, for a test that plays a worker which
@@ -58,7 +58,7 @@ export async function frame(kit?: string): Promise<string> {
  * a development server, has to send the same. */
 export const HEADERS: Readonly<Record<string, string>> = {
   'Content-Type': 'text/html; charset=utf-8',
-  'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'",
+  'Content-Security-Policy': "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'",
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
 };

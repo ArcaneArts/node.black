@@ -305,6 +305,12 @@ async fn an_ai_writes_an_app_and_sees_what_it_looks_like() {
     let ai = server.ai("/mcp/claude", key, newest()).await;
     let ai = ai.expect("let in");
 
+    let kinds = ai.uses("node_do", json!({"operation": "kinds"})).await;
+    assert!(
+        kinds
+            .expect("a list")
+            .contains("node_call its action guide")
+    );
     let make =
         json!({"in": "/booking", "name": "out.applet", "text": BOATS.replace("<List", "<Table")});
     ai.uses("node_create", make).await.expect("an app");
@@ -334,6 +340,11 @@ async fn an_ai_writes_an_app_and_sees_what_it_looks_like() {
     ] {
         assert!(tried.contains(says), "{says} is not in {tried}");
     }
+    // Something that goes wrong while it runs has its line as well.
+    let edit = json!({"ref": "/booking/out.applet", "old": "note: row.state", "new": "note: row.state.name.first"});
+    ai.uses("node_edit", edit).await.expect("a change");
+    let broken = ai.uses("node_call", ask.clone()).await.expect("words");
+    assert!(broken.contains("Line 7: TypeError"), "{broken}");
     // It was only tried.
     let query = json!({"ref": "/booking/Boats", "query": {"kind": "row"}});
     let rows = server.sam("query", query)["items"].to_string();

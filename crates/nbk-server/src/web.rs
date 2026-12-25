@@ -24,8 +24,9 @@ const POLICY: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; 
 /// such as a small app. The browser gives the page an origin of its own, so it
 /// has no cookie and cannot touch the page around it, also when somebody opens it
 /// by itself. It loads nothing, not even from here, so it cannot send anything
-/// either. `drivers/applet/web` tries to get out of it.
-const LOCKED: &str = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; \
+/// either. Forms are allowed only so that our own code in there hears of them. They
+/// cannot be sent anywhere. `drivers/applet/web` tries to get out of it.
+const LOCKED: &str = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; \
     worker-src blob:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; \
     frame-ancestors 'self'";
 

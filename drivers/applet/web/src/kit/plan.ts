@@ -100,6 +100,18 @@ export function hasLink(value: unknown, columns: ReadonlySet<string> = new Set()
 
 const inside = (holds: Holds): Holds => (typeof holds === 'object' && 'many' in holds ? inside(holds.many) : holds);
 
+/** Why a value does not fit a field, for what is certain. Anything else is up to
+ * the server. */
+function misfit(name: string, holds: Holds, value: unknown): string | undefined {
+  if (value === null || value === '') return undefined;
+  if (holds === 'number') return typeof value === 'number' ? undefined : `${name} takes a number, and not ${JSON.stringify(value)}.`;
+  if (holds === 'bool') return typeof value === 'boolean' ? undefined : `${name} takes true or false.`;
+  if (holds === 'date') return typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value) ? undefined : `${name} takes a day such as 2026-12-24.`;
+  if (typeof holds === 'object' && 'one_of' in holds) return holds.one_of.includes(value as string) ? undefined : `${name} takes one of ${[...new Map(holds.one_of.map((one) => [one.toLowerCase(), one] as const).toReversed()).values()].toReversed().join(', ')}, and not ${JSON.stringify(value)}.`;
+  if (typeof holds === 'object' && 'many' in holds) return Array.isArray(value) ? value.map((one) => misfit(name, holds.many, one)).find((one) => one !== undefined) : `${name} takes a list.`;
+  return undefined;
+}
+
 /** What it takes to change something in a place. `kind` is what the node says of
  * itself right now, with the columns people gave a table, and `links` are those
  * columns that hold addresses, by ID and by name. */
@@ -120,6 +132,8 @@ export function doIn(place: Place, kind: Kind, action: unknown, given: unknown, 
     const holds = inside(field.holds);
     // A ref to any file the person can open would be turned into that file.
     if (holds === 'blob' || holds === 'secret') throw new No(`An app cannot send files or keys, and ${name} is one.`);
+    const wrong = misfit(name, field.holds, value);
+    if (wrong) throw new No(wrong);
     input[name] = value;
   }
   if (JSON.stringify(input).length > LARGEST) throw new No('This is too much for one change.');
