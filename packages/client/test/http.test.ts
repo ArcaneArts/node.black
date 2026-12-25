@@ -233,6 +233,19 @@ test('a request that failed once does not leave it offline, while the lasting co
   assert.equal(asked.length, before, 'and then it leaves the server alone');
 });
 
+test('whoever is cut off hears so at once, and not when they press something', async (t) => {
+  const { base } = await serve(t, (_, to) => json(to, 401, { error: 'signed_out', message: 'signed out' }));
+  const lines: Played[] = [];
+  const heard: string[] = [];
+  const stop = httpWire({ base, socket: () => (lines.push(new Played()), lines.at(-1) as Played) }).watch({ on: [] }, (event) => heard.push(event.type));
+  t.after(stop);
+  const [line] = lines as [Played];
+  line.open();
+  line.say({ id: 1, ok: {} });
+  line.close(4403);
+  assert.deepEqual(heard, ['behind']);
+});
+
 test('where no lasting connection gets through, it asks', async (t) => {
   let happened = 7;
   let access = false;

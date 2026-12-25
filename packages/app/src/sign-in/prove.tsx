@@ -36,9 +36,10 @@ function Prove({ auth, onClose }: { auth: Auth; onClose: (isThem: boolean) => vo
           }
           onClose(true);
         }}
-      />
-      {auth.passkeysWork() && <Act do={{ label: 'Use a passkey', icon: Fingerprint, does: () => { auth.proveWithPasskey().then(() => onClose(true), (e: unknown) => setWrong(whyNot(e))); } }} />}
-      {wrong && <Strip tone="attention">{wrong}</Strip>}
+      >
+        {auth.passkeysWork() && <Act do={{ label: 'Use a passkey', icon: Fingerprint, does: () => { auth.proveWithPasskey().then(() => onClose(true), (e: unknown) => setWrong(whyNot(e))); } }} />}
+        {wrong && <Strip tone="attention">{wrong}</Strip>}
+      </Form>
     </Dialog>
   );
 }
