@@ -121,6 +121,9 @@ fn contents_from_after_a_backup_wait_until_somebody_says_they_may_go() {
             assert!(store.is_older().unwrap());
             let refused = store.clean_up().unwrap_err();
             assert!(refused.to_string().contains("backup"), "{refused}");
+            // Whoever has seen more can tell.
+            assert!(store.change(last).unwrap().is_none());
+            assert!(store.last_change().unwrap() < last);
             assert_eq!(read(&store, &after), "after");
         }
         let store = Store::open(folder.path()).unwrap();
