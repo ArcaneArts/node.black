@@ -106,8 +106,8 @@ async fn people_talk_about_a_file() {
     assert_eq!(said(&stage, &sam, &one).await[0].len(), 3);
 
     // Only what somebody wrote themselves can be changed, and only by them.
-    let ids: Vec<_> = more["remarks"].as_array().unwrap().iter();
-    let ids: Vec<_> = ids.iter().map(|one| text(&one["id"])).collect();
+    let ids = more["remarks"].as_array().unwrap().iter();
+    let ids: Vec<_> = ids.map(|one| text(&one["id"])).collect();
     let change = |id: &str, to: Value| json!({ "ref": at, "id": id, "text": to });
     let theirs = stage.run(&stage.dana, "set_comment", change(&ids[1], json!("Six!")));
     assert!(is_refused(&theirs.await));
@@ -116,14 +116,20 @@ async fn people_talk_about_a_file() {
     let gone = stage.run(&sam, "set_comment", change(&ids[0], json!(null)));
     assert_eq!(gone.await, no(Level::Admin));
     // An Admin can remove what others wrote.
-    stage.ok(&stage.dana, "set_comment", change(&ids[2], json!(null))).await;
+    stage
+        .ok(&stage.dana, "set_comment", change(&ids[2], json!(null)))
+        .await;
     assert_eq!(
         said(&stage, &sam, &one).await,
         [["Dana: Is six right?", "Sam: Seven, I think"]]
     );
     // A conversation is gone with its last remark.
-    stage.ok(&stage.dana, "set_comment", change(&ids[0], json!(null))).await;
-    stage.ok(&sam, "set_comment", change(&ids[1], json!(null))).await;
+    stage
+        .ok(&stage.dana, "set_comment", change(&ids[0], json!(null)))
+        .await;
+    stage
+        .ok(&sam, "set_comment", change(&ids[1], json!(null)))
+        .await;
     assert_eq!(said(&stage, &sam, at).await, [["Sam: Where is the map?"]]);
     let gone = stage.run(&sam, "comments", json!({ "ref": one })).await;
     assert!(matches!(gone, Err(Error::NotFound { .. })), "{gone:?}");
@@ -138,7 +144,12 @@ async fn an_emoji_counts_once_for_everybody() {
     let first = say(&stage, &stage.dana, at, "Six it is").await;
     let id = text(&first["remarks"][0]["id"]);
     let react = |emoji: &str, on| json!({ "ref": at, "id": id, "emoji": emoji, "on": on });
-    for (who, emoji) in [(&sam, "🎉"), (&stage.dana, "🎉"), (&sam, "🎉"), (&sam, "👍")] {
+    for (who, emoji) in [
+        (&sam, "🎉"),
+        (&stage.dana, "🎉"),
+        (&sam, "🎉"),
+        (&sam, "👍"),
+    ] {
         stage.wait(1);
         stage.ok(who, "react", react(emoji, true)).await;
     }
@@ -237,14 +248,29 @@ async fn comments_go_by_the_access_of_what_they_are_about() {
     let other = say(&stage, &sam, "/users/sam/diary.txt", "secret").await;
     let id = text(&other["remarks"][0]["id"]);
     for (op, input) in [
-        ("set_comment", json!({ "ref": "/work", "id": id, "text": null })),
-        ("react", json!({ "ref": "/work", "id": id, "emoji": "👍", "on": true })),
-        ("resolve", json!({ "ref": "/work", "thread": other["id"], "on": true })),
-        ("comment", json!({ "ref": "/work", "thread": other["id"], "text": "hi" })),
+        (
+            "set_comment",
+            json!({ "ref": "/work", "id": id, "text": null }),
+        ),
+        (
+            "react",
+            json!({ "ref": "/work", "id": id, "emoji": "👍", "on": true }),
+        ),
+        (
+            "resolve",
+            json!({ "ref": "/work", "thread": other["id"], "on": true }),
+        ),
+        (
+            "comment",
+            json!({ "ref": "/work", "thread": other["id"], "text": "hi" }),
+        ),
         ("comments", json!({ "ref": format!("node:top#_talk/{id}") })),
     ] {
         let answer = stage.run(&stage.dana, op, input).await;
-        assert!(matches!(answer, Err(Error::NotFound { .. })), "{op}: {answer:?}");
+        assert!(
+            matches!(answer, Err(Error::NotFound { .. })),
+            "{op}: {answer:?}"
+        );
     }
 }
 
@@ -256,7 +282,9 @@ async fn whoever_is_mentioned_hears_of_it_if_they_can_look() {
     stage.share("/work", "sam", "write").await;
     stage.share("/work", "ada", "read").await;
     let id = async |name: &str| {
-        let found = stage.ok(&stage.dana, "users", json!({ "text": name })).await;
+        let found = stage
+            .ok(&stage.dana, "users", json!({ "text": name }))
+            .await;
         text(&found["items"][0]["id"])
     };
     let mention = format!(
@@ -271,11 +299,17 @@ async fn whoever_is_mentioned_hears_of_it_if_they_can_look() {
     assert_eq!(outside.len(), 1);
     assert_eq!(outside[0]["name"], "Lee");
     assert_eq!(told(&stage, &lee).await, [""; 0]);
-    assert_eq!(told(&stage, &sam).await, [format!("mentioned you: {mention}")]);
+    assert_eq!(
+        told(&stage, &sam).await,
+        [format!("mentioned you: {mention}")]
+    );
     assert_eq!(told(&stage, &stage.dana).await, [""; 0]);
     let notices = stage.ok(&sam, "notices", json!({})).await;
     let leads = text(&notices["items"][0]["ref"]);
-    assert_eq!(leads, format!("{}#_talk/{}", text(&first["ref"]), text(&first["id"])));
+    assert_eq!(
+        leads,
+        format!("{}#_talk/{}", text(&first["ref"]), text(&first["id"]))
+    );
 
     // Ten answers are one notice, for everybody who said something.
     for n in 0..3 {
@@ -287,13 +321,19 @@ async fn whoever_is_mentioned_hears_of_it_if_they_can_look() {
     assert_eq!(heard, ["wrote in a conversation you are in: answer 2"]);
     // Dana made the file, so a new conversation about it is news.
     say(&stage, &sam, at, "Another thing").await;
-    assert_eq!(told(&stage, &stage.dana).await[0], "commented: Another thing");
+    assert_eq!(
+        told(&stage, &stage.dana).await[0],
+        "commented: Another thing"
+    );
 
     // What was said is not in a notice any more once it is removed, or once the
     // file is closed.
-    let remark = json!({ "ref": at, "id": first["remarks"][0]["id"], "text": "Hello [@Ada](node:x)" });
+    let remark =
+        json!({ "ref": at, "id": first["remarks"][0]["id"], "text": "Hello [@Ada](node:x)" });
     let ada_id = id("ada").await;
-    let with_ada = remark.to_string().replace("node:x", &format!("node:{ada_id}"));
+    let with_ada = remark
+        .to_string()
+        .replace("node:x", &format!("node:{ada_id}"));
     let with_ada = serde_json::from_str(&with_ada).unwrap();
     stage.ok(&stage.dana, "set_comment", with_ada).await;
     assert!(told(&stage, &sam).await[0].starts_with("mentioned you: Hello"));
@@ -302,7 +342,10 @@ async fn whoever_is_mentioned_hears_of_it_if_they_can_look() {
     stage.ok(&stage.dana, "unshare", take).await;
     assert_eq!(told(&stage, &sam).await, ["mentioned you: -"]);
     let shown = stage.ok(&sam, "notices", json!({})).await.to_string();
-    assert!(!shown.contains("Hello") && !shown.contains("plan.txt"), "{shown}");
+    assert!(
+        !shown.contains("Hello") && !shown.contains("plan.txt"),
+        "{shown}"
+    );
     let remove = json!({ "ref": at, "id": first["remarks"][0]["id"], "text": null });
     stage.ok(&stage.dana, "set_comment", remove).await;
     assert_eq!(told(&stage, &ada).await, ["mentioned you: -"]);
@@ -350,27 +393,52 @@ async fn a_comment_stays_with_its_words() {
     assert!(matches!(missing, Err(Error::BadInput { ref field, .. }) if field == "place"));
 
     let passages = async || {
-        let page = stage.ok(&stage.dana, "comments", json!({ "ref": at })).await;
+        let page = stage
+            .ok(&stage.dana, "comments", json!({ "ref": at }))
+            .await;
         let read = stage.ok(&stage.dana, "read", json!({ "ref": at })).await;
         let whole = text(&read["text"]).replace("\r\n", "\n");
         let all = page["items"].as_array().unwrap().iter();
         let words = |thread: &Value| {
             let at = &thread["passage"]["at"];
-            assert_eq!(thread["passage"]["rev"].is_null(), thread["passage"].is_null());
+            assert_eq!(
+                thread["passage"]["rev"].is_null(),
+                thread["passage"].is_null()
+            );
             let from = at["from"].as_u64()? as usize;
             let to = at["to"].as_u64()? as usize;
             let line = whole[..from].matches('\n').count() + 1;
             assert_eq!(at["line"], line);
-            Some(format!("{}{}", &whole[from..to], if at["changed"] == true { "*" } else { "" }))
+            Some(format!(
+                "{}{}",
+                &whole[from..to],
+                if at["changed"] == true { "*" } else { "" }
+            ))
         };
         let words: Vec<_> = all.map(words).take(2).collect();
-        words.into_iter().map(|it| it.unwrap_or("gone".into())).collect::<Vec<_>>()
+        words
+            .into_iter()
+            .map(|it| it.unwrap_or("gone".into()))
+            .collect::<Vec<_>>()
     };
     let all = "Bring a coat and a map.";
-    write(&stage, at, "Harbor plan\n\nHello!\nWe open at six.\nBring a coat and a map.\n").await;
+    write(
+        &stage,
+        at,
+        "Harbor plan\n\nHello!\nWe open at six.\nBring a coat and a map.\n",
+    )
+    .await;
     assert_eq!(passages().await, ["open at six", all]);
-    write(&stage, at, "New harbor plan\r\nWe will open at seven.\r\nBring a coat and a big map.\r\n").await;
-    assert_eq!(passages().await, ["open at seven*", "Bring a coat and a big map.*"]);
+    write(
+        &stage,
+        at,
+        "New harbor plan\r\nWe will open at seven.\r\nBring a coat and a big map.\r\n",
+    )
+    .await;
+    assert_eq!(
+        passages().await,
+        ["open at seven*", "Bring a coat and a big map.*"]
+    );
     write(&stage, at, "New harbor plan\nBring a coat and a big map.\n").await;
     assert_eq!(passages().await, ["gone", "Bring a coat and a big map.*"]);
     // Asked again, the answer is the one it remembers.
@@ -380,10 +448,14 @@ async fn a_comment_stays_with_its_words() {
     let history = stage.ok(&stage.dana, "history", json!({ "ref": at })).await;
     let last = history["items"][0]["change"].clone();
     stage.wait(1);
-    stage.ok(&stage.dana, "undo", json!({ "changes": [last] })).await;
+    stage
+        .ok(&stage.dana, "undo", json!({ "changes": [last] }))
+        .await;
     assert_eq!(passages().await[0], "open at seven*");
     // Somebody who still has the old text open says so.
-    let first = stage.ok(&stage.dana, "comments", json!({ "ref": at })).await;
+    let first = stage
+        .ok(&stage.dana, "comments", json!({ "ref": at }))
+        .await;
     let old = first["items"][0]["rev"].clone();
     let late = json!({ "ref": at, "text": "late", "rev": old,
                        "place": { "from": 28, "to": 40 } });
@@ -407,23 +479,39 @@ async fn a_comment_on_something_listed_keeps_its_line() {
     assert_eq!(thread["ref"], file.as_str());
     assert_eq!(thread["passage"]["quote"], "    sail(boat);");
     // About the record itself, which is something else.
-    say(&stage, &stage.dana, &format!("{list}#thing/{id}"), "a thing").await;
+    say(
+        &stage,
+        &stage.dana,
+        &format!("{list}#thing/{id}"),
+        "a thing",
+    )
+    .await;
 
     let edit = |title: String| {
         json!({ "ref": list, "base": 9, "changes": [
             { "patch": { "kind": "thing", "id": id, "fields": { "title": title } } }
         ] })
     };
-    stage.ok(&stage.dana, "merge", edit(code("// One\n    // Two\n    "))).await;
-    let now = stage.ok(&stage.dana, "comments", json!({ "ref": file })).await;
+    stage
+        .ok(&stage.dana, "merge", edit(code("// One\n    // Two\n    ")))
+        .await;
+    let now = stage
+        .ok(&stage.dana, "comments", json!({ "ref": file }))
+        .await;
     let now = now["items"].as_array().unwrap();
     assert_eq!(now.len(), 1);
     assert_eq!(now[0]["passage"]["at"]["line"], 5);
-    stage.ok(&stage.dana, "merge", edit("fn main() {\n}\n".into())).await;
-    let now = stage.ok(&stage.dana, "comments", json!({ "ref": file })).await;
+    stage
+        .ok(&stage.dana, "merge", edit("fn main() {\n}\n".into()))
+        .await;
+    let now = stage
+        .ok(&stage.dana, "comments", json!({ "ref": file }))
+        .await;
     assert_eq!(now["items"][0]["passage"]["at"], json!(null));
     // Everything in the node, whatever it is about.
-    let all = stage.ok(&stage.dana, "comments", json!({ "ref": list })).await;
+    let all = stage
+        .ok(&stage.dana, "comments", json!({ "ref": list }))
+        .await;
     assert_eq!(all["items"].as_array().unwrap().len(), 2);
 
     for nothing in [format!("{list}/nothing"), format!("{list}#thing/nothing")] {
@@ -491,13 +579,25 @@ async fn there_is_no_other_way_to_a_comment() {
     let record = format!("{list}#_remark/{remark}");
     let fake = json!({ "kind": "_remark", "id": remark, "fields": { "text": "Never said" } });
     for (op, input) in [
-        ("query", json!({ "ref": list, "query": { "kind": "_remark" } })),
-        ("tally", json!({ "ref": list, "query": { "kind": "_remark" } })),
+        (
+            "query",
+            json!({ "ref": list, "query": { "kind": "_remark" } }),
+        ),
+        (
+            "tally",
+            json!({ "ref": list, "query": { "kind": "_remark" } }),
+        ),
         ("get_record", json!({ "ref": record })),
         ("read", json!({ "ref": record })),
         ("write", json!({ "ref": record, "text": "Never said" })),
-        ("comment", json!({ "ref": record, "text": "about a remark" })),
-        ("merge", json!({ "ref": list, "base": 0, "changes": [{ "patch": fake }] })),
+        (
+            "comment",
+            json!({ "ref": record, "text": "about a remark" }),
+        ),
+        (
+            "merge",
+            json!({ "ref": list, "base": 0, "changes": [{ "patch": fake }] }),
+        ),
     ] {
         let answer = stage.run(&stage.dana, op, input).await;
         assert!(answer.is_err(), "{op}: {answer:?}");
@@ -523,6 +623,7 @@ async fn a_comment_that_is_sent_twice_is_there_once() {
     let two = stage.tree.run(&sam, request()).await.unwrap();
     assert_eq!(one, two);
     // Many at the same moment, and none is lost.
+    stage.wait(1);
     let all = (0..12).map(|n| {
         let reply = json!({ "ref": "/work/plan.txt", "text": format!("{n}") });
         stage.run(&sam, "comment", reply)

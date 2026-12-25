@@ -292,7 +292,9 @@ impl Inner {
             Op::RemoveUser(_) => return not_yet("removing a user"),
             Op::Comments(it) => Answer::Comments(self.comments(me, &at()?, &it, work)?),
             Op::Comment(it) => Answer::Comment(self.comment(me, by, &at()?, it, work)?),
-            Op::SetComment(it) => Answer::SetComment(self.set_comment(me, by, &at()?, &it, work)?),
+            Op::SetComment(it) => {
+                Answer::SetComment(self.set_comment(me, by, &at()?, &it, work)?)
+            }
             Op::React(it) => Answer::React(self.react(me, by, &at()?, &it, work)?),
             Op::Resolve(it) => Answer::Resolve(self.resolve(me, by, &at()?, &it, work)?),
             Op::Notices(it) => Answer::Notices(self.notices(me, &it)?),

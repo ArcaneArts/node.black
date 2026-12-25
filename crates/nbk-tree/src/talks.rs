@@ -265,13 +265,7 @@ impl Inner {
 
     /// Conversations with everything that was said in them, and where they are
     /// now.
-    fn threads(
-        &self,
-        me: &Me,
-        at: &Found,
-        talks: Vec<Talk>,
-        work: &Work,
-    ) -> Result<Vec<Thread>> {
+    fn threads(&self, me: &Me, at: &Found, talks: Vec<Talk>, work: &Work) -> Result<Vec<Thread>> {
         if talks.is_empty() {
             return Ok(vec![]);
         }
@@ -475,9 +469,7 @@ impl Inner {
         let read = from.take(LONGEST + 1).read_to_end(&mut bytes);
         read.map_err(|e| Error::broken(format!("reading stopped: {e}")))?;
         let short = bytes.len() as u64 <= LONGEST;
-        Ok(Some(bytes)
-            .filter(|_| short)
-            .and_then(passage::text_of))
+        Ok(Some(bytes).filter(|_| short).and_then(passage::text_of))
     }
 }
 
@@ -563,7 +555,9 @@ impl Inner {
                 true => self.maker_of(now, at)?,
                 false => None,
             };
-            let others = others.iter().filter_map(|one| one.text("user").parse().ok());
+            let others = others
+                .iter()
+                .filter_map(|one| one.text("user").parse().ok());
             let hears = Hears {
                 talk: &talk,
                 remark: &remark_id,
@@ -678,9 +672,11 @@ impl Inner {
                 let last = self.remarks_in(node, &talk)?.len() <= 1;
                 let gone = match last {
                     true => Query::of(REACTION, 0).only("talk", Is::Equal, &*talk),
-                    false => Query::of(REACTION, 0)
-                        .only("talk", Is::Equal, &*talk)
-                        .only("remark", Is::Equal, &*ask.id),
+                    false => Query::of(REACTION, 0).only("talk", Is::Equal, &*talk).only(
+                        "remark",
+                        Is::Equal,
+                        &*ask.id,
+                    ),
                 };
                 let mut gone = self.our_records(node, gone)?;
                 gone.push(remark);
@@ -855,7 +851,10 @@ impl Inner {
     /// the best reason there is.
     fn who_hears(&self, me: &Me, now: &Found, it: &Hears) -> Result<Vec<nbk_store::Tell>> {
         let mut out: Vec<nbk_store::Tell> = Vec::new();
-        let mentioned = it.mentioned.iter().map(|user| (user, true, "mentioned you"));
+        let mentioned = it
+            .mentioned
+            .iter()
+            .map(|user| (user, true, "mentioned you"));
         let in_it = "wrote in a conversation you are in";
         let others = it.others.iter().map(|user| (user, true, in_it));
         let maker = it.maker.iter().map(|user| (user, false, "commented"));

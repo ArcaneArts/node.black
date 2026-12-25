@@ -126,12 +126,11 @@ impl Inner {
             let mut tell = self.tells(doer, &at.place, &cx.node, known, &kind, &notices, work)?;
             tell.extend(also);
             let told: Vec<_> = tell.iter().map(|tell| tell.user.clone()).collect();
-            let writes = |c: &Change| matches!(c, Change::Contents(_));
-            let rev = if outcome.changes.iter().any(writes) {
-                contents
-            } else {
-                records
-            };
+            // What changes no record of a file is saved with its contents, also if
+            // it changes nothing at all.
+            let inside = known.kind.sync != SyncWay::File
+                || outcome.changes.iter().any(|c| record_of(c).is_some());
+            let rev = if inside { records } else { contents };
             self.has_room(&at.place, weight(&outcome, &eyes.held()))?;
             let saved = self.storage.save(Save {
                 node: node.to_string(),

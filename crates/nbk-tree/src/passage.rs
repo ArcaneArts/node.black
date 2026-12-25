@@ -219,7 +219,9 @@ impl Anchor {
             // Everything else in the text looks new from here. So a passage that
             // looks the same may be another one, unless there was only one.
             let mut all = now.match_indices(&*self.quote);
-            let found = all.next().filter(|_| self.alone && weight(&self.quote) >= 8)?;
+            let found = all
+                .next()
+                .filter(|_| self.alone && weight(&self.quote) >= 8)?;
             all.next()
                 .is_none()
                 .then(|| found.0..found.0 + self.quote.len())
@@ -343,7 +345,9 @@ impl<'a> Compared<'a> {
             true => start,
             false => {
                 let same = &old.as_bytes()[..start];
-                same.iter().rposition(|b| *b == b'\n').map_or(0, |at| at + 1)
+                same.iter()
+                    .rposition(|b| *b == b'\n')
+                    .map_or(0, |at| at + 1)
             }
         };
         let (old_rest, new_rest) = (&old[start..], &new[start..]);
@@ -393,7 +397,11 @@ impl<'a> Compared<'a> {
             let at = same.new + was.start - same.old;
             return Some(at..at);
         }
-        let mut kept: Vec<Same> = self.same.iter().filter_map(|same| part(same, was)).collect();
+        let mut kept: Vec<Same> = self
+            .same
+            .iter()
+            .filter_map(|same| part(same, was))
+            .collect();
         let whole = weight(&self.old[was.clone()]);
         let left = |kept: &[Same]| {
             let pieces = kept.iter().map(|k| &self.old[k.old..k.old + k.len]);
@@ -470,7 +478,10 @@ impl<'a> Compared<'a> {
         let is_new = |at: &usize| {
             let here = *at..*at + quote.len();
             let old = self.same.iter().map(|same| {
-                let (start, end) = (same.new.max(here.start), (same.new + same.len).min(here.end));
+                let (start, end) = (
+                    same.new.max(here.start),
+                    (same.new + same.len).min(here.end),
+                );
                 end.saturating_sub(start)
             });
             old.sum::<usize>() * 2 <= quote.len()
@@ -521,7 +532,12 @@ mod tests {
         let old = old.replace(['[', ']'], "");
         match Compared::new(&old, new).find(&(from..to)) {
             None => "gone".into(),
-            Some(at) => format!("{}[{}]{}", &new[..at.start], &new[at.clone()], &new[at.end..]),
+            Some(at) => format!(
+                "{}[{}]{}",
+                &new[..at.start],
+                &new[at.clone()],
+                &new[at.end..]
+            ),
         }
     }
 
@@ -610,7 +626,9 @@ mod tests {
     /// Whatever somebody else does before or after a passage, it keeps its words.
     #[test]
     fn changes_around_it_never_move_it() {
-        let words = ["boat", "harbor", "the", "a", "map.", "\n", "\n\n", "é", "🚢", "x"];
+        let words = [
+            "boat", "harbor", "the", "a", "map.", "\n", "\n\n", "é", "🚢", "x",
+        ];
         for seed in 0..2000_u64 {
             let mut dice = seed;
             let mut roll = move |sides: usize| {
@@ -621,7 +639,10 @@ mod tests {
             };
             let mut some = |most: usize| {
                 let count = roll(most);
-                (0..count).map(|_| words[roll(words.len())]).collect::<Vec<_>>().join(" ")
+                (0..count)
+                    .map(|_| words[roll(words.len())])
+                    .collect::<Vec<_>>()
+                    .join(" ")
             };
             let passage = "this one passage";
             let (a, b, c, d) = (some(30), some(30), some(30), some(30));
@@ -663,7 +684,11 @@ mod tests {
         let from = text.find(quote).unwrap();
         let anchor = Anchor::new(&text, from..from + quote.len());
         assert!(anchor.around.len() < 2100 && anchor.alone);
-        let found = |now: &str| anchor.find_by_surroundings(now).map(|at| now[at].to_owned());
+        let found = |now: &str| {
+            anchor
+                .find_by_surroundings(now)
+                .map(|at| now[at].to_owned())
+        };
 
         let more = format!("use std;\n\n{text}");
         assert_eq!(found(&more).as_deref(), Some(quote));
