@@ -559,6 +559,9 @@ impl Host for Looks {
         not_here("saving")
     }
     async fn contents(&self, node: &str) -> Answered<Option<Body>> {
+        if self.eyes.is_far_away() {
+            return Ok(None);
+        }
         self.eyes.contents(node).await
     }
     async fn contents_from(&self, node: &str, from: u64) -> Answered<Option<(Blob, Body)>> {
@@ -593,6 +596,21 @@ impl Host for Looks {
     }
     async fn mac(&self, _: &str, _: &str, _: &[u8]) -> Answered<Vec<u8>> {
         not_here("a secret")
+    }
+    async fn key(&self, _: &str, _: &str) -> Answered<Vec<u8>> {
+        not_here("a key")
+    }
+    async fn sign(&self, _: &str, _: &str, _: &[u8]) -> Answered<Vec<u8>> {
+        not_here("a key")
+    }
+    async fn lent(&self, _: &str) -> Answered<(nbk_driver::Node, Arc<dyn Host>)> {
+        not_here("another node")
+    }
+    async fn leave(&self, _: &str, _: nbk_driver::Arrival, _: Vec<u8>) -> Answered<()> {
+        not_here("another node")
+    }
+    async fn memo(&self, _: &str, _: &str) -> Answered<Value> {
+        not_here("what a runner remembers")
     }
     async fn fetch(&self, _: &str, _: Ask, _: Option<u64>) -> Answered<Answer> {
         not_here("another server")

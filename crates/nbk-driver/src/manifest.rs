@@ -71,6 +71,15 @@ pub struct Kind {
     /// does may have no records of its own.
     #[serde(default)]
     pub holds_nodes: bool,
+    /// Whether what is in one of these is a folder on another server. Its files and
+    /// folders are ordinary nodes, and the core keeps them in step with what the
+    /// driver finds over there, see [`Elsewhere`](crate::Elsewhere). Only for a
+    /// kind that [`holds_nodes`](Kind::holds_nodes).
+    ///
+    /// Making one takes its [`settings`](Kind::settings), and only an Admin of the
+    /// node sees them later.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub elsewhere: bool,
     /// What an Admin of the node can set, checked and drawn like the input of an
     /// action. Read with [`Cx::settings`](crate::Cx::settings).
     #[serde(default)]
@@ -163,7 +172,9 @@ pub struct RecordDef {
     /// The field with the user that each of these is about, for what everyone
     /// sees and only that user says: whether they come, a vote, a reaction, a
     /// review. That user may add, change and remove it with no more than Read,
-    /// as long as the field names them before and after.
+    /// as long as the field names them before and after. It has to be filled in,
+    /// unless this is what an action [adds by link](ActionDef::by_link): what came
+    /// from somebody without an account is of nobody.
     #[serde(default)]
     pub of: Option<String>,
     /// The ending of the file that stands for one of these on disk, such as
@@ -259,8 +270,20 @@ pub struct ActionDef {
     pub anyone: bool,
     /// The one type of record that an action for [`anyone`](ActionDef::anyone)
     /// may add. It cannot change or remove anything.
+    ///
+    /// For an action [by link](ActionDef::by_link), somebody without an account may
+    /// also change one. The core does not know which of them are theirs. The driver
+    /// has to, such as from a secret it gave them.
     #[serde(default)]
     pub adds: Option<String>,
+    /// Whether somebody without an account may use it, who has a link that leads
+    /// straight to this node, such as to fill in a form. The caller is a
+    /// [stranger](crate::Caller::is_stranger) then. It takes no user, node or
+    /// secret from them, and it may only reply, or do what
+    /// [`adds`](ActionDef::adds) says. Nothing it replies may be news to anybody
+    /// who has the link.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_link: bool,
     /// The type of record it works on, or `None` for the node itself.
     #[serde(default)]
     pub on: Option<String>,
@@ -383,6 +406,12 @@ pub enum When {
     /// All the time. It is started again whenever it ends, after a pause that
     /// grows with every error in a row. For waiting on a connection.
     Always,
+    /// Whenever something comes in for this node at a door of the server where
+    /// nobody signs in, such as a mail. In place of its memo it gets an
+    /// [`Arrival`](crate::Arrival). Whoever brought it hears that it is here once
+    /// this is saved, and brings it again after an error. So the same thing may
+    /// come twice.
+    Arrives,
 }
 
 /// Something a node can tell people.
@@ -580,6 +609,11 @@ impl ActionDef {
     /// The type of record it may add when somebody without access uses it.
     pub fn adds(mut self, record: &str) -> Self {
         self.adds = Some(record.into());
+        self
+    }
+    /// Somebody who has a link to the node and no account may use it.
+    pub fn by_link(mut self) -> Self {
+        self.by_link = true;
         self
     }
     /// Reaches outside, so it cannot be taken back and cannot wait.
@@ -848,6 +882,12 @@ impl Kind {
             self.runners.iter().map(|r| &r.id),
             out,
         );
+        if self.elsewhere && !(self.holds_nodes && self.input.is_empty()) {
+            out.push(format!(
+                "{me}: a folder on another server has to hold nodes, and takes its settings \
+                 and no other input"
+            ));
+        }
         for runner in self.runners.iter().filter(|r| r.beside) {
             if self.sync != SyncWay::Own {
                 let id = &runner.id;
@@ -913,7 +953,10 @@ impl Kind {
                 }
             }
             if let Some(of) = &r.of {
-                let user = |f: &FieldDef| f.id == *of && f.holds == Holds::User && f.required;
+                let mut open = self.actions.iter().filter(|a| a.by_link);
+                let by_link = open.any(|a| a.adds.as_ref() == Some(&r.id));
+                let user =
+                    |f: &FieldDef| f.id == *of && f.holds == Holds::User && (f.required || by_link);
                 if !r.fields.iter().any(user) {
                     out.push(format!(
                         "{me}: {} is of {of}, which has to be a required field with a user",
@@ -956,7 +999,7 @@ impl Kind {
         }
         for a in &self.actions {
             match &a.adds {
-                Some(_) if !a.anyone => out.push(format!(
+                Some(_) if !a.anyone && !a.by_link => out.push(format!(
                     "{me}: action {} says what it adds for anyone, and is not for anyone",
                     a.id
                 )),
@@ -965,6 +1008,22 @@ impl Kind {
                     a.id
                 )),
                 _ => {}
+            }
+        }
+        for a in self.actions.iter().filter(|a| a.by_link) {
+            if a.looks_around || a.stands {
+                out.push(format!(
+                    "{me}: action {} is for whoever has a link, and nobody is there to look \
+                     around or to act for",
+                    a.id
+                ));
+            }
+            if a.needs != Level::Read || a.on.is_some() || a.below || a.undo != Undo::Automatic {
+                out.push(format!(
+                    "{me}: action {} is for whoever has a link, so it needs Read, works on the \
+                     node itself and does nothing outside",
+                    a.id
+                ));
             }
         }
         for by in &self.acts_by {

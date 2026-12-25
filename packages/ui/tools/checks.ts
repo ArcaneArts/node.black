@@ -50,6 +50,44 @@ export const CHECKS: Check[] = [
       await page.getByText('Opened contracts').waitFor();
     },
   },
+  ...[desktop, phone].map((on): Check => ({
+    name: `list: rows are put in order ${on === phone ? 'with a finger' : 'with a mouse and with keys'}, and stay there`, at: '/sheet/lists', on,
+    async run(page) {
+      const list = page.getByRole('list', { name: 'Questions' });
+      const order = () => list.locator('b').allInnerTexts();
+      const grip = (name: string) => list.getByRole('button', { name: `Move ${name}`, exact: true });
+      await grip('Name').scrollIntoViewIfNeeded();
+      const at = (await grip('Name').boundingBox())!;
+      const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+      const far = (await list.locator('[data-row]').first().boundingBox())!.height * 2.2;
+      if (on === phone) await touch(page, x, y, { dy: far, hold: 50 });
+      else {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y + far, { steps: 8 });
+        await page.mouse.up();
+      }
+      same(await order(), ['Do you come?', 'What do you eat?', 'Name'], 'after dragging the first to the end');
+      if (on === phone) return;
+      // A browser may leave out the last bit of the way. Letting go says where.
+      await grip('Name').evaluate((one, back) => {
+        const from = one.getBoundingClientRect();
+        const at = (type: string, y: number) => one.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: from.left + 5, clientY: from.top + 5 + y }));
+        one.setPointerCapture = () => {};
+        at('pointerdown', 0);
+        at('pointermove', -10);
+        at('pointerup', -back);
+      }, far);
+      same(await order(), ['Name', 'Do you come?', 'What do you eat?'], 'after letting go further up than the last step');
+      await grip('Name').focus();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
+      same(await order(), ['Do you come?', 'What do you eat?', 'Name'], 'after two steps down with the keys');
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('ArrowUp');
+      same(await order(), ['Name', 'Do you come?', 'What do you eat?'], 'after two steps up with the keys');
+    },
+  })),
   {
     name: 'browse: scrolling with a finger does nothing else', at: '/screen/pictures', on: phone,
     async run(page) {

@@ -134,3 +134,63 @@ export function forOthers({ domain, from, key, secret }: { domain: string; from:
 }
 
 export { number, text };
+
+/** A record that others look for before they send mail here, or believe it. */
+export interface Need {
+  id: 'mx' | 'address' | 'spf' | 'dkim' | 'dmarc' | 'reports';
+  name: string;
+  type: string;
+  /** Empty if only the person can know it. */
+  value: string;
+  state: 'there' | 'missing' | 'other';
+  /** What is there in its place. */
+  now: readonly string[];
+  optional: boolean;
+}
+
+/** What the domain says about its mail. */
+export interface MailReply {
+  name: string;
+  on: boolean;
+  /** It is fetched from another server, so it cannot have addresses here. */
+  elsewhere: boolean;
+  host: string | null;
+  sending: Readonly<Record<string, string | number>>;
+  /** Whether a password for the other server is kept. */
+  relay_password: boolean;
+  needs: readonly Need[];
+  listens_at: string | null;
+  calls_itself: string | null;
+}
+
+export const NEEDS: Readonly<Record<Need['id'], { name: string; short: string; why: string }>> = {
+  mx: { name: 'Where mail goes (MX)', short: 'the MX record', why: 'Mail comes to this server' },
+  address: { name: 'Where the mail server is', short: 'the address', why: 'Its name leads to an address' },
+  spf: { name: 'Who may send (SPF)', short: 'SPF', why: 'It says who sends mail for the domain' },
+  dkim: { name: 'The signature (DKIM)', short: 'DKIM', why: 'Others can check that mail is from here' },
+  dmarc: { name: 'What to do with the rest (DMARC)', short: 'DMARC', why: 'It says what becomes of mail that only claims to be from here' },
+  reports: { name: 'Reports about encryption', short: 'the reports', why: 'Others say when they could not encrypt' },
+};
+export const SAYS_NEED = { missing: 'Missing', other: 'Something else is there' } as const;
+
+/** One thing the world was asked about its mail. */
+export interface MailSeen {
+  id: 'mx' | 'address' | 'back' | 'spf' | 'dkim' | 'dmarc';
+  state: 'fine' | 'missing' | 'other';
+  sees: readonly string[];
+}
+
+export const SEES: Readonly<Record<MailSeen['id'], { name: string; missing: string }>> = {
+  mx: { name: 'Mail comes here', missing: 'Nobody knows where mail for it goes' },
+  address: { name: 'The mail server has an address', missing: 'Its name leads nowhere' },
+  back: { name: 'The address leads back to its name', missing: 'It does not. Whoever gave you the address can set that (reverse DNS), and many servers insist on it' },
+  spf: { name: 'Who may send (SPF)', missing: 'Not there yet' },
+  dkim: { name: 'The signature (DKIM)', missing: 'Not there yet' },
+  dmarc: { name: 'What to do with the rest (DMARC)', missing: 'Not there yet' },
+};
+
+/** The address that stands for everything nobody else has. */
+export const isRest = (one: NodeRecord): boolean => text(one, 'address').startsWith('*@');
+
+/** By name, and everything else at the end. */
+export const restOf = (a: NodeRecord, b: NodeRecord): number => Number(isRest(a)) - Number(isRest(b)) || text(a, 'address').localeCompare(text(b, 'address'));

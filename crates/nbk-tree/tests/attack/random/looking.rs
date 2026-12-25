@@ -76,7 +76,10 @@ impl World {
             "get" => wrong.extend(differs(&entry(model, seat, &at), answer)),
             "list" if model.holds_nodes(&at) => {
                 let items = answer["items"].as_array().unwrap();
-                let expected = model.children(&at);
+                let mut expected = model.children(&at);
+                // What is in the trash is gone for whoever cannot put it back, and
+                // they are not told that there is something either.
+                expected.retain(|id| !model.in_trash(&at) || model.sees(seat, id));
                 if items.len() != expected.len() {
                     wrong.push(format!("{} items, not {}", items.len(), expected.len()));
                 }

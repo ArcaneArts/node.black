@@ -153,9 +153,9 @@ pub(crate) fn logged(conn: &Connection, lines: &[i64]) -> Result<()> {
     Ok(())
 }
 
-/// Whether any version of any node mentions this blob, or any notice.
+/// Whether any version of any node needs this blob here, or any notice.
 pub(crate) fn mentions(conn: &Connection, blob: Hash) -> Result<bool> {
-    let sql = "SELECT 1 FROM contents WHERE blob = ?1
+    let sql = "SELECT 1 FROM contents WHERE blob = ?1 AND away = 0
                UNION ALL SELECT 1 FROM attached WHERE blob = ?1
                UNION ALL SELECT 1 FROM notices WHERE blob = ?1";
     Ok(conn.prepare_cached(sql)?.exists([blob])?)

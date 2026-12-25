@@ -1,0 +1,40 @@
+== -9 11:20 [row]
+From: Tamsin Vale <tamsin@vale.example>
+To: hello@plover.example
+Subject: Can I row one before I buy it?
+
+Hello,
+
+I saw the Plover on your page and I have been thinking about it for a week. I am 1.58 m, and in most boats of that size my feet do not reach anything.
+
+Is there one I could sit in? I can come any weekend.
+
+Tamsin Vale
+
+== -6 08:05 [bank] doubt
+From: Harbor Bank <service@harbor-bank.example>
+To: hello@plover.example
+Subject: Your payment is on hold
+
+We could not process a payment of 4,200.00. Confirm your details within 24 hours to release it.
+
+== -2 17:42 [club] star
+From: Oskar Lund <oskar@slipway-club.example>
+To: hello@plover.example
+Cc: tamsin@vale.example
+Subject: Two for the club, if the oars fit in a car
+
+Hi,
+
+we are a rowing club with eleven members and no trailer. Tamsin told me about your boat. If it really comes apart, how long is the longest piece? We would take two.
+
+Oskar
+
+== ~55 [thanks] >row new
+From: Tamsin Vale <tamsin@vale.example>
+To: hello@plover.example
+Subject: Re: Can I row one before I buy it?
+
+One more thing: is there parking at the old slip? I would bring my father. He builds model ships and has opinions.
+
+Tamsin

@@ -2,7 +2,7 @@
 
 Start with `nbk demo --reset`. The letters arrive in the first minute. Nothing you send can leave this computer: the demo has a mail server of its own, and it refuses every address it does not know.
 
-There are four inboxes. `support` is for everybody at Tidewater. Dana, Sam and Lee each have one of their own, called `mail`. To be two people at once, use a second browser or a private window.
+There are five inboxes. `support` is for everybody at Tidewater. Dana, Sam and Lee each have one of their own, called `mail`. `hello`, in the `launch` folder, has an address on the domain of the new boat and no account anywhere. To be two people at once, use a second browser or a private window.
 
 ## Reading and sorting
 
@@ -71,8 +71,31 @@ As **Jo**, with **Dana** in the other window.
 | --- | --- | --- |
 | MAIL-31 | As Lee, take the browser offline in its developer tools and archive "Spruce". Go online again. | It leaves the list at once, and stays away after loading the page again. |
 | MAIL-32 | Make the window as narrow as a phone, or use one. Tap a letter, then go back. | The letter has the whole screen, and Back leads to the list. |
-| MAIL-33 | As Noor, who can open no inbox, open Mail. | One button, "Connect an inbox". |
-| MAIL-34 | Press it. Type `lee@tidewater.example` and a wrong password. Switch on "Type in the servers": both are `127.0.0.1`, with the ports 4749 and 4750, and protection None. | "The password was not accepted." Cancel leaves nothing behind. |
+| MAIL-33 | As Noor, who can open no inbox, open Mail. | One button, "Make an inbox". |
+| MAIL-34 | Press it. "One I have elsewhere" is chosen, because Noor can write in no domain. Type `lee@tidewater.example` and a wrong password. Switch on "Type in the servers": both are `127.0.0.1`, with the ports 4749 and 4750, and protection None. | "The password was not accepted." Cancel leaves nothing behind. |
+
+## An address of our own
+
+As **Jo**, who can write in `launch`.
+
+| | Do this | Then |
+| --- | --- | --- |
+| MAIL-35 | Open `launch`, then `hello`. | Three conversations that came to `hello@plover.example`. Tamsin asks about parking. |
+| MAIL-36 | Open Spam under More, then "Your payment is on hold". | It says that it is not from harbor-bank.example, and that this is why it is among the spam. |
+| MAIL-37 | Answer Tamsin. | "From" is `hello@plover.example`. After ten seconds the answer is in the conversation. |
+| MAIL-38 | Write to `nobody@plover.example` and `tamsin@vale.example` in one letter. | It says that it did not reach everybody. The answer about that is in the same conversation and names `nobody@plover.example`. Tamsin has it. |
+| MAIL-39 | In Mail settings, press "Make another inbox". | "A new one on a domain here" is chosen, with `@plover.example`. It wants no password. |
+| MAIL-40 | Type `hello`. | It is taken. |
+| MAIL-41 | Type `press` in its place. | A new inbox, `press@plover.example`, in your own folder. |
+| MAIL-42 | Write to `hello@plover.example` from it. | The letter is in `hello` within seconds. It never left this computer. |
+| MAIL-43 | As **Mika**, open `plover.example` in `launch`, then Mail. | Both addresses, and where they lead. What is in the inbox of Jo stays with Jo: it says "an inbox you cannot open". |
+| MAIL-44 | Press "Add the 5 missing records". | They are all there. It took the address from the name servers. Under Records there are five new ones. One Undo takes them back. |
+| MAIL-45 | Remove `press@plover.example`, then write from it as Jo. | It is refused, because it is not an address of that inbox any more. |
+| MAIL-46 | As Jo, look at "How it goes out" there. | Through `127.0.0.1`, the mail server of the demo. "Change" needs Admin. |
+
+Two servers that write to each other, with one that is gone for a while, somebody who does not exist, and somebody who pretends: `cargo test -p nbk-cli --test post`.
+
+Somebody who pretends, at the door: `cargo test -p nbk-mail --lib door::`. A letter in the name of one of our own domains without proof, a sender that only a trailing dot or a space tells apart from a trusted one, and a copy of a letter sent ahead of the real one are each tried, and go to spam or are kept apart (`drivers/mail/src/door/check.rs`, `drivers/mail/src/arrive.rs`).
 
 ## What does not work yet
 
@@ -84,5 +107,6 @@ As **Jo**, with **Dana** in the other window.
 ## What was never tested
 
 - A real provider, such as Gmail or Fastmail.
+- An address of our own on the real internet. Nobody outside has ever sent it anything.
 - An encrypted connection to a mail server. The demo's has none.
 - Any browser but Chromium, and a real phone. MAIL-32 was done in a window as small as one.

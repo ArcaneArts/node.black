@@ -25,6 +25,16 @@ const POLICY: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; 
     font-src 'self'; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; \
     manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
+/// What a page in `frames/` may do. Code that somebody else wrote runs in there,
+/// such as a small app. The browser gives the page an origin of its own, so it
+/// has no cookie and cannot touch the page around it, also when somebody opens it
+/// by itself. It loads nothing, not even from here, so it cannot send anything
+/// either. Forms are allowed only so that our own code in there hears of them. They
+/// cannot be sent anywhere. `drivers/applet/web` tries to get out of it.
+const LOCKED: &str = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; \
+    worker-src blob:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; \
+    frame-ancestors 'self'";
+
 const MISSING: &str = "<!doctype html><meta charset=utf-8><title>node.black</title>\
     <p>The server works. The web app is not in this build.";
 
@@ -151,6 +161,15 @@ impl Web {
         let name = uri.path().trim_start_matches('/');
         let page = |file: &File| file.mime.starts_with("text/html");
         match self.0.get(name) {
+            Some(file) if name.starts_with("frames/") => {
+                let mut out = answer(file, headers, "no-cache", true).await;
+                let set = out.headers_mut();
+                let locked = HeaderValue::from_static(LOCKED);
+                set.insert(header::CONTENT_SECURITY_POLICY, locked);
+                let nobody = HeaderValue::from_static("no-referrer");
+                set.insert(header::REFERRER_POLICY, nobody);
+                Ok(out)
+            }
             Some(file) if page(file) => Ok(answer(file, headers, "no-cache", true).await),
             // The build puts a hash in these names, so they never change.
             Some(file) if name.starts_with("assets/") => {
@@ -159,7 +178,9 @@ impl Web {
             }
             Some(file) => Ok(answer(file, headers, "no-cache", false).await),
             // A script that is gone must not turn into a page.
-            None if name.starts_with("assets/") => Err(Error::not_found(uri.path()).into()),
+            None if name.starts_with("assets/") || name.starts_with("frames/") => {
+                Err(Error::not_found(uri.path()).into())
+            }
             None => Ok(match self.0.get("index.html") {
                 Some(file) => answer(file, headers, "no-cache", true).await,
                 None => ours(MISSING.into_response(), "no-store", true),

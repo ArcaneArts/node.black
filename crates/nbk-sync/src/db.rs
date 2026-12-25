@@ -205,6 +205,15 @@ CREATE TABLE problems (
   PRIMARY KEY (folder, path)
 ) STRICT, WITHOUT ROWID;
 ",
+    "
+-- Contents that are on another server, and that nobody there or here had read. The
+-- server gives them a mark in place of a hash. Once they arrived here, this says
+-- which contents it stands for.
+CREATE TABLE marks (
+  mark TEXT PRIMARY KEY,
+  hash TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+",
 ];
 
 /// An open file, with one writer and a few readers.

@@ -95,6 +95,17 @@ pub fn samples(town: &Town) -> Vec<Sample> {
                 json!({ "from": at, "key_name": "second", "key": KEY }),
             ),
             ("unfollow", json!({})),
+            ("mail", json!({})),
+            ("add_address", json!({ "name": "hi", "to": "node:node2" })),
+            ("change_address", json!({ "to": "node:node3" })),
+            ("mail_on", json!({})),
+            ("mail_records", json!({ "ipv4": "192.0.2.25" })),
+            (
+                "mail_settings",
+                json!({ "relay_host": "smtp.other.test", "relay_password": "hush" }),
+            ),
+            ("remove_address", json!({})),
+            ("mail_off", json!({})),
         ],
     }]
 }
@@ -644,4 +655,290 @@ async fn whoever_fetches_it_hears_of_changes() {
         .await
         .unwrap();
     assert_eq!(domain(&rig).text("key_name"), "");
+}
+
+async fn act(
+    rig: &Rig,
+    level: Level,
+    action: &str,
+    on: Option<&str>,
+    input: Value,
+) -> Result<Value> {
+    rig.act(level, action, on, input).await
+}
+
+async fn mail(rig: &Rig) -> Value {
+    act(rig, Level::Read, "mail", None, json!({}))
+        .await
+        .unwrap()
+}
+
+/// What each record for mail is, by ID.
+async fn states(rig: &Rig) -> Vec<String> {
+    let said = mail(rig).await;
+    let needs = said["needs"].as_array().unwrap().iter();
+    let text = |value: &Value| value.as_str().unwrap().to_owned();
+    let all = needs.map(|need| format!("{} {}", text(&need["id"]), text(&need["state"])));
+    all.collect()
+}
+
+#[tokio::test]
+async fn mail_needs_a_few_records_and_adds_them() {
+    let rig = example().await;
+    assert_eq!(mail(&rig).await["on"], false);
+    let hi = json!({ "name": "Hi", "to": "node:inbox1" });
+    let added = act(&rig, Level::Write, "add_address", None, hi.clone())
+        .await
+        .unwrap();
+    assert_eq!(added["address"], "hi@example.test");
+    assert_eq!(added["records_missing"], 5);
+    let address = rig.records("address").pop().unwrap();
+    assert_eq!(address.text("to"), "node:inbox1");
+    // Each only once, and only for an inbox.
+    for (name, to) in [
+        ("HI@example.test", "node:inbox2"),
+        ("a@other.test", "node:inbox1"),
+        ("a b", "node:inbox1"),
+        ("ok", "node:inbox1#message/m1"),
+        ("ok", "/inbox"),
+    ] {
+        let input = json!({ "name": name, "to": to });
+        let no = act(&rig, Level::Write, "add_address", None, input).await;
+        assert!(
+            matches!(no, Err(Error::BadInput { .. })),
+            "{name} {to}: {no:?}"
+        );
+    }
+    let said = mail(&rig).await;
+    assert_eq!(
+        (&said["on"], &said["host"]),
+        (&json!(true), &json!("mail.example.test"))
+    );
+    let missing = ["mx", "address", "spf", "dkim", "dmarc", "reports"];
+    assert_eq!(
+        states(&rig).await,
+        missing.map(|id| format!("{id} missing"))
+    );
+
+    // Where the server is only the person knows.
+    let done = act(&rig, Level::Write, "mail_records", None, json!({}))
+        .await
+        .unwrap();
+    assert_eq!(done, json!({ "added": 4, "left": ["address"] }));
+    let done = json!({ "ipv4": "192.0.2.25", "ipv6": "2001:db8::25" });
+    let done = act(&rig, Level::Write, "mail_records", None, done)
+        .await
+        .unwrap();
+    assert_eq!(done["added"], 2);
+    let is = lines(&rig);
+    assert_eq!(is[0], "@ MX 10 mail.example.test");
+    assert_eq!(is[1], "@ TXT v=spf1 mx ~all");
+    assert_eq!(is[2], "_dmarc TXT v=DMARC1; p=quarantine");
+    assert!(
+        is[5].starts_with("nodeblack._domainkey TXT v=DKIM1; k=rsa; p="),
+        "{is:?}"
+    );
+    let there = [
+        "mx there",
+        "address there",
+        "spf there",
+        "dkim there",
+        "dmarc there",
+    ];
+    assert_eq!(states(&rig).await[..5], there);
+    // Pressed again, nothing happens, and nothing about it is odd.
+    let done = act(&rig, Level::Write, "mail_records", None, json!({}))
+        .await
+        .unwrap();
+    assert_eq!(done["added"], 0);
+    let hints = act(&rig, Level::Read, "hints", None, json!({}))
+        .await
+        .unwrap();
+    assert_eq!(hints["hints"], json!([]));
+    // One that knows where it is does not ask.
+    let rig = example().await;
+    let ns = json!({ "host": "ns1", "ipv4": "192.0.2.53" });
+    act(&rig, Level::Write, "save_server", None, ns)
+        .await
+        .unwrap();
+    act(&rig, Level::Write, "mail_on", None, json!({}))
+        .await
+        .unwrap();
+    let done = act(&rig, Level::Write, "mail_records", None, json!({}))
+        .await
+        .unwrap();
+    assert_eq!(done, json!({ "added": 5, "left": [] }));
+    assert!(lines(&rig).contains(&"mail A 192.0.2.53".to_owned()));
+}
+
+#[tokio::test]
+async fn mail_that_is_elsewhere_stays_there_until_somebody_says_so() {
+    let rig = example().await;
+    add(&rig, "@", "MX", "1 smtp.google.test").await;
+    add(&rig, "@", "MX", "5 alt.google.test").await;
+    add(&rig, "@", "TXT", "v=spf1 include:_spf.google.test -all").await;
+    add(&rig, "_dmarc", "TXT", "v=DMARC1; p=none").await;
+    act(&rig, Level::Write, "mail_on", None, json!({}))
+        .await
+        .unwrap();
+    assert_eq!(
+        states(&rig).await[..5],
+        [
+            "mx other",
+            "address missing",
+            "spf other",
+            "dkim missing",
+            "dmarc there"
+        ]
+    );
+    let ip = json!({ "ipv4": "192.0.2.25" });
+    let done = act(&rig, Level::Write, "mail_records", None, ip)
+        .await
+        .unwrap();
+    assert_eq!(done, json!({ "added": 2, "left": ["mx", "spf"] }));
+    let off = |rig: &Rig| {
+        rig.records("record")
+            .iter()
+            .filter(|r| r.yes("off"))
+            .count()
+    };
+    assert_eq!(off(&rig), 0);
+    let one = json!({ "replace": true, "only": ["spf"] });
+    act(&rig, Level::Write, "mail_records", None, one)
+        .await
+        .unwrap();
+    assert_eq!(off(&rig), 1);
+    let new = "@ TXT v=spf1 include:_spf.google.test mx -all".to_owned();
+    assert!(lines(&rig).contains(&new), "{:?}", lines(&rig));
+    let all = json!({ "replace": true });
+    act(&rig, Level::Write, "mail_records", None, all)
+        .await
+        .unwrap();
+    assert_eq!(off(&rig), 3, "switched off and not removed");
+    let ours = "@ MX 10 mail.example.test".to_owned();
+    assert!(lines(&rig).contains(&ours));
+    rig.undo();
+    assert_eq!(off(&rig), 1);
+    assert_eq!(states(&rig).await[0], "mx other");
+}
+
+#[tokio::test]
+async fn who_gets_to_see_all_mail_is_for_admins() {
+    let rig = example().await;
+    act(&rig, Level::Write, "mail_on", None, json!({}))
+        .await
+        .unwrap();
+    let relay = json!({
+        "relay_host": "smtp.other.test", "relay_user": "me", "relay_password": "hush",
+        "relay_spf": "include:spf.other.test",
+    });
+    for (action, input) in [("mail_settings", relay.clone()), ("mail_off", json!({}))] {
+        let no = act(&rig, Level::Write, action, None, input).await;
+        assert_eq!(
+            no,
+            Err(Error::NoAccess {
+                needs: Level::Admin
+            }),
+            "{action}"
+        );
+    }
+    // Nor from a device, past the action.
+    let mut domain = domain(&rig);
+    domain.fields["mail"]["relay_host"] = "smtp.eve.test".into();
+    let no = rig.from_device(Change::Put(domain)).await;
+    assert_eq!(
+        no,
+        Err(Error::NoAccess {
+            needs: Level::Admin
+        })
+    );
+    let address = Record::new("address", "x").with("address", "x@example.test");
+    let no = rig
+        .from_device(Change::Put(address.with("to", "node:n1")))
+        .await;
+    assert!(matches!(no, Err(Error::BadInput { .. })), "{no:?}");
+    act(&rig, Level::Admin, "mail_settings", None, relay)
+        .await
+        .unwrap();
+    let said = mail(&rig).await;
+    assert_eq!(said["relay_password"], true);
+    assert_eq!(said["sending"]["relay_user"], "me");
+    assert!(!said.to_string().contains("hush"));
+    let spf = said["needs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "spf");
+    assert_eq!(spf.unwrap()["value"], "v=spf1 include:spf.other.test ~all");
+    // One at home has no name, only an address.
+    let home = json!({ "relay_host": "192.168.1.5" });
+    act(&rig, Level::Admin, "mail_settings", None, home)
+        .await
+        .unwrap();
+    let odd = json!({ "relay_host": "a b" });
+    let no = act(&rig, Level::Admin, "mail_settings", None, odd).await;
+    assert!(matches!(no, Err(Error::BadInput { field, .. }) if field == "relay_host"));
+    // Without the other server nothing is left of it.
+    let straight = json!({ "relay_host": null });
+    act(&rig, Level::Admin, "mail_settings", None, straight)
+        .await
+        .unwrap();
+    assert_eq!(mail(&rig).await["sending"], json!({}));
+}
+
+#[tokio::test]
+async fn sees_what_the_world_says_about_its_mail() {
+    let rig = example().await;
+    act(&rig, Level::Write, "mail_on", None, json!({}))
+        .await
+        .unwrap();
+    let ip = json!({ "ipv4": "192.0.2.25" });
+    act(&rig, Level::Write, "mail_records", None, ip)
+        .await
+        .unwrap();
+    let look = async || {
+        let said = act(&rig, Level::Write, "look_at_mail", None, json!({})).await;
+        said.map(|said| {
+            let all = said["sees"].as_array().unwrap().iter();
+            let text = |one: &Value| one.as_str().unwrap().to_owned();
+            let all = all.map(|one| format!("{} {}", text(&one["id"]), text(&one["state"])));
+            all.collect::<Vec<_>>()
+        })
+    };
+    assert!(matches!(look().await, Err(Error::Unavailable { .. })));
+    rig.world_says("MX", "example.test", &["1 smtp.google.test."]);
+    assert_eq!(
+        look().await.unwrap(),
+        [
+            "mx other",
+            "address missing",
+            "back missing",
+            "spf missing",
+            "dkim missing",
+            "dmarc missing"
+        ]
+    );
+    rig.world_says(
+        "MX",
+        "example.test",
+        &["20 b.test.", "10 Mail.example.test."],
+    );
+    rig.world_says("A", "mail.example.test", &["192.0.2.25"]);
+    rig.world_says("PTR", "25.2.0.192.in-addr.arpa", &["mail.example.test."]);
+    rig.world_says(
+        "TXT",
+        "example.test",
+        &["\"google=1\"", "\"v=spf1 mx ~all\""],
+    );
+    rig.world_says("TXT", "_dmarc.example.test", &["\"v=DMARC1; p=none\""]);
+    let key = lines(&rig)
+        .into_iter()
+        .find(|line| line.contains("DKIM1"))
+        .unwrap();
+    let key = key.split_once("TXT ").unwrap().1.to_owned();
+    // Long texts come in pieces.
+    let pieces = format!("\"{}\" \"{}\"", &key[..30], &key[30..]);
+    rig.world_says("TXT", "nodeblack._domainkey.example.test", &[&pieces]);
+    let fine = ["mx", "address", "back", "spf", "dkim", "dmarc"].map(|id| format!("{id} fine"));
+    assert_eq!(look().await.unwrap(), fine);
 }

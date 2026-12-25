@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { Entry, Level, NodeRecord, Only } from '@node-black/client';
 import type { Field } from '@node-black/ui';
 import { givenOf, startOf, wrongIn } from '../src/given.ts';
+import { domainOf, frontOf, inTurn } from '../src/own.ts';
 import { frameOf, inWords, isRich, quoteAt, textPage } from '../src/page.ts';
 import { sendersOf, signedBy, writesFrom } from '../src/senders.ts';
 import { borderOf, slicesOf } from '../src/slices.ts';
@@ -164,4 +165,20 @@ test('another sender brings another signature, and leaves the words alone', () =
   assert.equal(signedBy('Hello', '', 'Tidewater'), 'Hello\n\nTidewater');
   assert.equal(signedBy('Hello\n\nSam', 'Sam', ''), 'Hello');
   assert.equal(signedBy('Hello\n\nYour Sam', 'Sam', 'Tidewater'), 'Hello\n\nYour Sam', 'somebody changed it');
+});
+
+test('a new address is typed with or without its end, and copies of a domain have none', () => {
+  for (const typed of ['hello', ' Hello ', 'hello@plover.example', 'HELLO@Plover.example']) assert.equal(frontOf(typed, 'plover.example'), 'hello');
+  assert.equal(frontOf('hello@other.example', 'plover.example'), 'hello@other.example', 'left as it is, so that the domain can say what is wrong');
+  const node = (name: string) => ({ ref: `node:${name}` as const, name });
+  const all = [
+    domainOf(node('a'), { name: 'a.example', on: false, elsewhere: false }), domainOf(node('b'), { name: 'b.example', on: true, elsewhere: false }),
+    domainOf(node('copy'), { name: 'copy.example', on: true, elsewhere: true }), domainOf(node('silent'), undefined),
+  ];
+  assert.deepEqual(inTurn(all).map((one) => one.name), ['b.example', 'a.example', 'silent']);
+});
+
+test('the driver only gets what it takes, whatever else the form asks', () => {
+  const values = { way: 'elsewhere', domain: 'node:d', front: 'hello', servers: true, address: 'sam@example.org', password: 'x', name: '', imap_host: 'imap.example.org', imap_port: 993, smtp_tls: null };
+  assert.deepEqual(givenOf(values), { address: 'sam@example.org', password: 'x', imap_host: 'imap.example.org', imap_port: 993 });
 });
