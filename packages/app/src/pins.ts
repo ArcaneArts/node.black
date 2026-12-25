@@ -31,6 +31,17 @@ export function movedTo(all: readonly Pinned[], ref: string, to: number): Record
   return { [pinOf(ref)]: at };
 }
 
+/** What each is called beside the others. Many folders have a channel called `chat`, so
+ * where two have the same name, both say which folder they are in: `launch / chat`. */
+export function toldApart(all: readonly { ref: string; name: string; above: readonly { name: string }[] }[]): Map<string, string> {
+  const refs = new Map<string, Set<string>>();
+  for (const { ref, name } of all) refs.set(name, (refs.get(name) ?? new Set()).add(ref));
+  return new Map(all.map(({ ref, name, above }) => {
+    const folder = above.at(-1)?.name;
+    return [ref, folder !== undefined && (refs.get(name)?.size ?? 0) > 1 ? `${folder} / ${name}` : name];
+  }));
+}
+
 /** Where somebody was, the latest first. A folder that only led to something in it
  * is left out, or every way down would fill the list with itself. */
 export function placesOf<T extends { ref: string; kind: string; above: readonly { ref: string }[] }>(lately: readonly T[], without: (one: T) => boolean): T[] {

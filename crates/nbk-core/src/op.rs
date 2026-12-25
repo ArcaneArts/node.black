@@ -1116,9 +1116,8 @@ operations! {
     }
 
     /// Remembers that you were at a node just now. `suggest` with nothing typed
-    /// lists where you were, the latest first. Reading a file or a record counts by
-    /// itself. This is for what is opened without that, such as a channel, a
-    /// calendar or a folder. Nobody else can see it.
+    /// lists where you were, the latest first, and after that what you only read.
+    /// Say it when a person has the node in front of them. Nobody else can see it.
     Visit "visit" (Changes, Needs::Level(Level::Read), of r#ref) -> Done {
         /// The node.
         r#ref: Target,

@@ -227,7 +227,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - The map for closing folders to an AI shows at most twelve folders in one, and three levels. The list above it has no such end, but what it names after "except" comes from the map.
 - After a start without a connection, Recent is empty until there is one. What was opened without a connection is not in it.
 - Somewhere that was opened on another device is in Recent after the next change to anything, or within half a minute of coming back to the window.
-- Building the index of the search again forgets when a channel, a calendar or a folder was last opened. Files are read from the log.
+- Building the index of the search again forgets where people were. Until they have been somewhere again, Recent has what they read, from the log.
+- Search and the command bar call a conversation what its node is called, which is mostly the name of whoever reads it. Chat, Pinned and Recent have the names of the others.
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
 - An older version of a page does not show what it changed. Code does.

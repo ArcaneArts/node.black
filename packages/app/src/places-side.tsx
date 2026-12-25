@@ -6,8 +6,9 @@ import { type Acts, acts, type Place, type PlaceGroup, say } from '@node-black/u
 import { ArrowDown, ArrowUp, Pin, PinOff } from 'lucide-react';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLines } from './find/lines.ts';
-import { movedTo, type Pinned, pinnedIn, pinOf, placesOf } from './pins.ts';
-import { useAddress, useKinds, useMe } from './setup.tsx';
+import type { KindWeb } from './driver.ts';
+import { movedTo, type Pinned, pinnedIn, pinOf, placesOf, toldApart } from './pins.ts';
+import { useAddress, useKinds, useMe, useSetup } from './setup.tsx';
 
 export interface Pins {
   all: readonly Pinned[];
@@ -74,6 +75,16 @@ export function useBeingAt(ref: string | null): void {
   }, [client, node]);
 }
 
+type Called = ReturnType<NonNullable<KindWeb['useNames']>>;
+const nobody: Called = new Map();
+/** What the drivers call some of these, where that is not their name. */
+function useCalled(all: readonly { ref: string; kind: string }[]): Called {
+  const { drivers } = useSetup();
+  // The drivers stay the same for as long as the app runs, and so do these hooks.
+  const found = drivers.flatMap((one) => Object.entries(one.kinds)).flatMap(([id, { useNames }]) => (useNames ? [useNames(all.filter(({ kind }) => kind === id).map(({ ref }) => ref))] : []));
+  return found.length > 1 ? new Map(found.flatMap((one) => [...one])) : (found[0] ?? nobody);
+}
+
 /** How many stand there at first, and after "Show more". */
 const [FEW, MANY] = [5, 20];
 
@@ -96,7 +107,13 @@ export function usePlacesBeside(on: boolean): { groups: PlaceGroup[]; at: string
     const one = data ?? (error instanceof Unreachable ? client.entry(pins.all[i]?.ref ?? '') : undefined);
     return one && one.level !== null && one.trashed === null ? [one] : [];
   }), [entries, client, pins]);
-  const recent = useMemo(() => placesOf(lately ?? [], (one) => pins.has(one.ref) || one.ref === TOP || one.ref === me?.users || one.kind === 'user').map(suggested), [lately, pins, me?.users, suggested]);
+  const recent = useMemo(() => placesOf(lately ?? [], (one) => pins.has(one.ref) || one.ref === TOP || one.ref === me?.users || one.kind === 'user').slice(0, MANY), [lately, pins, me?.users]);
+  const called = useCalled([...pinned, ...recent]);
+  const known = <T extends { ref: string }>(all: readonly T[]) => all.filter(({ ref }) => called.get(ref) !== null);
+  const last = known(recent).slice(0, more ? MANY : FEW);
+  const names = toldApart([...known(pinned), ...last].map((one) => (called.has(one.ref) ? { ...one, name: called.get(one.ref)?.name ?? '', above: [] } : one)));
+  /** What a place looks like, and what it is called here. */
+  const as = (ref: string) => ({ ...called.get(ref), name: names.get(ref) ?? '' });
 
   const shown = pinned.map((one) => one.ref);
   const at = (one: Place) => shown.indexOf(one.id.replace(/^pin-/, '') as Entry['ref']);
@@ -107,12 +124,16 @@ export function usePlacesBeside(on: boolean): { groups: PlaceGroup[]; at: string
     unpin: { label: 'Unpin', icon: PinOff, does: (on) => pins.unpin({ ref: shown[at(on)] ?? 'node:', name: on.name }) },
     pin: { label: 'Pin', icon: Pin, does: (on) => pins.pin({ ref: on.id.replace(/^lately-/, '') as Entry['ref'], name: on.name }) },
   });
-  const [own, last]: [Acts<Place>, Acts<Place>] = [[doing.up, doing.down, '-', doing.unpin], [doing.pin]];
+  const [own, other]: [Acts<Place>, Acts<Place>] = [[doing.up, doing.down, '-', doing.unpin], [doing.pin]];
   return {
     groups: [
-      { name: 'Pinned', acts: own, onMove: (id, to) => pins.move(id.replace(/^pin-/, ''), to, shown), places: pinned.map((one): Place => ({ ...leadOf(one), id: `pin-${one.ref}`, name: one.name, to: address(one) })) },
+      { name: 'Pinned', acts: own, onMove: (id, to) => pins.move(id.replace(/^pin-/, ''), to, shown), places: known(pinned).map((one): Place => ({ ...leadOf(one), ...as(one.ref), id: `pin-${one.ref}`, to: address(one) })) },
       {
-        name: 'Recent', acts: last, places: recent.slice(0, more ? MANY : FEW).map(({ id, name, to, note: _, marks: __, ...lead }): Place => ({ ...lead, id: `lately-${id}`, name, to })),
+        name: 'Recent', acts: other,
+        places: last.map((one): Place => {
+          const { id, to, note: _, marks: __, ...lead } = suggested(one);
+          return { ...lead, ...as(one.ref), id: `lately-${id}`, to };
+        }),
         ...(recent.length > FEW && { more: { less: more, does: () => setMore(!more) } }),
       },
     ],

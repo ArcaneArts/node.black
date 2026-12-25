@@ -311,6 +311,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A169 | Direct messages count as places, like channels. Accounts do not. |
 | A170 | Whoever can open a place may see that it was given to somebody. The Share window of that place says the same. |
 | A171 | Pinned and Recent are in the sidebar of the main app only, and not in an app for one job. |
+| A172 | Recent is where somebody went, not what was read for them. What a chat shows, what is kept on a device and what a program reads comes after all of the places. |
 
 ## Open questions
 

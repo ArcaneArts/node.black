@@ -1,8 +1,8 @@
 //! What each person opens, so that they find it sooner the next time.
 //!
 //! It counts how often, and half of that is gone after three weeks. It also knows
-//! when each was last, for the places somebody was at lately. It is only ever read
-//! for the person it is about.
+//! when somebody was last at each, for the places they were at lately. It is only
+//! ever read for the person it is about.
 
 use crate::db::Result;
 use crate::feed::rest;
@@ -26,7 +26,23 @@ pub(crate) struct Used(Mutex<Vec<Opened>>);
 /// How much one person uses things, at one moment, and when each was last.
 #[derive(Debug, Default)]
 pub(crate) struct Uses {
-    all: HashMap<(Num, String), (f64, Time)>,
+    all: HashMap<(Num, String), Use>,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+struct Use {
+    score: f64,
+    last: Time,
+    /// When they were there themselves, or 0.
+    been: Time,
+}
+
+impl Use {
+    /// How late it was. Where somebody was themselves comes before everything that
+    /// was only read, however late that was.
+    fn lateness(self) -> (Time, Time) {
+        (self.been, self.last)
+    }
 }
 
 /// Finds the number under which something is in the index, for one user.
@@ -74,17 +90,22 @@ impl Used {
                 };
                 let user = it.user.as_str();
                 let mut ask = conn.prepare_cached(
-                    "SELECT score, last FROM used WHERE user = ?1 AND num = ?2 AND part = ?3",
+                    "SELECT score, last, been FROM used
+                     WHERE user = ?1 AND num = ?2 AND part = ?3",
                 )?;
-                let old: Option<(f64, Time)> = ask
-                    .query_row((user, num, &part), |row| Ok((row.get(0)?, row.get(1)?)))
+                let old: Option<(f64, Time, Time)> = ask
+                    .query_row((user, num, &part), |row| {
+                        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                    })
                     .optional()?;
-                let (score, last) = old.unwrap_or((0.0, it.at));
+                let (score, last, been) = old.unwrap_or((0.0, it.at, 0));
                 let now = last.max(it.at);
                 let score = faded(score, last, now) + faded(count, it.at, now);
-                let mut put =
-                    conn.prepare_cached("INSERT OR REPLACE INTO used VALUES (?1, ?2, ?3, ?4, ?5)")?;
-                put.execute((user, num, &part, score, now))?;
+                let been = if it.been { been.max(it.at) } else { been };
+                let mut put = conn.prepare_cached(
+                    "INSERT OR REPLACE INTO used VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                )?;
+                put.execute((user, num, &part, score, now, been))?;
                 users.insert(user);
             }
         }
@@ -97,13 +118,17 @@ impl Used {
     /// What one person used, as of now.
     pub fn of(&self, conn: &Connection, user: &UserId, now: Time, find: Finds<'_>) -> Result<Uses> {
         let mut ask =
-            conn.prepare_cached("SELECT num, part, score, last FROM used WHERE user = ?1")?;
+            conn.prepare_cached("SELECT num, part, score, last, been FROM used WHERE user = ?1")?;
         let mut rows = ask.query([user.as_str()])?;
         let mut out = Uses::default();
         while let Some(row) = rows.next()? {
             let last = row.get(3)?;
-            let score = faded(row.get(2)?, last, now);
-            out.all.insert((row.get(0)?, row.get(1)?), (score, last));
+            let it = Use {
+                score: faded(row.get(2)?, last, now),
+                last,
+                been: row.get(4)?,
+            };
+            out.all.insert((row.get(0)?, row.get(1)?), it);
         }
         let new: Vec<Opened> = {
             let all = hold(&self.0);
@@ -112,9 +137,12 @@ impl Used {
         for it in new {
             for (part, count) in counts(&it) {
                 if let Some(num) = find(conn, &it.node, &part, user)? {
-                    let (score, last) = out.all.entry((num, part)).or_default();
-                    *score += faded(count, it.at, now);
-                    *last = it.at.max(*last);
+                    let one = out.all.entry((num, part)).or_default();
+                    one.score += faded(count, it.at, now);
+                    one.last = it.at.max(one.last);
+                    if it.been {
+                        one.been = it.at.max(one.been);
+                    }
                 }
             }
         }
@@ -148,18 +176,26 @@ impl Uses {
         // Looking it up without making a new text is not worth the trouble.
         self.all
             .get(&(num, part.to_owned()))
-            .map_or(0.0, |(score, _)| *score)
+            .map_or(0.0, |it| it.score)
     }
 
-    /// When a node, or something in it, was last opened. `None` if it never was.
-    pub fn last(&self, num: Num) -> Option<Time> {
-        self.all.get(&(num, String::new())).map(|(_, last)| *last)
+    /// The higher, the later somebody was at a node. `None` if they never opened it,
+    /// or anything in it.
+    pub fn lateness(&self, num: Num) -> Option<f64> {
+        let (been, last) = self.all.get(&(num, String::new()))?.lateness();
+        // Later than any time there is.
+        const THERE: f64 = 1e14;
+        Some(if been > 0 {
+            THERE + been as f64
+        } else {
+            last as f64
+        })
     }
 
-    /// The nodes, last opened first.
+    /// The nodes, those first where somebody was last.
     pub fn lately(&self, count: usize) -> Vec<Num> {
         let all = self.all.iter().filter(|((_, part), _)| part.is_empty());
-        let mut all: Vec<_> = all.map(|((num, _), (_, last))| (*last, *num)).collect();
+        let mut all: Vec<_> = all.map(|((num, _), it)| (it.lateness(), *num)).collect();
         all.sort_by(|a, b| b.cmp(a));
         all.truncate(count);
         all.into_iter().map(|(_, num)| num).collect()
@@ -168,7 +204,7 @@ impl Uses {
     /// Everything, most used first.
     pub fn most(&self, count: usize) -> Vec<(Num, &str)> {
         let mut all: Vec<_> = self.all.iter().collect();
-        all.sort_by(|a, b| b.1.0.total_cmp(&a.1.0).then_with(|| a.0.cmp(b.0)));
+        all.sort_by(|a, b| b.1.score.total_cmp(&a.1.score).then_with(|| a.0.cmp(b.0)));
         all.truncate(count);
         all.into_iter()
             .map(|((num, part), _)| (*num, part.as_str()))

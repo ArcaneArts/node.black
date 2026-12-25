@@ -224,10 +224,9 @@ impl Inner {
         }
     }
 
-    /// Somebody has a node in front of them. An app asks for what is in a channel or
-    /// a calendar all the time, so only it knows which one a person went to. This is
-    /// nobody else's business, and is in no log. With only Read it changes nothing,
-    /// like everything else.
+    /// Somebody has a node in front of them. An app reads much that nobody went to, so
+    /// only it knows where a person is. This is nobody else's business, and is in no
+    /// log. With only Read it changes nothing, like everything else.
     pub fn visit(&self, me: &Me, at: &Found) -> Result<Done> {
         let counts = is_themselves(me) && !me.only_looks();
         if let Some(index) = self.index.get().filter(|_| counts) {
@@ -890,6 +889,7 @@ impl Source for Reading<'_> {
                 part: at.and_then(|at| at.part),
                 at: it.last,
                 times: u32::try_from(it.times).unwrap_or(u32::MAX).max(1),
+                been: false,
             })
         };
         Ok(all.into_iter().filter_map(opened).collect())

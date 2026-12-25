@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { movedTo, type Pinned, pinnedIn, placesOf } from '../src/pins.ts';
+import { movedTo, type Pinned, pinnedIn, placesOf, toldApart } from '../src/pins.ts';
 
 const order = (values: Readonly<Record<string, unknown>>) => pinnedIn(values).map((one) => one.ref.replace('node:', '')).join(' ');
 const kept = (all: readonly Pinned[]) => Object.fromEntries(all.map((one) => [one.ref.replace('node:', 'pins/'), one.at]));
@@ -58,4 +58,12 @@ test('a folder somebody only came through is not a place they were at', () => {
   assert.equal(refs(placesOf([inApi, brief, inProjects], () => false)), 'api brief');
   // It is pinned and stands elsewhere. The way to it is still only a way.
   assert.equal(refs(placesOf([call, inApi, brief], (one) => one === call)), 'brief');
+});
+
+test('two places with the same name say which folder they are in, and nobody else does', () => {
+  const at = (ref: string, name: string, ...above: string[]) => ({ ref, name, above: above.map((one) => ({ name: one })) });
+  const all = [at('a', 'chat', 'Tidewater', 'launch'), at('b', 'chat', 'Tidewater', 'booking'), at('c', 'harbor', 'crew'), at('d', 'plan'), at('e', 'plan', 'x')];
+  assert.deepEqual([...toldApart(all).values()], ['launch / chat', 'booking / chat', 'harbor', 'plan', 'x / plan']);
+  // The same one twice is not two.
+  assert.deepEqual([...toldApart([at('a', 'chat', 'launch'), at('a', 'chat', 'launch')]).values()], ['chat']);
 });

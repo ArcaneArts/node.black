@@ -211,4 +211,7 @@ pub struct Opened {
     /// How often, around then. With 0 it only says when: somebody was there, and
     /// opening it is told by itself.
     pub times: u32,
+    /// Whether they went there themselves. Otherwise something may only have read it
+    /// for them: a picture in a chat, or a folder that is kept on a device.
+    pub been: bool,
 }

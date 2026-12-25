@@ -285,7 +285,7 @@ fn pick(
         doc.text = String::new();
         // With nothing typed, it is when they were there that counts.
         if terms.is_empty() && above.is_empty() {
-            let score = look.uses().last(num).unwrap_or_default() as f64;
+            let score = look.uses().lateness(num).unwrap_or_default();
             out.push(Scored { doc, score });
             continue;
         }
@@ -320,7 +320,7 @@ fn persons(
         };
         let num = look.num(&person.id)?;
         let used = num.map_or(0.0, |num| look.uses().score(num, ""));
-        let last = num.and_then(|num| look.uses().last(num));
+        let last = num.and_then(|num| look.uses().lateness(num));
         let shown = if terms.is_empty() {
             last.is_some()
         } else {
@@ -347,7 +347,7 @@ fn persons(
         // Somebody's name is short, and rarely typed for anything else.
         score += 3.0;
         if terms.is_empty() {
-            score = last.unwrap_or_default() as f64;
+            score = last.unwrap_or_default();
         }
         out.push((
             score,

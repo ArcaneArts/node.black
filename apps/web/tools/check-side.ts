@@ -103,9 +103,8 @@ export const SIDE: Check[] = [
     },
   },
   {
-    name: 'side: a channel and a calendar count when they are opened in their app, and a message does not', at: '/apps/chat', on: desktop,
+    name: 'side: a channel and a calendar count when they are opened in their app, and a message does not', at: '/apps/chat/harbor', on: desktop,
     async run(page) {
-      await page.goto(new URL('/apps/chat/harbor', page.url()).href);
       await page.getByRole('heading', { name: 'harbor' }).first().waitFor();
       await group(page, 'Recent').getByRole('link', { name: 'harbor', exact: true }).waitFor();
       const before = await names(page, 'Recent');
@@ -115,6 +114,20 @@ export const SIDE: Check[] = [
       await page.waitForTimeout(900);
       same((await names(page, 'Recent')).slice(0, 2), ['launch', 'harbor'], 'the calendar of an event');
       must(!(await names(page, 'Recent')).some((one) => one.startsWith('Launch call')), 'the event is in there');
+    },
+  },
+  {
+    name: 'side: a conversation has the names of the others, and two with the same name say where they are', at: '/apps/chat', on: desktop,
+    async run(page) {
+      // Dana began it, and called it "Sam, Lee". Sam is the one who looks.
+      await page.getByRole('treegrid', { name: 'Conversations' }).locator(row('Dana, Lee')).click();
+      await group(page, 'Recent').getByRole('link', { name: 'Dana, Lee', exact: true }).waitFor();
+      same((await names(page, 'Recent'))[0], 'Dana, Lee', 'the latest');
+      must(!(await page.locator('.nb-side').innerText()).includes('Sam, Lee'), 'it has the name of its node');
+      await run(page, 'set_choices', { values: { 'pins/harbor': 1, 'pins/crew': 2, 'pins/d-dana': 3 } });
+      await until(page, 'Pinned', ['harbor', 'crew', 'Dana'], 'pinned');
+      await other(page, 'dana', 'move', { ref: 'node:crew', name: 'harbor' });
+      await until(page, 'Pinned', ['harbor / harbor', 'projects / harbor', 'Dana'], 'with the same name');
     },
   },
   {

@@ -80,7 +80,7 @@ In a window as wide as usual.
 | TREE-33 | Right-click "launch" and press "Pin to sidebar". Do the same with the calendar in it, and with the channel `general` | They stand under Pinned, below the apps. Nothing is added under "Always synced" |
 | TREE-34 | Drag the last one to the top. Then choose one with Tab, hold Alt and press the arrow down | It stays where you let go. Letting go does not open it. With the keys it moves one down, and stays chosen |
 | TREE-35 | Open the same account in a second browser | The same order. Drag one there, and the first browser follows |
-| TREE-36 | Open a note, then a channel in Chat, then an event in Calendar | Recent has them on top, the latest first: the calendar and not the event, the channel and no message. Five of them |
+| TREE-36 | Open a note, then a channel in Chat, then an event in Calendar | Recent has them on top, the latest first: the calendar and not the event, the channel and no message. Five of them. A conversation has the names of the others in it, and two channels called `chat` say their folder too, such as `launch / chat` |
 | TREE-37 | Press "Show more", then "Show fewer" | Up to twenty, and five again |
 | TREE-38 | Pin one of them from its menu | It moves from Recent to Pinned, and is not in both |
 | TREE-39 | As Dana, give a pinned folder of Mika's another name. Then switch off "People from above" for it | Mika's sidebar has the new name at once. Then it is gone, name and all. Switch it on again, and it is back in its place |

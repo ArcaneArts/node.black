@@ -1067,6 +1067,7 @@ impl Index {
             part: at.part.clone(),
             at: when,
             times: 1,
+            been: false,
         }]);
     }
 
@@ -1079,6 +1080,7 @@ impl Index {
             part: None,
             at: when,
             times: counts.into(),
+            been: true,
         }]);
     }
 }

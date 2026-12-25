@@ -110,7 +110,7 @@ An Admin of everything can choose what holds for whoever chose nothing, with `se
 
 **What is pinned and where somebody was lately** goes with the account as well. A pin is a choice called `pins/` and the ID of the node, with a number for its place. So two devices without a connection can each pin something, and moving one changes only that one. The sidebar asks for the nodes themselves, as that person. So a new name is there at once, and what was closed to them is gone, with its name.
 
-`suggest` with nothing typed is where somebody was, the latest first. Reading a file or a record counts by itself. A channel or a calendar is opened without reading anything that says so, because their apps look at all of them all the time. So a screen says it with `visit`. That is in no log, and nobody else can see it. What an AI opens on somebody's account does not count.
+`suggest` with nothing typed is where somebody was, the latest first. A screen says so with `visit`, once somebody has stayed for a moment. Reading alone does not say it: a chat reads the pictures in it, "Always synced" reads whole folders, and the calendar looks at every calendar there is. What was only read comes after all of the places. A visit is in no log, and nobody else can see it. What an AI opens on somebody's account does not count.
 
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 

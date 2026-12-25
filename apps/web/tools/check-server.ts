@@ -506,6 +506,61 @@ try {
     await said(lee, 'Bring the soup as well').waitFor();
     await list(lee).locator(row('Sam')).locator('.nb-count').waitFor({ state: 'detached' });
   });
+  /** What stands under the apps in the sidebar. */
+  const beside = (page: Page, group: string) => page.locator(`.nb-side-group:has(h2:text-is("${group}"))`).locator('a.nb-place > span:not(.nb-face)');
+  const stands = (page: Page, group: string, wanted: string[]) => page.waitForFunction(([of, all]) => {
+    const found = [...document.querySelectorAll('.nb-side-group')].find((one) => one.querySelector('h2')?.textContent === of);
+    const names = [...(found?.querySelectorAll('a.nb-place > span:not(.nb-face)') ?? [])].map((one) => one.textContent);
+    return names.slice(0, all.length).join('|') === all.join('|') && (of !== 'Pinned' || names.length === all.length);
+  }, [group, wanted] as const).catch(async (e: unknown) => { throw new Error(`${group} has ${(await beside(page, group).allInnerTexts()).join(', ')}, and not ${wanted.join(', ')}: ${String(e)}`); });
+  await step('what somebody pinned and where they were goes with them, and tells nothing that was closed', lee, async () => {
+    // The channel and the conversation, which their app opened. Not one message.
+    await stands(lee, 'Recent', ['Sam', 'harbor']);
+    await lee.goto(`${origin}/at/projects`);
+    for (const name of ['deep', 'launch.md']) {
+      await lee.locator(row(name)).click({ button: 'right' });
+      await lee.getByRole('menuitemcheckbox', { name: 'Pin to sidebar' }).click();
+      await beside(lee, 'Pinned').getByText(name, { exact: true }).waitFor();
+    }
+    await stands(lee, 'Pinned', ['deep', 'launch.md']);
+    const second = await lee.context().newPage();
+    second.setDefaultTimeout(30_000);
+    await second.goto(`${origin}/at/projects/deep/code.ts`);
+    await second.locator('.nb-canvas .cm-line', { hasText: 'boats' }).waitFor();
+    await stands(second, 'Recent', ['code.ts', 'Sam', 'harbor']);
+    await second.locator('.nb-side').getByRole('link', { name: 'launch.md' }).focus();
+    await second.keyboard.press('Alt+ArrowUp');
+    for (const page of [second, lee]) await stands(page, 'Pinned', ['launch.md', 'deep']);
+    // Nobody else has any of it.
+    if (await beside(sam, 'Pinned').count()) throw new Error('Sam sees what Lee pinned');
+    const limit = (on: boolean) => sam.evaluate(async (is) => { const got = await fetch('/v1/limit', { method: 'POST', body: JSON.stringify({ ref: '/projects/deep', on: is }) }); if (!got.ok) throw new Error(await got.text()); }, on);
+    await limit(true);
+    await second.goto(`${origin}/at/projects`);
+    for (const page of [second, lee]) {
+      await stands(page, 'Pinned', ['launch.md']);
+      await stands(page, 'Recent', ['projects', 'Sam', 'harbor']);
+      const told = /deep|code\.ts/.exec(await page.locator('.nb-side').innerText());
+      if (told) throw new Error(`the sidebar still says ${told[0]}`);
+    }
+    await limit(false);
+    for (const page of [second, lee]) await stands(page, 'Pinned', ['launch.md', 'deep']);
+    await second.close();
+  });
+  await step('what an account can open is a list one can read', sam, async () => {
+    const id = await sam.evaluate(async () => ((await (await fetch('/v1/users')).json()) as { items: { id: string; name: string }[] }).items.find((one) => one.name === 'Lee')?.id);
+    const was = sam.url();
+    await sam.goto(`${origin}/node/${id}`);
+    const all = sam.getByRole('list', { name: 'What Lee can open' });
+    const projects = all.getByRole('button', { name: /^projects/ });
+    await projects.waitFor();
+    if (!/Shared with Lee here[^]*Write/.test(await all.innerText())) throw new Error(`it says ${await all.innerText()}`);
+    await projects.click();
+    const inside = all.getByRole('list', { name: 'In projects' });
+    await inside.getByText('payroll', { exact: true }).waitFor();
+    const words = (await inside.innerText()).replace(/\s*\n\s*/g, ' | ');
+    if (!/payroll \| It has a list of people of its own \| Closed/.test(words) || !/launch\.md \| From projects \| Write/.test(words)) throw new Error(`in projects it says ${words}`);
+    await sam.goto(was);
+  });
   await step('a program is let in through the browser', sam, async () => {
     // What `nbk login` does: it waits on this computer, and trades the code for a key.
     const verifier = 'a secret that only this program knows, long enough';

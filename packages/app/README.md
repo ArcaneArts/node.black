@@ -41,6 +41,8 @@ Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [
 
 `NodeScreen` says by itself that somebody is at a node, for Recent and for what is suggested before anything is typed. An app that shows a node in another way says so with `useBeingAt(ref)`, as [Mail](../../drivers/mail/web/src/app.tsx) does for the inbox of the message that is open. Give it the node, or nothing while several are in sight.
 
+If a node of yours is called something else for each who looks, `useNames` in the kind says what. A conversation in [Chat](../../drivers/chat/web/src/called.ts) has the names of the others in it.
+
 ## Colors of a driver's own
 
 A style sheet uses the variables of [`base.css`](../ui/src/base.css), so it follows what somebody chose. A gray that is written out does not: mix it from `--ground` and `--text`. Look at your screens once with a color and once in high contrast (`pnpm --dir apps/web pictures colors` shows how a case asks for that).
