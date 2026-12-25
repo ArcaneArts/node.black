@@ -192,16 +192,16 @@ impl Inner {
     ) -> Result<(Contents, Bytes)> {
         let known = self.drivers.get(&at.entry.kind)?;
         let name = at.entry.name.clone();
-        if let Some(form) = ask.r#as.as_deref() {
-            let form = crate::forms::ending(form)?;
-            // It may be in this form already.
+        if let Some(format) = ask.r#as.as_deref() {
+            let format = crate::formats::ending(format)?;
+            // It may be in this format already.
             let is_it = match &at.part {
-                None => crate::forms::is_in(&name, &form),
-                Some(Part::Path(path)) => crate::forms::is_in(path, &form),
+                None => crate::formats::is_in(&name, &format),
+                Some(Part::Path(path)) => crate::formats::is_in(path, &format),
                 Some(Part::Record { .. }) => false,
             };
             if !is_it {
-                let (mut contents, bytes) = self.read_as(me, at, &form, ask, work)?;
+                let (mut contents, bytes) = self.read_as(me, at, &format, ask, work)?;
                 self.was_opened(me, &at.place.id, at.part.as_ref());
                 let bytes = part(&mut contents, bytes, ask, false)?;
                 return Ok((contents, bytes));

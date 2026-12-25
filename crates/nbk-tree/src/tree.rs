@@ -282,7 +282,7 @@ impl Inner {
             if me.is_link() && at.part.is_some() {
                 has(None, Level::Read)?;
             }
-            // An action is only for what the link itself leads to, and not for a form
+            // An action is only for what the link itself leads to, and not for one
             // that happens to be in a folder.
             if let (true, Op::Call(it)) = (me.is_link(), op) {
                 let known = self.drivers.get(&at.entry.kind)?;
