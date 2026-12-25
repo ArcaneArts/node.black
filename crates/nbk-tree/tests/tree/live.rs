@@ -28,6 +28,7 @@ async fn heard(events: &mut Box<dyn Events>) -> Vec<String> {
                 format!("here: {}", all.join(", "))
             }
             Event::Live { message, .. } => message,
+            Event::Notice { it } => format!("told {}", it.said.id),
             other => format!("{other:?}"),
         });
     }
@@ -77,7 +78,10 @@ async fn losing_access_ends_the_news_at_once() {
     stage.make("/", "work", "folder").await;
     let mut events = watch(&stage, &sam, json!({})).await;
     stage.share("/work", "sam", "read").await;
-    assert_eq!(heard(&mut events).await, ["Dana Access work", "Access"]);
+    assert_eq!(
+        heard(&mut events).await,
+        ["Dana Access work", "Access", "told shared"]
+    );
     stage
         .ok(
             &stage.dana,

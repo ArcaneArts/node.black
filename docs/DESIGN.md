@@ -184,7 +184,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
 | `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `get_usage`, `changes` | See what happened, and take it back |
-| `comments`, `comment`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
+| `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
 
 - An operation is about a ref or a path. Both work everywhere.
@@ -282,6 +282,33 @@ Search results are filtered by access before they are counted. A count is a leak
 - **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
 - **Undoing an undo** puts everything back. It is a change like any other.
 - Undo needs what the change itself needed. Taking back a share takes Admin.
+
+### Telling people, and asking for access
+
+- **Who is told** is decided when the change is saved, and saved with it. The driver says "everyone", "whoever is here", "the Admins" or one person. The core leaves out whoever did it by hand, people who cannot open the node, people who silenced it, and anybody the driver says does not want it. What an AI does on your account was not you, so you are told.
+- **Silencing** works on any node and everything in it: everything, only what is for me in person, or nothing. Quiet hours go by the clock of the device that would make the noise.
+- **An invitation** can reach somebody who cannot open the node. They get the sentence and the file in it, and not even the name of the node.
+- **Asking for access** answers the same whether or not there is something. The Admins get one notice for each person who asks, however often. An AI that runs into something closed asks by itself. If it is on your account and you could open the thing, you are the one who is asked, because it is your limit.
+
+### Runners
+
+- A runner runs by the clock, soon after its node changed, all the time, or at a moment somebody asked for. One runner of a node never runs twice at once, and what is asked for during a run leads to another.
+- A run is nobody, or the person who asked for it, with what they can open by then. If they cannot open the node any more, nothing runs.
+- If the program dies during a run, it is done again, and saving the same thing twice changes nothing.
+- A runner that fails is tried again after 2, 4, 8 seconds and so on, up to an hour. After three times in a row the node says that it is stuck, and why.
+- What a runner changed is no reason for itself to run again.
+- In the trash, runners rest.
+
+### Comments
+
+People can write about any node, a record in it, words in a text, or something a driver lists, such as a line of a file in a repository. Whoever can open a node can read what is said about it. Writing needs Write.
+
+- They are records in the node they are about, of types that belong to the core. So undo, history, totals and moving work without anything extra. Drivers cannot see them.
+- **A comment stays with its words.** Nothing is written when a text changes. The version it was written about is kept anyway, so the two are compared when somebody looks: first by lines, then by words. What was corrected or added inside the words does not matter, and a paragraph that was moved is found again. If less than a third of the words is left, the answer says that they are gone. If somebody puts them back, the comment is back too.
+- Of something a driver lists there is no older version here. So about 1,000 letters around the words are kept with the comment, and compared in the same way.
+- **Mentioning somebody** tells them, if they can open the node. If they cannot, they hear nothing, and whoever wrote it sees their names. What was said is not kept in the notice. It is looked up when somebody looks, so it is gone from there once it was removed, or once they cannot open the node any more.
+- Everybody who said something in a conversation hears of more, and whoever made the file or the record hears of a new one. Many answers are one notice.
+- Only the writer changes what they said. An Admin can remove it. Undo follows the same rule, and does not remove a conversation in which others have answered.
 
 ### When a driver does something wrong
 
