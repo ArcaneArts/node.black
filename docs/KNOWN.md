@@ -58,6 +58,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Desktop
 
+- The tray has no engine behind it yet, so it says "Signed out". Everything it can show was tried with a stand-in.
+- On a Mac nobody has seen a notice appear or pressed one. GitHub's Macs do not show the question that comes first.
 - On Linux a click on the tray opens its menu and not the small window, because the system does not report clicks. "Show what is going on" is in the menu.
 - On Windows and Linux the tray, notices and links were built and never tried.
 - Only one server at a time.

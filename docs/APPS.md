@@ -164,7 +164,11 @@ Extensions are added in `shell/ios/project.yml`, once for all apps. A share targ
 
 | | Seen on a Mac |
 | --- | --- |
-| Tray icon | Works. Its menu was built and not clicked. |
+| Tray icon | Works, with its menu and its small window |
+| "Sync with node.black" in Finder | Works. The app gets the folder. |
+| A `nodeblack:` link | Opens the app |
+| Starting with the computer | The switch works. Restarting a Mac with it was not tried. |
+| A notice | macOS asks whether the app may. Nobody has pressed one yet. |
 | Syncing with every window closed | Works. The app also leaves the Dock. |
 | Opening the app twice | The first one gets the second one's link, and the second one ends |
 | Watching a folder | Works, with the `notify` crate. New, changed, renamed and deleted files arrive. |
@@ -172,7 +176,7 @@ Extensions are added in `shell/ios/project.yml`, once for all apps. A share targ
 | No title bar | Works, with the three buttons on the page |
 | Starting without coming to the front | Works, which matters when it starts with the computer |
 
-Choosing a folder, notices, links and starting with the computer have official plugins that compiled into the trial. They were not tried on the desktop. Windows and Linux were only started. On Windows the app still has the system's title bar, and on Linux nobody has seen the tray.
+This was seen on GitHub's Macs, with a script that pressed everything and took pictures. Choosing a folder in the system's own dialog was not tried. Windows and Linux were only started. On Windows the app still has the system's title bar, and on Linux nobody has seen the tray.
 
 ### The tray
 
@@ -214,7 +218,7 @@ To see the real one in every state without a server, start a debug build with `N
 
 - `nodeblack:/node/k29x` opens the app at that place, and so does `nodeblack:` in front of any link to the server.
 - A notice opens what it is about. During quiet hours it goes on the list of the system without a sound. What somebody has in front of them is not told at all.
-- Starting with the computer is a switch in the tray, and off until somebody uses it. Then the app starts without a window.
+- Starting with the computer is a switch in the tray, and off until somebody uses it. Then the app starts without a window, and stays out of the Dock.
 
 ## Syncing in the background
 
