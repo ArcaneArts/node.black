@@ -403,16 +403,26 @@ fn plain(args: &[String]) -> Command {
 /// A command that cannot see a folder, whoever runs it, and what the launcher still
 /// has to hide by itself.
 #[cfg(target_os = "macos")]
-fn hiding(hide: &Path, args: &[String]) -> Result<(Command, Option<PathBuf>)> {
-    let hide = hide
-        .to_str()
-        .ok_or("the folder of this program has an odd name")?;
-    // Written as a text in that language: only these two mean something there.
-    let hide = hide.replace('\\', "\\\\").replace('"', "\\\"");
+pub(crate) fn hiding(hide: &Path, args: &[String]) -> Result<(Command, Option<PathBuf>)> {
+    let written = |path: &Path| {
+        let path = path.to_str();
+        let path = path.ok_or("the folder of this program has an odd name")?;
+        // As a text in that language: only these two mean something there.
+        Ok::<_, String>(path.replace('\\', "\\\\").replace('"', "\\\""))
+    };
+    let above = hide.ancestors().skip(1);
+    let above: Result<String> = above
+        .map(|one| Ok(format!("(literal \"{}\")", written(one)?)))
+        .collect();
+    // The rules are about paths. If a folder above it could be moved, the key would
+    // have another one, and could be read there.
     let rules = format!(
         "(version 1)(allow default)\
-         (deny file-read* file-write* (subpath \"{hide}\"))\
-         (deny mach-priv-task-port)"
+         (deny file-read* file-write* (subpath \"{}\"))\
+         (deny file-write-unlink {})\
+         (deny mach-priv-task-port)",
+        written(hide)?,
+        above?,
     );
     let mut command = Command::new("/usr/bin/sandbox-exec");
     command.args(["-p", &rules]).args(args);
@@ -423,7 +433,7 @@ fn hiding(hide: &Path, args: &[String]) -> Result<(Command, Option<PathBuf>)> {
 /// Landlock, an empty folder is put over it, in a view of the disk that only this
 /// command has. The second `unshare` gives up the right to take that away again.
 #[cfg(target_os = "linux")]
-fn hiding(hide: &Path, args: &[String]) -> Result<(Command, Option<PathBuf>)> {
+pub(crate) fn hiding(hide: &Path, args: &[String]) -> Result<(Command, Option<PathBuf>)> {
     if rustix::process::geteuid().is_root() {
         // Root runs it as somebody else, who cannot read the folder.
         return Ok((plain(args), None));
@@ -445,7 +455,7 @@ fn hiding(hide: &Path, args: &[String]) -> Result<(Command, Option<PathBuf>)> {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn hiding(_: &Path, _: &[String]) -> Result<(Command, Option<PathBuf>)> {
+pub(crate) fn hiding(_: &Path, _: &[String]) -> Result<(Command, Option<PathBuf>)> {
     Err("commands cannot be kept away from the key of this computer here yet".into())
 }
 
@@ -651,5 +661,42 @@ fn in_container(task: &Task, until: &Until) -> Ended {
         code,
         why: no_memory.then(|| "it needed more memory than it may have".into()),
         ..Ended::default()
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hidden_folder_cannot_be_moved_to_where_it_is_not_hidden() {
+        let folder = tempfile::tempdir().unwrap();
+        let top = folder.path().canonicalize().unwrap();
+        let hide = top.join("a/b \"c\"/worker");
+        std::fs::create_dir_all(&hide).unwrap();
+        std::fs::write(hide.join("key"), "sesame").unwrap();
+        let run = |script: &str| {
+            let args = ["sh", "-c", script].map(str::to_owned);
+            let (mut command, rest) = hiding(&hide, &args).unwrap();
+            assert_eq!(rest, None);
+            let done = command.current_dir(&top).output().unwrap();
+            String::from_utf8_lossy(&done.stdout).into_owned()
+        };
+        for attack in [
+            "cat a/b*/worker/key",
+            "mv a z; cat z/b*/worker/key",
+            "mv a/b* z; cat z/worker/key",
+            "mv a/b*/worker z; cat z/key",
+            "ln a/b*/worker/key z; cat z",
+            "ln -s a/b*/worker z; cat z/key",
+            "cp -R a z; cat z/b*/worker/key",
+        ] {
+            assert_eq!(run(attack), "", "{attack}");
+            let _ = std::fs::remove_dir_all(top.join("z"));
+            let _ = std::fs::remove_file(top.join("z"));
+            assert!(hide.join("key").exists(), "{attack}");
+        }
+        // Everything next to it is as it was.
+        assert_eq!(run("echo fine > a/new; mv a/new a/newer; cat a/newer"), "fine\n");
     }
 }
