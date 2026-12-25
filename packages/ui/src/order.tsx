@@ -73,25 +73,30 @@ export function useOrder<R extends { id: string; name: string }>(given: readonly
     navigator.vibrate?.(8);
     setDrag({ id, from, to: from, by: 0, start: e.clientY, scrolled: scrollerOf(box.current)?.scrollTop ?? 0, middles: all.map((one) => one.top + one.height / 2), room: mine.height + 1 });
   };
-  const move = (e: PointerEvent<HTMLElement>) => {
-    const held = now.current;
-    if (!held) return;
+  const follow = (e: PointerEvent<HTMLElement>, held: Drag, scrolls: boolean): Drag => {
     const outer = scrollerOf(box.current);
     const edge = outer?.getBoundingClientRect();
-    // Near an end of the page it scrolls along.
-    if (outer && edge) outer.scrollTop += e.clientY > edge.bottom - 60 ? 14 : e.clientY < edge.top + 90 ? -14 : 0;
+    // Near an end of the page it scrolls along, but only where the hand is going.
+    if (outer && edge && scrolls) {
+      if (e.clientY > edge.bottom - 60 && e.clientY > held.start) outer.scrollTop += 14;
+      if (e.clientY < edge.top + 90 && e.clientY < held.start) outer.scrollTop -= 14;
+    }
     const by = e.clientY - held.start + (outer?.scrollTop ?? 0) - held.scrolled;
     const middle = (held.middles[held.from] ?? 0) + by;
     const to = held.middles.filter((one, i) => i !== held.from && one < middle).length;
-    setDrag({ ...held, by, to });
+    return { ...held, by, to };
   };
-  const up = (keep: boolean) => {
+  const move = (e: PointerEvent<HTMLElement>) => {
+    if (now.current) setDrag(follow(e, now.current, true));
+  };
+  const up = (e?: PointerEvent<HTMLElement>) => {
     const held = now.current;
     setDrag(null);
-    if (held && keep) place(held.id, held.to);
+    // Where they let go, because a browser may leave out the last bit of the way.
+    if (held && e) place(held.id, follow(e, held, false).to);
   };
   const keys = (e: KeyboardEvent<HTMLElement>, id: string) => {
-    if (e.key === 'Escape' && now.current) return up(false);
+    if (e.key === 'Escape' && now.current) return up();
     const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
     if (!step) return;
     e.preventDefault();
@@ -110,7 +115,7 @@ export function useOrder<R extends { id: string; name: string }>(given: readonly
     grip: (row) => onPlace && (
       <button
         type="button" className="nb-act nb-row-grip" data-kind="icon" aria-label={`Move ${row.name}`} title="Drag, or use the arrow keys"
-        onPointerDown={(e) => down(e, row.id)} onPointerMove={move} onPointerUp={() => up(true)} onPointerCancel={() => up(false)} onKeyDown={(e) => keys(e, row.id)}
+        onPointerDown={(e) => down(e, row.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => up()} onKeyDown={(e) => keys(e, row.id)}
       ><GripVertical size={16} aria-hidden /></button>
     ),
     said: onPlace && <p className="nb-hidden" role="status">{said}</p>,
