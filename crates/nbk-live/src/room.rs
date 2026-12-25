@@ -179,6 +179,16 @@ impl Room {
         self.seats.remove(&seat);
     }
 
+    /// The seats this editor has already. It came back on a new connection, and
+    /// what is still on its way in the old one would count as new changes.
+    pub fn seats_of(&self, client: &str) -> Vec<u64> {
+        let own = self
+            .seats
+            .iter()
+            .filter(|(_, seat)| seat.guest.client == client);
+        own.map(|(seat, _)| *seat).collect()
+    }
+
     /// Whether nobody is here.
     pub fn is_empty(&self) -> bool {
         self.seats.is_empty()

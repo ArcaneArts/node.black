@@ -1,8 +1,9 @@
-// Writes what CodeMirror makes of a few hundred random changes, for the Rust
-// side to compare itself with.
+// Writes what the browser makes of a few hundred random changes and texts, for the
+// Rust side to compare itself with.
 //   node tools/live-cases.ts > ../../crates/nbk-live/tests/cases.json
 
 import { ChangeSet, Text } from '@codemirror/state';
+import { between } from '../src/between.ts';
 import { dice } from '../test/dice.ts';
 
 const roll = dice(2026);
@@ -26,7 +27,7 @@ function change(text: string): ChangeSet {
   return set;
 }
 
-const cases = Array.from({ length: 400 }, () => {
+const changes = Array.from({ length: 400 }, () => {
   const text = words(16);
   const doc = Text.of(text.split('\n'));
   const a = change(text);
@@ -44,4 +45,18 @@ const cases = Array.from({ length: 400 }, () => {
     behind: a.mapPos(at, 1),
   };
 });
-console.log(`[\n${cases.map((one) => JSON.stringify(one)).join(',\n')}\n]`);
+const PIECES = ['wind', 'boat', 'the', 'a', 'é', '👍', ' ', ' ', '\n', '. ', '<', '>', '**', '(', ')', '- '];
+const some = (most: number) => Array.from({ length: roll(most) }, () => PIECES[roll(PIECES.length)] ?? '');
+/** The same text after somebody worked on it, or after a long time. */
+function later(pieces: readonly string[]): string[] {
+  const out = [...pieces];
+  for (let i = roll(roll(4) === 0 ? 20 : 4); i >= 0; i--) out.splice(roll(out.length + 1), roll(3) === 0 ? roll(6) : 0, ...some(5));
+  return out;
+}
+const texts = Array.from({ length: 400 }, () => {
+  const pieces = some(60);
+  const [old, now] = [pieces.join(''), later(pieces).join('')];
+  return { old, now, change: between(old, now).toJSON() };
+});
+const list = (all: readonly unknown[]) => `[\n${all.map((one) => JSON.stringify(one)).join(',\n')}\n]`;
+console.log(`{"changes":${list(changes)},\n"texts":${list(texts)}}`);

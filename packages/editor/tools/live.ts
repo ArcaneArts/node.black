@@ -5,10 +5,11 @@
 
 import { mkdir } from 'node:fs/promises';
 import { history } from '@codemirror/commands';
-import { EditorState, type Extension, type TransactionSpec } from '@codemirror/state';
+import { EditorState, type Extension, Transaction, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import type { BrowserContext, Page } from 'playwright';
 import { Live, type LiveNow, type Page as Place, type Wire } from '../src/live/live.ts';
+import { shared } from '../src/live/text.ts';
 import { dice } from '../test/dice.ts';
 import { Server } from './live-server.ts';
 import { DESKTOP, type Site, start } from './site.ts';
@@ -22,8 +23,11 @@ class Bare implements Place {
   constructor(text: string, extension: Extension) {
     this.state = EditorState.create({ doc: text, extensions: [history(), extension, EditorState.lineSeparator.of('\n')] });
   }
+  /** Called with everything that is done to the text. */
+  watch: (tr: Transaction) => void = () => {};
   dispatch = (spec: TransactionSpec) => {
     const tr = this.state.update(spec);
+    this.watch(tr);
     const startState = this.state;
     this.state = tr.state;
     const update = { docChanged: tr.docChanged, selectionSet: tr.selection !== undefined, focusChanged: false, state: tr.state, startState, transactions: [tr] };
@@ -42,6 +46,9 @@ class Person {
   private live!: Live;
   private wire: (Wire & { cut: () => void }) | null = null;
   page!: Bare;
+  /** What the server said last, and when a word went away. */
+  heard = '';
+  gone: string[] = [];
   /** Whether there is a connection to be had. */
   online = true;
   constructor(name: string, server: Server) {
@@ -58,7 +65,10 @@ class Person {
           setTimeout(hears.close);
           return { send: () => {}, close: () => {} };
         }
-        this.wire = this.server.connect(this.name, hears);
+        this.wire = this.server.connect(this.name, { ...hears, message: (text) => {
+          this.heard = text;
+          hears.message(text);
+        } });
         setTimeout(hears.open);
         return this.wire;
       },
@@ -66,6 +76,17 @@ class Person {
     });
     const { text, extension } = this.live.start('', this.kept);
     this.page = new Bare(text, extension);
+    this.page.watch = (tr) => {
+      if (!tr.docChanged) return;
+      const [old, now] = [tr.startState.doc.toString(), tr.newDoc.toString()];
+      const tell = (this.heard ? JSON.parse(this.heard) : {}) as { type?: string; text?: string | null };
+      const { known, mine } = tr.startState.field(shared) ?? {};
+      const note = (word: string, how: string) => this.gone.push(`${word} ${how} ${this.name}: ${JSON.stringify({ changes: tr.changes.toJSON(), old, known: known?.toString(), mine: mine?.map(({ change, sent }) => [change.toJSON(), sent]), heard: this.heard }).slice(0, 8000)}`);
+      const wordsOf = (text: string) => text.match(/<[A-Za-z]+\d+[^\w<>]?>/gu) ?? [];
+      // Coming back with the whole text, words in it may be split by one's own.
+      if (tell.type === 'welcome' && tell.text && tr.annotation(Transaction.remote)) for (const word of wordsOf(tell.text)) if (!now.includes(word)) note(word, 'came split to');
+      for (const word of wordsOf(old)) if (!now.includes(word)) note(word, 'went from');
+    };
     this.live.attach(this.page);
   }
   /** Closes it and opens it again. */
@@ -163,11 +184,10 @@ async function storms(part: number): Promise<string> {
   }
   const became = wrong.map((word) => {
     const times = flat.split(word).length - 1;
-    if (times > 1 || !found.has(word)) return [word, times > 1 ? `there ${times} times` : 'LOST'];
-    // What stands inside of it: any letters may come between any two of its own.
-    const letters = Array.from(word, (letter) => letter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    const inside = letters.map((_, i) => new RegExp(`${letters.slice(0, i + 1).join('')}[^]{1,400}?${letters.slice(i + 1).join('')}`).exec(flat)?.[0] ?? '').filter(Boolean);
-    return [word, 'split', inside.sort((a, b) => a.length - b.length)[0]?.slice(0, 160)];
+    // How it happened, the start of it first.
+    const how = people.flatMap((one) => one.gone).filter((one) => one.startsWith(word)).sort((a, b) => Number(b.includes(' came split ')) - Number(a.includes(' came split ')));
+    // A word that was split may have lost a part to somebody who deleted a few letters.
+    return [word, times > 1 ? `there ${times} times` : found.has(word) ? 'split' : 'gone', how[0] ?? ''];
   });
   same(became, [], 'words that are not there exactly once');
   must((file.match(/\r\n/g)?.length ?? 0) > 2, 'the line ends of the file changed');

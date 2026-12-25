@@ -9,8 +9,10 @@ const json = (old: string, now: string) => JSON.stringify(between(old, now).toJS
 test('something new goes between words and lines', () => {
   assert.equal(json('a <b><c>', 'a <b><x><c>'), '[5,[0,"<x>"],3]');
   assert.equal(json('<Kim><Sam>', '<Sam>'), '[[5],5]');
-  assert.equal(json('> ab<Sam>', '><Kim><Lee><Sam>'), '[1,[3,"<Kim><Lee>"],5]');
-  assert.equal(json('<ab><cd>', '<ef><gh>'), '[1,[6,"ef><gh"],1]');
+  assert.equal(json('> ab<Sam>', '><Kim><Lee><Sam>'), '[[4,"><Kim><Lee>"],5]');
+  // The last letter is the same by chance.
+  assert.equal(json('some old words\n<Kim0>', 'all is new\n<Sam4><Kim78>'), '[[4,"all"],1,[3,"is"],1,[5,"new"],1,[6,"<Sam4><Kim78>"]]');
+  assert.equal(json('<ab><cd>', '<ef><gh>'), '[[8,"<ef><gh>"]]');
   assert.equal(json('one\n\ntwo', 'one\n\nnew\n\ntwo'), '[5,[0,"new","",""],3]');
   assert.equal(json('x **a** b', 'x **a** **a** b'), '[8,[0,"**a** "],1]');
 });

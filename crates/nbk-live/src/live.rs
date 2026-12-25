@@ -516,6 +516,12 @@ impl Keeper {
                     can_write,
                     send,
                 } => {
+                    for old in room.seats_of(&join.client) {
+                        room.leave(old);
+                        if let Some(send) = self.sends.remove(&old) {
+                            say(&send, &Tell::Closed { why: Why::Stopped });
+                        }
+                    }
                     self.sends.insert(seat, send);
                     room.join(seat, join.client, who, can_write);
                     welcome.push((seat, join.session, join.version));

@@ -1,4 +1,5 @@
-//! What happens when the files cannot be read or saved for a while.
+//! What happens when the files cannot be read or saved for a while, and when a
+//! connection is slow to die.
 
 use nbk_live::{File, Files, Join, Live, Pace, Save, Trouble, Who};
 use serde_json::Value;
@@ -134,5 +135,36 @@ fn what_was_typed_waits_until_it_can_be_saved() {
     let live = open(&files, &folder);
     live.settle("page");
     assert_eq!(files.text(), "one two");
+    live.stop();
+}
+
+#[test]
+fn an_old_connection_of_the_same_editor_is_not_heard_any_more() {
+    let folder = tempfile::tempdir().unwrap();
+    let files = One::new("one");
+    let live = open(&files, &folder);
+    let come = || {
+        let (send, hears) = channel();
+        let reply = Box::new(move |text: &Arc<str>| {
+            let _ = send.send(serde_json::from_str(text).unwrap());
+        });
+        let seat = live.join("page", first(), sam(), true, reply);
+        (seat, hears)
+    };
+    let (old, hears_old) = come();
+    hear(&hears_old, "welcome");
+    let (new, hears_new) = come();
+    assert_eq!(hear(&hears_new, "welcome")["accepted"], 0);
+    assert_eq!(hear(&hears_old, "closed")["why"], "stopped");
+    // This was on its way when the new connection was made. The editor sends it
+    // again there, with what was typed since.
+    old.ask(r#"{"type":"push","version":0,"changes":[[3,[0," two"]]]}"#)
+        .unwrap();
+    new.ask(r#"{"type":"push","version":0,"changes":[[3,[0," two three"]]]}"#)
+        .unwrap();
+    hear(&hears_new, "updates");
+    live.settle("page");
+    assert_eq!(files.text(), "one two three");
+    drop((old, new));
     live.stop();
 }

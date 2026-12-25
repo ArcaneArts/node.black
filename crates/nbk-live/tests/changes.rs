@@ -17,8 +17,39 @@ struct Case {
     behind: usize,
 }
 
-fn cases() -> Vec<Case> {
+/// A text, the same text later, and what the browser finds between them.
+#[derive(Deserialize)]
+struct Two {
+    old: String,
+    now: String,
+    change: serde_json::Value,
+}
+
+#[derive(Deserialize)]
+struct Cases {
+    changes: Vec<Case>,
+    texts: Vec<Two>,
+}
+
+fn all() -> Cases {
     serde_json::from_str(include_str!("cases.json")).unwrap()
+}
+
+fn cases() -> Vec<Case> {
+    all().changes
+}
+
+#[test]
+fn both_sides_find_the_same_difference() {
+    for (i, Two { old, now, change }) in all().texts.iter().enumerate() {
+        let ours = Change::between(old, now);
+        assert_eq!(ours.apply(old).as_ref(), Ok(now), "case {i}");
+        assert_eq!(
+            &serde_json::to_value(ours).unwrap(),
+            change,
+            "case {i}: {old:?} {now:?}"
+        );
+    }
 }
 
 #[test]
@@ -88,10 +119,10 @@ fn what_is_between_two_texts() {
     assert_eq!(json("<Kim><Sam>", "<Sam>"), "[[5],5]");
     assert_eq!(
         json("> ab<Sam>", "><Kim><Lee><Sam>"),
-        r#"[1,[3,"<Kim><Lee>"],5]"#
+        r#"[[4,"><Kim><Lee>"],5]"#
     );
     // The brackets in the middle are the same by chance.
-    assert_eq!(json("<ab><cd>", "<ef><gh>"), r#"[1,[6,"ef><gh"],1]"#);
+    assert_eq!(json("<ab><cd>", "<ef><gh>"), r#"[[8,"<ef><gh>"]]"#);
     assert_eq!(
         json("one\n\ntwo", "one\n\nnew\n\ntwo"),
         r#"[5,[0,"new","",""],3]"#
@@ -109,5 +140,11 @@ fn two_texts_with_nothing_in_common_do_not_take_long() {
     let start = std::time::Instant::now();
     let change = Change::between(&old, &new);
     assert_eq!(change.apply(&old).unwrap(), new);
-    assert!(start.elapsed().as_secs() < 20, "took {:?}", start.elapsed());
+    // It takes about a second. On a computer with hundreds of other programs that
+    // want to run it took 40.
+    assert!(
+        start.elapsed().as_secs() < 200,
+        "took {:?}",
+        start.elapsed()
+    );
 }

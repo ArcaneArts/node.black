@@ -10,6 +10,7 @@
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::ops::Range;
 
 /// Why a change cannot be used.
@@ -249,35 +250,77 @@ impl Hunk {
         *gone = gone.start + first..gone.end - last;
         *put = put.start + first..put.end - last;
     }
+
+    /// Moves both ends to the best place among the signs beside them. A passage
+    /// that ends in ">" before and after says nothing about that ">", and what
+    /// somebody else wrote behind it must not end up in front of it.
+    fn widen(&mut self, a: &[char], b: &[char], before: usize, after: usize) {
+        let good = |at: usize| edge(at.checked_sub(1).map(|at| b[at]), b.get(at).copied());
+        let sign = |c: &&char| !c.is_alphanumeric() && !c.is_whitespace();
+        let near = a[self.gone.end..after].iter().take(SIGNS);
+        let most = near.take_while(sign).count();
+        let last = (0..=most)
+            .max_by_key(|k| good(self.put.end + k))
+            .unwrap_or(0);
+        let near = a[before..self.gone.start].iter().rev().take(SIGNS);
+        let most = near.take_while(sign).count();
+        // The first of the best ones, which is the nearest.
+        let first = (0..=most)
+            .rev()
+            .max_by_key(|k| good(self.put.start - k))
+            .unwrap_or(0);
+        self.gone = self.gone.start - first..self.gone.end + last;
+        self.put = self.put.start - first..self.put.end + last;
+    }
 }
 
-/// What is different between two texts: whole lines first, then words, then the
-/// letters at both ends of what is left.
+/// How many signs belong to a word at most.
+const SIGNS: usize = 4;
+
+/// Whether this is more than one word.
+fn many(text: &[char]) -> bool {
+    let start = |pair: &[char]| !pair[0].is_alphanumeric() && pair[1].is_alphanumeric();
+    let first = text.first().is_some_and(|c| c.is_alphanumeric());
+    text.windows(2).filter(|pair| start(pair)).count() + usize::from(first) > 1
+}
+
+/// What is different between two texts. First the lines and then the words that
+/// both have, long ones before short ones, because those mean something. Empty
+/// lines and signs are the same everywhere, so they only count between words that
+/// belong together.
 fn hunks(a: &[char], b: &[char]) -> Vec<Hunk> {
-    let mut out: Vec<Hunk> = Vec::new();
+    let whole = Hunk {
+        gone: 0..a.len(),
+        put: 0..b.len(),
+    };
     let lines = |text: &[char]| ends(text, |before, _| before == '\n');
-    for gap in gaps(a, b, 0..a.len(), 0..b.len(), lines) {
-        for next in gaps(a, b, gap.gone, gap.put, |text| {
-            ends(text, |x, y| !(x.is_alphanumeric() && y.is_alphanumeric()))
-        }) {
-            // A bracket that both texts happen to have says nothing.
-            match out.last_mut() {
-                Some(last) if chance(&a[last.gone.end..next.gone.start]) => {
-                    last.gone.end = next.gone.end;
-                    last.put.end = next.put.end;
-                }
-                _ => out.push(next),
+    let words = |text: &[char]| ends(text, |x, y| !(x.is_alphanumeric() && y.is_alphanumeric()));
+    let mut out: Vec<Hunk> = Vec::new();
+    let all = gaps(a, b, whole, lines, LONG).into_iter();
+    let all = all.flat_map(|gap| gaps(a, b, gap, words, LONG));
+    let all = all.flat_map(|gap| gaps(a, b, gap, words, 1));
+    for next in all.flat_map(|gap| gaps(a, b, gap, words, 0)) {
+        // A bracket that both texts happen to have says nothing.
+        match out.last_mut() {
+            Some(last) if chance(&a[last.gone.end..next.gone.start]) => {
+                last.gone.end = next.gone.end;
+                last.put.end = next.put.end;
             }
+            _ => out.push(next),
         }
     }
-    for hunk in &mut out {
-        hunk.trim(a, b);
-    }
-    out.retain(|Hunk { gone, put }| !gone.is_empty() || !put.is_empty());
     for i in 0..out.len() {
         let before = i.checked_sub(1).map_or(0, |i| out[i].gone.end);
         let after = out.get(i + 1).map_or(a.len(), |next| next.gone.start);
-        let Hunk { gone, put } = out[i].clone();
+        let hunk = &mut out[i];
+        if !hunk.gone.is_empty() && !hunk.put.is_empty() {
+            if many(&a[hunk.gone.clone()]) || many(&b[hunk.put.clone()]) {
+                hunk.widen(a, b, before, after);
+            } else {
+                hunk.trim(a, b);
+            }
+        }
+        let Hunk { gone, put } = hunk.clone();
         let (left, right) = (gone.start - before, after - gone.end);
         let by = if gone.is_empty() {
             slide(b, &put, left, right)
@@ -323,20 +366,42 @@ fn ends(text: &[char], cut: impl Fn(char, char) -> bool) -> Vec<Range<usize>> {
     out
 }
 
-/// Where two stretches differ, when both are cut into pieces.
+/// How many letters make a word or a line worth finding first.
+const LONG: usize = 4;
+
+/// Where two stretches differ, when both are cut into pieces. Only pieces with at
+/// least this many letters can be the same.
 fn gaps(
     a: &[char],
     b: &[char],
-    old: Range<usize>,
-    new: Range<usize>,
+    Hunk {
+        gone: old,
+        put: new,
+    }: Hunk,
     cut: impl Fn(&[char]) -> Vec<Range<usize>>,
+    least: usize,
 ) -> Vec<Hunk> {
     let (x, y) = (cut(&a[old.clone()]), cut(&b[new.clone()]));
-    let text = |all: &[char], from: usize, piece: &Range<usize>| {
-        all[from + piece.start..from + piece.end].to_vec()
-    };
-    let xs: Vec<Vec<char>> = x.iter().map(|piece| text(a, old.start, piece)).collect();
-    let ys: Vec<Vec<char>> = y.iter().map(|piece| text(b, new.start, piece)).collect();
+    let counts = |text: &[char]| text.iter().filter(|c| c.is_alphanumeric()).count() >= least;
+    // Numbers are quicker to compare than words.
+    let mut known: HashMap<&[char], usize> = HashMap::new();
+    let (mut at_x, mut xs, mut at_y, mut ys) = (vec![], vec![], vec![], vec![]);
+    for (pieces, text, places, numbers) in [
+        (&x, &a[old.clone()], &mut at_x, &mut xs),
+        (&y, &b[new.clone()], &mut at_y, &mut ys),
+    ] {
+        for (i, piece) in pieces.iter().enumerate() {
+            let piece = &text[piece.clone()];
+            if counts(piece) {
+                let next = known.len();
+                places.push(i);
+                numbers.push(*known.entry(piece).or_insert(next));
+            }
+        }
+    }
+    let same = common(&xs, &ys)
+        .into_iter()
+        .map(|(m, n)| (at_x[m], at_y[n]));
     let mut out = Vec::new();
     let (mut i, mut j) = (old.start, new.start);
     let place = |pieces: &[Range<usize>], n: usize, whole: &Range<usize>| {
@@ -344,7 +409,7 @@ fn gaps(
             .get(n)
             .map_or(whole.end, |piece| whole.start + piece.start)
     };
-    for (m, n) in common(&xs, &ys).into_iter().chain([(x.len(), y.len())]) {
+    for (m, n) in same.chain([(x.len(), y.len())]) {
         let (gone, put) = (i..place(&x, m, &old), j..place(&y, n, &new));
         if !gone.is_empty() || !put.is_empty() {
             out.push(Hunk { gone, put });
@@ -394,7 +459,7 @@ fn edge(before: Option<char>, after: Option<char>) -> u32 {
 const STEPS: usize = 2000;
 
 /// The longest list both have in common, as pairs of places (Myers).
-fn common<T: PartialEq>(a: &[T], b: &[T]) -> Vec<(usize, usize)> {
+fn common(a: &[usize], b: &[usize]) -> Vec<(usize, usize)> {
     let start = a.iter().zip(b).take_while(|(a, b)| a == b).count();
     let (rest_a, rest_b) = (&a[start..], &b[start..]);
     let back = rest_a.iter().rev().zip(rest_b.iter().rev());
@@ -410,7 +475,7 @@ fn common<T: PartialEq>(a: &[T], b: &[T]) -> Vec<(usize, usize)> {
     out
 }
 
-fn middle<T: PartialEq>(a: &[T], b: &[T]) -> Vec<(usize, usize)> {
+fn middle(a: &[usize], b: &[usize]) -> Vec<(usize, usize)> {
     if a.is_empty() || b.is_empty() {
         return Vec::new();
     }
@@ -419,7 +484,8 @@ fn middle<T: PartialEq>(a: &[T], b: &[T]) -> Vec<(usize, usize)> {
     let mut far = vec![0usize; 2 * most + 3];
     let mut trace = Vec::new();
     for d in 0..=most {
-        trace.push(far.clone());
+        // Only this much of it is looked at on the way back.
+        trace.push(far[offset - d - 1..offset + d + 2].to_vec());
         for k in (0..=2 * d).step_by(2) {
             // The diagonal, moved so that it is never negative.
             let at = offset + k - d;
@@ -433,27 +499,22 @@ fn middle<T: PartialEq>(a: &[T], b: &[T]) -> Vec<(usize, usize)> {
             }
             far[at] = x;
             if x >= a.len() && x + offset >= at + b.len() {
-                return walk_back(&trace, offset, a.len(), b.len());
+                return walk_back(&trace, a.len(), b.len());
             }
         }
     }
     Vec::new()
 }
 
-fn walk_back(
-    trace: &[Vec<usize>],
-    offset: usize,
-    mut x: usize,
-    mut y: usize,
-) -> Vec<(usize, usize)> {
+fn walk_back(trace: &[Vec<usize>], mut x: usize, mut y: usize) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     for (d, far) in trace.iter().enumerate().rev() {
-        let at = x + offset - y;
-        let low = offset - d;
-        let down = at == low || (at != offset + d && far[at - 1] < far[at + 1]);
+        // Where this diagonal is in what was kept. The first one is at 1.
+        let at = x + d + 1 - y;
+        let down = at == 1 || (at != 2 * d + 1 && far[at - 1] < far[at + 1]);
         let before = if down { at + 1 } else { at - 1 };
         let from_x = if d == 0 { 0 } else { far[before] };
-        let from_y = if d == 0 { 0 } else { from_x + offset - before };
+        let from_y = if d == 0 { 0 } else { from_x + d + 1 - before };
         while x > from_x && y > from_y {
             (x, y) = (x - 1, y - 1);
             out.push((x, y));
