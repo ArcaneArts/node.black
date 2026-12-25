@@ -41,7 +41,7 @@ impl Step<'_> {
                 Value::String(day) => dates::day(day),
                 at => at.as_i64().and_then(|at| clock.day_of(at)),
             };
-            let next = day.and_then(|day| rule.from_day(day).next(day, clock.today()));
+            let next = day.and_then(|day| rule.starting(day).next(day, clock.today()));
             self.write(&id, "repeats", Value::Null).await?;
             let Some((day, left)) = next else {
                 continue;

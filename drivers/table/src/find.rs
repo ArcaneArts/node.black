@@ -52,7 +52,7 @@ impl Wish {
     fn tests(&self) -> Vec<Test> {
         let mut out = Vec::new();
         if !self.archived {
-            out.push(Test::only("archived", Is::Not, true));
+            out.push(not_archived());
         }
         if self.hide_subtasks {
             out.push(Test::only("parent", Is::Missing, Value::Null));
@@ -210,6 +210,14 @@ impl Wish {
             .collect();
         let group = self.sort.first().filter(|_| self.grouped);
         let by = group.map(|(at, _)| sheet.fields[*at].key());
+        if group.is_none() && keys.is_empty() && query.only == [not_archived()] {
+            // Nearly every table is opened like this. Both of these come out of
+            // an index, and nobody has to read all the rows to count them.
+            let archived = Query::of("row", 0).only("archived", Is::Equal, true);
+            let all = cx.count(&Query::of("row", 0)).await?;
+            out.count = all.saturating_sub(cx.count(&archived).await?);
+            return Ok(out);
+        }
         let mut groups: Vec<(Val, u64, Vec<f64>)> = Vec::new();
         let mut sums = vec![0.0; keys.len()];
         for tally in cx.tally(&query, by, &keys).await? {
@@ -341,6 +349,10 @@ fn serde_place(value: &Value) -> Option<Place> {
     let id = value["id"].as_str()?.to_owned();
     let values = value["values"].as_array()?.clone();
     Some(Place { values, id })
+}
+
+fn not_archived() -> Test {
+    Test::only("archived", Is::Not, true)
 }
 
 /// What a value counts as when sorting and grouping. A box nobody touched is

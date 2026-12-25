@@ -154,7 +154,7 @@ fn write(record: &mut Record, input: &Fields, sheet: &Sheet, node: &str) -> Resu
             "formula" => {
                 // Checked here as well, while it is still the way it was typed.
                 let read = formula::parse(text, &sheet.fields).and_then(|read| {
-                    formula::check(&read.node, &sheet.fields, &sheet.gives)?;
+                    formula::check(&read.node, &sheet.gives)?;
                     Ok(read.text)
                 });
                 read.map_err(|p| wrong(key, p.told(text)))?.into()

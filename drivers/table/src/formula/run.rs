@@ -11,7 +11,6 @@ use std::cell::Cell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::Arc;
 
 /// Where a rollup finds the rows a relation leads to.
 pub(crate) trait Rows: Sync {
@@ -553,31 +552,30 @@ fn join(a: &Val, b: &Val, clock: &Clock) -> Done {
 }
 
 /// Marks every sum of a date and some days. Only after [`check`] found nothing.
-pub(super) fn mark_dates(node: &mut Node, fields: &[Arc<Field>], gives: &[Gives]) {
+pub(super) fn mark_dates(node: &mut Node, gives: &[Gives]) {
     // A date and a text make a text, so what comes out decides.
-    let dated = check(node, fields, gives).is_ok_and(Gives::dated);
+    let dated = check(node, gives).is_ok_and(Gives::dated);
     match node {
         Node::Num(_) | Node::Text(_) | Node::Yes(_) | Node::Field { .. } => {}
-        Node::Minus(one, _) | Node::Opposite(one, _) => mark_dates(one, fields, gives),
+        Node::Minus(one, _) | Node::Opposite(one, _) => mark_dates(one, gives),
         Node::Two(op, a, b, _) => {
             match op {
                 Op::Add if dated => *op = Op::Later,
                 Op::Sub if dated => *op = Op::Earlier,
                 _ => {}
             }
-            mark_dates(a, fields, gives);
-            mark_dates(b, fields, gives);
+            mark_dates(a, gives);
+            mark_dates(b, gives);
         }
         Node::If(all, _) | Node::Default(all) | Node::Call(_, all, _) => {
-            all.iter_mut()
-                .for_each(|one| mark_dates(one, fields, gives));
+            all.iter_mut().for_each(|one| mark_dates(one, gives));
         }
     }
 }
 
 /// Finds mistakes before any row is looked at, and says what comes out.
-pub(crate) fn check(node: &Node, fields: &[Arc<Field>], gives: &[Gives]) -> Result<Gives, Problem> {
-    let inside = |node: &Node| check(node, fields, gives);
+pub(crate) fn check(node: &Node, gives: &[Gives]) -> Result<Gives, Problem> {
+    let inside = |node: &Node| check(node, gives);
     match node {
         Node::Num(_) => Ok(Gives::Num),
         Node::Text(_) => Ok(Gives::Text),

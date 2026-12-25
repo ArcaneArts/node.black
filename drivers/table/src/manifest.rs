@@ -38,7 +38,7 @@ fn rows() -> FieldDef {
 /// What every row has, whatever columns people make.
 pub(crate) fn row_fields() -> Vec<FieldDef> {
     vec![
-        text("title", "Title"),
+        text("title", "Title").indexed(),
         text("text", "Text"),
         text("pos", "Place in the order made by hand")
             .required()
@@ -47,7 +47,7 @@ pub(crate) fn row_fields() -> Vec<FieldDef> {
         yes("done", "Done"),
         text("status", "Status").indexed(),
         text("repeats", "Repeats, as an RRULE"),
-        yes("archived", "Archived"),
+        yes("archived", "Archived").indexed(),
         def("made_by", "Made by", Holds::User),
         def("made_at", "Made", Holds::Time),
         def("changed_by", "Changed by", Holds::User),

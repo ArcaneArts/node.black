@@ -87,11 +87,10 @@ pub(crate) async fn wish(
         .unwrap_or_default()
         .trim()
         .to_lowercase();
-    let yes = |key: &str| match input.there(key) {
-        Some(value) => value.as_bool() == Some(true),
-        None => view.as_ref().is_some_and(|v| v.yes(key)),
+    out.archived = match input.there("archived") {
+        Some(value) => *value == true,
+        None => view.as_ref().is_some_and(|v| v.yes("archived")),
     };
-    out.archived = yes("archived");
     out.hide_subtasks = view
         .as_ref()
         .is_some_and(|v| v.text("subtasks") == "hidden");
@@ -324,24 +323,22 @@ fn names(known: &Known, field: &Field, id: &str, row: &Fields) -> Vec<(String, V
 
 /// How many subtasks these rows have, and how many of them are done.
 async fn subtasks(cx: &Cx, ids: &[String]) -> Result<BTreeMap<String, (u64, u64)>> {
-    let mut out: BTreeMap<String, (u64, u64)> = BTreeMap::new();
-    // A question can only be so long.
-    for some in ids.chunks(200) {
-        let all = Query::of("row", 0)
-            .only("parent", Is::OneOf, some.to_vec())
+    let mut out = BTreeMap::new();
+    // One question for each row, because that is a look into an index. All of
+    // them in one question would test every row of the table against each.
+    for id in ids {
+        let below = Query::of("row", 0)
+            .only("parent", Is::Equal, id.as_str())
             .only("archived", Is::Not, true);
-        for tally in cx.tally(&all, Some("parent"), &[]).await? {
-            let parent = tally.value.as_str().unwrap_or_default();
-            out.insert(parent.into(), (tally.count, 0));
-        }
-        if out.is_empty() {
-            continue;
-        }
-        let done = all.only("done", Is::Equal, true);
-        for tally in cx.tally(&done, Some("parent"), &[]).await? {
-            if let Some(known) = tally.value.as_str().and_then(|p| out.get_mut(p)) {
-                known.1 = tally.count;
+        let (mut all, mut done) = (0, 0);
+        for tally in cx.tally(&below, Some("done"), &[]).await? {
+            all += tally.count;
+            if tally.value == true {
+                done += tally.count;
             }
+        }
+        if all > 0 {
+            out.insert(id.clone(), (all, done));
         }
     }
     Ok(out)

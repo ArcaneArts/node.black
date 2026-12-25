@@ -259,10 +259,10 @@ fn settle(
         ready[i] = Ready::Wrong(format!("depends on {name}, which leads back to it"));
     }
     gives[i] = match &ready[i] {
-        Ready::Formula(node) => match run::check(node, fields, gives) {
+        Ready::Formula(node) => match run::check(node, gives) {
             Ok(found) => {
                 if let Ready::Formula(node) = &mut ready[i] {
-                    run::mark_dates(node, fields, gives);
+                    run::mark_dates(node, gives);
                 }
                 found
             }

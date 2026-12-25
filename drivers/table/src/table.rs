@@ -139,7 +139,13 @@ pub(crate) fn kind(base: &Kind, defined: &[Record]) -> Kind {
                 match record.fields.iter_mut().find(|f| f.id == id) {
                     // Every row has this. Only its name is up to the table.
                     Some(known) => known.name = field.name.clone(),
-                    None => record.fields.push(FieldDef::new(&id, &field.name, holds)),
+                    None => {
+                        let mut def = FieldDef::new(&id, &field.name, holds);
+                        // A calendar asks for days, and every new row asks for
+                        // the highest number.
+                        def.indexed = matches!(field.kind, Type::Date | Type::Counter);
+                        record.fields.push(def);
+                    }
                 }
             }
             let worked_out = field.kind.worked_out() || field.mirror();

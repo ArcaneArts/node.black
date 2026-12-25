@@ -216,20 +216,22 @@ impl<'a> Step<'a> {
 
     /// Changes a cell to a value that was read, and what goes with it.
     async fn put(&mut self, id: &str, field: &Field, cell: Cell) -> Result<()> {
-        let has_status = self.sheet.status().is_some();
-        let status = self.sheet.status().cloned();
-        let zone = self.sheet.clock.clone();
+        // Only for what needs them. This runs for every cell of an import.
+        let status = match field.id == DONE {
+            true => self.sheet.status().cloned(),
+            false => None,
+        };
+        let zone = field.has_end().then(|| self.sheet.clock.clone());
         let row = self.row(id).await?;
         let write = |row: &mut Fields, key: &str, value: Value| match value.is_null() {
             true => row.remove(key),
             false => row.insert(key.to_owned(), value),
         };
         row.remove(&field.old());
-        if field.id == DONE && has_status {
+        if let Some(status) = status {
             // Ticking a task off is the same as giving it the first status that
             // counts as done.
             let done = cell.main == true;
-            let Some(status) = status else { return Ok(()) };
             if row.yes(DONE) != done {
                 let choice = status.first_in(if done { DONE } else { "todo" });
                 let choice =
@@ -255,7 +257,8 @@ impl<'a> Step<'a> {
                 (more, _) if !more.is_null() => more.clone(),
                 // Something that is moved stays as long as it was.
                 (_, (Some(start), Some(end))) => {
-                    moved(&start, &end, &cell.main, &zone).unwrap_or_else(|| cell.main.clone())
+                    let end = zone.and_then(|zone| moved(&start, &end, &cell.main, &zone));
+                    end.unwrap_or_else(|| cell.main.clone())
                 }
                 _ => cell.main.clone(),
             };

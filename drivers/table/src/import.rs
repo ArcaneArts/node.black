@@ -292,7 +292,7 @@ fn split_header(mut rows: Vec<Vec<String>>, input: &Fields) -> (Vec<String>, Vec
 /// The column that says what each row is: by its name, or the first.
 fn title_column(header: &[String]) -> Option<usize> {
     let find = |name: &&str| header.iter().position(|h| slug(h) == **name);
-    let named = TITLES.iter().find_map(|name| find(&name));
+    let named = TITLES.iter().find_map(find);
     named.or((!header.is_empty()).then_some(0))
 }
 

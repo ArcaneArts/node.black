@@ -31,12 +31,16 @@ pub(crate) enum Want {
     /// All must hold: at least this much, or less than this.
     Numbers(Vec<(Edge, f64)>),
     /// The same for dates. The first says whether the end of a range is meant.
-    Dates(Vec<(bool, Edge, When)>),
+    Dates(Vec<Bound>),
     Text(String),
     Has(String),
     /// One of these choices, people or rows.
     AnyOf(Vec<String>),
 }
+
+/// One side of a date: whether it is about the end of a range, which side, and
+/// where.
+type Bound = (bool, Edge, When);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Edge {
@@ -240,7 +244,7 @@ impl Filter {
             }
             Want::Dates(all) => {
                 let timed = sheet.gives[at] == Gives::Time;
-                let test = |(end, edge, when): &(bool, Edge, When)| {
+                let test = |(end, edge, when): &Bound| {
                     let end = *end && field.has_end();
                     let key = if end { field.end() } else { key.to_owned() };
                     Some(Test::only(
@@ -400,7 +404,7 @@ fn dated(
     is: &str,
     given: &Value,
     sheet: &Sheet,
-) -> std::result::Result<Option<Vec<(bool, Edge, When)>>, String> {
+) -> std::result::Result<Option<Vec<Bound>>, String> {
     let clock = &sheet.clock;
     if is == "in" {
         let word = given.as_str().unwrap_or_default();

@@ -487,7 +487,7 @@ impl Repeat {
 
     /// Remembers the day of the month, so that something on the 31st comes back
     /// to the 31st after a short month.
-    pub(crate) fn from_day(mut self, first: Date) -> Self {
+    pub(crate) fn starting(mut self, first: Date) -> Self {
         if self.unit == Unit::Month && self.days.is_empty() && self.month_day.is_none() {
             self.month_day = Some(first.day());
         }
