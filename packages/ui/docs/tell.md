@@ -2,7 +2,7 @@
 
 ## say
 
-Says what just happened, with a way back. This is what we do instead of asking "are you sure". Pass the undo whenever there is one.
+Says what just happened, with a way back. This is what we do instead of asking "are you sure". Pass the undo whenever there is one. Command+Z does the same as pressing it.
 
 ```tsx
 const trash = () => { say('survey.pdf is in the trash', () => {}); };

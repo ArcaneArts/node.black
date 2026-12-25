@@ -31,6 +31,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A domain that keeps its mail at Google or Microsoft is not recognized, because we cannot ask for `MX` records. The servers have to be typed in.
 - Each message is held in memory once while it is fetched or sent. More than 100 MB is not fetched, and more than 25 MB of files is not sent.
 - When a label that only is a mark on a message gets another name, the server keeps the old one.
+- HTML mail is shown as its text. The screens can show cleaned HTML and ask for outside pictures, but the driver does not deliver either yet.
+- The screens were only tried with made-up mail, and only in Chromium.
+- Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
+- A draft that was written without a connection is not in the list of drafts until there is one again.
 
 ## Components
 
@@ -54,6 +58,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
 
+## Calendar
+
+- An invitation to one time of a series, without the series, is an event by itself. If the rest arrives later, that is a second event.
+- Tasks in a calendar file (`VTODO`) are left out, and the import says so.
+- A file that repeats in two ways at once, with two rules or with `EXRULE`, is refused. Programs stopped writing those long ago.
+- Reminders by mail, or counted from the end of an event, are kept in the file and do nothing here.
+- One event with a reminder of its own has it for all its times.
+- Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
+- `understand` and `quick_add` know English only.
 ## Web app
 
 - There is no server behind it yet. `apps/web` runs on made-up data in memory, also where it says "Sign in".

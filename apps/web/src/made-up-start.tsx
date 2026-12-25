@@ -1,16 +1,20 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
-// ?plug=off, ?slow, ?out. Never part of what a server sends.
+// ?plug=off, ?slow, ?out, and ?big for an inbox with that many conversations.
+// Never part of what a server sends.
 
 import { type Auth, madeUpDevice, type SignInWays, Start } from '@node-black/app';
 import { memoryKeep, nodeOf, Problem, refOf, type Wire } from '@node-black/client';
-import { standIn, THEN, tidewater } from '@node-black/client/stand-in';
+import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
+import { withMail } from '@node-black/mail-web/stand-in';
 import type { Sync } from '@node-black/ui';
 import { DRIVERS } from './drivers.ts';
 import { madeUp } from './made-up.ts';
 
 const asked = new URLSearchParams(location.search);
-const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0 });
+/** What drivers bring to the made-up organization. */
+const filled = (all: World): World => withMail(all, { now: THEN, big: Number(asked.get('big') ?? 0) });
+const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
 let isOut = asked.has('out') || location.pathname.startsWith('/invite/');
 const signedOut = () => new Problem({ error: 'signed_out' });
 const wire: Wire = Object.assign(Object.create(played) as Wire, { run: ((op, input, options) => (isOut ? Promise.reject(signedOut()) : played.run(op, input, options))) as Wire['run'] });
@@ -41,7 +45,7 @@ function auth(): Auth {
   };
 }
 
-const world = tidewater(THEN);
+const world = filled(tidewater(THEN));
 const HERE: Record<string, Sync> = {};
 for (const one of world.nodes) HERE[refOf(one.id)] = one.parent === null || ['users', 'projects', 'boathouse', 'budget', 'survey', 'letters', 'attic', 'photos', 'summer', 'summer-0', 'summer-1', 'summer-2', 'support', 'handbook', 'crest', 'contracts', 'lease'].includes(one.id) ? 'here' : 'online';
 const device = madeUpDevice(HERE, (ref) => world.nodes.filter((one) => one.parent === nodeOf(ref)).map((one) => refOf(one.id)), innerWidth < 700 ? 'this phone' : 'this Mac');
