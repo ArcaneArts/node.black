@@ -151,6 +151,75 @@ async fn read_changes_only_what_is_your_own() {
     );
 }
 
+/// A device that keeps a copy gets everything once, then what changed, and
+/// nothing about how far somebody else has read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_of_the_records_can_keep_up() {
+    let (stage, list) = list().await;
+    let lee = stage.person("Lee").await;
+    stage.share(&list, "lee", "read").await;
+    let merge = |changes: Value| json!({ "ref": list, "base": 0, "changes": changes });
+    let put = |id: String, title: &str| json!({ "put": { "kind": "thing", "id": id, "fields": { "title": title } } });
+    for n in 0..5 {
+        // Three in each step, and a page never ends between them.
+        let three = (0..3).map(|m| put(format!("t{n}{m}"), "x"));
+        stage.ok(&stage.dana, "merge", merge(three.collect())).await;
+    }
+    let read_to = json!({ "ref": list, "action": "read_to", "input": { "at": 3 } });
+    stage.ok(&lee, "call", read_to).await;
+
+    let changes = async |who: &nbk_core::Caller, after: &Value| {
+        let ask = json!({ "ref": list, "after": after, "limit": 4 });
+        stage.ok(who, "record_changes", ask).await
+    };
+    let mut copies = Vec::new();
+    for who in [&stage.dana, &lee] {
+        let (mut copy, mut rev) = (std::collections::BTreeMap::new(), json!(0));
+        loop {
+            let page = changes(who, &rev).await;
+            for item in page["items"].as_array().unwrap() {
+                let key = format!("{} {}", item["kind"], item["id"]);
+                assert!(copy.insert(key, item["record"].clone()).is_none());
+            }
+            rev = page["rev"].clone();
+            if page["more"] == false {
+                break;
+            }
+        }
+        copies.push((copy, rev));
+    }
+    let marks = |n: usize| {
+        let mine = copies[n].0.iter().filter(|(key, _)| key.contains("mark"));
+        mine.map(|(_, record)| record["fields"]["at"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!((marks(0), marks(1)), (vec![], vec![json!(3)]));
+    assert_eq!((copies[0].0.len(), copies[1].0.len()), (15, 16));
+
+    let gone = json!([{ "remove": { "kind": "thing", "id": "t00" } }, put("t01".into(), "y")]);
+    stage.ok(&stage.dana, "merge", merge(gone)).await;
+    let page = changes(&lee, &copies[1].1).await;
+    let mut items: Vec<_> = page["items"].as_array().unwrap().iter().collect();
+    items.sort_by_key(|item| item["id"].to_string());
+    assert_eq!(items.len(), 2, "{items:?}");
+    assert_eq!(
+        (&items[0]["id"], &items[0]["record"]),
+        (&json!("t00"), &Value::Null)
+    );
+    assert_eq!(items[1]["record"]["fields"]["title"], "y");
+    // From the start there is no need to hear about what is gone.
+    let (mut seen, mut rev) = (Vec::new(), json!(0));
+    loop {
+        let page = changes(&lee, &rev).await;
+        seen.extend(page["items"].as_array().unwrap().clone());
+        rev = page["rev"].clone();
+        if page["more"] == false {
+            break;
+        }
+    }
+    assert!(seen.iter().any(|item| item["id"] == "t02"));
+}
+
 /// Everybody reads a number and writes one more. If two could start from the
 /// same number, some would be missing.
 #[tokio::test(flavor = "multi_thread")]

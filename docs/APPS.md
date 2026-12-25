@@ -80,6 +80,9 @@ apps/
     build/          Lets an app depend on the shell alone
     ios/            The Xcode project of every app, and the step that builds Rust
     page/           Stands in for the web app
+  desktop/          What only a computer does: tray, notices, links, folders
+    src/            The Rust, without Tauri. Builds and tests in seconds.
+    web/            The window of the tray
   main/             The app with everything
   web/              The main app's page, in React and Vite
 ```
@@ -170,6 +173,34 @@ Extensions are added in `shell/ios/project.yml`, once for all apps. A share targ
 | Starting without coming to the front | Works, which matters when it starts with the computer |
 
 Choosing a folder, notices, links and starting with the computer have official plugins that compiled into the trial. They were not tried on the desktop. Windows and Linux were only started. On Windows the app still has the system's title bar, and on Linux nobody has seen the tray.
+
+### The tray
+
+Its icon has a shape for each state, because a Mac takes all color out of it. The words come from one place, [`apps/desktop/src`](../apps/desktop/src/say.rs), so the icon, a notice and the window never say different things.
+
+| Shape | Means |
+| --- | --- |
+| Three filled dots, connected | Everything is in step |
+| One filled dot that goes round | Something is on its way |
+| An exclamation mark | Something does not go on without you |
+| Two bars | Paused |
+| Three dots without lines | No connection, or signed out |
+
+- **What is stuck** says why in one sentence, with one or two things to do about it. A hundred files with the same problem are one line.
+- **What is only good to know**, such as a file that was changed on two computers, comes after that and does not change the icon.
+- **A pause ends by itself**, after an hour or the next morning, unless you choose otherwise.
+- **A folder whose files are gone** is never taken for "everything was deleted". The tray asks, and "Put them back" comes first.
+- **A link only ever leads somewhere.** Anybody can write one, so nothing happens by opening it. A link to another server says which one.
+
+The window is looked at and checked in a browser, with scenes that the Rust code writes:
+
+```sh
+cargo test --manifest-path apps/Cargo.toml -p nbk-desktop
+pnpm --dir apps/desktop pictures     # every scene, light and dark
+pnpm --dir apps/desktop check        # uses it like a person
+```
+
+This part is not in the app yet.
 
 ## Syncing in the background
 

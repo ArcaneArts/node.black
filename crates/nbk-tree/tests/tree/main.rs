@@ -9,5 +9,6 @@ mod notices;
 mod own;
 mod past;
 mod runs;
+mod search;
 mod stage;
 mod table;

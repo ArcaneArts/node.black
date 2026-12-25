@@ -117,8 +117,11 @@ impl Serve {
             web,
         };
         let tree = Arc::new(tree);
-        let door = Door::new(tree.clone(), tree, settings);
+        let door = Door::new(tree.clone(), tree.clone(), settings);
         let door = door.map_err(|e| format!("{}: {e}", folder.display()))?;
+        // Runners, and what nobody could write down before the program ended.
+        let tending = tree.clone();
+        tokio::spawn(async move { tending.tend().await });
         self.greet(at, &folder, first.as_deref())?;
         nbk_server::serve(listener, door, end())
             .await

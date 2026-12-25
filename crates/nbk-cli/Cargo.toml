@@ -26,6 +26,7 @@ nbk-mail = { path = "../../drivers/mail" }
 nbk-repository = { path = "../../drivers/repository" }
 nbk-server.workspace = true
 nbk-store.workspace = true
+nbk-table = { path = "../../drivers/table" }
 nbk-tree.workspace = true
 nbk-users = { path = "../../drivers/users" }
 tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal"] }

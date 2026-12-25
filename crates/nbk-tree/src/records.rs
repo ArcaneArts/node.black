@@ -5,7 +5,8 @@ use crate::drivers::Work;
 use crate::find::Found;
 use crate::people::Me;
 use nbk_core::*;
-use nbk_driver::{ID, Kind, Query, Record, Tally, Test};
+use nbk_driver::{ID, Is, Kind, Query, Record, Tally, Test, Value};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// The most records in one answer.
@@ -23,11 +24,7 @@ impl Inner {
         let record = vec![record.ok_or_else(missing)?];
         let mut shown = self.shown(me, at, &shape, kind, record, work)?;
         let record = shown.pop().ok_or_else(missing)?;
-        self.storage.opened(nbk_store::Opened {
-            node: at.entry.id.clone(),
-            item: Some(at.at().to_string()),
-            by: me.by(None),
-        });
+        self.was_opened(me, &at.place.id, at.part.as_ref());
         Ok(nbk_core::Found { record, rev })
     }
 
@@ -56,6 +53,69 @@ impl Inner {
         self.fields_exist(at, &ask.query, &named)?;
         let eyes = self.eyes(me, at)?;
         eyes.tallied(&ask.query, ask.by.as_deref(), &sums)
+    }
+
+    /// What changed since a revision, for a device that keeps a copy.
+    pub fn record_changes(
+        &self,
+        me: &Me,
+        at: &Found,
+        ask: &op::RecordChanges,
+        work: &Work,
+    ) -> Result<ChangedRecords> {
+        at.whole()?;
+        let limit = crate::limit(ask.limit);
+        let kind = self.kind_of(&at.place, &at.entry)?;
+        let eyes = self.eyes(me, at)?;
+        let own = format!("{}/", me.id());
+        // The revision before anything is read. What is saved meanwhile comes
+        // with the next question.
+        let mut rev = at.entry.inside.unwrap_or(0).max(ask.after);
+        let mut all = Vec::new();
+        let mut more = false;
+        for def in &kind.records {
+            let (of, node) = (&def.id, &at.entry.id);
+            let changed = self.storage.changed(node, of, ask.after, limit);
+            let changed = changed.map_err(|e| self.wrong(e))?.it;
+            if changed.len() >= limit
+                && let Some(last) = changed.last()
+            {
+                // There may be more of this type after that.
+                rev = rev.min(last.rev);
+                more = true;
+            }
+            for mut moved in changed {
+                if def.personal {
+                    match moved.id.strip_prefix(&own) {
+                        Some(id) => moved.id = id.to_owned(),
+                        None => continue,
+                    }
+                }
+                all.push((moved, of.clone()));
+            }
+        }
+        all.retain(|(moved, _)| moved.rev <= rev && (ask.after > 0 || !moved.removed));
+        all.sort_by_key(|(moved, _)| moved.rev);
+        let mut found = BTreeMap::new();
+        for def in &kind.records {
+            let there = all.iter().filter(|(m, of)| *of == def.id && !m.removed);
+            let ids: Vec<Value> = there.map(|(m, _)| m.id.as_str().into()).collect();
+            for ids in ids.chunks(500) {
+                let query = Query::of(&def.id, ids.len()).only(ID, Is::OneOf, ids.to_vec());
+                let records = eyes.several(&query)?.1;
+                for record in self.shown(me, at, &kind, &def.id, records, work)? {
+                    found.insert((record.kind.clone(), record.id.clone()), record);
+                }
+            }
+        }
+        let items = all.into_iter().map(|(moved, kind)| ChangedRecord {
+            record: found.remove(&(kind.clone(), moved.id.clone())),
+            kind,
+            id: moved.id,
+            rev: moved.rev,
+        });
+        let items = items.collect();
+        Ok(ChangedRecords { items, rev, more })
     }
 
     /// The kind, if it has records of this type.

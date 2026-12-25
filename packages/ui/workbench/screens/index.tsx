@@ -1,6 +1,7 @@
 // Whole windows made only from components, one for each app that is coming.
 // They show how the parts go together. Copy from here.
 
+import { Backups, Lending } from './briefs.tsx';
 import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Code as CodeIcon, Hash, LayoutGrid, Mail, MessagesSquare, MessageSquare, NotebookText, Pencil, Plus, Reply, Search, Settings, Share2, Table2, Waves } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -360,5 +361,7 @@ export const EXAMPLES: Example[] = [
   { id: 'calendar', title: 'Calendar', draw: () => <Window at="calendar"><CalendarApp /></Window> },
   { id: 'note', title: 'A note', draw: () => <Window at="notes"><Note /></Window> },
   { id: 'code', title: 'A pull request', draw: () => <Window at="code"><PullRequest /></Window> },
+  { id: 'backups', title: 'Backups', draw: () => <Window at="tables"><Backups /></Window> },
+  { id: 'lending', title: 'Lending', draw: () => <Window at="tables"><Lending /></Window> },
   { id: 'settings', title: 'A form', draw: () => <Window at="me"><SettingsPage /></Window> },
 ];

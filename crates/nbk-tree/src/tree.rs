@@ -36,6 +36,7 @@ impl Tree {
             runs: Default::default(),
             salt: Default::default(),
             turns: Default::default(),
+            index: Default::default(),
             this: Default::default(),
         };
         let inner = Arc::new(inner);
@@ -227,6 +228,8 @@ impl Inner {
             Op::Get(_) => Answer::Get(self.get(me, &at()?)?),
             Op::Describe(_) => Answer::Describe(self.describe(me, &at()?)?),
             Op::List(it) => Answer::List(self.list(me, &at()?, it, work)?),
+            Op::Search(it) => Answer::Search(self.search(me, it)?),
+            Op::Suggest(it) => Answer::Suggest(self.suggest(me, it)?),
             Op::Kinds(_) => Answer::Kinds(self.drivers.manifests.clone()),
             Op::Create(it) => Answer::Create(self.create(me, by, &at()?, it, bytes, work)?),
             Op::Link(it) => Answer::Link(self.link(me, by, &at()?, it)?),
@@ -268,9 +271,13 @@ impl Inner {
                 return Err(Error::unsupported(why));
             }
 
+            Op::UploadPart(_) => return not_yet("uploading in parts"),
+            Op::RecordChanges(it) => {
+                Answer::RecordChanges(self.record_changes(me, &at()?, &it, work)?)
+            }
             Op::Find(it) => Answer::Find(self.find_nodes(me, &it)?),
             Op::Shared(it) => Answer::Shared(self.shared(me, &it)?),
-            Op::Trash(_) => Answer::Trash(self.trash(by, &at()?)?),
+            Op::Trash(it) => Answer::Trash(self.trash(by, &at()?, it.base)?),
             Op::ListTrash(it) => Answer::ListTrash(self.list_trash(me, &it)?),
             Op::Restore(it) => Answer::Restore(self.restore(me, by, &at()?, &it)?),
             Op::Delete(_) => Answer::Delete(self.delete(by, &at()?)?),
@@ -284,7 +291,6 @@ impl Inner {
             Op::Undo(it) => Answer::Undo(self.undo(me, by, &it, work)?),
             Op::UndoSince(it) => Answer::UndoSince(self.undo_since(me, by, &it, work)?),
 
-            Op::Search(_) => return not_yet("search"),
             Op::Backlinks(_) => return not_yet("backlinks"),
             Op::SetSecret(it) => {
                 self.type_secret(by, &at()?, &it)?;

@@ -8,7 +8,7 @@
 
 use crate::answers::*;
 use crate::list::{Body, Does, Needs, Operation, read_input};
-use crate::{Error, Hidden, Level, Result, Rev, Target, Time};
+use crate::{Error, Hidden, Level, NodeId, Result, Rev, Target, Time};
 use nbk_driver::{Blob, Change, Fields, Manifest, Query, Tally, Value};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -160,24 +160,49 @@ operations! {
         limit: Option<usize>,
     }
 
-    /// Nodes and records by their text, best first. Finds only what you can
-    /// open.
+    /// Nodes and records by their names and their text, best first. Finds only
+    /// what you can open.
     Search "search" (Looks, Needs::SignIn) -> Page<Hit> {
-        /// The words to look for.
+        /// The words to look for. Also `"these after one another"`, `-without`,
+        /// `from:dana`, `has:file`, `is:done`, `in:projects`, `kind:folder`,
+        /// `before:2026-12-01`, `after:2026-11` and `on:yesterday`.
         text: String,
         /// Only what is somewhere below this.
         under: Option<Target>,
         /// Only in this kind of node.
         kind: Option<String>,
+        /// Only what this user wrote, sent or made.
+        by: Option<String>,
+        /// Only what comes with something: `file`, `link`, `picture`.
+        has: Option<String>,
         /// Only what happened or was written at this time or later, in
         /// milliseconds since 1970.
         from: Option<Time>,
         /// Only what happened or was written before this time, in milliseconds
         /// since 1970.
         to: Option<Time>,
+        /// How far your clock is ahead of UTC, in minutes, for days in the
+        /// text.
+        ahead: Option<i32>,
         /// Where the last page ended.
         after: Option<String>,
         /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// Names that fit what was typed so far, best first, with what you used
+    /// lately before the rest. For a link, a path, or choosing somebody.
+    Suggest "suggest" (Looks, Needs::SignIn) -> Vec<Suggestion> {
+        /// What was typed so far. Empty gives what you used last, and
+        /// `projects/ap` what is in a folder with that name.
+        text: String,
+        /// What to suggest. Left out, everything.
+        what: Option<Suggested>,
+        /// Only what is somewhere below this.
+        under: Option<Target>,
+        /// Only this kind of node.
+        kind: Option<String>,
+        /// How many at most. Left out, 8.
         limit: Option<usize>,
     }
 
@@ -201,6 +226,10 @@ operations! {
     Create "create" (Changes, Needs::Level(Level::Write), of r#in, with BytesIn) -> Made {
         /// The folder to make it in.
         r#in: Target,
+        /// An ID for it, if a device made it without a connection and other
+        /// things there point at it already. A random one, as long as a UUID.
+        /// Refused if it is in use.
+        id: Option<NodeId>,
         /// Its name.
         name: String,
         /// Its kind. Left out, the ending of the name decides.
@@ -250,6 +279,9 @@ operations! {
     Trash "trash" (Changes, Needs::Level(Level::Write), of r#ref) -> Done {
         /// The node.
         r#ref: Target,
+        /// Refuse if the node is not at this revision any more, so that nobody
+        /// throws away what they have not seen.
+        base: Option<Rev>,
     }
 
     /// What is in the trash and yours to put back, newest first.
@@ -334,7 +366,8 @@ operations! {
     }
 
     /// Replaces the contents of a node, or of a record as the file it is on
-    /// disk. Send bytes, text or a blob. Every earlier version is kept.
+    /// disk. Send bytes, text or a blob. Every earlier version is kept. A record
+    /// that is not there yet is made from the file, with the ID in the ref.
     Write "write" (Changes, Needs::Level(Level::Write), of r#ref, with BytesIn) -> Entry {
         /// What to write.
         r#ref: Target,
@@ -354,6 +387,23 @@ operations! {
         label: Option<String>,
     }
 
+    /// Stores one part of something large, so that a cut connection does not
+    /// start it over. Send the parts in order. Without bytes, this only says how
+    /// much is there. Once all of it is, and the hash is right, it can be used
+    /// like something that was uploaded in one go. Parts are kept for a week.
+    UploadPart "upload_part" (Changes, Needs::SignIn, with BytesIn) -> Uploaded {
+        /// The SHA-256 of the whole, in lowercase hex.
+        hash: String,
+        /// How big the whole is.
+        bytes: u64,
+        /// How many bytes come before this part. If that is not how many are
+        /// there, nothing is stored.
+        #[serde(default)]
+        start: u64,
+        /// What people see when they ask what takes up the space.
+        label: Option<String>,
+    }
+
     /// One record.
     GetRecord "get_record" (Looks, Needs::Level(Level::Read), of r#ref) -> Found {
         /// The record, such as `node:k29x#event/ev1`.
@@ -366,6 +416,19 @@ operations! {
         r#ref: Target,
         /// Which ones.
         query: Query,
+    }
+
+    /// Records that changed after a revision, earliest change first, each once as
+    /// it is now. A device that keeps a copy reads this to catch up, and to get
+    /// all of them the first time.
+    RecordChanges "record_changes" (Looks, Needs::Level(Level::Read), of r#ref) -> ChangedRecords {
+        /// The node.
+        r#ref: Target,
+        /// The revision you have. With 0 you get every record there is.
+        after: Rev,
+        /// About how many. A page never ends in the middle of a revision, so it
+        /// can have more.
+        limit: Option<usize>,
     }
 
     /// Counts records, for each value of a field or all together, and adds up
@@ -684,11 +747,12 @@ operations! {
         r#ref: Target,
     }
 
-    /// Every change to anything you can open, oldest first. A device that was
-    /// away reads this to catch up.
-    Changes "changes" (Looks, Needs::SignIn) -> Page<Happened> {
-        /// Where the last page ended.
-        after: Option<String>,
+    /// Every change to anything you can open, oldest first, and what it was done
+    /// to as it is now. A device that was away reads this to catch up.
+    Changes "changes" (Looks, Needs::SignIn) -> CaughtUp {
+        /// The number of the last change you know. Left out, you get no changes
+        /// and only learn the number of the last one there is.
+        after: Option<i64>,
         /// How many at most.
         limit: Option<usize>,
     }

@@ -29,6 +29,23 @@ pub(crate) struct Live {
     online: Mutex<HashMap<NodeId, usize>>,
 }
 
+/// Rings when something changed.
+pub(crate) struct Changes(broadcast::Receiver<Bell>);
+
+impl Changes {
+    /// Waits for the next change, or for more than it could remember.
+    pub async fn next(&mut self) {
+        loop {
+            match self.0.recv().await {
+                Ok(Bell::Changed(_)) | Err(RecvError::Lagged(_)) => return,
+                Ok(_) => {}
+                // The tree is gone, and whoever waits finds that out.
+                Err(RecvError::Closed) => return,
+            }
+        }
+    }
+}
+
 /// Something to look into.
 #[derive(Clone)]
 enum Bell {
@@ -78,6 +95,16 @@ impl Live {
     pub fn is_online(&self, user: &NodeId) -> bool {
         let here = |guests: &Vec<Guest>| guests.iter().any(|g| g.present.user.id == *user);
         hold(&self.online).contains_key(user) || hold(&self.here).values().any(here)
+    }
+
+    /// Hears about everything from here on.
+    pub fn listen(&self) -> Changes {
+        Changes(self.bells.subscribe())
+    }
+
+    /// The number of the last change that everybody heard of.
+    pub fn last(&self) -> i64 {
+        *hold(&self.last)
     }
 
     pub fn accounts_changed(&self) {

@@ -11,6 +11,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Making thousands of nodes at once gets slower as the store grows, because SQLite moves its log into the file after every 4 MB. A longer log would be faster and would make somebody wait longer now and then.
 - Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
+- After an older `org.db` is put back, records that changed since the backup are missing from the list of what points at a node, until they change again.
+- After an older copy of one node's file is put back, a device that has the newer one is not told until something in that node changes.
+- Saying that blobs an older `org.db` does not know may go is one function in the store. No program has a button for it yet.
 
 ## Chat
 
@@ -31,7 +34,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A domain that keeps its mail at Google or Microsoft is not recognized, because we cannot ask for `MX` records. The servers have to be typed in.
 - Each message is held in memory once while it is fetched or sent. More than 100 MB is not fetched, and more than 25 MB of files is not sent.
 - When a label that only is a mark on a message gets another name, the server keeps the old one.
-- HTML mail is shown as its text. The screens can show cleaned HTML and ask for outside pictures, but the driver does not deliver either yet.
+- Pictures from outside are fetched again each time somebody looks. They are not kept.
+- Quotes in a page are only folded away if the mail program marked them as quotes. Outlook does not.
 - The screens were only tried with made-up mail, and only in Chromium.
 - Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
 - A draft that was written without a connection is not in the list of drafts until there is one again.
@@ -57,6 +61,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
+- Office files: money and other number formats of a sheet show the plain number. Charts and formulas in a text are left out.
+- A PDF that opens without a password but forbids printing or copying cannot be read. Many banks send those.
+- A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
 ## Calendar
 
@@ -69,7 +76,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - `understand` and `quick_add` know English only.
 ## Web app
 
-- There is no server behind it yet. `apps/web` runs on made-up data in memory.
+- There is no server behind it yet. `apps/web` runs on made-up data in memory, also where it says "Sign in".
+- Passkeys were written and only tried with a made-up server.
+- Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
 - The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
@@ -96,10 +105,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
+- What a driver lists and does not store, such as the files in a repository, is not in the index. A repository has its own search for code.
+- Comments are not found yet.
+- If somebody's account is turned off while the index is being made, their personal records are read after the next start.
 
 ## The tree
 
-- Not built yet, and says so: search, what points at a node, comments, secrets, removing a user, protocols of a node's own, and connecting to other servers.
+- Not built yet, and says so: what points at a node, comments, removing a user, and connecting to other servers.
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
 - What a driver started in a folder cannot be stopped. After five minutes the core gives up on it, and looks at the folder again 20 seconds and 10 minutes later.
@@ -144,3 +156,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Work that a driver does by itself, such as fetching mail or sending a reminder, does not run yet. The tree has to start it.
 - Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
+
+## Tables
+
+- Sorting or filtering by a formula, a count or people reads every row. See the README of the driver for how long that takes.
+- A count over another table cannot look at something that is a count itself there. The cell says so.
+- A running number is given out again if the last row was removed before the next was added.
+- A form cannot ask for a relation, and rules that change other rows do not run for an answer.
+- Undoing something does not run rules, and neither does taking it back again.
+- A status stays a status. Turning another column into one means adding a status and moving the values.
+- Commas in the name of somebody break the name in two when it is pasted.

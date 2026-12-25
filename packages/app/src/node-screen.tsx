@@ -2,7 +2,7 @@
 // and what to show when it cannot be opened. A driver fills the middle.
 
 import { type Entry, type Part, pathOf, refInto, type Said, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
-import { type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, NoAccess, NotHere, Offline, type Panel, type PathPart, People, say, Screen, Strip, type Talk, Act, useWords } from '@node-black/ui';
+import { type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, NoAccess, NotHere, Offline, type Panel, type PathPart, People, say, Screen, Strip, type Talk, Text, Act, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
 import { type ReactNode, type Ref, useMemo, useState } from 'react';
 import { useNodeActs } from './node-acts.tsx';
@@ -104,7 +104,7 @@ export function NodeComments({ node, about = node.ref, talks: given, chosen: hel
       onReply={(thread, text) => client.do('comment', { ref: about, thread, text })}
       onDone={(thread) => say('Comment done', client.do('resolve', { ref: about, thread, on: true }).undo)}
       {...(place && { about: place.shown, onNotAbout: place.onNot })} {...(tools && { tools })} {...(ref && { ref })}
-      not={node.level === 'read' ? <><span>You can read this. Commenting needs Write.</span><Act plain do={{ label: admins.length === 1 ? 'Ask' : 'Ask them', does: () => { client.do('ask_access', { ref: node.ref, level: 'write' }); } }} /></> : undefined}
+      not={node.level === 'read' ? <><Text quiet>You can read this. Commenting needs Write.</Text><Act plain do={{ label: admins.length === 1 ? 'Ask' : 'Ask them', does: () => { client.do('ask_access', { ref: node.ref, level: 'write' }); } }} /></> : undefined}
     />
   );
 }

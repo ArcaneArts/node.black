@@ -26,6 +26,7 @@ impl Inner {
             rev: None,
             inside: None,
             bytes: None,
+            hash: None,
             total: None,
             made: None,
             changed: None,
@@ -45,6 +46,10 @@ impl Inner {
         entry.rev = Some(stored.rev);
         entry.inside = stored.inside;
         entry.bytes = stored.bytes;
+        if stored.bytes.is_some() {
+            let contents = self.storage.contents(&stored.id).ok();
+            entry.hash = contents.and_then(|seen| seen.it).map(|blob| blob.id);
+        }
         // With something in it that is closed to them, the number would tell how
         // much that is.
         let hides = place.holds_nodes && self.hidden(me).is_none_or(|h| h.contains(&place.id));
@@ -103,6 +108,7 @@ impl Inner {
             rev: None,
             inside: None,
             bytes: thing.bytes,
+            hash: None,
             total: None,
             made: None,
             changed: thing.changed,
@@ -116,7 +122,7 @@ impl Inner {
 
     pub fn get(&self, me: &Me, at: &Found) -> Result<Entry> {
         at.whole()?;
-        Ok(self.entry(me, &at.place, &at.entry))
+        self.trashed_entry(me, &at.place, &at.entry)
     }
 
     pub fn describe(&self, me: &Me, at: &Found) -> Result<Description> {
@@ -243,12 +249,17 @@ impl Inner {
             return Err(Error::bad_input("kind", why));
         }
 
+        let id = match &ask.id {
+            None => ids::node()?,
+            // A device made it up while it had no connection.
+            Some(id) if self.storage.entry(id.as_str()).is_err() => id.to_string(),
+            Some(_) => return Err(Error::refused("something else has this ID")),
+        };
         let folder_id = &folder.place.id;
         let name = self.name_in(folder_id, &ask.name, ask.rename)?;
         if known.kind.sync == SyncWay::Own {
-            return self.create_own(me, by, folder, known, &name, ask.input, work);
+            return self.create_own(me, by, folder, known, id, &name, ask.input, work);
         }
-        let id = ids::node()?;
         let new = nbk_driver::Node {
             id: id.clone(),
             kind: kind.clone(),
@@ -307,12 +318,12 @@ impl Inner {
         by: &By,
         folder: &Found,
         known: &Known,
+        id: String,
         name: &str,
         input: Fields,
         work: &Work,
     ) -> Result<Made> {
         self.has_room(&folder.place, 1)?;
-        let id = ids::node()?;
         // From before it is there, so that nobody finds its folder half full.
         let _turn = self.turn_for(&stored::id(&id)?, self.patience);
         let made = self.storage.create(Create {
