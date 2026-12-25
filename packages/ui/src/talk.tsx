@@ -11,7 +11,7 @@ import { Ago, FaceAt, Faces, Status } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { pickSign } from './sign.tsx';
 import { SaidText } from './text.tsx';
-import type { Who } from './types.ts';
+import type { Live, Who } from './types.ts';
 import { Before, useHeld } from './hold.ts';
 import { count } from './words.ts';
 
@@ -129,8 +129,9 @@ export interface Message {
   /** For a letter that is closed: its first words. */
   start?: string | undefined;
   edited?: boolean | undefined;
-  /** Still going out, or it could not. */
-  state?: 'sending' | 'waiting' | 'failed' | undefined;
+  /** Still going out, or it could not. Or in your own words, such as when it
+   * will go. */
+  state?: 'sending' | 'waiting' | 'failed' | Live | undefined;
   /** Marks under it: `{ sign: '👍', who: ['sam'] }`. `others` are people without
    * an account, of whom not every name may be known. */
   reactions?: readonly { sign: string; who: readonly string[]; others?: { count: number; names: readonly string[] } | undefined }[] | undefined;
@@ -268,7 +269,7 @@ function Said<M extends Message>({ message, joined, marked, acts: given, quick, 
     openMenu({ at, about: `${name}, ${clock(message.at)}`, acts, on: message, onClose: () => setMenu(false) });
   } : undefined);
   return (
-    <article className="nb-said" data-message={message.id} data-marked={marked || undefined} data-joined={joined || undefined} data-menu={menu || undefined} data-loud={message.loud || undefined} data-state={message.state} aria-label={`${name}${message.through ? ` through ${message.through}` : ''}, ${clock(message.at)}`} {...on}>
+    <article className="nb-said" data-message={message.id} data-marked={marked || undefined} data-joined={joined || undefined} data-menu={menu || undefined} data-loud={message.loud || undefined} data-state={typeof message.state === 'object' ? 'later' : message.state} aria-label={`${name}${message.through ? ` through ${message.through}` : ''}, ${clock(message.at)}`} {...on}>
       {message.pinned !== undefined && <p className="nb-said-answers"><Pin size={13} aria-hidden /><span>Pinned by {person(message.pinned).name}</span></p>}
       {message.answers && <p className="nb-said-answers"><CornerDownRight size={13} aria-hidden /><b>{person(message.answers.who).name}</b><span>{message.answers.text}</span></p>}
       {joined ? <time className="nb-said-time" title={weekday(message.at)}>{clock(message.at)}</time> : <FaceAt who={message.who} px={32} />}
@@ -276,7 +277,7 @@ function Said<M extends Message>({ message, joined, marked, acts: given, quick, 
         {!joined && <p className="nb-said-head"><b>{name}</b>{is === 'avatar' ? <i>AI</i> : message.through && <i title={`${message.through} wrote this on the account of ${name}`}>{message.through}</i>}{(message.aside ?? (address !== name && address)) && <small>{message.aside ?? address}</small>}<time title={weekday(message.at)}>{clock(message.at)}</time></p>}
         {message.body !== '' && <div className="nb-said-body">{typeof message.body === 'string' ? <SaidText text={message.body} /> : message.body}{message.edited && <small> (edited)</small>}</div>}
         {message.under && <div className="nb-said-under">{message.under}</div>}
-        {message.state && <Status live={STATE[message.state]} />}
+        {message.state && <Status live={typeof message.state === 'object' ? message.state : STATE[message.state]} />}
         {message.reactions && message.reactions.length > 0 && (
           <div className="nb-reactions">
             {message.reactions.map((one) => (
@@ -354,7 +355,7 @@ function Letter<M extends Message>({ message, acts, quick, open, onOpen, fixed }
         {open && quick.map((one) => <Act key={one.id} do={one as Action<unknown>} on={message as unknown} quiet />)}
         {open && <ActMenu acts={acts} on={message} about={`${name}, ${moment(message.at)}`} />}
       </header>
-      {open && <div className="nb-letter-body">{typeof message.body === 'string' ? <SaidText text={message.body} /> : message.body}{message.state && <Status live={STATE[message.state]} />}</div>}
+      {open && <div className="nb-letter-body">{typeof message.body === 'string' ? <SaidText text={message.body} /> : message.body}{message.state && <Status live={typeof message.state === 'object' ? message.state : STATE[message.state]} />}</div>}
     </article>
   );
 }
