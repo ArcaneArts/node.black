@@ -348,35 +348,37 @@ fn it_finds_what_the_slow_way_finds_3() {
 }
 
 #[test]
-fn while_the_index_is_behind_nothing_hidden_is_shown() {
-    let mut game = Game::new(9);
-    let (_folder, index) = empty();
-    let mut found = 0;
-    for _ in 0..60 {
-        for _ in 0..5 {
-            game.make();
-            game.turn();
-        }
-        // One bite, and no more.
-        index.work(&game.world).unwrap();
-        for _ in 0..4 {
-            game.make();
-            game.turn();
-        }
-        // The last word says yes to everything, so only the index decides.
-        let (ask, user) = (game.ask(), *game.chance.pick(&USERS));
-        let viewer = game.world.viewer(user);
-        let page = index.search(&Yes(&game.world), &viewer, &ask).unwrap();
-        for one in &page.items {
-            let fine = game
-                .world
-                .with(|state| state.opens(&viewer, &one.r#ref.node));
-            assert!(fine, "{user} sees {one:?}");
-            game.world.with(|state| is_true(state, user, one));
-            found += 1;
+fn while_the_index_is_behind_nothing_hidden_or_old_is_shown() {
+    let (mut found, mut changed) = (0, 0);
+    for seed in 9..13 {
+        let mut game = Game::new(seed);
+        let (_folder, index) = empty();
+        for round in 0..25 {
+            game.play(8);
+            if round % 3 == 0 {
+                game.world.index(&index);
+            }
+            // From here on it knows nothing of what changes.
+            let before = game.world.with(|state| state.changes.len());
+            game.play(12);
+            changed += game.world.with(|state| state.changes.len()) - before;
+            for _ in 0..12 {
+                // The last word says yes to everything, so only the index
+                // decides.
+                let (ask, user) = (game.ask(), *game.chance.pick(&USERS));
+                let viewer = game.world.viewer(user);
+                let page = index.search(&Yes(&game.world), &viewer, &ask).unwrap();
+                for one in &page.items {
+                    let node = &one.r#ref.node;
+                    let fine = game.world.with(|state| state.opens(&viewer, node));
+                    assert!(fine, "{user} sees {one:?}");
+                    game.world.with(|state| is_true(state, user, one));
+                    found += 1;
+                }
+            }
         }
     }
-    assert!(found > 50, "only {found} results");
+    assert!(found > 500, "only {found} results after {changed} changes");
 }
 
 /// What is shown is what is there right now, and not what was there once.
