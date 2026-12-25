@@ -20,6 +20,9 @@ sha2.workspace = true
 thiserror.workspace = true
 zeroize.workspace = true
 
+[target.'cfg(target_vendor = "apple")'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
 [dev-dependencies]
 nbk-driver-test.workspace = true
 nbk-example-calendar = { path = "../../drivers/example-calendar" }

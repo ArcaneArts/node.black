@@ -4,7 +4,7 @@
 //! RustCrypto project, with a new random nonce each time. The node and the name
 //! are part of what is checked, so a sealed secret only opens where it belongs.
 
-use crate::disk::{Disk, ThisDisk, flush_folder};
+use crate::disk::{Disk, Flush, ThisDisk};
 use crate::{Error, Result, hold};
 use chacha20poly1305::aead::{Aead, Generate, Payload};
 use chacha20poly1305::{Key, KeyInit, XChaCha20Poly1305, XNonce};
@@ -42,13 +42,15 @@ impl std::fmt::Debug for Secret {
 /// The key, in a file of its own. Read when it is first needed.
 pub(crate) struct Seal {
     file: PathBuf,
+    flush: Flush,
     cipher: Mutex<Option<XChaCha20Poly1305>>,
 }
 
 impl Seal {
-    pub fn new(file: PathBuf) -> Self {
+    pub fn new(file: PathBuf, flush: Flush) -> Self {
         Self {
             file,
+            flush,
             cipher: Mutex::default(),
         }
     }
@@ -116,7 +118,7 @@ impl Seal {
         step!("make a key");
         let mut file = private_file(&unfinished).map_err(about)?;
         file.write_all(&key).map_err(about)?;
-        file.sync_all().map_err(about)?;
+        self.flush.file(&file).map_err(about)?;
         drop(file);
         passed!("a key is written");
         ThisDisk.rename(&unfinished, &self.file).map_err(about)?;
@@ -127,7 +129,8 @@ impl Seal {
 
     fn flush_name(&self) -> Result<()> {
         step!("flush the folder of the key");
-        flush_folder(self.file.parent().unwrap_or(Path::new(".")))
+        let folder = self.file.parent();
+        self.flush.folder(folder.unwrap_or(Path::new(".")))
     }
 
     fn wrong(&self, why: &str) -> Error {

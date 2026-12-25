@@ -1,4 +1,5 @@
 use super::IfMissing;
+use crate::disk::Flush;
 use crate::{Error, Result};
 use rusqlite::config::DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE;
 use rusqlite::{Connection, OpenFlags};
@@ -30,10 +31,10 @@ pub(super) fn open(path: &Path, missing: IfMissing) -> Result<Connection> {
 /// An ordinary flush on macOS stops at the disk's own cache, so SQLite is told
 /// to ask for a full one. The two settings do nothing on other systems.
 /// <https://www.sqlite.org/pragma.html#pragma_fullfsync>
-pub(super) fn prepare(conn: &Connection) -> Result<()> {
+pub(super) fn prepare(conn: &Connection, flush: Flush) -> Result<()> {
     conn.busy_timeout(Duration::from_secs(10))?;
     // Before the mode, because changing the mode writes to a new file.
-    let how = if broken!("does not flush at all") {
+    let how = if flush == Flush::AtTheEnd || broken!("does not flush at all") {
         "off"
     } else {
         "full"

@@ -36,11 +36,12 @@ pub(crate) use total::total;
 
 use crate::Result;
 use crate::db::{Db, IfMissing};
+use crate::disk::Flush;
 use std::path::Path;
 
 /// Everybody lists folders at the same time, so this file gets a few readers.
 const READERS: usize = 4;
 
-pub(crate) fn open(path: &Path, missing: IfMissing) -> Result<Db> {
-    Db::open(path, layout::LAYOUT, missing, READERS)
+pub(crate) fn open(path: &Path, missing: IfMissing, flush: Flush) -> Result<Db> {
+    Db::open(path, layout::LAYOUT, missing, READERS, flush)
 }

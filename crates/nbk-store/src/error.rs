@@ -50,6 +50,13 @@ pub enum Error {
         /// The store's folder.
         folder: String,
     },
+    /// The store was being filled for the first time, and that never ended. It
+    /// was not touched. See [`Store::open_to_fill`](crate::Store::open_to_fill).
+    #[error("{folder} was never filled to the end. Remove what is in it and start again")]
+    Unfinished {
+        /// The store's folder.
+        folder: String,
+    },
     /// The file is not where it has to be, or there is nothing in it.
     #[error("{file} is missing or empty")]
     Missing {
