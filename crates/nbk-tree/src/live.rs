@@ -63,6 +63,8 @@ pub(crate) enum Bell {
     Call(NodeId, Arc<Option<CallNow>>),
     /// These users were told something.
     Told(Arc<Vec<String>>),
+    /// This user chose something for themselves.
+    Chose(NodeId),
 }
 
 pub(crate) struct Message {
@@ -465,7 +467,10 @@ impl Inner {
                 let event = |it| Event::Notice { it: Box::new(it) };
                 news.into_iter().map(event).collect()
             }
-            Bell::Here(..) | Bell::Live(_) | Bell::Between(..) | Bell::Told(_) => vec![],
+            Bell::Chose(user) if user == me.id() && !me.is_small() => vec![Event::Choices],
+            Bell::Here(..) | Bell::Live(_) | Bell::Between(..) | Bell::Told(_) | Bell::Chose(_) => {
+                vec![]
+            }
         })
     }
 

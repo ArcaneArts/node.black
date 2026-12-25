@@ -14,6 +14,7 @@ mod acting;
 mod ahead;
 mod bag;
 mod calls;
+mod choices;
 mod contents;
 mod drivers;
 mod errands;
@@ -118,6 +119,8 @@ pub(crate) struct Inner {
     turns: acting::Turns,
     passages: talks::Passages,
     statuses: faces::Statuses,
+    /// One at a time looks which of two choices is the later one.
+    choosing: Mutex<()>,
     /// What searching uses, once somebody turned that on.
     index: OnceLock<Arc<nbk_search::Index>>,
     /// Who makes backups, if somebody does.

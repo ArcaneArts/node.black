@@ -273,6 +273,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A128 | An action of a driver may look around in other nodes if it says so. It sees what whoever uses it can open, only replies to them, and nothing of it is kept. |
 | A129 | An AI cannot make a link for anybody, also not as an avatar that is Admin. A text that it reads could talk it into opening a folder to everybody. S52 says that MCP can do what the avatar can, so this ends when there is one kind of account, unless somebody decides otherwise. |
 | A130 | A link for anybody has no password. S53 ends them everywhere, and the key in the address cannot be guessed. Whoever wants to close a link ends it. |
+| A131 | What somebody chose for themselves is kept by name with their account. For each name the later choice stays, by when it was made and not by when it arrived. Whoever acts as somebody sees and changes it as they would. An AI that was given some folders does neither, and one with Read only looks. |
 
 ## Open questions
 

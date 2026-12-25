@@ -277,6 +277,12 @@ export type ChangedRecords = {
   rev: number;
 };
 
+/** What somebody chose for themselves. */
+export type Choices = {
+  /** The values, by name. What was never chosen is not in here. */
+  values: { [name: string]: unknown };
+};
+
 /** A new connection, with the key to use it. */
 export type Connected = {
   /** The connection. */
@@ -461,6 +467,8 @@ export type Event = {
   type: "access";
 } | {
   type: "people";
+} | {
+  type: "choices";
 } | {
   type: "behind";
 };
@@ -2833,6 +2841,27 @@ export interface Operations {
     };
     answer: NoticeSettings;
   };
+  /** What you chose for yourself, by name, the same on every device you use. Nobody else can see it. */
+  get_choices: {
+    input: { [none: string]: never };
+    answer: Choices;
+  };
+  /** Chooses something for yourself. Every name is a choice of its own, and the ones you leave out stay as they are. */
+  set_choices: {
+    input: {
+      /**
+       * How long ago you chose this, in milliseconds, if it had to wait for a
+       * connection. What was chosen after that on another device stays.
+       */
+      ago?: number | null | undefined;
+      /**
+       * The new values, by name. Null takes a choice back. A name is made of
+       * lowercase letters, digits and `-_./`, such as `open/json`.
+       */
+      values: { [name: string]: unknown };
+    };
+    answer: Choices;
+  };
   /** Who is looking at a node right now. */
   here: {
     input: {
@@ -3034,6 +3063,8 @@ export const OPERATIONS = {
   get_notice_settings: { does: 'looks', body: 'none' },
   set_quiet: { does: 'changes', body: 'none' },
   silence: { does: 'changes', body: 'none' },
+  get_choices: { does: 'looks', body: 'none' },
+  set_choices: { does: 'changes', body: 'none' },
   here: { does: 'looks', body: 'none' },
   arrive: { does: 'changes', body: 'none' },
   leave: { does: 'changes', body: 'none' },

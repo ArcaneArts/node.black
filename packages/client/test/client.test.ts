@@ -582,3 +582,55 @@ test('a notice that was seen counts at once, and the server agrees', async (t) =
   assert.equal((await wire.run('me', {})).unseen, 0);
   assert.equal(me.now().data?.unseen, 0);
 });
+
+test('a choice shows at once, on this device and on the others, and for nobody else', async (t) => {
+  const wire = standIn({ wait: 20 });
+  const { client } = open(t, { wire });
+  const { client: phone } = open(t, { wire });
+  const [here, there] = [await look(t, client, 'get_choices', {}), await look(t, phone, 'get_choices', {})];
+  const { done } = client.do('set_choices', { values: { contrast: true, 'open/json': 'code' } });
+  assert.deepEqual(here.now().data?.values, { contrast: true, 'open/json': 'code' }, 'before the server answered');
+  await done;
+  await calm();
+  assert.deepEqual(there.now().data?.values, { contrast: true, 'open/json': 'code' });
+  client.do('set_choices', { values: { contrast: null } });
+  assert.deepEqual(here.now().data?.values, { 'open/json': 'code' });
+  await calm();
+  assert.deepEqual(there.now().data?.values, { 'open/json': 'code' });
+  assert.deepEqual(await wire.other('dana', 'get_choices', {}), { values: {} });
+});
+
+test('choices made on two devices without a connection meet, and the later one stays', async (t) => {
+  let time = Date.now();
+  const now = () => time;
+  const wire = standIn({ now });
+  // A phone that has its own way to the server, and a clock that is a day off.
+  let there = true;
+  const tells = new Set<() => void>();
+  const apart: Wire = {
+    ...wire,
+    run: (op, input, how) => (there ? wire.run(op, input, how) : Promise.reject(new Unreachable())),
+    online: { get: () => there, subscribe: (tell) => { tells.add(tell); return () => tells.delete(tell); } },
+  };
+  const keep = memoryKeep();
+  const { client } = open(t, { wire, now });
+  const away = open(t, { wire: apart, keep, now: () => time - 24 * 3_600_000 });
+  await look(t, client, 'get_choices', {});
+  const there1 = await look(t, away.client, 'get_choices', {});
+
+  there = false;
+  away.client.do('set_choices', { values: { 'pin/a': 1, contrast: true } });
+  await calm();
+  assert.deepEqual(there1.now().data?.values, { 'pin/a': 1, contrast: true });
+  time += 3_600_000;
+  await client.do('set_choices', { values: { 'pin/b': 2, contrast: false } }).done;
+  time += 3_600_000;
+  // The app was closed in between.
+  away.stop();
+  there = true;
+  const again = open(t, { wire: apart, keep, now: () => time - 24 * 3_600_000 });
+  const now1 = await look(t, again.client, 'get_choices', {});
+  await calm();
+  assert.deepEqual(now1.now().data?.values, { 'pin/a': 1, 'pin/b': 2, contrast: false });
+  assert.deepEqual(again.problems, []);
+});

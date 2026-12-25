@@ -42,6 +42,7 @@ impl Tree {
             turns: Default::default(),
             passages: Default::default(),
             statuses: Default::default(),
+            choosing: Default::default(),
             index: Default::default(),
             safe: Default::default(),
             this: Default::default(),
@@ -415,6 +416,8 @@ impl Inner {
             Op::ReadNotice(it) => Answer::ReadNotice(self.read_notice(me, &it.id)?),
             Op::GetNoticeSettings(_) => Answer::GetNoticeSettings(self.notice_settings(me)?),
             Op::SetQuiet(it) => Answer::SetQuiet(self.set_quiet(me, it)?),
+            Op::GetChoices(_) => Answer::GetChoices(self.get_choices(me)?),
+            Op::SetChoices(it) => Answer::SetChoices(self.set_choices(me, it)?),
             Op::Silence(it) => Answer::Silence(self.silence(me, &at()?, it.tell)?),
         })
     }

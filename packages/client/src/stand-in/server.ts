@@ -171,6 +171,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   /** Servers in the network at home that an Admin allowed. */
   let allowed: string[] = [];
   const settings = new Map<string, NoticeSettings>();
+  /** What each of them chose for themselves, and when. */
+  const choices = new Map<string, Map<string, { value: unknown; at: number }>>();
+  const chosenBy = (who: string) => Object.fromEntries([...(choices.get(who) ?? [])].flatMap(([name, { value }]) => (value === null ? [] : [[name, value]])));
   const listens = (who: string): NoticeSettings => settings.get(who) ?? { hours: [], zone: zoneOf(who).zone, until: null, nodes: [] };
   /** The time zones people chose. The others follow their device. */
   const zones = new Map<string, string>();
@@ -1052,6 +1055,18 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     see_notices: ({ ids }) => {
       for (const one of notices) if (one.to === caller && (!ids || ids.includes(one.id))) one.seen = true;
       return {};
+    },
+    get_choices: () => ({ values: chosenBy(caller) }),
+    set_choices: ({ values, ago }) => {
+      const mine = choices.get(caller) ?? new Map<string, { value: unknown; at: number }>();
+      choices.set(caller, mine);
+      for (const [name, value] of Object.entries(values)) {
+        const at = now() - (ago ?? 0);
+        if (ago == null || at >= (mine.get(name)?.at ?? 0)) mine.set(name, { value, at });
+      }
+      const whose = caller;
+      for (const watcher of watchers) if (watcher.who() === whose) queueMicrotask(() => plugged && watcher.hear({ type: 'choices' }));
+      return { values: chosenBy(caller) };
     },
     get_notice_settings: () => listens(caller),
     set_quiet: ({ hours, until }) => { settings.set(caller, { ...listens(caller), hours: hours ?? [], until: until ?? null }); peopleChanged(); did(nodes.get(caller) as Node, 'nothing', 'changed what they hear about'); return listens(caller); },
