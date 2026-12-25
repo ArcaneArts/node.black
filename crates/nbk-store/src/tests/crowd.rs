@@ -229,6 +229,7 @@ fn found(store: &Store, who: usize) -> Mine {
 /// The same for a store that is from some moment in between: everything that was
 /// confirmed by then is there, and nothing that was only tried later. Both are
 /// numbers of changes, one for each writer.
+#[cfg(target_os = "macos")]
 pub fn look_between(folder: &Path, confirmed: &[usize], tried: &[usize]) {
     let store = Store::open(folder).unwrap();
     assert_eq!(recount(folder), Vec::<String>::new());
