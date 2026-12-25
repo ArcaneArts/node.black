@@ -1,0 +1,314 @@
+//! Backups with the real program: while the server runs, when it is killed, and
+//! back onto an empty machine.
+
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
+use std::process::{Child, Command, Output, Stdio};
+use std::time::Duration;
+
+fn nbk() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_nbk"));
+    // A test is a place where running as root is nobody's mistake.
+    command.env("NBK_ALLOW_ROOT", "1").stdin(Stdio::null());
+    command.env_remove("NBK_FOLDER");
+    command
+}
+
+/// Runs a command to its end, and gives what it said.
+#[track_caller]
+fn done(command: &mut Command) -> String {
+    let out = command.output().expect("nbk starts");
+    assert!(out.status.success(), "{}", all_of(&out));
+    String::from_utf8(out.stdout).unwrap()
+}
+
+fn all_of(out: &Output) -> String {
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    text(&out.stdout) + &text(&out.stderr)
+}
+
+struct Server {
+    child: Child,
+    address: String,
+    invite: Option<String>,
+}
+
+impl Server {
+    fn start(folder: &Path) -> Self {
+        let mut command = nbk();
+        command.args(["serve", "--listen", "127.0.0.1:0", "--name", "Tidewater"]);
+        command
+            .args(["--person", "Sam Reed", "--folder"])
+            .arg(folder);
+        let mut child = command.stdout(Stdio::piped()).spawn().unwrap();
+        let mut out = BufReader::new(child.stdout.take().unwrap()).lines();
+        let first = out.next().unwrap().unwrap();
+        let address = first.strip_prefix("node.black is at ").unwrap().to_owned();
+        // The link comes a few lines later, and only the first time.
+        let (to, said) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in out.map_while(Result::ok) {
+                let _ = to.send(line);
+            }
+        });
+        let start = format!("{address}/invite/");
+        let mut invite = None;
+        while let Ok(line) = said.recv_timeout(Duration::from_millis(1500)) {
+            if let Some(code) = line.strip_prefix(&start) {
+                invite = Some(code.to_owned());
+                break;
+            }
+        }
+        std::mem::forget(said);
+        Self {
+            child,
+            address,
+            invite,
+        }
+    }
+
+    #[track_caller]
+    fn ok(&self, path: &str, key: &str, body: &Value) -> Value {
+        let config = ureq::Agent::config_builder().http_status_as_error(false);
+        let config = config.timeout_global(Some(Duration::from_secs(60)));
+        let mut ask = config
+            .build()
+            .new_agent()
+            .post(format!("{}{path}", self.address));
+        if !key.is_empty() {
+            ask = ask.header("authorization", format!("Bearer {key}"));
+        }
+        let mut got = ask.send_json(body).unwrap();
+        let said: Value = got.body_mut().read_json().unwrap();
+        assert_eq!(got.status().as_u16(), 200, "{path} {body}: {said}");
+        said
+    }
+
+    fn write(&self, key: &str, name: &str, text: &str) {
+        let new = json!({"in": "/", "name": name, "text": text});
+        self.ok("/v1/create", key, &new);
+    }
+
+    /// Every file at the top with what is in it, and every event.
+    fn everything(&self, key: &str) -> Vec<String> {
+        let list = self.ok("/v1/list", key, &json!({"ref": "/", "limit": 1000}));
+        let mut out = Vec::new();
+        for item in list["items"].as_array().unwrap() {
+            let name = item["name"].as_str().unwrap();
+            out.push(format!("{name} {} {}", item["kind"], item["rev"]));
+            if name.ends_with(".md") {
+                let ask = ureq::get(format!("{}/v1/read", self.address));
+                let ask = ask.query("ref", format!("/{name}"));
+                let ask = ask.header("authorization", format!("Bearer {key}"));
+                let text = ask.call().unwrap().body_mut().read_to_string().unwrap();
+                out.push(format!("  {text}"));
+            }
+        }
+        let query = json!({"ref": "/Work", "query": {"kind": "event", "limit": 1000}});
+        let events = self.ok("/v1/query", key, &query);
+        let events = events["items"].as_array().unwrap().iter();
+        out.extend(events.map(|event| event["fields"].to_string()));
+        out.sort();
+        out
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn an_organization_comes_back_on_an_empty_machine() {
+    let home = tempfile::tempdir().unwrap();
+    let (first, place) = (
+        home.path().join("first"),
+        home.path().join("other disk/tidewater"),
+    );
+    let server = Server::start(&first);
+    let accept = json!({"code": server.invite, "password": "a long sentence", "app": "A test"});
+    let key = server.ok("/auth/accept", "", &accept)["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let new = json!({"in": "/", "name": "Work", "kind": "calendar"});
+    server.ok("/v1/create", &key, &new);
+    for n in 0..20 {
+        server.write(
+            &key,
+            &format!("file {n}.md"),
+            &format!("Number {n}\n").repeat(n + 1),
+        );
+        let event = json!({"title": format!("Event {n}"), "start": "2026-12-28T15:00"});
+        let add = json!({"ref": "/Work", "action": "add", "input": event});
+        server.ok("/v1/call", &key, &add);
+    }
+
+    // The server has the organization, so it makes the backup.
+    let here = |command: &mut Command| done(command.arg("--folder").arg(&first));
+    let said = here(nbk().args(["backup", "add"]).arg(&place));
+    assert!(
+        said.contains("The server is making it.") && said.contains("done,"),
+        "{said}"
+    );
+    assert!(
+        said.contains("only on this computer"),
+        "nobody has the key yet: {said}"
+    );
+    server.write(&key, "after.md", "One more.\n");
+    let said = here(nbk().args(["backup", "now"]));
+    assert!(said.contains("done,"), "{said}");
+    let expected = server.everything(&key);
+
+    // Killed while it makes one.
+    server.write(
+        &key,
+        "too late.md",
+        "Nobody asked for a backup of this yet.\n",
+    );
+    let mut asked = nbk();
+    asked
+        .args(["backup", "now", "--folder"])
+        .arg(&first)
+        .stdout(Stdio::null());
+    let mut asked = asked.spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    drop(server);
+    let _ = (asked.kill(), asked.wait());
+    let said = here(nbk().args(["backup", "check", "--all"]));
+    assert!(said.contains("states are whole"), "{said}");
+
+    let paper = here(nbk().arg("key"));
+    let paper = paper.trim();
+    assert!(
+        paper.starts_with("NBK-") && paper.lines().count() == 1,
+        "{paper}"
+    );
+    here(nbk().args(["key", "--saved"]));
+    let said = here(nbk().args(["backup", "list"]));
+    assert!(
+        said.contains("last good one") && !said.contains("only on this computer"),
+        "{said}"
+    );
+
+    // Everything here is gone but the other disk and a piece of paper.
+    std::fs::remove_dir_all(&first).unwrap();
+    let second = home.path().join("second");
+    let restore = |state: &[&str], key: &str| {
+        let mut command = nbk();
+        command
+            .arg("restore")
+            .arg(&place)
+            .arg("--folder")
+            .arg(&second)
+            .args(state);
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn().unwrap();
+        // It may have ended already, if it needs no key.
+        let _ = child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(format!("{key}\n").as_bytes());
+        child
+    };
+    let wrong = restore(&[], &paper.replace("NBK-", "NBK-Z"))
+        .wait_with_output()
+        .unwrap();
+    assert!(
+        !wrong.status.success() && all_of(&wrong).contains("a key has 56"),
+        "{wrong:?}"
+    );
+    let states = restore(&["--list"], paper).wait_with_output().unwrap();
+    let states = String::from_utf8(states.stdout).unwrap();
+    // The second one. The third may have been finished before it was killed.
+    let states: Vec<&str> = states
+        .lines()
+        .filter_map(|line| line.split(' ').next())
+        .collect();
+    assert!((2..=3).contains(&states.len()), "{states:?}");
+    let state = states[states.len() - 2];
+
+    // Killed right after it began, nobody takes that for an organization.
+    let mut child = restore(&["--state", state], paper);
+    while !second.join("unfinished").exists() {
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "it was too fast to be killed"
+        );
+        std::thread::yield_now();
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    if second.join("unfinished").exists() {
+        let refused = nbk()
+            .args(["serve", "--listen", "127.0.0.1:0", "--folder"])
+            .arg(&second)
+            .output();
+        let refused = refused.unwrap();
+        assert!(
+            all_of(&refused).contains("never completed"),
+            "{}",
+            all_of(&refused)
+        );
+    }
+    std::fs::remove_dir_all(&second).unwrap();
+
+    let out = restore(&["--state", state], paper)
+        .wait_with_output()
+        .unwrap();
+    let said = all_of(&out);
+    assert!(
+        out.status.success() && said.contains("Everything is as it was"),
+        "{said}"
+    );
+    assert!(!said.contains("Except") && !said.contains("Lost"), "{said}");
+
+    // It starts, the key of Sam's app still works, and so does the password.
+    let server = Server::start(&second);
+    assert_eq!(server.invite, None, "Sam is in already");
+    assert_eq!(server.everything(&key), expected);
+    let sign_in = json!({"name": "Sam Reed", "password": "a long sentence", "app": "Another"});
+    assert!(server.ok("/auth/password", "", &sign_in)["key"].is_string());
+    server.write(&key, "later.md", "It goes on.\n");
+}
+
+#[test]
+fn what_is_wrong_is_said_in_words() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("tidewater");
+    let fails = |command: &mut Command| {
+        let out = command.arg("--folder").arg(&folder).output().unwrap();
+        assert_eq!(out.status.code(), Some(1), "{}", all_of(&out));
+        String::from_utf8(out.stderr).unwrap()
+    };
+    assert!(fails(nbk().args(["backup", "list"])).contains("no organization"));
+    drop(Server::start(&folder));
+    assert!(fails(nbk().args(["backup", "now"])).contains("no place for backups"));
+    let inside = folder.join("backups");
+    let said = fails(nbk().args(["backup", "add"]).arg(&inside));
+    assert!(said.contains("another disk") && !inside.exists(), "{said}");
+    // The disk was pulled out.
+    let place = home.path().join("disk");
+    done(
+        nbk()
+            .args(["backup", "add"])
+            .arg(&place)
+            .arg("--folder")
+            .arg(&folder),
+    );
+    std::fs::rename(&place, home.path().join("away")).unwrap();
+    let said = fails(nbk().args(["backup", "now"]));
+    assert!(
+        said.contains("is that connected?") && !place.exists(),
+        "{said}"
+    );
+    let said = done(nbk().args(["backup", "list", "--folder"]).arg(&folder));
+    assert!(said.contains("does not work since"), "{said}");
+}

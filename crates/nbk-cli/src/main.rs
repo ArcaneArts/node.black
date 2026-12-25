@@ -1,14 +1,18 @@
-//! `nbk`: node.black in one program. It is the server and, soon, everything a
-//! person can do from a terminal.
+//! `nbk`: node.black in one program. It is the server, and everything a person can
+//! do from a terminal.
 
+mod acts;
 mod backup;
 mod demo;
 mod drivers;
 mod keep;
 mod limits;
+mod login;
 mod serve;
+mod show;
+mod there;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use std::process::ExitCode;
 
 /// node.black, your files and everything around them.
@@ -27,12 +31,47 @@ enum What {
     /// Starts a server on Tidewater, a made-up organization to try things on. It
     /// prints who can sign in, and keeps what you do there.
     Demo(demo::Demo),
-    /// Copies of the organization on another disk, always encrypted.
+    /// Signs in to a server, through the browser
+    Login(login::LogIn),
+    /// Signs out, and forgets the key
+    Logout(login::LogOut),
+    /// Lists a folder
+    Ls(acts::Ls),
+    /// Prints a file
+    Cat(acts::Cat),
+    /// Copies a file from the server to here
+    Get(acts::Get),
+    /// Copies a file from here to the server
+    Put(acts::Put),
+    /// Makes a folder
+    Mkdir(acts::Mkdir),
+    /// Moves or renames something
+    Mv(acts::Mv),
+    /// Puts something in the trash
+    Rm(acts::Rm),
+    /// Finds things by their names and what is in them
+    Find(acts::Find),
+    /// Lets somebody in, or says who has access
+    Share(acts::Share),
+    /// Takes that back
+    Unshare(acts::Unshare),
+    /// Uses an action of a node, such as adding an event to a calendar. With only
+    /// the node, it says what there is
+    Do(acts::Do),
+    /// Does any operation there is. Alone, it lists them
+    Op(acts::Operate),
+    /// Copies of the organization on another disk, always encrypted
     Backup(backup::Backups),
-    /// Shows the key that opens the backups.
+    /// Shows the key that opens the backups
     Key(backup::ShowKey),
-    /// Makes an organization again from a backup and its key.
+    /// Makes an organization again from a backup and its key
     Restore(backup::Restore),
+    /// Prints what makes a shell complete the commands. For zsh:
+    /// nbk completion zsh > ~/.zfunc/_nbk
+    Completion {
+        /// The shell
+        shell: clap_complete::Shell,
+    },
 }
 
 fn main() -> ExitCode {
@@ -42,9 +81,29 @@ fn main() -> ExitCode {
     let done = match Cli::parse().what {
         What::Serve(serve) => serve.run(),
         What::Demo(demo) => demo.run(),
+        What::Login(it) => it.run(),
+        What::Logout(it) => it.run(),
+        What::Ls(it) => it.run(),
+        What::Cat(it) => it.run(),
+        What::Get(it) => it.run(),
+        What::Put(it) => it.run(),
+        What::Mkdir(it) => it.run(),
+        What::Mv(it) => it.run(),
+        What::Rm(it) => it.run(),
+        What::Find(it) => it.run(),
+        What::Share(it) => it.run(),
+        What::Unshare(it) => it.run(),
+        What::Do(it) => it.run(),
+        What::Op(it) => it.run(),
         What::Backup(backup) => backup.run(),
         What::Key(key) => key.run(),
         What::Restore(restore) => restore.run(),
+        What::Completion { shell } => {
+            let mut out = Vec::new();
+            clap_complete::generate(shell, &mut Cli::command(), "nbk", &mut out);
+            let done = std::io::Write::write_all(&mut std::io::stdout(), &out);
+            done.map_err(|e| e.to_string())
+        }
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

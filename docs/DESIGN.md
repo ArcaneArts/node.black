@@ -250,7 +250,47 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 2. HTML and SVG are opened in the browser's sandbox, without scripts, without our address and without loading anything from outside.
 3. The app's own pages only run scripts from the server, and no file counts as one.
 
+### Git and calendar apps
+
+They speak protocols of their own, so they come in through [`protocols`](../crates/nbk-server/src/protocols.rs). It finds out who it is and which node they mean, and carries the bytes both ways as they come. The driver does the talking, behind the core's access check.
+
+```text
+git clone https://files.example.org/git/booking/boathouse.git    by its path
+git clone https://files.example.org/git/node:k29x.git            by its ID, which survives renaming and moving
+https://files.example.org/dav/                                   all calendars, for a calendar app
+```
+
+A calendar app usually needs only the name of the server. It finds the rest through `/.well-known/caldav`.
+
+- **They sign in with a name and a key.** The name is the one of somebody's folder. The key is made for that one app on the page of their account, and can be limited to reading or to a few folders. Cutting it off ends it with the next request. The real password never works here.
+- **Without a key there is one answer,** 401, whether something is there or not. With one, what is closed and what is not there get the same answer too.
+- **Guessing gets slow,** the same way as with passwords, and counted apart from them. Only a name and a key that were not heard before count as a guess. So an app that was cut off and keeps asking slows down nobody else in the building.
+- **Browsers are sent away,** and cookies do not count. A browser that was given a key here would send it along for any other site.
+- **What a driver answers is never a page of ours.** It comes from the same address as the app. So it cannot be HTML, a script or a style sheet, set a cookie, or lead to another host.
+- **Nothing is held in memory.** Pushing and cloning a repository with a 200 MB file in it adds less than 80 MB to the server, which a test checks. A push that breaks off leaves the branches as they were.
+
 The CLI is `nbk`. `node` belongs to Node.js, `black` is a Python formatter and `nb` is a note-taking tool.
+
+### On the command line
+
+`nbk` is the server and also everything a person can do from a terminal.
+
+```sh
+nbk login files.example.org            # opens the browser
+nbk ls /projects
+nbk put plan.md /projects              # a new file, or a new version of it
+nbk cat /projects/plan.md
+nbk share /projects dana --as write --until friday
+nbk do /team/calendar                  # what this node can do
+nbk do /team/calendar add --title Launch --start "2027-01-08 09:00"
+nbk op                                 # every operation there is
+nbk op history ref=/projects/plan.md
+```
+
+- **There is no code for any driver.** `nbk do` asks the server what a node can do and what each action takes. `nbk op` is made from the one list, so `nbk` can do whatever a person can.
+- **A program can use it.** `--json` prints the answer as it came. `NBK_SERVER` and `NBK_KEY` take the place of signing in.
+- **The key** is in a file that only its owner can read. It is never an option, because everybody on a computer can read the options of a running program.
+- What comes from the server can hold signs that move the cursor or change what stands above. They are taken out of everything that is printed, apart from the contents of a file.
 
 ### Over MCP
 
@@ -564,6 +604,31 @@ To notice an older central database, the store keeps the number of its last chan
 
 What the central database alone had is lost with it: the tree as it was, access, contents saved since, notices, and when runners wanted to run again. So this is no replacement for good backups of `org.db`.
 
+### Backup and restore
+
+`nbk backup add <folder>` makes a copy of everything every hour from then on, while the server runs and people work. The folder can be on another disk or a mounted share. `nbk restore <folder>` makes the organization again on an empty machine, to any state the backup keeps.
+
+**One moment, without stopping anybody.** Several files cannot be read at the same moment. So `org.db` is read first, in one read transaction, and the node files after it. A node file may then be newer. That is fine as long as it has every note since, and [notes](#one-central-database-and-small-ones-for-what-is-inside) are how the store catches up anyway. So while a backup is made, node files keep the notes that were heard, files of deleted nodes stay until later, and no blobs are cleaned up. The folder of a repository is kept still while it is read, one at a time.
+
+Databases are read page by page through SQLite and never as files. Some pages are only in the log, and [closing a file drops the locks](https://www.sqlite.org/howtocorrupt.html#_posix_advisory_locks_canceled_by_a_separate_thread_doing_close_) this program has on it.
+
+**Only what is new.** Everything is cut into pieces: 16 KB of a database, a whole blob, or 1 MB of a longer one. A piece is named by what is in it, so it is there once however many states have it. Many pieces go into one file of about 8 MB. A state lists its pieces and is written last. If the program dies before that, there are pieces nobody needs, and the next backup uses them.
+
+**Which states stay.** The last one of each of the last 24 hours, 31 days and 13 months that have one. It counts hours that have a state and not how long ago they were, so a clock that was wrong once removes nothing.
+
+**The key.** Everything in a backup is encrypted, also the names of the pieces. Whoever finds it sees how much there is and when it was made. The key is the one that [secrets](#folders-and-secrets) are sealed with, in the file `key`. It is never in the backup. `nbk key` shows it as 14 groups of four letters and digits to write down, and the last four tell whether it was typed right. Until somebody says `nbk key --saved`, every command about backups says that the key is only on this computer.
+
+| If this happens | Then |
+| --- | --- |
+| The program dies or the disk is pulled out while a backup is made | Every state from before is as good as it was |
+| It dies while restoring | What is there cannot be opened, and has to be removed before the next try |
+| A part of the backup is damaged | What was in it is copied again with the next backup, as far as the organization still has it. `nbk backup check --all` reads every byte to find that. |
+| It is damaged, and the organization is gone | Everything else is restored. A damaged database comes from the nearest state that has it whole. It says what is lost, by name. |
+| A calendar is damaged in the organization | The backup keeps the good one from before, and everybody who runs the organization gets a notice |
+| The backup does not work for an hour | They get one notice, and no other until it has worked again |
+
+**After restoring.** What happened since that state is gone. Somebody whose access was taken away since has it again, and a mail that was sent since may be sent once more. New changes get numbers that no device has seen, so devices notice and start over.
+
 ### Folders and secrets
 
 A node that syncs in its own way, such as a repository, gets a real folder. The store makes it, measures it and removes it with the node. It does not promise that what other programs write there survives losing power. That is up to them.
@@ -605,6 +670,9 @@ Killing a program does not imitate losing power, because the operating system st
 | Everything storage can do gives what a model of it in memory gives, however often the program dies | Proven with random stories, each of which can be told again by its number. A few run with every check. Thousands were told on Linux before this was merged. |
 | The tests would notice other flaws too | Somebody who did not write the store put in 18 new ones. The tests from before missed 12. Eleven of those are caught now. The last one, a key for secrets that is not flushed, is still noticed by none. |
 | A thousand saves at once, with no file left to open, lose nothing that was confirmed | Proven with a limit of 256 |
+| What comes back from a backup is what was there | Proven by reading everything on both sides: every node, record, version, history, secret, notice and file, compared by hash. Also for a backup made while four writers were at work and nodes came and went, and with the real program killed in the middle of either. |
+| A backup that is cut off costs nothing | Proven at every single step it asks of the disk, with the step done and not done |
+| A damaged backup gives back the rest and says what is lost | Proven with every file of it missing, cut short, changed and empty |
 | An older store is brought up to date, also if it dies halfway. A newer one is refused and not changed. | Proven for the central database, node files and logs |
 | Secrets are in no file in the open | Proven by searching every file, with the store open and closed |
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
@@ -637,7 +705,7 @@ In plain layout, an edit made directly on the disk is a real edit. The server ta
 
 ### Encryption
 
-*Not built yet.*
+*Not built yet, apart from [backups](#backup-and-restore), which are always encrypted.*
 
 Everything in packed layout is encrypted before it reaches a volume, with keys stored apart from the data. A leaked bucket or a stolen backup is unreadable. Plain layout has real files, so its disk should be encrypted by the operating system.
 
@@ -732,6 +800,28 @@ It puts the whole tree in Finder, with contents arriving as you open things. Eac
 It also works from the other end. Right-click any folder you already have and choose "Sync with node.black". It stays exactly where it is as ordinary files, always synced, and appears in the tree where you put it. Share it, and it does what Resilio Sync does.
 
 Computers holding the same data pass pieces directly to each other when they can, and use the server when they cannot. The server always gets a complete copy.
+
+### A real folder, kept in step
+
+This is [`folder`](../crates/nbk-sync/src/folder/mod.rs) in `nbk-sync`. What was on the disk when we last looked is written down. Whatever is different there now was done by somebody at this computer, and goes out like any other change. Whatever is different in the node was done elsewhere, and is done on the disk. So a crash at any moment is found out by looking again, and never looks like somebody deleted something.
+
+| Rule | Why |
+| --- | --- |
+| What still has its name is the same thing, whatever is in it now | Most programs save by writing a new file and giving it the old name |
+| What lost its place is looked for by the number of the file, and then by its contents | A move is a move, and the history stays |
+| A file goes out once it was quiet for a moment, and only if it was the same before and after reading it | Nobody gets half of a save |
+| Something that is missing has to stay away for a moment before it counts as removed | Some programs move the old file away before they write the new one |
+| A new version is written next to its place, checked, and changes places with the old one in one step | A file in the folder is always whole, also when the disk is full |
+| What is replaced or removed is looked at once more when it is out of the way. If somebody changed it, it goes back. | People save at every moment there is |
+| If ten or more files and half of the folder are gone at once, it stops and asks | It can be a mistake, a virus or a broken disk |
+| If the folder is not there, or another one is in its place, nothing is done on either side | A disk that was taken out leaves an empty folder on some systems |
+| Links are not followed, Git repositories are left to Git, and a name that would not work elsewhere stays here and says why | Each would break something |
+
+A name that this system does not allow, such as `aux.txt` on Windows, gets one that looks alike and keeps its own everywhere else. If something that is not kept in step has the place a file should have, the file goes beside it.
+
+**A folder can go again.** Putting it away sends what was changed first, and then takes every file from the disk that the server has just as it is there. The rest stays, and people hear how many. The same happens to a folder that the app made when access is taken away or the device is cut off. A folder that somebody had before is made of their own files, and stays as it is.
+
+**What is proven.** Two people work in two real folders and in the apps at the same time, with connections that break, devices that are killed, clocks that jump and access that changes. They save the way real programs do, also in the middle of what the device is doing. At the end every byte on both disks has to be what the server has, and every version anybody saved has to be somewhere. Each rule above also has a test of its own, and most of them a flaw that the test has to notice.
 
 ### In a browser and on a phone
 
@@ -854,7 +944,7 @@ The server holds a text while somebody has it open, in [`nbk-live`](../crates/nb
 
 - **A change is confirmed once it is on the server's disk**, in a journal. The file is saved as a whole two seconds after the last letter, and every ten while somebody goes on typing. So its history has versions that make sense, not one for each letter.
 - **The history says who typed.** People who type at the same time share a version, in the name of the last one. An AI never shares one: when an AI and a person take turns, the text is saved each time it changes hands. So "Sam, through Claude" stands at the words of Claude and at no others, also if Claude was cut off before they were saved.
-- **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes.
+- **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes. It goes out when the app is back, also if nobody opens that page again. If the page is gone by then, the words go into that person's own folder.
 - **Files that are not text**, and texts above 8 MB, follow the rule for files. When two people changed them apart, both versions are kept.
 
 The tests kill the server before and after every step it takes on its disk, and at random moments under four people who type. Every word is in the file once.
@@ -1044,7 +1134,7 @@ crates/
   nbk-reach       Connections to other servers. Exists.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-live        Several people in one text at the same time. Exists.
-  nbk-sync        What a device holds, and the three ways to sync. Files and records exist.
+  nbk-sync        What a device holds, and the three ways to sync. Files, records and real folders exist.
   nbk-remote      How a device reaches its server over HTTP. Exists.
   nbk-server      Doors. HTTP and signing in exist.
   nbk-cli         The nbk program. `nbk serve` exists.
@@ -1056,6 +1146,7 @@ packages/
   app             The window, addresses, the tree and sharing, for every app
   users           The screens for people and avatars, which are part of the core
   editor          Edits Markdown, code and plain text
+  speed           Measures a running server from the outside. See SPEED.md.
 apps/
   web             The main app, in React and Vite
   shell           What the desktop and phone apps share

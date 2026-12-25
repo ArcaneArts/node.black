@@ -3,7 +3,7 @@
 
 import { type Entry, type NodeRecord, Problem, refToRecord, useAsk, useAskAll, useClient, useGoing, useNode, useRecords, type State } from '@node-black/client';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { blockQuery, blocksIn, firstNew, kept, LAST, newThreads, newer, older, readSaid, readSigns, repliesQuery, type Said, shows, type Sign, signsOf, signsQuery, startAt, type Stretch } from './model.ts';
+import { blockQuery, blocksIn, firstNew, kept, LAST, LATER, type Later, newThreads, newer, older, readLater, readSaid, readSigns, repliesQuery, type Said, shows, type Sign, signsOf, signsQuery, startAt, type Stretch } from './model.ts';
 import { outboxOf, shown, type Shown } from './outbox.ts';
 
 const records = (state: State<{ items: NodeRecord[] }>): readonly NodeRecord[] => state.data?.items ?? [];
@@ -86,6 +86,13 @@ export function useTalk(ref: string, begin: number | 'end' | null): Talk {
 }
 
 const STEP = 100;
+/** What this person will send later, in the order it goes out. What could not be
+ * sent comes first. */
+export function useLaters(ref: string, thread?: string): readonly Later[] {
+  const { records } = useRecords(ref, LATER);
+  return useMemo(() => records.map(readLater).filter((one) => one.thread === thread).sort((a, b) => (a.at ?? 0) - (b.at ?? 0)), [records, thread]);
+}
+
 /** Where files go that somebody brings: the folder the channel is in, if they may
  * put something there. Otherwise they stay with the message, as between a few
  * people. */

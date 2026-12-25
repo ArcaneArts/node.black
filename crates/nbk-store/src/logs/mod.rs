@@ -11,8 +11,9 @@ use crate::types::{Ask, By, Logged, Opened, Opening};
 use crate::{Error, Result, hold};
 use nbk_driver::Time;
 use rusqlite::types::Value as Sql;
-use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
-use std::collections::{BTreeMap, HashMap};
+use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -234,19 +235,52 @@ impl Logs {
                 until: "at",
                 below: "activity_below AS its JOIN activity AS line ON line.rowid = its.line",
             };
-            let (from, values) = lines.ask(ask, limit);
-            let mut find = conn.prepare(&format!("SELECT line.number, entry {from}"))?;
-            let mut found = find.query(params_from_iter(values))?;
-            let mut out = Vec::new();
-            while let Some(r) = found.next()? {
+            let read = |r: &Row<'_>| -> Result<Logged> {
                 let entry: Entry = read_json(&r.get::<_, String>(1)?)?;
-                out.push(Logged {
+                Ok(Logged {
                     number: r.get(0)?,
                     node: entry.node,
                     by: entry.by,
                     line: entry.line,
                     above: entry.above,
-                });
+                })
+            };
+            let mut out = Vec::new();
+            if ask.within.is_empty() {
+                let (from, values) = lines.ask(ask, limit);
+                let mut find = conn.prepare(&format!("SELECT line.number, entry {from}"))?;
+                let mut found = find.query(params_from_iter(values))?;
+                while let Some(r) = found.next()? {
+                    out.push(read(r)?);
+                }
+                return Ok(out);
+            }
+            // The newest of each place, and then the newest of those. What is in
+            // two of them is one line.
+            let mut newest: BTreeSet<Reverse<(Time, i64, i64)>> = BTreeSet::new();
+            for place in &ask.within {
+                let ask = Ask {
+                    below: Some(place.clone()),
+                    ..ask.clone()
+                };
+                let (from, values) = lines.ask(&ask, limit);
+                let mut find = conn
+                    .prepare_cached(&format!("SELECT line.at, line.number, line.rowid {from}"))?;
+                let mut found = find.query(params_from_iter(values))?;
+                while let Some(r) = found.next()? {
+                    newest.insert(Reverse((r.get(0)?, r.get(1)?, r.get(2)?)));
+                }
+                while newest.len() > limit {
+                    newest.pop_last();
+                }
+            }
+            let mut find =
+                conn.prepare_cached("SELECT number, entry FROM activity WHERE rowid = ?1")?;
+            for Reverse((_, _, line)) in newest {
+                let mut found = find.query([line])?;
+                if let Some(r) = found.next()? {
+                    out.push(read(r)?);
+                }
             }
             Ok(out)
         })
