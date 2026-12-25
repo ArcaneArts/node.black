@@ -3,10 +3,10 @@
 use crate::connect::Connecting;
 use crate::cookies;
 use crate::guard::Guard;
-use crate::open;
 use crate::origin;
 use crate::passkeys::Passkeys;
 use crate::password::Passwords;
+use crate::protocols::Keys;
 use crate::reply::{Fail, Reply};
 use crate::sign_in::Proofs;
 use crate::texts::Texts;
@@ -45,6 +45,7 @@ pub struct Door {
     pub(crate) uploads: Uploads,
     pub(crate) texts: Texts,
     pub(crate) guard: Guard,
+    pub(crate) keys: Keys,
     pub(crate) passwords: Passwords,
     pub(crate) passkeys: Passkeys,
     pub(crate) proofs: Proofs,
@@ -84,6 +85,7 @@ impl Door {
             uploads: Uploads::open(settings.uploads.clone())?,
             settings,
             guard: Guard::default(),
+            keys: Keys::default(),
             passwords: Passwords::default(),
             passkeys: Passkeys::default(),
             proofs: Proofs::default(),
@@ -132,15 +134,6 @@ impl Door {
 
     /// A key that was sent counts before a cookie, even if it is wrong.
     fn key(&self, headers: &HeaderMap) -> Result<Key, Error> {
-        match self.sent(headers)? {
-            // Anybody may have the key of a link, and the password of one is only
-            // asked for where links are opened.
-            Key::Sent(key) | Key::Cookie(key) if open::is_link(&key) => Err(Error::SignedOut),
-            key => Ok(key),
-        }
-    }
-
-    fn sent(&self, headers: &HeaderMap) -> Result<Key, Error> {
         if let Some(sent) = headers.get(header::AUTHORIZATION) {
             let sent = sent.to_str().ok().and_then(|text| text.split_once(' '));
             return match sent {

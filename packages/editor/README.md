@@ -57,6 +57,7 @@ With `live`, the server holds the text while it is open, and saves it. Nobody el
 
 - `connect` makes a connection that keeps messages in order, such as a WebSocket. `hears` is told when it is there, what comes in, and when it is gone. The editor connects again by itself.
 - `keep` is a place on the device, such as `browserKeep` in `packages/client`. What was typed without a connection waits there if the page is closed. Without `keep`, or in a second tab of the same file, the browser asks before it closes the page with words that are nowhere else.
+- `sendLeft(keep, id, connect)` sends what a closed page left in `keep`. Call it when the app starts and when the server is back. If the server does not take the words, it gives them back whole, to put somewhere else.
 - `onLive` says how it goes: `how` is `joining`, `live`, `away` or `over`, `safe` is true when the server has everything on its disk, `saved` when it is in the file, and `others` are the people here.
 
 The server's half is [`crates/nbk-live`](../../crates/nbk-live/src/lib.rs). It puts all changes in one order. Whoever typed on an older version moves their change over those that came first, and the server does the same with the same steps, so everybody ends up with one text. `text.ts` and `room.rs` are the two halves, and `crates/nbk-live/tests/cases.json` holds 400 cases that both must agree on.

@@ -1,6 +1,6 @@
 //! Links that show one thing to anybody who has them.
 
-use crate::stage::Stage;
+use crate::stage::{Stage, browser};
 use nbk_core::{Accounts, Caller, Core, Error, Level, OPERATIONS, Op, op};
 use nbk_driver::{Value, json};
 
@@ -10,8 +10,9 @@ const NO: Error = Error::NoAccess { needs: Level::Read };
 async fn open(stage: &Stage, maker: &Caller, input: Value) -> (Caller, Value) {
     let made = stage.ok(maker, "make_link", input).await;
     let key = made["key"].as_str().unwrap();
-    assert!(key.starts_with("link_"), "a door has to know what this is");
-    (stage.tree.enter(key, None).await.unwrap(), made)
+    // A door that does not think of links lets nobody in with one.
+    assert_eq!(stage.tree.enter(key, None).await, Err(Error::SignedOut));
+    (stage.tree.open_link(key).await.unwrap(), made)
 }
 
 /// A folder with a file, a closed folder and an open one in it.
@@ -198,7 +199,15 @@ async fn a_link_ends() {
     stage.ok(&stage.dana, "end_link", end).await;
     assert_eq!(look(&long).await, out);
     let key = made["key"].as_str().unwrap();
-    assert_eq!(stage.tree.enter(key, None).await, Err(Error::CutOff));
+    assert_eq!(stage.tree.open_link(key).await.map(drop), out);
+    // And no other key opens anything here.
+    let own = stage
+        .tree
+        .admit(&stage.dana.user, browser())
+        .await
+        .unwrap()
+        .1;
+    assert_eq!(stage.tree.open_link(&own).await.map(drop), out);
 
     // It lets nobody in any more once Sam could not make one.
     let (last, _) = open(&stage, &sam, json!({ "ref": "/work" })).await;

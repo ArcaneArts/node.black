@@ -24,15 +24,8 @@ use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// What the key of a link starts with.
-const LINK: &str = "link_";
 /// How long a browser does not have to type the password again.
 const REMEMBERED: Duration = Duration::from_secs(12 * 3600);
-
-/// Whether a key is the one of a link, which counts here and nowhere else.
-pub(crate) fn is_link(key: &str) -> bool {
-    key.starts_with(LINK)
-}
 
 /// A link that somebody opened.
 struct Opened {
@@ -45,11 +38,8 @@ struct Opened {
 impl Opened {
     async fn find(door: &Door, key: &str) -> Reply<Self> {
         let gone = || Error::not_found("this link");
-        if !is_link(key) {
-            return Err(gone().into());
-        }
         // Whether it ended, was taken back or never was one is nobody's business.
-        let caller = door.accounts.enter(key, None).await;
+        let caller = door.accounts.open_link(key).await;
         let caller = caller.map_err(|e| if is_out(&e) { gone() } else { e })?;
         let id = caller.connection.clone().ok_or_else(gone)?;
         let name = link_password(&id);

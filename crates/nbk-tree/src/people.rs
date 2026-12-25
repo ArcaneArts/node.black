@@ -633,6 +633,24 @@ impl Inner {
         }
     }
 
+    /// The same for a link, which is nobody anywhere else.
+    fn open_link(&self, key: &str) -> Result<Caller> {
+        let everybody = self.everybody();
+        let found = everybody.keys.get(&ids::hash(key));
+        let (user, connection) = found.ok_or(Error::SignedOut)?.clone();
+        let me = self.me_or_link(&Caller {
+            user,
+            connection: Some(connection.clone()),
+            really: None,
+            zone: None,
+        })?;
+        if !me.is_link() {
+            return Err(Error::SignedOut);
+        }
+        hold(&self.people.used).insert(connection, me.now);
+        Ok(me.caller)
+    }
+
     fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller> {
         let everybody = self.everybody();
         let found = everybody.keys.get(&ids::hash(key));
@@ -643,7 +661,7 @@ impl Inner {
             really: None,
             zone: None,
         };
-        let me = match self.me_or_link(&caller) {
+        let me = match self.me(&caller) {
             // They have a real key, so they may know that it is no accident.
             Err(Error::SignedOut) if everybody.cut_off(&caller) => return Err(Error::CutOff),
             me => me?,
@@ -729,6 +747,9 @@ impl Accounts for Tree {
             .await
     }
 
+    async fn open_link(&self, key: &str) -> Result<Caller> {
+        self.0.open_link(key)
+    }
     async fn account(&self, handle: &str) -> Result<User> {
         Ok(self.0.person(handle)?.user())
     }

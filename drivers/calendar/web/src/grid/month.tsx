@@ -192,7 +192,11 @@ export function Year({ events, day: from, now, starts = 0, onGo, onMonth }: { ev
   const full = useMemo(() => fullness(events), [events]);
   const { year, month } = partsOf(from);
   const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => box.current?.children[month - 1]?.scrollIntoView({ block: 'nearest' }), [year, month]);
+  useLayoutEffect(() => {
+    // Not handed on: browsers give a promise here, and React takes whatever
+    // comes back for a way to clean up.
+    box.current?.children[month - 1]?.scrollIntoView({ block: 'nearest' });
+  }, [year, month]);
   const today = Math.floor(now / DAY);
   return (
     <div ref={box} className="cal-year">
