@@ -37,11 +37,13 @@ const SUPPORT: Written[] = [
   { id: 'm2', thread: 't1', ago: 4 * 60, from: ['Lee', 'support@tidewater.example'], to: ['Noor Aziz <noor@aziz.example>'], mine: true, folders: ['sent'], subject: 'Re: Is the harbor closed on Friday?', text: 'Hello Noor,\n\nonly from noon. The crane is working then, and nobody should be on the jetty. Before that you are welcome, and there is coffee.\n\nLee\n\nNoor Aziz wrote:\n> we wanted to come by on Friday, but somebody told us\n> that the harbor is closed. Is that true?' },
   { id: 'm3', thread: 't1', ago: 185, from: ['Noor Aziz', 'noor@aziz.example'], subject: 'Re: Is the harbor closed on Friday?', unread: true, text: 'Then we come at ten. Can the small ones go on the boat, or is that only for grown-ups?\n\nMore about the boats is at https://tidewater.example/boats, but it does not say.\n\nNoor\n\nOn Thu, 24 Dec 2026 Lee wrote:\n> Hello Noor,\n>\n> only from noon. The crane is working then, and nobody\n> should be on the jetty.' },
   { id: 'm4', thread: 't2', ago: 5 * 60 + 20, from: ['Mika Holm', 'mika@holm.example'], subject: 'Two bookings, one boat', unread: true, text: 'Hi,\n\nsomething went wrong with the second booking. I have two mails that say 14:00, for the same boat. I only need one.\n\nMika', files: [{ index: 2, name: 'booking 1.pdf', media: 'application/pdf', bytes: 84_000 }, { index: 3, name: 'booking 2.pdf', media: 'application/pdf', bytes: 84_200 }] },
-  { id: 'm5', thread: 't3', ago: 27 * 60, from: ['Harbor office', 'office@harbor.example'], subject: 'Crane on Friday', text: 'The crane is yours until noon. After that it goes to the fishing boats.', starred: true },
+  { id: 'm5', thread: 't3', ago: 27 * 60, from: ['Harbor office', 'office@harbor.example'], subject: 'Crane on Friday', text: 'The crane is yours until noon. After that it goes to the fishing boats.', starred: true, page: {
+    html: '<div>The crane is yours until noon. After that it goes to the fishing boats.</div><div><br></div><div>On Thu, 24 Dec 2026 at 09:12, Dana wrote:</div><blockquote>Can we have the crane on Friday?</blockquote>',
+  } },
   { id: 'm6', thread: 't4', ago: 30 * 60, from: ['Milo Brandt', 'milo@brandt.example'], subject: 'Cannot sign in', text: 'It says that my key is not known. I got a new phone last week, maybe that is why.', labels: ['l-urgent'] },
   { id: 'm7', thread: 't5', ago: 2 * 24 * 60, from: ['Rope & Sail', 'news@ropesail.example'], subject: 'Everything for the winter', bulk: true, text: 'Covers, ropes and lamps, a third off until Sunday.', page: {
-    html: '<table width="100%" style="font-family:Georgia,serif"><tr><td align="center"><h1 style="color:#234">Everything for the winter</h1><p>Covers, ropes and lamps, a third off until Sunday.</p><p><img data-outside="0" width="420" height="180" alt="Ropes"></p><p><a href="https://ropesail.example/winter" style="background:#234;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">Have a look</a></p></td></tr></table>',
-    outside: 2, unsubscribe: { how: 'here' },
+    html: '<table width="100%" style="font-family:Georgia,serif"><tr><td align="center"><h1 style="color:#234">Everything for the winter</h1><p>Covers, ropes and lamps, a third off until Sunday.</p><p><img data-outside="outside-700/0.png" width="420" height="180" alt="Ropes"></p><p><a href="https://ropesail.example/winter" style="background:#234;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">Have a look</a></p></td></tr></table>',
+    outside: 1, unsubscribe: { how: 'here' },
   } },
   { id: 'm8', thread: 't6', ago: 50, from: ['Dana', 'dana@tidewater.example'], subject: 'Launch call', unread: true, invites: true, text: 'Fifteen minutes, to go through the list once more.', page: {
     invite: { method: 'REQUEST', title: 'Launch call', place: 'The boathouse', text: null, start: { at: 0 }, end: { at: 0 }, repeats: null, from: { address: 'dana@tidewater.example', name: 'Dana' }, who: [{ address: 'support@tidewater.example', name: 'Tidewater', says: 'NEEDS-ACTION' }, { address: 'lee@tidewater.example', name: 'Lee', says: 'ACCEPTED' }] },
@@ -210,7 +212,7 @@ const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, cx) => {
 const read = (path: string, { records }: Acting): string | undefined => {
   const [id, name] = path.split('/');
   const message = records.find((one) => one.kind === 'message' && one.id === id);
-  if (!message || name !== 'page.json') return undefined;
+  if (!message || !/^page(-\d+)?\.json$/.test(name ?? '')) return undefined;
   return JSON.stringify({ text: String(message.fields.whole ?? message.fields.start), ...pages.get(id ?? '') });
 };
 

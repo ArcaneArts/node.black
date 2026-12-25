@@ -89,6 +89,8 @@ answers! {
         pub inside: Option<Rev>,
         /// The size of its contents, if it has any.
         pub bytes: Option<u64>,
+        /// The hash of its contents, so that a device knows whether it has them.
+        pub hash: Option<String>,
         /// Its size with everything in it. Null if there is something in it that
         /// you may not open, because the number would tell.
         pub total: Option<u64>,
@@ -102,7 +104,7 @@ answers! {
         pub limited: bool,
         /// Where it leads, if it is a link.
         pub link: Option<Ref>,
-        /// Set if it is in the trash.
+        /// Set if it is in the trash, by itself or with a folder it is in.
         pub trashed: Option<Trashed>,
         /// What else its driver says about it. Only for something a driver
         /// lists.
@@ -146,12 +148,50 @@ answers! {
         pub entry: Entry,
         /// What to show as its title.
         pub title: String,
-        /// The text around what was found.
+        /// Where in the title the words are, counted as in `marks`.
+        pub title_marks: Vec<(usize, usize)>,
+        /// The text around what was found, in one line.
         pub text: String,
-        /// Where in that text the words are, as first and last character.
+        /// Where in that text the words are: the first character of each, and
+        /// the one after its last. Counted in units of UTF-16, as browsers do.
         pub marks: Vec<(usize, usize)>,
+        /// How many characters of its whole text come before that piece, counted
+        /// the same way. Null if it has no text.
+        pub at: Option<u64>,
         /// When it happened or was written, if that means something.
         pub when: Option<Time>,
+    }
+
+    /// What to suggest names of.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    enum Suggested {
+        /// Nodes and people.
+        All,
+        /// Only nodes.
+        Nodes,
+        /// Only what others can be put in.
+        Folders,
+        /// Only people and avatars.
+        People,
+    }
+
+    /// A name that fits what was typed.
+    struct Suggestion {
+        /// The node. For a person, their folder.
+        pub r#ref: Ref,
+        /// Its name, or what people call them.
+        pub name: String,
+        /// Its kind. Empty for a person.
+        pub kind: String,
+        /// Who it is, if it is a person or an avatar.
+        pub user: Option<UserName>,
+        /// The way to it, starting at the highest folder you can open. Empty for
+        /// a person.
+        pub above: Vec<Crumb>,
+        /// Where in the name the letters are that were typed. The first of each,
+        /// and the one after its last, in units of UTF-16.
+        pub marks: Vec<(usize, usize)>,
     }
 
     /// Something that points at a node.
@@ -203,6 +243,37 @@ answers! {
         pub rev: Rev,
         /// Whether there are more after the last one.
         pub more: bool,
+    }
+
+    /// Records that changed, for a device that keeps a copy.
+    struct ChangedRecords {
+        /// The records.
+        pub items: Vec<ChangedRecord>,
+        /// The revision this has everything up to. Send it as `after` for what
+        /// comes next.
+        pub rev: Rev,
+        /// Whether there is more already.
+        pub more: bool,
+    }
+
+    /// A record that changed.
+    struct ChangedRecord {
+        /// The type of record.
+        pub kind: String,
+        /// Its ID.
+        pub id: String,
+        /// The revision that changed it last.
+        pub rev: Rev,
+        /// What it is now. Null if it was removed.
+        pub record: Option<Record>,
+    }
+
+    /// How far an upload in parts has come.
+    struct Uploaded {
+        /// How many bytes are there. Send what comes after them.
+        pub have: u64,
+        /// What to mention it by, once all of it is there.
+        pub blob: Option<Blob>,
     }
 
     /// What an action did.
@@ -427,6 +498,25 @@ answers! {
         pub said: Vec<Said>,
         /// Whether you can take it back.
         pub can_undo: bool,
+    }
+
+    /// What happened while a device was away.
+    struct CaughtUp {
+        /// What happened.
+        pub items: Vec<Happened>,
+        /// Every node in `items`, once, as it is now. One that is missing is
+        /// gone, or closed to you.
+        pub entries: Vec<Entry>,
+        /// The number this has everything up to, also if the last ones are not
+        /// for you to see. Send it as `after` for what comes next.
+        pub last: i64,
+        /// Whether there is more already.
+        pub more: bool,
+        /// Whether what you may open or change may be different since, also
+        /// because time ran out, or because something was moved or put in the
+        /// trash together with a folder you cannot see. `items` cannot say what,
+        /// so look again at everything you keep.
+        pub access: bool,
     }
 
     /// What a change changed.

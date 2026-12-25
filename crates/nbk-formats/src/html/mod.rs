@@ -11,12 +11,14 @@
 
 mod color;
 mod css;
+mod document;
 mod look;
 mod tree;
 mod words;
 
 use crate::{Error, Limit, Result, text};
 use css::{Declared, Sheet};
+pub use document::document;
 use look::Look;
 use serde::{Deserialize, Serialize};
 use tree::{Element, Step, TOP, Tree, What};

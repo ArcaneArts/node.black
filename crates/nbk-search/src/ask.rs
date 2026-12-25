@@ -319,8 +319,18 @@ fn value(key: &str, words: &Words) -> Vec<Expr> {
     .collect()
 }
 
+/// Whatever one user wrote, sent or made: here, or from their mail address.
+pub(crate) fn by(user: &UserId, people: &[Person]) -> Expr {
+    let mut any = vec![Expr::Word(tags::fact("from", user.as_str()))];
+    let them = people.iter().find(|person| person.id == *user);
+    if let Some(email) = them.and_then(|person| person.email.as_ref()) {
+        any.push(Expr::All(value("from", &Words::of(email))));
+    }
+    Expr::Any(any)
+}
+
 /// Anything by or about one of these.
-pub(crate) fn person(people: &[&Person]) -> Expr {
+fn person(people: &[&Person]) -> Expr {
     let mut any = Vec::new();
     for person in people {
         any.push(Expr::Word(tags::user(person.id.as_str())));
@@ -488,6 +498,7 @@ mod tests {
             handle: handle.into(),
             name: name.into(),
             email: Some(format!("{handle}@harbor.example")),
+            off: false,
         };
         let people = [
             person("u1", "dana", "Dana Reyes"),

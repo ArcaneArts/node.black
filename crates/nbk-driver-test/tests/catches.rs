@@ -215,3 +215,67 @@ async fn catches_each_flaw() {
         );
     }
 }
+
+/// A page of text, working except for one flaw. Nothing but writing to it gives
+/// it any contents, so the kit has to do that.
+struct Page(&'static str);
+
+#[async_trait]
+impl Driver for Page {
+    fn manifest(&self) -> Manifest {
+        Manifest {
+            id: "page".into(),
+            version: "0".into(),
+            contract: CONTRACT,
+            kinds: vec![
+                Kind::file("page", "Page"),
+                Kind {
+                    holds_nodes: true,
+                    ..Kind::file("shelf", "Shelf")
+                },
+            ],
+        }
+    }
+
+    async fn scrape(&self, cx: &Cx, _item: &Item) -> Result<Vec<Piece>> {
+        let bytes = cx.contents().await?.unwrap_or_default();
+        let text = match (self.0, String::from_utf8(bytes)) {
+            ("reads only text", Err(e)) => return Err(Error::broken(e.to_string())),
+            ("panics on what is no text", Err(e)) => panic!("{e}"),
+            ("cannot be found", _) => String::new(),
+            (_, read) => read.unwrap_or_default(),
+        };
+        if self.0 == "chokes on nothing" && text.is_empty() {
+            return Err(Error::broken("there is no first line"));
+        }
+        Ok(vec![Piece {
+            text,
+            ..Piece::default()
+        }])
+    }
+}
+
+#[tokio::test]
+async fn writes_to_a_file_that_has_no_actions() {
+    let plain = |kind| Sample {
+        kind,
+        create: Value::Null,
+        steps: vec![],
+    };
+    for (flaw, expected) in [
+        ("", ""),
+        ("reads only text", "with no text at all in it"),
+        ("reads only text", "with a letter cut in half in it"),
+        ("panics on what is no text", "the driver panicked"),
+        ("chokes on nothing", "with nothing in it"),
+        ("cannot be found", "page: scrape finds no text anywhere"),
+    ] {
+        let samples = vec![plain("page"), plain("shelf")];
+        let found = problems(Arc::new(Page(flaw)), samples).await.join("\n");
+        let caught = match expected {
+            "" => found.is_empty(),
+            _ => found.contains(expected) && !found.contains("shelf"),
+        };
+        assert!(caught, "{flaw}: expected {expected:?}, got {found:?}");
+    }
+}

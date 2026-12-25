@@ -63,6 +63,14 @@ Everything that arrives is read [in a process of its own](FORMATS.md#reading-a-f
 - the name of the sender has somebody else's address in it
 - answers would go to another domain
 - the server found that it does not come from where it says
+- a link says one address and leads to another
+- it holds more hidden text than the line a mailbox shows before a mail is opened
+
+**A page in a mail is built anew** from [what is harmless](FORMATS.md#html-from-strangers), and shown in a frame that can do nothing. A page without colors or tables of its own looks like the rest of the app.
+
+**Pictures from outside stay out** until you ask for them, for one message or always for one sender. Then our server fetches them, so the sender learns that the message was opened, and not where you are. The address is taken from the message, so nobody can use this to fetch something else. Only real pictures are passed on, judged by their first bytes. Pictures that only count readers are never fetched.
+
+**An AI reads what a person sees.** A mail can hold one text for programs and another page for people. For such a mail the text comes from the page, without what is hidden in it.
 
 Text aimed at an AI is only text. Nothing in a message is ever carried out.
 
@@ -88,7 +96,9 @@ To see it without a server: `pnpm --dir apps/web dev`, then `/apps/mail`. `?big=
 | --- | --- |
 | `m4k…/2-report.pdf` | A file that came with a message |
 | `m4k…/message.eml` | The whole message, as it arrived |
-| `m4k…/page.json` | What a screen shows: text, invitation, warnings, how to unsubscribe |
+| `m4k…/page.json` | What a screen shows: text, page, invitation, warnings, how to unsubscribe. `page-400.json` is the same for a screen 400 pixels wide. |
+| `m4k…/picture/2.png` | A picture that the page shows and that came with it |
+| `m4k…/outside-400/3.png` | A picture from outside, fetched now |
 
 On disk an inbox is a folder of `.eml` files.
 
@@ -98,7 +108,7 @@ Gmail has one folder with everything, and labels. We read that folder, the trash
 
 ## The server for tests and the demo
 
-[`drivers/mail/testserver`](../drivers/mail/testserver/src/lib.rs) is a small mail server with IMAP and SMTP. It listens on this computer only and refuses every address it does not have, so nothing can leave through it. It can also be slow, hang up at any byte, lack what others have, number everything again, and say things that are not true.
+[`drivers/mail/testserver`](../drivers/mail/testserver/src/lib.rs) is a small mail server with IMAP and SMTP. It listens on this computer only and refuses every address it does not have, so nothing can leave through it. With a folder to keep things in, it has the same mail and the same numbers after a restart, and it does not start if some of that is missing. It can also be slow, hang up at any byte, lack what others have, number everything again, and say things that are not true.
 
 ## How fast it is
 
@@ -124,4 +134,5 @@ The list was scrolled in a browser with 100,000 made-up conversations. 32 rows a
 - Six kinds of lies, such as a message of four billion gigabytes.
 - Sending: stopped in time, stopped too late, refused, refused for now, cut off, taken without a word, and found interrupted after a crash.
 - Four messages of one conversation, arriving in each of the 24 possible orders.
+- A newsletter with scripts, a hidden picture, a lying link, hidden orders for an AI, and a file that claims to be a picture. Reading it loads nothing.
 - The screens, in Chromium, used the way a person would: only with the keyboard, with a finger, without a connection, with Read only, and on a screen 320 pixels wide. `pnpm --dir apps/web check mail` does it.
