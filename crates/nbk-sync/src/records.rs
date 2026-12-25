@@ -4,7 +4,7 @@ use crate::Result;
 use crate::db::{Tx, all, one, run};
 use crate::nodes::{self, Node, todo};
 use crate::waiting::{self, What, record_of};
-use nbk_core::{ChangedRecords, NodeId, Rev};
+use nbk_core::{ChangedRecords, NodeId};
 use nbk_driver::{Change, Fields, Kind, Record};
 use rusqlite::Connection;
 
