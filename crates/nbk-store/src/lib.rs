@@ -33,7 +33,7 @@ pub use blobs::Held;
 pub use error::{Error, Result};
 pub use seal::Secret;
 pub use storage::Storage;
-pub use store::{Limits, Store};
+pub use store::{Filling, Limits, Store, Unfinished};
 pub use types::*;
 
 pub(crate) use blobs::Hash;

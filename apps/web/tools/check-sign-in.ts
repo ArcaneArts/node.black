@@ -16,7 +16,7 @@ export const SIGN_IN: Check[] = [
       await page.locator('input[type=password]').fill('harbor');
       await page.keyboard.press('Enter');
       await page.getByRole('heading', { name: 'api', level: 1, exact: true }).waitFor();
-      await page.getByRole('link', { name: 'Dana' }).waitFor();
+      await page.locator('.nb-side').getByRole('link', { name: 'Dana' }).waitFor();
     },
   },
   {
@@ -63,6 +63,52 @@ export const SIGN_IN: Check[] = [
       await dialog.getByText(/\/invite\/[a-z0-9-]+$/).waitFor();
       await dialog.getByRole('button', { name: 'Done' }).click();
       await page.getByRole('heading', { name: 'mika-holm', level: 1 }).waitFor();
+    },
+  },
+  {
+    name: 'let in: an AI gets the folders somebody picks, after they showed that it is them', at: '/connect?request=claude&out', on: { ...desktop, reducedMotion: 'reduce' },
+    async run(page) {
+      await page.getByText('A program wants to use your account.').waitFor();
+      await page.getByRole('textbox', { name: 'Name' }).fill('sam');
+      await page.locator('input[type=password]').fill('harbor');
+      await page.keyboard.press('Enter');
+      await page.getByRole('heading', { name: 'Let Claude in?' }).waitFor();
+      await page.getByText('ai.example', { exact: true }).waitFor();
+      same(await page.getByRole('navigation').count(), 0, 'ways to somewhere else');
+      const go = page.getByRole('button', { name: 'Let it in' });
+      const [yes, not, height] = [await go.boundingBox(), await page.getByRole('button', { name: 'No', exact: true }).boundingBox(), page.viewportSize()?.height ?? 0];
+      must(yes !== null && not !== null && yes.y + yes.height <= height && not.y === yes.y && not.x + not.width <= yes.x && not.x > 200, `the answers are at ${JSON.stringify([not, yes])} of ${height}`);
+      await go.click();
+      await page.getByText('Choose at least one folder below').waitFor();
+      await page.getByRole('treeitem', { name: /^photos/ }).click();
+      await page.getByText('It can open photos.').waitFor();
+      await go.click();
+      await page.getByRole('dialog', { name: 'Is it still you?' }).locator('input[type=password]').fill('harbor');
+      await page.keyboard.press('Enter');
+      await page.waitForURL((url) => url.pathname === '/icon.svg');
+      same(Object.fromEntries(new URL(page.url()).searchParams), { code: 'made-up', name: 'Claude', level: 'read', only: 'node:photos' }, 'what it gets');
+    },
+  },
+  {
+    name: 'let in: an app of ours is the person, and no is an answer', at: '/connect?request=phone', on: phone,
+    async run(page) {
+      await page.getByRole('heading', { name: 'Let Phone of Sam in?' }).waitFor();
+      await page.getByText('can do everything you can').waitFor();
+      await page.getByRole('button', { name: 'No', exact: true }).click();
+      await page.waitForURL((url) => url.pathname === '/icon.svg');
+      same(new URL(page.url()).searchParams.get('error'), 'access_denied', 'what the program hears');
+    },
+  },
+  {
+    name: 'let in: as an avatar only by its Admin, and an old request says so', at: '/connect?request=as-claude', on: desktop,
+    async run(page) {
+      await page.getByText('Only somebody who is Admin of Claude can let an AI in').waitFor();
+      same(await page.getByRole('button', { name: 'Let it in' }).count(), 0, 'a way in');
+      await page.goto(page.url().replace('as-claude', 'as-claude&me=dana'));
+      await page.getByRole('heading', { name: 'Let Claude in as Claude?' }).waitFor();
+      same(await page.getByText('Which folders may it use?').count(), 0, 'folders to choose');
+      await page.goto(page.url().replace('as-claude', 'long-gone'));
+      await page.getByText('This request is too old.').waitFor();
     },
   },
 ];

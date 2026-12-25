@@ -307,3 +307,42 @@ async fn removing_somebody_can_be_taken_back() {
     let back = stage.tree.account(id.as_str()).await.unwrap();
     assert_eq!(back.handle, "sam-2", "another Sam has the name now");
 }
+
+/// Whatever still has a key of theirs is told that it was cut off, so a laptop
+/// removes what it has. History says what they used, by its name.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_they_connected_is_cut_off_and_keeps_its_name() {
+    let Office { stage, sam, .. } = office().await;
+    let new = json!({ "name": "Claude", "kind": "ai", "level": "write" });
+    let made = stage.ok(&sam, "connect", new).await;
+    let key = text(&made["key"]);
+    let ai = stage.tree.enter(&key, None).await.unwrap();
+    let plan = json!({ "in": "/work", "name": "plan.txt", "text": "Go" });
+    stage.ok(&ai, "create", plan).await;
+
+    let request = Request {
+        op: Op::parse("remove_user", remove("lee")).unwrap(),
+        id: Some("bye".into()),
+    };
+    stage.tree.run(&stage.dana, request).await.unwrap();
+    let nobody = stage.tree.enter("nbk_made_up", None).await;
+    assert_eq!(nobody.err(), Some(Error::SignedOut));
+    assert_eq!(
+        stage.tree.enter(&key, None).await.err(),
+        Some(Error::CutOff)
+    );
+    let past = json!({ "ref": "/work/plan.txt" });
+    let past = stage.ok(&stage.dana, "history", past).await;
+    let who = &past["items"][0]["who"];
+    assert_eq!(who["user"]["name"], "Sam");
+    assert_eq!(who["through"]["name"], "Claude");
+
+    // Brought back, they still have to connect it again.
+    let back = json!({ "requests": ["bye"] });
+    stage.ok(&stage.dana, "undo", back).await;
+    assert!(stage.tree.account("sam").await.is_ok());
+    assert_eq!(
+        stage.tree.enter(&key, None).await.err(),
+        Some(Error::CutOff)
+    );
+}

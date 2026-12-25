@@ -69,7 +69,10 @@ impl Times {
     pub(super) fn of(kind: &Kind) -> Self {
         let records = kind.records.iter().flat_map(|record| &record.fields);
         let inputs = kind.actions.iter().flat_map(|action| &action.input);
-        let all = records.chain(inputs).chain(&kind.settings);
+        let all = records
+            .chain(inputs)
+            .chain(&kind.settings)
+            .chain(&kind.input);
         let times = all.filter(|field| match &field.holds {
             Holds::Time => true,
             Holds::Many(one) => **one == Holds::Time,
@@ -292,6 +295,15 @@ fn who(all: &Map<String, Value>) -> Option<Value> {
     Some(text.into())
 }
 
+/// A list to choose from, each once. A driver may take the name of a choice as
+/// well as its ID, and either will do.
+fn choices(all: &[String]) -> Vec<&str> {
+    let same = |one: &str| one.to_lowercase().replace(['_', '-'], " ");
+    let mut seen = BTreeSet::new();
+    let all = all.iter().map(String::as_str);
+    all.filter(|one| seen.insert(same(one))).collect()
+}
+
 /// What a field takes, in a few words.
 fn holds(holds: &Holds) -> String {
     match holds {
@@ -303,7 +315,7 @@ fn holds(holds: &Holds) -> String {
         Holds::User => "the ID of a user, from node_do with `users`".into(),
         Holds::Node => "a ref, such as node:k29x".into(),
         Holds::Blob => "a file here, by its ref".into(),
-        Holds::OneOf(all) => format!("one of {}", all.join(", ")),
+        Holds::OneOf(all) => format!("one of {}", choices(all).join(", ")),
         Holds::Many(one) => format!("a list, each {}", self::holds(one)),
         Holds::Any => "JSON".into(),
         Holds::Secret => "a password or key. Never ask for one in a conversation".into(),
@@ -400,8 +412,8 @@ fn kinds(all: &[Manifest]) -> Value {
         if !kind.extensions.is_empty() {
             out["files"] = kind.extensions.join(", ").into();
         }
-        if !kind.settings.is_empty() {
-            out["input"] = fields(&kind.settings, true);
+        if !kind.input.is_empty() {
+            out["input"] = fields(&kind.input, true);
         }
         out
     });
@@ -488,4 +500,24 @@ fn takes(op: &Operation, field: &str) -> bool {
     let schema = op.input_schema();
     let fields = schema.get("properties");
     fields.is_some_and(|fields| fields.get(field).is_some())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_choice_is_told_once() {
+        let all = [
+            "New",
+            "In progress",
+            "Done",
+            "new",
+            "in_progress",
+            "done",
+            "gone",
+        ];
+        let all = all.map(str::to_owned);
+        assert_eq!(choices(&all), ["New", "In progress", "Done", "gone"]);
+    }
 }

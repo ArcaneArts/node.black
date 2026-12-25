@@ -202,6 +202,12 @@ export default function Calendar({ at, open }: AppScreen) {
   const onMenu = useCallback((it: Placed, spot: { x: number; y: number }) => {
     if (it.uid !== 'draft') openMenu({ at: spot, about: it.title, acts: menu, on: it });
   }, [menu]);
+  const onRemove = useCallback((it: Placed) => {
+    if (it.uid === 'draft') return close();
+    const why = event.remove.not?.(it);
+    if (why) say(why);
+    else event.remove.does(it);
+  }, [event, close]);
 
   /** Not the dates of tables and such, which another app cannot open. */
   const own = useMemo(() => calendars.filter((it) => !it.other).map((it) => ({ ref: it.node.ref, name: it.node.name })), [calendars]);
@@ -234,7 +240,7 @@ export default function Calendar({ at, open }: AppScreen) {
   const last = HOURS(view) ? day + COUNT[view] - 1 : view === 'agenda' ? day + 89 : null;
   const band = last === null ? undefined : [zone.toMoment(day * DAY), zone.toMoment(last * DAY)] as const;
   const title = view === 'year' ? String(year) : `${new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-GB', { month: roomy || phone ? 'long' : 'short', timeZone: 'UTC' })} ${year}`;
-  const grid = { events: drawn, day, now, hour12, chosen, makes: into !== undefined, onDay, onOpen, onMake, onMove, onMenu, onGo: (on: DayNumber) => show_('day', on) };
+  const grid = { events: drawn, day, now, hour12, chosen, makes: into !== undefined, onDay, onOpen, onMake, onMove, onMenu, onRemove, onGo: (on: DayNumber) => show_('day', on) };
 
   const marks = useMemo(() => {
     const byDay = new Map<DayNumber, Placed['tint'][]>();

@@ -1,0 +1,25 @@
+name: Get a machine ready
+description: Rust, and a clean start on a machine that is not thrown away afterwards.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        command -v rustup >/dev/null || [ -x "$HOME/.cargo/bin/rustup" ] || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
+        echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+        export PATH="$HOME/.cargo/bin:$PATH"
+        rustup toolchain install 1.93.0 --profile minimal --component clippy,rustfmt
+        echo RUSTUP_TOOLCHAIN=1.93.0 >> "$GITHUB_ENV"
+    - if: runner.environment == 'github-hosted'
+      shell: bash
+      run: echo WITH_DEPS=--with-deps >> "$GITHUB_ENV"
+    # Several jobs share our own machine, and nobody throws it away.
+    - if: runner.environment != 'github-hosted'
+      shell: bash
+      run: |
+        git clean -ffdq
+        if [ "$(du -sm target 2>/dev/null | cut -f1 || echo 0)" -gt 40000 ]; then rm -rf target; fi
+        echo CARGO_BUILD_JOBS=10 >> "$GITHUB_ENV"
+        echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+        echo "$(nproc) threads, $(free -g | awk 'NR==2{print $7}') GB free memory, $(df -h . | awk 'NR==2{print $4}') free disk"

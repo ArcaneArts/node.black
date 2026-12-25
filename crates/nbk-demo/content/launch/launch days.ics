@@ -1,0 +1,49 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Tidewater//Launch//EN
+X-WR-CALNAME:Launch of the Plover
+BEGIN:VTIMEZONE
+TZID:Europe/Amsterdam
+BEGIN:STANDARD
+DTSTART:19961027T030000
+RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10
+TZOFFSETFROM:+0200
+TZOFFSETTO:+0100
+END:STANDARD
+BEGIN:DAYLIGHT
+DTSTART:19810329T020000
+RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3
+TZOFFSETFROM:+0100
+TZOFFSETTO:+0200
+END:DAYLIGHT
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:orders@launch.tidewater.example
+DTSTAMP:{{digits -10}}T080000Z
+SUMMARY:Orders for the Plover open
+LOCATION:The boathouse at the old slip
+DESCRIPTION:The page goes live at ten. Jo answers\, Sam watches the servers\,
+  and Lee has a boat on the jetty.
+DTSTART;TZID=Europe/Amsterdam:{{digits launch}}T100000
+DTEND;TZID=Europe/Amsterdam:{{digits launch}}T110000
+END:VEVENT
+BEGIN:VEVENT
+UID:rows@launch.tidewater.example
+DTSTAMP:{{digits -10}}T080000Z
+SUMMARY:Test rows
+LOCATION:Jetty 4
+DESCRIPTION:Half an hour each. If the wind is over 5 at seven in the
+  morning\, nobody goes out.
+DTSTART;TZID=Europe/Amsterdam:{{digits 16}}T090000
+DTEND;TZID=Europe/Amsterdam:{{digits 16}}T130000
+RRULE:FREQ=WEEKLY;COUNT=6
+END:VEVENT
+BEGIN:VEVENT
+UID:harbor@launch.tidewater.example
+DTSTAMP:{{digits -10}}T080000Z
+SUMMARY:Harbor days
+LOCATION:The whole harbor
+DTSTART;VALUE=DATE:{{digits 20}}
+DURATION:P2D
+END:VEVENT
+END:VCALENDAR
