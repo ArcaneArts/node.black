@@ -2,8 +2,7 @@
 //! trash.
 
 use super::common::{
-    Happened, answer, changed_by, first_answer, first_answers, list, read_json, row, say,
-    write_json,
+    Happened, answer, changed_by, first_answer, first_answers, list, row, say, word, write_json,
 };
 use super::node::{exists, free};
 use super::point::{Found, point};
@@ -14,7 +13,7 @@ use crate::seal::{Seal, Secret};
 use crate::types::{Account, By, Edit, Rev, Saved, Share, To};
 use crate::{Error, Result};
 use nbk_core::name_key;
-use nbk_driver::{Level, Time, Value, json};
+use nbk_driver::{Time, Undo, Value, json};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashMap;
 
@@ -92,6 +91,7 @@ fn one(conn: &Connection, edit: Edit, rev: Rev, seal: &Seal) -> Result<(String, 
             revs: (rev, now),
             was: &was,
             only_for: None,
+            undo: Undo::Automatic,
         };
         change = Some(list(conn, &happened)?);
     }
@@ -229,7 +229,7 @@ fn share(conn: &Connection, node: &str, user: &str, new: Option<Share>) -> Resul
             let sql = "INSERT INTO access VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO UPDATE SET
                        level = excluded.level, only_here = excluded.only_here,
                        until = excluded.until";
-            let level = level_name(share.level);
+            let level = word(&share.level);
             conn.prepare_cached(sql)?.execute(params![
                 node,
                 user,
@@ -279,14 +279,4 @@ fn secret(
             .execute(params![node, name, sealed])?;
     }
     Ok(had)
-}
-
-/// Levels are kept as the words people see.
-fn level_name(level: Level) -> String {
-    let name = serde_json::to_value(level).unwrap_or_default();
-    name.as_str().unwrap_or_default().to_owned()
-}
-
-pub(super) fn level(name: &str) -> Result<Level> {
-    read_json(&Value::from(name).to_string())
 }
