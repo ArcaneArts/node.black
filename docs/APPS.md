@@ -206,6 +206,14 @@ pnpm --dir apps/desktop check        # uses it like a person
 
 To see the real one in every state without a server, start a debug build with `NBK_SCENE=stuck`, or `in-step`, `moving`, `offline`, `signed-out` or `new`.
 
+### The first start
+
+1. **Where is your node.black?** Somebody types an address or pastes an invitation. Every answer has its own words: nobody is there, something else is there, it is not protected, the server is too old, or the app is. Without a connection it goes on by itself once that is back.
+2. **Signing in**, on the web app's own pages.
+3. **What should always be on this Mac?** Only on a computer. Their own folder is chosen to begin with, unless it takes more than a quarter of what is free. More than fits cannot be chosen. Starting with the computer is offered here, and off.
+
+The pages are in [`apps/desktop/web/first`](../apps/desktop/web/first/where.tsx). `pnpm --dir apps/desktop pictures` takes all of them, in the window of the app and on a phone. They are not in the app yet.
+
 ### Folders on the disk
 
 - **What is always synced** stands in `~/node.black`, each folder under its own name. Two with the same name are told apart: `photos` and `photos (dana)`. A name that is on the disk already is never taken over.

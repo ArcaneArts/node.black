@@ -15,6 +15,9 @@ use std::time::Duration;
 pub struct Status {
     /// Whether the server answered the last time.
     pub online: bool,
+    /// Whether the server said that nobody is signed in here. Then nothing is shown,
+    /// nothing is lost, and all of it is back once the same person signs in.
+    pub signed_out: bool,
     /// Whether somebody paused it.
     pub paused: bool,
     /// How many changes wait to go out.
@@ -84,6 +87,9 @@ pub enum Heard {
     Node(NodeId),
     /// The connection is there, or is gone.
     Online(bool),
+    /// Nobody is signed in here any more, or the same person is back. Whatever was on
+    /// the screen has to go.
+    SignedOut(bool),
     /// There is a new notice for whoever this device belongs to.
     Notice(Box<nbk_core::Notice>),
     /// Something on its way got further. A few times a second at most, and once
@@ -175,11 +181,15 @@ impl Device {
 
     /// How this device is doing.
     pub fn status(&self) -> Result<Status> {
-        let (online, moving) = {
+        let (online, out, moving) = {
             let live = self.it.live();
-            (live.online, live.moving.values().cloned().collect())
+            (
+                live.online,
+                live.out,
+                live.moving.values().cloned().collect(),
+            )
         };
-        self.it.db.read(|c| {
+        let status = self.it.db.read(|c| {
             let count = |sql: &str| -> Result<i64> {
                 Ok(one(c, sql, &[], |r| Ok(r.get(0)?))?.unwrap_or_default())
             };
@@ -202,6 +212,7 @@ impl Device {
             }
             Ok(Status {
                 online,
+                signed_out: out,
                 paused: about::paused(c)?,
                 waiting,
                 coming: count("SELECT count(*) FROM todo WHERE what IN ('fetch', 'records')")?
@@ -211,11 +222,22 @@ impl Device {
                 notes: notes::list(c)?,
                 bytes: count("SELECT ifnull(sum(bytes), 0) FROM contents")? as u64,
             })
+        })?;
+        Ok(match out {
+            // How much there is may be known, and not what.
+            true => Status {
+                moving: Vec::new(),
+                stuck: Vec::new(),
+                notes: Vec::new(),
+                ..status
+            },
+            false => status,
         })
     }
 
     /// Whether a node has changes that the server has not confirmed.
     pub fn waits(&self, node: &NodeId) -> Result<bool> {
+        self.it.may_show()?;
         self.it.db.read(|c| {
             let node = nodes::resolve(c, node)?;
             let waits = waiting::of_node(c, &node)?;
@@ -226,7 +248,12 @@ impl Device {
     /// Forgets a note, once somebody has read it. If it kept contents, those go
     /// too.
     pub fn dismiss(&self, note: i64) -> Result<()> {
-        self.it.save(|tx| notes::remove(tx, note))
+        self.it.may_show()?;
+        self.it.save(|tx| {
+            tx.dropped.set(true);
+            notes::remove(tx, note)
+        })?;
+        self.it.clear_useless()
     }
 
     /// The contents that a note kept.
@@ -234,6 +261,7 @@ impl Device {
         if !crate::cache::is_hash(hash) {
             return Err(Error::broken("that is not the name of any contents"));
         }
+        self.it.may_show()?;
         self.it.cache.read(hash)
     }
 }

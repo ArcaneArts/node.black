@@ -6,7 +6,7 @@ import { type Answer, type Entry, type Event, type Input, type OpId, OPERATIONS,
 import { born, type Guess, guessFor, type Known, newEntry, withNew } from './guess.ts';
 import type { Keep } from './keep.ts';
 import { hasPath, nodeOf, pathOf, refOf } from './refs.ts';
-import { Problem, Unreachable, type Wire } from './wire.ts';
+import { isOut, Problem, Unreachable, type Wire } from './wire.ts';
 
 /** What is known of an answer right now. */
 export interface State<T> {
@@ -357,7 +357,7 @@ export class Client {
       return true;
     } catch (thrown) {
       const e = thrown instanceof Error ? thrown : new Error(String(thrown));
-      const signedOut = e instanceof Problem && e.wrong.error === 'signed_out';
+      const signedOut = isOut(e);
       // Being signed out is no answer to what was written. It is sent once the
       // same person is back.
       if ((e instanceof Unreachable || signedOut) && pending.waits) {
@@ -647,8 +647,8 @@ export class Client {
           held.old = held.base !== undefined;
           held.stale = true;
           // It is not theirs to see any more, or it is gone.
-          if (e instanceof Problem && e.wrong.error === 'signed_out') this.options.onSignedOut?.();
-          if (e instanceof Problem && ['not_found', 'no_access', 'signed_out'].includes(e.wrong.error)) {
+          if (isOut(e)) this.options.onSignedOut?.();
+          if (isOut(e) || (e instanceof Problem && ['not_found', 'no_access'].includes(e.wrong.error))) {
             held.base = undefined;
             held.old = false;
             void this.keep.remove(`answer:${held.key}`).catch(() => {});

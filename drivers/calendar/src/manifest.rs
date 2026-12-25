@@ -313,6 +313,9 @@ fn actions() -> Vec<ActionDef> {
             .on("event")
             .needs(Level::Read)
             .input(vec![before()]),
+        ActionDef::new("reminders", "What you will be reminded of")
+            .needs(Level::Read)
+            .input([window(), vec![number("limit", "At most")]].concat()),
         ActionDef::new("remind_all", "Remind me of everything")
             .needs(Level::Read)
             .input(vec![
