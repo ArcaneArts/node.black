@@ -153,6 +153,9 @@ export const CASES: readonly Case[] = [
     await page.locator('[role=menu]').waitFor();
   } },
   { id: 'chat-about', to: `${CREW}/harbor`, then: async (page) => { await page.getByRole('button', { name: 'About' }).click(); } },
+  { id: 'chat-files', to: `${CREW}/regatta` },
+  { id: 'chat-brought', to: encode(`/projects/crew/${LONG.replace(/\.pdf$/, '')}`) },
+  { id: 'chat-pinned', to: `${CREW}/regatta`, then: async (page) => { await page.getByRole('button', { name: 'About' }).click(); await page.getByText('Pinned', { exact: true }).waitFor(); } },
   { id: 'chats', to: '/apps/chat' },
   { id: 'chats-open', to: '/apps/chat/harbor' },
   { id: 'chats-direct', to: '/apps/chat/d-dana' },
