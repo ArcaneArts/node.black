@@ -1,7 +1,7 @@
 // The window of the tray: what is going on, what needs somebody, and pause. Everything it says
 // comes from `apps/desktop/src`, so the icon, a notice and this window never disagree.
 
-import { Act, ActMenu, ActRow, type Acts, acts, Ago, List, Screen, Section, size, Strong, SyncMark, Text } from '@node-black/ui';
+import { Act, ActMenu, ActRow, type Acts, acts, Ago, List, Screen, Section, size, Strong, SyncMark, Text, useWords } from '@node-black/ui';
 import { AppWindow, ArrowDown, ArrowUp, Folder as FolderIcon, FolderOpen, FolderPlus, LogIn, Pause as PauseIcon, Play, Power, Unlink } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Folder, Settings, Tray, Wire } from './wire.ts';
@@ -10,6 +10,9 @@ export function TrayWindow({ wire, first, start }: { wire: Wire; first: Tray; st
   const [tray, setTray] = useState(first);
   const [settings, setSettings] = useState(start);
   useEffect(() => wire.hear(setTray), [wire]);
+
+  const { clock, heading } = useWords();
+  const resumes = tray.resumes === null ? null : `Goes on ${heading(tray.resumes) === 'Today' ? 'at' : `${heading(tray.resumes).toLowerCase()} at`} ${clock(tray.resumes)}`;
 
   const pause = acts<Tray>()('pause', {
     hour: { label: 'For an hour', does: () => wire.pause('hour') },
@@ -51,7 +54,7 @@ export function TrayWindow({ wire, first, start }: { wire: Wire; first: Tray; st
       room="reading"
       tools={tray.paused ? undefined : <ActMenu about="Pause" icon={PauseIcon} acts={[pause.hour, pause.morning, pause.open]} on={tray} />}
     >
-      {tray.note && <Text quiet>{tray.note}</Text>}
+      {(tray.note || resumes) && <Text quiet>{[resumes, tray.note].filter(Boolean).join('. ')}</Text>}
       {tray.paused && (
         <Section>
           <ActRow><Act main do={{ label: 'Go on', icon: Play, does: () => wire.pause(null) }} /></ActRow>

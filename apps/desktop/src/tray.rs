@@ -41,6 +41,8 @@ pub struct Tray {
     pub note: Option<String>,
     /// Whether it is paused, which can be true while something is stuck as well.
     pub paused: bool,
+    /// When a pause ends by itself. The window says it by the clock of this person.
+    pub resumes: Option<Time>,
     /// What is stuck or needs to be known, most important first.
     pub needs: Vec<Need>,
     /// What is on its way.
@@ -196,8 +198,8 @@ impl Tray {
     }
 }
 
-/// Works out what to show. `resumes` is when a pause ends, in the words of this person's clock.
-pub fn tray(status: &Status, resumes: Option<&str>, home: Option<&Path>) -> Tray {
+/// Works out what to show. `resumes` is when a pause ends.
+pub fn tray(status: &Status, resumes: Option<Time>, home: Option<&Path>) -> Tray {
     let needs = needs(status, home);
     let asks = needs.iter().filter(|need| need.asks).count();
     let wait = status.waiting + status.coming;
@@ -208,15 +210,10 @@ pub fn tray(status: &Status, resumes: Option<&str>, home: Option<&Path>) -> Tray
         let note = "Nothing is synced until you sign in".to_owned();
         (Glance::SignedOut, "Signed out".to_owned(), Some(note))
     } else if status.paused {
-        let waits = match wait {
+        let note = match wait {
             0 => None,
             1 => Some("One change waits".to_owned()),
             many => Some(format!("{many} changes wait")),
-        };
-        let note = match (resumes, waits) {
-            (Some(at), Some(waits)) => Some(format!("Goes on {at}. {waits}")),
-            (Some(at), None) => Some(format!("Goes on {at}")),
-            (None, waits) => waits,
         };
         (Glance::Paused, "Paused".to_owned(), note)
     } else if asks > 0 {
@@ -248,6 +245,7 @@ pub fn tray(status: &Status, resumes: Option<&str>, home: Option<&Path>) -> Tray
         title,
         note,
         paused: status.paused,
+        resumes: resumes.filter(|_| status.paused),
         needs,
         more: on_its_way.saturating_sub(moving.len()),
         moving,
@@ -309,6 +307,7 @@ fn folder_row(one: &Folder, home: Option<&Path>) -> FolderRow {
         FolderState::Away => Some("Not found".into()),
         FolderState::Asks { .. } => Some("Waits for you".into()),
         FolderState::Lost => Some("No access any more".into()),
+        FolderState::PutAway { kept } => Some(format!("{} stayed", say::count(kept, "file"))),
     };
     FolderRow {
         id: one.id.clone(),
@@ -388,7 +387,7 @@ fn of_folder(folder: &Folder, home: Option<&Path>) -> Vec<Need> {
     let place = say::place(&folder.path, home);
     let let_go = button("Stop syncing it", Does::LetGo { folder: id() });
     let whole = match folder.state {
-        FolderState::InStep | FolderState::Working => None,
+        FolderState::InStep | FolderState::Working | FolderState::PutAway { .. } => None,
         FolderState::Away => Some((
             format!("It is not at {place} any more. Nothing was removed on the server."),
             vec![
@@ -423,6 +422,25 @@ fn of_folder(folder: &Folder, home: Option<&Path>) -> Vec<Need> {
             ],
         )),
     };
+    let whole = whole.or(match folder.state {
+        FolderState::PutAway { kept } => Some((
+            format!(
+                "It is not synced any more. {} stayed in {place}, because the server does not have {}.",
+                say::count(kept, "file"),
+                if kept == 1 { "it" } else { "them" },
+            ),
+            vec![
+                button(
+                    "Show the files",
+                    Does::Show {
+                        path: folder.path.clone(),
+                    },
+                ),
+                button("Leave them there", Does::LetGo { folder: id() }),
+            ],
+        )),
+        _ => None,
+    });
     let mut all: Vec<Need> = whole
         .map(|(why, does)| Need {
             id: format!("folder {}", folder.id),
@@ -583,13 +601,14 @@ mod tests {
         now.paused = true;
         now.waiting = 2;
         assert_eq!(show(&now).note.as_deref(), Some("2 changes wait"));
-        let until = tray(&now, Some("at 15:00"), None);
-        assert_eq!(
-            until.note.as_deref(),
-            Some("Goes on at 15:00. 2 changes wait")
-        );
+        assert_eq!(tray(&now, Some(5), None).resumes, Some(5));
         now.waiting = 0;
         assert_eq!(show(&now).note, None);
+        let going = Status {
+            paused: false,
+            ..now.clone()
+        };
+        assert_eq!(tray(&going, Some(5), None).resumes, None);
         // What is stuck can be solved during a pause, so it stays in sight.
         now.stuck = scene(Scene::Stuck).stuck;
         let paused = show(&now);
@@ -675,6 +694,21 @@ mod tests {
                 .iter()
                 .any(|one| matches!(one.does, Does::Decide { .. }))
         );
+    }
+
+    /// "Always sync" was switched off. What the server does not have is still there, and says so.
+    #[test]
+    fn files_that_stayed_are_not_forgotten() {
+        let mut now = scene(Scene::InStep);
+        now.folders[0].state = FolderState::PutAway { kept: 2 };
+        let need = show(&now).needs.remove(0);
+        // Windows writes the rest of the path its own way.
+        assert!(
+            need.asks && need.why.contains("2 files stayed in ~"),
+            "{need:?}"
+        );
+        let labels: Vec<&str> = need.does.iter().map(|one| one.label.as_str()).collect();
+        assert_eq!(labels, ["Show the files", "Leave them there"]);
     }
 
     /// Taking the note away also takes the last copy away. So it is not called "Got it".

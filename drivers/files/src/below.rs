@@ -1,6 +1,6 @@
 //! What stands below a file without being stored.
 
-use crate::{Files, open};
+use crate::{Files, room::Held};
 use nbk_driver::*;
 use nbk_formats::archive::Entry;
 use nbk_formats::kind::{Group, Kind};
@@ -9,6 +9,9 @@ use std::collections::BTreeMap;
 const TEXT: &str = "text.md";
 const ABOUT: &str = "about.json";
 const INSIDE: &str = "inside";
+const SMALL: &str = "small.jpg";
+/// The longest side of a small copy, enough for a large tile on a sharp screen.
+const SIDE: u32 = 640;
 /// The largest file that is taken apart because somebody looks.
 const LARGEST: u64 = 128 << 20;
 
@@ -28,13 +31,22 @@ impl Files {
             };
         }
         if at.is_empty() {
-            let Some((file, _)) = open(cx, LARGEST).await? else {
+            let held = self.room.read(cx, LARGEST).await?;
+            let file = &held.bytes;
+            if file.is_empty() {
                 return Ok(Vec::new());
-            };
-            let kind = self.reader.kind(&file, &cx.node.name).await?;
+            }
+            let kind = self.reader.kind(file, &cx.node.name).await?;
             let mut out = vec![thing(ABOUT, What::File, None)];
             if kind.group == Group::Archive {
                 out.push(thing(INSIDE, What::Folder, None));
+            }
+            // A picture that does not even say how large it is has no small copy.
+            let start = &file[..file.len().min(1 << 20)];
+            let real =
+                kind.group != Group::Picture || self.reader.photo(start.to_vec()).await.is_ok();
+            if has_small(&kind) && real {
+                out.push(thing(SMALL, What::File, None));
             }
             if has_text(&kind) {
                 out.push(thing(TEXT, What::File, None));
@@ -61,7 +73,8 @@ impl Files {
         let name = &cx.node.name;
         match at {
             TEXT => {
-                let (file, all) = open(cx, LARGEST).await?.unwrap_or_default();
+                let mut held = self.room.read(cx, LARGEST).await?;
+                let (file, all) = (std::mem::take(&mut held.bytes), held.all);
                 if file.is_empty() {
                     return Ok(Body::empty());
                 }
@@ -69,15 +82,37 @@ impl Files {
                 Ok(Body::of(self.reader.markdown(file, name).await?))
             }
             ABOUT => {
-                let (file, all) = open(cx, LARGEST).await?.unwrap_or_default();
+                let mut held = self.room.read(cx, LARGEST).await?;
+                let (file, all) = (std::mem::take(&mut held.bytes), held.all);
                 let kind = self.reader.kind(&file, name).await?;
-                let about = json!({ "kind": kind, "bytes": all.then_some(file.len()) });
+                let mut about = json!({ "kind": kind, "bytes": all.then_some(file.len()) });
+                // What cannot be read is left out. The rest is still true.
+                let more = match kind.group {
+                    Group::Picture => self.reader.photo(file).await.map(|p| ("picture", json!(p))),
+                    Group::Sound | Group::Video => {
+                        self.reader.media(file).await.map(|m| ("media", json!(m)))
+                    }
+                    _ => Ok(("", Value::Null)),
+                };
+                if let Ok((name @ ("picture" | "media"), more)) = more {
+                    about[name] = more;
+                }
                 Ok(Body::of(about.to_string()))
+            }
+            SMALL => {
+                let mut held = self.room.read(cx, LARGEST).await?;
+                let (file, all) = (std::mem::take(&mut held.bytes), held.all);
+                if file.is_empty() {
+                    return Err(Error::not_found(at));
+                }
+                whole(all)?;
+                Ok(Body::of(self.reader.small(file, SIDE).await?.bytes))
             }
             _ => {
                 let path = inside(at).filter(|p| !p.is_empty());
                 let path = path.ok_or_else(|| Error::not_found(at))?;
-                let (file, entries) = self.entries(cx).await?;
+                let (mut held, entries) = self.entries(cx).await?;
+                let file = std::mem::take(&mut held.bytes);
                 // The last one with a name is the one that unpacking leaves.
                 let found = entries.iter().rev().find(|e| !e.folder && e.path == path);
                 let found = found.ok_or_else(|| Error::not_found(at))?;
@@ -89,15 +124,15 @@ impl Files {
         }
     }
 
-    async fn entries(&self, cx: &Cx) -> Result<(Vec<u8>, Vec<Entry>)> {
-        let (file, all) = open(cx, LARGEST).await?.unwrap_or_default();
-        whole(all)?;
+    async fn entries(&self, cx: &Cx) -> Result<(Held, Vec<Entry>)> {
+        let held = self.room.read(cx, LARGEST).await?;
+        whole(held.all || held.bytes.is_empty())?;
         // A Word file is a zip as well, and nobody wants to look at its parts.
-        if self.reader.kind(&file, &cx.node.name).await?.group != Group::Archive {
+        if self.reader.kind(&held.bytes, &cx.node.name).await?.group != Group::Archive {
             return Err(Error::not_found(INSIDE));
         }
-        let entries = self.reader.archive(file.clone()).await?.entries;
-        Ok((file, entries))
+        let entries = self.reader.archive(held.bytes.clone()).await?.entries;
+        Ok((held, entries))
     }
 }
 
@@ -105,6 +140,14 @@ fn whole(all: bool) -> Result<()> {
     let why = "is too large to be taken apart here. Download it";
     all.then_some(())
         .ok_or_else(|| Error::bad_input("file", why))
+}
+
+/// Whether it is a picture that we can make smaller. A song with a cover and
+/// some documents have one as well, and only a try shows that.
+fn has_small(kind: &Kind) -> bool {
+    let known = ["bmp", "gif", "jpeg", "png", "tiff", "webp", "x-icon"];
+    let picture = kind.media.strip_prefix("image/");
+    picture.is_some_and(|p| known.contains(&p)) || kind.media.starts_with("application/vnd.apple.")
 }
 
 /// Whether there may be text in it. Only a try shows whether there is.

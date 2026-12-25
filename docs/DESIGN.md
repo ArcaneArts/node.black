@@ -106,7 +106,7 @@ Anything saved, such as a share link or an embed, stores a ref.
 
 A ref can also point at a record, as `node:k29x#event/ev1`. Spaces and other characters that could end a word are written as in a web address, so a ref can be found in the middle of a text.
 
-**Names.** Two names in one folder cannot differ only by letter case, or by how an accent is written, because a Mac would take them for one file and lose one. A name has at most 255 bytes, which is what every computer can keep, and no invisible characters.
+**Names.** Two names in one folder cannot differ only by letter case, by how an accent is written, or like `straße` and `STRASSE`, because a Mac would take them for one file and lose one. A name has at most 255 bytes, which is what every computer can keep, and no invisible characters.
 
 Every node has exactly one parent. To show it in a second place, create a link node. The target decides who has access.
 
@@ -166,7 +166,7 @@ A driver's manifest lists its actions and what they ask for. Every client is bui
 | --- | --- |
 | CLI | `nbk do /projects/launch move --on standup --start 2026-12-25T10:00` |
 | HTTP | `POST /v1/call` with the same input as below |
-| WebSocket | `{"op":"call","ref":"…","action":"move","on":"…","input":{"start":…}}` |
+| WebSocket | `{"id":1,"op":"call","ref":"…","action":"move","on":"…","input":{"start":…}}` |
 | MCP | tool `node_call` with `ref`, `action`, `on` and `input` |
 | Web | A menu entry and a form, with no code written for them |
 
@@ -216,6 +216,19 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 - Contents come with their hash as `ETag`, their revision as `nbk-rev`, and in parts if asked. They are asked for again every time, which is cheap with the hash, because access can end.
 - A large upload can go on after a break. It follows the IETF's [Resumable Uploads for HTTP](https://datatracker.ietf.org/doc/draft-ietf-httpbis-resumable-upload/), draft 16. What the server says it has is flushed to disk.
 - An upload reaches the core only once all of it is here. So a slow sender holds up nobody, and one that breaks off leaves nothing behind. The price is that a large file is written twice.
+
+**A connection that stays open**, `GET /v1/live`, is for hearing what changes. Any operation works over it too. Everything has an `id` that the caller chooses.
+
+```text
+{"id": 1, "op": "list", "ref": "/"}          {"id": 1, "ok": {…}}
+{"id": 2, "op": "watch"}                     {"id": 2, "ok": {}}, and then {"id": 2, "event": {…}}
+{"id": 2, "stop": true}
+```
+
+- Whoever was away for a while says so with the number of the last change they know, and gets what is missing. If that is too much, they get one `behind` and ask again for what they show.
+- Somebody who reads too slowly gets `behind` as well. Nothing piles up for them.
+- A connection that was cut off closes at once.
+- A browser sends our cookie along when another site opens one. So with a cookie it has to come from a page of ours.
 
 **Files from strangers** come from the same address as the app, so a page among them could act as whoever opens it. Three things prevent that:
 
@@ -798,6 +811,8 @@ The rule is stronger than leaving out results: **an answer is the same, down to 
 
 **And nobody finds what something used to say.** People clean up before they share: they rename a file, change a note, delete a record. Texts are read a moment after they change, or minutes after it during a large import. So everything in the index has a stamp of what it was made from. If a node has changes that were not read yet, each thing in it is compared with what is there now, and left out if it is not the same. What did not change is found as always. What did change is found again once it was read. If a driver cannot read the new text, the old one is removed all the same.
 
+A text can have words of another record in it. In a table, the name of a status is in the text of every row that has it. So it is noted which types of record a driver looks at while it is asked for a text. When one of those changes, everything that was made with it is read again, and is not found until then.
+
 A page says where it ended with a time and a count, and with nothing about the index.
 
 | Claim | How we know |
@@ -819,6 +834,8 @@ Every row in the index has a number, and the number says when, where and which: 
 Who can open that node is worked out from a small copy of the tree in memory, eight bytes a node, with the same rules as everywhere else ([`access.rs`](../crates/nbk-core/src/access.rs)). Nothing of it is kept from one search to the next, so nothing can be out of date.
 
 Somebody who can open very little would still wait while a common word is gone through. If there are fewer than about a hundred folders in which they can find anything, or if they look inside one folder, those folders become part of the question, and SQLite skips the rest.
+
+**While somebody types**, a word is only half there. The first two, three and four letters of every word are in the index as words of their own. From five letters on, a list of all words says which ones start that way, and SQLite goes through those, newest first, and stops when there is enough. SQLite can keep the starts of words by itself, and that was tried first. It keeps them for everything, also for facts and names in one piece, where nobody types half of one. And beyond four letters it put together a list of every match before it gave the first.
 
 ### Keeping up
 

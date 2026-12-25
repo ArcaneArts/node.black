@@ -495,16 +495,30 @@ impl Driver for Lists {
         Ok(Body::of(thing.text("title")))
     }
 
-    async fn scrape(&self, _cx: &Cx, item: &Item) -> Did<Vec<Piece>> {
-        let title = match item {
-            Item::Record(it) if it.kind == "thing" => it.text("title").to_owned(),
-            Item::Record(it) if it.kind == "mark" => {
-                format!("read up to {}", it.number("at").unwrap_or_default())
+    async fn scrape(&self, cx: &Cx, item: &Item) -> Did<Vec<Piece>> {
+        let Item::Record(it) = item else {
+            return Ok(vec![]);
+        };
+        let mut text = String::new();
+        let title = match it.kind.as_str() {
+            "thing" => it.text("title").to_owned(),
+            "mark" => format!("read up to {}", it.number("at").unwrap_or_default()),
+            // Has the words of other records in it.
+            "vote" => {
+                let all = cx.all(Query::of("thing", 0)).await?;
+                let titles: Vec<_> = all.iter().map(|thing| thing.text("title")).collect();
+                format!("vote on {}", titles.join(" and "))
             }
             _ => return Ok(vec![]),
         };
+        if title == "nosy" {
+            // Tries to tell everybody how far each of them has read.
+            let marks = cx.everyones(&Query::of("mark", 9)).await;
+            text = format!("{:?}", marks.unwrap_or_default());
+        }
         Ok(vec![Piece {
             title,
+            text,
             ..Piece::default()
         }])
     }

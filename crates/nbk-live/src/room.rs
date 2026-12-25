@@ -122,6 +122,14 @@ struct Seat {
     can_write: bool,
 }
 
+/// The name of an editor here. Everybody in a text hears the names of the others,
+/// so the one an editor gives itself proves nothing. The account does, because it
+/// comes from the server.
+pub fn editor_of(who: &Who, client: &str) -> String {
+    let short: String = client.chars().take(64).collect();
+    format!("{}/{short}", who.id)
+}
+
 /// A text and everybody in it.
 pub struct Room {
     /// What is kept.
@@ -141,7 +149,8 @@ impl Room {
         }
     }
 
-    /// Lets somebody in. `seat` is their connection.
+    /// Lets somebody in. `seat` is their connection, and `client` comes from
+    /// [`editor_of`].
     pub fn join(&mut self, seat: u64, client: String, who: Who, can_write: bool) {
         let ranges = Vec::new();
         let guest = Guest {
@@ -159,6 +168,7 @@ impl Room {
         let known = session == Some(self.state.session.as_str());
         let missed = known.then(|| self.since(version)).flatten();
         Some(Tell::Welcome {
+            client: guest.client.clone(),
             session: self.state.session.clone(),
             version: self.state.version,
             revision: self.state.revision,

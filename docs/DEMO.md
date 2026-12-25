@@ -1,0 +1,61 @@
+# The demo
+
+Status: `nbk demo` starts and is filled with people, access, files, chat and calendars. Repositories, notices, comments, mail and tables are added as the core and their drivers can take them. The code is [`crates/nbk-demo`](../crates/nbk-demo/src/lib.rs).
+
+```sh
+nbk demo            # starts it, and keeps what you do there
+nbk demo --reset    # starts over
+```
+
+It prints the address, who can sign in, and a key for the avatar. Everything is in a folder of its own, beside the one of `nbk serve`, and it uses another port. So it never touches a real organization.
+
+`--reset` only clears a folder that was empty when the demo took it and has the demo's mark in it. Anything else is left alone, and so is a demo that is running.
+
+## Tidewater
+
+Six people build small rowing boats. In three weeks they open orders for a new one, the Plover: 3.4 meters, 39 kilos, finished or as a kit. Before that, people can book a test row, and the booking service has to be ready for it.
+
+| Who | What they can do | Good for trying |
+| --- | --- | --- |
+| Dana | Admin of everything | What even an Admin cannot open: other people's own folders |
+| Sam | Admin of the booking folder and of the avatar Claude | Code, and what an AI did |
+| Lee | Admin of the workshop | "Only this folder": sees the files in `money`, and not the invoices |
+| Mika | Admin of the launch folder | Sharing with somebody from outside |
+| Ines | Admin of users and money | Adding people without running everything |
+| Jo | Reads most things, writes in some | Read next to Write |
+| Noor | From outside, one folder, until a week after the launch | How little a guest sees |
+| Claude | Write in `booking` and `launch`, Read in `workshop`, nothing else | An avatar. A second AI works on Lee's own account, in the workshop only |
+
+Also in there: two limited folders, a share that has ended, links from one place to another, things in the trash, a change that was taken back, a file that five people changed, and a picture folder with a quota.
+
+**Every date counts from the day it is first started.** The launch is always three weeks away, and there is always something this week. What happened before today happened on working days.
+
+## How it is made
+
+[`fill`](../crates/nbk-demo/src/lib.rs) plays three months into an empty tree through the operations every door uses, as the people who would have done it. A [clock](../crates/nbk-demo/src/clock.rs) stands at the time of each step and goes back to the real time at the end. Nothing is written into the store directly. So history, undo and access are what they would be, and a mistake in the script is refused like anybody else's. While it was written, the core refused Jo in a channel and Claude in the handbook, because nobody had given them access.
+
+- The texts are in [`content`](../crates/nbk-demo/content), as the files they become. Conversations and letters are plain text with a line for each message.
+- `{{date 3}}` in a text is the third working day after the start, and `{{ref /launch/launch brief.md}}` is a ref to what was made there.
+- Pictures, PDFs, Office files, the archive and the foghorn are made by [our own code](../crates/nbk-demo/src/make), so nothing has to be shipped. Every picture is painted by a formula.
+
+**To add a kind,** write one file in [`parts`](../crates/nbk-demo/src/parts) and name it in `mod.rs` with the kind of node it needs. It is left out while no driver brings that kind.
+
+## A day of work
+
+This will be a test over the real server. Every step is checked from the outside, also as somebody who must not see it. It starts once the server and these drivers are on `main`.
+
+| # | Who | Does | Then |
+| --- | --- | --- | --- |
+| 1 | Jo | Writes in the booking chat that people ask which boat is theirs | Sam and Claude see it. Noor gets nothing, not even a count |
+| 2 | Sam | Makes a task out of that message | The task links to the message, and the message shows the task |
+| 3 | Sam | Gives the task to Claude | Claude has one notice. It cannot open what the task does not lead to |
+| 4 | Claude | Pushes a branch and opens a pull request that names the task | History says Claude. The task shows the pull request |
+| 5 | Claude | Tries to merge it | Refused, because the branch is protected and nobody approved |
+| 6 | Sam | Sends the pull request to the chat | A live card for Sam and Jo. Whoever has no access sees a link and no title |
+| 7 | Mika | Asks for a change on one line | Claude has a notice, answers and pushes again |
+| 8 | Sam | Approves and merges | The task is done by its rule. A clone has the change |
+| 9 | Sam | Puts the release in the launch calendar and invites Jo and Noor | Jo says yes. Noor sees the event, and nothing else of the calendar |
+| 10 | Dana | Writes a note with the decision, with links to all of it | Each of them shows the note as something that points there |
+| 11 | Mika | Shares the note with Noor | Noor can read it. The links in it lead to "no access" and tell no names |
+| 12 | Everybody | Searches for a word that is in all of it | Everybody finds what they can open, and the counts fit that |
+| 13 | Dana | Takes back everything Claude did since the morning | What Sam merged stays, and is listed as left alone |

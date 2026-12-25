@@ -126,7 +126,7 @@ const fail = (wrong: Wrong): never => {
   throw new Problem(wrong);
 };
 const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
-const nameKey = (name: string) => name.normalize('NFC').toLowerCase().replace(/ς/g, 'σ').normalize('NFC');
+const nameKey = (name: string) => name.normalize('NFD').toLowerCase().toUpperCase().toLowerCase().normalize('NFC');
 const PAGE = 1000;
 
 export function play(world: World, options: { me: string; now?: () => number; wait?: number } ): StandIn {

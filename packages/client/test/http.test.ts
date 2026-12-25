@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import { httpWire, query } from '../src/http.ts';
+import type { Socket } from '../src/line.ts';
 import { signIn } from '../src/sign-in.ts';
 import { Problem, Unreachable } from '../src/wire.ts';
 
@@ -117,7 +118,93 @@ test('an upload that somebody stops is thrown away', async (t) => {
   assert.ok(gone());
 });
 
-test('watching says something only when something happened', async (t) => {
+/** A lasting connection in the hands of a test. */
+class Played implements Socket {
+  readyState: Socket['readyState'] = 0;
+  onopen: Socket['onopen'] = null;
+  onmessage: Socket['onmessage'] = null;
+  onclose: Socket['onclose'] = null;
+  sent: { id: number; op?: string; stop?: boolean; act_as?: string }[] = [];
+  send(text: unknown) {
+    this.sent.push(JSON.parse(String(text)));
+  }
+  open() {
+    this.readyState = 1;
+    this.onopen?.call(this as never, new Event('open'));
+  }
+  say(what: object) {
+    this.onmessage?.call(this as never, new MessageEvent('message', { data: JSON.stringify(what) }));
+  }
+  close(code = 1006) {
+    if (this.readyState === 3) return;
+    this.readyState = 3;
+    this.onclose?.call(this as never, Object.assign(new Event('close'), { code }) as CloseEvent);
+  }
+}
+const until = async (what: string, done: () => boolean) => {
+  for (let n = 0; n < 400 && !done(); n++) await new Promise((later) => setTimeout(later, 10));
+  assert.ok(done(), what);
+};
+
+test('everybody who watches shares one connection, and hears once of a break', async (t) => {
+  const { base } = await serve(t, (_, to) => json(to, 200, {}));
+  const lines: Played[] = [];
+  const socket = () => (lines.push(new Played()), lines.at(-1) as Played);
+  const wire = httpWire({ base, socket, actAs: 'dana' });
+  const all: string[] = [];
+  const one: string[] = [];
+  const stopAll = wire.watch({ on: [] }, (event) => all.push(event.type));
+  const stopOne = wire.watch({ on: ['node:k29x'] }, (event) => one.push(event.type));
+  const [first] = lines as [Played];
+  first.open();
+  assert.deepEqual(first.sent.map(({ id, op, act_as }) => [id, op, act_as]), [[1, 'watch', 'dana'], [2, 'watch', 'dana']]);
+  first.say({ id: 1, ok: {} });
+  first.say({ id: 2, ok: {} });
+  first.say({ id: 1, event: { type: 'changed' } });
+  first.say({ id: 2, event: { type: 'here' } });
+  assert.deepEqual([all, one], [['changed'], ['here']], 'nobody is behind at the start');
+
+  first.close();
+  await until('it comes back', () => lines.length === 2);
+  const second = lines[1] as Played;
+  second.open();
+  // Not before the server listens, or something could happen in between.
+  assert.equal(all.length, 1);
+  second.say({ id: 1, ok: {} });
+  assert.deepEqual([all, one], [['changed', 'behind'], ['here']]);
+
+  stopOne();
+  assert.deepEqual(second.sent.at(-1), { id: 2, stop: true });
+  second.say({ id: 2, event: { type: 'here' } });
+  assert.deepEqual(one, ['here']);
+  stopAll();
+  assert.equal(second.readyState, 3, 'nobody needs it any more');
+  await new Promise((later) => setTimeout(later, 700));
+  assert.equal(lines.length, 2, 'and it stays that way');
+});
+
+test('a server that is gone for a while is found again', async (t) => {
+  let up = false;
+  const { base } = await serve(t, (_, to) => (up ? json(to, 200, {}) : to.writeHead(502).end()));
+  const lines: Played[] = [];
+  const socket = () => {
+    const line = new Played();
+    lines.push(line);
+    setTimeout(() => (up ? line.open() : line.close()), 1);
+    return line;
+  };
+  const wire = httpWire({ base, socket });
+  const stop = wire.watch({ on: [] }, () => {});
+  // Longer than it takes to give up on the connection itself.
+  await until('it tries', () => lines.length >= 4);
+  assert.equal(wire.online.get(), false);
+  up = true;
+  await until('it is back', () => wire.online.get());
+  assert.equal(lines.at(-1)?.readyState, 1, 'over the lasting connection, not by asking');
+  stop();
+});
+
+test('where no lasting connection gets through, it asks', async (t) => {
   let happened = 7;
   let access = false;
   const { asked, base } = await serve(t, (one, to) => {
@@ -125,11 +212,18 @@ test('watching says something only when something happened', async (t) => {
     const last = Math.min(happened, after + limit);
     json(to, 200, { items: Array.from({ length: last - after }, (_, n) => ({ change: after + n + 1 })), entries: [], last, more: last < happened, access });
   });
+  // A proxy that does not know what this is, in front of a server that works.
+  const refused = () => {
+    const line = new Played();
+    setTimeout(() => line.close(), 1);
+    return line;
+  };
   const heard: string[] = [];
-  const stop = httpWire({ base, every: 20 }).watch({ on: [], after: null }, (event) => heard.push(event.type));
+  const stop = httpWire({ base, socket: refused, every: 20 }).watch({ on: [], after: null }, (event) => heard.push(event.type));
   const calm = () => new Promise((later) => setTimeout(later, 150));
+  await until('it gives up on it', () => asked.some((one) => one.path === '/v1/changes'));
   await calm();
-  assert.deepEqual(heard, []);
+  assert.deepEqual(heard.splice(0), ['behind'], 'for what happened while it tried');
   happened = 9;
   await calm();
   assert.deepEqual(heard, ['behind']);

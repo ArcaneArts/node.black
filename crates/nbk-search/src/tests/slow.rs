@@ -51,19 +51,20 @@ fn items(state: &State) -> Vec<Item<'_>> {
             tags: about,
         });
         for ((part, _), thing) in node.things.iter().filter(|(_, thing)| !thing.gone) {
-            let mut tags = tags::facts(&thing.piece.facts);
+            let piece = node.piece(thing);
+            let mut tags = tags::facts(&piece.facts);
             tags.push(format!("k={}", node.spot.kind));
             tags.extend(thing.people.iter().map(|user| tags::user(user.as_str())));
-            if thing.piece.title.trim().is_empty() && thing.piece.text.trim().is_empty() {
+            if piece.title.trim().is_empty() && piece.text.trim().is_empty() {
                 continue;
             }
             out.push(Item {
                 node: id,
                 part,
                 owner: thing.owner.as_ref(),
-                title: tidy(thing.piece.title.trim()),
-                text: tidy(&thing.piece.text),
-                time: thing.piece.when.unwrap_or(thing.changed),
+                title: tidy(piece.title.trim()),
+                text: tidy(&piece.text),
+                time: piece.when.unwrap_or(thing.changed),
                 tags,
             });
         }

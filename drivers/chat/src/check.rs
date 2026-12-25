@@ -90,7 +90,8 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
                     return wrong("reaction", "has the wrong ID");
                 }
                 if before.is_none() {
-                    cx.record("message", after.text("message")).await?;
+                    let message = cx.record("message", after.text("message")).await?;
+                    same_number(after, &message)?;
                 }
                 own(&asking, after)?;
             }
@@ -101,6 +102,7 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
                 }
                 if asking.user.is_some() {
                     let poll = cx.record("message", after.text("message")).await?;
+                    same_number(after, &poll)?;
                     good_vote(&poll, &picks(&after.fields), cx.now)?;
                 }
             }
@@ -128,6 +130,14 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// A reaction or a vote is found by the number of its message.
+fn same_number(record: &Record, message: &Record) -> Result<()> {
+    if record.number("n") == message.number("n") {
+        return Ok(());
+    }
+    wrong("n", "must be the number of the message")
 }
 
 fn own(asking: &Asking<'_>, record: &Record) -> Result<()> {
