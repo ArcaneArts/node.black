@@ -31,6 +31,7 @@ impl Driver for Puppets {
                     .stands()
                     .input(vec![any("places").required()]),
                 ActionDef::new("who", "Who").needs(Level::Read),
+                ActionDef::new("name", "Name").input(vec![text("at").required()]),
             ],
             activity: vec![ActivityDef::new("did", "did something")],
             runners: vec![
@@ -51,6 +52,10 @@ impl Driver for Puppets {
     async fn act(&self, cx: &Cx, call: &Call) -> Did<Outcome> {
         if call.action == "who" {
             return Ok(Outcome::default().reply(json!(cx.behind().await?)));
+        }
+        if call.action == "name" {
+            let at = call.input["at"].as_str().unwrap();
+            return Ok(Outcome::default().reply(json!(cx.named(at).await?)));
         }
         let places = call.input["places"].as_array().unwrap().iter();
         let places = places.map(|at| at.as_str().unwrap().to_owned()).collect();
@@ -402,4 +407,53 @@ async fn a_circle_ends_also_if_it_takes_its_time() {
     }
     assert_eq!(it.titles(&it.vault).await.len(), many, "it never ends");
     assert!(many >= 2, "{many}");
+}
+
+/// Jo cannot open the vault, and moves what they can: the place it works in, and it
+/// itself. What has the old name then is another place.
+#[tokio::test(flavor = "multi_thread")]
+async fn moving_what_is_around_it_lends_nothing() {
+    let it = Scene::new().await;
+    let out = it.ground.make("/shared", "out", "board").await;
+    let by_name = add("/shared/out", "for this one");
+    it.merge(&it.ground.dana, json!([rule("r", &by_name)]))
+        .await;
+    it.on(json!([it.inbox, "/shared/out", it.vault])).await;
+    let away = json!({ "ref": out, "name": "old" });
+    it.ground.ok(&it.jo, "move", away).await;
+    let new = it.ground.make_as(&it.jo, "/shared", "out", "board").await;
+    it.arrives().await;
+    it.tend().await;
+    assert_eq!(it.titles(&new).await, [""; 0]);
+    // Home, where only Jo decides, is closed to it.
+    let home = json!({ "ref": it.puppet, "to": "/users/jo" });
+    let moved = it.ground.run(&it.jo, "move", home).await;
+    assert!(moved.is_err(), "{moved:?}");
+    assert_eq!(it.titles(&it.vault).await, [""; 0]);
+}
+
+/// Somebody types where something is, and a driver gets the ref of that. It must not
+/// tell Jo anything that `get` does not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_name_leads_nowhere_that_is_closed() {
+    let it = Scene::new().await;
+    let link = json!({ "in": "/shared", "to": it.vault, "name": "door" });
+    let link = it.ground.ok(&it.ground.dana, "link", link).await["ref"].clone();
+    let name = async |at: &str| {
+        let ask = json!({ "ref": it.puppet, "action": "name", "input": { "at": at } });
+        let named = it.ground.run(&it.jo, "call", ask).await;
+        named.map(|named| named["reply"].clone())
+    };
+    // The link is Jo's to see, and where it leads is not.
+    assert_eq!(name("/shared/door").await, Ok(link));
+    for at in [
+        "/shared/door/x",
+        "/vault",
+        "/vault/x",
+        "/nothing",
+        &it.vault,
+    ] {
+        let (named, got) = (name(at).await, it.ground.level(&it.jo, at).await);
+        assert_eq!((named, got), (Err(crate::ground::NO_READ), None), "{at}");
+    }
 }

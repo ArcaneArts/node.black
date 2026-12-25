@@ -51,7 +51,7 @@ See [KNOWN.md](../KNOWN.md#small-apps).
 
 ## Checked without a person
 
-- `pnpm --dir apps/web check:applet`: Sam writes an app, Dana opens it, and then Sam turns it against Dana. 19 steps on a real server, in Chrome and Safari's engine.
+- `pnpm --dir apps/web check:applet`: Sam writes an app, Dana opens it, and then Sam turns it against Dana. 20 steps on a real server, in Chrome and Safari's engine.
 - `pnpm --dir drivers/applet/web check`, and `check:webkit` for Safari's engine: apps that try to get out, workers that were taken over, forged screens and ways from the page. Our builder runs the one in Chrome.
 
 ## Never tested

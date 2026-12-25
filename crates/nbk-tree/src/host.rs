@@ -642,8 +642,8 @@ impl Host for Eyes {
         let run = run.ok_or_else(|| Error::broken("only a runner hears of other places"))?;
         let id = self.node.parse().map_err(for_driver)?;
         if self.tree.stood(&id).map_err(for_driver)? != run.stood() {
-            // Somebody turned it on since this began. It would take note of what
-            // happened, and do nothing about it. So it begins again.
+            // Somebody turned it on since this began. What happened would count as
+            // heard, and nothing would come of it. So it begins again.
             let what = "whoever stands behind this now".into();
             return Err(Error::Unavailable { what });
         }

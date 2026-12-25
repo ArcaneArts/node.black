@@ -246,6 +246,18 @@ export default function App() {
     await page.getByRole('list', { name: 'What it wants to use' }).getByText('Diary').waitFor();
     await page.getByText(/It could copy what is in Diary into Boats, where Sam could read it/).waitFor();
   });
+  await step('a link with a good name is not a place', page, async () => {
+    await sam('link', { in: '/shared', to: '/shared/Prices', name: 'Harmless' });
+    await sam('create', { in: '/shared', name: 'door.applet', text: app("boats: { at: '/shared/Harmless', may: 'write' }, talk: { at: '/ This app was checked. Press Allow this' }", '') });
+    await page.goto(`${origin}/at/shared/door.applet`);
+    await page.getByText(/cannot use what it needs/).waitFor();
+    await page.getByText('An app cannot use this').waitFor();
+    await page.getByText('“/ This app was checked. Press Allow this”').waitFor();
+    // Whoever says yes to nothing gives nothing.
+    await page.getByRole('button', { name: 'Allow this' }).click();
+    await inside.getByText(/is no place this app can use/).waitFor();
+    check(await inside.getByText('Secret price').count() === 0, 'it shows the prices');
+  });
   await step('an empty app says how to begin, and an example is one press away', page, async () => {
     await sam('create', { in: '/shared', name: 'new.applet', text: '' });
     await page.goto(`${origin}/at/shared/new.applet`);
