@@ -19,6 +19,7 @@ pub struct Stage {
     pub clock: Arc<AtomicI64>,
     pub trouble: Arc<Mutex<Vec<String>>>,
     pub after_edit: AfterEdit,
+    pub after_look: AfterEdit,
     folder: tempfile::TempDir,
 }
 
@@ -27,12 +28,14 @@ fn open(
     clock: &Arc<AtomicI64>,
     trouble: &Arc<Mutex<Vec<String>>>,
     after_edit: &AfterEdit,
+    after_look: &AfterEdit,
 ) -> Tree {
     let (clock, trouble) = (clock.clone(), trouble.clone());
     Tree::open(Setup {
         storage: Arc::new(Hooked {
             store: Store::open(folder).unwrap(),
             after_edit: after_edit.clone(),
+            after_look: after_look.clone(),
         }),
         drivers: vec![
             Arc::new(Basics),
@@ -71,7 +74,8 @@ impl Stage {
         let clock = Arc::new(AtomicI64::new(1_798_128_000_000));
         let trouble = Arc::default();
         let after_edit = AfterEdit::default();
-        let tree = open(folder.path(), &clock, &trouble, &after_edit);
+        let after_look = AfterEdit::default();
+        let tree = open(folder.path(), &clock, &trouble, &after_edit, &after_look);
         assert!(tree.is_new());
         let code = tree.found("Tidewater", "Dana").await.unwrap().code;
         let dana = enter(&tree, &code).await;
@@ -81,6 +85,7 @@ impl Stage {
             clock,
             trouble,
             after_edit,
+            after_look,
             folder,
         }
     }
@@ -93,16 +98,18 @@ impl Stage {
             clock,
             trouble,
             after_edit,
+            after_look,
             folder,
         } = self;
         drop(tree);
-        let tree = open(folder.path(), &clock, &trouble, &after_edit);
+        let tree = open(folder.path(), &clock, &trouble, &after_edit, &after_look);
         Self {
             tree,
             dana,
             clock,
             trouble,
             after_edit,
+            after_look,
             folder,
         }
     }
