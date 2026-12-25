@@ -2,7 +2,7 @@
 //! right. A crash or a file that takes long is not.
 //!
 //! Runs for a moment by default. `NBK_MUTATIONS=100000` looks longer, and
-//! `NBK_SEED` repeats a run.
+//! `NBK_SEED` repeats a run. `NBK_READER=html` looks at one reader only.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
@@ -57,6 +57,9 @@ fn damage(good: &[u8], words: &[&[u8]], chance: &mut Chance) -> Vec<u8> {
 /// Feeds damaged copies of `good` to a reader. `words` are bits that mean
 /// something in this format and are worth putting in odd places.
 pub fn mutate(name: &str, good: &[&[u8]], words: &[&[u8]], read: impl Fn(&[u8])) {
+    if std::env::var("NBK_READER").is_ok_and(|only| only != name) {
+        return;
+    }
     let seed = setting("NBK_SEED").unwrap_or_else(|| {
         let now = std::time::SystemTime::UNIX_EPOCH.elapsed().unwrap();
         now.as_nanos() as u64 | 1
@@ -151,6 +154,33 @@ fn every_reader_survives_damaged_files() {
                 if let Ok(found) = crate::vcf::read(file) {
                     super::calendar::look_at_everything(&found.components);
                 }
+            });
+        });
+        all.spawn(|| {
+            let words: [&[u8]; 14] = [
+                b"<style>",
+                b"</style>",
+                b"<!--",
+                b"-->",
+                b"<table>",
+                b"<svg>",
+                b"<math>",
+                b"<b><i>",
+                b"</p>",
+                b"\"",
+                b"'",
+                b" style=\"",
+                b"url(",
+                b"@media screen{",
+            ];
+            mutate("html", &[super::html::WHOLE.as_bytes()], &words, |file| {
+                let html = crate::html::decode(file);
+                let made = crate::html::clean(&html, 600).unwrap();
+                super::html::is_safe(&made.html);
+                // What is safe stays as it is, and reads the same.
+                let again = crate::html::clean(&made.html, 600).unwrap();
+                super::html::is_safe(&again.html);
+                assert_eq!(again.text, made.text);
             });
         });
         all.spawn(|| {

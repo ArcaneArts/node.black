@@ -125,6 +125,7 @@ impl Inner {
                 outcome,
                 blobs: eyes.held(),
                 only_for: personal.then(|| me.id().to_string()),
+                undo: Undo::Automatic,
             });
             match saved {
                 Ok(saved) => {

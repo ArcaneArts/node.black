@@ -3,7 +3,7 @@
 use crate::note::Entry;
 use crate::types::{By, Line, Rev, Saved, Usage};
 use crate::{Error, Result};
-use nbk_driver::Value;
+use nbk_driver::{Undo, Value};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeMap;
 
@@ -106,13 +106,14 @@ pub(super) struct Happened<'a> {
     pub revs: (Rev, Rev),
     pub was: &'a Value,
     pub only_for: Option<&'a str>,
+    pub undo: Undo,
 }
 
 /// Adds an entry to the list of changes, and returns its number.
 pub(super) fn list(conn: &Connection, it: &Happened<'_>) -> Result<i64> {
     let sql = "INSERT INTO changes (node, at, user, through, what, rev_before, rev_after, was,
-                 really, only_for, request)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
+                 really, only_for, request, undo)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)";
     conn.prepare_cached(sql)?.execute(params![
         it.node,
         it.by.at,
@@ -124,7 +125,8 @@ pub(super) fn list(conn: &Connection, it: &Happened<'_>) -> Result<i64> {
         it.was.to_string(),
         it.by.really,
         it.only_for,
-        it.by.request
+        it.by.request,
+        word(&it.undo)
     ])?;
     Ok(conn.last_insert_rowid())
 }
@@ -227,6 +229,17 @@ fn usage(conn: &Connection, sql: &str, node: &str) -> Result<BTreeMap<String, Us
         Ok((r.get(0)?, Usage { now, old }))
     })?;
     Ok(found.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The word a choice is kept as, the same one as in JSON.
+pub(super) fn word(choice: &impl serde::Serialize) -> String {
+    let word = serde_json::to_value(choice).unwrap_or_default();
+    word.as_str().unwrap_or_default().to_owned()
+}
+
+/// The choice that a word stands for.
+pub(super) fn choice<T: serde::de::DeserializeOwned>(word: &str) -> Result<T> {
+    serde_json::from_value(Value::from(word)).map_err(not_json)
 }
 
 pub(crate) fn read_json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T> {

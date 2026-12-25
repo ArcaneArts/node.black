@@ -1,0 +1,36 @@
+# The apps are a workspace of their own. Working on the server then never compiles Tauri,
+# and needs none of the system libraries it wants on Linux.
+[workspace]
+resolver = "3"
+members = ["shell", "shell/build", "main"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "AGPL-3.0-only"
+repository = "https://github.com/ArcaneArts/node.black"
+publish = false
+
+[workspace.dependencies]
+nbk-shell = { path = "shell" }
+nbk-shell-build = { path = "shell/build" }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+# 2.13 needs Rust 1.94 for its file dialog. Move all of these together.
+tauri = { version = "~2.12.7", features = [] }
+tauri-build = "~2.7.6"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+
+# SQLite at full speed, also while developing.
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 4
+strip = true
