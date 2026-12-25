@@ -261,7 +261,7 @@ Two more rules belong to the tree:
 - Asking for a path that leads through a folder you cannot see says "no access", whether or not there is something. Otherwise the answer would tell.
 - Only someone with Admin on the folder above can set a quota, so nobody lifts their own.
 
-Search results are filtered by access before they are counted. A count is a leak.
+Search results are filtered by access before they are counted. A count is a leak, and so is the order they come in. [Search](#search) says how.
 
 ### One gate for everything
 
@@ -645,6 +645,70 @@ Running this on a private network removes a lot of exposure, and we stop dependi
 
 Every change records who, through what, which node and the revisions before and after. Live updates, sync, the search index, undo and the activity screen all read that log. The search index can be deleted and rebuilt at any time.
 
+## Search
+
+One index for everything: nodes, the records in them, and what drivers list below them. It is [`crates/nbk-search`](../crates/nbk-search/src/lib.rs), on SQLite's own text index, with no other server and no other library. It holds nothing that is not somewhere else, so it can be deleted at any time and makes itself again while people work.
+
+### Finding things
+
+```text
+harbor plan            both words, in any order, the start of a word is enough
+"harbor master"        these words after one another
+-draft                 not this word
+from:dana has:file     any fact a driver gave when it was scraped
+kind:calendar in:projects before:2026-12-01 after:2026-11 on:yesterday
+```
+
+- **Words** are found with and without accents, `Müller` also as `mueller`. `HarborMaster_v2.md` is found by `harbor`, `master`, `harbormaster` and `md`. Japanese, Chinese and Thai have no spaces, so they are kept as pairs of characters.
+- **Who** wrote something counts as a word. `sam invoice` finds an invoice that Sam sent.
+- **Mistakes** are forgiven when there are fewer than five results: a wrong, missing or swapped letter, the second half of a compound such as `plan` in `Hafenplan`, two words written as one. If there is nothing at all, one word may be missing.
+- **The order** comes from where the words are, how close together, how new it is, and how often you opened it. Names count about three times as much as text. What you open is only ever used for you.
+- **Long texts** are kept in sections of 32 KB, and a result says how many characters into the text it is.
+
+Nothing typed is an error. What makes no sense is looked for as text.
+
+### Nobody learns what they cannot open
+
+The rule is stronger than leaving out results: **an answer is the same, down to the order, as if everything you cannot open was not there.** Three things follow from it.
+
+- Every limit is applied after access. "The newest 300" are the newest 300 that you can open. So a page is never short, and never empty with a next one behind it.
+- The order never depends on how common a word is. That is how most search engines do it, and by watching the order somebody could measure what is in texts they cannot open.
+- A guess for a mistyped word only counts if it leads to something you can open. Otherwise hidden words could push out the one you meant.
+
+A page says where it ended with a time and a count, and with nothing about the index.
+
+| Claim | How we know |
+| --- | --- |
+| It finds exactly what a slow search without an index finds | Random trees, shares, limits, moves, trash and questions, for five users, every page of every answer. The slow one has access rules of its own, written down from this document. |
+| Hidden things change nothing | Two organizations that differ only in what one person cannot open. Their answers and suggestions are equal letter for letter, also where limits are reached and words are guessed. |
+| A change of access counts at once | The same comparison after sharing, limiting, moving and trashing, before the index did any work |
+| While the index is behind, nothing hidden is shown | Random changes with the index always late, and the tree's own check switched off |
+| Killed at any moment, it is right afterwards | A real process killed at random moments, over and over, and every answer compared with those of a fresh index |
+| What you look for comes first | A made-up company with 3,000 things and 111 searches that were written before anybody saw a result. At least 95 in 100 are first. |
+
+Time is not hidden. A word that is in very many texts takes a little longer, whoever they belong to.
+
+### How it knows quickly
+
+Every row in the index has a number, and the number says when, where and which: the minute, the node, and a counter. SQLite goes through what it finds by that number. So the newest come first without sorting, a time is a range, and the node is known without reading the row.
+
+Who can open that node is worked out from a small copy of the tree in memory, eight bytes a node, with the same rules as everywhere else ([`access.rs`](../crates/nbk-core/src/access.rs)). Nothing of it is kept from one search to the next, so nothing can be out of date.
+
+Somebody who can open very little would still wait while a common word is gone through. If there are fewer than about a hundred folders in which they can find anything, or if they look inside one folder, those folders become part of the question, and SQLite skips the rest.
+
+### Keeping up
+
+1. **Following.** Every search first reads the list of changes to its end. That tells it where nodes are and who can open them, and writes nothing. So access is never late.
+2. **Reading.** Texts come after that, in bites of a fifth of a second. How far it got is saved in the same step as what it read. New changes go before old texts, so what you just wrote is found while the index is still being made.
+
+Moving or sharing a folder touches nothing that is in it. A changed record is read alone. If a driver cannot read something, its name is still found, and it is asked again after the next start.
+
+The file is thrown away and made again if it is damaged, if it is from another version, or if the list of changes is not the one it knows, as after a backup was put back.
+
+### By meaning, later
+
+The text of everything is kept in the index, cut the same way every time. So embeddings can be made from it without asking a driver again.
+
 ## Ways to run it
 
 | | Solo | Hosted for a group |
@@ -675,6 +739,7 @@ crates/
   nbk-driver      The driver contract. Exists.
   nbk-driver-test Plays the core, to test a driver. Exists.
   nbk-core        Refs, operations, access rules, errors. No I/O. Exists.
+  nbk-search      The index over everything. Exists.
   nbk-store       The central database, node files, blobs, logs. Exists.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-sync        What a device holds, and the three ways to sync
