@@ -170,6 +170,9 @@ impl Inner {
     ) -> Result<Answer> {
         let me = self.me(caller)?;
         let by = me.by(request.id.as_deref());
+        if let Some(before) = self.done_before(&me, &by, &request.op)? {
+            return Ok(before);
+        }
         // Only an AI is let off asking for access by itself.
         let op = me.ai.then(|| request.op.clone());
         let done = self.gate(&me, &request.op);
@@ -240,7 +243,7 @@ impl Inner {
         // The gate has found it, if the operation is about something.
         let at = || at.ok_or_else(|| Error::broken("an operation about nothing"));
         Ok(match op {
-            Op::Get(_) => Answer::Get(self.get(me, &at()?, work)?),
+            Op::Get(_) => Answer::Get(self.get(me, &at()?)?),
             Op::Describe(_) => Answer::Describe(self.describe(me, &at()?)?),
             Op::List(it) => Answer::List(self.list(me, &at()?, it, work)?),
             Op::Search(it) => Answer::Search(self.search(me, it)?),

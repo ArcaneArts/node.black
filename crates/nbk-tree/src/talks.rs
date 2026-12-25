@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex};
 /// A conversation.
 pub(crate) const TALK: &str = "_talk";
 /// One thing that was said in one.
-pub(crate) const REMARK: &str = "_remark";
+const REMARK: &str = "_remark";
 /// An emoji on one of those.
 const REACTION: &str = "_reaction";
 
@@ -209,7 +209,7 @@ impl Inner {
         Ok(found.ok_or_else(missing)?.into())
     }
 
-    pub fn remark_of(&self, node: &NodeId, id: &str) -> Result<Record> {
+    fn remark_of(&self, node: &NodeId, id: &str) -> Result<Record> {
         let missing = || Error::not_found(format!("remark {id}"));
         self.our_record(node, REMARK, id)?.ok_or_else(missing)
     }
@@ -833,7 +833,7 @@ struct Hears<'a> {
 /// Telling people about conversations.
 impl Inner {
     /// The users a text mentions.
-    pub fn mentioned(&self, text: &str) -> BTreeSet<NodeId> {
+    fn mentioned(&self, text: &str) -> BTreeSet<NodeId> {
         let everybody = self.everybody();
         let all = Ref::all_in(text).into_iter();
         let all = all.filter(|at| at.part.is_none() && everybody.all.contains_key(&at.node));

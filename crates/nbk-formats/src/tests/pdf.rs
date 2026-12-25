@@ -98,7 +98,7 @@ fn leaves_out_what_is_on_every_page() {
     let all: Vec<&str> = all.iter().map(String::as_str).collect();
     let text = read(&pages(&all)).text();
     assert!(
-        text.starts_with("\x0cPage 1\nWords of page number 1.\n\x0cPage 2\nWords"),
+        text.starts_with("Page 1\nWords of page number 1.\nPage 2\nWords"),
         "{text}"
     );
     assert!(!text.contains("Yearly report") && !text.contains("of 5"));

@@ -19,9 +19,7 @@ pub enum Item {
 pub struct Piece {
     /// What to show as the result's title.
     pub title: String,
-    /// Plain text, with no markup. A form feed starts a new page, slide or sheet,
-    /// and the line after it is what that is called. Then a result can say which
-    /// one it is on.
+    /// Plain text, with no markup.
     pub text: String,
     /// When it happened or was written, if that means something.
     pub when: Option<Time>,

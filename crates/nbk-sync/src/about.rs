@@ -44,34 +44,13 @@ pub(crate) fn set_paused(tx: &Tx<'_>, paused: bool) -> Result<()> {
     Ok(())
 }
 
-/// Whether somebody is signed in here.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Out {
-    /// Yes, as far as we know.
-    #[default]
-    No,
-    /// The key does not work any more. Everything is still here.
-    Resting,
-    /// Somebody cut us off, so only what was never sent is still here.
-    Cut,
+/// Whether the server said that we are signed out.
+pub(crate) fn out(conn: &Connection) -> Result<bool> {
+    Ok(field(conn, "out")?.unwrap_or_default())
 }
 
-pub(crate) fn out(conn: &Connection) -> Result<Out> {
-    Ok(match field(conn, "out")? {
-        None | Some(0) => Out::No,
-        Some(1) => Out::Resting,
-        Some(_) => Out::Cut,
-    })
-}
-
-pub(crate) fn set_out(tx: &Tx<'_>, out: Out) -> Result<()> {
-    run(tx, "UPDATE about SET out = ?1", &[&(out as i64)])?;
-    Ok(())
-}
-
-/// Forgets how far we are, so that everything is looked at from the start.
-pub(crate) fn start_over(tx: &Tx<'_>) -> Result<()> {
-    run(tx, "UPDATE about SET last = NULL, again = 1", &[])?;
+pub(crate) fn set_out(tx: &Tx<'_>, out: bool) -> Result<()> {
+    run(tx, "UPDATE about SET out = ?1", &[&out])?;
     Ok(())
 }
 

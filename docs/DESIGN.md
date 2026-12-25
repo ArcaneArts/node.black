@@ -304,7 +304,7 @@ Search results are filtered by access before they are counted. A count is a leak
 - **Taking something back** looks at each part by itself: every field of a record, the contents, the place, what each person was given. If somebody changed that part afterwards, it stays the way they left it and is listed. Half an undo is never saved, because it would leave something nobody ever wrote.
 - **What counts is the change, not the name on it.** An AI on your account has your name on what it does. If you went on with something it made, undoing the AI leaves that alone.
 - **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
-- **Undoing an undo** puts everything back. It is a change like any other.
+- **Undoing an undo** puts everything back. It is a change like any other. If it touched many things, it was saved in many parts, and all of them belong to the one request that was sent. So if the program ends in between and the request is sent again, the rest is done and nothing is done twice.
 - Undo needs what the change itself needed. Taking back a share takes Admin, and so does what a driver lets only an Admin do, such as protecting a branch. A quota takes Admin of the folder above, and your own vote only Read.
 - Undo lists what it left alone. About places you cannot open, it only lists what you did yourself.
 - In a node with a folder of its own, the driver takes a change back in the folder too. If somebody pushes at the same moment, undo looks again, so that the push stays.
@@ -323,8 +323,6 @@ Search results are filtered by access before they are counted. A count is a leak
 - If the program dies during a run, it is done again, and saving the same thing twice changes nothing.
 - A runner that fails is tried again after 2, 4, 8 seconds and so on, up to an hour. After three times in a row the node says that it is stuck, and why.
 - What a runner changed is no reason for itself to run again.
-- A runner never saves over what somebody changed while it ran. It is asked again.
-- In a node with a folder of its own, runners take turns with everybody else, unless they only read the folder and say so.
 - In the trash, runners rest.
 
 ### Comments
@@ -455,7 +453,7 @@ Making a node with its own file goes mark, file, node. Removing one goes node an
 
 **Two revisions.** One number cannot be kept in two files. So a node with its own file has one revision for its place in the tree and one for what is inside.
 
-**Stale and repeated saves.** A save says which revision it was based on, and is refused with the current one if that is not it. A long import may ask for less: refuse only if a record it touches has changed. Otherwise everybody else in that inbox would be refused until it is done. A repeated request ID gives the first answer again. Both are checked inside the write that saves.
+**Stale and repeated saves.** A save says which revision it was based on, and is refused with the current one if that is not it. A long import may ask for less: refuse only if a record it touches has changed. Otherwise everybody else in that inbox would be refused until it is done. A repeated request ID gives the first answer again, also if what it did is in its own way by now, such as a name that is taken by what it made. Both are checked inside the write that saves.
 
 **Records in any node.** A node gets its own file with the first record in it. So a picture can have comments, and a file nobody commented on costs nothing extra. Contents and records are kept in different files, so one save changes one or the other.
 
@@ -597,7 +595,7 @@ With Read, changes only flow to you. If you edit your copy anyway, yours is kept
 | Way | For | If two people change it while apart |
 | --- | --- | --- |
 | Files | Files, documents | Both versions are kept, side by side |
-| Records | Calendars, mail, people, later tasks | Merged field by field. If both changed the same field, the later one wins and history shows both. |
+| Records | Calendars, mail, people, later tasks | Merged field by field. If both changed the same field, the later one wins and history shows both. If one removed what the other edited, the edit wins, whichever arrives first, and the device is told. |
 | Its own | Repositories | The driver decides. Git has its own answer. |
 
 A driver picks one. The core does the queueing, retrying, progress and "Always sync" for all three, so those behave the same everywhere.
@@ -638,10 +636,6 @@ A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/s
 Throwing away a folder nobody opened on that device means everything in it, seen or not. It is in the trash either way.
 
 **When nobody is signed in,** because the key does not work any more, nothing is shown, asked or sent. Everything stays on the disk, also what was not sent, and is back once the same person signs in. If it is somebody else, the folder stays closed to them, so every person needs one of their own on a device.
-
-**When somebody cut the device off,** or turned the account off, it also removes every copy of what the server has: contents, records and names, also from the inside of its files. What was never sent stays, with the names of the folders it is in, and is not shown. If the same person is let in again, it goes out, and everything else is looked at from the start. If the device was not running at that moment, all this happens the next time it asks.
-
-What a device holds is in a folder that only its owner can open.
 
 Contents that only this device has are never cleared to make room: what waits to go out, with the files that a record or an action in it mentions, what an app handed over a moment ago, and what a note keeps. Everything else goes when nothing mentions it any more.
 
@@ -827,9 +821,7 @@ kind:calendar in:projects before:2026-12-01 after:2026-11 on:yesterday
 - **Who** wrote something counts as a word. `sam invoice` finds an invoice that Sam sent.
 - **Mistakes** are forgiven when there are fewer than five results: a wrong, missing or swapped letter, the second half of a compound such as `plan` in `Hafenplan`, two words written as one. If there is nothing at all, one word may be missing.
 - **The order** comes from where the words are, how close together, how new it is, and how often you opened it. Names count about three times as much as text. What you open is only ever used for you.
-- **Long texts** are kept in sections of 32 KB. A result says how many characters into the text it is, and on which page, slide or sheet.
-- **Comments** are found like everything else, by whoever can open what they are about. `is:comment` finds only those.
-- **Not read yet** is said and not hidden. While something you can open still waits to be read, the answer says so, because then "nothing found" may be wrong. What you cannot open does not count, or this would tell you that something is going on there.
+- **Long texts** are kept in sections of 32 KB, and a result says how many characters into the text it is.
 
 Nothing typed is an error. What makes no sense is looked for as text.
 
