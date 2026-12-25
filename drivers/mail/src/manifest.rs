@@ -523,10 +523,7 @@ fn lines() -> Vec<ActivityDef> {
 }
 
 pub(crate) fn manifest() -> Manifest {
-    let runner = |id: &str, when| RunnerDef {
-        id: id.into(),
-        when,
-    };
+    let runner = |id: &str, when| RunnerDef::new(id, when);
     let message: BTreeMap<_, _> = [
         ("text", "start"),
         ("from", "from"),

@@ -38,6 +38,7 @@ fn open(
             Arc::new(Basics),
             Arc::new(Lists),
             Arc::new(crate::own::Boxes),
+            Arc::new(crate::beside::Copied),
             Arc::new(nbk_example_calendar::Calendars),
             Arc::new(nbk_example_note::Notes),
         ],
@@ -300,10 +301,7 @@ impl Driver for Lists {
                 NoticeDef::new("invited", "you are invited to {title}").reaches(),
             ],
             runners: ["later", "careful", "broken"]
-                .map(|id| RunnerDef {
-                    id: id.into(),
-                    when: When::Asked,
-                })
+                .map(|id| RunnerDef::new(id, When::Asked))
                 .into(),
             live: vec![LiveDef {
                 id: "typing".into(),
@@ -569,10 +567,7 @@ impl Driver for Lists {
 
 /// A list that has work to do all the time.
 fn busy() -> Kind {
-    let runner = |id: &str, when| RunnerDef {
-        id: id.into(),
-        when,
-    };
+    let runner = |id: &str, when| RunnerDef::new(id, when);
     let thing = vec![
         FieldDef::new("title", "Title", Holds::Text).required(),
         FieldDef::new("count", "Count", Holds::Number),
