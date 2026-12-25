@@ -1387,7 +1387,7 @@ export type Wrong = {
 
 /** Every operation, with what it takes and what it answers. */
 export interface Operations {
-  /** One node: what it is, where it is, and what you may do with it. */
+  /** One node, or something a driver lists in one: what it is, where it is, and what you may do with it. */
   get: {
     input: {
       /** The node. */
