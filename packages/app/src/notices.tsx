@@ -87,7 +87,7 @@ export function Notices() {
     >
       {settings?.until != null && <Strip tone="quiet" act={{ label: 'Listen again', does: () => { act('set_quiet', { hours: settings.hours, until: null }); } }}>Quiet until {clock(settings.until)}. New ones wait here.</Strip>}
       <MayTell />
-      {loading ? <Loading /> : items.length === 0 ? <Nothing title="Nothing yet" icon={Bell}>{own ? `What you should know about ${home.name} shows up here. Everything else is in the app with everything.` : 'When somebody mentions you, shares something, or asks you for access, it shows up here.'}</Nothing> : (
+      {loading ? <Loading /> : items.length === 0 ? <Nothing title="Nothing yet" icon={Bell}>{own ? `What you should know about ${home.name} shows up here. Everything else is in node.black.` : 'When somebody mentions you, shares something, or asks you for access, it shows up here.'}</Nothing> : (
         <Browse label="Notices" lines={2} things={items} draw={draw} group={(one) => heading(one.at)} acts={acts} onOpen={open} onEnd={() => { if (more) bringMore(); }} swipe={{ right: 'notice.seen' }} />
       )}
     </Screen>

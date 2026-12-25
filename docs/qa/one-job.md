@@ -29,7 +29,7 @@ Without a phone, `pnpm --dir apps/web dev` and a narrow window at `http://localh
 
 | Step | Do | Then |
 | --- | --- | --- |
-| ONE-12 | As Sam, write `@Dana` in a channel, and comment on an event of a calendar that Dana can open: `nbk comment` or the panel of the event | |
+| ONE-12 | As Sam, write `@Dana` in a channel. Open an event that Dana made, and write a comment at the end of its panel | Both are there |
 | ONE-13 | Look at Chat, Calendar and the main app on the phone, and open none of the two | The bell of Chat counts the message, the one of Calendar the comment, and the main app has both |
 | ONE-14 | In Calendar, search for something, then open the bell and press "Mark all as seen" | The bell of Calendar is empty |
 | ONE-15 | Look at Chat and at the main app | The message is still new in both |
