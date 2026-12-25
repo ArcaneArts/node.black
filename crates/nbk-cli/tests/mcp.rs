@@ -266,3 +266,84 @@ async fn an_ai_on_an_account_has_what_was_picked_and_signs_as_itself() {
     let ask = CallToolRequestParams::new("node_list");
     assert!(ai.0.call_tool(ask).await.is_err());
 }
+
+const BOATS: &str = r#"export const uses = { boats: { at: '/booking/Boats', may: 'write' } };
+export default function App() {
+  const { rows, loading } = useRows('boats', { sort: ['title'] });
+  if (loading) return <Loading />;
+  return <>
+    <Headline>{rows.length} boats</Headline>
+    <List label="Boats" rows={rows.map((row) => ({ id: row.id, name: row.title, note: row.state }))}
+      acts={[{ label: 'Take out', does: (id) => act('boats', 'set', { state: 'Out' }, id) }]} />
+  </>;
+}"#;
+
+/// It has the guide, a table, and nothing else to go by.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ai_writes_an_app_and_sees_what_it_looks_like() {
+    let server = Server::start();
+    server.furnish();
+    let new = json!({"in": "/booking", "name": "Boats", "kind": "table"});
+    server.sam("create", new);
+    let call = |action: &str, input: Value| {
+        let call = json!({"ref": "/booking/Boats", "action": action, "input": input});
+        server.sam("call", call)
+    };
+    let choices = json!([{"name": "Here"}, {"name": "Out"}]);
+    call(
+        "add_field",
+        json!({"name": "State", "type": "one_of", "options": choices}),
+    );
+    call("add", json!({"title": "Plover", "state": "Here"}));
+    call("add", json!({"title": "Heron", "state": "Out"}));
+    server.sam("add_user", json!({"name": "Claude", "avatar": true}));
+    let share = json!({"ref": "/booking", "user": "claude", "level": "write"});
+    server.sam("share", share);
+    let new = json!({"user": "claude", "name": "Claude", "kind": "ai", "level": "write"});
+    let key = server.sam("connect", new)["key"].clone();
+    let key = key.as_str().expect("a key");
+    let ai = server.ai("/mcp/claude", key, newest()).await;
+    let ai = ai.expect("let in");
+
+    let make =
+        json!({"in": "/booking", "name": "out.applet", "text": BOATS.replace("<List", "<Table")});
+    ai.uses("node_create", make).await.expect("an app");
+    let about = json!({"ref": "/booking/out.applet"});
+    let about = ai.uses("node_describe", about).await.expect("words");
+    assert!(about.contains("Read this before you write one"), "{about}");
+    let guide = json!({"ref": "/booking/out.applet", "action": "guide"});
+    let guide = ai.uses("node_call", guide).await.expect("the guide");
+    assert!(guide.contains("useRows"), "{guide}");
+
+    let ask = json!({"ref": "/booking/out.applet", "action": "try", "input": {"steps": [{"press": "Take out", "on": "Plover"}]}});
+    let tried = ai.uses("node_call", ask.clone()).await.expect("words");
+    assert!(
+        tried.contains("Line 7: There is no <Table>. Use List with columns"),
+        "{tried}"
+    );
+    let edit = json!({"ref": "/booking/out.applet", "old": "<Table", "new": "<List"});
+    ai.uses("node_edit", edit).await.expect("a change");
+    let tried = ai.uses("node_call", ask.clone()).await.expect("words");
+    for says in [
+        "# 2 boats",
+        "- Heron · Out",
+        "- Plover · Here",
+        "each has [Take out]",
+        "set in boats, on ",
+        "boats: Boats, write",
+    ] {
+        assert!(tried.contains(says), "{says} is not in {tried}");
+    }
+    // It was only tried.
+    let query = json!({"ref": "/booking/Boats", "query": {"kind": "row"}});
+    let rows = server.sam("query", query)["items"].to_string();
+    assert_eq!(rows.matches(r#""state":"out""#).count(), 1, "{rows}");
+
+    // What is closed to it stays closed, also for an app it was handed.
+    let closed = BOATS.replace("/booking/Boats", "/legal/contract.md");
+    let write = json!({"ref": "/booking/out.applet", "text": closed.replace("useRows('boats', { sort: ['title'] })", "useText('boats')")});
+    ai.uses("node_write", write).await.expect("a change");
+    let tried = ai.uses("node_call", ask).await.expect("words");
+    assert!(!tried.contains("Nobody may read this"), "{tried}");
+    assert!(tried.contains("closed to you"), "{tried}");
+}

@@ -1,0 +1,29 @@
+.nb-wash[data-light] { background: light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 38%)); }
+.nb-command { position: fixed; z-index: 45; left: 50%; top: clamp(40px, 14vh, 150px); translate: -50% 0; display: flex; flex-direction: column; width: min(600px, calc(100vw - 48px)); max-height: min(580px, calc(100dvh - 120px)); padding: 6px; border-radius: 18px; outline: none; background: var(--panel); box-shadow: 0 24px 80px -16px var(--shade), 0 2px 8px -2px var(--shade); animation: nb-rise 260ms var(--ease); }
+.nb-command > label { flex: none; display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 14px; color: var(--muted); }
+.nb-command > label input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; font-size: 17px; color: var(--text); }
+.nb-command > label input::placeholder { color: var(--muted); opacity: 1; }
+.nb-command-lines { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.nb-command-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.nb-command-list[data-whole] { flex: none; padding-top: 6px; }
+.nb-command-list h3 { padding: 10px 14px 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.nb-command-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 38px; padding: 0 14px; border-radius: 11px; text-align: left; }
+.nb-command-list button > .nb-lead { margin: 0; }
+.nb-command-list button[data-text] { align-items: flex-start; padding: 8px 14px; }
+.nb-command-list button[data-text] > :not(.nb-command-words) { margin-top: 1px; }
+.nb-command-list button > .nb-command-words { flex: 1; display: grid; line-height: 20px; }
+.nb-command-words > span { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.nb-command-words b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
+.nb-command-words i { overflow: hidden; text-overflow: ellipsis; font-size: 13px; line-height: 18px; font-style: normal; color: var(--muted); }
+.nb-command-list button > span:not(.nb-face, .nb-thumb) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-command-list small { flex: 1; min-width: 72px; text-align: right; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-command-list kbd { margin-left: auto; font: inherit; font-size: 12px; color: var(--muted); }
+.nb-command-list button[data-at]:enabled { background: var(--fill-2); }
+.nb-command-list button:disabled { opacity: 0.45; }
+.nb-command-list > p { padding: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.nb-command-foot { flex: none; min-height: 28px; padding: 6px 14px 2px; font: 11px/20px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 699px) {
+  .nb-command { left: 10px; right: 10px; top: calc(10px + env(safe-area-inset-top)); translate: none; width: auto; animation-name: nb-pop; }
+  .nb-command-list button { min-height: 48px; font-size: 16px; }
+  .nb-command-foot, .nb-command-list kbd { display: none; }
+}

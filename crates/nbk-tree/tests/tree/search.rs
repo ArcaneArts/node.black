@@ -338,6 +338,9 @@ async fn what_people_say_about_things_is_found_too() {
             "{text}"
         );
     }
+    // A comment on something of a kind is nothing of that kind.
+    let kind = json!({ "text": "keeper", "kind": "example_note" });
+    assert_eq!(stage.ok(&dana, "search", kind).await["items"], json!([]));
     // What was not said, and what is not said any more, is not there.
     assert_eq!(find(dana.clone(), "lighthouse from:dana").await, json!([]));
     let change = json!({ "ref": at, "id": remark["id"], "text": "Never mind" });

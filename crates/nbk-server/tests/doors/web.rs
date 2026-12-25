@@ -69,7 +69,12 @@ async fn a_frame_can_do_nothing() {
         policy.starts_with("sandbox allow-scripts; default-src 'none';"),
         "{policy}"
     );
-    for open in ["allow-same-origin", "allow-top", "allow-popups", "allow-forms"] {
+    for open in [
+        "allow-same-origin",
+        "allow-top",
+        "allow-popups",
+        "allow-forms",
+    ] {
         assert!(!policy.contains(open), "{policy}");
     }
     // The only `'self'` says who may show it. Nothing may be loaded from here.

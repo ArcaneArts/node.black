@@ -3,6 +3,7 @@
 
 use crate::drivers::{Known, Work};
 use crate::find::Found;
+use crate::outside::Owned;
 use crate::people::Me;
 use crate::{Inner, Tree, hold, ids, stored};
 use nbk_core::{Caller, Error, Hidden, Level, NodeId, Result, Target};
@@ -29,8 +30,24 @@ const LATER: [Duration; 2] = [Duration::from_secs(20), Duration::from_secs(10 * 
 /// How often to look again when something was saved in the meantime.
 const TRIES: usize = 20;
 
+/// What happens to a secret of a node.
+pub(crate) enum New {
+    /// It is removed.
+    Forget,
+    /// Somebody typed it, for these servers, or for the same as before.
+    Typed(Hidden, Option<Vec<String>>),
+    /// It went to a server for the first time, and belongs there from now on.
+    First(Hidden, String),
+}
+
 /// Something typed in a field that holds a secret, on its way to storage.
-pub(crate) type Typed = (String, Hidden);
+#[derive(Clone)]
+pub(crate) struct Typed {
+    pub name: String,
+    pub secret: Hidden,
+    /// The servers it went to while the driver tried it.
+    pub servers: Vec<String>,
+}
 
 /// What it takes to answer one request.
 struct Asked {
@@ -381,26 +398,35 @@ impl Inner {
             request: None,
             ..by.clone()
         };
-        for (name, secret) in typed {
-            self.set_secret(&by, node, name, Some(&secret))?;
+        for typed in typed {
+            let new = New::Typed(typed.secret, Some(typed.servers));
+            self.set_secret(&by, node, &typed.name, &new)?;
         }
         Ok(())
     }
 
-    pub fn set_secret(
-        &self,
-        by: &By,
-        node: &NodeId,
-        name: String,
-        secret: Option<&Hidden>,
-    ) -> Result<()> {
+    pub fn set_secret(&self, by: &By, node: &NodeId, name: &str, new: &New) -> Result<()> {
         for _ in 0..TRIES {
             let _along = self.along();
             let (place, entry) = self.place(node)?;
-            let secret = secret.map(|secret| Secret::new(secret.reveal()));
+            // Read after the revision, so that nobody's new password is lost.
+            let known = self.owned(node.as_str(), name)?;
+            let written = match new {
+                New::Forget => None,
+                New::Typed(secret, servers) => {
+                    let servers = servers.as_ref().unwrap_or(&known.servers);
+                    Some(Owned::write(secret, servers)?)
+                }
+                New::First(secret, server) => {
+                    if known.secret.as_ref() != Some(secret) || !known.servers.is_empty() {
+                        return Ok(());
+                    }
+                    Some(Owned::write(secret, std::slice::from_ref(server))?)
+                }
+            };
             let to = To::Secret {
-                name: name.clone(),
-                secret,
+                name: name.to_owned(),
+                secret: written.map(|secret| Secret::new(secret.reveal())),
             };
             match self.edit(&place, by, entry.rev, to) {
                 Err(Error::Conflict { .. }) => {}
@@ -427,6 +453,11 @@ impl Inner {
             return Err(Error::bad_input("name", why));
         }
         self.again(me, &at.place.id, Level::Admin)?;
-        self.set_secret(by, &at.place.id, ask.name.clone(), ask.secret.as_ref())
+        let new = match &ask.secret {
+            // A new password for the same servers.
+            Some(secret) => New::Typed(secret.clone(), None),
+            None => New::Forget,
+        };
+        self.set_secret(by, &at.place.id, &ask.name, &new)
     }
 }

@@ -392,4 +392,23 @@ async fn a_total_does_not_tell_what_is_hidden() {
     assert_eq!(total(stage.dana.clone(), "/work").await, 1010);
     // Sam's own folder is closed to Dana, and it is in here.
     assert_eq!(total(stage.dana.clone(), "/").await, json!(null));
+
+    // With "only this folder", what is in the folders in it does not count, and
+    // is not told either. Once those are open, there is nothing to hide.
+    let lee = stage.person("Lee").await;
+    let only = json!({ "ref": "/work", "user": "lee", "level": "read", "only_here": true });
+    stage.ok(&stage.dana, "share", only).await;
+    assert_eq!(total(lee.clone(), "/work").await, json!(null));
+    stage.share("/work/legal", "lee", "read").await;
+    let inside = stage
+        .ok(&stage.dana, "list", json!({ "ref": "/work" }))
+        .await;
+    for folder in inside["items"].as_array().unwrap() {
+        if folder["kind"] == "folder" {
+            stage
+                .share(folder["ref"].as_str().unwrap(), "lee", "read")
+                .await;
+        }
+    }
+    assert_eq!(total(lee, "/work").await, 1010);
 }

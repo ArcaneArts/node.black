@@ -5,6 +5,7 @@ import { beside, type Doing, type Entry, Problem, useAsk, useClient, useGoing } 
 import { type Editor, PageChanges, type Quote, TextEditor, weave } from '@node-black/editor';
 import { Canvas, Loading, NotHere, Nothing, say } from '@node-black/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { placeOf } from '../find/place.ts';
 import { useMe, useVisit } from '../setup.tsx';
 import { NodeCard, textHosts } from '../text.tsx';
 import { Changes } from './changes.tsx';
@@ -65,7 +66,7 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
   const [ready, setReady] = useState(false);
   const talks = useMemo(() => {
     const text = made.current?.text ?? start ?? '';
-    return marks.map(({ id, who, quote, at, from }) => ({ id, who, quote, at: at === 'look' ? nearest(text, quote, from) : at }));
+    return marks.map(({ id, who, quote, at, from }) => ({ id, who, quote, at: at === 'look' ? placeOf(text, quote, from) : at }));
   }, [marks, ready]);
 
   if (past) {
@@ -105,16 +106,6 @@ function exactly(bytes: Uint8Array): string | null {
   } catch {
     return null;
   }
-}
-
-/** The place of these words that is closest to where they were. */
-function nearest(text: string, quote: string, from: number): { from: number; to: number } | null {
-  let best = -1;
-  for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
-    if (best >= 0 && Math.abs(at - from) >= Math.abs(best - from)) break;
-    best = at;
-  }
-  return best < 0 ? null : { from: best, to: best + quote.length };
 }
 
 /** Saves what somebody types, and lets in what others typed. */

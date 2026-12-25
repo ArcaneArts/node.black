@@ -806,6 +806,10 @@ impl Inner {
                 if before.quota != at.place.bag.quota && self.runs_above(me, &at.place).is_err() {
                     return Ok(Err(Skip::NoAccess));
                 }
+                // Nor does an AI open the private network again.
+                if before.servers != at.place.bag.servers && self.needs_top(me).is_err() {
+                    return Ok(Err(Skip::NoAccess));
+                }
                 To::Settings(was("settings"))
             }
             _ => return Ok(Err(Skip::CannotBeUndone)),

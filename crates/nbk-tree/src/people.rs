@@ -51,7 +51,10 @@ impl Person {
     }
 
     pub fn zone(&self) -> String {
-        self.account.zone.clone().unwrap_or_else(|| "UTC".into())
+        self.account
+            .zone
+            .clone()
+            .unwrap_or_else(|| crate::zones::UTC.into())
     }
 
     fn connection(&self, id: &str) -> Option<&Conn> {
@@ -143,6 +146,7 @@ impl Me {
                 user: person.id.clone(),
                 connection: None,
                 really: None,
+                zone: None,
             },
             ai: person.account.avatar,
             person,
@@ -399,7 +403,9 @@ impl Inner {
     fn whoever(&self, caller: &Caller, late: bool) -> Result<Me> {
         let connection = caller.connection.as_deref();
         let Some(really) = &caller.really else {
-            return self.as_known(&caller.user, connection, late);
+            let mut me = self.as_known(&caller.user, connection, late)?;
+            me.caller.zone = caller.zone.clone();
+            return Ok(me);
         };
         // Admin at the top means that their connection has no limits either.
         self.needs_top(&self.as_known(really, connection, late)?)?;
@@ -439,6 +445,7 @@ impl Inner {
                 user: user.clone(),
                 connection: connection.as_ref().map(|c| c.id.clone()),
                 really: None,
+                zone: None,
             },
             ai: person.account.avatar || connection.as_ref().is_some_and(is_ai),
             person,
@@ -600,6 +607,7 @@ impl Inner {
             user,
             connection: Some(connection.clone()),
             really: None,
+            zone: None,
         };
         let me = match self.me(&caller) {
             // They have a real key, so they may know that it is no accident.
@@ -739,6 +747,8 @@ impl Inner {
             level,
             users: stored::id(USERS)?.into(),
             unseen: self.unseen(me)?,
+            zone: me.person.zone(),
+            zone_chosen: me.person.account.zone_chosen,
         })
     }
 
@@ -779,6 +789,7 @@ impl Inner {
             picture: None,
             email: None,
             zone: None,
+            zone_chosen: false,
             invited: None,
             connections: vec![],
             secrets: BTreeMap::new(),
@@ -843,6 +854,22 @@ impl Inner {
             }
         }
         let name = ask.name.as_deref().map(said_name).transpose()?;
+        // Nobody decides for somebody else where they are.
+        let zone = match ask.zone.as_deref() {
+            None => None,
+            Some(_) if !full => {
+                let needs = Level::Admin;
+                return Err(Error::NoAccess { needs });
+            }
+            Some(zone) => {
+                me.sets_zone()?;
+                Some(
+                    (!zone.is_empty())
+                        .then(|| crate::zones::check(zone))
+                        .transpose()?,
+                )
+            }
+        };
         let _alone = self.alone();
         let (place, entry) = self.place(&person.id)?;
         let edit = |to| Edit {
@@ -862,6 +889,13 @@ impl Inner {
         let mut bag = place.bag.clone();
         if let (Some(name), Some(account)) = (name, &mut bag.user) {
             account.name = name;
+        }
+        if let (Some(zone), Some(account)) = (zone, &mut bag.user) {
+            account.zone_chosen = zone.is_some();
+            // Without one it follows the device again, and this one is here.
+            let device = me.caller.zone.as_deref().and_then(crate::zones::known);
+            let device = device.filter(|_| me.id() == &person.id);
+            account.zone = zone.or(device).or(account.zone.take());
         }
         if bag != place.bag {
             edits.push(edit(To::Settings(bag.write()?)));

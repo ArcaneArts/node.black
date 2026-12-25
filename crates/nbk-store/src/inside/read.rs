@@ -1,6 +1,6 @@
 //! Questions to a node's own file.
 
-use super::revision;
+use super::{choice, revision};
 use crate::Result;
 use crate::central::read_json;
 use crate::types::{Seen, Usage};
@@ -41,7 +41,7 @@ fn path(field: &str) -> String {
 
 /// The value of a field, as SQLite sees it. Yes and no become 1 and 0, and a
 /// list becomes its text, which is how the contract orders them.
-fn value(field: &str) -> String {
+pub(super) fn value(field: &str) -> String {
     if field == ID {
         return "id".into();
     }
@@ -62,12 +62,15 @@ fn kind_of(field: &str) -> String {
 /// It starts with the type. An index for only one type would be smaller, but
 /// SQLite then prefers the primary key, and reads and sorts everything.
 pub(super) fn index(field: &str) -> String {
-    let name = format!("records by {field}").replace('"', "\"\"");
-    let value = value(field);
+    let (name, value) = (index_name(field).replace('"', "\"\""), value(field));
     format!("CREATE INDEX IF NOT EXISTS \"{name}\" ON records (kind, {value} COLLATE NOCASE, id)")
 }
 
-fn sql(value: &Value) -> Sql {
+pub(super) fn index_name(field: &str) -> String {
+    format!("records by {field}")
+}
+
+pub(super) fn sql(value: &Value) -> Sql {
     match value {
         Value::Null => Sql::Null,
         Value::Bool(yes) => i64::from(*yes).into(),
@@ -78,6 +81,20 @@ fn sql(value: &Value) -> Sql {
         Value::String(text) => text.clone().into(),
         other => other.to_string().into(),
     }
+}
+
+/// The JSON types a value is equal to, as SQLite calls them. Nothing is equal to
+/// null.
+fn types(value: &Value) -> Option<&'static str> {
+    Some(match value {
+        Value::Null => return None,
+        Value::Bool(true) => "'true'",
+        Value::Bool(false) => "'false'",
+        Value::Number(_) => "'integer', 'real'",
+        Value::String(_) => "'text'",
+        Value::Array(_) => "'array'",
+        Value::Object(_) => "'object'",
+    })
 }
 
 /// A statement being put together, with its values.
@@ -119,6 +136,31 @@ impl Question {
         }
     }
 
+    /// One of several values. The first part can use the index, which ignores
+    /// letter case. The rest says what matches exactly, for each type once.
+    fn one_of(&mut self, v: &str, t: &str, all: &Value) -> String {
+        let mut by_type: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for value in all.as_array().into_iter().flatten() {
+            if let Some(types) = types(value) {
+                self.values.push(sql(value));
+                let number = format!("?{}", self.values.len());
+                by_type.entry(types).or_default().push(number);
+            }
+        }
+        if by_type.is_empty() {
+            return "0".into();
+        }
+        let every: Vec<_> = by_type.values().flatten().cloned().collect();
+        let exact = by_type
+            .iter()
+            .map(|(types, some)| format!("({v} IN ({}) AND {t} IN ({types}))", some.join(", ")));
+        format!(
+            "({v} COLLATE NOCASE IN ({}) AND ({}))",
+            every.join(", "),
+            exact.collect::<Vec<_>>().join(" OR ")
+        )
+    }
+
     fn bind(&mut self, value: &Value) -> &'static str {
         self.values.push(sql(value));
         "?"
@@ -127,14 +169,8 @@ impl Question {
     /// Whether something equals a value exactly. `v` is the something and `t`
     /// its JSON type.
     fn equal(&mut self, v: &str, t: &str, value: &Value) -> String {
-        let types = match value {
-            Value::Null => return "0".into(),
-            Value::Bool(true) => "'true'",
-            Value::Bool(false) => "'false'",
-            Value::Number(_) => "'integer', 'real'",
-            Value::String(_) => "'text'",
-            Value::Array(_) => "'array'",
-            Value::Object(_) => "'object'",
+        let Some(types) = types(value) else {
+            return "0".into();
         };
         // The first comparison can use the index, which ignores letter case.
         let (a, b) = (self.bind(value), self.bind(value));
@@ -158,12 +194,7 @@ impl Question {
             Is::There => format!("{v} >= -9e999 COLLATE NOCASE"),
             Is::Equal => self.equal(&v, &t, &only.value),
             Is::Not => format!("NOT ifnull({}, 0)", self.equal(&v, &t, &only.value)),
-            Is::OneOf => {
-                let all = only.value.as_array().into_iter().flatten();
-                let mut any: Vec<_> = all.map(|one| self.equal(&v, &t, one)).collect();
-                any.push("0".into());
-                format!("({})", any.join(" OR "))
-            }
+            Is::OneOf => self.one_of(&v, &t, &only.value),
             Is::Below | Is::AtLeast => {
                 let types = match &only.value {
                     Value::Null => return "0".into(),
@@ -229,7 +260,7 @@ impl Question {
 }
 
 /// The statement for a query, and its values.
-pub(super) fn question(query: &Query) -> (String, Vec<Sql>) {
+pub(super) fn question(conn: &Connection, query: &Query) -> Result<(String, Vec<Sql>)> {
     let mut q = Question::new(query);
     if let Some(place) = &query.after {
         q.after(query, place);
@@ -250,11 +281,12 @@ pub(super) fn question(query: &Query) -> (String, Vec<Sql>) {
     q.values
         .push(i64::try_from(query.limit).unwrap_or(i64::MAX).into());
     let sql = format!(
-        "SELECT id, fields FROM records WHERE {} ORDER BY {} LIMIT ?",
+        "SELECT id, fields FROM records {} WHERE {} ORDER BY {} LIMIT ?",
+        choice::choose(conn, query, true)?,
         q.tests.join(" AND "),
         order.join(", ")
     );
-    (sql, q.values)
+    Ok((sql, q.values))
 }
 
 /// Counts what a query finds, for each value of a field or all together.
@@ -273,7 +305,8 @@ pub(super) fn tally(
         let number = format!("{t} IN ('integer', 'real')");
         sql += &format!(", total(CASE WHEN {number} THEN {v} END)");
     }
-    sql += &format!(" FROM records WHERE {}", q.tests.join(" AND "));
+    let by_index = choice::choose(conn, query, false)?;
+    sql += &format!(" FROM records {by_index} WHERE {}", q.tests.join(" AND "));
     if group.is_some() {
         sql += " GROUP BY 1";
     }
@@ -295,7 +328,7 @@ pub(super) fn tally(
 }
 
 pub(super) fn records(conn: &Connection, query: &Query) -> Result<Seen<Vec<Record>>> {
-    let (sql, values) = question(query);
+    let (sql, values) = question(conn, query)?;
     let mut find = conn.prepare_cached(&sql)?;
     let mut found = find.query(params_from_iter(values))?;
     let mut it = Vec::new();

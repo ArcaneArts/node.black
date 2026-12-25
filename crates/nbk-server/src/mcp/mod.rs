@@ -12,6 +12,7 @@ mod tools;
 mod words;
 
 use crate::arriving::Arriving;
+use crate::connect;
 use crate::door::Door;
 use crate::origin;
 use crate::reply::{Fail, is_out, json};
@@ -134,7 +135,14 @@ async fn answer(door: &Door, avatar: Option<&str>, request: Request) -> Response
     // Before anything is read, so that strangers cannot make us read a lot.
     let (caller, me) = match enter(door, avatar, &parts).await {
         Ok(found) => found,
-        Err(no) => return no.send(None),
+        Err(no) => {
+            let mut out = no.send(None);
+            if out.status() == StatusCode::UNAUTHORIZED {
+                let how = connect::how_to_get_in(door, &parts, avatar);
+                out.headers_mut().insert(header::WWW_AUTHENTICATE, how);
+            }
+            return out;
+        }
     };
     let bytes = match Arriving(body).small().await {
         Ok(bytes) => bytes,

@@ -110,7 +110,9 @@ impl Web {
             }
             Some(file) => Ok(answer(file, headers, "no-cache", false)),
             // A script that is gone must not turn into a page.
-            None if name.starts_with("assets/") || name.starts_with("frames/") => Err(Error::not_found(uri.path()).into()),
+            None if name.starts_with("assets/") || name.starts_with("frames/") => {
+                Err(Error::not_found(uri.path()).into())
+            }
             None => Ok(page(self.0.get("index.html"))),
         }
     }

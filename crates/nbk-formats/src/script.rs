@@ -125,8 +125,14 @@ mod tests {
             ("throw new Error('sunk')", "sunk"),
             ("(function f() { return f() + 1; })()", "stack"),
             ("'x'.repeat(2 ** 29) + 'y'", ""),
-            ("const a = []; for (;;) a.push(new Array(1000).fill(1));", ""),
-            ("(function f() { Promise.resolve().then(f); })()", "never ends"),
+            (
+                "const a = []; for (;;) a.push(new Array(1000).fill(1));",
+                "",
+            ),
+            (
+                "(function f() { Promise.resolve().then(f); })()",
+                "never ends",
+            ),
             ("for (;;) {}", "never ends"),
             ("(", ""),
         ] {

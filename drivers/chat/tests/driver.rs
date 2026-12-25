@@ -63,6 +63,14 @@ async fn keeps_the_contract() {
     let text = "Hi [@Dana](node:dana), @everyone 🎂\n\n---\nfrom: nobody\n\n```rust\nfn main() {}\n```\n> old\n\nsee node:k29x#event/ev1";
     let steps = |last: (&'static str, Value)| {
         vec![
+            (
+                "bring_in",
+                json!({ "service": "Slack", "messages": [
+                    { "id": "00000001", "name": "Kim Park", "at": 1, "text": "hello", "edited": 5,
+                      "reactions": [{ "emoji": "👍", "count": 2, "names": ["Lena Ortiz"] }] },
+                    { "id": "00000002", "name": "Lena Ortiz", "at": 2, "text": "hi", "thread": "00000001" },
+                ] }),
+            ),
             ("send", json!({ "text": text, "id": "aaaaaaaa1" })),
             (
                 "send",
@@ -995,4 +1003,28 @@ fn the_manifest_for_the_web_is_this_one() {
     let there = std::fs::read_to_string(path).unwrap_or_default();
     let how = "run WRITE_MANIFEST=1 cargo test -p nbk-chat manifest";
     assert!(there == mine, "it is out of date: {how}");
+}
+
+/// A phone that was offline sends a message, an answer to it and a reaction in
+/// one go.
+#[tokio::test]
+async fn a_message_and_its_answer_can_arrive_together() {
+    let rig = channel().await;
+    let first = say(&rig, "dana", "before").await;
+    let new = |id: &str, n: i64| {
+        let mut one = message(&rig, &first).with("n", n).with("text", id);
+        one.id = id.to_owned();
+        one
+    };
+    let mut answer = new("answer001", 3).with("thread", "question1");
+    answer.fields.remove("line");
+    let answer = answer.with("spot", "question1/000000000003");
+    let cx = rig.cx("dana", Level::Write);
+    let edit = |after: Record| Edit {
+        before: None,
+        after: Some(after),
+    };
+    let edits = [edit(new("question1", 2).with("line", 2)), edit(answer)];
+    assert_eq!(Chat.check(&cx, &edits).await, Ok(()));
+    assert!(Chat.check(&cx, &edits[1..]).await.is_err());
 }

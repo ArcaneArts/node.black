@@ -64,6 +64,15 @@ fn most(limit: usize) -> i64 {
     i64::try_from(limit).unwrap_or(i64::MAX)
 }
 
+fn by_name(after: bool) -> String {
+    let and = if after {
+        "AND name_key > ?3"
+    } else {
+        "AND ?3 IS NULL"
+    };
+    format!("WHERE parent = ?1 AND trashed IS NULL {and} ORDER BY name_key LIMIT ?2")
+}
+
 /// What is in a node and not in the trash, sorted by name.
 pub(crate) fn children(
     conn: &Connection,
@@ -71,18 +80,16 @@ pub(crate) fn children(
     after: Option<&str>,
     limit: usize,
 ) -> Result<Vec<Entry>> {
-    let and = if after.is_some() {
-        "AND name_key > ?3"
-    } else {
-        "AND ?3 IS NULL"
-    };
-    let sql = format!("WHERE parent = ?1 AND trashed IS NULL {and} ORDER BY name_key LIMIT ?2");
+    let sql = by_name(after.is_some());
     let found = entries(conn, &sql, params![node, most(limit), after.map(name_key)])?;
     if found.is_empty() {
         entry(conn, node)?; // An error if there is no such node.
     }
     Ok(found)
 }
+
+const IN_A_NODE: &str = "WHERE parent = ?1 AND id > ?2 ORDER BY id LIMIT ?3";
+const OF_A_KIND: &str = "WHERE kind = ?1 AND id > ?2 AND trashed IS NULL ORDER BY id LIMIT ?3";
 
 /// Everything in a node, also what is in the trash, sorted by ID.
 pub(crate) fn all_children(
@@ -91,8 +98,36 @@ pub(crate) fn all_children(
     after: Option<&str>,
     limit: usize,
 ) -> Result<Vec<Entry>> {
-    let sql = "WHERE parent = ?1 AND id > ?2 ORDER BY id LIMIT ?3";
-    entries(conn, sql, params![node, after.unwrap_or(""), most(limit)])
+    let after = after.unwrap_or("");
+    entries(conn, IN_A_NODE, params![node, after, most(limit)])
+}
+
+/// The question for what is of so many kinds, which come after the first three
+/// values.
+fn of_kinds_in(kinds: usize) -> String {
+    let kinds: Vec<_> = (4..4 + kinds).map(|n| format!("?{n}")).collect();
+    let kinds = kinds.join(", ");
+    format!(
+        "SELECT id FROM nodes WHERE parent = ?1 AND id > ?2 AND kind IN ({kinds})
+         ORDER BY id LIMIT ?3"
+    )
+}
+
+/// The IDs of what is in a node and of some kinds, also what is in the trash.
+pub(crate) fn ids_in(
+    conn: &Connection,
+    node: &str,
+    kinds: &[&str],
+    after: Option<&str>,
+    limit: usize,
+) -> Result<Vec<String>> {
+    let mut find = conn.prepare_cached(&of_kinds_in(kinds.len()))?;
+    let (after, limit) = (after.unwrap_or("").to_owned(), most(limit));
+    let mut values: Vec<rusqlite::types::Value> =
+        vec![node.to_owned().into(), after.into(), limit.into()];
+    values.extend(kinds.iter().map(|kind| (*kind).to_owned().into()));
+    let found = find.query_map(rusqlite::params_from_iter(values), |r| r.get(0))?;
+    Ok(found.collect::<rusqlite::Result<_>>()?)
 }
 
 pub(crate) fn child(conn: &Connection, node: &str, name: &str) -> Result<Option<Entry>> {
@@ -125,9 +160,8 @@ pub(crate) fn of_kinds(
     let mut found = Vec::new();
     for kind in kinds.into_iter().filter(|kind| *kind >= from) {
         let after = if kind == from { after } else { "" };
-        let sql = "WHERE kind = ?1 AND id > ?2 AND trashed IS NULL ORDER BY id LIMIT ?3";
         let missing = most(limit - found.len());
-        found.extend(entries(conn, sql, params![kind, after, missing])?);
+        found.extend(entries(conn, OF_A_KIND, params![kind, after, missing])?);
         if found.len() >= limit {
             break;
         }
@@ -342,4 +376,39 @@ pub(crate) fn measured(conn: &Connection, node: &str, bytes: u64) -> Result<()> 
             .execute(params![node, bytes as i64])?;
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::layout::LAYOUT;
+    use super::*;
+    use crate::db::Step;
+
+    /// A page has to cost as much as a page, however long the list is. If SQLite
+    /// sorts, it has read the whole list first, and does so again for the next.
+    #[test]
+    fn no_page_reads_the_whole_list() {
+        let conn = Connection::open_in_memory().unwrap();
+        for step in LAYOUT.steps {
+            match step {
+                Step::Sql(sql) => conn.execute_batch(sql).unwrap(),
+                Step::Code(code) => code(&conn).unwrap(),
+            }
+        }
+        let entries = [IN_A_NODE, OF_A_KIND, &by_name(false), &by_name(true)];
+        let entries = entries.map(|sql| format!("{ENTRY} {sql}"));
+        for sql in entries.iter().chain([&of_kinds_in(2)]) {
+            let sql = format!("EXPLAIN QUERY PLAN {sql}");
+            let mut plan = conn.prepare(&sql).unwrap();
+            let values = vec![rusqlite::types::Null; plan.parameter_count()];
+            let steps = plan.query_map(rusqlite::params_from_iter(values), |r| r.get(3));
+            let steps: Vec<String> = steps.unwrap().collect::<rusqlite::Result<_>>().unwrap();
+            assert!(steps[0].contains("SEARCH nodes USING"), "{sql}: {steps:?}");
+            let sorts = steps.iter().any(|step| step.contains("TEMP B-TREE"));
+            assert!(!sorts, "{sql}: {steps:?}");
+            // Whoever only wants to know about folders does not read the files.
+            let covers = steps[0].contains("COVERING INDEX");
+            assert!(covers || sql.contains("LEFT JOIN"), "{sql}: {steps:?}");
+        }
+    }
 }

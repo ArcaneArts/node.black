@@ -88,7 +88,15 @@ async fn it_sees_what_the_person_can_open_and_no_more() {
     assert_eq!(seen["items"][0]["fields"]["title"], "a boat");
     let seen = ask(&stage, &sam, &window, "see", "query", things(&closed)).await;
     assert_eq!(seen, "closed");
-    let seen = ask(&stage, &stage.dana, &window, "see", "query", things(&closed)).await;
+    let seen = ask(
+        &stage,
+        &stage.dana,
+        &window,
+        "see",
+        "query",
+        things(&closed),
+    )
+    .await;
     assert_eq!(seen["items"][0]["fields"]["title"], "a boat");
 }
 
@@ -100,15 +108,27 @@ async fn nothing_changes_while_it_looks() {
         found["items"].as_array().map(Vec::len)
     };
     for (op, with) in [
-        ("call", json!({ "ref": open, "action": "add", "input": { "title": "another" } })),
-        ("create", json!({ "in": "/", "name": "new", "kind": "folder" })),
+        (
+            "call",
+            json!({ "ref": open, "action": "add", "input": { "title": "another" } }),
+        ),
+        (
+            "create",
+            json!({ "in": "/", "name": "new", "kind": "folder" }),
+        ),
         ("trash", json!({ "ref": open })),
-        ("share", json!({ "ref": window, "user": "sam", "level": "admin" })),
+        (
+            "share",
+            json!({ "ref": window, "user": "sam", "level": "admin" }),
+        ),
         ("see_notices", json!({})),
         ("watch", json!({})),
         ("fly", json!({})),
         // One that looks at one that looks would never end.
-        ("call", json!({ "ref": window, "action": "see", "input": { "op": "me" } })),
+        (
+            "call",
+            json!({ "ref": window, "action": "see", "input": { "op": "me" } }),
+        ),
     ] {
         let seen = ask(&stage, &sam, &window, "see", op, with.clone()).await;
         assert!(seen.is_string(), "{op} {with} gave {seen}");
