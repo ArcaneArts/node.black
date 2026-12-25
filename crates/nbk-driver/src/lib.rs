@@ -107,8 +107,9 @@ pub trait Driver: Send + Sync + 'static {
     /// Undo asks too, with nobody as the caller. So a rule about who may do
     /// something should let nobody through, and a rule about what is valid
     /// should not. Before that, it asks as whoever takes the change back, and
-    /// [`Error::NoAccess`] means that they may not. An Admin of the node may take
-    /// back anything.
+    /// [`Error::NoAccess`] means that they may not. Any other error means that it
+    /// is not valid, and does not stop them. So ask first whose it is, and then
+    /// whether it is valid. An Admin of the node may take back anything.
     async fn check(&self, _cx: &Cx, _edits: &[Edit]) -> Result<()> {
         Ok(())
     }

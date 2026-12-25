@@ -170,14 +170,36 @@ impl Me {
     /// What they may do somewhere, with the limits of their connection.
     pub fn level(&self, place: &Place) -> Option<Level> {
         let level = place.reach(self.id()).here.level(self.now);
+        let level = self.capped(level, place.up().map(|p| &p.id));
+        self.least(level, |other| other.level(place))
+    }
+
+    /// What they would have at something if it was in another folder, such as the
+    /// one it came from.
+    pub fn level_in(&self, place: &Place, folder: &Place) -> Option<Level> {
+        let level = place.reach_in(folder, self.id()).here.level(self.now);
+        let way = folder.up().map(|p| &p.id);
+        let level = self.capped(level, std::iter::once(&place.id).chain(way));
+        self.least(level, |other| other.level_in(place, folder))
+    }
+
+    /// No more than any of the others who are behind this.
+    fn least(&self, level: Option<Level>, of: impl Fn(&Self) -> Option<Level>) -> Option<Level> {
+        self.also.iter().map(of).fold(level, Option::min)
+    }
+
+    /// No more than what they came through may have. `way` leads up from where
+    /// this is.
+    fn capped<'a>(
+        &self,
+        level: Option<Level>,
+        way: impl IntoIterator<Item = &'a NodeId>,
+    ) -> Option<Level> {
         let Some(connection) = &self.connection else {
             return level;
         };
         let on_a_person = self.ai && !self.person.account.avatar;
-        let way = place.up().map(|p| &p.id);
-        let level = connection.limits.cap(level, on_a_person, way);
-        let others = self.also.iter().map(|other| other.level(place));
-        others.fold(level, Option::min)
+        connection.limits.cap(level, on_a_person, way)
     }
 
     /// Whether something is there for them now. What is in the trash is gone for

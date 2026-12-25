@@ -522,8 +522,22 @@ impl Driver for Lists {
         Ok(mark.and_then(|mark| mark.number("at")) != Some(-1))
     }
 
-    async fn check(&self, _cx: &Cx, edits: &[Edit]) -> Did<()> {
+    /// Only an Admin puts in what is "stale" or "reserved". It stops at the first
+    /// one, and only for the second it says that this is about access.
+    async fn check(&self, cx: &Cx, edits: &[Edit]) -> Did<()> {
         let mut after = edits.iter().filter_map(|edit| edit.after.as_ref());
+        if cx.caller.user.is_some() && cx.caller.level < Level::Admin {
+            for record in after.clone() {
+                match record.text("title") {
+                    "stale" => return Err(nbk_driver::Error::bad_input("title", "is old")),
+                    "reserved" => {
+                        let needs = Level::Admin;
+                        return Err(nbk_driver::Error::NoAccess { needs });
+                    }
+                    _ => {}
+                }
+            }
+        }
         match after.any(|record| record.text("title") == "forbidden") {
             true => Err(nbk_driver::Error::bad_input("title", "is forbidden")),
             false => Ok(()),

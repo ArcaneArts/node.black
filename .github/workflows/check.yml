@@ -58,3 +58,6 @@ jobs:
         run: pnpm install --frozen-lockfile && pnpm exec playwright install $WITH_DEPS chromium
       - if: runner.os == 'Linux'
         run: pnpm --dir apps/web check:server
+      # Memory is not given back by itself.
+      - if: ${{ always() && runner.environment != 'github-hosted' }}
+        run: rm -rf "/dev/shm/nbk-${RUNNER_NAME:?}"
