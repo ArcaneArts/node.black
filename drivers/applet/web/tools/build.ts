@@ -3,6 +3,7 @@
 // its Vite config, and the page is at `/frames/applet.html`.
 
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { build, type Plugin, type Rollup } from 'vite';
@@ -49,7 +50,7 @@ export async function frame(kit?: string): Promise<string> {
   const { code, css } = await pack(at('../src/frame/frame.tsx'), 'frame', { __KIT__: JSON.stringify(kit ?? await kitForWorker()) });
   // Neither may end the tag it is in.
   const script = code.replace(/<(\/script|script|!--)/gi, '\\x3C$1');
-  const style = css.replace(/<\//g, '<\\/');
+  const style = `${css}${readFileSync(at('./frame.css'), 'utf8')}`.replace(/<\//g, '<\\/');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy(script)}"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>App</title><style>${style}</style></head><body><div id="root"></div><script>${script}</script></body></html>`;
 }
 

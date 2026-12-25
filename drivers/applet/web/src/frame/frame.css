@@ -1,7 +1,0 @@
-/* The room around what an app draws. The components bring everything else. */
-html, body { background: transparent; }
-body { overflow: auto; }
-#root { height: auto; min-height: 100%; }
-.app-page { display: grid; align-content: start; gap: 22px; max-width: 860px; margin: 0 auto; padding: 8px 20px 48px; }
-.app-page > * { min-width: 0; }
-@media (max-width: 640px) { .app-page { padding: 4px 14px 40px; gap: 18px; } }

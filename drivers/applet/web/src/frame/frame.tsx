@@ -12,7 +12,6 @@ import { NAMES } from '../kit/parts.ts';
 import type { Person } from '../kit/kit.ts';
 import type { FromWorker, ToWorker } from '../kit/worker.ts';
 import { Drawn, type Press } from './draw.tsx';
-import './frame.css';
 
 /** The kit for the worker, put in here as text when the frame is built. */
 declare const __KIT__: string;
@@ -94,10 +93,8 @@ function App({ open, theme, port }: { open: Open; theme: Theme; port: MessagePor
   }, [open]);
   return (
     <Ui host={host} theme={theme}>
-      <main className="app-page">
-        {broken !== null && <Strip tone="trouble" title="This app has a mistake in it.">{broken}</Strip>}
-        {tree === null ? broken === null && <Loading /> : <Drawn tree={tree} press={(fn, given) => press.now(fn, given)} people={ids} />}
-      </main>
+      {broken !== null && <Strip tone="trouble" title="This app has a mistake in it.">{broken}</Strip>}
+      {tree === null ? broken === null && <Loading /> : <Drawn tree={tree} press={(fn, given) => press.now(fn, given)} people={ids} />}
     </Ui>
   );
 }

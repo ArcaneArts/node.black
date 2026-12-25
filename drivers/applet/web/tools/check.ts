@@ -72,7 +72,7 @@ async function open(page: Page, message: object, address = `/${PAGE}`): Promise<
     box.src = address;
     document.body.append(box);
   }, { address, message });
-  const inside = page.frameLocator('iframe').locator('.app-page');
+  const inside = page.frameLocator('iframe').locator('#root');
   await inside.locator('> :not(.nb-loading)').first().waitFor({ timeout: 5000 }).catch(() => {});
   return (await inside.textContent({ timeout: 2000 }).catch(() => null)) ?? '(nothing)';
 }
@@ -95,7 +95,7 @@ await one('an app that does nothing wrong', async (page) => {
   const shown = await open(page, { code });
   if (!shown.includes('Count 1')) throw new Error(`shows ${shown}`);
   await page.frameLocator('iframe').getByRole('button', { name: 'More' }).click();
-  await page.frameLocator('iframe').locator('.app-page', { hasText: 'Count 2' }).waitFor({ timeout: 4000 });
+  await page.frameLocator('iframe').locator('#root', { hasText: 'Count 2' }).waitFor({ timeout: 4000 });
   const inside = page.frames()[1]!;
   const origin = await inside.evaluate(() => ({ origin: self.origin, cookie: (() => { try { return document.cookie; } catch { return 'refused'; } })() }));
   if (origin.origin !== 'null' || !['', 'refused'].includes(origin.cookie)) throw new Error(`has the origin ${origin.origin} and the cookie ${origin.cookie}`);

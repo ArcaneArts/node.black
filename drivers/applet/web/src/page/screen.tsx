@@ -2,9 +2,9 @@
 // the locked frame it runs in.
 
 import { type KindScreen, NodeScreen, TextPage, useDevice, useKinds, useMe, useVersions } from '@node-black/app';
-import { type Entry, useAsk, useAskAll, useList } from '@node-black/client';
+import { type Entry, useAsk, useAskAll, useDo, useList } from '@node-black/client';
 import { Act, ActRow, Headline, List, Loading, Nothing, Section, Strip, Strong, Text, useWords } from '@node-black/ui';
-import { Code, Play, ShieldOff } from 'lucide-react';
+import { AppWindow, Code, Play, ShieldOff } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { canChange, type Place } from '../kit/plan.ts';
 import { type App, readApp } from '../kit/read.ts';
@@ -32,6 +32,7 @@ function Opened({ node, show }: { node: Entry; show: { label: string; icon: type
   const text = data?.text;
   const it = useMemo(() => (typeof text === 'string' ? read(text) : null), [text]);
   const tools = <Act quiet do={show} />;
+  if (text?.trim() === '') return <NodeScreen node={node} tools={tools}><Empty node={node} /></NodeScreen>;
   if (!it || 'wrong' in it) {
     return (
       <NodeScreen node={node} tools={tools}>
@@ -40,6 +41,28 @@ function Opened({ node, show }: { node: Entry; show: { label: string; icon: type
     );
   }
   return <Asking node={node} app={it.app} rev={data?.rev ?? node.rev ?? 0} tools={tools} />;
+}
+
+const FIRST = `export default function App() {
+  const [count, setCount] = useState(0);
+  return (
+    <>
+      <Headline><Strong>{count}</Strong> boats counted.</Headline>
+      <Act main label="Count one" icon="plus" does={() => setCount(count + 1)} />
+    </>
+  );
+}
+`;
+
+/** Somebody made it by hand, and has yet to say what it should do. */
+function Empty({ node }: { node: Entry }) {
+  const act = useDo();
+  const can = node.level === 'write' || node.level === 'admin';
+  return (
+    <Nothing icon={AppWindow} title="There is nothing in this app yet" {...(can && { act: { label: 'Start with an example', icon: Play, does: () => { act('write', { ref: node.ref, text: FIRST }); } } })}>
+      Tell your AI what it should do, and that it is called “{node.name}”. It finds out by itself how to write one.
+    </Nothing>
+  );
 }
 
 function Asking({ node, app, rev, tools }: { node: Entry; app: App; rev: number; tools: React.ReactNode }) {
