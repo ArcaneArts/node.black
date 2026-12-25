@@ -86,6 +86,8 @@ async fn no_value_breaks_an_operation() {
         "resolve" => json!({ "ref": board, "thread": "x", "on": true }),
         "arrive" | "leave" => json!({ "ref": board, "screen": "1" }),
         "signal" => json!({ "ref": board, "message": "typing" }),
+        "join_call" => json!({ "ref": board, "screen": "1" }),
+        "signal_call" => json!({ "ref": board, "screen": "1", "to": "1" }),
         "search" => json!({ "text": "x" }),
         "read_notice" => json!({ "id": "1" }),
         _ => json!({ "ref": board }),
