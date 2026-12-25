@@ -8,8 +8,15 @@ struct Notice: Codable {
   let title: String
   let body: String?
   let link: String?
+  /// On the list, without a sound.
+  var quiet: Bool? = nil
 }
 struct AllNotices: Decodable { let all: [Notice] }
+/// `News` in `news.rs`.
+struct News: Decodable {
+  let tell: [Notice]
+  let remind: [Notice]?
+}
 
 /// Notices, now and at a time.
 class Notices: NSObject, UNUserNotificationCenterDelegate {
@@ -49,11 +56,22 @@ class Notices: NSObject, UNUserNotificationCenterDelegate {
 
   func tell(_ one: Notice, _ done: @escaping (Error?) -> Void) { center.add(request(one, nil), withCompletionHandler: done) }
 
+  static let found = FileManager.default.temporaryDirectory.appendingPathComponent("tell.json")
+  /// What work in the background found on the server. `work.rs` leaves it in a file.
+  func tellFound() {
+    guard let data = try? Data(contentsOf: Self.found) else { return }
+    try? FileManager.default.removeItem(at: Self.found)
+    guard let news = try? JSONDecoder().decode(News.self, from: data) else { return }
+    for one in news.tell { tell(one) { _ in } }
+    // Without an answer the phone keeps what it has.
+    if let all = news.remind { try? remind(all) }
+  }
+
   private func request(_ one: Notice, _ trigger: UNNotificationTrigger?) -> UNNotificationRequest {
     let content = UNMutableNotificationContent()
     content.title = one.title
     content.body = one.body ?? ""
-    content.sound = .default
+    if one.quiet == true { content.interruptionLevel = .passive } else { content.sound = .default }
     content.userInfo = ["link": one.link ?? ""]
     return UNNotificationRequest(identifier: one.id, content: content, trigger: trigger)
   }

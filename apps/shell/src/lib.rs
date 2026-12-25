@@ -1,11 +1,14 @@
 //! What every node.black app shares: its window, its tray, and the Rust that keeps working when
 //! no window is open. An app adds a name, an icon and a few words about itself. See `docs/APPS.md`.
 
+mod clock;
 #[cfg(desktop)]
 mod desktop;
 mod handed;
 mod line;
 mod links;
+#[cfg_attr(desktop, allow(dead_code))]
+mod news;
 #[cfg(debug_assertions)]
 mod ours;
 #[cfg_attr(desktop, allow(dead_code))]
