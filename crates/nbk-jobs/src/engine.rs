@@ -73,10 +73,21 @@ pub(crate) fn waiting_until(state: State, due: Time, now: Time, first: bool) -> 
     (state == State::Waiting && !first && due > now).then_some(due)
 }
 
+/// Ends everything that goes on when nobody looks after jobs any more.
+struct Ending(Arc<Inner>);
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        self.0.ending.send_replace(true);
+    }
+}
+
 impl Jobs {
     /// Gives out jobs, for as long as the program runs. Start it once.
     pub async fn tend(&self) {
         let it = &self.0;
+        it.ending.send_replace(false);
+        let _end = Ending(it.clone());
         let mut news = it.dials.listen();
         if let Err(e) = it.recover() {
             (it.trouble)(&e.to_string());
@@ -142,7 +153,7 @@ impl Inner {
             };
             let live = self.goes_live(&job, turn.turn, &turn.computer);
             let (it, began) = (self.clone(), turn.began);
-            tokio::spawn(async move { it.attend_again(job, live, began).await });
+            self.until_the_end(async move { it.attend_again(job, live, began).await });
         }
         Ok(())
     }
@@ -213,7 +224,7 @@ impl Inner {
                     let live = self.goes_live(&job, turn, &here.node);
                     self.tree().ring_job(&job.node, &job.id);
                     let it = self.clone();
-                    tokio::spawn(async move { it.attend(job, live, here).await });
+                    self.until_the_end(async move { it.attend(job, live, here).await });
                 }
                 Err(why) => {
                     if self.store.waits_because(&job.id, why)? {

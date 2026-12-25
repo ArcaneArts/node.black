@@ -72,6 +72,10 @@ pub enum Error {
     /// The two are too far apart in their versions.
     #[error("the other side speaks version {0} of the protocol, and this one {SPEAKS}")]
     Version(u8),
+    /// The other side let go of one stream without a word, such as because it is
+    /// ending. Whether what it was for should end as well, nobody said.
+    #[error("nobody is there any more")]
+    Left,
     /// The other side ended one stream, and said why.
     #[error("{0}")]
     Stopped(String),

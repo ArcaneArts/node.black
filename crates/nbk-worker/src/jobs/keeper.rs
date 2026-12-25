@@ -230,7 +230,9 @@ fn stopped(stop: &Stop, limit: Duration) -> Ended {
     Ended {
         code: None,
         why: Some(match stop {
-            Stop::LetGo | Stop::Now => "it was ended".into(),
+            // Whoever wanted it to end says why themselves. So this is only read if
+            // there is nobody left to do that.
+            Stop::LetGo | Stop::Now => "the program on the computer ended in the middle of it".into(),
             Stop::TooLong => format!("it took longer than {} seconds", limit.as_secs()),
         }),
         too_long: *stop == Stop::TooLong,

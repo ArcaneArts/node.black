@@ -12,6 +12,7 @@
     "check": "vite build --logLevel warn --mode made-up && node tools/check.ts",
     "dev:server": "vite --port 5182",
     "check:server": "vite build --logLevel warn && node tools/check-server.ts && node tools/check-word.ts",
+    "check:computers": "vite build --logLevel warn && node tools/check-computers.ts",
     "check:server-mail": "vite build --logLevel warn && node tools/check-server-mail.ts",
     "check:word": "vite build --logLevel warn && node tools/check-word.ts"
   },
@@ -20,6 +21,7 @@
     "@node-black/calendar-web": "workspace:*",
     "@node-black/chat-web": "workspace:*",
     "@node-black/client": "workspace:*",
+    "@node-black/computer-web": "workspace:*",
     "@node-black/files-web": "workspace:*",
     "@node-black/import": "workspace:*",
     "@node-black/mail-web": "workspace:*",

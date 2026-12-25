@@ -23,12 +23,21 @@ pub const GRACE: i64 = 90_000;
 /// How long anything may really take. The machine that runs this is busy.
 const PATIENCE: Duration = Duration::from_secs(30);
 
+/// What goes on by itself, until this is dropped.
+struct Tending(Vec<AbortHandle>);
+
+impl Drop for Tending {
+    fn drop(&mut self) {
+        self.0.iter().for_each(AbortHandle::abort);
+    }
+}
+
 pub struct Stage {
     pub jobs: Jobs,
     pub dials: Dials,
     pub dana: Caller,
     clock: Arc<AtomicI64>,
-    tending: Vec<AbortHandle>,
+    tending: Tending,
     folder: tempfile::TempDir,
 }
 
@@ -97,7 +106,7 @@ impl Stage {
             dials,
             dana,
             clock,
-            tending: vec![],
+            tending: Tending(vec![]),
             folder,
         };
         stage.tend();
@@ -108,10 +117,10 @@ impl Stage {
     fn tend(&mut self) {
         let jobs = self.jobs.clone();
         let tree = self.dials.tree().clone();
-        self.tending = vec![
+        self.tending = Tending(vec![
             tokio::spawn(async move { jobs.tend().await }).abort_handle(),
             tokio::spawn(async move { tree.tend().await }).abort_handle(),
-        ];
+        ]);
     }
 
     /// Ends the server and starts it again.
@@ -124,7 +133,7 @@ impl Stage {
             tending,
             folder,
         } = self;
-        tending.iter().for_each(AbortHandle::abort);
+        drop(tending);
         for here in dials.all_here() {
             here.link.hang_up();
         }
@@ -137,7 +146,7 @@ impl Stage {
             dials,
             dana,
             clock,
-            tending: vec![],
+            tending: Tending(vec![]),
             folder,
         };
         stage.tend();
@@ -251,6 +260,24 @@ impl Stage {
         here
     }
 
+    /// Somebody pulls the plug of a computer. Comes back once the server knows.
+    pub async fn vanishes(&self, computer: Computer) -> Gone {
+        computer.link.hang_up();
+        loop {
+            let now = self.ok(&self.dana, "programs", json!({ "ref": computer.at })).await;
+            if now[0]["here"] == false {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        Gone {
+            at: computer.at,
+            key: computer.key,
+            server: computer.server,
+            hello: computer.hello,
+        }
+    }
+
     /// The same computer dials in again, and says what it still has.
     pub async fn back(&self, gone: Gone, jobs: Vec<Having>) -> Computer {
         let Gone { at, key, server, hello } = gone;
@@ -259,11 +286,6 @@ impl Stage {
     }
 }
 
-impl Drop for Stage {
-    fn drop(&mut self) {
-        self.tending.iter().for_each(AbortHandle::abort);
-    }
-}
 
 /// What a computer says that takes everything.
 pub fn hello(cores: u32) -> Hello {
@@ -330,22 +352,6 @@ impl Computer {
             heard,
             hello,
         }
-    }
-
-    /// Somebody pulls the plug.
-    pub fn vanish(self) -> Gone {
-        self.link.hang_up();
-        Gone {
-            at: self.at,
-            key: self.key,
-            server: self.server,
-            hello: self.hello,
-        }
-    }
-
-    pub async fn says(&mut self, hello: Hello) {
-        self.link.say(&hello).await.unwrap();
-        self.hello = hello;
     }
 
     /// The next thing the server wants, if it wants something soon.

@@ -11,7 +11,7 @@ use crate::{Error, LARGEST, Pipe, Public, Result, Shaken};
 use bytes::Bytes;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde_json::Value;
 use snow::StatelessTransportState;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
@@ -395,9 +395,10 @@ impl Reading {
                 Ok(())
             }
             STOP => {
-                let why: String = read(&rest)?;
+                let why: Option<String> = read(&rest)?;
                 if let Some(entry) = hold(&self.shared.streams).remove(&id) {
-                    let _ = entry.to.send((0, Err(Error::Stopped(why))));
+                    let why = why.map_or(Error::Left, Error::Stopped);
+                    let _ = entry.to.send((0, Err(why)));
                     entry.room.close();
                 }
                 Ok(())
@@ -526,9 +527,9 @@ impl Drop for Opened {
         let was_there = hold(&self.shared.streams).remove(&self.id).is_some();
         let ended = self.both_ended.load(Ordering::Acquire) >= 2;
         if was_there && !ended {
+            // Null if nobody said why.
             let why = hold(&self.why).take();
-            let why = why.unwrap_or_else(|| "nobody is there any more".into());
-            let why = write(&why).unwrap_or_else(|_| json!("it is over").to_string().into());
+            let why = write(&why).unwrap_or_else(|_| b"null".to_vec());
             let _ = self.shared.urgent.send(frame(STOP, self.id, &why));
         }
     }

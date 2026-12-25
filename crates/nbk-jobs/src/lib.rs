@@ -29,7 +29,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use store::Store;
-use tokio::sync::{Notify, OnceCell, Semaphore};
+use tokio::sync::{Notify, OnceCell, Semaphore, watch};
 
 /// What this is made of.
 pub struct Setup {
@@ -71,6 +71,8 @@ pub(crate) struct Inner {
     key: OnceCell<seal::Key>,
     /// How many files are taken in at once.
     taking: Semaphore,
+    /// Set once nobody looks after jobs any more, because the program is ending.
+    ending: watch::Sender<bool>,
 }
 
 type Result<T, E = Error> = std::result::Result<T, E>;
@@ -98,11 +100,24 @@ impl Jobs {
             bell: Notify::new(),
             key: OnceCell::new(),
             taking: Semaphore::new(4),
+            ending: watch::Sender::new(false),
         })))
     }
 }
 
 impl Inner {
+    /// Goes on with something until the program ends. The computers that have a job
+    /// then go on with it, and are asked for the rest after the next start.
+    fn until_the_end(&self, work: impl Future<Output = ()> + Send + 'static) {
+        let mut ending = self.ending.subscribe();
+        tokio::spawn(async move {
+            tokio::select! {
+                () = work => {}
+                _ = ending.wait_for(|ending| *ending) => {}
+            }
+        });
+    }
+
     fn now(&self) -> Time {
         (self.clock)()
     }

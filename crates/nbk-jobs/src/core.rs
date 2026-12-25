@@ -535,6 +535,7 @@ impl Inner {
         Ok(Printed {
             turn,
             text: if ask.plain { plain(&text) } else { text },
+            from,
             next,
             over: over && all,
             state: state(job.state),

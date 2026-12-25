@@ -1327,6 +1327,8 @@ answers! {
         pub turn: u32,
         /// The text.
         pub text: String,
+        /// Where it begins. 0 is the very first letter.
+        pub from: u64,
         /// Send this as `after` to go on.
         pub next: u64,
         /// Whether there is nothing more to come.

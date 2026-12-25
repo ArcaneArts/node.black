@@ -166,7 +166,7 @@ async fn one_that_vanishes_keeps_its_job_until_it_is_certain() {
     have.print("half").await;
     stage.ok(&stage.dana, "job_output", json!({ "id": id, "wait": 20 })).await;
     let mut second = stage.computer("/work", "second", hello(1)).await;
-    let gone = first.vanish();
+    let gone = stage.vanishes(first).await;
     // It may still run there, so nobody else gets it.
     stage.wait(GRACE - 5_000);
     assert!(second.is_idle().await);
@@ -197,7 +197,7 @@ async fn one_that_comes_back_in_time_goes_on_where_it_was() {
     have.print("before ").await;
     stage.ok(&stage.dana, "job_output", json!({ "id": id, "wait": 20 })).await;
     let which = have.which.clone();
-    let gone = computer.vanish();
+    let gone = stage.vanishes(computer).await;
     stage.wait(30_000);
     let mut computer = stage.back(gone, vec![which]).await;
     let (so_far, mut stream) = computer.go_on().await;
@@ -215,7 +215,7 @@ async fn one_that_was_started_again_lost_it() {
     let mut computer = stage.computer("/work", "laptop", hello(8)).await;
     let id = stage.start(&stage.dana, json!({ "run": "x", "tries": 3, "wait": 0 })).await;
     drop(computer.take().await);
-    let mut computer = stage.back(computer.vanish(), vec![]).await;
+    let mut computer = stage.back(stage.vanishes(computer).await, vec![]).await;
     // Right away, because it says itself that it does not have it.
     let have = computer.take().await;
     assert_eq!(have.which.turn, 2);
@@ -255,7 +255,7 @@ async fn a_restart_of_the_server_does_not_run_it_twice() {
     have.print("one ").await;
     stage.ok(&stage.dana, "job_output", json!({ "id": id, "wait": 20 })).await;
     let which = have.which.clone();
-    let gone = computer.vanish();
+    let gone = stage.vanishes(computer).await;
     let stage = stage.again().await;
     let mut other = stage.computer("/work", "other", hello(8)).await;
     assert!(other.is_idle().await);
