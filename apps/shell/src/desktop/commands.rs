@@ -1,4 +1,8 @@
 //! What the window of the tray can ask for. `apps/desktop/web/wire.ts` is the other side.
+//!
+//! Every command here is `(async)`, so that it runs on another thread. Without it, Tauri calls it on
+//! the main one and holds the list of its plugins meanwhile. A command that then changes a window
+//! hears of that at once on Windows, needs the same list, and waits for itself for good.
 
 use super::{desk::Desk, tray};
 use nbk_desktop::{Does, Pause, Tray};
@@ -36,7 +40,7 @@ pub(super) fn plugin() -> TauriPlugin<Wry> {
 }
 
 /// What the window shows.
-#[tauri::command]
+#[tauri::command(async)]
 fn now(desk: State<'_, Desk>) -> Tray {
     desk.tray()
 }
@@ -46,7 +50,7 @@ struct Settings {
     starts: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn settings(app: AppHandle) -> Settings {
     // Asked of the system each time, because people can change it there as well.
     let starts = app.autolaunch().is_enabled().unwrap_or(false);
@@ -54,13 +58,13 @@ fn settings(app: AppHandle) -> Settings {
 }
 
 /// Whether the app starts with the computer.
-#[tauri::command]
+#[tauri::command(async)]
 fn starts(app: AppHandle, on: bool) -> Done {
     let list = app.autolaunch();
     if on { list.enable() } else { list.disable() }.map_err(text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn pause(desk: State<'_, Desk>, long: Option<Pause>) -> Done {
     desk.pause(long)
 }
@@ -128,28 +132,28 @@ fn bring(app: AppHandle) -> Done {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_app(app: AppHandle) {
     super::show(&app);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_folder(app: AppHandle, desk: State<'_, Desk>) -> Done {
     let root = desk.root(&app).map_err(text)?;
     tauri_plugin_opener::open_path(root, None::<&str>).map_err(text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn close(app: AppHandle) {
     tray::hide(&app);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn quit(app: AppHandle) {
     app.exit(0);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn fits(app: AppHandle, height: f64) -> Done {
     tray::fits(&app, height).map_err(text)
 }

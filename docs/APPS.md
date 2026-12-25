@@ -312,6 +312,7 @@ The last row is what we give up. If Tauri fails on phones later, the pages, the 
 
 ## Surprises worth knowing
 
+- On Windows an app can stop for good by itself. A plugin's command that is not `(async)` may not change a window, and a window may not be made while an event is handled. Both work on a Mac and on Linux. The tray had both mistakes, and only a trial on Windows showed it.
 - `tauri ios init` installs `libimobiledevice` with Homebrew if it is missing, and upgrades other packages on the way. `app.ts` prevents this. Do not run Tauri's command by hand on a Mac without it.
 - A new phone project has Tauri's logo until the icons are made again, which `app.ts` does.
 - Tauri applies `--config` only in what its own command builds. `shell/build` applies `shell.json` for Xcode and plain Cargo. Without it an iPhone app builds, starts and waits for Rust forever.
