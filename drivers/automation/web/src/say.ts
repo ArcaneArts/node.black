@@ -9,6 +9,8 @@ export interface Names {
   place: (ref: string) => string | undefined;
   action: (ref: string, action: string) => string | undefined;
   person: (id: string) => string | undefined;
+  /** What a value of an action is called. */
+  value?: (ref: string, action: string, id: string) => string | undefined;
 }
 
 const SOMEWHERE = 'a place you cannot open';
@@ -33,7 +35,7 @@ export function sayValue(value: unknown): string {
   if (value !== null && typeof value === 'object') return 'file' in value ? sayValue(value.file) : '';
   return String(value ?? '').replace(/\{(\w+)(?:\.([\w.]+))?(?:\|\w+)*\}/g, (_, of: string, field?: string) => {
     if (field === 'attached') return 'its files';
-    if (field) return words(field.split('.').at(-1) ?? field);
+    if (field && field !== 'ref') return words(field.split('.').at(-1) ?? field);
     return of === 'each' ? 'each of them' : of === 'start' ? 'it' : 'what was made';
   });
 }
@@ -88,6 +90,16 @@ export function sayStep(step: Step, names: Names): string {
     case 'only_if': return `Go on only if ${and((step.only ?? []).map(sayCond))}`;
     case 'for_each': return `For each of ${sayValue(step.over)}`;
   }
+}
+
+/** What goes into a step, with where it comes from. Whoever turns it on should not
+ * have to open each step to see what it passes on. */
+export function sayInput(step: Step, names: Names): string {
+  const given: [string, unknown][] = step.does === 'call'
+    ? Object.entries(step.input ?? {}).map(([id, value]) => [names.value?.(step.at ?? '', step.action ?? '', id) ?? words(id), value])
+    : step.does === 'create' || step.does === 'write' || step.does === 'comment' ? [['Text', step.text]] : [];
+  const said = given.map(([name, value]) => [name, sayValue(value)] as const).filter(([, value]) => value !== '');
+  return [...(step.on ? [`On ${sayValue(step.on)}`] : []), ...said.map(([name, value]) => `${name}: ${value}`)].join(', ');
 }
 
 /** Why a run ended the way it did, in words for everybody who can open it. */

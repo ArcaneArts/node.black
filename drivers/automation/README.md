@@ -49,6 +49,8 @@ To turn it on, with `"on": true` or with `turn_on`, the call needs a `base`: the
 | `only_if` | Goes on only if its conditions hold. In a `for_each`, goes on with the next one. |
 | `for_each` | The same steps for each of up to 200 things |
 
+A job on a computer (BLA-21) will be started with `call`, like any other action, and that needs nothing here. What is missing is a step after it that waits until the job is over and has what came of it. It belongs in `Does` in `src/plan.rs`, beside `Until`: a run that waits is woken by the clock today, and there it would be woken by `hear`, when the record of that job changes.
+
 **Values.** `{start.subject}` is a field of what started it, `{row.ref}` what a step made, `{each}` one of several. Alone in a text it stays what it is, a number or a list. After a bar: `date` (`2026-12-24`, to compare it), `day`, `time`, `moment`, `short`, `line`, `count`, `first`, `last`, `link`. What was put in is not looked at again, so a mail cannot bring a value of its own.
 
 **Messages** count from when they were sent. An inbox that is connected brings years of letters along, and those start nothing.
@@ -64,6 +66,10 @@ A run belongs to one version. If the automation was changed meanwhile, it stops 
 ## What a run tells
 
 Everybody who can open the automation can read its runs, and not everybody of them can open the places it works in. So a run has refs, numbers of changes, and which kind of mistake it was. The words of a mistake can have something from the other place in them, and go in a notice to whoever turned it on.
+
+## Where it starts
+
+It hears of every place it was given, because the core does not know which of them it waits at. `Happening::places` says where something was, and only what is at the place in `start` begins a run. So a row that somebody adds by hand, where a step adds rows, begins nothing.
 
 ## When it stops by itself
 

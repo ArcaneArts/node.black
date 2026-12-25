@@ -133,6 +133,16 @@ try {
     await dana.keyboard.press('Escape');
   });
 
+  await step('AUTO-19', dana, async () => {
+    await says(dana, /Title: subject/);
+  });
+  await step('AUTO-20', dana, async () => {
+    const before = (await records(dana, '/booking/letters to bugs', 'run')).length;
+    await ask(dana, 'call', { ref: '/booking/bugs', action: 'add', input: { title: 'Seen by hand' } });
+    await new Promise((go) => { setTimeout(go, 8000); });
+    must((await records(dana, '/booking/letters to bugs', 'run')).length === before, 'a row by hand started it');
+  });
+
   const sam = await as('sam');
   await step('AUTO-8', sam, async () => {
     await dana.goto(origin + LETTERS);

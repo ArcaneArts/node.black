@@ -489,7 +489,9 @@ impl Inner {
                 until: None,
                 on: true,
             }),
-            // What it does was not them, so they hear of it.
+            // What it does was not them. So they hear of it, it is signed with the
+            // name of the node, and a mail waits. That is about this node and not
+            // about an AI, and stays when there are only avatars (S52, A129).
             ai: true,
             rounds: way.rounds,
             also,

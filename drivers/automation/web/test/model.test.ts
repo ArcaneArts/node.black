@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { ActionDef, NodeRecord } from '@node-black/client';
 import { fieldsOf, inputOf, startOf } from '../src/ask.ts';
 import { addStep, allSteps, freeId, moveStep, outOfOrder, readPlan, type Step, withStep } from '../src/model.ts';
-import { type Names, sayCond, sayError, sayStart, sayStep } from '../src/say.ts';
+import { type Names, sayCond, sayError, sayInput, sayStart, sayStep } from '../src/say.ts';
 import { type KindsAt, putsBefore, thingsBefore } from '../src/values.ts';
 
 const step = (id: string, pos: number, fields: Record<string, unknown>): NodeRecord => ({ kind: 'step', id, fields: { pos, ...fields } });
@@ -38,6 +38,9 @@ test('it reads as a sentence', () => {
   assert.deepEqual(allSteps(plan.steps).map((one) => sayStep(one, names)), [
     'Add in bugs', 'For each of its files', 'Keep each of them in inbox', 'send in a place you cannot open',
   ]);
+  // What it passes on, also to a place that this person cannot open.
+  assert.deepEqual(allSteps(plan.steps).map((one) => sayInput(one, names)), ['title: subject', '', '', 'text: New: what was made']);
+  assert.equal(sayInput({ id: 's', does: 'call', at: 'node:bugs', action: 'close', on: '{start.ref}', input: { why: '', to: null } }, names), 'On it');
   const start = { when: 'time' as const, first: 9, every: { unit: 'weeks', days: ['mon', 'thu'] } };
   assert.equal(sayStart(start, names, () => '9:00'), 'it is 9:00, and every week on Monday and Thursday');
   assert.equal(sayStep({ id: 's', does: 'tell', who: 'dana', text: 'Hi' }, names), 'Tell Dana: Hi');

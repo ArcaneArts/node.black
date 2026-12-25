@@ -10,7 +10,7 @@ import { openConds } from './conds.tsx';
 import { addStep, allSteps, type Cond, type Does, freeId, moveStep, outOfOrder, type Plan, readPlan, type Start, type Step, withStep } from './model.ts';
 import { pickNode } from './pick.tsx';
 import { Runs } from './runs.tsx';
-import { type Names, sayStart, sayStep } from './say.ts';
+import { type Names, sayInput, sayStart, sayStep } from './say.ts';
 import { openStart, type Picked, waitsAt } from './start-dialog.tsx';
 import { openStep } from './step-dialog.tsx';
 import { openTry } from './try-dialog.tsx';
@@ -55,6 +55,7 @@ export default function Automation({ node }: KindScreen): ReactNode {
     place: (ref) => places.get(ref)?.entry.name,
     action: (ref, action) => kinds[ref]?.actions.find((one) => one.id === action)?.name,
     person: (id) => users.find((one) => one.id === id)?.name,
+    value: (ref, action, id) => kinds[ref]?.actions.find((one) => one.id === action)?.input.find((one) => one.id === id)?.name,
   }), [places, kinds, users]);
   const may = node.level === 'write' || node.level === 'admin';
   const not = () => (may ? undefined : 'Needs Write');
@@ -163,7 +164,7 @@ export default function Automation({ node }: KindScreen): ReactNode {
     { id: 'step.remove', label: 'Remove', icon: Trash2, not, does: ({ id }) => save({ steps: withStep(plan.steps, id, () => null) }, 'The step is removed') },
   ];
   const inner = new Set(plan.steps.flatMap((one) => allSteps(one.steps ?? [])).map((one) => one.id));
-  const rows = [...byId.values()].map((one): Row => ({ id: one.id, name: one.title || sayStep(one, names), note: one.title ? sayStep(one, names) : undefined, ...(inner.has(one.id) && { aside: 'for each' }) }));
+  const rows = [...byId.values()].map((one): Row => ({ id: one.id, name: one.title || sayStep(one, names), note: [one.title ? sayStep(one, names) : '', sayInput(one, names)].filter(Boolean).join('. ') || undefined, ...(inner.has(one.id) && { aside: 'for each' }) }));
   const tryIt = { id: 'automation.try', label: 'Try it', icon: FlaskConical, does: () => openTry({ client, node: node.ref, plan, names }) };
   const run = { id: 'automation.run', label: 'Run now', icon: Play, not: () => not() ?? (on ? undefined : 'It is off'), does: () => { void act('run', {}, 'It runs'); } };
   return (

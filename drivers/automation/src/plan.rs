@@ -91,6 +91,7 @@ pub(crate) enum Does {
     /// So many milliseconds.
     Wait(Time),
     /// Until a moment, which is a value.
+    // Waiting for the end of a job on a computer goes here. The README says how.
     Until(String),
     /// Goes on only if these hold.
     OnlyIf(Vec<Cond>),

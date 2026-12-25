@@ -17,6 +17,8 @@ Begin with `nbk demo --reset`. Open a private window for each person: Dana, Sam,
 | AUTO-5 | In Mail, write to `support@tidewater.example` with the subject `I cannot book for Sunday`. Go back to `/booking/letters to bugs` and wait. Sending takes about half a minute | A second run, a second bug and a second message |
 | AUTO-6 | In the menu of the newest run, "Take it all back" | The bug and the message are gone |
 | AUTO-7 | "Try it", then "Two letters for the same boat?" | What every step would do, with the real words. Nothing new in the bugs |
+| AUTO-19 | Look at the steps again, without opening one | Under each it says what it passes on, such as "Title: subject" |
+| AUTO-20 | In `/booking/bugs`, add a row by hand. Go back to the automation | No new run. It waits in support, and only adds rows in the bugs |
 
 ## Nobody gets anything through it
 
