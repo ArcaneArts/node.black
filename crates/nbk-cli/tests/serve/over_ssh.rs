@@ -6,10 +6,14 @@ use crate::common::let_in;
 use crate::git::{Computer, add, fine, main_of, make, refused, said, serving};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
-use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
 
 const PUSH: &str = "git-receive-pack '/code'";
+/// The SHA-1 at the end of a pack with nothing in it.
+const EMPTY: [u8; 20] = [
+    0x02, 0x9d, 0x08, 0x82, 0x3b, 0xd8, 0xa8, 0xea, 0xb5, 0x10, 0xad, 0x6a, 0xc7, 0x5c, 0x82, 0x3c,
+    0xfd, 0x3e, 0xd3, 0x1e,
+];
 
 /// Somebody else in the organization, with a key for programs.
 fn person(server: &Server, sam: &str, name: &str) -> (String, String) {
@@ -63,14 +67,13 @@ impl Push {
         }
     }
 
-    /// Sends the rest: a new branch at a commit that is there already.
-    fn finish(mut self, at: &Path) -> String {
-        let mut pack = Command::new("git");
-        pack.args(["pack-objects", "--stdout", "-q"]);
-        let pack = pack.current_dir(at).stdin(Stdio::null()).output().unwrap();
+    /// Sends the rest: a new branch at a commit that is there already, and a pack
+    /// with nothing in it.
+    fn finish(mut self, branch: &str) -> String {
+        let pack = [&b"PACK\0\0\0\x02\0\0\0\0"[..], &EMPTY].concat();
         let none = "0".repeat(40);
-        let new = format!("{none} {} refs/heads/late\0report-status", self.main);
-        let all = [&line(&new)[..], b"0000", &pack.stdout].concat();
+        let new = format!("{none} {} refs/heads/{branch}\0report-status", self.main);
+        let all = [&line(&new)[..], b"0000", &pack].concat();
         let mut to = self.ssh.stdin.take().unwrap();
         // It may have hung up by now, and that is an answer as well.
         let _ = to.write_all(&all);
@@ -104,12 +107,9 @@ fn a_push_that_is_going_on_ends_with_the_right_to_it() {
     );
 
     // As it should be, or the rest would show nothing.
-    let done = Push::begin(&mine, "key").finish(folder.path());
-    assert!(done.contains("ok refs/heads/late"), "{done}");
+    let done = Push::begin(&mine, "key").finish("before");
+    assert!(done.contains("ok refs/heads/before"), "{done}");
     assert_eq!(branches(&server, &sam), 2);
-    let gone = json!({ "ref": "/code/late" });
-    server.ok("/v1/delete", &sam, gone);
-    assert_eq!(branches(&server, &sam), 1);
 
     let connection = |on: bool| json!({ "id": added["id"], "on": on });
     let turn = |on: bool| json!({ "user": dana, "on": on });
@@ -137,8 +137,8 @@ fn a_push_that_is_going_on_ends_with_the_right_to_it() {
     ] {
         let push = Push::begin(&mine, "key");
         server.ok(&format!("/v1/{op}"), who, before);
-        let said = push.finish(folder.path());
-        assert_eq!(branches(&server, &sam), 1, "without {what}: {said}");
+        let said = push.finish("late");
+        assert_eq!(branches(&server, &sam), 2, "without {what}: {said}");
         assert!(
             !said.contains("ok refs/heads/late"),
             "without {what}: {said}"
@@ -146,8 +146,8 @@ fn a_push_that_is_going_on_ends_with_the_right_to_it() {
         let back = if op == "unshare" { "share" } else { op };
         server.ok(&format!("/v1/{back}"), who, after);
     }
-    let done = Push::begin(&mine, "key").finish(folder.path());
-    assert!(done.contains("ok refs/heads/late"), "{done}");
+    let done = Push::begin(&mine, "key").finish("after");
+    assert!(done.contains("ok refs/heads/after"), "{done}");
 }
 
 /// The public half is on the web. It says who somebody is, and opens nothing.
@@ -190,6 +190,8 @@ fn a_command_is_a_protocol_and_a_path_and_nothing_else() {
         mine.ssh_with("key", &open, &[command])
     };
 
+    // The first time, `ssh` also says that it did not know the server.
+    fine(run("git-upload-pack '/code'"));
     // One answer for what is closed, not there, no repository, or no path at all,
     // for reading and for writing.
     let not = [
@@ -316,14 +318,19 @@ fn nothing_is_forwarded_and_nothing_is_set() {
         mine.ssh_with("key", &back, &[]),
         "remote port forwarding failed",
     );
-    // A terminal and an agent are refused, and the command goes on without them.
-    let asks = [
-        "-tt",
-        "-A",
-        "-o",
-        "SetEnv=LD_PRELOAD=/x GIT_DIR=/ GIT_PROTOCOL=version=2",
-    ];
-    let got = mine.ssh_with("key", &asks, &["git-upload-pack '/code'"]);
+    let terminal = mine.ssh_with("key", &["-tt"], &["git-upload-pack '/code'"]);
+    refused(terminal, "PTY allocation request failed");
+    // An agent and settings are refused, and the command goes on
+    // without them. The one that Git needs is there.
+    for asks in [
+        &["-T", "-A", "-X"][..],
+        &["-T", "-o", "SetEnv=LD_PRELOAD=/x GIT_DIR=/ PATH=/x"],
+    ] {
+        let got = mine.ssh_with("key", asks, &["git-upload-pack '/code'"]);
+        assert!(got.stdout.starts_with(b"0"), "{asks:?}: {}", said(&got));
+    }
+    let newer = ["-T", "-o", "SetEnv=GIT_PROTOCOL=version=2"];
+    let got = mine.ssh_with("key", &newer, &["git-upload-pack '/code'"]);
     assert!(said(&got).contains("version 2"), "{}", said(&got));
 }
 
@@ -389,6 +396,10 @@ fn both_ways_in_have_the_same_rules() {
             ("write", json!(["/code"])),
             ("write", json!(["/users/dana"])),
         ] {
+            // Nobody names a folder that they cannot open.
+            if has.is_empty() && only == json!(["/code"]) {
+                continue;
+            }
             let limits = json!({ "level": level, "only": only });
             let over_ssh = add(&server, &danas, &public, limits);
             let ask = json!({ "name": "x", "kind": "key", "level": level, "only": only });
