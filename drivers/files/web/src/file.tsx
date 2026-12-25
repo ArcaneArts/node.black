@@ -11,6 +11,8 @@ import { Font } from './font.tsx';
 import { Grid } from './grid.tsx';
 import { ICONS } from './icons.ts';
 import { Inside } from './inside.tsx';
+import { Mailbox } from './mailbox.tsx';
+import { PeopleIn } from './people.tsx';
 import { type Place, placeOf } from './places.ts';
 import { Player } from './player.tsx';
 import { Reading, whyNot } from './reading.tsx';
@@ -20,7 +22,10 @@ import type { Around } from './word-page.tsx';
 /** Large, and only for Word files. */
 const WordPage = lazy(() => import('./word-page.tsx'));
 
-const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', rich: 'Rich text', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive' };
+const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', rich: 'Rich text', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive', mailbox: 'Mailbox', people: 'Contacts' };
+/** The server takes these apart below the file, and nobody waits for all of it as
+ * text first. A letter with a film in it is far too long for that. */
+const APART = /\.eml$/i;
 /** The largest rich text to write in, in bytes. */
 const MOST = 1_500_000;
 const Pages = lazy(() => import('./pages.tsx'));
@@ -177,9 +182,10 @@ function Media({ node, where, what, probing, tools, onWritten }: {
   /** We draw the pages ourselves, and their text can be read instead. */
   const pages = what === 'pdf' && !(roomy && framed);
   const reading = what === 'reading' || (pages && asText && !past);
-  const own = useAsk('read', Own ? { ref: node.ref, ...(past && { rev: past.rev }) } : null);
+  const own = useAsk('read', Own && !APART.test(node.name) ? { ref: node.ref, ...(past && { rev: past.rev }) } : null);
   const body = Own ? (
-      own.error ? nothing(whyNot(own.error)) : !own.data ? <Loading /> : own.data.text === null ? nothing('This is too long to show here.')
+      APART.test(node.name) ? <Suspense fallback={<Loading />}><Own node={node} text="" /></Suspense>
+        : own.error ? nothing(whyNot(own.error)) : !own.data ? <Loading /> : own.data.text === null ? nothing('This is too long to show here.')
         : <Suspense fallback={<Loading />}><Own node={node} text={own.data.text} /></Suspense>
     )
     : what === 'picture' ? (looking ? <Loading /> : (
@@ -193,6 +199,8 @@ function Media({ node, where, what, probing, tools, onWritten }: {
     : what === 'video' || what === 'sound' ? <Player src={src} name={node.name} sound={what === 'sound'} />
     : what === 'web' || (what === 'pdf' && !pages) ? <Boxed key={src} src={what === 'pdf' && found?.page && !past ? `${src}#page=${found.page}` : src} name={node.name} as={what} />
     : what === 'archive' && !past ? <Inside holder={where?.holder ?? node} folder={`${node.ref}/inside`} not={nothing} />
+    : what === 'mailbox' && !past ? <Mailbox holder={where?.holder ?? node} node={node} not={nothing} />
+    : what === 'people' && !past ? <PeopleIn node={node} not={nothing} />
     : what === 'font' ? <Font key={src} src={src} name={node.name} not={nothing} />
     // The rows are always those of the newest version.
     : past && onWritten ? <Nothing icon={ICONS[what]} title="Earlier versions are shown as text" act={{ label: 'Show how it is written', icon: Code, does: onWritten }} />
@@ -203,9 +211,13 @@ function Media({ node, where, what, probing, tools, onWritten }: {
     : pages ? <Suspense fallback={<Loading />}><Pages key={src} src={src} name={node.name} not={nothing} {...(found?.page && !past && { at: found.page })} /></Suspense>
     : nothing('');
 
+  // A letter in a mailbox has only a number for a name.
+  const subject = where && typeof node.facts.subject === 'string' ? node.facts.subject || 'No subject' : undefined;
+  const mailbox = where && { kind: 'path' as const, path: where.at.path.split('/').slice(0, -2).join('/') };
+  const box = mailbox?.path ? (mailbox.path.split('/').at(-1) ?? '') : (where?.holder.name ?? '');
   return (
     <NodeScreen
-      node={where?.holder ?? node} {...(where && { at: where.at })} {...(word && around)} room={word ? 'full' : reading ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
+      node={where?.holder ?? node} {...(where && { at: where.at })} {...(subject && where && mailbox && { title: subject, back: { to: address(where.holder, mailbox.path ? { at: mailbox } : {}), name: box } })} {...(word && around)} room={word ? 'full' : reading ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
       {...(tools ? { tools } : pages && !past ? { tools: <Act quiet do={asText ? { label: 'Show the pages', icon: BookOpen, does: () => setAsText(false) } : { label: 'Read it as text', icon: BookOpenText, does: () => setAsText(true) }} /> } : {})}
       {...(what === 'picture' && spot >= 0 && pictures.length > 1 && { tools: <Steps at={spot} of={beside.more ? undefined : pictures.length} what="picture" onStep={step} /> })}
       foot={versions.length > 0 && <History versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online} {...(word && around.end !== undefined && { end: around.end })} />}

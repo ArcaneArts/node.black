@@ -8,7 +8,7 @@ export default function FileLook({ node }: { node: Entry }) {
   const { coverOf, leadOf } = useKinds();
   const what = whatIs(node.name);
   // Rich text is written with signs that nobody wants to see.
-  const reads = (isText(what) && what !== 'rich') || writtenAs(node.name) === 'plain';
+  const reads = (isText(what) && what !== 'rich') || (what === 'grid' && writtenAs(node.name) !== undefined);
   // The beginning is enough to recognize it.
   const { data } = useAsk('read', reads ? { ref: node.ref, to: 2000 } : null);
   const small = coverOf(node);

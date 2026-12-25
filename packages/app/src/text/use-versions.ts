@@ -61,6 +61,6 @@ export function useVersions(node: Entry): Versions {
   return {
     versions, index, past, before: past && versions[index - 1], loading: loading && stored,
     show: (to) => setRev(to >= last ? null : (versions[to]?.rev ?? null)),
-    bringBack: () => void bringBack(),
+    bringBack: () => { bringBack().catch((e: unknown) => say(e instanceof Error ? e.message : 'That did not work')); },
   };
 }
