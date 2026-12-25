@@ -48,6 +48,8 @@ impl Inner {
                 also: vec![],
                 undo: Undo::Automatic,
                 needs: None,
+                goes_by: vec![],
+                stand: None,
             };
             for (n, call) in ask.calls.iter().enumerate() {
                 let which = |e: Error| match e {
@@ -57,7 +59,19 @@ impl Inner {
                     }
                     e => e,
                 };
-                let outside = kind.action(&call.action).map(|def| &def.undo);
+                let def = kind.action(&call.action);
+                if def.is_some_and(|def| def.stands) {
+                    // They have to have seen what is there, and not what the calls
+                    // before it are about to make of it.
+                    let why = "lets it act for somebody, so it has to be sent by itself";
+                    return Err(Error::bad_input(format!("calls[{n}].action"), why));
+                }
+                if def.is_some_and(|def| def.looks_around) {
+                    // The answers of a step are kept, and what it saw must not be.
+                    let why = "looks around in other nodes, so it has to be sent by itself";
+                    return Err(Error::bad_input(format!("calls[{n}].action"), why));
+                }
+                let outside = def.map(|def| &def.undo);
                 if ask.calls.len() > 1 && outside.is_some_and(|undo| *undo != Undo::Automatic) {
                     let why = "cannot be taken back, so it has to be sent by itself";
                     return Err(Error::bad_input(format!("calls[{n}].action"), why));
@@ -72,6 +86,7 @@ impl Inner {
                     on: on.as_str(),
                     input: input.as_object().cloned().unwrap_or_default(),
                     part: None,
+                    base: None,
                 };
                 let vetted = self.one_call(me, now, known, &kind, one, (cx, eyes), work);
                 let Vetted {
