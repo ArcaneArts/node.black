@@ -22,6 +22,7 @@ To look around without a server: `pnpm install`, then `pnpm --dir apps/web dev`.
 - [Design](docs/DESIGN.md): what we build first, how it works and in what order
 - [Drivers](docs/DRIVERS.md): the contract for adding a kind of node
 - [Foundation](docs/FOUNDATION.md): the next steps, and what can be built in parallel
+- [The QA guide](docs/QA.md): everything there is to try, step by step
 - [The demo](docs/DEMO.md): who is in it, what to try, and how to add to it
 - [Apps](docs/APPS.md): the desktop and phone apps, how to build one and how to add one
 - [Interface](docs/UI.md): how screens get made and turned into components
