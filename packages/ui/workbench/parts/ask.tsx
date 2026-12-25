@@ -4,6 +4,7 @@ import { Act, type Address, Addresses, type Field, Find, Form, Found, Month, One
 import type { Specimen } from '../bench.ts';
 import { DAY, EVERYONE, MovePlace, NOW } from '../sample.tsx';
 
+const PUTS = [{ text: '{start.subject}', name: 'Subject of the mail', group: 'mail' }, { text: '{start.from}', name: 'Who sent it', group: 'mail' }, { text: '{row|link}', name: 'A link to the new row', group: 'row' }];
 const EVENT: Field[] = [
   { id: 'title', name: 'Title', holds: 'text', required: true, example: 'Lunch with Dana' },
   { id: 'start', name: 'Starts', holds: 'time', required: true },
@@ -37,6 +38,7 @@ export const ASK: Specimen[] = [
   { of: 'Form', state: 'every kind of field', draw: () => <Form fields={EVENT} start={{ title: 'Launch call', start: NOW + 5 * 3_600_000 - 40 * 60_000, who: ['dana', 'claude'], repeats: 'week', days: ['Thu'], calendar: 'launch', length: 30, until: '2027-01-14', code: 'abcdefgh', remind: true }} does="Save" onCancel={() => {}} onSave={() => {}} /> },
   { of: 'Form', state: 'empty, press the button to see what is missing', draw: () => <Form fields={EVENT.slice(0, 3)} does="Make the event" onCancel={() => {}} onSave={() => {}} /> },
   { of: 'Form', state: 'in steps', draw: () => <Form fields={EVENT} steps={[{ name: 'What', fields: ['title', 'calendar'] }, { name: 'When', fields: ['start', 'repeats', 'days'] }]} does="Make the event" onCancel={() => {}} onSave={() => {}} /> },
+  { of: 'Form', state: 'with values to put in', draw: () => <Form fields={[{ id: 'title', name: 'Title', holds: 'text', required: true, puts: PUTS }, { id: 'text', name: 'Text', holds: 'text', long: true, puts: PUTS }]} start={{ title: 'New: ' }} does="Add the step" onCancel={() => {}} onSave={() => {}} /> },
   { of: 'OneOf', state: 'with notes', draw: () => <Held start={'write' as 'read' | 'write' | 'admin'}>{(now, set) => <OneOf label="What they can do" value={now} onPick={set} careful options={[{ id: 'read', name: 'Read', note: 'Open and download everything inside' }, { id: 'write', name: 'Write', note: 'Also add, change, comment, and move to the trash' }, { id: 'admin', name: 'Admin', not: 'Only an Admin can give this' }]} />}</Held> },
   { of: 'OneOf', state: 'on one line', draw: () => <Held start={'week' as 'day' | 'week' | 'month'}>{(now, set) => <OneOf label="View" value={now} onPick={set} options={[{ id: 'day', name: 'Day' }, { id: 'week', name: 'Week' }, { id: 'month', name: 'Month' }]} />}</Held> },
   { of: 'SomeOf', state: 'with colors', draw: () => <Held start={['launch', 'boats']}>{(now, set) => <SomeOf label="Calendars" value={now} onPick={set} options={[{ id: 'launch', name: 'launch', tint: 'blue' }, { id: 'boats', name: 'boats', tint: 'teal' }, { id: 'mine', name: 'mine', tint: 'orange' }]} />}</Held> },

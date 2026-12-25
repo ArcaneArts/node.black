@@ -256,8 +256,10 @@ function At({ target, on }: { target: string; on: Part }) {
   const last = useRef<{ target: string; ref: string } | null>(null);
   if (found) last.current = { target, ref: found.ref };
   const known = found ? null : last.current?.target === target ? last.current.ref : null;
-  const { data: again } = useNode(known);
-  const entry = found ?? again ?? (known ? client.entry(known) : undefined);
+  const { data: again, error: no } = useNode(known);
+  // What is remembered bridges the moment of a rename. A no from the server ends
+  // it, or a folder that was closed would look empty.
+  const entry = found ?? again ?? (known && !(no instanceof Problem) ? client.entry(known) : undefined);
   const into = entry ? partOf(entry.ref) : WHOLE;
   const { data: holder, loading: asking } = useNode(entry && into.kind === 'path' ? refOf(nodeOf(entry.ref)) : null);
   const shows = holder && web(holder.kind)?.screen ? holder : undefined;
