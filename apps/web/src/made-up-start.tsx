@@ -1,11 +1,13 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
 // ?plug=off, ?slow, ?out, ?big for an inbox with that many conversations, and
-// ?events for that many in a year, or ?events=none for nobody with a calendar.
-// ?invited brings an invitation and an answer to one.
+// ?large for a channel with 100,000 messages. ?events for that many in a year,
+// or ?events=none for nobody with a calendar. ?invited brings an invitation and
+// an answer to one.
 // Never part of what a server sends.
 
 import { type Auth, madeUpDevice, type SignInWays, Start } from '@node-black/app';
+import { withChannels } from '@node-black/chat-web/stand-in';
 import { memoryKeep, nodeOf, Problem, refOf, type Wire } from '@node-black/client';
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
 import { withCalendars } from '@node-black/calendar-web/stand-in';
@@ -18,7 +20,7 @@ const asked = new URLSearchParams(location.search);
 /** What drivers bring to the made-up organization. */
 const filled = (world: World): World => {
   const events = asked.get('events');
-  const all = withCalendars(withMail(world, { now: THEN, big: Number(asked.get('big') ?? 0) }), { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
+  const all = withCalendars(withChannels(THEN, asked.has('large'))(withMail(world, { now: THEN, big: Number(asked.get('big') ?? 0) })), { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });

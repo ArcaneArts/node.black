@@ -2,8 +2,9 @@
 
 import type { DriverWeb } from '@node-black/app';
 import calendar from '@node-black/calendar-web';
+import chat from '@node-black/chat-web';
 import files from '@node-black/files-web';
 import mail from '@node-black/mail-web';
 import users from '@node-black/users';
 
-export const DRIVERS: readonly DriverWeb[] = [files, users, mail, calendar];
+export const DRIVERS: readonly DriverWeb[] = [files, users, mail, calendar, chat];
