@@ -17,6 +17,7 @@ export interface Talk {
   /** The folder it is in, which works like a server. */
   server: { ref: string; name: string } | undefined;
   section: string;
+  /** The place an Admin gave it. The ones without come after, by name. */
   position: number;
   /** The channel of the folder itself. It comes first. */
   main: boolean;
@@ -42,6 +43,10 @@ export function newIn(status: Status | undefined, direct: boolean): { unread: nu
   return { unread, quiet: false, calls: direct ? Math.max(unread, mentions) : mentions };
 }
 export const isNew = (one: Pick<Talk, 'unread' | 'calls'>): boolean => one.unread > 0 || one.calls > 0;
+/** How soon somebody should see it: said to them alone, a mention, something
+ * new, or nothing. */
+export const rankOf = (one: Pick<Talk, 'unread' | 'calls' | 'direct'>): number => (one.calls > 0 ? (one.direct ? 0 : 1) : isNew(one) ? 2 : 3);
+const NOTHING = 3;
 
 /** Puts together what is known about one. `names` turns IDs into names. */
 export function talkOf(node: Entry, about: NodeRecord | undefined, status: Status | undefined, me: string, nameOf: (id: string) => string): Talk {
@@ -53,7 +58,7 @@ export function talkOf(node: Entry, about: NodeRecord | undefined, status: Statu
     id: node.ref.replace(/^node:/, ''), node, direct, people,
     // Nobody else in it: notes to oneself. Not known yet: what the node says.
     name: !direct ? node.name : people.length > 0 ? people.map(nameOf).join(', ') : about ? nameOf(me) : node.name,
-    topic: String(fields.topic ?? ''), section: String(fields.section ?? ''), position: Number(fields.position ?? 0), main: fields.main === true,
+    topic: String(fields.topic ?? ''), section: String(fields.section ?? ''), position: typeof fields.position === 'number' ? fields.position : Number.MAX_SAFE_INTEGER, main: fields.main === true,
     server: !direct && folder ? { ref: folder.ref, name: folder.name } : undefined,
     ...newIn(status, direct), at: node.changed ?? 0, known: status !== undefined,
   };
@@ -80,10 +85,10 @@ export interface Listed {
 }
 
 /** Every conversation once: what is new, then people, then each folder.
- * `open` keeps the place it had when somebody opened it, until they open
+ * `open` keeps the rank it had when somebody opened it, until they open
  * another, so nothing moves away while they read. */
-export function listOf(all: readonly Talk[], open?: { id: string; wasNew: boolean }): Listed[] {
-  const above = (one: Talk) => (one.id === open?.id ? open.wasNew : isNew(one));
+export function listOf(all: readonly Talk[], open?: { id: string; rank: number }): Listed[] {
+  const rank = ({ talk }: Listed) => (talk.id === open?.id ? open.rank : rankOf(talk));
   const servers = new Map<string, { name: string; path: string; talks: Talk[] }>();
   for (const one of all) {
     if (one.direct) continue;
@@ -100,10 +105,9 @@ export function listOf(all: readonly Talk[], open?: { id: string; wasNew: boolea
     ...people.map((talk) => ({ talk, under: PEOPLE })),
     ...folders.flatMap(({ talks }, i) => inServer(talks).map((talk) => ({ talk, under: talk.section ? `${talk.section} in ${heads[i]}` : (heads[i] ?? '') }))),
   ];
-  // Whoever is meant comes first. The rest stays in the order they know.
-  const weight = ({ talk }: Listed) => (talk.calls > 0 ? (talk.direct ? 0 : 1) : 2);
-  const news = rest.filter(({ talk }) => above(talk)).map(({ talk }) => ({ talk, under: NEW })).sort((a, b) => weight(a) - weight(b));
-  return [...news, ...rest.filter(({ talk }) => !above(talk))];
+  // Where the rank is the same, they stay in the order that people know.
+  const news = rest.filter((one) => rank(one) < NOTHING).sort((a, b) => rank(a) - rank(b));
+  return [...news.map(({ talk }) => ({ talk, under: NEW })), ...rest.filter((one) => rank(one) === NOTHING)];
 }
 
 /** The one after or before, around the end. With `fresh` only what is new. */

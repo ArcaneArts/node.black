@@ -10,7 +10,7 @@ import { askChannel, askWhom } from './begin.tsx';
 import Channel from './channel.tsx';
 import * as doing from './doing.ts';
 import { plain } from './lines.tsx';
-import { isNew, type Listed, listOf, moved, NEW, nextTo, sectionsOf, type Talk, talkOf } from './list.ts';
+import { isNew, type Listed, listOf, moved, NEW, nextTo, rankOf, sectionsOf, type Talk, talkOf } from './list.ts';
 import { LAST, readSaid } from './model.ts';
 
 const HOME = { to: toApp('chat'), name: 'Chat' };
@@ -74,8 +74,8 @@ export default function ChatApp({ at, open }: AppScreen) {
     if (had) replace(toTalk(had.node.ref));
   }, [id, open, width, talks, me]);
 
-  const [opened, setOpened] = useState<{ id: string; wasNew: boolean }>();
-  if (known?.known && opened?.id !== known.id) setOpened({ id: known.id, wasNew: isNew(known) });
+  const [opened, setOpened] = useState<{ id: string; rank: number }>();
+  if (known?.known && opened?.id !== known.id) setOpened({ id: known.id, rank: rankOf(known) });
   else if (!id && opened) setOpened(undefined);
   const list = useMemo(() => listOf(talks, opened), [talks, opened]);
 
@@ -131,7 +131,7 @@ export default function ChatApp({ at, open }: AppScreen) {
   return (
     <Split
       label="Conversations" title="Chat" tools={<><Act quiet do={channel} on={undefined} /><Act quiet do={write} on={undefined} /></>}
-      list={<>{!id && offline}<Browse<Listed> label="Conversations" things={list} draw={draw} group={({ under }) => under} acts={rows} chosen={talk?.node.ref ?? null} onChoose={({ talk: one }) => { if (one.id !== id) show1(one.node.ref); }} onOpen={() => {}} /></>}
+      list={<>{!id && offline}<Browse<Listed> label="Conversations" things={list} draw={draw} group={({ under }) => under} acts={rows} chosen={talk?.node.ref ?? null} onOpen={({ talk: one }) => { if (one.id !== id) show1(one.node.ref); }} /></>}
     >
       {talk ? <Channel key={talk.id} node={talk.node} at={part} home={{ to: toTalk(talk.node.ref), name: talk.name, lead: lead(talk), back: HOME }} />
         : id ? (

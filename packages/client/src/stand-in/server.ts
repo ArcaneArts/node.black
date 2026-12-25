@@ -709,7 +709,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       askedAccess.set(node.id, (askedAccess.get(node.id) ?? []).filter((one) => one.user.id !== user));
       return accessOf(node);
     },
-    shared: ({ after, limit }) => page(sorted([...nodes.values()].filter((one) => !one.trashed && one.kind !== 'user' && one.shares.has(caller) && levelOf(one.id) !== null && (one.parent === null || levelOf(one.parent) === null))).map((one) => entryOf(one)), after, limit),
+    shared: ({ after, limit }) => page(sorted([...nodes.values()].filter((one) => !one.trashed && one.kind !== 'user' && !kinds.get(one.kind)?.kind.tucked && one.shares.has(caller) && levelOf(one.id) !== null && (one.parent === null || levelOf(one.parent) === null))).map((one) => entryOf(one)), after, limit),
     me: () => {
       const users = [...nodes.values()].find((one) => one.kind === 'folder' && listOf(one.id).some((id) => nodes.get(id)?.kind === 'user'));
       return { user: userOf(nodes.get(caller) as Node), through: null, really: null, top: crumb(top()), level: levelOf(top().id), users: refOf(users?.id ?? 'users'), unseen: notices.filter((one) => one.to === caller && !one.seen).length };

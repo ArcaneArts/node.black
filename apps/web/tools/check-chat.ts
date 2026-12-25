@@ -2,9 +2,12 @@
 
 import { type Check, desktop, menu, must, phone, same, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
+import { LONG } from '@node-black/client/stand-in';
 
 const CREW = '/at/projects/crew';
 const HARBOR = `${CREW}/harbor`;
+const APP = '/apps/chat';
+const LONG_NAME = LONG.replace(/\.pdf$/, '');
 const still = { reducedMotion: 'reduce' } as const;
 
 type Wire = { run: (op: string, input: unknown) => Promise<never>; other: (...all: unknown[]) => Promise<never>; plug: (on: boolean) => void };
@@ -45,6 +48,12 @@ const inSight = async (page: Page, message: string) => {
   const [y, high] = [await topOf(page, message), page.viewportSize()?.height ?? 0];
   must(y > high * 0.15 && y < high * 0.8, `${message} is at ${Math.round(y)} of ${high}`);
 };
+/** In the list of the app. */
+const row = (page: Page, name: string) => page.getByRole('treegrid', { name: 'Conversations' }).locator(`[role=row]:has(b:text-is("${name}"))`);
+const names = (page: Page) => page.getByRole('treegrid', { name: 'Conversations' }).locator('[role=row] b').allInnerTexts();
+const counted = async (page: Page, name: string) => (await row(page, name).locator('.nb-count').allInnerTexts()).join();
+/** It is open, beside the list or instead of it. */
+const open1 = (page: Page, name: string) => page.getByRole('heading', { name, level: 1, exact: true }).waitFor();
 const numbers = (page: Page) => page.locator('.nb-screen-main [data-message]').evaluateAll((all) => all.map((one) => Number((one as HTMLElement).dataset.message?.slice(1))));
 
 export const CHAT: Check[] = [
@@ -349,6 +358,188 @@ export const CHAT: Check[] = [
       await page.waitForTimeout(600);
       const after = await topOf(page, held);
       must(Math.abs(after - before) < 2, `it moved by ${after - before}`);
+    },
+  },
+  {
+    name: 'chats: what is new comes first, and nothing moves while somebody reads', at: APP, on: { ...desktop, ...still },
+    async run(page) {
+      await row(page, 'harbor').waitFor();
+      const list = page.getByRole('treegrid', { name: 'Conversations' });
+      same(await list.getByRole('heading').allInnerTexts(), ['New', 'People', 'crew', 'Summer in crew'], 'headings');
+      same(await names(page), ['Dana', 'harbor', 'general', 'harbor news', 'Claude', 'Dana, Lee', LONG_NAME, 'weather', 'regatta'], 'the list');
+      same([await counted(page, 'Dana'), await counted(page, 'harbor'), await counted(page, 'general')], ['2', '1', ''], 'numbers');
+      await row(page, 'harbor').click();
+      await page.getByText('He still talks about it.').first().waitFor();
+      await until(page, async () => (await counted(page, 'harbor')) === '', 'harbor still counts after reading it');
+      same((await names(page)).slice(0, 4), ['Dana', 'harbor', 'general', 'harbor news'], 'the list while reading');
+      await page.getByRole('link', { name: /^Chat/ }).getByText('2').waitFor();
+      await row(page, 'weather').click();
+      await page.getByText('No messages yet').waitFor();
+      same((await names(page)).slice(0, 3), ['Dana', 'general', 'harbor news'], 'the list after leaving');
+      // Somebody writes where this person is not.
+      await call(page, 'dana', 'send', { text: '[@Sam](node:sam) one more thing' }, null, 'node:regatta');
+      await until(page, async () => (await names(page))[1] === 'regatta', 'a mention does not come to the top');
+      // And where they are: it stays where it is.
+      await call(page, 'dana', 'send', { text: 'It will snow.' }, null, 'node:weather');
+      await page.getByText('It will snow.').first().waitFor();
+      same((await names(page)).slice(0, 4), ['Dana', 'regatta', 'general', 'harbor news'], 'the list after a message in the open one');
+    },
+  },
+  {
+    name: 'chats: the keyboard goes from one to the next, also while writing', at: `${APP}/weather`, on: { ...desktop, ...still },
+    async run(page) {
+      await open1(page, 'weather');
+      const to = async (keys: string, name: string) => { await page.keyboard.press(keys); await open1(page, name); };
+      await to('Alt+ArrowDown', 'regatta');
+      await to('Alt+ArrowDown', 'Dana');
+      await to('Alt+ArrowUp', 'regatta');
+      await page.locator('.nb-foot .cm-content').first().click();
+      await page.keyboard.type('Half a thought');
+      await to('Alt+Shift+ArrowDown', 'Dana');
+      await to('Alt+Shift+ArrowDown', 'harbor');
+      await page.goBack();
+      await open1(page, 'Dana');
+      await row(page, 'regatta').click();
+      await open1(page, 'regatta');
+      await until(page, async () => (await bar(page).innerText()).includes('Half a thought'), 'the draft is gone');
+      // With the arrows alone nothing opens, so nothing is read on the way.
+      await page.getByRole('treegrid', { name: 'Conversations' }).focus();
+      await page.keyboard.press('Home');
+      same(await page.locator('h1').innerText(), 'regatta', 'what is open');
+      await page.keyboard.press('Enter');
+      await open1(page, 'harbor');
+      await page.keyboard.press('ControlOrMeta+k');
+      await page.keyboard.type('Next with');
+      await page.getByRole('option', { name: /Next with something new/ }).waitFor();
+    },
+  },
+  {
+    name: 'chats: on a phone it is a list, then a channel, and back leads to where the list was', at: APP, on: { ...phone, ...still, viewport: { width: 390, height: 500 } },
+    async run(page) {
+      await row(page, 'regatta').waitFor();
+      const list = page.locator('.nb-split-list');
+      await list.evaluate((el) => { el.scrollTop = 240; });
+      const at = await list.evaluate((el) => el.scrollTop);
+      must(at > 100, 'the list does not scroll');
+      const box = await row(page, 'weather').boundingBox();
+      must(box !== null, 'weather is not there');
+      await touch(page, box.x + 80, box.y + 20);
+      await open1(page, 'weather');
+      must(!(await list.isVisible()), 'the list is still there');
+      await page.getByRole('link', { name: 'Back to Chat' }).click();
+      await list.waitFor();
+      same(await list.evaluate((el) => el.scrollTop), at, 'where the list is');
+      await touch(page, box.x + 80, box.y + 20);
+      await open1(page, 'weather');
+      await page.goBack();
+      await list.waitFor();
+      same(page.url().replace(/^.*\/apps/, '/apps'), APP, 'the address');
+    },
+  },
+  {
+    name: 'chats: a message to somebody opens what there is, and starts what there is not', at: APP, on: { ...desktop, ...still },
+    async run(page) {
+      const pick = async (...who: string[]) => {
+        await page.getByRole('button', { name: 'New message' }).click();
+        for (const one of who) await page.getByRole('option', { name: one }).click();
+        await page.getByRole('button', { name: 'Write', exact: true }).click();
+      };
+      await row(page, 'Dana').waitFor();
+      await pick('Dana');
+      await page.getByText('And take the drill with you, please.').waitFor();
+      same(new URL(page.url()).pathname, `${APP}/d-dana`, 'the address');
+      await pick('Lee');
+      await open1(page, 'Lee');
+      await write(page, 'Do you have the long ropes?');
+      await line(page, 'Do you have the long ropes?').waitFor();
+      const id = new URL(page.url()).pathname.split('/').at(-1);
+      // Lee can read it, and Dana does not even see that it is there.
+      const { items } = await wire<{ items: { fields: Record<string, unknown> }[] }>(page, 'query', { ref: `node:${id}`, query: { kind: 'message' } }, 'lee');
+      same(items.map((one) => one.fields.text), ['Do you have the long ropes?'], 'what Lee sees');
+      must(await wire(page, 'get', { ref: `node:${id}` }, 'dana').then(() => false, () => true), 'Dana can open it');
+      await pick('Lee');
+      await open1(page, 'Lee');
+      same((await names(page)).filter((one) => one === 'Lee').length, 1, 'conversations with Lee');
+    },
+  },
+  {
+    name: 'chats: a new channel is made beside the others and opens', at: `${APP}/weather`, on: { ...desktop, ...still },
+    async run(page) {
+      await open1(page, 'weather');
+      await page.getByRole('button', { name: 'New channel' }).click();
+      await page.getByRole('dialog').getByText('crew').waitFor();
+      await page.keyboard.type('winter storage');
+      await page.keyboard.press('Enter');
+      await open1(page, 'winter storage');
+      await row(page, 'winter storage').waitFor();
+      const all = await names(page);
+      same(all.slice(all.indexOf(LONG_NAME), -1), [LONG_NAME, 'weather', 'winter storage'], 'the folder');
+    },
+  },
+  {
+    name: 'chats: somebody can be left in peace, and an Admin sets the order', at: `${APP}?me=dana`, on: { ...desktop, ...still },
+    async run(page) {
+      const choose = async (name: string, what: string) => { await row(page, name).click({ button: 'right' }); await page.getByRole('menuitem', { name: what }).or(page.getByRole('menuitemcheckbox', { name: what })).click(); };
+      await row(page, 'weather').waitFor();
+      await call(page, 'sam', 'send', { text: '[@Dana](node:dana) look up' }, null, 'node:weather');
+      await until(page, async () => (await counted(page, 'weather')) === '1', 'a mention does not count');
+      await choose('weather', 'Quiet for me');
+      await until(page, async () => (await counted(page, 'weather')) === '', 'it still counts');
+      await call(page, 'sam', 'read', {}, null, 'node:weather');
+      const order = async () => (await names(page)).filter((one) => ['weather', 'winter', LONG_NAME].includes(one));
+      same(await order(), [LONG_NAME, 'weather'], 'the order');
+      await choose('weather', 'Move up');
+      await until(page, async () => (await order())[0] === 'weather', 'it did not move');
+      await choose('weather', 'Section');
+      await page.getByRole('textbox', { name: 'Section' }).fill('Summer');
+      await page.keyboard.press('Enter');
+      await until(page, async () => (await names(page)).slice(-2).join() === 'weather,regatta', 'it is not in the section');
+    },
+  },
+  {
+    name: 'chats: what is new in a thread is one press away', at: `${APP}/general`, on: { ...desktop, ...still },
+    async run(page) {
+      await open1(page, 'general');
+      await page.waitForTimeout(1200);
+      await call(page, 'lee', 'send', { text: 'Seven people now.', thread: 'heavy' });
+      await until(page, async () => (await names(page)).slice(0, 3).includes('harbor'), 'harbor is not new');
+      await row(page, 'harbor').click();
+      await open1(page, 'harbor');
+      const button = page.getByRole('button', { name: 'New in a thread' });
+      await button.click();
+      await page.getByRole('complementary', { name: 'Thread' }).getByText('Seven people now.').waitFor();
+      await until(page, async () => (await button.count()) === 0, 'the button stays');
+    },
+  },
+  {
+    name: 'chats: an app for only this begins with it, and links open in it', at: '/?only=chat', on: { ...phone, ...still },
+    async run(page) {
+      await row(page, 'harbor').waitFor();
+      await page.evaluate(() => { history.pushState(null, '', '/node/harbor%23message/m5?only=chat'); dispatchEvent(new PopStateEvent('popstate')); });
+      await inSight(page, 'm5');
+      same(new URL(page.url()).pathname, `${APP}/harbor/m5`, 'the address');
+      await page.getByRole('link', { name: 'Back to Chat' }).click();
+      await row(page, 'harbor').waitFor();
+    },
+  },
+  {
+    name: 'chats: 300 channels in one folder', at: `${APP}?large`, on: { ...desktop, ...still }, alone: true,
+    async run(page) {
+      await row(page, 'Dana').waitFor();
+      const drawn = await page.locator('.nb-browse-row').count();
+      must(drawn > 5 && drawn < 80, `${drawn} rows are drawn`);
+      await page.getByRole('treegrid', { name: 'Conversations' }).focus();
+      await page.keyboard.press('End');
+      await page.keyboard.press('Enter');
+      await open1(page, 'room 300');
+      return `${drawn} rows drawn`;
+    },
+  },
+  {
+    name: 'chats: fits a small phone', at: APP, on: { ...phone, viewport: { width: 320, height: 568 } },
+    async run(page) {
+      await row(page, 'harbor').waitFor();
+      same(await page.evaluate(() => document.documentElement.scrollWidth), 320, 'width');
     },
   },
 ];

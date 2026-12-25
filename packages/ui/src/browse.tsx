@@ -70,6 +70,8 @@ export interface BrowseProps<T> {
   /** The same for several at once. With it, several can be marked. */
   many?: Acts<readonly T[]>;
   onOpen: (one: T) => void;
+  /** With `onChoose`, one press and the arrow keys choose. Without it, this is the
+   * one that is open beside the list, and a press or Enter opens another. */
   chosen?: string | null;
   onChoose?: (one: T) => void;
   /** There is a look at the chosen one beside the list, so one press chooses
@@ -106,6 +108,10 @@ export function Browse<T>(props: BrowseProps<T>) {
   const width = useWidthOf(box, as);
   const [own, setOwn] = useState<string | null>(null);
   const at = onChoose ? chosen : (own ?? chosen);
+  // What is open is shown beside the list. Keys go through the list without
+  // opening everything on the way, and a menu leaves the open one marked.
+  const beside = chosen !== null && !onChoose;
+  useEffect(() => setOwn(null), [chosen]);
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const [menuOn, setMenuOn] = useState<string | null>(null);
   const typed = useRef({ text: '', at: 0 });
@@ -191,7 +197,7 @@ export function Browse<T>(props: BrowseProps<T>) {
     const all = many ? pickedNow(id) : [];
     if (all.length === 0) {
       setMarked(new Set());
-      choose(line.one, id);
+      if (!beside) choose(line.one, id);
     }
     setMenuOn(id);
     const onClose = () => setMenuOn(null);
@@ -296,6 +302,7 @@ export function Browse<T>(props: BrowseProps<T>) {
       aria-activedescendant={activeId}
       tabIndex={0}
       onKeyDown={keys}
+      onBlur={() => beside && setOwn(null)}
       onFocus={(e) => e.target === e.currentTarget && index === -1 && e.currentTarget.matches(':focus-visible') && goTo(0)}
     >
       {!two && columns.length > 0 && (

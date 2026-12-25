@@ -72,6 +72,8 @@ function Finder({ label, options, value, onPick, onDone, none }: { label: string
   /** Enter came before the answer did. */
   const early = useRef(false);
   const [at, setAt] = useState(0);
+  /** Nothing was typed or moved since somebody was picked. */
+  const picked = useRef(false);
   const list = useId();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -101,20 +103,22 @@ function Finder({ label, options, value, onPick, onDone, none }: { label: string
     do to += step; while (shown[to]?.not !== undefined);
     if (!shown[to]) return;
     setAt(to);
+    picked.current = false;
     box.current?.querySelectorAll('[role=option]')[to]?.scrollIntoView({ block: 'nearest' });
   };
   /** The next name starts from an empty field. */
   const take = (one: Pickable) => {
     onPick(one);
-    if (onDone) { setText(''); setAt(0); }
+    picked.current = true;
+    if (onDone && text) { setText(''); setAt(0); }
   };
   const keys = (e: KeyboardEvent) => {
     const one = shown[at];
     if (e.key === 'ArrowDown') go(1);
     else if (e.key === 'ArrowUp') go(-1);
     else if (e.key === 'Enter' && at === 0 && typeof options === 'function' && brought?.text !== text) early.current = true;
-    // With somebody picked and nothing typed, Enter is for what comes next.
-    else if (e.key === 'Enter' && onDone && value.length > 0 && text === '' && at === 0) onDone();
+    // Right after picking somebody, Enter is for what comes next.
+    else if (e.key === 'Enter' && onDone && picked.current && value.length > 0) onDone();
     else if (e.key === 'Enter' && one && one.not === undefined) take(one);
     else return;
     e.preventDefault();
@@ -124,7 +128,7 @@ function Finder({ label, options, value, onPick, onDone, none }: { label: string
       {searches && (
         <label className="nb-find" data-first>
           <Search size={16} aria-hidden />
-          <input value={text} placeholder={`Find ${label.toLowerCase()}`} aria-label={`Find ${label.toLowerCase()}`} role="combobox" aria-expanded aria-controls={list} aria-activedescendant={shown[at] ? `${list}-${at}` : undefined} spellCheck={false} autoComplete="off" onChange={(e) => { setText(e.target.value); setAt(0); early.current = false; }} />
+          <input value={text} placeholder={`Find ${label.toLowerCase()}`} aria-label={`Find ${label.toLowerCase()}`} role="combobox" aria-expanded aria-controls={list} aria-activedescendant={shown[at] ? `${list}-${at}` : undefined} spellCheck={false} autoComplete="off" onChange={(e) => { setText(e.target.value); setAt(0); early.current = false; picked.current = false; }} />
         </label>
       )}
       <div className="nb-options" id={list} role="listbox" aria-label={label} data-scroll>

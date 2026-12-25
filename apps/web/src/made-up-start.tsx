@@ -1,7 +1,8 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
-// ?plug=off, ?slow, ?out, ?big for an inbox with that many conversations, and
-// ?large for a channel with 100,000 messages.
+// ?plug=off, ?slow, ?out, ?big for an inbox with that many conversations,
+// ?large for a channel with 100,000 messages and 300 more channels, and
+// ?only=chat for the app that is only that one.
 // Never part of what a server sends.
 
 import { type Auth, madeUpDevice, type SignInWays, Start } from '@node-black/app';
@@ -62,4 +63,4 @@ Object.assign(window, { wire: played });
 const drivers = [...DRIVERS, madeUp];
 const keep = memoryKeep();
 const signIn = auth();
-export default () => <Start wire={wire} auth={signIn} drivers={drivers} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;
+export default () => <Start {...(asked.get('only') && { only: asked.get('only') ?? '' })} wire={wire} auth={signIn} drivers={drivers} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;
