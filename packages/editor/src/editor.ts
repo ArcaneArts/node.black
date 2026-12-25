@@ -37,6 +37,8 @@ export interface EditorOptions {
   locked?: boolean;
   /** After every change somebody made here. */
   onChange?: () => void;
+  /** Words from somebody else came in. */
+  onTheirs?: () => void;
   /** After every change and every move of the cursor. */
   onUpdate?: () => void;
   onSave?: () => void;
@@ -78,7 +80,7 @@ export class Editor {
   private readonly language = new Compartment();
   private readonly kind: Kind['kind'];
 
-  constructor({ parent, file, show, locked = false, onChange, onUpdate, onSave, talking: now, extra = [] }: EditorOptions) {
+  constructor({ parent, file, show, locked = false, onChange, onTheirs, onUpdate, onSave, talking: now, extra = [] }: EditorOptions) {
     const { text, odd, ...kept } = typeof file === 'string' ? openText(file) : open(file);
     this.kept = kept;
     parent.classList.add('ed-editor');
@@ -97,7 +99,7 @@ export class Editor {
           show.kind === 'page' ? page(show) : code({ ...show, bare: show.kind === 'plain' }, text, this.language),
           now ? talking({ now, words: show.kind === 'page' ? (state) => wordsIn(selected(state), 'file') : (state) => state.sliceDoc(state.selection.main.from, state.selection.main.to) }) : [],
           EditorView.updateListener.of((update) => {
-            if (update.docChanged && !update.transactions.every((tr) => tr.annotation(Transaction.remote))) onChange?.();
+            if (update.docChanged) (update.transactions.every((tr) => tr.annotation(Transaction.remote)) ? onTheirs : onChange)?.();
             if (update.docChanged || update.selectionSet || update.focusChanged || update.transactions.some((tr) => tr.effects.length > 0)) {
               onUpdate?.();
               for (const tell of this.watching) tell();
