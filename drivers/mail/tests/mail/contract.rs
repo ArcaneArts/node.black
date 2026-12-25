@@ -23,7 +23,7 @@ ORGANIZER;CN=Dana:mailto:dana@example.test\r\n\
 ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:sam@example.test\r\n\
 END:VEVENT\r\nEND:VCALENDAR\r\n--b--\r\n";
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn keeps_the_contract() {
     let case = Case::new(Abilities::default()).await;
     let bring = || ("bring_in", json!({ "text": WITH_FILES }));
@@ -83,15 +83,32 @@ async fn keeps_the_contract() {
         ("remove_identity", none()),
         ("disconnect", none()),
     ];
-    let sample = Sample {
+    let mut sample = Sample {
         kind: "inbox",
         create: Value::Null,
         steps,
     };
-    let mut found = problems(Arc::new(driver()), vec![sample]).await;
+    let mut found = problems(Arc::new(driver()), vec![sample.clone()]).await;
     // These need a list that answers, and a message that is in doubt. Both have
     // tests of their own.
     found.retain(|p| !p.ends_with("uses action unsubscribe") && !p.ends_with("it_arrived"));
+    assert_eq!(found, Vec::<String>::new());
+    // On the real core, with an inbox that is connected to nothing: the server
+    // of these tests does no encryption, and the real core insists on it.
+    let connected = [
+        "connect",
+        "disconnect",
+        "reply_invite",
+        "send",
+        "send_draft",
+        "stop",
+        "retry",
+        "edit",
+    ];
+    sample
+        .steps
+        .retain(|(action, _)| !connected.contains(action));
+    let found = nbk_tree_test::problems(Arc::new(driver()), vec![sample]).await;
     assert_eq!(found, Vec::<String>::new());
 }
 
