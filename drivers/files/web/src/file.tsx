@@ -2,15 +2,16 @@
 // version there was.
 
 import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, useAddress, useDevice, useKinds, useRoute, useSaid, WhoHas, withQuery } from '@node-black/app';
-import { type Thread, useAsk, useClient, useDo, useGoing, useInside, useList } from '@node-black/client';
+import { type Entry, type Part, partOf, refInto, type Thread, useAsk, useClient, useDo, useGoing, useInside, useList, useNode } from '@node-black/client';
 import { type Editor, EditorBar } from '@node-black/editor';
-import { Act, Canvas, type ComposeHandle, History, Loading, Nothing, Picture, say, size, Status, Steps, Text, useWidth, useWords } from '@node-black/ui';
+import { Act, Canvas, type ComposeHandle, History, Loading, NotHere, Nothing, Picture, say, size, Status, Steps, Text, useWidth, useWords } from '@node-black/ui';
 import { Code, Crosshair, Download, Globe, MessageSquare, Table } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Boxed } from './boxed.tsx';
 import { Font } from './font.tsx';
 import { Grid } from './grid.tsx';
 import { ICONS } from './icons.ts';
+import { Inside } from './inside.tsx';
 import { type Place, placeOf } from './places.ts';
 import { Player } from './player.tsx';
 import { Reading } from './reading.tsx';
@@ -18,12 +19,33 @@ import { type FileVersion, versionAt, versionsOf } from './versions.ts';
 import { isText, isWritten, type What, whatIs } from './what.ts';
 import { type Saving, Words } from './words.tsx';
 
-const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font' };
+const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive' };
 const NONE: readonly FileVersion[] = [];
 /** How far to look for a picture in its folder, for going to the next. */
 const FAR = 5000;
 
-export default function File({ node }: KindScreen) {
+/** A file, or something in an archive, which opens the same way. */
+export default function FileScreen({ node, at }: KindScreen) {
+  return at.kind === 'path' ? <Within holder={node} at={at} path={at.path} /> : <File node={node} />;
+}
+
+function Within({ holder, at, path }: { holder: Entry; at: Part; path: string }) {
+  const ref = refInto(holder.ref, path);
+  const { data, error } = useNode(ref);
+  if (data && !data.holds_nodes) return <File key={ref} node={data} holder={holder} at={at} />;
+  return (
+    <NodeScreen node={holder} at={at} panel={null}>
+      {data ? <Inside holder={holder} folder={ref} not={(why) => <Nothing title={why} />} /> : error ? <NotHere name={path.split('/').at(-1) ?? path} /> : <Loading />}
+    </NodeScreen>
+  );
+}
+
+function File({ node, holder, at }: {
+  node: Entry;
+  /** The archive it is in, and where. */
+  holder?: Entry;
+  at?: Part;
+}) {
   const client = useClient();
   const act = useDo();
   const address = useAddress();
@@ -100,7 +122,7 @@ export default function File({ node }: KindScreen) {
   });
 
   // Pictures can be gone through without leaving.
-  const folder = node.above.at(-1)?.ref ?? null;
+  const folder = holder ? node.ref.slice(0, node.ref.lastIndexOf('/')) : (node.above.at(-1)?.ref ?? null);
   const beside = useInside(what === 'picture' ? folder : null);
   const pictures = useMemo(() => beside.items.filter((one) => one.level !== null && whatIs(one.name) === 'picture' && !one.holds_nodes), [beside.items]);
   const spot = pictures.findIndex((one) => one.ref === node.ref);
@@ -116,7 +138,7 @@ export default function File({ node }: KindScreen) {
     const next = pictures[spot + by];
     if (!next || !folder) return;
     chooseIn(folder, next.ref);
-    replace(address(next));
+    replace(holder ? address(holder, { at: partOf(next.ref) }) : address(next));
   };
 
   const [saving, setSaving] = useState<Saving>('saved');
@@ -147,6 +169,7 @@ export default function File({ node }: KindScreen) {
     : named === 'other' && probe.loading ? <Loading />
     : what === 'video' || what === 'sound' ? <Player src={src} name={node.name} sound={what === 'sound'} />
     : what === 'web' || (what === 'pdf' && roomy) ? <Boxed key={src} src={src} name={node.name} as={what} />
+    : what === 'archive' && !past ? <Inside holder={holder ?? node} folder={`${node.ref}/inside`} not={nothing} />
     : what === 'font' ? <Font key={src} src={src} name={node.name} not={nothing} />
     : what === 'grid' && !past ? <Grid node={node} not={(why) => (twoWays ? words('plain') : nothing(why))} />
     // Phones show the first page of a PDF, or nothing. Its text is better. The
@@ -156,7 +179,7 @@ export default function File({ node }: KindScreen) {
 
   return (
     <NodeScreen
-      node={node} room={what === 'page' || what === 'reading' || (what === 'pdf' && !roomy) ? 'reading' : what === 'picture' || what === 'code' || what === 'plain' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
+      node={holder ?? node} {...(at && { at })} room={what === 'page' || what === 'reading' || (what === 'pdf' && !roomy) ? 'reading' : what === 'picture' || what === 'code' || what === 'plain' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
       {...(what === 'picture' && spot >= 0 && pictures.length > 1 && { tools: <Steps at={spot} of={beside.more ? undefined : pictures.length} what="picture" onStep={step} /> })}
       {...(twoWays && !past && { tools: <Act quiet do={written ? { label: named === 'web' ? 'Show the page' : 'Show the table', icon: named === 'web' ? Globe : Table, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} /> })}
       foot={(versions.length > 0 || editor) && (

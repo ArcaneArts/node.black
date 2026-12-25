@@ -1,7 +1,7 @@
 // What a file is, by its name. Its contents decide only when the name says
 // nothing.
 
-export type What = 'picture' | 'page' | 'code' | 'plain' | 'video' | 'sound' | 'pdf' | 'web' | 'grid' | 'font' | 'reading' | 'other';
+export type What = 'picture' | 'page' | 'code' | 'plain' | 'video' | 'sound' | 'pdf' | 'web' | 'grid' | 'font' | 'archive' | 'reading' | 'other';
 
 const ENDINGS: Readonly<Record<Exclude<What, 'other'>, string>> = {
   picture: 'png jpg jpeg gif webp avif svg heic bmp ico',
@@ -16,7 +16,8 @@ const ENDINGS: Readonly<Record<Exclude<What, 'other'>, string>> = {
   // Tables, whoever made them.
   grid: 'csv tsv tab xlsx xlsm ods',
   // From other programs. The server gives their text.
-  reading: 'docx docm pptx pptm odt odp eml mbox vcf vcard zip tar tgz gz',
+  reading: 'docx docm pptx pptm odt odp eml mbox vcf vcard',
+  archive: 'zip tar tgz gz',
 };
 const BY_ENDING = new Map(Object.entries(ENDINGS).flatMap(([what, all]) => all.split(' ').map((ending) => [ending, what as What] as const)));
 const NAMES: Readonly<Record<string, What>> = { dockerfile: 'code', makefile: 'code', license: 'plain', copying: 'plain', authors: 'plain', codeowners: 'plain', '.gitignore': 'code', '.gitattributes': 'code', '.editorconfig': 'code', '.dockerignore': 'code', '.env': 'code' };
