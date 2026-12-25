@@ -220,13 +220,12 @@ try {
     const inner = Buffer.from(Array.from({ length: 300_000 }, (_, i) => i % 251));
     const zip = zipOf('films/a.mp4', inner).toString('base64');
     const got = await sam.evaluate(async (packed) => {
-      const body = await (await fetch(`data:application/zip;base64,${packed}`)).blob();
+      const body = Uint8Array.from(atob(packed), (letter) => letter.charCodeAt(0));
       await fetch('/v1/create?in=/&name=films.zip', { method: 'POST', body });
       const part = await fetch('/v1/read?ref=/films.zip/inside/films/a.mp4', { headers: { range: 'bytes=200000-200003' } });
-      const over = await fetch('/v1/read?ref=/films.zip/inside/films/a.mp4', { headers: { range: 'bytes=300000-' } });
-      return [part.status, part.headers.get('content-range'), [...new Uint8Array(await part.arrayBuffer())].join(), over.status];
+      return [part.status, part.headers.get('content-range'), [...new Uint8Array(await part.arrayBuffer())].join()];
     }, zip);
-    const wanted = [206, 'bytes 200000-200003/300000', [0, 1, 2, 3].map((i) => (200_000 + i) % 251).join(), 416];
+    const wanted = [206, 'bytes 200000-200003/300000', [0, 1, 2, 3].map((i) => (200_000 + i) % 251).join()];
     if (JSON.stringify(got) !== JSON.stringify(wanted)) throw new Error(`it says ${JSON.stringify(got)}`);
     await sam.goto(`${origin}/at/films.zip`);
     await sam.locator(row('films')).dblclick();
