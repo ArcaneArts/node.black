@@ -465,7 +465,9 @@ async fn a_level_is_the_same_however_somebody_came_to_it() {
         ways.stage.wait(hour);
         ways.expect("after that hour", &who, [None; 3]).await;
 
-        // An AI has no more than it was given, and no more than whoever it is for.
+        // An AI has no more than it was given, no more than whoever it is for, and
+        // never Admin on somebody's account.
+        let (some, closed) = (Some(level.min(Write)), closed.map(|_| Write));
         let text = serde_json::to_value(level).unwrap();
         let text = text.as_str().unwrap();
         let boss = ways.person(&[("/shared", Admin, plain())]).await;
