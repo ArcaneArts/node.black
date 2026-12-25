@@ -28,8 +28,11 @@ async fn keep_busy(ground: &Ground) {
 async fn what_was_cleaned_up_before_sharing_is_not_found() {
     let ground = Ground::new().await.with_search().await;
     let sam = ground.person("Sam").await;
-    let file = ground.text("/", "letting Sam go.txt", "x").await;
+    let file = ground
+        .text("/", "letting Sam go.txt", "the old words")
+        .await;
     let folder = ground.make("/", "severance", "folder").await;
+    let inside = ground.text("/severance", "a.txt", "how to survive").await;
     let board = ground.make("/", "board", "board").await;
     let note = |title: &str| json!({ "ref": board, "action": "add", "input": { "title": title } });
     let changed = ground
@@ -56,12 +59,24 @@ async fn what_was_cleaned_up_before_sharing_is_not_found() {
     ]);
     let merge = json!({ "ref": board, "base": 0, "changes": changes });
     ground.ok(&ground.dana, "merge", merge).await;
+    let write = json!({ "ref": inside, "text": "how to survive" });
+    ground.ok(&ground.dana, "write", write).await;
+    let write = json!({ "ref": file, "text": "nothing" });
+    ground.ok(&ground.dana, "write", write).await;
     for at in [&file, &folder, &board] {
         ground.share(at, "sam", "read").await;
     }
 
     let mut leaks = Vec::new();
-    for word in ["letting", "severance", "expensive", "knows nothing"] {
+    for word in [
+        "letting",
+        "severance",
+        "expensive",
+        "knows nothing",
+        "in:severance survive",
+        "severance/a",
+        "\"the old words\"",
+    ] {
         let told = told(&ground, &sam, word).await;
         if told != "[[],[]]" {
             leaks.push(format!("{word}: {told}"));
