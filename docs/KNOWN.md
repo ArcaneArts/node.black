@@ -168,7 +168,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
 - There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
-- Work that a driver does by itself, such as fetching mail or sending a reminder, does not run yet. The tree has to start it.
+- Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
+- The web app hears of a change within five seconds, because it asks. Who is there and who is typing it does not hear at all, until there is a lasting connection.
 - Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
 

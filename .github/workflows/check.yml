@@ -42,6 +42,10 @@ jobs:
             target
           key: rust-${{ matrix.os }}-1.93.0-${{ hashFiles('Cargo.lock') }}
           restore-keys: rust-${{ matrix.os }}-1.93.0-
+      # For the test that runs the TypeScript client against the server.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo doc --workspace --no-deps --locked
@@ -51,11 +55,6 @@ jobs:
       # The web app on the program that was just built, as two people use it.
       - if: runner.os == 'Linux'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - if: runner.os == 'Linux'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
       - if: runner.os == 'Linux'
         run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
       - if: runner.os == 'Linux'
