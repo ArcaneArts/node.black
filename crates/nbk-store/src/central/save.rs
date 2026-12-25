@@ -291,8 +291,13 @@ pub(crate) fn settle(conn: &Connection, node: &str, rev: Rev, to: &Settled) -> R
             }
             let sql = "UPDATE contents SET away = 0, blob = ?3, bytes = ?4, label = ?5
                        WHERE node = ?1 AND blob = ?2";
-            conn.prepare_cached(sql)?
-                .execute(params![node, is.hash, new, bytes as i64, held.label()])?;
+            conn.prepare_cached(sql)?.execute(params![
+                node,
+                is.hash,
+                new,
+                bytes as i64,
+                held.label()
+            ])?;
         }
     }
     count_again(conn, node)

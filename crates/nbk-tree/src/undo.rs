@@ -755,6 +755,12 @@ impl Inner {
             return Ok(Some(Err(self.changed_since(&by))));
         }
         let then = versions.iter().find(|version| !back.contains(&version.rev));
+        if let Some(then) = then
+            && !self.can_be_had(&at.place.id, then)?
+        {
+            // It was on another server, and nobody kept it.
+            return Ok(Some(Err(Skip::CannotBeUndone)));
+        }
         if preview {
             return Ok(Some(Ok(None)));
         }
@@ -923,7 +929,17 @@ impl Inner {
                 To::Share { user, share }
             }
             "limited" => To::Limited(was("limited") == Value::Bool(true)),
-            "trashed" => To::Trashed(!was("trashed").is_null()),
+            "trashed" => {
+                let thrown = !was("trashed").is_null();
+                let may = match thrown {
+                    true => self.may_throw_away(at),
+                    false => self.may_come_back(at),
+                };
+                if may.is_err() {
+                    return Ok(Err(Skip::CannotBeUndone));
+                }
+                To::Trashed(thrown)
+            }
             "settings" if at.place.bag.user.is_none() => {
                 let before = Bag::read(was("settings"))?;
                 // Nobody lifts their own quota, this way either.

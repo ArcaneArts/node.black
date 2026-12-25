@@ -44,6 +44,7 @@ impl Tree {
             statuses: Default::default(),
             index: Default::default(),
             safe: Default::default(),
+            away: Default::default(),
             this: Default::default(),
         };
         let inner = Arc::new(inner);
@@ -306,7 +307,9 @@ impl Inner {
             Op::Link(it) => Answer::Link(self.link(me, by, &at()?, it)?),
             Op::Move(it) => Answer::Move(self.move_node(me, by, &at()?, it)?),
             Op::GetSettings(_) => Answer::GetSettings(self.settings(&at()?)?),
-            Op::SetSettings(it) => Answer::SetSettings(self.set_settings(me, by, &at()?, it)?),
+            Op::SetSettings(it) => {
+                Answer::SetSettings(self.set_settings(me, by, &at()?, it, work)?)
+            }
 
             Op::Read(it) => Answer::Read(self.read_text(me, &at()?, &it, work)?),
             Op::Write(it) => Answer::Write(self.write(me, by, &at()?, it, bytes, work)?),

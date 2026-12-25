@@ -19,6 +19,8 @@ pub(crate) const WROTE: &str = "_wrote";
 pub(crate) const EDITED: &str = "_edited";
 /// What the core says when changes were taken back.
 pub(crate) const UNDID: &str = "_undid";
+/// What the core says when a file was written on another server.
+pub(crate) const CHANGED_THERE: &str = "_there";
 /// The kind of a node that only leads to another one.
 pub(crate) const LINK: &str = "link";
 
@@ -61,6 +63,10 @@ impl Drivers {
                     kind: Arc::new(kind.clone()),
                     stored: Arc::new(stored(kind)),
                 };
+                if kind.elsewhere && driver.elsewhere().is_none() {
+                    let why = format!("{} is elsewhere, and has no way there", kind.id);
+                    return Err(Error::broken(why));
+                }
                 if kind.id == LINK || kinds.insert(kind.id.clone(), known).is_some() {
                     let why = format!("there is a kind called {} already", kind.id);
                     return Err(Error::broken(why));
@@ -156,6 +162,17 @@ impl Drivers {
         all.cloned().collect()
     }
 
+    /// The kinds that are a folder on another server.
+    pub fn elsewhere(&self) -> Vec<String> {
+        let found = self.kinds.values().filter(|known| known.kind.elsewhere);
+        found.map(|known| known.kind.id.clone()).collect()
+    }
+
+    /// Whether this is one of those.
+    pub fn is_elsewhere(&self, kind: &str) -> bool {
+        self.find(kind).is_some_and(|known| known.kind.elsewhere)
+    }
+
     /// Whether other nodes can be in one of these.
     pub fn holds_nodes(&self, kind: &str) -> bool {
         let known = self.kinds.get(kind);
@@ -181,6 +198,7 @@ pub(crate) fn stored(kind: &Kind) -> Kind {
         (WROTE, "changed it"),
         (EDITED, "changed it"),
         (UNDID, "took a change back"),
+        (CHANGED_THERE, "changed it on the other server"),
     ] {
         if kind.activity.iter().all(|def| def.id != ours) {
             kind.activity.push(ActivityDef::new(ours, text));

@@ -224,6 +224,7 @@ impl State {
             link: None,
             trashed: None,
             facts: Default::default(),
+            away: None,
         }
     }
 

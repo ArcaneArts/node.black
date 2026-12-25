@@ -62,7 +62,7 @@ pub(crate) struct Eyes {
 type Answered<T> = nbk_driver::Result<T>;
 
 /// An error from the core, for a driver that asked for something.
-fn for_driver(e: nbk_core::Error) -> Error {
+pub(crate) fn for_driver(e: nbk_core::Error) -> Error {
     use nbk_core::Error as Core;
     match e {
         Core::NotFound { what } => Error::NotFound { what },
@@ -182,6 +182,19 @@ impl Eyes {
         }
         let secret = secret.clone();
         self.tree.first_server(&self.node, name, secret, host)
+    }
+
+    /// Whether the contents are on another server, and not to be read there only to
+    /// find words in them.
+    pub fn is_far_away(&self) -> bool {
+        let Ok(node) = stored::id(&self.node) else {
+            return false;
+        };
+        let contents = self.tree.storage.contents(&self.node);
+        let Ok(Some(blob)) = contents.map(|seen| seen.it) else {
+            return false;
+        };
+        self.tree.is_only_there(&node, &blob.id) && !self.tree.is_searched_there(&node, blob.bytes)
     }
 
     pub fn was_at_folder(&self) -> bool {
@@ -530,8 +543,11 @@ impl Host for Eyes {
         }
         let found = self.tree.storage.contents(&self.node);
         let found = found.map_err(|e| for_driver(self.tree.wrong(e)))?;
-        let body = found.it.map(|blob| self.body(&blob.id, Some(blob.bytes)));
-        body.transpose().map_err(for_driver)
+        let Some(blob) = found.it else {
+            return Ok(None);
+        };
+        let node = stored::id(&self.node).map_err(for_driver)?;
+        self.tree.body_of(&node, &blob, 0).await.map(Some)
     }
 
     async fn put_blob(&self, _node: &str, label: &str, bytes: Body) -> Answered<Blob> {

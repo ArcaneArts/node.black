@@ -446,6 +446,7 @@ pub(crate) fn entry(conn: &Connection, node: &Node) -> Result<Entry> {
             link: None,
             trashed: None,
             facts: Default::default(),
+            away: None,
         },
     };
     // What is made here is ours as far as the folder it is in is.

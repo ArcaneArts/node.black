@@ -72,16 +72,16 @@ impl Inner {
     /// An older version of this very node, to write it again. Whoever may write
     /// here can read it already. Anything else has to be uploaded, or knowing a
     /// hash would be enough to get at it.
-    fn older(&self, me: &Me, at: &Found, blob: &str) -> Result<Option<Held>> {
+    fn older(&self, me: &Me, at: &Found, blob: &str, work: &Work) -> Result<Option<Held>> {
         if at.part.is_some() || at.entry.bytes.is_none() {
             return Ok(None);
         }
         let mut all = self.versions_for(me, at)?.into_iter();
-        if !all.any(|version| version.blob.id == blob) {
+        let Some(version) = all.find(|version| version.blob.id == blob) else {
             return Ok(None);
-        }
-        self.keep_bytes("contents", &mut self.blob(blob, 0)?)
-            .map(Some)
+        };
+        let mut bytes = self.bytes_of(&at.place.id, &version.blob, 0, work)?;
+        self.keep_bytes("contents", &mut bytes).map(Some)
     }
 
     fn keep_bytes(&self, label: &str, from: &mut Bytes) -> Result<Held> {
@@ -108,7 +108,9 @@ impl Inner {
         work: &Work,
     ) -> Result<Entry> {
         let old = match &ask.blob {
-            Some(blob) if ask.text.is_none() && bytes.is_none() => self.older(me, at, blob)?,
+            Some(blob) if ask.text.is_none() && bytes.is_none() => {
+                self.older(me, at, blob, work)?
+            }
             _ => None,
         };
         let held = match old {
@@ -212,7 +214,7 @@ impl Inner {
             }
             (None, None) if known.kind.sync == SyncWay::File && !at.place.holds_nodes => {
                 started = true;
-                self.version(me, at, name, ask.rev, from)?
+                self.version(me, at, name, ask.rev, from, work)?
             }
             (Some(Part::Record { kind, id }), None) => {
                 let (rev, record) = self.record_at(me, at, kind, id, ask.rev)?;
@@ -278,6 +280,7 @@ impl Inner {
         name: String,
         rev: Option<Rev>,
         from: u64,
+        work: &Work,
     ) -> Result<(Contents, Bytes)> {
         let node = at.entry.id.as_str();
         let blob = match rev {
@@ -300,7 +303,7 @@ impl Inner {
             contents.bytes = Some(0);
             return Ok((contents, Box::new(io::empty())));
         };
-        let bytes = self.blob(&blob.id, from)?;
+        let bytes = self.bytes_of(&at.place.id, &blob, from, work)?;
         contents.bytes = Some(blob.bytes);
         contents.blob = Some(blob);
         Ok((contents, bytes))

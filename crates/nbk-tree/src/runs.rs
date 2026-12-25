@@ -887,6 +887,10 @@ impl Tree {
                 tokio::task::spawn_blocking(move || tree.run_job(&job));
             }
             self.tend_calls().await;
+            self.carry_on().await;
+            if second % 5 == 1 {
+                self.go_around().await;
+            }
             self.keep_tidy(second).await;
             tokio::time::sleep(Duration::from_millis(1000)).await;
         }

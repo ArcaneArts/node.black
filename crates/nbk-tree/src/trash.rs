@@ -30,6 +30,7 @@ impl Inner {
             return Err(Error::refused(why));
         }
         if at.place.trashed.is_none() {
+            self.may_throw_away(at)?;
             let base = base.unwrap_or(at.entry.rev);
             self.edit(&at.place, by, base, To::Trashed(true))?;
         }
@@ -118,6 +119,7 @@ impl Inner {
             }
             None => old.clone(),
         };
+        self.may_come_back(at)?;
         // Something else may have its name by now.
         let name = self.name_in(&to.id, &at.entry.name, true, Some(&place.id))?;
         let edit = |to| Edit {
@@ -141,11 +143,15 @@ impl Inner {
     /// interrupted, what is left is still in the trash.
     pub fn delete(&self, me: &Me, by: &By, at: &Found) -> Result<Done> {
         at.whole()?;
-        if at.place.trashed.is_none() {
+        // On another server there may be things that are too large to be kept in
+        // the trash.
+        let at_once = at.place.trashed.is_none() && self.goes_at_once(&at.place);
+        if at.place.trashed.is_none() && !at_once {
             let why = format!("{} is not in the trash. Put it there first", at.place.name);
             return Err(Error::refused(why));
         }
         self.runs_all(me, at)?;
+        self.is_unwanted(at)?;
         // The request is the one for the node itself.
         let quiet = By {
             request: None,
@@ -158,7 +164,7 @@ impl Inner {
                 // rest of it stays.
                 let along = self.along();
                 let (_, still) = self.again(me, &at.place.id, Level::Admin)?;
-                if still.place.trashed.is_none() {
+                if still.place.trashed.is_none() && !at_once {
                     let why = format!("{} is not in the trash any more", still.place.name);
                     return Err(Error::refused(why));
                 }

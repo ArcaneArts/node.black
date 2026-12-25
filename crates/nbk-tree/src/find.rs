@@ -1,6 +1,7 @@
 //! From what a caller names to the node they mean.
 
 use crate::Inner;
+use crate::drivers::Work;
 use crate::people::Me;
 use crate::place::Place;
 use nbk_core::{Error, Level, Part, Ref, Result, Target, TreePath};
@@ -71,7 +72,8 @@ impl Inner {
     pub fn find(&self, me: &Me, target: &Target, follow: bool) -> Result<Found> {
         let mut found = match target {
             Target::Ref(at) => self.by_ref(me, at)?,
-            Target::Path(path) => self.walk(me, path)?,
+            // On its own, because this is asked before anything a driver does.
+            Target::Path(path) => self.walk(me, path, &Work::new())?,
         };
         if follow {
             found = self.follow(me, found)?;
@@ -121,7 +123,7 @@ impl Inner {
         Err(Error::refused("these links lead to each other"))
     }
 
-    fn walk(&self, me: &Me, path: &TreePath) -> Result<Found> {
+    fn walk(&self, me: &Me, path: &TreePath, work: &Work) -> Result<Found> {
         let top = self.top()?;
         let mut at = self.by_ref(me, &top.id.clone().into())?;
         let mut names = path.names().iter();
@@ -136,7 +138,11 @@ impl Inner {
                 at.part = Some(Part::Path(rest.join("/")));
                 return Ok(at);
             }
-            at = match self.child(&at.place.id, name)? {
+            let child = match self.child(&at.place.id, name)? {
+                Some(child) => Some(child),
+                None => self.look_up(me, &at, name, work)?,
+            };
+            at = match child {
                 Some(entry) => {
                     let place = self.place_of(&entry)?;
                     let level = me.level(&place);

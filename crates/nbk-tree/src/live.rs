@@ -476,6 +476,11 @@ impl Inner {
         guests.map(|guest| guest.present.clone()).collect()
     }
 
+    /// Everything that somebody has open right now.
+    pub fn open_now(&self) -> Vec<NodeId> {
+        hold(&self.live.here).keys().cloned().collect()
+    }
+
     fn ring_here(&self, node: &NodeId) -> Vec<Present> {
         let who = self.guests(node);
         let _ = self.live.bells.send(Bell::Here(node.clone(), who.clone()));

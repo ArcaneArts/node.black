@@ -302,6 +302,7 @@ impl World {
                 at: *at,
             }),
             facts: Default::default(),
+            away: None,
         }
     }
 
