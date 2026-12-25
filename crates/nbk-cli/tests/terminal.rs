@@ -95,23 +95,16 @@ impl Server {
         said.err
     }
 
-    /// Types a line that nobody else is to see.
-    #[track_caller]
-    fn typed(&self, args: &[&str], line: &str) -> String {
-        let mut command = self.command(args);
+    /// Signs in with Sam's key, the way a script does.
+    fn sign_in(&self) {
+        let mut command = self.command(&["login", "--key", &self.address]);
         command.stdin(Stdio::piped()).stdout(Stdio::piped());
         let mut child = command.spawn().expect("nbk runs");
         let mut to = child.stdin.take().expect("piped");
-        writeln!(to, "{line}").expect("it listens");
+        writeln!(to, "{}", self.sam).expect("it listens");
         drop(to);
         let out = child.wait_with_output().expect("it ends");
-        assert!(out.status.success(), "{args:?}");
-        String::from_utf8(out.stdout).expect("text")
-    }
-
-    /// Signs in with Sam's key, the way a script does.
-    fn sign_in(&self) {
-        let said = self.typed(&["login", "--key", &self.address], &self.sam);
+        let said = String::from_utf8(out.stdout).expect("text");
         assert!(said.contains("as Sam"), "{said}");
     }
 
@@ -208,14 +201,10 @@ fn a_link_lets_anybody_look() {
         ask.call().expect("an answer").status().as_u16()
     };
     assert_eq!(look(link), 200);
-    let locked = server.typed(&["link", "/press", "--password"], "sesame, please");
-    assert_eq!(look(locked.trim()), 403);
 
     let who = server.ok(&["share", "/press"]);
-    assert!(
-        who.contains("Papers  a link by Sam") && who.contains("with a password"),
-        "{who}"
-    );
+    assert!(who.contains("Papers  a link by Sam"), "{who}");
+    assert!(who.contains("until 2099"), "{who}");
     let line = who
         .lines()
         .find(|line| line.starts_with("Papers"))

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pathIn, readOpen, toOpen } from '../src/open/address.ts';
-import { readRoute } from '../src/route.ts';
+import { load } from './load.ts';
+
+const { pathIn, readOpen, toOpen } = await load<typeof import('../src/open/address.ts')>('/src/open/address.ts');
+const { readRoute } = await load<typeof import('../src/route.ts')>('/src/route.ts');
 
 test('the address of a link leads to what it shows, and to something in it', () => {
   const back = (address: string) => readOpen(readRoute(address));
@@ -14,8 +16,8 @@ test('the address of a link leads to what it shows, and to something in it', () 
 });
 
 test('a path begins below what the link shows, whose own name is not in it', () => {
-  const work = { ref: 'node:w', name: 'work' };
+  const work = { ref: 'node:w', name: 'work' } as const;
   assert.equal(pathIn({ above: [], name: 'work' }), '/');
   assert.equal(pathIn({ above: [work], name: 'a.md' }), '/a.md');
-  assert.equal(pathIn({ above: [work, { ref: 'node:d', name: 'deep' }], name: 'b.md' }), '/deep/b.md');
+  assert.equal(pathIn({ above: [work, { ref: 'node:d' as const, name: 'deep' }], name: 'b.md' }), '/deep/b.md');
 });
