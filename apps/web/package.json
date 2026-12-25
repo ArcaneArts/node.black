@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@node-black/app": "workspace:*",
+    "@node-black/automation-web": "workspace:*",
     "@node-black/chat-web": "workspace:*",
     "@node-black/client": "workspace:*",
     "@node-black/calendar-web": "workspace:*",
