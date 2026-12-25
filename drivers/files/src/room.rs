@@ -13,13 +13,23 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 const ROOM: u32 = 1024;
 const MEGABYTE: u64 = 1 << 20;
 
+/// How many may unpack something at once. Each has up to 64 MB of it, whatever
+/// the size of the archive, and the reader gets a copy.
+const UNPACK: usize = 6;
+
 /// The room there is. Copies share it.
 #[derive(Debug, Clone)]
-pub(crate) struct Room(Arc<Semaphore>);
+pub(crate) struct Room {
+    megabytes: Arc<Semaphore>,
+    unpack: Arc<Semaphore>,
+}
 
 impl Default for Room {
     fn default() -> Self {
-        Self(Arc::new(Semaphore::new(ROOM as usize)))
+        Self {
+            megabytes: Arc::new(Semaphore::new(ROOM as usize)),
+            unpack: Arc::new(Semaphore::new(UNPACK)),
+        }
     }
 }
 
@@ -34,7 +44,25 @@ pub(crate) struct Held {
     _room: Option<OwnedSemaphorePermit>,
 }
 
+impl Held {
+    /// A file from an archive. Its room comes from [`Room::unpack`].
+    pub fn unpacked(bytes: Vec<u8>) -> Self {
+        Self {
+            bytes,
+            all: true,
+            _room: None,
+        }
+    }
+}
+
 impl Room {
+    /// Waits until something may be unpacked. Ask for this before reading the
+    /// archive.
+    pub async fn unpack(&self) -> Result<OwnedSemaphorePermit> {
+        let turn = self.unpack.clone().acquire_owned().await;
+        turn.map_err(|e| Error::broken(e.to_string()))
+    }
+
     /// Reads the contents, up to `most` bytes. Waits for room before the first
     /// byte, and without holding on to anything. Nothing in it gives an empty
     /// one.
@@ -47,7 +75,11 @@ impl Room {
         drop(body);
         // Twice, since the reader gets a copy.
         let need = u32::try_from(size.div_ceil(MEGABYTE) * 2).unwrap_or(ROOM);
-        let room = self.0.clone().acquire_many_owned(need.clamp(1, ROOM)).await;
+        let room = self
+            .megabytes
+            .clone()
+            .acquire_many_owned(need.clamp(1, ROOM))
+            .await;
         let room = room.map_err(|e| Error::broken(e.to_string()))?;
         let Some(body) = cx.open_contents().await? else {
             return Ok(Held::default());
@@ -92,18 +124,23 @@ mod tests {
         let room = Room::default();
         let held = room.read(&cx, 1 << 30).await.unwrap();
         assert_eq!((held.bytes.len(), held.all), (3 << 20, true));
-        assert_eq!(room.0.available_permits(), ROOM as usize - 6);
+        assert_eq!(room.megabytes.available_permits(), ROOM as usize - 6);
         // Somebody else has nearly everything.
-        let others = room.0.clone().acquire_many_owned(ROOM - 8).await.unwrap();
+        let others = room
+            .megabytes
+            .clone()
+            .acquire_many_owned(ROOM - 8)
+            .await
+            .unwrap();
         let soon = Duration::from_millis(100);
         let next = tokio::time::timeout(soon, room.read(&cx, 1 << 30)).await;
         assert!(next.is_err(), "it did not wait");
         // Whoever gave up waiting left nothing behind.
-        assert_eq!(room.0.available_permits(), 2);
+        assert_eq!(room.megabytes.available_permits(), 2);
         drop(held);
         assert!(room.read(&cx, 1 << 30).await.unwrap().all);
         drop(others);
-        assert_eq!(room.0.available_permits(), ROOM as usize);
+        assert_eq!(room.megabytes.available_permits(), ROOM as usize);
     }
 
     #[tokio::test]

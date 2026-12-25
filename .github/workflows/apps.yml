@@ -88,6 +88,8 @@ jobs:
             Linux) xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session bash -c "$app > said.txt & sleep 15; import -window root picture/linux.png; kill \$!" ;;
             Windows)
               "$app.exe" > said.txt & sleep 15
+              # A page is not enough. The app once stood still right after showing one.
+              powershell -Command 'if (-not (Get-Process nbk-main).Responding) { Write-Error "the app does not answer any more"; exit 1 }'
               powershell -Command 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $s=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object System.Drawing.Bitmap $s.Width,$s.Height; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save("picture\windows.png")'
               kill $! ;;
           esac
@@ -123,4 +125,4 @@ jobs:
       - if: matrix.platform == 'desktop'
         name: Test what the desktop app does without a window
         working-directory: apps
-        run: cargo test -p nbk-desktop --locked
+        run: cargo test -p nbk-desktop -p nbk-shell --locked
