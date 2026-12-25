@@ -201,6 +201,14 @@ async fn nobody_writes_what_only_it_knows() {
         .unwrap();
     let other = Record::new("press", "p1").with("item", "node:mail#message/m2");
     refused(Change::Patch(other)).await;
+    // Before anything came of it, whoever pressed can take it back, and nobody else.
+    let gone = || Change::Remove {
+        kind: "press".into(),
+        id: "p1".into(),
+    };
+    let done = rig.from_device_of("kay", gone()).await;
+    assert!(matches!(done, Err(Error::NoAccess { .. })), "{done:?}");
+    rig.from_device_of("lee", gone()).await.unwrap();
     // Neither can something be left that nobody can read.
     let broken = Record::new("step", "row").with("does", "wait");
     let done = rig.from_device_of("lee", Change::Patch(broken)).await;

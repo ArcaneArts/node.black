@@ -66,11 +66,11 @@ fn version(records: &[Record]) -> String {
     format!("{hash:016x}")
 }
 
+/// Leaves in the history that somebody turned it on or off. Whether it is on, only
+/// the core knows.
 fn switch(cx: &Cx, on: bool) -> Record {
-    Record::new("switch", "switch")
-        .with("on", on)
-        .with("at", cx.now)
-        .with("by", json!(cx.caller.user))
+    let switch = Record::new("switch", "switch");
+    switch.with("on", on).with("at", cx.now)
 }
 
 /// Turns the paths people typed into refs, which stay when something is renamed.
@@ -285,11 +285,14 @@ impl Driver for Automations {
             let Some(user) = &cx.caller.user else {
                 continue;
             };
-            let theirs = record.text("by") == user;
             let mine = match record.kind.as_str() {
                 "run" => false,
-                "press" => theirs && edit.before.is_none(),
-                "switch" => edit.after.is_some() && theirs,
+                // As long as it is there, no run came of it, and they can take it
+                // back.
+                "press" => {
+                    let new_or_gone = edit.before.is_none() || edit.after.is_none();
+                    new_or_gone && record.text("by") == user
+                }
                 _ => true,
             };
             if !mine {

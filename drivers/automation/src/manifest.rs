@@ -102,7 +102,6 @@ fn records() -> Vec<RecordDef> {
     let switch = vec![
         FieldDef::new("on", "On", Holds::Bool).required(),
         time("at", "Since").required(),
-        FieldDef::new("by", "By", Holds::User),
     ];
     vec![
         RecordDef::new("start", start),

@@ -561,14 +561,6 @@
               "required": true,
               "indexed": false,
               "worked_out": false
-            },
-            {
-              "id": "by",
-              "name": "By",
-              "holds": "user",
-              "required": false,
-              "indexed": false,
-              "worked_out": false
             }
           ],
           "personal": false,

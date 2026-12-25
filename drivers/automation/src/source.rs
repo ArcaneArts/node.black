@@ -119,6 +119,16 @@ pub(crate) async fn of_item(cx: &Cx, item: &str, with: Option<&str>) -> Result<O
     }))
 }
 
+/// What a file below a record is really called. Its driver may list it with
+/// something in front, so that two with one name can be told apart.
+fn called<'a>(record: &'a Value, listed: &'a str) -> &'a str {
+    let fields = record.as_object().into_iter().flat_map(|all| all.values());
+    let names = fields.filter_map(Value::as_array).flatten();
+    let names = names.filter_map(|one| one["name"].as_str());
+    let same = names.filter(|name| !name.is_empty() && listed.ends_with(name));
+    same.max_by_key(|name| name.len()).unwrap_or(listed)
+}
+
 /// The files that came with a record, whatever its driver calls them: what is
 /// listed below it, as with a mail, or blobs in its fields. For a file, itself.
 pub(crate) async fn attached(cx: &Cx, start: &Value, with: Option<&str>) -> Result<Value> {
@@ -137,7 +147,10 @@ pub(crate) async fn attached(cx: &Cx, start: &Value, with: Option<&str>) -> Resu
         .filter_map(|page| page["items"].as_array())
         .flatten()
         .filter(|one| one["holds_nodes"] != json!(true))
-        .map(|one| json!({ "ref": one["ref"], "name": one["name"], "bytes": one["bytes"] }))
+        .map(|one| {
+            let name = called(start, one["name"].as_str().unwrap_or("file"));
+            json!({ "ref": one["ref"], "name": name, "bytes": one["bytes"] })
+        })
         .collect();
     if out.is_empty()
         && let Some(kind) = kind_at(cx, node, with)
