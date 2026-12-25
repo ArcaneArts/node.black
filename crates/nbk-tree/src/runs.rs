@@ -1,19 +1,21 @@
 //! Work that happens with nobody looking: when a runner runs, and what happens
 //! with what it returns.
 
-use crate::acting::From;
+use crate::acting::{From, record_of};
 use crate::drivers::{Known, Work};
 use crate::host::Eyes;
+use crate::own::QUEUE;
 use crate::people::Me;
 use crate::{Inner, Tree, hold, stored};
-use nbk_core::{Error, Level, NodeId, Result, Time};
-use nbk_driver::{Cx, Outcome, Undo, Value, When};
+use nbk_core::{Error, Level, NodeId, Result, Rev, Time};
+use nbk_driver::{Change, Cx, Outcome, Undo, Value, When};
 use nbk_store::{Base, By, Changed, Save};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
+use tokio::runtime::Handle;
 use tokio::sync::watch;
 
 /// How long a run may take, unless it runs all the time.
@@ -23,6 +25,8 @@ const PATIENCE: Duration = Duration::from_secs(10 * 60);
 const SOON: Time = 1000;
 /// The longest pause between tries, however often something fails.
 const LONGEST_PAUSE: Time = 60 * 60 * 1000;
+/// How many changed records to look through at a time.
+const PAGE: usize = 500;
 /// How often something has to fail in a row before people are told.
 const STUCK: u32 = 3;
 
@@ -36,10 +40,16 @@ type Whose = (String, String, Option<String>, Option<String>);
 pub(crate) struct Runs {
     /// One runner of a node never runs twice at once.
     running: Mutex<HashSet<Whose>>,
+    /// Held while somebody looks for what is due.
+    looking: Mutex<()>,
     /// Runners that run by the clock, all the time, or after a change.
     chores: Mutex<HashMap<(String, String), Chore>>,
     /// Runners that failed, and when to try again.
     failed: Mutex<HashMap<Whose, Failed>>,
+    /// Runs that go on beside the turns at a folder.
+    beside: watch::Sender<Vec<Arc<Run>>>,
+    /// Folders that have to be still, and how many want that.
+    still: Mutex<HashMap<String, usize>>,
     /// Ends every run when the program ends.
     pub stop: watch::Sender<bool>,
 }
@@ -73,6 +83,20 @@ struct Job {
     /// Its number in the list of what is due, if somebody asked for it.
     number: Option<i64>,
     often: Option<Often>,
+    /// What must not run twice at once.
+    slot: Whose,
+}
+
+/// How a run went.
+#[derive(PartialEq)]
+enum Done {
+    Ran,
+    /// There is nothing to run: the node is gone, or its kind has no such
+    /// runner.
+    Nothing,
+    /// The folder has to be still. That is no mistake of the runner, and it is
+    /// asked again.
+    Later,
 }
 
 impl Job {
@@ -86,19 +110,79 @@ impl Job {
 pub(crate) struct Run {
     runner: String,
     by: By,
-    /// What it has seen, and what it saved itself.
-    base: AtomicI64,
+    /// The revision of the records when it began.
+    base: Rev,
+    /// The same for the contents, or when it wrote them itself.
+    contents: AtomicI64,
+    /// The records it saved itself, and up to when it knows them.
+    seen: Mutex<HashMap<(String, String), Rev>>,
     node: nbk_driver::Node,
     caller: nbk_driver::Caller,
     /// Whoever it runs for, and what they may do, to look at again before
     /// anything is saved.
     asked: Option<(nbk_core::Caller, Level)>,
+    /// For one beside the turns at a folder: set once it has to end.
+    end: Option<watch::Sender<bool>>,
+}
+
+impl Run {
+    fn has_to_end(&self) -> bool {
+        self.end.as_ref().is_some_and(|end| *end.borrow())
+    }
+
+    /// Waits until it has to end, or forever.
+    async fn ended(&self) {
+        match &self.end {
+            Some(end) => {
+                let _ = end.subscribe().wait_for(|end| *end).await;
+            }
+            None => std::future::pending().await,
+        }
+    }
+}
+
+/// Keeps a run on the list of those that whoever wants a folder still waits for.
+struct Listed<'a>(&'a Runs, Arc<Run>);
+
+impl Drop for Listed<'_> {
+    fn drop(&mut self) {
+        self.0.beside.send_modify(|all| {
+            if let Some(at) = all.iter().position(|run| Arc::ptr_eq(run, &self.1)) {
+                all.swap_remove(at);
+            }
+        });
+    }
+}
+
+/// While this is there, nothing runs beside the turns at a folder.
+pub(crate) struct Still<'a>(&'a Runs, String);
+
+impl Drop for Still<'_> {
+    fn drop(&mut self) {
+        let mut still = hold(&self.0.still);
+        if let Some(wanted) = still.get_mut(&self.1) {
+            *wanted -= 1;
+            if *wanted == 0 {
+                still.remove(&self.1);
+            }
+        }
+    }
 }
 
 impl Runs {
     fn pause(times: u32) -> Time {
         let pause = 1000_i64.saturating_mul(1 << times.min(12));
         pause.min(LONGEST_PAUSE)
+    }
+
+    /// Puts a run on the list, unless its folder has to be still.
+    fn list(&self, run: &Arc<Run>) -> Option<Listed<'_>> {
+        let still = hold(&self.still);
+        if still.contains_key(&run.node.id) {
+            return None;
+        }
+        self.beside.send_modify(|all| all.push(run.clone()));
+        Some(Listed(self, run.clone()))
     }
 
     /// What is wrong with a node's runners, if they fail again and again.
@@ -113,6 +197,109 @@ impl Runs {
 /// Whether a change was made by a runner, and by which.
 pub(crate) fn runner_of(by: &By) -> Option<&str> {
     by.through.as_deref()?.strip_prefix(RUNNER)
+}
+
+/// Runs beside the turns at a folder, and whoever needs it to be still.
+impl Inner {
+    /// Ends what runs beside the turns at the folder of a node, waits until it
+    /// is gone, and lets nothing new begin until the answer is dropped. For
+    /// whoever has to see a folder and its records at one moment.
+    ///
+    /// Whoever calls this may have the turn there or not.
+    pub fn still(&self, node: &NodeId) -> Result<Still<'_>> {
+        *hold(&self.runs.still).entry(node.to_string()).or_default() += 1;
+        let still = Still(&self.runs, node.to_string());
+        self.end_runs(|run| run.node.id == node.as_str())?;
+        Ok(still)
+    }
+
+    /// Ends the runs beside of everything that is in the trash by now, and waits
+    /// until they are gone.
+    pub fn rest_in_trash(&self) {
+        let ended = self.end_runs(|run| {
+            let place = stored::id(&run.node.id).and_then(|id| self.place(&id));
+            place.is_ok_and(|(place, _)| place.in_trash().is_some())
+        });
+        // It is in the trash either way, and such a run cannot save any more.
+        if let Err(e) = ended {
+            (self.trouble)(&format!("something in the trash is still at work: {e}"));
+        }
+    }
+
+    fn end_runs(&self, which: impl Fn(&Run) -> bool) -> Result<()> {
+        // Not under the lock, because `which` may look things up.
+        let mut ending = self.runs.beside.borrow().clone();
+        ending.retain(|run| which(run));
+        if ending.is_empty() {
+            return Ok(());
+        }
+        for run in &ending {
+            run.end.as_ref().map(|end| end.send_replace(true));
+        }
+        let mut list = self.runs.beside.subscribe();
+        let gone = list.wait_for(|all| {
+            let is_ending = |run: &Arc<Run>| ending.iter().any(|it| Arc::ptr_eq(it, run));
+            !all.iter().any(is_ending)
+        });
+        let wait = async { tokio::time::timeout(QUEUE, gone).await.is_ok() };
+        match Handle::current().block_on(wait) {
+            true => Ok(()),
+            false => Err(Error::Unavailable {
+                what: "a runner that does not end".into(),
+            }),
+        }
+    }
+
+    /// Waits for a turn at a folder, or until the run has to end.
+    fn turn_beside(&self, node: &NodeId, run: &Run) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+        let turn = self.turn_of(node);
+        Handle::current().block_on(async {
+            tokio::select! {
+                // First, or it would save once more after it had to end.
+                biased;
+                () = run.ended() => None,
+                turn = turn.lock_owned() => Some(turn),
+            }
+        })
+    }
+
+    /// Refuses to save over what somebody else changed since a run began. What
+    /// it saved itself is no news to it. Gives the revision up to which that is
+    /// certain.
+    fn nothing_new(&self, run: &Run, changes: &[Change]) -> Result<Rev> {
+        let node = &run.node.id;
+        let now = self.storage.records(node, &nbk_driver::Query::of("", 0));
+        let now = now.map_err(|e| self.wrong(e))?.rev;
+        if now == run.base {
+            return Ok(now);
+        }
+        let mut touched: HashMap<&str, HashSet<&str>> = HashMap::new();
+        for (kind, id) in changes.iter().filter_map(record_of) {
+            touched.entry(kind).or_default().insert(id);
+        }
+        let seen = hold(&run.seen);
+        for (kind, ids) in touched {
+            let known = |id: &str| seen.get(&(kind.to_owned(), id.to_owned()));
+            let mut after = run.base;
+            loop {
+                let page = self.storage.changed(node, kind, after, PAGE);
+                let page = page.map_err(|e| self.wrong(e))?.it;
+                for moved in page.iter().filter(|moved| ids.contains(&*moved.id)) {
+                    if known(&moved.id).is_none_or(|known| moved.rev > *known) {
+                        return Err(Error::Conflict {
+                            what: format!("{kind} {}", moved.id),
+                            current: Some(moved.rev),
+                        });
+                    }
+                }
+                match page.last() {
+                    Some(last) if page.len() >= PAGE => after = last.rev,
+                    _ => break,
+                }
+            }
+        }
+        Ok(now)
+    }
 }
 
 impl Inner {
@@ -185,6 +372,10 @@ impl Inner {
 
     /// Everything that should run now.
     fn due_now(&self) -> Result<Vec<Job>> {
+        let _one = hold(&self.runs.looking);
+        // From before the list is read. What is done a moment later is still on
+        // it, and would run once more.
+        let were_running = hold(&self.runs.running).clone();
         let now = (self.clock)();
         let mut jobs = Vec::new();
         for due in self.storage.due(now, 200).map_err(|e| self.wrong(e))? {
@@ -195,6 +386,7 @@ impl Inner {
                 through: due.through,
                 number: Some(due.number),
                 often: None,
+                slot: Whose::default(),
             });
         }
         for ((node, runner), chore) in &*hold(&self.runs.chores) {
@@ -206,6 +398,7 @@ impl Inner {
                     through: None,
                     number: None,
                     often: Some(chore.when),
+                    slot: Whose::default(),
                 });
             }
         }
@@ -217,10 +410,25 @@ impl Inner {
                 .is_none_or(|failed| failed.until <= now)
         });
         drop(failed);
+        for job in &mut jobs {
+            job.slot = job.whose();
+            // Runs for different people can overlap, but not in one folder.
+            if self.runs_in_a_folder(job) {
+                (job.slot.2, job.slot.3) = (None, None);
+            }
+        }
         // Whatever is running already is still due when it is done.
         let mut running = hold(&self.runs.running);
-        jobs.retain(|job| running.insert(job.whose()));
+        jobs.retain(|job| !were_running.contains(&job.slot) && running.insert(job.slot.clone()));
         Ok(jobs)
+    }
+
+    fn runs_in_a_folder(&self, job: &Job) -> bool {
+        job.user.is_some()
+            && self
+                .storage
+                .entry(&job.node)
+                .is_ok_and(|entry| self.is_own(&entry.kind))
     }
 
     /// Runs one runner and saves what it returns.
@@ -240,7 +448,7 @@ impl Inner {
         let whose = job.whose();
         let mut failed = hold(&self.runs.failed);
         match done {
-            Ok(true) => {
+            Ok(Done::Ran) => {
                 failed.remove(&whose);
                 if job.often == Some(Often::Always) {
                     let key = (job.node.clone(), job.runner.clone());
@@ -249,10 +457,17 @@ impl Inner {
                     }
                 }
             }
-            // There is nothing to run any more.
-            Ok(false) => {
+            Ok(Done::Nothing) => {
                 failed.remove(&whose);
                 hold(&self.runs.chores).remove(&(job.node.clone(), job.runner.clone()));
+            }
+            // What somebody asked for is still on the list of what is due.
+            Ok(Done::Later) => {
+                if let Some(when) = job.often {
+                    let key = (job.node.clone(), job.runner.clone());
+                    let next = now + SOON;
+                    hold(&self.runs.chores).insert(key, Chore { when, next });
+                }
             }
             Err(e) => {
                 let times = failed.get(&whose).map_or(0, |failed| failed.times) + 1;
@@ -273,16 +488,14 @@ impl Inner {
             }
         }
         drop(failed);
-        hold(&self.runs.running).remove(&whose);
+        hold(&self.runs.running).remove(&job.slot);
     }
 
-    /// `false` if there is nothing to run: the node is gone, or its kind has no
-    /// such runner.
-    fn try_job(&self, job: &Job) -> Result<bool> {
+    fn try_job(&self, job: &Job) -> Result<Done> {
         let id = stored::id(&job.node)?;
         let (place, entry) = match self.place(&id) {
             Ok(found) => found,
-            Err(Error::NotFound { .. }) => return Ok(false),
+            Err(Error::NotFound { .. }) => return Ok(Done::Nothing),
             Err(e) => return Err(e),
         };
         if place.in_trash().is_some() {
@@ -294,10 +507,11 @@ impl Inner {
         let busy = || Error::Unavailable {
             what: "a node that is busy".into(),
         };
-        // On a folder, everybody takes turns.
-        let turn = own.then(|| self.turn_for(&id, PATIENCE).ok_or_else(busy));
-        let _turn = turn.transpose()?;
         let def = known.kind.runners.iter().find(|def| def.id == job.runner);
+        let beside = own && def.is_some_and(|def| def.beside);
+        // On a folder, everybody else takes turns.
+        let turn = (own && !beside).then(|| self.turn_for(&id, PATIENCE).ok_or_else(busy));
+        let _turn = turn.transpose()?;
         let me = match &job.user {
             None => None,
             Some(user) => self.runs_as(user, job.through.as_deref(), &place)?,
@@ -311,9 +525,7 @@ impl Inner {
             at: (self.clock)(),
             ..By::default()
         };
-        let base = self
-            .storage
-            .records(&job.node, &nbk_driver::Query::of("", 0));
+        let (contents, base) = self.revs_now(&job.node)?;
         let caller = match &me {
             Some(me) => self.driver_caller(me, me.level(&place).unwrap_or(Level::Read)),
             None => nbk_driver::Caller::nobody(),
@@ -323,7 +535,10 @@ impl Inner {
         let run = Arc::new(Run {
             runner: job.runner.clone(),
             by,
-            base: AtomicI64::new(base.map_err(|e| self.wrong(e))?.rev),
+            base,
+            contents: AtomicI64::new(contents),
+            seen: Mutex::default(),
+            end: beside.then(|| watch::Sender::new(false)),
             node: nbk_driver::Node {
                 id: entry.id.clone(),
                 kind: entry.kind.clone(),
@@ -332,6 +547,17 @@ impl Inner {
             caller,
             asked,
         });
+        let _listed = match beside {
+            false => None,
+            true => match self.runs.list(&run) {
+                None => return Ok(Done::Later),
+                listed => listed,
+            },
+        };
+        // Once more, now that whoever puts it there would find this run.
+        if beside && self.place(&id)?.0.in_trash().is_some() {
+            return Err(Error::refused("it is in the trash"));
+        }
         let eyes = self.host_for(&job.node, known, me.as_ref(), run.clone());
         let cx = self.run_cx(&run, &eyes);
         let nothing = def.is_none() || (job.user.is_some() && me.is_none());
@@ -358,22 +584,31 @@ impl Inner {
                     _ = stop.wait_for(|stop| *stop) => Err(nbk_driver::Error::Unavailable {
                         what: "the program".into(),
                     }),
+                    () = run.ended() => Err(nbk_driver::Error::Unavailable {
+                        what: "a folder that has to be still".into(),
+                    }),
                 }
             };
-            Work::new().ask(patience, &known.kind.name, until_the_end)?
+            match Work::new().ask(patience, &known.kind.name, until_the_end) {
+                Err(_) if run.has_to_end() => return Ok(Done::Later),
+                done => done?,
+            }
         };
         if nothing && job.number.is_none() {
-            return Ok(false);
+            return Ok(Done::Nothing);
         }
         let saved = self.save_run(&id, known, &eyes, &cx, &run, outcome, job.number);
-        if own {
+        if saved.is_err() && run.has_to_end() {
+            return Ok(Done::Later);
+        }
+        if own && !beside {
             match &saved {
                 Ok(()) => self.measure_quietly(&id),
                 Err(_) => self.settle_quietly(&id, None),
             }
         }
         saved?;
-        Ok(!nothing)
+        Ok(if nothing { Done::Nothing } else { Done::Ran })
     }
 
     /// The person a run was asked for, if they can still open the node. If they
@@ -399,10 +634,26 @@ impl Inner {
         known: &Known,
         eyes: &Arc<Eyes>,
         cx: &Cx,
-        run: &Run,
+        run: &Arc<Run>,
         outcome: Outcome,
         number: Option<i64>,
     ) -> Result<()> {
+        // Whoever works on the folder must not find the records changed. The run
+        // may be over by now and only this left of it, so it is listed again.
+        let _listed = run.end.as_ref().map(|_| {
+            let runs = &self.runs;
+            runs.beside.send_modify(|all| all.push(run.clone()));
+            Listed(runs, run.clone())
+        });
+        let _turn = match &run.end {
+            None => None,
+            Some(_) => {
+                let ended = || Error::Unavailable {
+                    what: "a folder that has to be still".into(),
+                };
+                Some(self.turn_beside(id, run).ok_or_else(ended)?)
+            }
+        };
         let work = Work::new();
         let (place, entry) = self.place(id)?;
         let kind = self.kind_of(&place, &entry)?;
@@ -417,11 +668,17 @@ impl Inner {
         };
         let nobody = run.by.user.is_none();
         let writes = |c: &nbk_driver::Change| matches!(c, nbk_driver::Change::Contents(_));
-        let base = if vetted.outcome.changes.iter().any(writes) {
-            entry.rev
+        let writes = vetted.outcome.changes.iter().any(writes);
+        // It may have taken long, and does not depend on everything.
+        let base = Base::Touched(if writes {
+            run.contents.load(Ordering::Acquire)
         } else {
-            run.base.load(Ordering::Acquire)
-        };
+            self.nothing_new(run, &vetted.outcome.changes)?
+        });
+        let touched = vetted.outcome.changes.iter().filter_map(record_of);
+        let touched: Vec<_> = touched
+            .map(|(kind, id)| (kind.to_owned(), id.to_owned()))
+            .collect();
         // A run may take minutes. Whoever it is for may have less by now, and then
         // it is tried again with that.
         let along = self.along();
@@ -435,10 +692,9 @@ impl Inner {
             node: id.to_string(),
             kind: vetted.kind,
             by,
-            // It may have taken long, and does not depend on everything.
-            base: Base::Touched(base),
+            base,
             runner: nobody.then(|| run.runner.clone()),
-            woken: number,
+            woken: number.map(|number| (run.runner.clone(), number)),
             outcome: vetted.outcome,
             blobs: eyes.held(),
             tell,
@@ -448,14 +704,17 @@ impl Inner {
         });
         drop(along);
         let saved = saved.map_err(|e| self.wrong(e))?;
-        run.base.fetch_max(saved.rev, Ordering::AcqRel);
+        if writes {
+            run.contents.store(saved.rev, Ordering::Release);
+        }
+        hold(&run.seen).extend(touched.into_iter().map(|key| (key, saved.rev)));
         self.tell();
         self.live.told(users);
         Ok(())
     }
 
     /// Saves something in the middle of a run.
-    pub fn save_halfway(&self, eyes: &Arc<Eyes>, run: &Run, outcome: Outcome) -> Result<()> {
+    pub fn save_halfway(&self, eyes: &Arc<Eyes>, run: &Arc<Run>, outcome: Outcome) -> Result<()> {
         let id = stored::id(&run.node.id)?;
         let known = self.drivers.get(&run.node.kind)?;
         let cx = self.run_cx(run, eyes);

@@ -1,19 +1,23 @@
 // What a file is, by its name. Its contents decide only when the name says
 // nothing.
 
-export type What = 'picture' | 'page' | 'code' | 'plain' | 'video' | 'sound' | 'pdf' | 'web' | 'reading' | 'other';
+export type What = 'picture' | 'page' | 'code' | 'plain' | 'video' | 'sound' | 'pdf' | 'web' | 'grid' | 'font' | 'archive' | 'reading' | 'other';
 
 const ENDINGS: Readonly<Record<Exclude<What, 'other'>, string>> = {
   picture: 'png jpg jpeg gif webp avif svg heic bmp ico',
   page: 'md markdown',
-  plain: 'txt text log csv tsv srt vtt',
-  code: 'rs ts tsx js jsx mjs cjs py go rb php java kt swift c h cpp hpp cc cs m mm lua sql sh bash zsh fish ps1 toml json jsonc yaml yml xml css scss less vue svelte dart zig nim ex exs erl hs ml clj scala r jl pl tf proto graphql gradle ini cfg conf env diff patch lock nix properties tex ipynb',
+  plain: 'txt text log srt vtt',
+  code: 'rs ts tsx js jsx mjs cjs py go rb php java kt swift c h cpp hpp cc cs m mm lua sql sh bash zsh fish ps1 toml json jsonc yaml yml xml css scss less vue svelte dart zig nim ex exs erl hs ml clj scala r jl pl tf proto graphql gradle ini cfg conf env diff patch lock nix properties tex',
   web: 'html htm xhtml',
   video: 'mp4 mov webm m4v mkv',
   sound: 'mp3 wav m4a aac flac ogg opus',
   pdf: 'pdf',
+  font: 'ttf otf woff woff2',
+  // Tables, whoever made them.
+  grid: 'csv tsv tab xlsx xlsm ods',
   // From other programs. The server gives their text.
-  reading: 'docx docm xlsx xlsm pptx pptm odt ods odp eml mbox vcf vcard zip tar tgz gz',
+  reading: 'rtf ipynb docx docm pptx pptm odt odp eml mbox vcf vcard',
+  archive: 'zip tar tgz gz',
 };
 const BY_ENDING = new Map(Object.entries(ENDINGS).flatMap(([what, all]) => all.split(' ').map((ending) => [ending, what as What] as const)));
 const NAMES: Readonly<Record<string, What>> = { dockerfile: 'code', makefile: 'code', license: 'plain', copying: 'plain', authors: 'plain', codeowners: 'plain', '.gitignore': 'code', '.gitattributes': 'code', '.editorconfig': 'code', '.dockerignore': 'code', '.env': 'code' };
@@ -21,6 +25,12 @@ const NAMES: Readonly<Record<string, What>> = { dockerfile: 'code', makefile: 'c
 export function whatIs(name: string): What {
   const dot = name.lastIndexOf('.');
   return NAMES[name.toLowerCase()] ?? (dot > 0 ? BY_ENDING.get(name.slice(dot + 1).toLowerCase()) : undefined) ?? 'other';
+}
+/** What is shown as something else can still be text inside, and is changed as
+ * that. */
+export function writtenAs(name: string): 'code' | 'plain' | undefined {
+  if (whatIs(name) === 'web' || /\.ipynb$/i.test(name)) return 'code';
+  return /\.(?:csv|tsv|tab)$/i.test(name) ? 'plain' : undefined;
 }
 export const isText = (what: What): what is 'page' | 'code' | 'plain' => what === 'page' || what === 'code' || what === 'plain';
 

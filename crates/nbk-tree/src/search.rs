@@ -7,14 +7,15 @@
 use crate::drivers::Work;
 use crate::host::Eyes;
 use crate::people::Me;
+use crate::talks::{REMARK, TALK};
 use crate::{Inner, Tree, hold, limit, stored};
 use nbk_core::{
-    Caller, Crumb, Error, Hit, Level, NodeId, Page, Part, Result, Suggested, Suggestion, Time,
-    UserId, UserState, op,
+    Caller, Crumb, Error, Hit, Hits, Level, NodeId, OnPage, Part, Result, Suggested, Suggestion,
+    Time, UserId, UserName, UserState, op,
 };
 use nbk_driver::{
-    Answer, Ask, Blob, Body, Cx, Holds, Host, Item, Outcome, Query, Record, Server, Tally, Value,
-    Wire, async_trait,
+    Answer, Ask, Blob, Body, Cx, Fields, Holds, Host, Item, Outcome, Piece, Query, Record, Server,
+    Tally, Value, Wire, async_trait,
 };
 use nbk_search::{
     Change, Gate, Index, Moved, Moves, Opened, Person, Progress, Scraped, Source, Spot, Touched,
@@ -94,7 +95,7 @@ impl Inner {
         self.index.get().map(|index| &**index).ok_or_else(none)
     }
 
-    pub fn search(&self, me: &Me, ask: op::Search) -> Result<Page<Hit>> {
+    pub fn search(&self, me: &Me, ask: op::Search) -> Result<Hits> {
         let index = self.the_index()?;
         let ask = nbk_search::Ask {
             text: ask.text,
@@ -109,23 +110,54 @@ impl Inner {
             limit: limit(ask.limit),
         };
         let page = index.search(&Reading(self), &viewer(me), &ask)?;
-        let hit = |found: nbk_search::Found| {
-            let (place, stored) = self.place(&found.r#ref.node)?;
-            Ok(Hit {
-                r#ref: found.r#ref,
-                entry: self.entry(me, &place, &stored),
-                title: found.title,
-                title_marks: found.title_marks,
-                text: found.text,
-                marks: found.marks,
-                at: found.at,
-                when: found.when,
-            })
-        };
-        Ok(Page {
-            items: page.items.into_iter().map(hit).collect::<Result<_>>()?,
+        let hits = page.items.into_iter().map(|found| self.hit(me, found));
+        Ok(Hits {
+            items: hits.collect::<Result<_>>()?,
             next: page.next,
+            reading: page.reading,
         })
+    }
+
+    /// Something that was found, with everything that is known about it here.
+    fn hit(&self, me: &Me, found: nbk_search::Found) -> Result<Hit> {
+        let mut at = found.r#ref;
+        let (place, stored) = self.place(&at.node)?;
+        let entry = self.entry(me, &place, &stored);
+        let mut title = found.title;
+        if let Some(Part::Record { kind, id }) = &mut at.part
+            && kind == REMARK
+        {
+            // The conversation can be opened, and one line of it cannot.
+            let remark = self.remark_of(&at.node, id)?;
+            (*kind, *id) = (TALK.to_owned(), remark.text("talk").to_owned());
+            title = format!("Comment on {}", entry.name);
+        } else if title.is_empty() {
+            title.clone_from(&entry.name);
+        }
+        let by = match (&at.part, found.author.parse::<NodeId>()) {
+            (None, _) => entry.changed_by.as_ref().and_then(|who| who.user.clone()),
+            (_, Ok(user)) => self.name_of(&user),
+            _ => None,
+        };
+        let from = Some(found.author).filter(|from| by.is_none() && !from.is_empty());
+        Ok(Hit {
+            r#ref: at,
+            entry,
+            title,
+            title_marks: found.title_marks,
+            text: found.text,
+            marks: found.marks,
+            at: found.at,
+            when: found.when,
+            by,
+            from,
+            page: found.page.map(|(number, name)| OnPage { number, name }),
+        })
+    }
+
+    fn name_of(&self, user: &UserId) -> Option<UserName> {
+        let everybody = self.everybody();
+        everybody.all.get(user).map(|person| person.name())
     }
 
     pub fn suggest(&self, me: &Me, ask: op::Suggest) -> Result<Vec<Suggestion>> {
@@ -325,12 +357,86 @@ impl Reading<'_> {
         scraped.people = found;
     }
 
+    /// The text of something that was said about a node or something in it. No
+    /// driver knows about those.
+    fn scrape_remark(
+        &self,
+        node: &NodeId,
+        id: &str,
+        thing: Option<&Moved>,
+    ) -> Result<Option<Scraped>> {
+        let Some((stamp, _)) = self.made_from(node, thing)? else {
+            return Ok(None);
+        };
+        let remark = match self.0.remark_of(node, id) {
+            Ok(remark) => remark,
+            Err(Error::NotFound { .. }) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let facts = [
+            ("from", remark.text("user").into()),
+            ("comment", true.into()),
+        ];
+        let mut scraped = Scraped {
+            pieces: vec![Piece {
+                text: plain(remark.text("text")),
+                when: remark.number("at"),
+                facts: Fields::from_iter(facts.map(|(name, value)| (name.to_owned(), value))),
+                ..Piece::default()
+            }],
+            stamp,
+            ..Scraped::default()
+        };
+        self.about(&mut scraped, None);
+        let mentioned = self.0.mentioned(remark.text("text"));
+        scraped.people.extend(mentioned);
+        Ok(Some(scraped))
+    }
+
     /// The last time a record changed, for one that says nothing about when it
     /// happened.
     fn changed(&self, node: &str, kind: &str, id: &str) -> Result<Option<Time>> {
         let all = self.0.storage.history(node, kind, id);
         let all = all.map_err(|e| self.0.wrong(e))?;
         Ok(all.first().map(|was| was.by.at))
+    }
+}
+
+/// What somebody wrote without the signs that say how it looks and where links
+/// lead.
+fn plain(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let line = line.trim_start();
+        let start = line.trim_start_matches(['#', '>', '-', '*', '+']);
+        // Without a space after it, it is a word such as `#4`.
+        words(if start.starts_with(' ') { start } else { line }, &mut out);
+        out.push('\n');
+    }
+    out.truncate(out.trim_end().len());
+    out
+}
+
+fn words(line: &str, out: &mut String) {
+    let mut rest = line.trim_start();
+    while let Some(c) = rest.chars().next() {
+        let link = rest.strip_prefix("![").or_else(|| rest.strip_prefix('['));
+        let link = link.and_then(|after| {
+            let (shown, after) = after.split_once("](")?;
+            Some((shown, after.split_once(')')?.1))
+        });
+        if let Some((shown, after)) = link {
+            words(shown, out);
+            rest = after;
+            continue;
+        }
+        rest = &rest[c.len_utf8()..];
+        let inside =
+            out.ends_with(char::is_alphanumeric) && rest.starts_with(char::is_alphanumeric);
+        // `2*3` is not how something looks.
+        if !matches!(c, '*' | '`' | '~') || inside {
+            out.push(c);
+        }
     }
 }
 
@@ -498,14 +604,17 @@ impl Source for Reading<'_> {
         let Some(known) = entry.and_then(|entry| self.0.drivers.find(&entry.kind)) else {
             return Ok(out);
         };
-        for def in &known.kind.records {
+        let records = known.kind.records.iter();
+        let records = records.map(|def| (def.id.as_str(), def.personal));
+        // Comments are found like everything else.
+        for (kind, personal) in records.chain([(REMARK, false)]) {
             let left = limit.saturating_sub(out.all.len());
             if left == 0 {
                 out.more = true;
                 break;
             }
-            let from = mark.get(&def.id).copied().unwrap_or(0);
-            let seen = self.0.storage.changed(node.as_str(), &def.id, from, left);
+            let from = mark.get(kind).copied().unwrap_or(0);
+            let seen = self.0.storage.changed(node.as_str(), kind, from, left);
             let seen = seen.map_err(|e| self.0.wrong(e))?;
             let full = seen.it.len() >= left;
             out.more |= full;
@@ -513,14 +622,14 @@ impl Source for Reading<'_> {
                 Some(last) if full => last.rev,
                 _ => seen.rev.max(from),
             };
-            mark.insert(def.id.clone(), end);
+            mark.insert(kind.to_owned(), end);
             for moved in seen.it {
                 // A personal one starts with whose it is.
                 let (owner, id) = match moved.id.split_once('/') {
-                    Some((owner, id)) if def.personal => (Some(stored::id(owner)?), id.to_owned()),
+                    Some((owner, id)) if personal => (Some(stored::id(owner)?), id.to_owned()),
                     _ => (None, moved.id),
                 };
-                let kind = def.id.clone();
+                let kind = kind.to_owned();
                 out.all.push(Moved {
                     part: Part::Record { kind, id },
                     owner,
@@ -538,6 +647,11 @@ impl Source for Reading<'_> {
         let Some(entry) = self.entry(node)? else {
             return Ok(None);
         };
+        if let Some(Part::Record { kind, id }) = thing.map(|thing| &thing.part)
+            && kind == REMARK
+        {
+            return self.scrape_remark(node, id, thing);
+        }
         let Some(known) = tree.drivers.find(&entry.kind) else {
             return Ok(None);
         };
@@ -714,5 +828,19 @@ impl Source for Reading<'_> {
             }
         }
         Ok(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain;
+
+    #[test]
+    fn what_somebody_wrote_becomes_plain_words() {
+        let text = "## The **plan**\n- [@Dana](node:dana), see [the _brief_](node:k29x#page/2)\n> #4 is `2*3`";
+        assert_eq!(plain(text), "The plan\n@Dana, see the _brief_\n#4 is 2*3");
+        assert_eq!(plain("a [ and ]( b"), "a [ and ]( b");
+        assert_eq!(plain("![a boat](node:b)"), "a boat");
+        assert_eq!(plain(""), "");
     }
 }

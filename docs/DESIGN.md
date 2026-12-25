@@ -88,7 +88,15 @@ The core keeps the list of accounts, because access checks need it. The users dr
 **Personal folders are the one exception to inheriting.** Someone who runs the organization cannot see into other people's folders or inboxes. They have two tools instead:
 
 - **Impersonate.** Act as that person, for example to add yourself to something or to sort out what they left. History says "Dana, as Sam", and Sam can see it. An AI can never do this.
-- **Transfer.** When you remove someone, choose who gets their things. Their folder moves into the new person's folder as "From Sam", and wherever Sam was Admin the new person becomes Admin. Links keep working. You can also disable the account and decide later.
+- **Transfer.** When you remove someone, choose who gets their things. They arrive in the new person's folder as "From Sam", and wherever Sam was Admin the new person becomes Admin. Links keep working. You can also disable the account and decide later.
+
+**Removing somebody** happens in one step, and the preview says what will:
+
+- "From Sam" is limited, so it does not open to those with whom the new person shares their own folder. Whoever could open all of Sam's folder still can.
+- Everything that was shared with Sam ends. Browsers, devices, keys and AIs are cut off at once, also AIs that Sam connected to an avatar, because Sam still has those keys. What Sam asked to run later does not run.
+- The new person does not become Admin at the top or of `/users`. Who runs the organization is decided by sharing it. In the folder of another person nothing is passed on either, since that person is its Admin.
+- The account stays in the trash of `/users`, where nobody can open it. That is where history gets the name from. `users` lists it if asked for those who are gone.
+- **Undo** brings all of it back that nobody has changed since. It lets nothing in by itself: Sam signs in again, and AIs are switched on again one by one.
 
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
@@ -331,6 +339,8 @@ Search results are filtered by access before they are counted. A count is a leak
 - If the program dies during a run, it is done again, and saving the same thing twice changes nothing.
 - A runner that fails is tried again after 2, 4, 8 seconds and so on, up to an hour. After three times in a row the node says that it is stuck, and why.
 - What a runner changed is no reason for itself to run again.
+- A runner never saves over what somebody changed while it ran. It is asked again.
+- In a node with a folder of its own, runners take turns with everybody else, unless they only read the folder and say so.
 - In the trash, runners rest.
 
 ### Comments
@@ -645,6 +655,10 @@ Throwing away a folder nobody opened on that device means everything in it, seen
 
 **When nobody is signed in,** because the key does not work any more, nothing is shown, asked or sent. Everything stays on the disk, also what was not sent, and is back once the same person signs in. If it is somebody else, the folder stays closed to them, so every person needs one of their own on a device.
 
+**When somebody cut the device off,** or turned the account off, it also removes every copy of what the server has: contents, records and names, also from the inside of its files. What was never sent stays, with the names of the folders it is in, and is not shown. If the same person is let in again, it goes out, and everything else is looked at from the start. If the device was not running at that moment, all this happens the next time it asks.
+
+What a device holds is in a folder that only its owner can open.
+
 Contents that only this device has are never cleared to make room: what waits to go out, with the files that a record or an action in it mentions, what an app handed over a moment ago, and what a note keeps. Everything else goes when nothing mentions it any more.
 
 People see what happened in a list of notes: both versions were kept, something was not thrown away, a change was refused and why, work that has no place any more.
@@ -830,7 +844,9 @@ kind:calendar in:projects before:2026-12-01 after:2026-11 on:yesterday
 - **Who** wrote something counts as a word. `sam invoice` finds an invoice that Sam sent.
 - **Mistakes** are forgiven when there are fewer than five results: a wrong, missing or swapped letter, the second half of a compound such as `plan` in `Hafenplan`, two words written as one. If there is nothing at all, one word may be missing.
 - **The order** comes from where the words are, how close together, how new it is, and how often you opened it. Names count about three times as much as text. What you open is only ever used for you.
-- **Long texts** are kept in sections of 32 KB, and a result says how many characters into the text it is.
+- **Long texts** are kept in sections of 32 KB. A result says how many characters into the text it is, and on which page, slide or sheet.
+- **Comments** are found like everything else, by whoever can open what they are about. `is:comment` finds only those.
+- **Not read yet** is said and not hidden. While something you can open still waits to be read, the answer says so, because then "nothing found" may be wrong. What you cannot open does not count, or this would tell you that something is going on there.
 
 Nothing typed is an error. What makes no sense is looked for as text.
 

@@ -65,6 +65,13 @@ struct Eyes {
     saves: Option<UnboundedSender<Halfway>>,
 }
 
+/// What a run has seen: everything up to where it began, and what it saved
+/// itself since.
+struct Seen {
+    base: i64,
+    own: BTreeMap<(String, String), i64>,
+}
+
 /// Something a runner saves before it is done, and where to say how that went.
 type Halfway = (Outcome, oneshot::Sender<Result<()>>);
 
@@ -294,16 +301,77 @@ impl Rig {
         let memo = of_node.and_then(|r| hold(&self.host.state).memos.get(r).cloned());
         let (saves, mut halfway) = unbounded_channel();
         let cx = self.cx_that_saves(caller, Some(saves));
+        let mut seen = Seen {
+            base: self.host.rev.load(Ordering::SeqCst),
+            own: BTreeMap::new(),
+        };
         let mut run = pin!(self.driver.run(&cx, runner, memo.unwrap_or_default()));
         let last = loop {
             tokio::select! {
                 last = &mut run => break last?,
                 Some((outcome, done)) = halfway.recv() => {
-                    let _ = done.send(self.save_from(&cx, of_node, outcome, true).await);
+                    let saved = self.save_run(&cx, of_node, outcome, &mut seen).await;
+                    let _ = done.send(saved);
                 }
             }
         };
-        self.save_from(&cx, of_node, last, true).await
+        self.save_run(&cx, of_node, last, &mut seen).await
+    }
+
+    /// Saves something from a runner, unless somebody else changed one of those
+    /// records since it began.
+    async fn save_run(
+        &self,
+        cx: &Cx,
+        runner: Option<&str>,
+        outcome: Outcome,
+        seen: &mut Seen,
+    ) -> Result<()> {
+        let user = cx.caller.user.as_deref();
+        let keys = outcome.changes.iter().filter_map(|change| {
+            let (kind, id) = match change {
+                Change::Put(r) | Change::Patch(r) => (&r.kind, &r.id),
+                Change::Remove { kind, id } => (kind, id),
+                Change::Contents(_) => return None,
+            };
+            let id = match user.filter(|_| self.host.is_personal(kind)) {
+                Some(user) => format!("{user}/{id}"),
+                None => id.clone(),
+            };
+            Some((kind.clone(), id))
+        });
+        let keys: Vec<_> = keys.collect();
+        for key in &keys {
+            let known = seen.own.get(key).copied().unwrap_or(seen.base);
+            let moved = hold(&self.host.moved).get(key).map(|(rev, _)| *rev);
+            if moved.is_some_and(|rev| rev > known) {
+                let what = format!("{} {}", key.0, key.1);
+                return Err(Error::Conflict { what });
+            }
+        }
+        self.save_from(cx, runner, outcome, true).await?;
+        let now = self.host.rev.load(Ordering::SeqCst);
+        seen.own.extend(keys.into_iter().map(|key| (key, now)));
+        Ok(())
+    }
+
+    /// Everything in the folder: each name, and what is in it.
+    pub(crate) async fn in_folder(&self) -> Result<BTreeMap<PathBuf, Vec<u8>>> {
+        let folder = self.cx("sam", Level::Read).folder().await?;
+        let wrong = |e: std::io::Error| Error::broken(e.to_string());
+        let (mut found, mut left) = (BTreeMap::new(), vec![folder]);
+        while let Some(next) = left.pop() {
+            for entry in std::fs::read_dir(next).map_err(wrong)? {
+                let path = entry.map_err(wrong)?.path();
+                if path.is_dir() {
+                    left.push(path);
+                } else {
+                    let bytes = std::fs::read(&path).map_err(wrong)?;
+                    found.insert(path, bytes);
+                }
+            }
+        }
+        Ok(found)
     }
 
     /// Moves the clock to each wake that comes before `until` and lets that

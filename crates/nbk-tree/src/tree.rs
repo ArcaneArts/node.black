@@ -132,6 +132,7 @@ impl Inner {
                     avatar: false,
                     state: UserState::New,
                     never_came: false,
+                    left: None,
                     picture: None,
                     email: None,
                     zone: None,
@@ -179,7 +180,7 @@ impl Inner {
         work: &Work,
     ) -> Result<Answer> {
         let by = me.by(request.id.as_deref());
-        if let Some(before) = self.done_before(&me, &by, &request.op)? {
+        if let Some(before) = self.done_before(me, &by, &request.op)? {
             return Ok(before);
         }
         // Only an AI is let off asking for access by itself.
@@ -252,7 +253,7 @@ impl Inner {
         // The gate has found it, if the operation is about something.
         let at = || at.ok_or_else(|| Error::broken("an operation about nothing"));
         Ok(match op {
-            Op::Get(_) => Answer::Get(self.get(me, &at()?)?),
+            Op::Get(_) => Answer::Get(self.get(me, &at()?, work)?),
             Op::Describe(_) => Answer::Describe(self.describe(me, &at()?)?),
             Op::List(it) => Answer::List(self.list(me, &at()?, it, work)?),
             Op::Search(it) => Answer::Search(self.search(me, it)?),
@@ -325,7 +326,7 @@ impl Inner {
             }
             Op::AskAccess(it) => Answer::AskAccess(self.ask_access(me, &it)?),
             Op::RefuseAccess(it) => Answer::RefuseAccess(self.refuse(me, &at()?, &it.user)?),
-            Op::RemoveUser(_) => return not_yet("removing a user"),
+            Op::RemoveUser(it) => Answer::RemoveUser(self.remove_user(me, by, &it)?),
             Op::Comments(it) => Answer::Comments(self.comments(me, &at()?, &it, work)?),
             Op::Comment(it) => Answer::Comment(self.comment(me, by, &at()?, it, work)?),
             Op::SetComment(it) => {

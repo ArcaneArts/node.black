@@ -27,6 +27,7 @@ mod past;
 mod people;
 mod place;
 mod records;
+mod removal;
 mod repeated;
 mod runs;
 mod search;
