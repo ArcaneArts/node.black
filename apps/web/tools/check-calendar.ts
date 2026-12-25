@@ -421,6 +421,8 @@ export const CALENDAR: Check[] = [
       await box.getByRole('button', { name: 'Go on' }).click();
       await box.getByText('nbk_').waitFor();
       await box.getByText('sam', { exact: true }).waitFor();
+      // The made-up server has no encryption, and Apple insists on it.
+      await box.getByText('begins with https').waitFor();
       const sent = await page.evaluate(() => (window as unknown as { sent: { kind: string; level: string; only: string[] } }).sent);
       same([sent.kind, sent.level], ['key', 'write'], 'what it asked for');
       must(sent.only.length > 1 && !sent.only.includes('node:boats'), `it can use ${sent.only.join(', ')}`);
