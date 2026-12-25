@@ -476,12 +476,19 @@ pub fn notion_files() -> Vec<(String, Vec<u8>)> {
     const GLUE: &str = "3b1c2d3e4f5061728394a5b6c7d8e9f0";
     const PLOVER: &str = "4c2d3e4f5061728394a5b6c7d8e9f0a1";
     const TERN: &str = "5d3e4f5061728394a5b6c7d8e9f0a1b2";
+    const WORK: &str = "6e4f5061728394a5b6c7d8e9f0a1b2c3";
+    const SAND: [&str; 2] = [
+        "7f5061728394a5b6c7d8e9f0a1b2c3d4",
+        "8061728394a5b6c7d8e9f0a1b2c3d4e5",
+    ];
     let home = format!(
         "# Handbook\n\nEverything about how we build boats.\n\n\
-         <aside>\n\u{1f4a1} Ask Piet before you order wood.\n\n</aside>\n\n\
+         <aside>\n<img src=\"https://www.notion.so/icons/light-bulb_gray.svg\" alt=\"icon\" width=\"40px\" />\n\n\
+         Ask Piet before you order wood.\n\n</aside>\n\n\
          - [ ]  Sweep the shed\n- [x]  Buy masks\n\n\
          [Glue and paint](Handbook/Glue%20and%20paint%20{GLUE}.md)\n\n\
          [Boats](Handbook/Boats%20{BOATS}.csv)\n\n\
+         [Work](Handbook/Work%20{WORK}.csv)\n\n\
          ![The jetty](Handbook/jetty.png)\n\n\
          The first one was the [Plover](https://www.notion.so/Plover-{PLOVER}?pvs=4).\n"
     );
@@ -491,17 +498,39 @@ pub fn notion_files() -> Vec<(String, Vec<u8>)> {
          An old page: [prices](https://www.notion.so/Prices-{})\n",
         "0".repeat(32)
     );
-    let table = "\u{feff}Name,Status,Length,First row,Tags,Ready,Builder\n\
-         Plover,Doing,3.4,\"March 12, 2025\",\"kit, small\",No,Tom Beck\n\
-         Tern,Done,4.1,\"June 2, 2024\",small,Yes,Rosa Lindqvist\n\
-         Gull,To do,5.0,,,No,Tom Beck\n";
+    // How a relation stands in a cell.
+    let to = |name: &str, id: &str| {
+        let short = name.replace(' ', "-");
+        format!("{name} (https://www.notion.so/{short}-{id}?pvs=21)")
+    };
+    let work_on_plover = format!("{}, {}", to("Sand it", SAND[0]), to("Sand it", SAND[1]));
+    let plan = "Handbook/Work/Sand%20it/hull.png";
+    let boats = format!(
+        "\u{feff}Name,Status,Length,First row,Tags,Ready,Builder,Work\n\
+         Plover,Doing,3.4,\"March 12, 2025\",\"kit, small\",No,Tom Beck,\"{work_on_plover}\"\n\
+         Tern,Done,4.1,\"June 2, 2024\",small,Yes,Rosa Lindqvist,\n\
+         Gull,To do,5.0,,,No,Tom Beck,\n"
+    );
     let seen = "\u{feff}Name,Status\nPlover,Doing\n";
     let plover = "# Plover\n\nStatus: Doing\nLength: 3.4\nFirst row: March 12, 2025\nTags: kit, small\nReady: No\nBuilder: Tom Beck\n\n\
          Note: 39 kilos, and that is the whole point.\n\n![Hull](Plover/hull.png)\n";
     let tern = format!(
         "# Tern\n\nStatus: Done\nLength: 4.1\n\nSister of the [Plover](Plover%20{PLOVER}.md)\n"
     );
-    let at = |path: String, bytes: Vec<u8>| (path, bytes);
+    let boat = to("Plover", PLOVER);
+    let work = format!(
+        "\u{feff}Task,Title,When,Boat,Picture,See also\n\
+         Sand it,first round,\"March 3, 2025 9:30 AM (GMT+1) → 11:00 AM\",{boat},{plan},\n\
+         Sand it,second round,\"March 5, 2025\",{boat},,\"{}\"\n\
+         Order oars,,\"March 7, 2025\",,,\"{}, {}\"\n",
+        to("Sand it", SAND[0]),
+        to("Tern", TERN),
+        to("Prices", &"0".repeat(32)),
+    );
+    let sand = |round: &str, when: &str, text: &str| {
+        format!("# Sand it\n\nTitle: {round}\nWhen: {when}\nBoat: {boat}\n\n{text}\n").into_bytes()
+    };
+    let at = |path: String, bytes: Vec<u8>| (format!("Private & Shared/{path}"), bytes);
     vec![
         at(format!("Handbook {HOME}.md"), home.into_bytes()),
         at("Handbook/jetty.png".into(), picture(3)),
@@ -510,10 +539,25 @@ pub fn notion_files() -> Vec<(String, Vec<u8>)> {
             glue.into_bytes(),
         ),
         at(format!("Handbook/Boats {BOATS}.csv"), seen.into()),
-        at(format!("Handbook/Boats {BOATS}_all.csv"), table.into()),
+        at(format!("Handbook/Boats {BOATS}_all.csv"), boats.into()),
         at(format!("Handbook/Boats/Plover {PLOVER}.md"), plover.into()),
         at("Handbook/Boats/Plover/hull.png".into(), picture(9)),
         at(format!("Handbook/Boats/Tern {TERN}.md"), tern.into_bytes()),
+        at(format!("Handbook/Work {WORK}_all.csv"), work.into()),
+        // The second one first, as the IDs of Notion are in no order.
+        at(
+            format!("Handbook/Work/Sand it {}.md", SAND[1]),
+            sand("second round", "March 5, 2025", "With 240, and wet."),
+        ),
+        at(
+            format!("Handbook/Work/Sand it {}.md", SAND[0]),
+            sand(
+                "first round",
+                "March 3, 2025 9:30 AM (GMT+1) → 11:00 AM",
+                "With 120, along the grain.",
+            ),
+        ),
+        at("Handbook/Work/Sand it/hull.png".into(), picture(5)),
     ]
 }
 
@@ -525,7 +569,7 @@ pub fn notion() -> Vec<u8> {
         .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
         .collect();
     let inside = pack(&files);
-    pack(&[("Export-5b1d0c3e-Part-1.zip", &inside)])
+    pack(&[("ExportBlock-5b1d0c3e-Part-1.zip", &inside)])
 }
 
 #[cfg(test)]

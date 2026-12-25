@@ -133,7 +133,7 @@ impl Job {
 }
 
 /// What to call one of them. Everything is counted under its plural.
-const ONE: [(&str, &str); 28] = [
+const ONE: [(&str, &str); 30] = [
     ("accounts", "account"),
     ("answers without their thread", "answer without its thread"),
     ("cards", "card"),
@@ -145,6 +145,10 @@ const ONE: [(&str, &str); 28] = [
     ("empty messages", "empty message"),
     ("files", "file"),
     ("lines such as “Kim joined”", "line such as “Kim joined”"),
+    (
+        "links in tables to things that are not in the file",
+        "link in a table to something that is not in the file",
+    ),
     ("lists", "list"),
     ("messages", "message"),
     ("messages from the future", "message from the future"),
@@ -168,6 +172,10 @@ const ONE: [(&str, &str); 28] = [
     ("tables that stay a CSV file", "table that stays a CSV file"),
     ("things that cannot be read", "thing that cannot be read"),
     ("labels and people beyond 500", "label or person beyond 500"),
+    (
+        "values that do not fit their column",
+        "value that does not fit its column",
+    ),
 ];
 
 /// An import the way people read it.

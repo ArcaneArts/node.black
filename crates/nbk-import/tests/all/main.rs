@@ -36,8 +36,11 @@ const TESTS: &[(&str, Test)] = tests![
     trello::it_goes_on_and_makes_nothing_twice,
     trello::words_from_outside_call_nobody,
     notion::pages_become_notes_and_databases_tables,
+    notion::what_rows_lead_to_comes_along,
+    notion::large_files_come_along,
     notion::it_goes_on_with_many_pages,
     notion::odd_exports_of_notion,
+    notion::many_pages,
 ];
 
 fn main() {

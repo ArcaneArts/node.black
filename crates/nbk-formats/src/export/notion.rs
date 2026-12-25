@@ -7,9 +7,10 @@
 //! with and without them, a database is there twice, and all of it can be packed
 //! once more as `Export-…-Part-1.zip`.
 
+pub use super::cells::{Dates, Leading, Table};
 pub use super::words::LED;
 use super::words::{Leads, linked};
-use super::{one_line, plain, unpointed};
+use super::{cells, one_line, plain, unpointed};
 use crate::archive::{safe_path, zip::Zip};
 use crate::source::ReadSeek;
 use crate::{Error, Result, text};
@@ -38,12 +39,17 @@ pub struct Wanted {
 pub struct Page {
     /// What it is called on the page itself, where it is not cut off.
     pub title: String,
+    /// The same, to find its row by. Not cut off at all.
+    pub called: String,
     /// Its text, as Markdown. For the page of a row without the title and the
     /// values at the top.
     pub text: String,
     /// Where its links lead that do not lead to the web, by number. In the text
     /// they lead to [`LED`], the mark and that number: `led-mark-7`.
     pub links: Vec<Lead>,
+    /// For the page of a row, the values that stand at its top by the name of the
+    /// column, written like those in a [`Table`].
+    pub values: Vec<(String, String)>,
 }
 
 /// Where a link leads.
@@ -59,6 +65,11 @@ pub enum Lead {
         /// The address, for when it is not.
         address: String,
     },
+}
+
+/// A value the way it stands in a [`Table`], if that is not how it is written.
+pub fn normal(value: &str) -> String {
+    cells::normal(value)
 }
 
 /// Whether something is one of Notion's IDs.
@@ -124,11 +135,12 @@ pub fn pages(
 fn page(raw: &str, wanted: &Wanted, mark: &str) -> Page {
     let raw = plain(raw.trim_start_matches('\u{feff}'));
     let (first, rest) = raw.split_once('\n').unwrap_or((&raw, ""));
+    let called = first.strip_prefix("# ").map(cells::called);
     let title = first.strip_prefix("# ").map(one_line);
     let row = !wanted.columns.is_empty();
-    let body = match row && title.is_some() {
+    let (body, values) = match row && title.is_some() {
         true => without_values(rest, &wanted.columns),
-        false => &raw,
+        false => (raw.as_str(), Vec::new()),
     };
     let folder = wanted
         .path
@@ -144,22 +156,28 @@ fn page(raw: &str, wanted: &Wanted, mark: &str) -> Page {
     });
     Page {
         title: title.unwrap_or_default(),
+        called: called.unwrap_or_default(),
         text,
         links,
+        values,
     }
 }
 
 /// `Status: Doing` and the like, right below the title, as long as there is such a
-/// column.
-fn without_values<'a>(text: &'a str, columns: &[String]) -> &'a str {
+/// column. Gives what comes after them, and them.
+fn without_values<'a>(text: &'a str, columns: &[String]) -> (&'a str, Vec<(String, String)>) {
     let mut rest = text.trim_start_matches('\n');
-    while let Some((name, _)) = rest.split_once(':') {
-        if !columns.iter().any(|column| column.trim() == name.trim()) {
+    let mut values = Vec::new();
+    while let Some((name, after)) = rest.split_once(':') {
+        let name = one_line(name);
+        if !columns.contains(&name) {
             break;
         }
-        rest = rest.split_once('\n').map_or("", |(_, rest)| rest);
+        let (value, after) = after.split_once('\n').unwrap_or((after, ""));
+        values.push((name, cells::normal(value)));
+        rest = after;
     }
-    rest
+    (rest, values)
 }
 
 /// Notion writes a callout as HTML, which is shown as text here. A quote says the
@@ -175,7 +193,12 @@ fn boxes(text: &str) -> String {
         let words = bare
             .trim_start_matches("<aside>")
             .trim_end_matches("</aside>");
-        if (starts || ends) && words.trim().is_empty() {
+        // One of Notion's own icons is a picture that only they have.
+        let words = match (was || starts, words.trim().strip_prefix("<img ")) {
+            (true, Some(icon)) => icon.split_once('>').map_or("", |(_, words)| words),
+            _ => words,
+        };
+        if (starts || ends || (was && bare.starts_with("<img "))) && words.trim().is_empty() {
             continue;
         }
         if n > 0 && !out.is_empty() {
@@ -191,7 +214,7 @@ fn boxes(text: &str) -> String {
 
 /// Where a link leads that is not simply one to the web. `folder` is where the
 /// page is.
-fn lead(to: &str, folder: &str) -> Option<Lead> {
+pub(super) fn lead(to: &str, folder: &str) -> Option<Lead> {
     if let Some(rest) = to.strip_prefix("https://") {
         let (host, path) = rest.split_once('/')?;
         let ours = ["notion.so", "notion.site", "notion.com"];
@@ -230,9 +253,12 @@ fn lead(to: &str, folder: &str) -> Option<Lead> {
     Some(Lead::File(safe_path(&at.join("/"))))
 }
 
-/// A table, as CSV that points at nothing here.
-pub fn table(file: impl ReadSeek, entry: usize) -> Result<String> {
+/// A database, with nothing in it that points at something here. `path` is where
+/// its file is in the export.
+pub fn table(file: impl ReadSeek, entry: usize, path: &str) -> Result<Table> {
     let mut zip = Zip::open_large(file, super::FILES)?;
     let text = text::decode(&zip.read(entry, LARGEST)?).text;
-    Ok(unpointed(&plain(text.trim_start_matches('\u{feff}'))))
+    let text = unpointed(&plain(text.trim_start_matches('\u{feff}')));
+    let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+    Ok(cells::table(crate::table::lines(&text, ','), folder))
 }

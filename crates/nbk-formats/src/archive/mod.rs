@@ -44,6 +44,17 @@ impl Listing {
         }
     }
 
+    /// Whether two files use the same bytes of the archive. No program that packs
+    /// does that. 10 MB can hold 280 TB this way.
+    pub fn overlaps(&self) -> bool {
+        // A file has a head of at least 30 bytes, and its name again.
+        let kept = self.entries.iter().filter_map(|entry| entry.kept.as_ref());
+        let mut all: Vec<_> = kept.map(|kept| (kept.at, kept.long)).collect();
+        all.sort_unstable();
+        all.windows(2)
+            .any(|two| two[0].0.saturating_add(30).saturating_add(two[0].1) > two[1].0)
+    }
+
     /// Adds one, unless its path is made to hurt whoever goes down it.
     fn add(&mut self, entry: Entry) {
         let deep = entry.path.bytes().filter(|b| *b == b'/').count();

@@ -6,15 +6,19 @@
 //! an ID that follows from its path, and rows get theirs when their table is
 //! filled, which happens first.
 
-use crate::hand::Contents;
+mod places;
+mod tables;
+
 use crate::jobs::count;
 use crate::plant::{Folders, Item, UNREADABLE, only_this, take_out};
 use crate::work::{Did, End, Export, Found, Work, name_or, part};
-use nbk_core::{Error, ImportLeft, NodeId, Ref, op};
-use nbk_driver::{Query, Value, json};
+use nbk_core::{Error, ImportLeft, Ref};
+use nbk_driver::{Value, json};
 use nbk_formats::Error as Unreadable;
-use nbk_formats::export::notion::{LED, Lead, Page, Wanted, is_part, name_and_id};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use nbk_formats::export::notion::{Lead, Page, Wanted, is_part, name_and_id};
+use places::Places;
+use std::collections::{BTreeMap, BTreeSet};
+use tables::Table;
 
 pub(crate) const NAME: &str = "Notion";
 /// How many pages are read in one go.
@@ -23,6 +27,16 @@ const STEP: usize = 50;
 const PARTS: usize = 200;
 /// The one part there is then.
 const ALL: &str = "everything";
+/// What columns led to and did not come along.
+const NOWHERE: (&str, &str) = (
+    "links in tables to things that are not in the file",
+    "Notion only gave their names, or they stay out.",
+);
+/// Values that did not fit what the rest of their column is.
+const REFUSED: (&str, &str) = (
+    "values that do not fit their column",
+    "The rest of the column is something else, such as a date.",
+);
 /// Tables that a table here cannot hold.
 const ODD: (&str, &str) = (
     "tables that stay a CSV file",
@@ -70,21 +84,63 @@ fn key(item: &Item) -> String {
     name_and_id(first).0.to_owned()
 }
 
+/// What of an export comes along, by the paths and IDs that something can lead to.
+struct Known {
+    paths: BTreeSet<String>,
+    ids: BTreeSet<String>,
+}
+
+impl Known {
+    fn new<'a>(items: impl Iterator<Item = &'a Item>) -> Self {
+        let (mut paths, mut ids) = (BTreeSet::new(), BTreeSet::new());
+        for item in items {
+            let id = name_and_id(stem(item.split().1).0).1;
+            ids.extend(id.map(str::to_ascii_lowercase));
+            paths.insert(item.path.clone());
+        }
+        Self { paths, ids }
+    }
+
+    fn has(&self, lead: &Lead) -> bool {
+        match lead {
+            Lead::Page { id, .. } => self.ids.contains(&id.to_ascii_lowercase()),
+            Lead::File(path) => {
+                let id = || name_and_id(stem(path.rsplit('/').next()?).0).1;
+                let known = |id: &str| self.ids.contains(&id.to_ascii_lowercase());
+                self.paths.contains(path) || id().is_some_and(known)
+            }
+        }
+    }
+}
+
+/// The folder that everything is in, if there is one.
+fn around(items: &[Item]) -> Option<String> {
+    let one = items.first()?.path.split_once('/')?.0;
+    let within = |item: &Item| item.path.split_once('/').is_some_and(|(it, _)| it == one);
+    items.iter().all(within).then(|| one.to_owned())
+}
+
 impl Plan {
     /// Puts a list of files in order. `.html` says that this is another kind of
     /// export.
     fn new(mut items: Vec<Item>) -> Did<Self> {
-        // `Export-0123…/` around everything, if there is such a folder.
-        let around: BTreeSet<_> = items.iter().map(|item| item.first().to_owned()).collect();
-        if let [one] = &around.into_iter().collect::<Vec<_>>()[..]
-            && one.starts_with("Export")
-            && items.iter().all(|item| item.path.contains('/'))
-        {
+        items.retain(|item| !item.path.starts_with("__MACOSX"));
+        // `Export-0123…/` around everything, and then `Private & Shared/` or the
+        // name of a team space, if there are such folders.
+        for round in 0..2 {
+            // A list of all pages, for looking at in a browser.
+            items.retain(|item| item.path != "index.html");
+            let Some(one) = around(&items) else {
+                break;
+            };
+            let ours = one.starts_with("Export");
+            if name_and_id(&one).1.is_some() || (round > 0 && ours) {
+                break;
+            }
             for item in &mut items {
                 item.path = item.path[one.len() + 1..].to_owned();
             }
         }
-        items.retain(|item| item.path != "index.html" && !item.path.starts_with("__MACOSX"));
         items.sort_by(|a, b| a.path.cmp(&b.path));
         items.dedup_by(|a, b| a.path == b.path);
         let whole: BTreeSet<String> = items
@@ -168,7 +224,9 @@ async fn list(export: &Export) -> Did<(Vec<Item>, bool)> {
         out.extend(files.map(|entry| Item {
             archive,
             entry: entry.index,
+            whole: entry.path.clone(),
             path: entry.path,
+            bytes: entry.bytes,
         }));
     }
     Ok((out, cut))
@@ -244,31 +302,6 @@ pub(crate) async fn look(export: &Export) -> Did<Found> {
     })
 }
 
-/// The first line of a CSV file, cell by cell.
-fn columns(csv: &str) -> Vec<String> {
-    let (mut out, mut cell, mut quoted) = (Vec::new(), String::new(), false);
-    let mut all = csv.chars().peekable();
-    while let Some(c) = all.next() {
-        match c {
-            '"' if quoted && all.peek() == Some(&'"') => {
-                all.next();
-                cell.push('"');
-            }
-            '"' => quoted = !quoted,
-            ',' if !quoted => out.push(std::mem::take(&mut cell)),
-            '\n' if !quoted => break,
-            c => cell.push(c),
-        }
-    }
-    out.push(cell);
-    out.iter().map(|cell| cell.trim().to_owned()).collect()
-}
-
-/// A title as both sides write it.
-fn title(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 /// Reads some pages, a few in each process. One that cannot be read is `None`.
 async fn read(work: &Work<'_>, wanted: Vec<(usize, Wanted)>, mark: &str) -> Did<Vec<Option<Page>>> {
     let mut out = Vec::new();
@@ -287,145 +320,6 @@ async fn read(work: &Work<'_>, wanted: Vec<(usize, Wanted)>, mark: &str) -> Did<
         out.extend(read.into_iter().map(Result::ok));
     }
     Ok(out)
-}
-
-/// A table that was made, and where its rows are.
-struct Table {
-    node: NodeId,
-    columns: Vec<String>,
-}
-
-/// Makes a table and fills it. `None` if a table here cannot hold it, and then it
-/// is a file.
-async fn table(work: &Work<'_>, folder: &NodeId, item: &Item) -> Did<Option<Table>> {
-    let hand = work.hand;
-    let (_, name) = item.split();
-    let shown = name_or(name_and_id(stem(name).0).0, "Table");
-    let source = work.export.nth(item.archive)?;
-    let csv = work.export.formats.notion_table(source, item.entry).await;
-    let csv = match csv.map_err(End::from) {
-        Ok(csv) => csv,
-        Err(end) if only_this(&end) => return Ok(None),
-        Err(end) => return Err(end),
-    };
-    let node = hand.node(&["item", &item.path])?;
-    let input = json!({ "template": "empty" });
-    hand.make(node.clone(), folder, &shown, "table", input)
-        .await?;
-    let columns = columns(&csv);
-    // Only names of columns: a table that nobody wrote in.
-    if csv.trim().lines().count() > 1 {
-        let step = format!("fill-{node}");
-        let input = json!({ "text": csv });
-        match hand.act(&step, &node, "import_csv", input).await {
-            Ok(_) => {}
-            Err(Error::BadInput { .. }) => {
-                let trash = op::Trash {
-                    r#ref: node.clone().into(),
-                    base: None,
-                };
-                hand.step(&format!("odd-{node}"), trash).await?;
-                return Ok(None);
-            }
-            Err(e) => return Err(e.into()),
-        }
-    }
-    Ok(Some(Table { node, columns }))
-}
-
-/// The rows of a table by their title, in order.
-async fn rows(work: &Work<'_>, table: &NodeId) -> Did<BTreeMap<String, VecDeque<String>>> {
-    let mut out: BTreeMap<String, VecDeque<String>> = BTreeMap::new();
-    let mut query = Query::of("row", 500).up("pos");
-    loop {
-        let ask = op::Records {
-            r#ref: table.clone().into(),
-            query: query.clone(),
-        };
-        let page = work.hand.look(ask).await?.items;
-        query.after = page.last().map(|last| query.place(last));
-        let full = page.len() == query.limit;
-        for row in page {
-            out.entry(title(row.text("title")))
-                .or_default()
-                .push_back(row.id);
-        }
-        if !full {
-            return Ok(out);
-        }
-    }
-}
-
-/// Where everything is now, by its path in the export and by its ID at Notion.
-#[derive(Default)]
-struct Places {
-    paths: BTreeMap<String, String>,
-    ids: BTreeMap<String, String>,
-}
-
-impl Places {
-    fn add(&mut self, path: &str, to: &Ref) {
-        self.paths.insert(path.to_owned(), to.to_string());
-        let name = path.rsplit('/').next().unwrap_or_default();
-        if let (_, Some(id)) = name_and_id(stem(name).0) {
-            self.ids.insert(id.to_ascii_lowercase(), to.to_string());
-        }
-        // A link leads to one of the two, whichever Notion took.
-        if let Some(path) = path.strip_suffix("_all.csv") {
-            self.paths.insert(format!("{path}.csv"), to.to_string());
-        }
-    }
-
-    /// Puts the real places into a text. A link to something that did not come
-    /// along is only its words.
-    fn lead(&self, page: &Page, mark: &str) -> String {
-        let start = format!("]({LED}{mark}-");
-        let mut out = String::with_capacity(page.text.len());
-        let mut rest = page.text.as_str();
-        while let Some((before, after)) = rest.split_once(&start) {
-            let Some((number, after)) = after.split_once(')') else {
-                break;
-            };
-            out += before;
-            rest = after;
-            let lead = number.parse::<usize>().ok();
-            let to = match lead.and_then(|n| page.links.get(n)) {
-                Some(Lead::File(path)) => self.paths.get(path).cloned(),
-                Some(Lead::Page { id, address }) => {
-                    let here = self.ids.get(&id.to_ascii_lowercase()).cloned();
-                    here.or_else(|| Some(format!("<{address}>")))
-                }
-                None => None,
-            };
-            match to {
-                Some(to) => out += &format!("]({to})"),
-                None => without_link(&mut out),
-            }
-        }
-        out + rest
-    }
-}
-
-/// Takes away the bracket that a link began with. What was written up to here ends
-/// with its words.
-fn without_link(out: &mut String) {
-    let mut depth = 0;
-    let bytes = out.as_bytes();
-    for at in (0..bytes.len()).rev() {
-        let escaped = at > 0 && bytes[at - 1] == b'\\';
-        match bytes[at] {
-            b']' if !escaped => depth += 1,
-            b'[' if !escaped && depth > 0 => depth -= 1,
-            b'[' if !escaped => {
-                out.remove(at);
-                if at > 0 && out.as_bytes()[at - 1] == b'!' {
-                    out.remove(at - 1);
-                }
-                return;
-            }
-            _ => {}
-        }
-    }
 }
 
 pub(crate) async fn bring(work: &Work<'_>) -> Did<()> {
@@ -451,10 +345,16 @@ pub(crate) async fn bring(work: &Work<'_>) -> Did<()> {
     // Tables first, because their rows get their IDs only then.
     let mut tables: BTreeMap<usize, Table> = BTreeMap::new();
     let mut as_files: BTreeSet<usize> = BTreeSet::new();
+    let known = Known::new(
+        plan.items
+            .iter()
+            .map(|(item, _)| item)
+            .filter(|it| wants(it)),
+    );
     for (n, item) in plan.of(Is::Table).filter(|(_, item)| wants(item)) {
         work.go_on()?;
         let folder = folders.at(item.split().0).await?;
-        match table(work, &folder, item).await? {
+        match tables::make(work, &folder, item, |lead| known.has(lead)).await? {
             None => {
                 odd += 1;
                 as_files.insert(n);
@@ -489,18 +389,22 @@ pub(crate) async fn bring(work: &Work<'_>) -> Did<()> {
             loose.extend(pages);
             continue;
         };
-        let mut rows = rows(work, &table.node).await?;
-        let asked = pages.iter().map(|page| wanted(*page, &table.columns));
-        let read = read(work, asked.collect(), &mark).await?;
-        for (page, read) in pages.iter().zip(read) {
-            // Notion shortens names of files, so the title on the page counts.
-            let row = read.and_then(|read| rows.get_mut(&title(&read.title))?.pop_front());
+        let asked = pages.iter().map(|page| wanted(*page, table.columns()));
+        let mut read = read(work, asked.collect(), &mark).await?;
+        // Only what tells the pages apart, or all their texts would be in memory.
+        for page in read.iter_mut().flatten() {
+            (page.text, page.links) = (String::new(), Vec::new());
+        }
+        for (page, row) in pages.iter().zip(table.rows_of(&read)) {
             match row {
                 None => drop(loose.insert(*page)),
                 Some(row) => {
-                    let to = Ref::record(table.node.clone(), "row", &row);
+                    let to = Ref::record(table.node.clone(), "row", row);
                     places.add(&plan.items[*page].0.path, &to);
-                    pages_of.entry(*n).or_default().push((*page, row));
+                    pages_of
+                        .entry(*n)
+                        .or_default()
+                        .push((*page, row.to_owned()));
                 }
             }
         }
@@ -518,11 +422,14 @@ pub(crate) async fn bring(work: &Work<'_>) -> Did<()> {
         places.add(&item.path, &node.into());
     }
 
+    let nowhere = tables::lead(work, &tables, &places).await?;
+    let refused = tables.values().map(|table| table.refused).sum();
+
     // What rows say.
     for (n, pages) in &pages_of {
         let table = &tables[n];
         for (step, some) in pages.chunks(STEP).enumerate() {
-            let asked = some.iter().map(|(page, _)| wanted(*page, &table.columns));
+            let asked = some.iter().map(|(page, _)| wanted(*page, table.columns()));
             let read = read(work, asked.collect(), &mark).await?;
             let cells = some.iter().zip(read).filter_map(|((_, row), read)| {
                 let text = places.lead(&read?, &mark);
@@ -565,10 +472,8 @@ pub(crate) async fn bring(work: &Work<'_>) -> Did<()> {
                 let (stem, ending) = stem(name);
                 let bare = name_and_id(stem).0;
                 let contents = match (is, texts.remove(n)) {
-                    (Is::Page, Some(page)) => {
-                        Ok(Contents::Bytes(places.lead(&page, &mark).into_bytes()))
-                    }
-                    _ => take_out(work, item).await,
+                    (Is::Page, Some(page)) => Ok(places.lead(&page, &mark).into_bytes().into()),
+                    _ => take_out(work.export, item).await,
                 };
                 let contents = match contents {
                     Ok(contents) => contents,
@@ -585,7 +490,15 @@ pub(crate) async fn bring(work: &Work<'_>) -> Did<()> {
                     "" => name_or(bare, "File"),
                     ending => name_or(&format!("{bare}.{ending}"), &format!("Page.{ending}")),
                 };
-                hand.put(node, &folder, &name, contents).await?;
+                match hand
+                    .put(node, &folder, &name, contents)
+                    .await
+                    .map_err(End::from)
+                {
+                    Ok(_) => {}
+                    Err(end) if only_this(&end) => lost += 1,
+                    Err(end) => return Err(end),
+                }
             }
         }
         for n in some {
@@ -600,6 +513,8 @@ pub(crate) async fn bring(work: &Work<'_>) -> Did<()> {
     work.it.jobs.change(work.id, |job| {
         job.leave(ODD.0, odd, ODD.1);
         job.leave(UNREADABLE.0, lost, UNREADABLE.1);
+        job.leave(NOWHERE.0, nowhere, NOWHERE.1);
+        job.leave(REFUSED.0, refused, REFUSED.1);
         let out = job.import.parts.iter().filter(|part| !part.on).count();
         job.leave("things at the top", out as u64, "That was your choice.");
     })?;
@@ -618,6 +533,8 @@ mod tests {
             archive: 0,
             entry,
             path: path.replace('A', A).replace('B', B),
+            whole: path.replace('A', A).replace('B', B),
+            bytes: 0,
         };
         paths.iter().enumerate().map(one).collect()
     }
@@ -658,37 +575,27 @@ mod tests {
     }
 
     #[test]
-    fn a_line_of_a_table() {
-        let csv = "Name,\"Who, when\",\"a \"\"b\"\"\"\nx,y,z";
-        assert_eq!(columns(csv), ["Name", "Who, when", "a \"b\""]);
-        assert_eq!(columns(""), [""]);
-    }
-
-    #[test]
-    fn links_lead_to_what_came_along() {
-        let mut places = Places::default();
-        let node: NodeId = "n1".parse().unwrap();
-        places.add(&format!("Home/Tasks {A}_all.csv"), &node.clone().into());
-        places.add(&format!("Plan {B}.md"), &Ref::record(node, "row", "r1"));
-        let page = Page {
-            text: "[t](led-m-0) ![pic [x] \\]](led-m-1) [p](led-m-2) [q](led-m-3) [r](led-m-9)"
-                .into(),
-            links: vec![
-                Lead::File(format!("Home/Tasks {A}.csv")),
-                Lead::File("gone.png".into()),
-                Lead::Page {
-                    id: B.into(),
-                    address: "https://www.notion.so/x".into(),
-                },
-                Lead::Page {
-                    id: "0".repeat(32),
-                    address: "https://www.notion.so/y".into(),
-                },
-            ],
-            ..Page::default()
-        };
-        let expected =
-            "[t](node:n1) pic [x] \\] [p](node:n1#row/r1) [q](<https://www.notion.so/y>) r";
-        assert_eq!(places.lead(&page, "m"), expected);
+    fn folders_around_everything_are_nothing() {
+        for (paths, expected) in [
+            (
+                vec!["Export-1/Private & Shared/Home A.md", "Export-1/index.html"],
+                "Home A.md",
+            ),
+            (
+                vec!["Private & Shared/Home A.md", "Private & Shared/Home/x.png"],
+                "Home A.md",
+            ),
+            // This one is a page that has its text somewhere else.
+            (vec!["Home A/Plan B.md"], "Home A/Plan B.md"),
+            (vec!["Team/Plan B.md", "Home A.md"], "Team/Plan B.md"),
+        ] {
+            let plan = Plan::new(items(&paths)).unwrap_or_else(|_| panic!("a plan"));
+            let expected = expected.replace('A', A).replace('B', B);
+            let found = plan.items.iter().any(|(item, _)| item.path == expected);
+            assert!(found, "{paths:?}");
+            // Where it can be read stays the same.
+            let mut all = plan.items.iter();
+            assert!(all.all(|(item, _)| item.whole.ends_with(&item.path)));
+        }
     }
 }

@@ -148,8 +148,8 @@ questions! {
         |file, _limits| export::notion::pages(file.parts(), &wanted, &mark)
     }
     /// See [`export::notion::table`].
-    notion_table(entry: usize) -> String {
-        |file, _limits| export::notion::table(file.parts(), entry)
+    notion_table(entry: usize, path: String) -> export::notion::Table {
+        |file, _limits| export::notion::table(file.parts(), entry, &path)
     }
     /// See [`export::slack::read`].
     slack() -> export::slack::Workspace { |file, _limits| export::slack::read(file.parts()) }

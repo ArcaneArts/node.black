@@ -4,6 +4,7 @@ use crate::stage::Stage;
 use nbk_core::ImportState;
 use nbk_demo::exports::{self, pack};
 use nbk_driver::{Value, json};
+use std::collections::BTreeMap;
 
 const TOP: &str = "/shared/Notion";
 
@@ -47,22 +48,29 @@ pub async fn pages_become_notes_and_databases_tables() {
         .collect();
     let expected = [
         ("pages", 2),
-        ("pages of rows", 2),
-        ("table", 1),
-        ("files", 2),
+        ("pages of rows", 4),
+        ("tables", 2),
+        ("files", 3),
     ];
     assert_eq!(holds, expected);
     let done = stage
         .bring(&stage.dana, &seen.id, "/shared", json!({}))
         .await;
     assert_eq!((done.state, done.why.as_deref()), (ImportState::Done, None));
-    assert_eq!((done.done, done.total), (7, 7));
+    assert_eq!((done.done, done.total), (11, 11));
 
     // No IDs in the names, and everything where it was.
     let dana = &stage.dana;
     assert_eq!(stage.names(dana, TOP).await, ["Handbook", "Handbook.md"]);
     let inside = stage.names(dana, &format!("{TOP}/Handbook")).await;
-    let expected = ["Boats", "Boats, files", "Glue and paint.md", "jetty.png"];
+    let expected = [
+        "Boats",
+        "Boats, files",
+        "Glue and paint.md",
+        "jetty.png",
+        "Work",
+        "Work, files",
+    ];
     assert_eq!(inside, expected);
 
     let glue = at(&stage, &format!("{TOP}/Handbook/Glue and paint.md")).await;
@@ -83,11 +91,13 @@ pub async fn pages_become_notes_and_databases_tables() {
         format!("![The jetty]({jetty})"),
         // By its ID, although it was a link to the web.
         format!("[Plover]({})", row(0)),
-        "> 💡 Ask Piet before you order wood.".into(),
+        // Without the icon, which only Notion has.
+        "> Ask Piet before you order wood.".into(),
         "- [x]  Buy masks".into(),
     ] {
         assert!(home.contains(&part), "no {part} in {home}");
     }
+    assert!(!home.contains("<img"), "{home}");
     let glue = text(&stage, &format!("{TOP}/Handbook/Glue and paint.md")).await;
     let handbook = at(&stage, &format!("{TOP}/Handbook.md")).await;
     assert!(glue.contains(&format!("[handbook]({handbook})")), "{glue}");
@@ -100,24 +110,17 @@ pub async fn pages_become_notes_and_databases_tables() {
     );
 
     // All columns, although the other file only has two of them.
-    let fields = stage.records(dana, &boats, "field", "pos").await;
-    let kinds: Vec<_> = fields
-        .iter()
-        .map(|field| {
-            (
-                field["name"].as_str().unwrap(),
-                field["type"].as_str().unwrap(),
-            )
-        })
-        .collect();
-    assert_eq!(kinds.len(), 7, "{kinds:?}");
-    for fits in [
+    let kinds = columns(&stage, &boats).await;
+    assert_eq!(kinds.len(), 8, "{kinds:?}");
+    for (name, kind) in [
+        ("Name", "text"),
         ("Status", "status"),
         ("Length", "number"),
         ("First row", "date"),
         ("Ready", "checkbox"),
+        ("Work", "relation"),
     ] {
-        assert!(kinds.contains(&fits), "no {fits:?} in {kinds:?}");
+        assert_eq!(kinds[name].0, kind, "{name} in {kinds:?}");
     }
     // The page of a row, without what the columns say already.
     let plover = rows[0]["text"].as_str().unwrap();
@@ -131,6 +134,129 @@ pub async fn pages_become_notes_and_databases_tables() {
     let tern = rows[1]["text"].as_str().unwrap();
     assert_eq!(tern, format!("Sister of the [Plover]({})", row(0)));
     assert!(rows[2]["text"].is_null());
+}
+
+/// The type and the ID of each column, by its name.
+async fn columns(stage: &Stage, table: &str) -> BTreeMap<String, (String, String)> {
+    let fields = stage.records(&stage.dana, table, "field", "pos").await;
+    let text = |field: &Value, key: &str| field[key].as_str().unwrap().to_owned();
+    let one = |field: &Value| {
+        let kind = (text(field, "type"), text(field, "id"));
+        (text(field, "name"), kind)
+    };
+    fields.iter().map(one).collect()
+}
+
+/// What one table says about another, and which page belongs to which row.
+pub async fn what_rows_lead_to_comes_along() {
+    let stage = Stage::new().await;
+    let dana = &stage.dana;
+    let file = stage
+        .put(dana, "/shared", exports::NOTION, exports::notion())
+        .await;
+    let seen = stage.look(dana, &file).await;
+    let done = stage.bring(dana, &seen.id, "/shared", json!({})).await;
+    assert_eq!((done.state, done.why.as_deref()), (ImportState::Done, None));
+
+    let boats = at(&stage, &format!("{TOP}/Handbook/Boats")).await;
+    let work = at(&stage, &format!("{TOP}/Handbook/Work")).await;
+    let boat_rows = stage.records(dana, &boats, "row", "pos").await;
+    let rows = stage.records(dana, &work, "row", "pos").await;
+    let field = columns(&stage, &work).await;
+    let types: Vec<_> = ["Task", "Title", "When", "Boat", "Picture", "See also"]
+        .iter()
+        .map(|name| field[*name].0.as_str())
+        .collect();
+    assert_eq!(
+        types,
+        ["text", "text", "date", "relation", "link", "link"],
+        "{field:?}"
+    );
+    let cell = |n: usize, name: &str| rows[n][&field[name].1].clone();
+
+    // Both rows are called the same, and each has the page that is its own.
+    let texts: Vec<_> = rows.iter().map(|row| row["text"].clone()).collect();
+    let expected = [
+        json!("With 120, along the grain."),
+        json!("With 240, and wet."),
+        Value::Null,
+    ];
+    assert_eq!(texts, expected);
+    assert_eq!(cell(0, "Title"), "first round");
+
+    // A morning in March, an hour ahead of UTC.
+    let hour = 60 * 60 * 1000;
+    let start: i64 = 1_740_990_600_000;
+    assert_eq!(cell(0, "When"), start);
+    let end = &rows[0][&format!("{}__end", field["When"].1)];
+    assert_eq!(*end, start + hour * 3 / 2);
+
+    let plover = format!("{boats}#row/{}", boat_rows[0]["id"].as_str().unwrap());
+    assert_eq!(cell(0, "Boat"), json!([plover]));
+    assert_eq!(cell(1, "Boat"), json!([plover]));
+    assert!(cell(2, "Boat").is_null());
+    // One side of the relation shows what the other one says.
+    let fields = stage.records(dana, &boats, "field", "pos").await;
+    let theirs = fields.iter().find(|field| field["name"] == "Work").unwrap();
+    let ours = stage.records(dana, &work, "field", "pos").await;
+    let ours = ours.iter().find(|field| field["name"] == "Boat").unwrap();
+    let mirrors = [&ours["back"], &theirs["back"]];
+    let mirrors = mirrors.iter().filter(|back| back.is_string()).count();
+    assert_eq!(mirrors, 1, "{ours} {theirs}");
+
+    let hull = at(
+        &stage,
+        &format!("{TOP}/Handbook/Work, files/Sand it/hull.png"),
+    )
+    .await;
+    assert_eq!(cell(0, "Picture"), json!([hull]));
+    let first = format!("{work}#row/{}", rows[0]["id"].as_str().unwrap());
+    let tern = format!("{boats}#row/{}", boat_rows[1]["id"].as_str().unwrap());
+    // They lead to rows of two tables, so it is a column of links.
+    assert_eq!(cell(1, "See also"), json!([first]));
+    assert_eq!(cell(2, "See also"), json!([tern]));
+    // The prices are not in the file, and that is said.
+    let gone = done
+        .left
+        .iter()
+        .find(|left| left.what.contains("in a table"));
+    assert_eq!(
+        gone.map(|left| left.count),
+        Some(Some(1)),
+        "{:?}",
+        done.left
+    );
+}
+
+/// A film is not taken into memory, and does not have to be unpacked again for each
+/// piece of it.
+pub async fn large_files_come_along() {
+    let stage = Stage::new().await;
+    let dana = &stage.dana;
+    // Cannot be packed any smaller.
+    let mut seed: u32 = 7;
+    let film: Vec<u8> = std::iter::repeat_with(|| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 24) as u8
+    })
+    .take(17 << 20)
+    .collect();
+    let home = format!("Private & Shared/Home {}.md", id(1));
+    let inside = pack(&[
+        (home.as_str(), b"# Home\n\n[the film](Home/the film.mp4)"),
+        ("Private & Shared/Home/the film.mp4", &film),
+    ]);
+    let whole = pack(&[("Export-1-Part-1.zip", &inside)]);
+    let file = stage.put(dana, "/shared", "film.zip", whole).await;
+    let seen = stage.look(dana, &file).await;
+    let done = stage.bring(dana, &seen.id, "/shared", json!({})).await;
+    assert_eq!((done.state, done.why.as_deref()), (ImportState::Done, None));
+    let entry = json!({ "ref": format!("{TOP}/Home/the film.mp4") });
+    let entry = stage.ok(dana, "get", entry).await;
+    assert_eq!(entry["bytes"], film.len());
+    let hash = <sha2::Sha256 as sha2::Digest>::digest(&film);
+    let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
+    assert_eq!(entry["hash"], hash);
 }
 
 pub async fn it_goes_on_with_many_pages() {
@@ -206,6 +332,64 @@ pub async fn it_goes_on_with_many_pages() {
         let text = text(&stage, &of(&format!("Page {n}.md"))).await;
         let next = of(&format!("Page {}.md", (n + 1) % ALL));
         assert!(text.contains(&format!("[the next]({next})")), "{text}");
+    }
+}
+
+/// How long many pages and rows take, and that nothing of them is missing. Run with
+/// `NBK_MANY=50000 cargo test -p nbk-import --test all many_pages`.
+pub async fn many_pages() {
+    let all = std::env::var("NBK_MANY").ok().and_then(|n| n.parse().ok());
+    let all: usize = all.unwrap_or(300);
+    let half = all / 2;
+    let mut files: Vec<_> = (0..half)
+        .map(|n| {
+            let next = (n + 1) % half;
+            let text = format!("# Page {n}\n\n[on](Page%20{next}%20{}.md)\n", id(next));
+            (format!("Area {}/Page {n} {}.md", n % 40, id(n)), text)
+        })
+        .collect();
+    let rows: String = (0..half)
+        .map(|n| {
+            let to = (n + 1) % half;
+            format!(
+                "Weekly,{n},\"Weekly (https://www.notion.so/Weekly-{}?pvs=21)\"\n",
+                id(all + to)
+            )
+        })
+        .collect();
+    files.push((
+        format!("Meetings {}.csv", id(3 * all)),
+        format!("Name,Number,Next\n{rows}"),
+    ));
+    files.extend((0..half).map(|n| {
+        let name = format!("Meetings/Weekly {}.md", id(all + n));
+        (name, format!("# Weekly\n\nNumber: {n}\n\nThis is {n}\n"))
+    }));
+    let stage = Stage::new().await;
+    let dana = &stage.dana;
+    let file = stage.put(dana, "/shared", "many.zip", packed(&files)).await;
+    let start = std::time::Instant::now();
+    let seen = stage.look(dana, &file).await;
+    let looked = start.elapsed();
+    let run = json!({ "id": seen.id, "to": "/shared" });
+    stage.ok(dana, "run_import", run).await;
+    let done = stage.wait(dana, &seen.id).await;
+    println!(
+        "{all} pages: looked at in {looked:.1?}, all there after {:.1?}",
+        start.elapsed()
+    );
+    assert_eq!((done.state, done.why.as_deref()), (ImportState::Done, None));
+    assert_eq!((done.done, done.total), (all as u64 + 1, all as u64 + 1));
+    let rows = stage
+        .records(dana, &format!("{TOP}/Meetings"), "row", "pos")
+        .await;
+    assert_eq!(rows.len(), half);
+    // All of them are called the same. Each has its own page, and leads to the one
+    // after it.
+    for (n, row) in rows.iter().enumerate() {
+        assert_eq!(row["text"], format!("This is {n}"));
+        let next = rows[(n + 1) % half]["id"].as_str().unwrap();
+        assert_eq!(row["next"], json!([next]));
     }
 }
 

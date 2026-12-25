@@ -1,12 +1,11 @@
 //! Folders and files out of a zip, for the services whose exports are mostly that.
 
 use crate::hand::Contents;
-use crate::work::{Did, End, Work, name_or};
+use crate::work::{Did, End, Export, Work, name_or};
 use nbk_core::{Error, NodeId};
 use nbk_driver::Value;
 use nbk_formats::Error as Unreadable;
 use std::collections::BTreeMap;
-use std::io::Write as _;
 
 /// A file in the export.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +16,10 @@ pub(crate) struct Item {
     pub entry: usize,
     /// Its path, without the folder that everything is in.
     pub path: String,
+    /// Its path with that folder.
+    pub whole: String,
+    /// How large it says it is.
+    pub bytes: u64,
 }
 
 impl Item {
@@ -30,8 +33,8 @@ impl Item {
     }
 }
 
-/// How much of a file is in memory at once.
-const PIECE: u64 = 32 << 20;
+/// Files from this size on are not taken into memory.
+const LARGE: u64 = 16 << 20;
 /// The largest file that comes out of an archive.
 const LARGEST: u64 = 20 << 30;
 
@@ -43,40 +46,30 @@ pub(crate) const UNREADABLE: (&str, &str) = (
 
 /// Whether only this file is the trouble, and the rest can go on.
 pub(crate) fn only_this(end: &End) -> bool {
-    matches!(end, End::File(e) if !matches!(e, Unreadable::NotWorking { .. }))
+    match end {
+        End::File(e) => !matches!(e, Unreadable::NotWorking { .. }),
+        // A large one, which turned out to be damaged while it was read.
+        End::Core(Error::BadInput { .. } | Error::Unsupported { .. }) => true,
+        _ => false,
+    }
 }
 
-/// One file out of an archive. A small one is in memory, and a large one on the
-/// disk without a name.
-pub(crate) async fn take_out(work: &Work<'_>, item: &Item) -> Did<Contents> {
-    let export = work.export;
-    let piece = |from| async move {
-        let source = export.nth(item.archive)?;
-        let read = export.formats.export_part(source, item.entry, from, PIECE);
-        Ok::<_, End>(read.await?.0)
-    };
-    let first = piece(0).await?;
-    if (first.len() as u64) < PIECE {
-        return Ok(Contents::Bytes(first));
+/// One file out of an archive.
+pub(crate) async fn take_out(export: &Export, item: &Item) -> Did<Contents> {
+    let too_much = || Unreadable::too_much(nbk_formats::Limit::Output);
+    if item.bytes > LARGEST {
+        return Err(too_much().into());
     }
-    let disk = |e: std::io::Error| Error::broken(format!("unpacking a file: {e}"));
-    let mut file = tempfile::tempfile_in(work.it.folder()).map_err(disk)?;
-    let (mut some, mut from) = (first, 0);
-    loop {
-        from += some.len() as u64;
-        let full = some.len() as u64 == PIECE;
-        file = tokio::task::spawn_blocking(move || file.write_all(&some).map(|()| file))
-            .await
-            .map_err(|e| Error::broken(e.to_string()))?
-            .map_err(disk)?;
-        if !full {
-            return Ok(Contents::File(file));
-        }
-        if from >= LARGEST {
-            return Err(Unreadable::too_much(nbk_formats::Limit::Output).into());
-        }
-        work.go_on()?;
-        some = piece(from).await?;
+    if item.bytes >= LARGE {
+        // Whoever reads it hears at the end if it was not that.
+        return Ok(Contents::There(export.place(item)?, export.rev));
+    }
+    let source = export.nth(item.archive)?;
+    let read = export.formats.export_part(source, item.entry, 0, LARGE);
+    let bytes = read.await?.0;
+    match bytes.len() as u64 == item.bytes {
+        true => Ok(bytes.into()),
+        false => Err(Unreadable::damaged("a file in it is not as long as it says").into()),
     }
 }
 

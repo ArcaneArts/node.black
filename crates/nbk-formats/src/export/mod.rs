@@ -8,6 +8,7 @@
 //! A large export is read in pieces, each in a process of its own: first what
 //! there is, then one stretch after another.
 
+mod cells;
 pub mod notion;
 pub mod slack;
 pub mod trello;
@@ -59,9 +60,16 @@ pub fn service(mut file: impl ReadSeek) -> Result<Service> {
     }
 }
 
-/// Everything in a zip, however much that is.
+/// Everything in a zip, however much that is. An error if it is one of those that
+/// hold the same few bytes thousands of times, and would fill any disk.
 pub fn files(file: impl ReadSeek) -> Result<crate::archive::Listing> {
-    Ok(Zip::open_large(file, FILES)?.listing())
+    let listing = Zip::open_large(file, FILES)?.listing();
+    match listing.overlaps() {
+        true => Err(Error::damaged(
+            "its files lie on top of each other, as in one that is made to fill a disk",
+        )),
+        false => Ok(listing),
+    }
 }
 
 /// A stretch of one file in a zip, at most `most` bytes from `from` on. Fewer than
