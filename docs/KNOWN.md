@@ -131,6 +131,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - One event with a reminder of its own has it for all its times.
 - Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
 - `understand` and `quick_add` know English only.
+- A private event keeps the ID that another program gave it, and everybody who can read the calendar sees that ID. Some programs put the name of a server in it.
+- When an event becomes private, lines written before that in the activity and the history still say its old title. Everybody could read it then.
+- An invitation from somebody here does not show what the other people here have answered. Only the calendar it came from does.
 - The page of a file does not show the events in an `.ics` file yet. What draws them is ready.
 - An invitation leaves an inbox only when somebody opens the calendar and sends it. Nothing sends it by itself.
 - The block of a new event says "New event" until it is saved.

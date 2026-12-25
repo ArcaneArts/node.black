@@ -957,6 +957,301 @@ async fn a_device_changes_records_and_not_actions() {
     assert_eq!(rig.records("event"), before);
 }
 
+/// An event of Sam in a file, every Tuesday, with these lines in it.
+fn weekly_file(lines: &str) -> String {
+    format!(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:one\r\nDTSTAMP:20261222T100000Z\r\n\
+         DTSTART;TZID=Europe/Amsterdam:20261222T090000\r\nDURATION:PT1H\r\n\
+         RRULE:FREQ=WEEKLY\r\n{}END:VEVENT\r\nEND:VCALENDAR\r\n",
+        lines.replace('\n', "\r\n")
+    )
+}
+
+/// Saves a file over the event it stands for.
+async fn save_over(rig: &Rig, user: &str, text: &str) -> Result<()> {
+    let (cx, all) = (rig.cx(user, Level::Write), rig.records("event"));
+    let driver = Calendars::default();
+    let out = driver.import(&cx, &file(text), Some(&all[0])).await?;
+    rig.save_for_test(&cx, out).await
+}
+
+/// The event as a file, for somebody.
+async fn as_file(rig: &Rig, user: &str) -> String {
+    let (cx, all) = (rig.cx(user, Level::Write), rig.records("event"));
+    let file = Calendars::default().export(&cx, &all[0]).await.unwrap();
+    String::from_utf8(file.bytes).unwrap()
+}
+
+/// Everything about the only event there is that Dana, who has Write, can find.
+async fn reach(rig: &Rig) -> String {
+    let mut out = format!("{:?}{:?}", rig.activity(), rig.notices());
+    for kind in ["event", "change", "guest", "answer", "letter"] {
+        out += &format!("{:?}", rig.records(kind));
+    }
+    let cx = rig.cx("dana", Level::Write);
+    out += &format!("{:?}", cx.all(Query::of("detail", 0)).await.unwrap());
+    let id = &rig.records("event")[0].id;
+    let open = rig.act_as("dana", Level::Write, "open", Some(id), json!({}));
+    out += &open.await.unwrap().to_string();
+    out + &as_file(rig, "dana").await
+}
+
+const LAWYER: &str = "ORGANIZER;CN=Zebra:mailto:zebra@law.example\n\
+    ATTENDEE;CN=Zebra;PARTSTAT=ACCEPTED:mailto:zebra@law.example\n\
+    ATTENDEE;CN=Lee;X-NBK-USER=lee;PARTSTAT=ACCEPTED:urn:nbk:user:lee\n";
+
+/// "A private event has no guests, because everybody could see who comes." The app
+/// refuses them. A file has them, and they stay with whoever made the event.
+#[tokio::test]
+async fn who_comes_to_a_private_event_is_private_too() {
+    let private =
+        |more: &str| weekly_file(&format!("SUMMARY:Zebra\nCLASS:PRIVATE\n{LAWYER}{more}"));
+    let hidden = async |rig: &Rig, when: &str| {
+        let all = reach(rig).await;
+        let leaks = all.to_lowercase().contains("zebra") || all.contains("lee");
+        assert!(!leaks, "{when}: {all}");
+    };
+    let rig = calendar().await;
+    drop_in(&rig, "sam", private("X-ROOM:Zebra 1\n"))
+        .await
+        .unwrap();
+    hidden(&rig, "new").await;
+    // What we do not understand is hidden too, also when it is saved again.
+    save_over(&rig, "sam", &private("X-ROOM:Zebra 2\n"))
+        .await
+        .unwrap();
+    hidden(&rig, "saved again").await;
+    assert!(as_file(&rig, "sam").await.contains("X-ROOM:Zebra 2"));
+    let id = rig.records("event")[0].id.clone();
+
+    // Sam has all of it, in the app and in the file.
+    let open = act(&rig, "open", Some(&id), json!({})).await;
+    assert_eq!(open["organizer"]["email"], "zebra@law.example", "{open}");
+    assert_eq!(open["guests"].as_array().unwrap().len(), 2, "{open}");
+    assert!(open["invited"] == true && open["guests"][0]["answer"] == "yes");
+    let mine = as_file(&rig, "sam").await;
+    assert!(mine.contains("ORGANIZER;CN=Zebra") && mine.matches("ATTENDEE").count() == 2);
+
+    // One more guest, another title, and one time that somebody cannot come.
+    let one = "ATTENDEE;CN=Max:mailto:max@zebra.example\nEND:VEVENT\nBEGIN:VEVENT\nUID:one\n\
+        DTSTAMP:20261222T100000Z\nRECURRENCE-ID;TZID=Europe/Amsterdam:20261229T090000\n\
+        DTSTART;TZID=Europe/Amsterdam:20261229T110000\nDURATION:PT1H\nSUMMARY:Zebra again\n\
+        CLASS:PRIVATE\nATTENDEE;PARTSTAT=DECLINED:mailto:zebra@law.example\n";
+    save_over(&rig, "sam", &private(one)).await.unwrap();
+    hidden(&rig, "changed").await;
+    let open = act(&rig, "open", Some(&id), json!({ "key": "20261229" })).await;
+    assert_eq!(open["guests"][0]["answer"], "no", "{open}");
+    assert_eq!(open["guests"].as_array().unwrap().len(), 3, "{open}");
+
+    // Dana may move it, and says nothing about who comes.
+    let theirs = as_file(&rig, "dana").await;
+    let top = "BEGIN:VEVENT\r\n";
+    let more = theirs.replacen(top, &format!("{top}ATTENDEE:mailto:max@example.org\r\n"), 1);
+    let refused = save_over(&rig, "dana", &more).await;
+    assert!(
+        matches!(refused, Err(Error::BadInput { .. })),
+        "{refused:?}"
+    );
+    let moved = json!({ "which": "all", "start": "2026-12-22T10:00" });
+    rig.act_as("dana", Level::Write, "move", Some(&id), moved)
+        .await
+        .unwrap();
+
+    // Nothing that Sam does in the app says it either. An answer to somebody
+    // outside would be a letter for everybody to read.
+    let yes = json!({ "answer": "yes" });
+    let refused = rig.act(Level::Write, "answer", Some(&id), yes).await;
+    assert!(
+        matches!(refused, Err(Error::BadInput { .. })),
+        "{refused:?}"
+    );
+    act(
+        &rig,
+        "change",
+        Some(&id),
+        json!({ "title": "Zebra, at last", "which": "all" }),
+    )
+    .await;
+    hidden(&rig, "in the app").await;
+    let open = act(&rig, "open", Some(&id), json!({})).await;
+    assert_eq!(open["guests"].as_array().unwrap().len(), 3, "{open}");
+
+    // A device or an undo of something older puts nothing there either.
+    let guest = Record::new("guest", format!("{id}_max@zebra.example"));
+    let guest = guest
+        .with("event", id.as_str())
+        .with("email", "max@zebra.example");
+    let place = Record::new("event", &id).with("place", "Zebra");
+    let change = Record::new("change", format!("{id}_20261229")).with("place", "Zebra");
+    for shown in [
+        Change::Put(guest),
+        Change::Patch(place),
+        Change::Patch(change),
+    ] {
+        let told = format!("{shown:?}");
+        assert!(rig.from_device_of("sam", shown).await.is_err(), "{told}");
+    }
+    // Only Sam opens it again.
+    for field in ["private", "by"] {
+        let mut open = Record::new("event", &id);
+        open.fields.insert(field.into(), Value::Null);
+        assert!(
+            rig.from_device_of("dana", Change::Patch(open))
+                .await
+                .is_err()
+        );
+    }
+    // Then everybody sees who comes.
+    act(&rig, "change", Some(&id), json!({ "private": false })).await;
+    assert_eq!(rig.records("guest").len(), 3);
+    assert_eq!(
+        rig.records("event")[0].text("organizer"),
+        "zebra@law.example"
+    );
+    assert!(rig.records("detail").is_empty() && rig.records("answer").is_empty());
+
+    // And a file takes all of it back.
+    let open = as_file(&rig, "sam").await;
+    save_over(
+        &rig,
+        "sam",
+        &open.replacen(top, &format!("{top}CLASS:PRIVATE\r\n"), 1),
+    )
+    .await
+    .unwrap();
+    assert!(rig.records("guest").is_empty());
+    assert_eq!(rig.records("event")[0].text("organizer"), "");
+    let mine = as_file(&rig, "sam").await;
+    assert_eq!(
+        mine.matches("ATTENDEE").count(),
+        open.matches("ATTENDEE").count()
+    );
+}
+
+/// Sam made it, and takes somebody off the list of a private event.
+#[tokio::test]
+async fn nobody_reads_who_is_off_a_private_list() {
+    let rig = calendar().await;
+    let lines = "SUMMARY:Zebra\nCLASS:PRIVATE\nATTENDEE:mailto:zebra@law.example\n\
+        ATTENDEE;X-NBK-USER=lee:urn:nbk:user:lee\n";
+    drop_in(&rig, "sam", weekly_file(lines)).await.unwrap();
+    let id = rig.records("event")[0].id.clone();
+    let gone = json!({ "guests": ["zebra@law.example"] });
+    act(&rig, "uninvite", Some(&id), gone).await;
+    let open = act(&rig, "open", Some(&id), json!({})).await;
+    assert_eq!(open["guests"].as_array().unwrap().len(), 1, "{open}");
+    let all = reach(&rig).await;
+    assert!(
+        !all.to_lowercase().contains("zebra") && !all.contains("lee"),
+        "{all}"
+    );
+    act(&rig, "remove", Some(&id), json!({ "which": "all" })).await;
+    let all = format!(
+        "{:?}{:?}{:?}",
+        rig.activity(),
+        rig.notices(),
+        rig.records("letter")
+    );
+    assert!(
+        !all.to_lowercase().contains("zebra") && !all.contains("lee"),
+        "{all}"
+    );
+    assert!(rig.records("detail").is_empty());
+}
+
+/// Pat was asked and then not, so two letters wait that say what it is about.
+#[tokio::test]
+async fn letters_do_not_outlast_the_open() {
+    let rig = calendar().await;
+    let lawyer =
+        json!({ "title": "Zebra", "start": "2026-12-28T14:00", "guests": ["zebra@law.example"] });
+    let id = add(&rig, lawyer).await;
+    let open =
+        json!({ "title": "Party", "start": "2026-12-28T20:00", "guests": ["pat@example.org"] });
+    add(&rig, open).await;
+    act(
+        &rig,
+        "uninvite",
+        Some(&id),
+        json!({ "guests": ["zebra@law.example"] }),
+    )
+    .await;
+    assert_eq!(rig.records("letter").len(), 3);
+    act(&rig, "change", Some(&id), json!({ "private": true })).await;
+    let left = rig.records("letter");
+    assert!(
+        left.len() == 1 && left[0].texts("to") == ["pat@example.org"],
+        "{left:?}"
+    );
+}
+
+/// Everybody answers for themselves, whoever saves the file.
+#[tokio::test]
+async fn a_file_answers_only_for_whoever_saves_it() {
+    let rig = calendar().await;
+    let says = |lee: &str, sam: &str| {
+        weekly_file(&format!(
+            "SUMMARY:Standup\nATTENDEE;X-NBK-USER=lee;PARTSTAT={lee}:mailto:lee@example.com\n\
+             ATTENDEE;X-NBK-USER=sam;PARTSTAT={sam}:urn:nbk:user:sam\n\
+             ATTENDEE;PARTSTAT={lee}:mailto:pat@example.org\n"
+        ))
+    };
+    let answers = || {
+        let all = rig.records("answer").into_iter();
+        let mut all: Vec<_> = all
+            .map(|a| format!("{} {} {}", a.text("user"), a.text("answer"), a.text("note")))
+            .collect();
+        all.sort();
+        all
+    };
+    drop_in(&rig, "sam", says("ACCEPTED", "ACCEPTED"))
+        .await
+        .unwrap();
+    assert_eq!(answers(), ["sam yes "]);
+    let id = rig.records("event")[0].id.clone();
+    let ill = json!({ "answer": "no", "note": "I am ill" });
+    rig.act_as("lee", Level::Read, "answer", Some(&id), ill)
+        .await
+        .unwrap();
+    for said in ["ACCEPTED", "NEEDS-ACTION", "TENTATIVE"] {
+        // Also from a program that drops our IDs and keeps the address.
+        let known = says(said, "DECLINED");
+        for text in [known.replace("X-NBK-USER=lee;", ""), known] {
+            save_over(&rig, "sam", &text).await.unwrap();
+            assert_eq!(answers(), ["lee no I am ill", "sam no "], "{said}");
+        }
+    }
+    save_over(&rig, "sam", &says("NEEDS-ACTION", "NEEDS-ACTION"))
+        .await
+        .unwrap();
+    assert_eq!(answers(), ["lee no I am ill"]);
+
+    // For an address the file is all there is.
+    save_over(&rig, "sam", &says("ACCEPTED", "ACCEPTED"))
+        .await
+        .unwrap();
+    let open = act(&rig, "open", Some(&id), json!({})).await;
+    let said = |who: &str| {
+        let mut all = open["guests"].as_array().unwrap().iter();
+        let found = all.find(|g| g["user"] == who || g["email"] == who);
+        found.unwrap()["answer"].clone()
+    };
+    assert_eq!(
+        (said("lee"), said("pat@example.org")),
+        (json!("no"), json!("yes"))
+    );
+
+    // One time of it by itself, for Lee and for Pat.
+    let one = "END:VEVENT\r\nBEGIN:VEVENT\r\nUID:one\r\nDTSTAMP:20261222T100000Z\r\n\
+        RECURRENCE-ID;TZID=Europe/Amsterdam:20261229T090000\r\n\
+        DTSTART;TZID=Europe/Amsterdam:20261229T090000\r\nDURATION:PT1H\r\nSUMMARY:Standup\r\n\
+        ATTENDEE;PARTSTAT=TENTATIVE:mailto:lee@example.com\r\n\
+        ATTENDEE;PARTSTAT=TENTATIVE:mailto:pat@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR";
+    let text = says("ACCEPTED", "ACCEPTED").replace("END:VEVENT\r\nEND:VCALENDAR", one);
+    save_over(&rig, "sam", &text).await.unwrap();
+    assert_eq!(answers(), ["lee no I am ill", "sam yes "]);
+}
+
 /// A device sends records and uses no action, so these rules hold there too.
 #[tokio::test]
 async fn nobody_speaks_for_somebody_else() {
@@ -986,12 +1281,17 @@ async fn nobody_speaks_for_somebody_else() {
         .with("event", id.as_str())
         .with("user", "lee")
         .with("answer", "yes");
+    // The list has no answer of somebody here, so nothing there looks like one.
+    let mut guests = before("guest").into_iter();
+    let lee = guests.find(|g| g.text("user") == "lee").unwrap();
+    let listed = Record::new("guest", &lee.id).with("answer", "yes");
     let taken = Record::new("event", &id).with("by", "lee");
     for wrong in [
         Change::Put(letter),
         Change::Put(changed),
         Change::Put(theirs),
         Change::Put(said),
+        Change::Patch(listed),
         Change::Patch(taken),
         Change::Put(Record::new("feed", "feed").with("every", 6)),
     ] {

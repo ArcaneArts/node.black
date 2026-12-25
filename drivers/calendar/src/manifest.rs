@@ -11,7 +11,22 @@ pub const COLORS: [&str; 8] = [
 ];
 
 /// What others do not see of a private event.
-pub const HIDDEN: [&str; 6] = ["title", "place", "notes", "url", "links", "tags"];
+pub const HIDDEN: [&str; 11] = [
+    "title",
+    "place",
+    "notes",
+    "url",
+    "links",
+    "tags",
+    "organizer",
+    "organizer_name",
+    "organizer_user",
+    "me",
+    // A file can hold anything, and nobody checked what.
+    "extra",
+];
+/// Where whoever made a private event keeps who comes.
+pub const GUESTS: &str = "guests";
 
 fn text(id: &str, name: &str) -> FieldDef {
     FieldDef::new(id, name, Holds::Text)
@@ -71,6 +86,16 @@ fn when() -> Vec<FieldDef> {
     ]
 }
 
+/// Who invited, if that is somebody else.
+fn invited() -> Vec<FieldDef> {
+    vec![
+        text("organizer", "Address of who invited"),
+        text("organizer_name", "Who invited"),
+        FieldDef::new("organizer_user", "User who invited", Holds::User),
+        text("me", "Address that was invited"),
+    ]
+}
+
 fn event() -> RecordDef {
     let mut fields = vec![
         text("title", "Title").required(),
@@ -85,10 +110,9 @@ fn event() -> RecordDef {
     fields.extend([
         yes("private", "Private"),
         FieldDef::new("by", "Made by", Holds::User),
-        text("organizer", "Address of who invited"),
-        text("organizer_name", "Who invited"),
-        FieldDef::new("organizer_user", "User who invited", Holds::User),
-        text("me", "Address that was invited"),
+    ]);
+    fields.extend(invited());
+    fields.extend([
         text("only", "Only this one of a series"),
         many("also", "Also on", Holds::Text),
         text("series", "Later part of").indexed(),
@@ -160,7 +184,20 @@ fn records() -> Vec<RecordDef> {
         )
         .of("user"),
         // What is private about an event, only for whoever made it.
-        RecordDef::new("detail", [vec![text("title", "Title")], about()].concat()).personal(),
+        RecordDef::new(
+            "detail",
+            [
+                vec![text("title", "Title")],
+                about(),
+                invited(),
+                vec![
+                    FieldDef::new(GUESTS, "Guests", Holds::Any),
+                    FieldDef::new("extra", "Kept from the file", Holds::Any),
+                ],
+            ]
+            .concat(),
+        )
+        .personal(),
         // When to be reminded: of one event, or of all others.
         RecordDef::new(
             "reminder",
