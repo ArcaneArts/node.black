@@ -6,11 +6,13 @@
 use crate::{Error, Result};
 use std::collections::HashMap;
 use std::io::Write;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 /// Where to die: a name, `#`, and which time it is reached, from 1.
 pub const DIE_AT: &str = "NBK_DIE_AT";
+/// The same as a plain number: how many places to pass, whatever they are.
+pub const DIE_AFTER: &str = "NBK_DIE_AFTER";
 /// A file to list every place in, as it is reached.
 pub const TRACE: &str = "NBK_TRACE";
 /// Where the disk is full from: like [`DIE_AT`], for steps only. Every step after
@@ -29,6 +31,8 @@ struct Plan {
     full: AtomicBool,
     steps: Option<Mutex<std::fs::File>>,
     die_at: Option<String>,
+    die_after: Option<u32>,
+    passed: AtomicU32,
     trace: Option<Mutex<std::fs::File>>,
     broken: Option<String>,
     reached: Mutex<HashMap<&'static str, u32>>,
@@ -45,6 +49,8 @@ fn plan() -> &'static Plan {
         full: AtomicBool::new(false),
         steps: list(STEPS),
         die_at: std::env::var(DIE_AT).ok(),
+        die_after: std::env::var(DIE_AFTER).ok().map(|n| n.parse().unwrap()),
+        passed: AtomicU32::new(0),
         trace: list(TRACE),
         broken: std::env::var(BROKEN).ok(),
         reached: Mutex::default(),
@@ -81,6 +87,11 @@ pub fn passed(name: &'static str) {
 /// place with how many times it was reached.
 fn reached(name: &'static str) -> Option<String> {
     let plan = plan();
+    if let Some(after) = plan.die_after
+        && plan.passed.fetch_add(1, Ordering::SeqCst) + 1 == after
+    {
+        die();
+    }
     if [&plan.die_at, &plan.full_at].iter().all(|p| p.is_none())
         && [&plan.trace, &plan.steps].iter().all(|p| p.is_none())
     {

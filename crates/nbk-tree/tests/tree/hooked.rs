@@ -221,4 +221,10 @@ impl Storage for Hooked {
     fn clean_up(&self) -> Result<Cleaned> {
         self.store.clean_up()
     }
+    fn change(&self, number: i64) -> Result<Option<Changed>> {
+        self.store.change(number)
+    }
+    fn answered(&self, node: &str, request: &str) -> Result<Option<Saved>> {
+        self.store.answered(node, request)
+    }
 }

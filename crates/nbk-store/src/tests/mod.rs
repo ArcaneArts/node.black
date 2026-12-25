@@ -13,6 +13,7 @@ mod kinds;
 mod logs;
 mod many;
 mod more;
+mod random;
 mod saving;
 pub(crate) mod settings;
 mod shapes;
