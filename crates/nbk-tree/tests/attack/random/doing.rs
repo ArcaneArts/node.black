@@ -329,8 +329,12 @@ impl World {
         if self.model.nodes[&place] == was {
             return;
         }
-        let was_at = Was::Place(was.parent.unwrap_or_default(), was.name);
-        self.count(&place, &was_at);
+        // Back in its old place under its old name, it was not moved.
+        let now = &self.model.nodes[&place];
+        if (&now.parent, &now.name) != (&was.parent, &was.name) {
+            let was_at = Was::Place(was.parent.unwrap_or_default(), was.name);
+            self.count(&place, &was_at);
+        }
         self.count(&place, &Was::Trashed(was.trashed));
     }
 

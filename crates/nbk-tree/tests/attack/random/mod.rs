@@ -5,7 +5,8 @@
 //! somebody is told, by any operation, an error or an event, can be searched for
 //! words that they were never allowed to know.
 //!
-//! `ATTACK_SEED` repeats a run, and `ATTACK_STEPS` makes it longer.
+//! `ATTACK_SEED` repeats a run, `ATTACK_STEPS` makes it longer, and `ATTACK_LOG` is
+//! how many lines of what happened it shows when something is wrong.
 
 mod bringing;
 mod doing;
@@ -766,7 +767,8 @@ async fn nobody_is_told_more_than_the_rules_say() {
         }
     }
     if !world.wrong.is_empty() {
-        let first = world.log.len().saturating_sub(60);
+        let lines = number("ATTACK_LOG").unwrap_or(60) as usize;
+        let first = world.log.len().saturating_sub(lines);
         println!("{}", world.log[first..].join("\n"));
         for (id, node) in &world.model.nodes {
             let (path, thrown) = (world.model.path(id), node.trashed);

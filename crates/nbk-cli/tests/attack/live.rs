@@ -100,24 +100,40 @@ async fn a_line_does_not_make_somebody_else_of_you() {
     aside(move || drop(server)).await;
 }
 
-/// Lee listens to a channel. Then Lee is taken out of it, or cut off, or turned
-/// off. Nothing of what comes after that arrives, and the line is no way in.
+/// Lee listens to a channel. Then Lee is taken out of it, cut off, turned off or
+/// removed, or the way they came in goes elsewhere. Nothing of what comes after that
+/// arrives, and the line is no way in.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_line_ends_with_access() {
     let mut wrong = Vec::new();
-    for how in ["unshare", "cut off", "turned off"] {
+    for how in [
+        "unshare",
+        "cut off",
+        "turned off",
+        "removed",
+        "a person moved",
+        "an AI moved",
+        "an AI was replaced",
+        "an AI was taken off",
+    ] {
         let (server, sam) = aside(start).await;
         let (dana, lee, at, app, id) = aside({
             let sam = sam.clone();
             move || {
                 let (dana, lee, at, _) = channel(&sam);
-                let new = json!({ "name": "x", "kind": "key", "level": "write" });
-                let made = lee.ok("connect", new);
-                let app = Person {
+                let ai = how.starts_with("an AI");
+                let kind = if ai { "mcp" } else { "key" };
+                let made = lee.ok("connect", json!({ "name": "x", "kind": kind }));
+                let mut app = Person {
                     key: made["key"].as_str().unwrap().to_owned(),
                     ..lee.clone()
                 };
+                // Where Lee is signed in themselves.
+                if how == "a person moved" {
+                    app = lee.clone();
+                }
                 let id = made["connection"]["id"].clone();
+                lee.ok("add_avatar", json!({ "name": "Other" }));
                 (dana, lee, at, app, id)
             }
         })
@@ -148,6 +164,13 @@ async fn a_line_ends_with_access() {
             move || match how_ {
                 "unshare" => sam.ok("unshare", json!({ "ref": at_, "user": lee.id })),
                 "cut off" => lee.ok("set_connection", json!({ "id": id, "on": false })),
+                "removed" => sam.ok("remove_avatar", json!({ "user": lee.id, "to": sam.id })),
+                "a person moved" => {
+                    lee.ok("take_way_in", json!({ "way": "person", "to": "other" }))
+                }
+                "an AI moved" => lee.ok("take_way_in", json!({ "way": "mcp", "to": "other" })),
+                "an AI was replaced" => lee.ok("connect", json!({ "name": "y", "kind": "mcp" })),
+                "an AI was taken off" => lee.ok("take_way_in", json!({ "way": "mcp" })),
                 _ => sam.ok("turn_avatar", json!({ "user": lee.id, "on": false })),
             }
         })
