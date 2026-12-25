@@ -43,6 +43,13 @@ export class Original {
     this.parts = unpack(bytes);
   }
 
+  /** Whether whoever made it wants every change to be marked. We cannot do that. */
+  get tracks(): boolean {
+    const settings = this.parts.get('word/settings.xml');
+    const said = settings && /<[\w.-]+:trackRevisions(?:\s[^>]*?:val="([^"]*)")?[^>]*>/.exec(textOf(settings));
+    return Boolean(said) && !/^(?:0|false|off)$/i.test(said?.[1] ?? '');
+  }
+
   /** What was saved, with every part that nobody touched as it was before. */
   mend(saved: Uint8Array): Uint8Array {
     const now = unpack(saved);

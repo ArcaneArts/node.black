@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { globSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, type Plugin } from 'vite';
 
@@ -22,6 +22,13 @@ function files(): Map<string, Uint8Array> {
   const out = new Map<string, Uint8Array>(readdirSync(fonts).filter((one) => !LEFT_OUT.test(one)).map((one) => [one, readFileSync(join(fonts, one))]));
   out.set('harfbuzz.wasm', readFileSync(need.resolve('@docx-editor.dev/core/harfbuzz.wasm')));
   return out;
+}
+
+/** What the licenses of the fonts and the editor want to travel with them. */
+function licenses(): Map<string, Uint8Array> {
+  const [core, fonts] = ['core', 'fonts'].map((one) => dirname(need.resolve(`@docx-editor.dev/${one}/package.json`))) as [string, string];
+  const texts = [join(core, 'LICENSE'), join(core, 'THIRD_PARTY_NOTICES.md'), join(core, 'licenses/HarfBuzz-COPYING.txt'), ...globSync('licenses/*{Caladea,Liberation,Carlito,Selawik,NotoSans}*', { cwd: fonts }).map((one) => join(fonts, one))];
+  return new Map(texts.map((one) => [basename(one), readFileSync(one)]));
 }
 
 /** Building it takes a while, and it hardly ever changes. So it is kept under the
@@ -76,6 +83,7 @@ export function wordFrame(): Plugin {
         this.emitFile({ type: 'asset', fileName, source });
         return JSON.stringify(`/${fileName}`);
       };
+      if (!serving) for (const [name, source] of licenses()) this.emitFile({ type: 'asset', fileName: `assets/word-frame/licenses/${name}`, source });
       const lines = [...all].map(([name, source]) => [name, where(name, source)] as const);
       return `export const script = ${lines[0]?.[1]};\nexport const assets = {${lines.slice(1).map(([name, at]) => `${JSON.stringify(name)}: ${at}`).join(', ')}};`;
     },

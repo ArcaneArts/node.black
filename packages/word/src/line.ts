@@ -47,7 +47,8 @@ export type ToFrame =
 
 export type FromFrame =
   | { say: 'ready' }
-  | { say: 'opened'; losses: string[]; styles: Style[] }
+  /** `tracks` is whether Word marks every change in it. */
+  | { say: 'opened'; losses: string[]; tracks: boolean; styles: Style[] }
   | { say: 'refused'; why: Refused }
   | { say: 'now'; now: Now }
   /** Somebody changed something. `at` counts the changes. */

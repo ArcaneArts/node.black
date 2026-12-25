@@ -50,6 +50,7 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
   const { data: around } = useAsk('here', past ? null : { ref: node.ref });
   const [file, setFile] = useState<Opened | null>(null);
   const [losses, setLosses] = useState<string[]>([]);
+  const [tracks, setTracks] = useState(false);
   const [anyway, setAnyway] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState<'saved' | 'saving' | 'stuck'>('saved');
@@ -205,10 +206,11 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
             strip: <Strip title={`Changing this would lose ${listed(losses)}.`} act={{ label: 'Edit a copy', icon: Copy, does: copy }} />,
             main: <Act do={{ label: 'Edit anyway', does: () => setAnyway(true) }} />,
           }
-        : who && !past ? { strip: <Strip who={others.map(([id]) => id)} title={`${listed(others.map(([, name]) => name))} ${others.length > 1 ? 'are' : 'is'} editing this.`}>{can && 'If you both change it, whoever saves second gets a copy beside it.'}</Strip> } : {}),
+        : who && !past ? { strip: <Strip who={others.map(([id]) => id)} title={`${listed(others.map(([, name]) => name))} ${others.length > 1 ? 'are' : 'is'} editing this.`}>{can && 'If you both change it, whoever saves second gets a copy beside it.'}</Strip> }
+        : tracks && can && !past ? { strip: <Strip tone="quiet" title="This file marks changes in Word.">What you change here is saved without a mark.</Strip> } : {}),
       ...(saving !== 'saved' && !past && { end: <Status live={saving === 'stuck' ? { tone: 'trouble', text: 'Not saved' } : !online ? { tone: 'attention', text: 'Waiting to send' } : { tone: 'quiet', text: 'Saving' }} /> }),
     });
-  }, [careful, losses, who, editing, past, saving, online, can, file]);
+  }, [careful, losses, tracks, who, editing, past, saving, online, can, file]);
   useEffect(() => () => onAround({}), []);
 
   if (!file) return <Loading />;
@@ -216,7 +218,7 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
     <Canvas reason="The pages of a Word file, in a frame that can reach nothing" label={node.name} tall>
       <Word
         ref={word} label={node.name} bytes={file.bytes} locked={!can || past !== undefined || careful}
-        onOpened={setLosses} onRefused={onRefused} onChange={change} onKey={(key) => key === 'save' && save()}
+        onOpened={(lost, marks) => { setLosses(lost); setTracks(marks); }} onRefused={onRefused} onChange={change} onKey={(key) => key === 'save' && save()}
       />
     </Canvas>
   );

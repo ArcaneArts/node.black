@@ -94,6 +94,12 @@ test('a signature is said to be lost, and is gone once something changed', () =>
   assert.ok(!/signature/i.test(text(after.get('_rels/.rels')) + text(after.get('[Content_Types].xml'))));
   assert.ok(text(after.get('_rels/.rels')).includes('word/document.xml'));
 });
+test('a file that marks changes is told from one that does not', () => {
+  const tracked = ALL.get('tracked') ?? new Uint8Array();
+  assert.equal(new Original(tracked).tracks, true);
+  assert.equal(new Original(ALL.get('styles') ?? new Uint8Array()).tracks, false);
+  assert.equal(new Original(change(tracked, 'word/settings.xml', (xml) => xml.replace('<w:trackRevisions/>', '<w:trackRevisions w:val="0"/>'))).tracks, false);
+});
 test('a small file that unpacks to something enormous is not unpacked', () => {
   const zeros = new Uint8Array(60 << 20);
   assert.throws(() => unpack(zipSync(Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`word/${i}.bin`, zeros])), { level: 1 })), /too large/);

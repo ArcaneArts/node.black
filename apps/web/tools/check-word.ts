@@ -209,6 +209,19 @@ const checks: Readonly<Record<string, () => Promise<Page[]>>> = {
     must(![...unpack(await get(page, '/legal/signed 2.docx')).keys()].some((name) => name.startsWith('_xmlsignatures/')), 'a signature is left that does not fit');
     return [page];
   },
+  'a file that marks changes says that ours are not marked': async () => {
+    const page = await as('dana');
+    await put(page, 'tracked.docx', MADE.tracked?.() ?? new Uint8Array());
+    const frame = await go(page, 'tracked.docx');
+    await page.getByText('This file marks changes in Word.').waitFor();
+    await after(page, frame, 'In between');
+    await page.keyboard.type(' the tides');
+    await saved(page);
+    const xml = new TextDecoder().decode(unpack(await get(page, '/legal/tracked.docx')).get('word/document.xml'));
+    must(xml.includes('In between the tides'), 'what was typed is not in it');
+    must(['w:moveFrom ', 'w:moveTo ', 'w:delText', 'w:rPrChange', 'w:pPrChange'].every((one) => xml.includes(one)), 'a mark of somebody else is gone');
+    return [page];
+  },
   'leaving right after the last letter loses nothing': async () => {
     const page = await as('dana');
     await put(page, 'leaving.docx', MADE.comments?.() ?? new Uint8Array());

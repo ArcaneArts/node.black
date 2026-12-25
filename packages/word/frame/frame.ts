@@ -119,7 +119,7 @@ async function open(bytes: ArrayBuffer, locked: boolean) {
     mine.on('change', () => { changes += 1; say({ say: 'changed', at: changes }); tell(); });
     mine.on('selectionChange', tell);
     const styles = mine.getDocumentStyles().filter((one) => one.type === 'paragraph' && !one.hidden && !one.semiHidden && (one.quickStyle || COMMON.test(one.name))).map(({ styleId, name }) => ({ id: styleId, name }));
-    say({ say: 'opened', losses, styles });
+    say({ say: 'opened', losses, tracks: original.tracks, styles });
     tell();
   } catch (error) {
     console.info('It cannot be opened', error);

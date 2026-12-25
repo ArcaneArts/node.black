@@ -27,8 +27,9 @@ export interface WordProps {
   bytes: ArrayBuffer;
   /** Only for reading. */
   locked: boolean;
-  /** The pages are there. `losses` is what saving would lose, in words. */
-  onOpened?: (losses: string[]) => void;
+  /** The pages are there. `losses` is what saving would lose, in words, and
+   * `tracks` whether Word would mark every change in it. */
+  onOpened?: (losses: string[], tracks: boolean) => void;
   onRefused?: (why: Refused) => void;
   /** Somebody changed something. `at` counts the changes. */
   onChange?: (at: number) => void;
@@ -71,7 +72,7 @@ export function Word({ label, bytes, locked, ref, ...tells }: WordProps) {
         case 'opened':
           setStyles(message.styles);
           setOpen(true);
-          return now.current.onOpened?.(message.losses);
+          return now.current.onOpened?.(message.losses, message.tracks);
         case 'refused': return now.current.onRefused?.(message.why);
         case 'now': return setHere(message.now);
         case 'changed': return now.current.onChange?.(message.at);
